@@ -8,7 +8,7 @@ import { Review } from './Review';
 const choices: Choices = {
   collections: {}, fields: {}, on_conflict: 'rename', pages: true, redirects: true, layouts: true,
   start_page: false, known: 'skip', menu: true, schedule: true, publish: 'as_before', skip_hosts: [], people: {},
-  kinds: {}, names: {}, public: [],
+  kinds: {}, names: {}, public: [], look: false, forms: true, decisions: {},
 };
 const totals = (total: number) => ({ total, public: total, renamed: 0, reused: 0, known: 0, skipped: 0 });
 const plan: Plan = {
@@ -24,6 +24,7 @@ const plan: Plan = {
   pages: { counts: totals(1), list: [] },
   lists: [{ collection: 'posts', path: 'blog', place: 'new' }],
   menu: { can: false, reason: null, is_first: false, name: null, links: [], left_out: [] },
+  look: { can: false, reason: null, colours: [], fonts: [], sizes: 0 }, forms: { total: 0, list: [], reason: null }, decisions: { total: 0, list: [] },
   known: null, aside: { total: 0, list: [] }, scheduled: 0,
   home: null, can_start: false, front: false, site_front: null,
   conflicts: { total: 0, list: [] }, redirects: { total: 0, list: [] }, lost: { total: 0, list: [] },
@@ -175,4 +176,43 @@ it('says why everything becomes a draft', async () => {
   await show();
   expect(box.textContent).toContain('asks for approval');
   expect(box.querySelector('input[name=import-publish]')).toBeNull();
+});
+
+it('shows the look, the forms and what is different at one location, and asks about each', async () => {
+  const one = (id: string, place_name: string, what: string, kind: 'service' | 'price', own = '', common = '') =>
+    ({ id, place_name, what, kind, own, common, answer: 'own' as const });
+  server({
+    ...plan,
+    look: { can: true, reason: null, colours: ['#0a5', '#fff'], fonts: ['Lora'], sizes: 3 },
+    forms: { total: 1, reason: null, list: [{ title: 'Order bread', fields: 4, uses: 2 }] },
+    decisions: { total: 3, list: [
+      one('d1', 'Denver', 'Braces', 'service'), one('d2', 'Tucson', 'Braces', 'service'), one('d3', 'Seattle', 'Cleaning', 'price', '$140', '$120'),
+    ] },
+  });
+  await show();
+  expect(box.querySelectorAll('.import-look li')).toHaveLength(2);
+  expect(box.textContent).toContain('Fonts: Lora.');
+  expect(box.textContent).toContain('4 questions · 2 places');
+  expect(box.textContent).toContain('3 things are different at one location');
+  const groups = [...box.querySelectorAll('details')].map((d) => d.querySelector('summary')!.textContent);
+  expect(groups).toContain('Braces is not offered (2)');
+  expect(box.textContent).toContain('$140The others: $120');
+  await pick('Take over the colors');
+  await pick('Make 1 form here');
+  await sent[0]!.answer(200, { ...plan, choices: sent[0]!.body });
+  expect(sent[1]!.body).toMatchObject({ look: true, forms: false });
+});
+
+it('answers one question about a location, or all of them', async () => {
+  const decisions = { total: 2, list: ['d1', 'd2'].map((id) => ({ id, place_name: id, what: 'Braces', kind: 'service' as const, own: '', common: '', answer: 'own' as const })) };
+  server({ ...plan, decisions });
+  await show();
+  const button = (name: string) => [...box.querySelectorAll('button')].find((b) => b.textContent === name)!;
+  expect(button('Keep all as they are').disabled).toBe(true);
+  await act(() => button('All like the others').click());
+  expect(sent[0]!.body.decisions).toEqual({ d1: 'common', d2: 'common' });
+  await sent[0]!.answer(200, { ...plan, decisions, choices: sent[0]!.body });
+  const select = box.querySelector<HTMLSelectElement>('.import-decisions select')!;
+  await act(() => { select.value = 'own'; select.dispatchEvent(new Event('change', { bubbles: true })); });
+  expect(sent[1]!.body.decisions).toEqual({ d1: 'own', d2: 'common' });
 });

@@ -1,0 +1,42 @@
+theme Theme { ink: None, paper: None, accent: None, colors: [], sizes: [], font: None, headings: None, known: {}, known_sizes: {} }
+
+/ "Home" []
+page
+  section
+    container
+      container [color: #ffffff] [text-align: center]
+        image src=hall.jpg
+        container [background-color: rgba(0, 0, 0, 0.4)]
+        heading1 "Breathe out"
+        text "Classes from six" [color: #ffffff]
+        text "<p>For beginners too.</p>"
+        button-group
+          button "Book a class" href=/classes/
+  section anchor=classes [background-color: #f4efe6]
+    container
+      container [grid-template-columns: repeat(2, minmax(0, 1fr))]
+        container
+          heading2 "Morning"
+          text "<p>Slow and long.</p>"
+        container
+          container
+            image src=hall.jpg
+            heading3 "Evening"
+            text "<p>Strong and short.</p>"
+      container
+        accordion "Do I need a mat?"
+          text "<p>We have some.</p>"
+        accordion "Where do I change?"
+          text "<p>Downstairs.</p>"
+        form form=form-1
+
+/classes "Classes" []
+<p>Every day but Sunday.</p>
+
+form form-1 "Ask us" on 1
+  Text "Name" * []
+  Email "Email" * []
+  Textarea "Message" * []
+
+notes
+  Block/et_pb_countdown_timer ×1

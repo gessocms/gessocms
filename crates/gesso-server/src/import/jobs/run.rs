@@ -8,8 +8,8 @@ use super::look;
 use super::site::{self, Ids};
 use super::write::{self, Draft, File, Writer};
 use super::{
-    bundle, day_and_time, entries, folder, plan, reason, report, rights, to_json, Rights, Stop,
-    SOURCE,
+    bundle, day_and_time, entries, folder, plan, reason, report, rights, settled, to_json, Rights,
+    Stop, SOURCE,
 };
 use crate::appearance::{Appearance, StarterLook};
 use crate::auth::AuthUser;
@@ -28,7 +28,7 @@ use gesso_core::content::address::Source;
 use gesso_core::content::value::utc_from_ms;
 use gesso_core::content::{
     new_id, Choice, Collection, Field, FieldOptions, FieldType, Item, ItemStatus, Node, Page,
-    Settings, Site, SortKey, Target, ValidationError, PUBLISHED_AT,
+    Settings, Site, SortKey, SubField, Target, ValidationError, PUBLISHED_AT,
 };
 use gesso_db::collections::{MAX_PER_COLLECTION, MAX_PER_SITE};
 use gesso_db::imports::{self, Entry, Job, Live, Outcome, State, Step};
@@ -39,6 +39,7 @@ use gesso_db::{
     addresses, approvals, audit, collections, items, pages, pending, redirects, schedules, sites,
     DbError,
 };
+use serde_json::json;
 use sqlx::{Acquire, SqliteConnection};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
@@ -123,6 +124,8 @@ pub(super) async fn begin(
         publish,
         schedule: choices.schedule,
         look: look::is_wanted(&menu, choices, current, rights),
+        theme: look::is_worn(bundle, choices, rights),
+        forms: look::forms(choices, rights),
     };
     let list = entries::entries(bundle, plan, current, &choices.skip_hosts, allowed);
     let snapshot = to_json(&current.snapshot)?;
@@ -170,6 +173,10 @@ struct Run<'a> {
     entries: Vec<Entry>,
     files: HashMap<String, File>,
     items: Ids,
+    /// Forms on the site, by their key in the export.
+    forms: BTreeMap<String, String>,
+    /// What to write for names of the old theme that the site does not have.
+    plain: BTreeMap<String, String>,
     /// Collections of the site this import writes to, by their key in the
     /// export.
     collections: HashMap<String, (Collection, Vec<Field>)>,
@@ -192,6 +199,8 @@ pub(super) async fn run(state: &AppState, job: Job) -> Result<(), Stop> {
     run.schema().await?;
     run.fetch_files().await?;
     run.fill().await?;
+    run.make_forms().await?;
+    run.wear().await?;
     run.make_room().await?;
     run.make_items().await?;
     run.link_items().await?;
@@ -204,6 +213,37 @@ pub(super) async fn run(state: &AppState, job: Job) -> Result<(), Stop> {
     run.finish().await
 }
 
+fn choice(value: &str, spec: &FieldSpec) -> Choice {
+    Choice {
+        value: value.to_owned(),
+        label: spec.labels.get(value).cloned().unwrap_or_default(),
+    }
+}
+
+/// A field in the rows of a repeater.
+fn sub_field(spec: &FieldSpec) -> SubField {
+    let is_choice = spec.kind == FieldKind::Select && !spec.choices.is_empty();
+    let kind = match spec.kind {
+        FieldKind::Select if !is_choice => FieldKind::Text,
+        // What it leads to is not known in a row.
+        FieldKind::Ref | FieldKind::MultiRef | FieldKind::Repeater => FieldKind::Json,
+        kind => kind,
+    };
+    let choices = spec.choices.iter().filter(|_| is_choice);
+    SubField {
+        key: spec.key.clone(),
+        name: write::title(&spec.name),
+        field_type: site::type_of(kind),
+        required: false,
+        help: String::new(),
+        options: FieldOptions {
+            multiple: is_choice && spec.multiple,
+            options: choices.map(|value| choice(value, spec)).collect(),
+            ..FieldOptions::default()
+        },
+    }
+}
+
 impl<'a> Run<'a> {
     async fn load(state: &'a AppState, job: Job) -> Result<Self, Stop> {
         let mut conn = state.pool.acquire().await?;
@@ -214,7 +254,7 @@ impl<'a> Run<'a> {
         let snapshot: SiteSnapshot = serde_json::from_str(snapshot).map_err(DbError::from)?;
         let choices: Choices = serde_json::from_str(&job.choices).map_err(DbError::from)?;
         let replaces = snapshot.replaces.clone();
-        let bundle = bundle(state, &job).await?;
+        let bundle = settled(bundle(state, &job).await?, &choices).await?;
         let plan = plan(&bundle, snapshot, choices.clone()).await?;
         let entries = imports::entries(&state.pool, &job.id).await?;
         let mut conn = state.pool.acquire().await?;
@@ -239,6 +279,8 @@ impl<'a> Run<'a> {
             entries,
             files: HashMap::new(),
             items: Ids::new(),
+            forms: BTreeMap::new(),
+            plain: BTreeMap::new(),
             collections: HashMap::new(),
             public_url,
             style: match themed {
@@ -278,6 +320,12 @@ impl<'a> Run<'a> {
         let known = self.of(Step::Item).filter(|e| e.outcome != Outcome::Failed);
         let known = known.filter(|e| e.outcome != Outcome::Pending);
         self.items = known.filter_map(item_id).collect();
+        let forms = self.of(Step::Form).filter(there);
+        let forms = forms.filter_map(|e| Some((e.source.clone(), e.target_id.clone()?)));
+        self.forms = forms.collect();
+        let mut conn = self.state.pool.acquire().await?;
+        let now = crate::appearance::load_in(&mut conn, &self.site.id).await?;
+        self.plain = now.stand_ins(&self.bundle.theme);
         Ok(())
     }
 
@@ -456,10 +504,7 @@ impl<'a> Run<'a> {
                 options.multiple = spec.multiple;
                 options.options = choices
                     .into_iter()
-                    .map(|value| Choice {
-                        value: value.clone(),
-                        label: String::new(),
-                    })
+                    .map(|value| choice(value, spec))
                     .collect();
             }
             FieldKind::Ref | FieldKind::MultiRef => {
@@ -470,6 +515,12 @@ impl<'a> Run<'a> {
                     .iter()
                     .find(|c| Some(c.source.as_str()) == into);
                 options.collection = plan.and_then(|c| c.target.key()).map(str::to_owned);
+            }
+            FieldKind::Repeater => {
+                options.fields = spec.fields.iter().map(sub_field).collect();
+                if options.fields.is_empty() {
+                    return (FieldType::Json, options);
+                }
             }
             _ => {}
         }
@@ -782,6 +833,8 @@ impl<'a> Run<'a> {
             plan: &self.plan,
             files,
             items: &self.items,
+            forms: &self.forms,
+            plain: &self.plain,
             public_url: &self.public_url,
             zone: self.site.time_zone(),
         }
@@ -1193,7 +1246,15 @@ impl<'a> Run<'a> {
                 let shapes = Shape::all(&self.bundle, &self.plan);
                 let own = shapes.iter().find(|s| s.key() == e.collection);
                 let block = match (step, own) {
-                    (Step::Template, Some(own)) => Some(layout::template(own, &shapes, self.style)),
+                    (Step::Template, Some(own)) => match own.old_design(&shapes) {
+                        Some(design) => {
+                            let mut lost = Default::default();
+                            let (node, extras) =
+                                self.writer(&self.files).blocks(&design, &mut lost);
+                            Some(layout::Block { node, extras })
+                        }
+                        None => Some(layout::template(own, &shapes, self.style)),
+                    },
                     (Step::List, Some(own)) => Some(own.list_page(self.style)),
                     (Step::Home, _) => {
                         let about = &self.bundle.site.description;
@@ -1506,8 +1567,89 @@ impl<'a> Run<'a> {
     }
 
     /// Show the menu, on a site without one with a header and a footer.
+    /// The forms of the old site, before the pages that show them.
+    async fn make_forms(&mut self) -> Result<(), Stop> {
+        for at in self.pending(Step::Form) {
+            let mut tx = self.begin().await?;
+            let mut e = self.entries[at].clone();
+            let form = self.bundle.forms.iter().find(|f| f.key == e.source);
+            let why_not = look::forms(&self.choices, &self.rights).err();
+            match (form, e.target_id.clone(), why_not) {
+                (Some(form), Some(id), None) => {
+                    let actor = Actor {
+                        user: &self.user,
+                        ip: None,
+                    };
+                    let made = json!({ "title": form.title, "fields": form.fields });
+                    let site = &self.site.id;
+                    match crate::forms::create_proposed(&mut tx, actor, site, &id, &made).await {
+                        Ok(()) => {
+                            e.outcome = Outcome::Done;
+                            e.memo = Some(made.to_string());
+                            self.forms.insert(e.source.clone(), id);
+                        }
+                        Err(error) => {
+                            fail(
+                                &mut e,
+                                error.body().1["error"]
+                                    .as_str()
+                                    .unwrap_or_default()
+                                    .to_owned(),
+                            );
+                        }
+                    }
+                }
+                (_, _, why) => {
+                    e.outcome = Outcome::Skipped;
+                    e.target_id = None;
+                    e.detail = Some(why.unwrap_or("It is not in this export.").to_owned());
+                }
+            }
+            self.entries[at] = e;
+            self.settle(&mut tx, at).await?;
+            tx.commit().await?;
+        }
+        Ok(())
+    }
+
+    /// Take over the colours, fonts and sizes of the old site, before the pages
+    /// that use them.
+    async fn wear(&mut self) -> Result<(), Stop> {
+        for at in self.pending(Step::Look) {
+            if self.entries[at].source != imports::THEME {
+                continue;
+            }
+            let mut tx = self.begin().await?;
+            let mut e = self.entries[at].clone();
+            if self.rights.look {
+                let mut look = crate::appearance::load_in(&mut tx, &self.site.id).await?;
+                let was = look.worn();
+                look.take_on(&self.bundle.theme);
+                self.plain = look.stand_ins(&self.bundle.theme);
+                e.memo = Some(to_json(&(was, look.worn()))?);
+                let actor = Actor {
+                    user: &self.user,
+                    ip: None,
+                };
+                e.revision = Some(store_look(&mut tx, actor, &self.site.id, look).await?);
+                e.outcome = Outcome::Done;
+                e.detail = look::other_font(&self.bundle.theme);
+            } else {
+                e.outcome = Outcome::Skipped;
+                e.detail = Some("You may not change the look of this site any more.".to_owned());
+            }
+            self.entries[at] = e;
+            self.settle(&mut tx, at).await?;
+            tx.commit().await?;
+        }
+        Ok(())
+    }
+
     async fn make_look(&mut self) -> Result<(), Stop> {
         for at in self.pending(Step::Look) {
+            if self.entries[at].source == imports::THEME {
+                continue;
+            }
             let mut tx = self.begin().await?;
             let mut e = self.entries[at].clone();
             let bundle = Arc::clone(&self.bundle);

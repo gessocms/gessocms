@@ -280,6 +280,7 @@ const EDITOR: &[Line] = &[
     ("GET DELETE", "/imports/{id}", May(ManageSchema), Whole),
     ("POST", "/imports/{id}/cancel", May(ManageSchema), Whole),
     ("PUT", "/imports/{id}/choices", May(ManageSchema), Whole),
+    ("POST", "/imports/{id}/compare", May(ManageSchema), Whole),
     ("GET", "/imports/{id}/entries", May(ManageSchema), Whole),
     ("POST", "/imports/{id}/files", May(ManageSchema), Whole),
     ("GET", "/imports/{id}/plan", May(ManageSchema), Whole),

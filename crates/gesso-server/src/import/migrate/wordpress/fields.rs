@@ -11,7 +11,7 @@ use crate::import::migrate::infer::{self, Column, Guess};
 use crate::import::migrate::markup;
 use crate::import::migrate::notes::NoteKind;
 use crate::import::migrate::slug::Taken;
-use serde_json::{Map, Value};
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Shop fields: key in WordPress, key here, label, type.
@@ -110,6 +110,14 @@ pub fn is_kept(key: &str, value: &str) -> bool {
                     | "_wp_attachment_image_alt"
                     | "_wp_old_slug"
                     | "_elementor_edit_mode"
+                    | "_elementor_data"
+                    | "_elementor_page_settings"
+                    | "_elementor_template_type"
+                    | "_bricks_page_content"
+                    | "_bricks_page_content_2"
+                    | "_bricks_editor_mode"
+                    | "_form"
+                    | "_hash"
             )
             || [
                 "_menu_item_",
@@ -336,8 +344,13 @@ enum Read {
     Day,
     Moment,
     Data,
-    Rows,
+    /// The fields of a row.
+    Rows(MetaFields),
 }
+
+/// Rows of one value, and fields of a row. Forms do not have more.
+const MAX_ROWS: usize = 500;
+const MAX_ROW_FIELDS: usize = 20;
 
 impl MetaFields {
     /// Settle on names and types by looking at every post of the collection.
@@ -378,7 +391,7 @@ impl MetaFields {
         order.sort_by_key(|(key, _)| *key);
         let fields = order
             .into_iter()
-            .map(|(key, _)| MetaField::find(key, posts, cx, taken))
+            .map(|(key, _)| MetaField::find(key, posts, cx, taken, assets))
             .collect();
         Self(fields)
     }
@@ -442,7 +455,13 @@ fn row_parts(key: &str) -> impl Iterator<Item = (&str, usize, &str)> {
 }
 
 impl MetaField {
-    fn find(key: &str, posts: &[&RawPost], cx: &Context<'_>, taken: &mut Taken) -> Self {
+    fn find(
+        key: &str,
+        posts: &[&RawPost],
+        cx: &Context<'_>,
+        taken: &mut Taken,
+        assets: &mut Assets,
+    ) -> Self {
         let values = || posts.iter().filter_map(|p| Some((*p, p.meta(key)?)));
         let shop = SHOP.iter().find(|(k, ..)| *k == key);
         let definition = posts.iter().find_map(|p| cx.definitions.of(p, key));
@@ -490,8 +509,13 @@ impl MetaField {
             "select" | "radio" | "button_group" | "checkbox" => {
                 Read::Choices(definition.map(|d| d.choices.clone()).unwrap_or_default())
             }
-            "repeater" | "flexible_content" => Read::Rows,
-            _ if is_acf && posts.iter().any(|p| has_rows(p, key)) => Read::Rows,
+            _ if is_acf && posts.iter().any(|p| has_rows(p, key)) => {
+                let rows: Vec<RawPost> = values().flat_map(|(p, raw)| rows(p, key, raw)).collect();
+                let rows: Vec<&RawPost> = rows.iter().collect();
+                let mut taken = Taken::default();
+                let fields = MetaFields::find(&rows, cx, &mut taken, MAX_ROW_FIELDS, assets);
+                Read::Rows(fields)
+            }
             _ if is_acf && all(&is_upload) => Read::Upload(FieldKind::Image),
             _ if is_acf && all(&|v| matches!(v.len(), 8) && acf_day(v).is_some()) => Read::Day,
             _ if all(&|v| {
@@ -515,10 +539,12 @@ impl MetaField {
             Read::Link => FieldKind::Url,
             Read::Day => FieldKind::Date,
             Read::Moment => FieldKind::DateTime,
-            Read::Data | Read::Rows => FieldKind::Json,
+            Read::Data => FieldKind::Json,
+            Read::Rows(_) => FieldKind::Repeater,
             Read::Posts | Read::Terms | Read::Choices(_) => FieldKind::Text,
         };
         match &read {
+            Read::Rows(fields) => spec.fields = fields.specs().collect(),
             Read::Guessed(g) if g.kind == FieldKind::Select => spec.choices = column.choices(),
             Read::Choices(labels) => {
                 let used: BTreeSet<String> =
@@ -619,7 +645,11 @@ impl MetaField {
                 (!slugs.is_empty()).then_some(FieldValue::Refs(slugs))?
             }
             Read::Data => FieldValue::Json(php::unserialize(raw)?),
-            Read::Rows => FieldValue::Json(rows(post, &self.source, raw)?),
+            Read::Rows(fields) => {
+                let rows = rows(post, &self.source, raw);
+                let rows = rows.iter().map(|row| fields.values(row, cx, assets));
+                FieldValue::Rows(rows.collect())
+            }
         })
     }
 }
@@ -695,28 +725,71 @@ fn row_values<'a>(
         })
 }
 
-/// A repeating group as a list of objects.
-fn rows(post: &RawPost, base: &str, raw: &str) -> Option<Value> {
+/// The rows of a repeating group, each like a post with fields of its own.
+/// What repeats in a row again is a list of values there.
+fn rows(post: &RawPost, base: &str, raw: &str) -> Vec<RawPost> {
     let layouts = php::list(raw);
-    let mut rows: BTreeMap<usize, Map<String, Value>> = BTreeMap::new();
+    let mut rows: BTreeMap<usize, Vec<(String, String)>> = BTreeMap::new();
+    let mut inner: BTreeMap<usize, Vec<(String, String)>> = BTreeMap::new();
     for (row, sub, value) in row_values(post, base) {
-        let value = match php::looks_serialized(value) {
-            true => php::unserialize(value).unwrap_or_else(|| value.into()),
-            false => value.into(),
-        };
-        let row_values = rows.entry(row).or_insert_with(|| {
-            let mut map = Map::new();
-            if let Some(layout) = layouts
-                .get(row)
-                .filter(|_| layouts.len() > 1 || raw.starts_with('a'))
-            {
-                map.insert("layout".into(), layout.as_str().into());
-            }
-            map
+        if rows.len() >= MAX_ROWS && !rows.contains_key(&row) {
+            continue;
+        }
+        let is_inner = row_parts(sub).any(|(inner, _, _)| {
+            let field = post.meta(&format!("_{base}_{row}_{inner}"));
+            field.is_some_and(|f| f.starts_with("field_"))
         });
-        row_values.insert(sub.to_owned(), value);
+        let own = rows.entry(row).or_insert_with(|| {
+            let layout = layouts.get(row).filter(|_| raw.starts_with('a'));
+            layout
+                .map(|l| ("layout".to_owned(), l.clone()))
+                .into_iter()
+                .collect()
+        });
+        if is_inner {
+            inner
+                .entry(row)
+                .or_default()
+                .push((sub.to_owned(), value.to_owned()));
+            continue;
+        }
+        if let Some(field) = post.meta(&format!("_{base}_{row}_{sub}")) {
+            own.push((format!("_{sub}"), field.to_owned()));
+        }
+        own.push((sub.to_owned(), value.to_owned()));
     }
-    (!rows.is_empty()).then(|| Value::Array(rows.into_values().map(Value::Object).collect()))
+    for (row, all) in inner {
+        let Some(own) = rows.get_mut(&row) else {
+            continue;
+        };
+        // Its own value only says how many there are.
+        for (key, value) in own.iter_mut().filter(|(k, _)| !k.starts_with('_')) {
+            let prefix = format!("{key}_");
+            let within = all.iter().filter_map(|(sub, v)| {
+                let (row, _) = sub.strip_prefix(&prefix)?.split_once('_')?;
+                row.parse::<usize>().ok().map(|_| v.trim())
+            });
+            let words: Vec<&str> = within.collect();
+            if !words.is_empty() {
+                *value = words.join("\n");
+            }
+        }
+        own.retain(|(k, v)| {
+            !(k.starts_with('_')
+                && v.starts_with("field_")
+                && all
+                    .iter()
+                    .any(|(sub, _)| sub.starts_with(&format!("{}_", &k[1..]))))
+        });
+    }
+    let row = |mut meta: Vec<(String, String)>| {
+        meta.sort();
+        RawPost {
+            meta,
+            ..RawPost::default()
+        }
+    };
+    rows.into_values().map(row).collect()
 }
 
 #[cfg(test)]

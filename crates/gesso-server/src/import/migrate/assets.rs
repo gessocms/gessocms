@@ -415,7 +415,8 @@ pub fn join(dir: &str, path: &str) -> Option<String> {
 }
 
 fn root_relative(url: &Url) -> String {
-    let mut out = url.path().to_owned();
+    // Two of them at the start would lead to another host.
+    let mut out = format!("/{}", url.path().trim_start_matches('/'));
     if let Some(q) = url.query() {
         out.push('?');
         out.push_str(q);
@@ -540,6 +541,7 @@ mod tests {
                 Some("https://other.example/a%20b%22c"),
             ),
             ("//cdn.example/x", Some("https://cdn.example/x")),
+            ("https://old.example//cdn.example/x", Some("/cdn.example/x")),
             (
                 "mailto:me@old.example?subject=Hi there",
                 Some("mailto:me@old.example?subject=Hi%20there"),

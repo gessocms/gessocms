@@ -3,7 +3,7 @@
 
 use crate::import::entities;
 use crate::import::migrate::assets::Assets;
-use crate::import::migrate::markup::{escape_attr, escape_text};
+use crate::import::migrate::markup::{self, escape_attr, escape_text};
 use crate::import::migrate::notes::NoteKind;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -17,17 +17,17 @@ pub trait Library {
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
-struct Code<'a> {
-    name: &'a str,
+pub struct Code<'a> {
+    pub name: &'a str,
     /// Positional values have an empty name.
     attrs: Vec<(String, String)>,
-    self_closing: bool,
+    pub self_closing: bool,
     /// Bytes up to and including `]`.
-    len: usize,
+    pub len: usize,
 }
 
 impl Code<'_> {
-    fn attr(&self, names: &[&str]) -> Option<&str> {
+    pub fn attr(&self, names: &[&str]) -> Option<&str> {
         names.iter().find_map(|n| {
             self.attrs
                 .iter()
@@ -37,7 +37,7 @@ impl Code<'_> {
         })
     }
 
-    fn ids(&self, names: &[&str]) -> Vec<u64> {
+    pub fn ids(&self, names: &[&str]) -> Vec<u64> {
         self.attr(names)
             .unwrap_or("")
             .split(',')
@@ -136,13 +136,58 @@ pub fn expand(html: &str, library: &dyn Library, assets: &mut Assets) -> String 
 }
 
 /// Where the last `[/name]` of each name starts.
-fn closings(html: &str) -> BTreeMap<&str, usize> {
+pub fn closings(html: &str) -> BTreeMap<&str, usize> {
     html.match_indices("[/")
         .filter_map(|(i, _)| Some((closing(&html[i..])?, i)))
         .collect()
 }
 
-fn closing(rest: &str) -> Option<&str> {
+/// The words of a text without its shortcodes, and with those that page
+/// builders write into them.
+pub fn without(html: &str) -> String {
+    const SAID: &[&str] = &[
+        "title",
+        "heading",
+        "subhead",
+        "button_text",
+        "button_one_text",
+        "button_two_text",
+        "author",
+        "name",
+    ];
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(at) = rest.find('[') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        if let Some(name) = closing(rest) {
+            out.push_str("<br>");
+            rest = &rest[name.len() + 3..];
+            continue;
+        }
+        let Some(code) = parse(rest) else {
+            out.push('[');
+            rest = &rest[1..];
+            continue;
+        };
+        out.push_str("<br>");
+        // Code of its own, packed so that nobody can read it.
+        if code.name.starts_with("vc_raw_") {
+            let end = rest.find(&format!("[/{}]", code.name));
+            rest = &rest[end.unwrap_or(rest.len())..];
+            continue;
+        }
+        for words in SAID.iter().filter_map(|n| code.attr(&[*n])) {
+            out.push_str(&markup::escape_text(&markup::plain(words)));
+            out.push_str("<br>");
+        }
+        rest = &rest[code.len..];
+    }
+    out.push_str(rest);
+    out
+}
+
+pub fn closing(rest: &str) -> Option<&str> {
     let name = rest.strip_prefix("[/")?;
     let len = name_len(name);
     (len > 0 && name[len..].starts_with(']')).then(|| &name[..len])
@@ -219,7 +264,7 @@ impl Tags {
 }
 
 /// Read `[name …]`.
-fn parse(s: &str) -> Option<Code<'_>> {
+pub fn parse(s: &str) -> Option<Code<'_>> {
     const MAX: usize = 16 * 1024;
     let len = name_len(s.get(1..)?);
     if len == 0 {

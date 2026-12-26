@@ -6,6 +6,7 @@ import { getEntries, getReport, type Entry, type Job, type Report, type Step } f
 import { count, linkTo, listOf, ONE, results, STEPS } from './logic';
 import { NextSteps } from './NextSteps';
 import { Differences, Fold } from './parts';
+import { Pages } from './Pages';
 import { Problem } from '../ui/loaded';
 import { Skeleton } from '../ui/kit';
 import { t } from '../words';
@@ -112,6 +113,8 @@ export function Outcome({ job, siteId, changed }: { job: Job; siteId: string; ch
   const online = job.progress.reduce((n, p) => n + p.published, 0);
   const silent = report?.drafts_because ? undefined : report?.notes.find((note) => note.kind === 'visibility' && note.name === 'draft');
   const untitled = report?.notes.find((note) => note.kind === 'visibility' && note.name === 'untitled');
+  // Lines that are missing are shown with their page.
+  const notes = report?.notes.filter((note) => note.kind !== 'words') ?? [];
   if (job.state === 'undone') {
     return <>
       <section class="settings-card"><h2>{t('imports.Outcome.this_import_was_taken_back')}</h2><p>{t('imports.Outcome.what_it_had_made_is')}</p></section>
@@ -121,7 +124,7 @@ export function Outcome({ job, siteId, changed }: { job: Job; siteId: string; ch
   return <>
     {done && <section class="settings-card">
       <h2>{failed ? t('imports.Outcome.imported_except_for', { failed: count(failed, t('imports.Outcome.thing'), t('imports.Outcome.things')) }) : t('imports.Outcome.everything_is_here')}</h2>
-      <ul class="import-results">{results(job).map((line) => <li key={line}>{line}</li>)}</ul>
+      <ul class="import-results">{results(job, report).map((line) => <li key={line}>{line}</li>)}</ul>
       {report?.drafts_because ? <p>{DRAFTS[report.drafts_because]}</p>
         : online > 0 && !silent && <p>{!job.next || job.next.hidden.length + job.next.drafts === 0 ? t('imports.Outcome.what_was_public_before_is')
           : t('imports.Outcome.visitors_do_not_find_everything')}</p>}
@@ -134,10 +137,11 @@ export function Outcome({ job, siteId, changed }: { job: Job; siteId: string; ch
     <Failed job={job} />
     {/* Until then they tell what is planned, with links to what is not there yet. */}
     {done && <Remarks job={job} />}
+    {done && !!report?.pages?.length && <Pages job={job} pages={report.pages} />}
     {error && <Problem retry={() => again((n) => n + 1)}>{error}</Problem>}
-    {report && report.notes.length + report.links.broken + report.lost.length + report.comments.total + report.menus.length > 0 && <section class="settings-section">
+    {report && notes.length + report.links.broken + report.lost.length + report.comments.total + report.menus.length > 0 && <section class="settings-section">
       <h2>{t('imports.Outcome.what_did_not_come_along')}</h2>
-      <Differences notes={report.notes} links={report.links} comments={report.comments} menus={report.menus}
+      <Differences notes={notes} links={report.links} comments={report.comments} menus={report.menus}
         lost={{ total: report.lost.length, list: report.lost }} />
     </section>}
   </>;

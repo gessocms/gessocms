@@ -6,7 +6,7 @@ use super::{write, Rights};
 use crate::appearance::{MenuEntry, MAX_LINKS};
 use crate::import::migrate::{
     Action, Choices, CollectionKind, ImportBundle, ImportPlan, ListPlace, MenuItem, PagePlan,
-    Status, Target,
+    Status, Target, Theme,
 };
 use serde::Serialize;
 
@@ -48,6 +48,42 @@ pub(super) fn is_wanted(
     rights: &Rights,
 ) -> bool {
     choices.menu && rights.look && can_have(menu, current)
+}
+
+/// Whether an import with these choices takes over the colours of the old site.
+pub(super) fn is_worn(bundle: &ImportBundle, choices: &Choices, rights: &Rights) -> bool {
+    choices.look && rights.look && !bundle.theme.is_empty()
+}
+
+/// Why the forms of the old site do not come in, or whether they are wanted.
+pub(super) fn forms(choices: &Choices, rights: &Rights) -> Result<bool, &'static str> {
+    match (choices.forms, rights.publish, rights.approval) {
+        (false, _, _) => Ok(false),
+        (_, false, _) => {
+            Err("A form takes messages at once, so somebody who may publish has to add it.")
+        }
+        (_, _, true) => {
+            Err("A form takes messages at once, and this site asks for approval first.")
+        }
+        _ => Ok(true),
+    }
+}
+
+/// What to say when the font of the old site is not one that devices have.
+pub(super) fn other_font(theme: &Theme) -> Option<String> {
+    let mut names: Vec<&str> = theme
+        .font
+        .iter()
+        .chain(&theme.headings)
+        .map(String::as_str)
+        .collect();
+    names.dedup();
+    (!names.is_empty()).then(|| {
+        format!(
+            "The old site used {}. A font like it that every device has stands in, so nothing is loaded from elsewhere. You can choose another one under Design.",
+            names.join(" and ")
+        )
+    })
 }
 
 /// A site that has a menu gets another one only from its old site.

@@ -31,6 +31,7 @@ pub fn kinds(kind: FieldKind) -> &'static [FieldKind] {
         File => &[File],
         Ref => &[Ref],
         MultiRef => &[MultiRef],
+        Repeater => &[Repeater],
         Json => &[Json],
     }
 }

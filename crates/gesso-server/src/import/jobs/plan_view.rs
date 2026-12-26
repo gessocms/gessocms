@@ -15,6 +15,8 @@ use std::collections::HashMap;
 
 const SAMPLES: usize = 5;
 const LISTED: usize = 100;
+/// All that a person may have to decide, for a hundred locations.
+const DECIDED: usize = 2_000;
 const SAMPLE_CHARS: usize = 120;
 
 pub(super) fn view(
@@ -73,6 +75,13 @@ pub(super) fn view(
         "members": members,
         "menus": menus(bundle, plan),
         "menu": menu(bundle, plan, current, rights),
+        "look": look_of(bundle, rights),
+        "forms": forms(bundle, choices, rights),
+        // What is different at one location, for a person to decide.
+        "decisions": {
+            "total": bundle.decisions.len(),
+            "list": &bundle.decisions[..bundle.decisions.len().min(DECIDED)],
+        },
         // Here already from an earlier import.
         "known": plan.known,
         // Drafts of the site that move.
@@ -107,6 +116,45 @@ fn menu(bundle: &ImportBundle, plan: &ImportPlan, current: &Current, rights: &Ri
         "name": menu.name,
         "links": menu.links,
         "left_out": menu.left_out,
+    })
+}
+
+/// Colours, fonts and sizes of the old site.
+fn look_of(bundle: &ImportBundle, rights: &Rights) -> Value {
+    let theme = &bundle.theme;
+    let mut colours: Vec<&str> = [&theme.paper, &theme.ink, &theme.accent]
+        .into_iter()
+        .flatten()
+        .map(String::as_str)
+        .collect();
+    colours.extend(theme.colors.iter().map(|c| c.value.as_str()));
+    json!({
+        "can": rights.look && !theme.is_empty(),
+        "reason": match (rights.look, rights.approval) {
+            (true, _) => None,
+            (_, true) => Some("approval"),
+            _ => Some("permission"),
+        },
+        "colours": colours,
+        "fonts": theme.font.iter().chain(&theme.headings).collect::<Vec<_>>(),
+        "sizes": theme.sizes.len(),
+    })
+}
+
+fn forms(bundle: &ImportBundle, choices: &Choices, rights: &Rights) -> Value {
+    let wanted = Choices {
+        forms: true,
+        ..choices.clone()
+    };
+    let list = bundle
+        .forms
+        .iter()
+        .take(LISTED)
+        .map(|f| json!({ "title": f.title, "fields": f.fields.len(), "uses": f.uses }));
+    json!({
+        "total": bundle.forms.len(),
+        "list": list.collect::<Vec<_>>(),
+        "reason": look::forms(&wanted, rights).err(),
     })
 }
 
@@ -227,6 +275,13 @@ fn text_of(value: &FieldValue) -> String {
             .collect::<Vec<_>>()
             .join(", "),
         FieldValue::Choices(list) | FieldValue::Refs(list) => list.join(", "),
+        FieldValue::Rows(rows) => {
+            let row = |row: &std::collections::BTreeMap<String, FieldValue>| {
+                let all: Vec<String> = row.values().map(text_of).collect();
+                all.join(" ")
+            };
+            rows.iter().take(3).map(row).collect::<Vec<_>>().join(", ")
+        }
         FieldValue::Json(v) => v.to_string(),
     };
     let short: String = text.split_whitespace().collect::<Vec<_>>().join(" ");

@@ -3,8 +3,8 @@
 
 use super::site::{self, Current};
 use super::{
-    bundle, folder, has_source, plan, plan_view, remove_folder, run, to_json, undo, Rights, Stop,
-    NO_SOURCE, SOURCE,
+    bundle, folder, has_source, plan, plan_view, remove_folder, run, settled, to_json, undo,
+    Rights, Stop, NO_SOURCE, SOURCE,
 };
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
@@ -53,6 +53,7 @@ pub(crate) fn router() -> Router<AppState> {
         .route("/imports/{id}/undo", post(take_back))
         .route("/imports/{id}/entries", get(entries))
         .route("/imports/{id}/report", get(report))
+        .route("/imports/{id}/compare", post(super::compare::compare))
 }
 
 /// Mounted beside the media upload, outside the short request timeout.
@@ -85,7 +86,7 @@ impl From<Stop> for Fail {
     }
 }
 
-async fn find(state: &AppState, user: &AuthUser, id: &str) -> Res<Job> {
+pub(super) async fn find(state: &AppState, user: &AuthUser, id: &str) -> Res<Job> {
     may_import(user)?;
     Ok(imports::get(&state.pool, id)
         .await?
@@ -446,6 +447,9 @@ struct Next {
     planned: i64,
     /// The site has a menu, from the import or from somebody.
     has_menu: bool,
+    /// What people did for this import so far: choices, and changes in the
+    /// editor. Breaks do not count.
+    minutes: i64,
     /// Drafts of the site that keep visitors from what is online now.
     hidden: Vec<Hidden>,
 }
@@ -460,6 +464,7 @@ struct Hidden {
 async fn next_steps(state: &AppState, job: &Job) -> Res<Next> {
     let drafts = imports::unpublished(&state.pool, &job.id).await?;
     let planned = imports::planned(&state.pool, &job.id).await?;
+    let worked = imports::worked(&state.pool, &job.id).await?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     let site = gesso_db::sites::get_in(&mut conn, &job.site_id)
         .await?
@@ -471,6 +476,7 @@ async fn next_steps(state: &AppState, job: &Job) -> Res<Next> {
         drafts,
         planned,
         needs_approval: approvals::required(&mut conn, &job.site_id).await?,
+        minutes: (worked + 59_999) / 60_000,
         has_menu: !look.links().is_empty(),
         hidden: imports::hidden_pages_in(&mut conn, &job.id)
             .await?
@@ -506,8 +512,8 @@ async fn make_plan(state: &AppState, job: &Job, user: &AuthUser) -> Res<Made> {
     if !has_source(state, &job.id).await {
         return Err(Stop::problem(NO_SOURCE).into());
     }
-    let bundle = bundle(state, job).await?;
     let choices: Choices = serde_json::from_str(&job.choices).map_err(DbError::from)?;
+    let bundle = settled(bundle(state, job).await?, &choices).await?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     let current = site::load(&mut conn, &job.site_id, &bundle).await?;
     let approval = approvals::required(&mut conn, &job.site_id).await?;
@@ -594,6 +600,7 @@ async fn choose(
     if job.state != State::Review {
         return Err(ApiError::conflict("This import has started already.").into());
     }
+    imports::work_in(&mut tx, &id).await?;
     imports::set_choices(&mut tx, &id, &to_json(&choices)?).await?;
     tx.commit().await.map_err(DbError::from)?;
     let job = find(&state, &user, &id).await?;

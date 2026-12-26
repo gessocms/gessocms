@@ -1,6 +1,6 @@
 //! Site forms and their public submission pages.
 pub(crate) mod csv;
-mod fields;
+pub(crate) mod fields;
 pub(crate) mod languages;
 pub(crate) mod mail;
 pub(crate) mod messages;
@@ -243,6 +243,41 @@ pub(crate) async fn create_proposed(
         serde_json::from_value(form["fields"].clone()).map_err(DbError::from)?;
     let form = (id, title, fields.as_slice());
     insert(conn, actor, site, form, &Settings::default()).await
+}
+
+/// Take back a form of an import, which made it as `then` says. The answer is
+/// why it stays.
+pub(crate) async fn withdraw(
+    conn: &mut sqlx::SqliteConnection,
+    actor: Actor<'_>,
+    site: &str,
+    id: &str,
+    then: &str,
+) -> Result<Option<String>, DbError> {
+    let Some(now) = shown(conn, site, id).await? else {
+        return Ok(None);
+    };
+    let then: Value = serde_json::from_str(then)?;
+    let is_used: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM form_submissions WHERE form_id = ?)")
+            .bind(id)
+            .fetch_one(&mut *conn)
+            .await?;
+    let why = if is_used {
+        Some("It has messages, so it stays.")
+    } else if now["title"] != then["title"] || now["fields"] != then["fields"] {
+        Some("It was changed since, so it stays.")
+    } else {
+        None
+    };
+    if why.is_none() {
+        log(conn, "form.delete", actor, id, None).await?;
+        sqlx::query("DELETE FROM forms WHERE id = ?")
+            .bind(id)
+            .execute(conn)
+            .await?;
+    }
+    Ok(why.map(str::to_owned))
 }
 
 /// Add a form that a starter brings along.

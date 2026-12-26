@@ -295,7 +295,11 @@ async fn read_uses(
     Ok(Json(json!({ "places": places.collect::<Vec<_>>() })).into_response())
 }
 
-async fn uses(conn: &mut SqliteConnection, site: &str, of: &Used) -> Result<Usage, DbError> {
+pub(super) async fn uses(
+    conn: &mut SqliteConnection,
+    site: &str,
+    of: &Used,
+) -> Result<Usage, DbError> {
     let target = match of {
         Used::Variable(variable, _) => usage::Target::Variable { site, variable },
         Used::Look(Looks::Block, class, _) => usage::Target::Class { site, class },

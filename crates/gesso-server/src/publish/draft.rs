@@ -528,6 +528,19 @@ async fn respond(
     Ok((headers, Html(html)))
 }
 
+/// The page of a draft as visitors would get it, or nothing for something
+/// without a page of its own.
+pub(crate) async fn draft_html(state: &AppState, reach: &Reach, target: &Target) -> Res<String> {
+    let mut draft = Draft::load(state, reach, target, None, 1).await?;
+    let filled = draft.filled.take().ok_or_else(ApiError::not_found)?;
+    let shown = blocking(move || {
+        let html = draft.site.html(&filled.page)?;
+        draft.site.texts.check()?;
+        Ok(html)
+    });
+    shown.await.map_err(broken)
+}
+
 /// How much a finding matters.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "lowercase")]

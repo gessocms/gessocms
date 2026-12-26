@@ -146,17 +146,21 @@ fn damaged(bytes: &[u8], r: &mut Random) -> Vec<u8> {
 
 /// Parse, check and plan. Refusing is fine, breaking is not.
 fn survives(name: &str, bytes: &[u8], seed: u64) -> bool {
+    survives_as(name, bytes, bytes.len(), seed)
+}
+
+/// `size` is how much `bytes` hold when they are unpacked.
+fn survives_as(name: &str, bytes: &[u8], size: usize, seed: u64) -> bool {
     let start = std::time::Instant::now();
     let (result, peak) = thread_peak_of(|| read(name, bytes));
     // An item costs a kilobyte even when its row has two letters.
     let items = result.as_ref().map_or(0, |b| {
         b.pages.len() + b.collections.iter().map(|c| c.items.len()).sum::<usize>()
     });
-    let allowed = 8 * 1024 * 1024 + 60 * bytes.len() + 1024 * items;
+    let allowed = 8 * 1024 * 1024 + 60 * size + 1024 * items;
     assert!(
         peak < allowed,
-        "{name}, seed {seed}: {peak} bytes for {}",
-        bytes.len()
+        "{name}, seed {seed}: {peak} bytes for {size}"
     );
     let Ok(bundle) = result else {
         return false;
@@ -171,18 +175,153 @@ fn survives(name: &str, bytes: &[u8], seed: u64) -> bool {
 }
 
 fn fuzz(name: &str, bytes: &[u8]) {
+    let good = read_of_all(name, bytes);
+    // Were everything refused, the test would look at nothing.
+    assert!(good * 20 > rounds(), "{name}: only {good} files were read");
+}
+
+fn read_of_all(name: &str, bytes: &[u8]) -> u64 {
     let mut good = 0;
     for seed in 1..=rounds() {
         let mut r = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
         good += u64::from(survives(name, &damaged(bytes, &mut r), seed));
     }
-    // Were everything refused, the test would look at nothing.
-    assert!(good * 20 > rounds(), "{name}: only {good} files were read");
+    good
 }
 
 #[test]
 fn damaged_wordpress_exports() {
     fuzz("wordpress.xml", &fixture("wordpress.xml"));
+}
+
+#[test]
+fn damaged_pages_of_page_builders() {
+    for name in [
+        "gutenberg",
+        "elementor",
+        "divi",
+        "wpbakery",
+        "bricks",
+        "acf",
+    ] {
+        let bytes = fixture(&format!("builders/{name}.xml"));
+        assert!(read_of_all(&format!("{name}.xml"), &bytes) > 0);
+    }
+}
+
+/// What a builder keeps is a text in a text. Damage it after it was read from
+/// the file, so that what gets as far as the builder is really broken.
+#[test]
+fn damaged_settings_of_page_builders() {
+    for (name, open, close) in [
+        ("elementor", "<![CDATA[[{\"id\"", "]]>"),
+        ("bricks", "<![CDATA[a:", "]]>"),
+        ("wpbakery", "<![CDATA[[vc_row", "]]>"),
+        ("divi", "<![CDATA[[et_pb_section", "]]>"),
+        ("gutenberg", "<![CDATA[<!-- wp:", "]]>"),
+    ] {
+        let whole = String::from_utf8(fixture(&format!("builders/{name}.xml"))).unwrap();
+        let at = whole.find(open).unwrap_or_else(|| panic!("{name}")) + "<![CDATA[".len();
+        let end = at + whole[at..].find(close).unwrap();
+        for seed in 1..=rounds() {
+            let mut r = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+            let broken = damaged(&whole.as_bytes()[at..end], &mut r);
+            let broken = String::from_utf8_lossy(&broken).replace("]]>", "");
+            let broken: String = broken.chars().filter(|c| !c.is_control()).collect();
+            let file = format!("{}{broken}{}", &whole[..at], &whole[end..]);
+            assert!(survives(name, file.as_bytes(), seed), "{name}, seed {seed}");
+        }
+    }
+}
+
+/// A site as it is read at its address: one JSON value in each line.
+const PUBLIC: &str = r##"{"gesso_site":1,"part":"site","name":"Harbour","description":"Boats","home":"https://harbour.example","language":"en","css":":root{--wp--preset--color--primary:#0a5c36;--wp--preset--font-size--big:3rem;}"}
+{"part":"taxonomies","list":[{"rest_base":"categories","slug":"category"}]}
+{"part":"terms","taxonomy":"category","list":[{"id":3,"slug":"news","name":"News","parent":0}]}
+{"part":"users","list":[{"id":1,"slug":"mara","name":"Mara"}]}
+{"part":"media","list":[{"id":9,"source_url":"https://harbour.example/wp-content/uploads/a.jpg","alt_text":"A boat","title":{"rendered":"a"}}]}
+{"part":"posts","list":[{"id":7,"slug":"boats","link":"https://harbour.example/boats/","status":"publish","type":"page","title":{"rendered":"Boats"},"content":{"rendered":"<div class=\"wp-block-columns\"><div class=\"wp-block-column\"><h2 class=\"wp-block-heading has-primary-color\">Rowing</h2><p>From $10.</p></div></div><form class=\"wpcf7-form\"><label>Name <input type=\"text\"></label><input type=\"submit\" value=\"Send\"></form>"},"excerpt":{"rendered":""},"date_gmt":"2024-05-01T10:00:00","parent":0,"featured_media":9,"author":1},{"id":8,"slug":"spring","link":"https://harbour.example/spring/","status":"publish","type":"post","title":{"rendered":"Spring"},"content":{"rendered":"<p>Soon.</p>"},"categories":[3],"date_gmt":"2024-05-02T10:00:00","author":1}]}
+"##;
+
+#[test]
+fn damaged_answers_of_a_public_site() {
+    let good = read("site.json", PUBLIC.as_bytes()).unwrap();
+    assert_eq!(good.pages[0].title, "Boats");
+    assert!(good.pages[0].layout.is_some(), "{:?}", good.pages[0]);
+    let is_cut = |b: &ImportBundle| b.notes.iter().any(|n| n.name == "large site");
+    let cut = format!("{PUBLIC}{{\"part\":\"cut\"}}\n");
+    assert!(!is_cut(&good) && is_cut(&read("site.json", cut.as_bytes()).unwrap()));
+    for seed in 1..=rounds() {
+        let mut r = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        let lines: Vec<String> = PUBLIC
+            .lines()
+            .map(|line| {
+                let mut value: serde_json::Value = serde_json::from_str(line).unwrap();
+                // The first line says what the file is.
+                if value.get("gesso_site").is_none() {
+                    break_value(&mut value, &mut r);
+                }
+                value.to_string()
+            })
+            .collect();
+        let first = PUBLIC.lines().next().unwrap();
+        let file = format!("{first}\n{}", lines[1..].join("\n"));
+        survives("site.json", file.as_bytes(), seed);
+        survives("site.json", &damaged(PUBLIC.as_bytes(), &mut r), seed);
+    }
+}
+
+#[test]
+fn damaged_files_beside_an_export() {
+    let export = fixture("builders/gutenberg.xml");
+    let theme = br##"{"version":2,"settings":{"color":{"palette":[{"slug":"rye","color":"#e8d9c3","name":"Rye"}]},"typography":{"fontSizes":[{"slug":"big","size":"3rem","name":"Big"}]}},"styles":{"color":{"background":"#fff","text":"var(--wp--preset--color--rye)"}}}"##;
+    let gravity = br#"{"0":{"title":"Order","fields":[{"type":"text","label":"Name","isRequired":true},{"type":"select","label":"Which","choices":[{"text":"Rye","value":"r"}]}]},"version":"2.8"}"#;
+    let leads = b"source,target,regex,code\n/old,/new/,0,301\n^/a(.*)$,/b$1,1,301\n";
+    for seed in 1..=rounds() {
+        let mut r = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        let mut files = [theme.to_vec(), gravity.to_vec(), leads.to_vec()];
+        for file in &mut files[..2] {
+            if let Ok(mut value) = serde_json::from_slice(file) {
+                break_value(&mut value, &mut r);
+                *file = value.to_string().into_bytes();
+            }
+        }
+        files[2] = damaged(&files[2], &mut r);
+        let size = export.len() + files.iter().map(Vec::len).sum::<usize>();
+        let [theme, gravity, leads] = &files;
+        let bytes = zip(&[
+            ("site.xml", &export),
+            ("theme.json", theme),
+            ("forms.json", gravity),
+            ("redirects.csv", leads),
+        ]);
+        // Whatever is wrong beside it, the export itself is read.
+        assert!(survives_as("site.zip", &bytes, size, seed), "seed {seed}");
+    }
+}
+
+#[test]
+fn damaged_networks() {
+    let names = ["main", "austin", "denver", "seattle"];
+    let sites = names.map(|name| fixture(&format!("network/{name}.xml")));
+    // What is worked out once for the whole server does not count.
+    let named = names.map(|name| format!("{name}.xml"));
+    let good = named.iter().map(String::as_str);
+    let good: Vec<(&str, &[u8])> = good.zip(sites.iter().map(|s| &s[..])).collect();
+    read("network.zip", &zip(&good)).unwrap();
+    for seed in 1..=rounds() / 2 {
+        let mut r = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        let mut files: Vec<(&str, Vec<u8>)> = names.into_iter().zip(sites.clone()).collect();
+        let hit = r.below(files.len());
+        files[hit].1 = damaged(&files[hit].1, &mut r);
+        let files: Vec<(String, Vec<u8>)> = files
+            .into_iter()
+            .map(|(name, bytes)| (format!("{name}.xml"), bytes))
+            .collect();
+        let files: Vec<(&str, &[u8])> = files.iter().map(|(n, b)| (n.as_str(), &b[..])).collect();
+        let size = files.iter().map(|(_, bytes)| bytes.len()).sum();
+        survives_as("network.zip", &zip(&files), size, seed);
+    }
 }
 
 #[test]

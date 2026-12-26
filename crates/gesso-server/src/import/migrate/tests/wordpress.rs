@@ -133,7 +133,7 @@ fn custom_fields_get_their_type() {
             "event_types: MultiRef event-types",
             "host: Ref events",
             "poster: Image",
-            "programme: Json",
+            "programme: Repeater",
             "seats: Number",
             "starts: Date",
             "ticket: Url",
@@ -150,8 +150,13 @@ fn custom_fields_get_their_type() {
     );
     assert_eq!(
         event.values["programme"],
-        FieldValue::Json(
-            json!([{ "time": "10:00", "what": "Tour" }, { "time": "12:00", "what": "Lunch" }])
+        FieldValue::Rows(
+            [("10:00", "Tour"), ("12:00", "Lunch")]
+                .map(|(time, what)| BTreeMap::from([
+                    ("time".to_owned(), FieldValue::Text(time.into())),
+                    ("what".to_owned(), FieldValue::Text(what.into())),
+                ]))
+                .into()
         )
     );
 }
@@ -228,10 +233,10 @@ fn what_stays_behind_is_reported() {
             "Shortcode/contact-form-7 ×1",
             "Shortcode/pullquote ×1",
             "Block/latest-posts ×1",
+            "ContentType/Contact Form 7 ×1",
             "ContentType/acf-field-group ×1",
             "ContentType/custom_css ×1",
             "ContentType/trash ×1",
-            "ContentType/wpcf7_contact_form ×1",
             "Field/hero_colour ×1",
             "Visibility/password ×1",
             "Visibility/private ×1",

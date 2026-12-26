@@ -1,0 +1,25 @@
+theme Theme { ink: None, paper: None, accent: None, colors: [], sizes: [], font: None, headings: None, known: {}, known_sizes: {} }
+
+/ "Home" []
+page
+  section [background-color: #2f3e1e] [color: #ffffff]
+    container
+      container
+        heading1 "Oil from one hill"
+        text "<p>Picked in October, pressed the same day.</p>"
+        button "Taste it" href=/visit/
+  section
+    container
+      container [grid-template-columns: repeat(2, minmax(0, 1fr))]
+        container
+          image src=press.jpg
+        container
+          heading2 "Visit us"
+          text "<p>Every Saturday at ten.</p>"
+          accordion "Is there parking?"
+            text "<p>Under the trees.</p>"
+
+/visit "Visit" []
+<p>Every Saturday at ten.</p>
+
+notes

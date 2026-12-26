@@ -1,5 +1,5 @@
 import type {
-  Choices, CollectionChoice, FieldChoice, Job, JobRow, Note, Plan, PlannedCollection, PlannedField, Progress, Step,
+  Choices, CollectionChoice, FieldChoice, Job, JobRow, Note, Plan, PlannedCollection, PlannedField, Progress, Report, Step,
 } from './api';
 import { t } from '../words';
 import { asSaid } from '../api/said';
@@ -19,8 +19,9 @@ export const STEPS: Record<Step, string> = {
   list: t('imports.logic.list_pages'),
   home: t('imports.logic.start_page'),
   redirect: t('imports.logic.old_addresses'),
-  look: t('imports.logic.menu_and_header'),
+  look: t('imports.logic.menu_colors_and_fonts'),
   front: t('imports.logic.home_page'),
+  form: t('imports.logic.forms'),
 };
 
 export const ONE: Record<Step, string> = {
@@ -35,8 +36,9 @@ export const ONE: Record<Step, string> = {
   list: t('imports.logic.list_page'),
   home: t('imports.logic.start_page'),
   redirect: t('imports.logic.old_address'),
-  look: t('imports.logic.menu'),
+  look: t('imports.logic.menu_or_colors'),
   front: t('imports.logic.home_page'),
+  form: t('imports.logic.form'),
 };
 
 export const isActive = (job: Pick<JobRow, 'state'>) => ['reading', 'running', 'undoing'].includes(job.state);
@@ -97,7 +99,7 @@ export function listOf(parts: string[]): string {
   return parts.length < 2 ? (parts[0] ?? '') : t('imports.logic.and', { parts: parts.slice(0, -1).join(', '), parts2: parts[parts.length - 1] });
 }
 
-const FORMS = /contact-form|wpcf7|wpforms|gravityform|ninja[-_]form|formidable|forminator|fluentform|caldera|mc4wp|^feedback$/;
+const FORMS = /contact[ -]form|wpcf7|wpforms|gravityform|ninja[-_]form|formidable|forminator|fluentform|caldera|mc4wp|^feedback$/i;
 
 /** What stays at the old site, in plain words. The details are further down. */
 export function staysBehind(plan: Plan, format: string | null): string[] {
@@ -110,7 +112,8 @@ export function staysBehind(plan: Plan, format: string | null): string[] {
   const codes = [...of('shortcode'), ...of('block').filter((note) => note.name !== 'Elementor')];
   const types = of('content_type').filter((note) => note.name !== 'trash');
   if (plan.comments.total) out.push(t('imports.logic.by_visitors_this_site_has', { total: count(plan.comments.total, t('imports.logic.comment'), t('imports.logic.comments')) }));
-  if ([...codes, ...types].some((note) => FORMS.test(note.name))) out.push(t('imports.logic.forms_and_what_people_sent'));
+  if ([...codes, ...of('content_type')].some((note) => FORMS.test(note.name))) out.push(t('imports.logic.forms_and_what_people_sent'));
+  else if (plan.forms.total) out.push(t('imports.logic.what_people_sent_through_forms'));
   if (types.some((note) => note.name.startsWith('shop_'))) out.push(t('imports.logic.orders_coupons_and_other_data'));
   const plugins = codes.filter((note) => !FORMS.test(note.name));
   if (plugins.length) out.push(t('imports.logic.what_plugins_showed_inside_the', { plugins: names(plugins) }));
@@ -205,6 +208,7 @@ const KINDS: Record<string, string> = {
   color: t('imports.logic.color'),
   ref: t('imports.logic.another_entry'),
   multiref: t('imports.logic.other_entries'),
+  repeater: t('imports.logic.rows_of_fields'),
   json: t('imports.logic.data'),
 };
 export const kindOf = (kind: string) => KINDS[kind] ?? kind;
@@ -231,6 +235,7 @@ const NOTES: Record<Note['kind'], string> = {
   media: t('imports.logic.file'),
   comments: t('imports.logic.comments'),
   reference: t('imports.logic.reference'),
+  words: t('imports.logic.missing_text'),
   file: t('imports.logic.in_the_export'),
 };
 const VISIBILITY: Record<string, string> = { password: t('imports.logic.behind_a_password'), private: t('imports.logic.private'), scheduled: t('imports.logic.scheduled'), untitled: t('imports.logic.without_a_title') };
@@ -251,7 +256,7 @@ export function linkTo(kind: string | null, id: string | null): string {
 }
 
 /** What an import came to, in a few lines. */
-export function results(job: Pick<Job, 'progress'>): string[] {
+export function results(job: Pick<Job, 'progress'>, report?: Pick<Report, 'menu' | 'look'>): string[] {
   const of = (step: Step) => job.progress.find((p) => p.step === step);
   const lines: string[] = [];
   const say = (step: Step, one: string, many: string, made = [one, many] as const) => {
@@ -274,6 +279,8 @@ export function results(job: Pick<Job, 'progress'>): string[] {
   say('page', t('imports.logic.page_2'), t('imports.logic.pages_2'));
   say('file', t('imports.logic.file_2'), t('imports.logic.files_2'));
   say('redirect', t('imports.logic.old_address_leads_to_its'), t('imports.logic.old_addresses_lead_to_their'));
-  if (of('look')?.done) lines.push(t('imports.logic.the_menu_of_the_site'));
+  say('form', t('imports.logic.form_2'), t('imports.logic.forms_2'));
+  if (report?.look) lines.push(t('imports.logic.the_colors_and_fonts_of'));
+  if (report?.menu) lines.push(t('imports.logic.the_menu_of_the_site'));
   return lines;
 }

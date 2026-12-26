@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0" xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:wp="http://wordpress.org/export/1.2/">
+<channel>
+<title>Brightside Dental Denver</title><link>https://brightside.example/denver</link><description>Your dentist in Denver</description><language>en-US</language><wp:wxr_version>1.2</wp:wxr_version><wp:base_site_url>https://brightside.example</wp:base_site_url><wp:base_blog_url>https://brightside.example/denver</wp:base_blog_url>
+<wp:author><wp:author_id>1</wp:author_id><wp:author_login>ana</wp:author_login><wp:author_email>ana@example.com</wp:author_email><wp:author_display_name>Ana Reyes</wp:author_display_name></wp:author>
+<item><title><![CDATA[front]]></title><link>https://brightside.example/denver/front/</link><dc:creator><![CDATA[ana]]></dc:creator><content:encoded><![CDATA[]]></content:encoded><excerpt:encoded><![CDATA[]]></excerpt:encoded><wp:post_id>11</wp:post_id><wp:post_date_gmt>2024-05-02 08:00:00</wp:post_date_gmt><wp:post_modified_gmt>2025-01-10 08:00:00</wp:post_modified_gmt><wp:post_name><![CDATA[front]]></wp:post_name><wp:status>publish</wp:status><wp:post_parent>0</wp:post_parent><wp:menu_order>0</wp:menu_order><wp:post_type>attachment</wp:post_type><wp:attachment_url><![CDATA[https://brightside.example/denver/wp-content/uploads/sites/5/2024/05/front.jpg]]></wp:attachment_url><wp:postmeta><wp:meta_key><![CDATA[_wp_attachment_image_alt]]></wp:meta_key><wp:meta_value><![CDATA[The practice in Denver]]></wp:meta_value></wp:postmeta></item>
+<item><title><![CDATA[Home]]></title><link>https://brightside.example/denver/</link><dc:creator><![CDATA[ana]]></dc:creator><content:encoded><![CDATA[<!-- wp:group {"align": "full", "layout": {"type": "constrained"}, "backgroundColor": "primary"} -->
+<div class="wp-block-group alignfull"><!-- wp:heading {"level": 1} -->
+<h1 class="wp-block-heading">Your dentist in Denver</h1>
+<!-- /wp:heading -->
+<!-- wp:paragraph -->
+<p>Call us on <a href="tel:+13035550113">(303) 555-0113</a> or visit us at 5 Larimer Square, Denver.</p>
+<!-- /wp:paragraph -->
+<!-- wp:buttons -->
+<div class="wp-block-buttons"><!-- wp:button -->
+<div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="https://brightside.example/denver/contact/">Book a visit</a></div>
+<!-- /wp:button -->
+</div>
+<!-- /wp:buttons -->
+</div>
+<!-- /wp:group -->
+<!-- wp:group {"align": "full", "layout": {"type": "constrained"}} -->
+<div class="wp-block-group alignfull"><!-- wp:heading -->
+<h2 class="wp-block-heading">Why people stay with us</h2>
+<!-- /wp:heading -->
+<!-- wp:paragraph -->
+<p>No waiting, no lectures, and somebody who remembers your name.</p>
+<!-- /wp:paragraph -->
+</div>
+<!-- /wp:group -->
+<!-- wp:group {"align": "full", "layout": {"type": "constrained"}} -->
+<div class="wp-block-group alignfull"><!-- wp:heading -->
+<h2 class="wp-block-heading">Who looks after you</h2>
+<!-- /wp:heading -->
+<!-- wp:paragraph -->
+<p>Dr. Tom Abel leads the team in Denver.</p>
+<!-- /wp:paragraph -->
+</div>
+<!-- /wp:group -->
+]]></content:encoded><excerpt:encoded><![CDATA[]]></excerpt:encoded><wp:post_id>20</wp:post_id><wp:post_date_gmt>2024-05-02 08:00:00</wp:post_date_gmt><wp:post_modified_gmt>2025-01-10 08:00:00</wp:post_modified_gmt><wp:post_name><![CDATA[home]]></wp:post_name><wp:status>publish</wp:status><wp:post_parent>0</wp:post_parent><wp:menu_order>0</wp:menu_order><wp:post_type>page</wp:post_type></item>
+<item><title><![CDATA[About Brightside]]></title><link>https://brightside.example/denver/about-brightside/</link><dc:creator><![CDATA[ana]]></dc:creator><content:encoded><![CDATA[<!-- wp:paragraph -->
+<p>Brightside began in 2009 with two chairs. Today we look after sixty thousand people.</p>
+<!-- /wp:paragraph -->
+<!-- wp:heading -->
+<h2 class="wp-block-heading">What we promise</h2>
+<!-- /wp:heading -->
+<!-- wp:paragraph -->
+<p>You know the price before we start.</p>
+<!-- /wp:paragraph -->
+]]></content:encoded><excerpt:encoded><![CDATA[]]></excerpt:encoded><wp:post_id>21</wp:post_id><wp:post_date_gmt>2024-05-02 08:00:00</wp:post_date_gmt><wp:post_modified_gmt>2025-01-10 08:00:00</wp:post_modified_gmt><wp:post_name><![CDATA[about-brightside]]></wp:post_name><wp:status>publish</wp:status><wp:post_parent>0</wp:post_parent><wp:menu_order>0</wp:menu_order><wp:post_type>page</wp:post_type></item>
+<item><title><![CDATA[Contact]]></title><link>https://brightside.example/denver/contact/</link><dc:creator><![CDATA[ana]]></dc:creator><content:encoded><![CDATA[<!-- wp:paragraph -->
+<p>5 Larimer Square<br>Denver, Colorado 80202</p>
+<!-- /wp:paragraph -->
+<!-- wp:paragraph -->
+<p>Phone: (303) 555-0113<br>Email: <a href="mailto:denver@brightside.example">denver@brightside.example</a></p>
+<!-- /wp:paragraph -->
+<!-- wp:heading -->
+<h2 class="wp-block-heading">Opening hours</h2>
+<!-- /wp:heading -->
+<!-- wp:paragraph -->
+<p>Monday to Friday 8am - 5pm</p>
+<!-- /wp:paragraph -->
+]]></content:encoded><excerpt:encoded><![CDATA[]]></excerpt:encoded><wp:post_id>22</wp:post_id><wp:post_date_gmt>2024-05-02 08:00:00</wp:post_date_gmt><wp:post_modified_gmt>2025-01-10 08:00:00</wp:post_modified_gmt><wp:post_name><![CDATA[contact]]></wp:post_name><wp:status>publish</wp:status><wp:post_parent>0</wp:post_parent><wp:menu_order>0</wp:menu_order><wp:post_type>page</wp:post_type></item>
+<item><title><![CDATA[Services]]></title><link>https://brightside.example/denver/services/</link><dc:creator><![CDATA[ana]]></dc:creator><content:encoded><![CDATA[<!-- wp:paragraph -->
+<p>Everything for healthy teeth.</p>
+<!-- /wp:paragraph -->
+]]></content:encoded><excerpt:encoded><![CDATA[]]></excerpt:encoded><wp:post_id>23</wp:post_id><wp:post_date_gmt>2024-05-02 08:00:00</wp:post_date_gmt><wp:post_modified_gmt>2025-01-10 08:00:00</wp:post_modified_gmt><wp:post_name><![CDATA[services]]></wp:post_name><wp:status>publish</wp:status><wp:post_parent>0</wp:post_parent><wp:menu_order>0</wp:menu_order><wp:post_type>page</wp:post_type></item>
+<item><title><![CDATA[Check-up]]></title><link>https://brightside.example/denver/services/check-up/</link><dc:creator><![CDATA[ana]]></dc:creator><content:encoded><![CDATA[<!-- wp:paragraph -->
+<p>Twice a year, half an hour.</p>
+<!-- /wp:paragraph -->
+<!-- wp:paragraph -->
+<p>Price: $90</p>
+<!-- /wp:paragraph -->
+]]></content:encoded><excerpt:encoded><![CDATA[]]></excerpt:encoded><wp:post_id>30</wp:post_id><wp:post_date_gmt>2024-05-02 08:00:00</wp:post_date_gmt><wp:post_modified_gmt>2025-01-10 08:00:00</wp:post_modified_gmt><wp:post_name><![CDATA[check-up]]></wp:post_name><wp:status>publish</wp:status><wp:post_parent>23</wp:post_parent><wp:menu_order>0</wp:menu_order><wp:post_type>page</wp:post_type></item>
+<item><title><![CDATA[Cleaning]]></title><link>https://brightside.example/denver/services/cleaning/</link><dc:creator><![CDATA[ana]]></dc:creator><content:encoded><![CDATA[<!-- wp:paragraph -->
+<p>Gentle, with a polish at the end.</p>
+<!-- /wp:paragraph -->
+<!-- wp:paragraph -->
+<p>Price: $120</p>
+<!-- /wp:paragraph -->
+]]></content:encoded><excerpt:encoded><![CDATA[]]></excerpt:encoded><wp:post_id>31</wp:post_id><wp:post_date_gmt>2024-05-02 08:00:00</wp:post_date_gmt><wp:post_modified_gmt>2025-01-10 08:00:00</wp:post_modified_gmt><wp:post_name><![CDATA[cleaning]]></wp:post_name><wp:status>publish</wp:status><wp:post_parent>23</wp:post_parent><wp:menu_order>0</wp:menu_order><wp:post_type>page</wp:post_type></item>
+<item><title><![CDATA[Whitening]]></title><link>https://brightside.example/denver/services/whitening/</link><dc:creator><![CDATA[ana]]></dc:creator><content:encoded><![CDATA[<!-- wp:paragraph -->
+<p>One visit, two shades.</p>
+<!-- /wp:paragraph -->
+<!-- wp:paragraph -->
+<p>Price: $350</p>
+<!-- /wp:paragraph -->
+]]></content:encoded><excerpt:encoded><![CDATA[]]></excerpt:encoded><wp:post_id>33</wp:post_id><wp:post_date_gmt>2024-05-02 08:00:00</wp:post_date_gmt><wp:post_modified_gmt>2025-01-10 08:00:00</wp:post_modified_gmt><wp:post_name><![CDATA[whitening]]></wp:post_name><wp:status>publish</wp:status><wp:post_parent>23</wp:post_parent><wp:menu_order>0</wp:menu_order><wp:post_type>page</wp:post_type></item>
+<item><title><![CDATA[Home]]></title><link>https://brightside.example/denver/menu-1/</link><dc:creator><![CDATA[ana]]></dc:creator><content:encoded><![CDATA[]]></content:encoded><excerpt:encoded><![CDATA[]]></excerpt:encoded><wp:post_id>109</wp:post_id><wp:post_date_gmt>2024-05-02 08:00:00</wp:post_date_gmt><wp:post_modified_gmt>2025-01-10 08:00:00</wp:post_modified_gmt><wp:post_name><![CDATA[menu-1]]></wp:post_name><wp:status>publish</wp:status><wp:post_parent>0</wp:post_parent><wp:menu_order>1</wp:menu_order><wp:post_type>nav_menu_item</wp:post_type><category domain="nav_menu" nicename="main"><![CDATA[Main]]></category><wp:postmeta><wp:meta_key><![CDATA[_menu_item_type]]></wp:meta_key><wp:meta_value><![CDATA[post_type]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key><![CDATA[_menu_item_object]]></wp:meta_key><wp:meta_value><![CDATA[page]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key><![CDATA[_menu_item_object_id]]></wp:meta_key><wp:meta_value><![CDATA[20]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key><![CDATA[_menu_item_menu_item_parent]]></wp:meta_key><wp:meta_value><![CDATA[0]]></wp:meta_value></wp:postmeta></item>
+<item><title><![CDATA[About]]></title><link>https://brightside.example/denver/menu-2/</link><dc:creator><![CDATA[ana]]></dc:creator><content:encoded><![CDATA[]]></content:encoded><excerpt:encoded><![CDATA[]]></excerpt:encoded><wp:post_id>110</wp:post_id><wp:post_date_gmt>2024-05-02 08:00:00</wp:post_date_gmt><wp:post_modified_gmt>2025-01-10 08:00:00</wp:post_modified_gmt><wp:post_name><![CDATA[menu-2]]></wp:post_name><wp:status>publish</wp:status><wp:post_parent>0</wp:post_parent><wp:menu_order>2</wp:menu_order><wp:post_type>nav_menu_item</wp:post_type><category domain="nav_menu" nicename="main"><![CDATA[Main]]></category><wp:postmeta><wp:meta_key><![CDATA[_menu_item_type]]></wp:meta_key><wp:meta_value><![CDATA[post_type]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key><![CDATA[_menu_item_object]]></wp:meta_key><wp:meta_value><![CDATA[page]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key><![CDATA[_menu_item_object_id]]></wp:meta_key><wp:meta_value><![CDATA[21]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key><![CDATA[_menu_item_menu_item_parent]]></wp:meta_key><wp:meta_value><![CDATA[0]]></wp:meta_value></wp:postmeta></item>
+<item><title><![CDATA[Services]]></title><link>https://brightside.example/denver/menu-3/</link><dc:creator><![CDATA[ana]]></dc:creator><content:encoded><![CDATA[]]></content:encoded><excerpt:encoded><![CDATA[]]></excerpt:encoded><wp:post_id>111</wp:post_id><wp:post_date_gmt>2024-05-02 08:00:00</wp:post_date_gmt><wp:post_modified_gmt>2025-01-10 08:00:00</wp:post_modified_gmt><wp:post_name><![CDATA[menu-3]]></wp:post_name><wp:status>publish</wp:status><wp:post_parent>0</wp:post_parent><wp:menu_order>3</wp:menu_order><wp:post_type>nav_menu_item</wp:post_type><category domain="nav_menu" nicename="main"><![CDATA[Main]]></category><wp:postmeta><wp:meta_key><![CDATA[_menu_item_type]]></wp:meta_key><wp:meta_value><![CDATA[post_type]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key><![CDATA[_menu_item_object]]></wp:meta_key><wp:meta_value><![CDATA[page]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key><![CDATA[_menu_item_object_id]]></wp:meta_key><wp:meta_value><![CDATA[23]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key><![CDATA[_menu_item_menu_item_parent]]></wp:meta_key><wp:meta_value><![CDATA[0]]></wp:meta_value></wp:postmeta></item>
+<item><title><![CDATA[Contact]]></title><link>https://brightside.example/denver/menu-4/</link><dc:creator><![CDATA[ana]]></dc:creator><content:encoded><![CDATA[]]></content:encoded><excerpt:encoded><![CDATA[]]></excerpt:encoded><wp:post_id>112</wp:post_id><wp:post_date_gmt>2024-05-02 08:00:00</wp:post_date_gmt><wp:post_modified_gmt>2025-01-10 08:00:00</wp:post_modified_gmt><wp:post_name><![CDATA[menu-4]]></wp:post_name><wp:status>publish</wp:status><wp:post_parent>0</wp:post_parent><wp:menu_order>4</wp:menu_order><wp:post_type>nav_menu_item</wp:post_type><category domain="nav_menu" nicename="main"><![CDATA[Main]]></category><wp:postmeta><wp:meta_key><![CDATA[_menu_item_type]]></wp:meta_key><wp:meta_value><![CDATA[post_type]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key><![CDATA[_menu_item_object]]></wp:meta_key><wp:meta_value><![CDATA[page]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key><![CDATA[_menu_item_object_id]]></wp:meta_key><wp:meta_value><![CDATA[22]]></wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key><![CDATA[_menu_item_menu_item_parent]]></wp:meta_key><wp:meta_value><![CDATA[0]]></wp:meta_value></wp:postmeta></item>
+</channel>
+</rss>

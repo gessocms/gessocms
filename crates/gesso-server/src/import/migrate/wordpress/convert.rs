@@ -1,8 +1,10 @@
 //! From the raw export to the bundle.
 
+use super::builders::{self, Around, Templates};
 use super::fields::{self, Context, Definitions, Links, MetaFields, Upload, Uploads};
+use super::forms::Forms;
 use super::shortcodes::{self, Library};
-use super::{menus, Export, RawAuthor, RawPost, RawTerm};
+use super::{look, menus, Export, RawAuthor, RawPost, RawTerm};
 use crate::import::migrate::assets::Assets;
 use crate::import::migrate::build::{
     article_fields, authors_collection, common_route, field_key, label, some, Parts,
@@ -12,6 +14,8 @@ use crate::import::migrate::markup;
 use crate::import::migrate::notes::{NoteKind, Origin};
 use crate::import::migrate::richtext::{self, Options};
 use crate::import::migrate::slug::{is_path, percent_decode, slugify, Taken};
+use crate::import::migrate::theme::Theme;
+use crate::import::migrate::words::{self, Said};
 use crate::import::migrate::{Limits, ParseError};
 use serde_json::Value;
 use std::collections::btree_map::Entry;
@@ -93,6 +97,9 @@ pub fn convert(mut export: Export, limits: &Limits) -> Result<ImportBundle, Pars
         .collect();
     parts.menus = menus::read(&export.posts, &links, &titles, &term_names, &mut assets);
 
+    let theme = look::read(&export.posts, &export.theme_json);
+    let templates = builders::templates(&export.posts);
+    let mut forms = Forms::read(&export.posts, &export.gravity);
     let cx = Context {
         uploads: &uploads,
         links: &links,
@@ -104,6 +111,9 @@ pub fn convert(mut export: Export, limits: &Limits) -> Result<ImportBundle, Pars
         attached: &attached,
         author_slugs: &author_slugs,
         site_title: parts.site.title.clone(),
+        theme: &theme,
+        templates: &templates,
+        forms: &mut forms,
         assets: &mut assets,
         parts: &mut parts,
     };
@@ -115,6 +125,17 @@ pub fn convert(mut export: Export, limits: &Limits) -> Result<ImportBundle, Pars
     for (index, path) in &pages {
         convert.page(&export.posts[*index], path);
     }
+    for (tool, count) in &forms.unread {
+        let detail = "The form could not be read. Build it again here.";
+        assets
+            .notes
+            .add_many(NoteKind::ContentType, tool, detail, None, *count);
+    }
+    parts.forms = forms.finish();
+    parts.theme = theme;
+    parts
+        .redirects
+        .extend(leads(&export, site.as_ref(), &links, &mut assets));
     if !parts.authors.is_empty() {
         let logins: BTreeMap<&str, &str> = author_slugs
             .iter()
@@ -141,12 +162,65 @@ pub fn convert(mut export: Export, limits: &Limits) -> Result<ImportBundle, Pars
     parts.finish(assets)
 }
 
+/// Redirects that somebody set up at the old site.
+fn leads(export: &Export, site: Option<&Url>, links: &Links, assets: &mut Assets) -> Vec<Redirect> {
+    let same = |path: &str| path.trim_matches('/').to_lowercase();
+    let known: BTreeMap<String, &Target> = export
+        .posts
+        .iter()
+        .filter_map(|p| Some((same(&relative(&p.link)?), links.posts.get(&p.id)?)))
+        .collect();
+    let host = site
+        .and_then(Url::host_str)
+        .map(|h| h.trim_start_matches("www.").to_owned());
+    // `old`, `/old/` and `https://site/old/` name the same page.
+    let path = |raw: &str| -> Result<String, Url> {
+        match Url::parse(raw) {
+            Ok(url) => {
+                let own = url
+                    .host_str()
+                    .map(|h| h.trim_start_matches("www.").to_owned());
+                match own == host {
+                    true => Ok(relative(raw).unwrap_or_default()),
+                    false => Err(url),
+                }
+            }
+            Err(_) => Ok(format!("/{}", raw.trim_start_matches('/'))),
+        }
+    };
+    let mut out = Vec::new();
+    let mut left_out = export.unread_leads;
+    for lead in &export.leads {
+        let Ok(from) = path(&lead.from) else {
+            continue;
+        };
+        let to = match path(&lead.to) {
+            Ok(to) => known.get(&same(&to)).map(|t| (*t).clone()),
+            Err(url) if matches!(url.scheme(), "http" | "https") => Some(Target::Url(url.into())),
+            Err(_) => None,
+        };
+        match to.filter(|_| !same(&from).is_empty()) {
+            Some(to) => out.push(Redirect { from, to }),
+            None => left_out += 1,
+        }
+    }
+    if left_out > 0 {
+        assets.notes.add_many(
+            NoteKind::Address,
+            "redirects",
+            "These rules of the old site are patterns, or lead to nothing in the export.",
+            None,
+            left_out,
+        );
+    }
+    out
+}
+
 fn report_skipped(export: &Export, assets: &mut Assets) {
     for (kind, count) in &export.skipped {
         let detail = match kind.as_str() {
-            "wpcf7_contact_form" | "wpforms" | "feedback" | "mc4wp-form" => {
-                "Forms and their entries are not imported. Build the form again here."
-            }
+            "feedback" => "What people sent through forms is not imported.",
+            "mc4wp-form" => "This form is not imported. Build it again here.",
             "shop_order" | "shop_order_refund" | "shop_coupon" | "shop_subscription" => {
                 "Shop data is not imported."
             }
@@ -156,6 +230,14 @@ fn report_skipped(export: &Export, assets: &mut Assets) {
         assets
             .notes
             .add_many(NoteKind::ContentType, kind, detail, None, *count);
+    }
+    if export.is_cut {
+        assets.notes.add(
+            NoteKind::ContentType,
+            "large site",
+            "The site has more than Gesso reads from an address. Use its export for the rest.",
+            None,
+        );
     }
     if export.trashed > 0 {
         assets.notes.add_many(
@@ -172,7 +254,16 @@ fn report_skipped(export: &Export, assets: &mut Assets) {
 fn is_internal(kind: &str) -> bool {
     matches!(
         kind,
-        "attachment" | "page" | "nav_menu_item" | "wp_block" | "wp_navigation" | "acf-field"
+        "attachment"
+            | "page"
+            | "nav_menu_item"
+            | "wp_block"
+            | "wp_navigation"
+            | "wp_global_styles"
+            | "acf-field"
+            | "elementor_library"
+            | "wpcf7_contact_form"
+            | "wpforms"
     )
 }
 
@@ -393,6 +484,7 @@ fn terms(
             names: terms.iter().map(|t| (t.id, t.name.clone())).collect(),
             slugs,
             collection: BundleCollection {
+                template: None,
                 is_silent: false,
                 fields: vec![
                     FieldSpec::new(TITLE, "Name", FieldKind::Text).required(),
@@ -622,6 +714,9 @@ struct Convert<'a> {
     /// By login.
     author_slugs: &'a BTreeMap<String, String>,
     site_title: String,
+    theme: &'a Theme,
+    templates: &'a Templates,
+    forms: &'a mut Forms,
     assets: &'a mut Assets,
     parts: &'a mut Parts,
 }
@@ -633,7 +728,6 @@ struct Common {
     dates: Dates,
     author: Option<String>,
     seo: SeoFields,
-    body: String,
     image: Option<MediaRef>,
     old_address: Option<String>,
 }
@@ -681,6 +775,7 @@ impl Convert<'_> {
                 slug: slug.clone(),
             };
             let common = self.common(&kind.collection, post, target);
+            let body = self.body(post);
             let mut values = meta.values(post, &self.cx, self.assets);
             for (taxonomy, key) in &groups {
                 let mut refs: Vec<String> = post
@@ -707,7 +802,7 @@ impl Convert<'_> {
                 author: common.author,
                 seo: common.seo,
                 excerpt: some(&markup::plain(&post.excerpt)),
-                body: some(&common.body),
+                body: some(&body),
                 image: common.image,
                 values,
                 old_address: common.old_address,
@@ -715,6 +810,7 @@ impl Convert<'_> {
             });
         }
         BundleCollection {
+            template: None,
             is_silent: false,
             key: kind.collection.clone(),
             kind: if kind.collection == "posts" {
@@ -732,17 +828,15 @@ impl Convert<'_> {
 
     fn page(&mut self, post: &RawPost, path: &str) {
         let common = self.common("", post, Target::Page(path.to_owned()));
-        for (key, _) in &post.meta {
-            if !key.starts_with('_') && !fields::is_seo(key) && key != "footnotes" {
-                self.assets.note(
-                    NoteKind::Field,
-                    key,
-                    "Pages have no custom fields. The value stays in the export file.",
-                );
-            }
-        }
+        let own = self.own_fields(post);
+        let layout = self.layout(post, path, &common.title, &own);
+        let body = match &layout {
+            Some(_) => String::new(),
+            None => self.body(post),
+        };
+        self.unsaid(post, layout.as_ref(), &body);
         self.parts.pages.push(BundlePage {
-            layout: None,
+            layout,
             id: post.id.to_string(),
             path: path.to_owned(),
             title: common.title,
@@ -750,12 +844,74 @@ impl Convert<'_> {
             dates: common.dates,
             author: common.author,
             seo: common.seo,
-            body: common.body,
+            body,
             image: common.image,
             old_address: common.old_address,
             position: post.order,
             comments: post.approved,
         });
+    }
+
+    /// Compare the page with what the old site kept as its text. Page builders
+    /// keep the words there as well, for search engines and for the day
+    /// somebody removes the builder.
+    fn unsaid(&mut self, post: &RawPost, layout: Option<&Layout>, body: &str) {
+        const LISTED: usize = 20;
+        let mut said = match layout {
+            Some(layout) => Said::layout(layout),
+            None => Said::default(),
+        };
+        said.html(body);
+        said.add(&markup::plain(&post.title));
+        for words in self.forms.words() {
+            said.add(words);
+        }
+        let old = shortcodes::without(&self.with_patterns(post));
+        let missing = said.missing(&words::lines(&old));
+        for line in missing.iter().take(LISTED) {
+            let line: String = line.chars().take(120).collect();
+            self.assets.note(
+                NoteKind::Words,
+                &line,
+                "The old page says this and the new one does not.",
+            );
+        }
+        if missing.len() > LISTED {
+            self.assets
+                .note(NoteKind::Words, "", "More lines of this page are missing.");
+        }
+    }
+
+    /// What a form beside the page asked, in the order of the form. Only of a
+    /// plugin that shows such forms: other settings of a page are no words.
+    fn own_fields(&mut self, post: &RawPost) -> Vec<(FieldSpec, FieldValue)> {
+        let is_asked = |key: &str| {
+            post.meta(&format!("_{key}"))
+                .is_some_and(|v| v.starts_with("field_"))
+        };
+        for (key, _) in &post.meta {
+            let is_known = key.starts_with('_') || fields::is_seo(key) || key == "footnotes";
+            if !is_known && !is_asked(key) {
+                self.assets.note(
+                    NoteKind::Field,
+                    key,
+                    "Pages have no custom fields. The value stays in the export file.",
+                );
+            }
+        }
+        if !post.meta.iter().any(|(key, _)| is_asked(key)) {
+            return Vec::new();
+        }
+        let found = MetaFields::find(&[post], &self.cx, &mut Taken::default(), 100, self.assets);
+        let mut values = found.values(post, &self.cx, self.assets);
+        let place = |f: &FieldSpec| post.meta.iter().position(|(key, _)| *key == f.source);
+        let mut specs: Vec<FieldSpec> = found.specs().filter(|f| is_asked(&f.source)).collect();
+        specs.sort_by_key(place);
+        let pairs = specs.into_iter().filter_map(|f| {
+            let value = values.remove(&f.key)?;
+            Some((f, value))
+        });
+        pairs.collect()
     }
 
     fn common(&mut self, collection: &str, post: &RawPost, target: Target) -> Common {
@@ -780,13 +936,6 @@ impl Convert<'_> {
         if let Some(address) = &old_address {
             self.old_slugs(post, address, &target);
         }
-        if post.meta("_elementor_edit_mode") == Some("builder") {
-            self.assets.note(
-                NoteKind::Block,
-                "Elementor",
-                "The text and pictures were taken over, the layout was not.",
-            );
-        }
         let image = post
             .meta("_thumbnail_id")
             .and_then(|id| self.cx.uploads.get(&id.parse().ok()?))
@@ -804,7 +953,6 @@ impl Convert<'_> {
             dates,
             author: self.author(&post.creator),
             seo: fields::seo(post, &self.site_title, self.assets),
-            body: self.body(post),
             image,
             old_address,
         }
@@ -851,6 +999,29 @@ impl Convert<'_> {
                 to: target.clone(),
             });
         }
+    }
+
+    /// The page as sections and blocks, when it is more than a text.
+    fn layout(
+        &mut self,
+        post: &RawPost,
+        path: &str,
+        title: &str,
+        own: &[(FieldSpec, FieldValue)],
+    ) -> Option<Layout> {
+        let content = self.with_patterns(post);
+        let library = Images {
+            uploads: self.cx.uploads,
+            attached: self.attached.get(&post.id).map_or(&[], Vec::as_slice),
+        };
+        let around = Around {
+            library: &library,
+            theme: self.theme,
+            templates: self.templates,
+        };
+        // Themes leave the title of the home page out.
+        let title = (!path.is_empty()).then_some(title);
+        builders::page(post, &content, own, title, &around, self.forms, self.assets)
     }
 
     fn body(&mut self, post: &RawPost) -> String {

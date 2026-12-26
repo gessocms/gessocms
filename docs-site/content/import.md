@@ -11,14 +11,16 @@ You need to be an owner or an editor. If you may not publish, or the site asks f
 
 | From | What to do |
 | --- | --- |
-| WordPress | **Tools → Export → All content**. You get an `.xml` file. |
+| WordPress | **Tools → Export → All content**. You get an `.xml` file. See [Page builders](#page-builders-of-wordpress). |
+| WordPress, without a way into its dashboard | Enter the address of the site under **From an address**. Gesso reads what any visitor can read. |
+| Several locations, each with a website | Export every site and pack the `.xml` files into one `.zip`. See [Many locations](#many-locations). |
 | Ghost | **Settings → Import/Export → Export content**. You get a `.json` file. |
 | Webflow | **Export** in each CMS content type gives a `.csv`. For the pages, export the code as a `.zip`. |
 | Hugo, Jekyll, Astro, Eleventy | Pack the folder with the Markdown files and pictures into a `.zip`. |
 | Web pages | Pack the folder with the `.html` files, styles and pictures into a `.zip`. It does not matter if they all sit in one folder inside it. |
 | A site that an AI made | Ask for finished HTML pages and pack them as above. See [Pages from an AI builder](#pages-from-an-ai-builder). |
 | A spreadsheet or a script | `.csv` with the names of the columns in the first row, or `.json` with a list of objects. |
-| A feed | Enter the address of the site or of its RSS or Atom feed. Feeds usually hold only the newest posts. |
+| A feed | Enter the address of the site or of its RSS or Atom feed under **From an address**. Feeds usually hold only the newest posts. |
 
 Files can have up to 512 MB. **Leave the old site online until the import is done.** Most exports only name the pictures, and Gesso fetches them from there.
 
@@ -26,8 +28,10 @@ Files can have up to 512 MB. **Leave the old site online until the import is don
 
 - **What visitors see.** Publish what was public, or bring everything in as drafts. Drafts, private and password-protected posts are never published. The start page of the old site can become your home page. Items that were waiting for their day go online on that day, if you like.
 - **Menu.** A site without a menu gets a header with the menu of the old site, a footer, and colors that go with them. When the export has no menu, Gesso makes one that leads to the lists and pages. If your site has a menu, you choose whether the old one takes its place.
+- **Colors, fonts and sizes.** When the export says what the old theme used, those become colors and sizes of this site with the names they had, so that the pages look much like before. A site without a menu gets them unless you say no; on any other site you have to ask for it, because its colors and fonts change too. Fonts are not copied: the one most like it stands in, and you can choose another under **Design**. Without the look, the imported pages keep their colors as plain values.
+- **Forms** of Contact Form 7, WPForms and Gravity Forms, and those that Elementor, Divi and Bricks draw on a page, become forms of this site at the same place. What people sent through the old ones stays there. Questions that a form here does not know, such as a file or a payment, are left out and listed. Because a form takes messages the moment it exists, this needs the right to publish.
 - **Here already.** Items of an earlier import are found again, also when you have edited or renamed them since, and left out. So a newer export of the same site brings only what is new. You can import them once more as copies.
-- **What stays at the old site** names comments, forms, custom fields of pages and what plugins showed, before you start.
+- **What stays at the old site** names comments, messages people sent through forms, and what plugins showed, before you start.
 - **Content types.** WordPress posts become a content type called **Posts**, with categories, tags and authors as content types of their own that the posts point at. Each can go into a new content type, into one you have, or be left out. Open **Fields** to see an example of each value and choose where it goes. Fields of another type are not offered. A new content type takes the name you give it, and the name of one item.
 - **Spreadsheets.** Gesso suggests the type of each column: text, a number, a date, yes or no, a link and so on. Choose another one next to the column, for example **Number** for prices such as `49,50`. Values that do not fit are counted there and left out. A column with a date can be the **Day of publication**. A file rarely says whether its rows were public, so they come in as drafts, unless you tick that they were. A row without a title gets a name such as “Item line 4” and stays a draft either way. The plan and the report name each of them under **Without a title**.
 - **Layouts.** For new content types, Gesso makes a layout for the items, and a page that lists the posts, so that the blog is there at once. Design them afterwards like any page.
@@ -45,6 +49,12 @@ Dates stay as they were. Links between the pages of the old site lead to their n
 You can close the page, and stop the server: the import goes on where it was. If the server breaks off by itself, the import is tried once more and then waits for you. **Stop** keeps what is done, with everything that is online by then on the site, and **Go on** continues. If the old site does not answer, the import waits. Go on when it is back, or go on without the missing files: then nobody waits for that server again, and the report names what is missing. If somebody chose another menu or start page in the meantime, that one stays, and the report says so.
 
 When it is done, the report has links to everything that was made, what could not be imported, and why.
+
+## Hold old and new beside each other
+
+The report lists every page that came in, those with something missing first: lines of the old page that are not on the new one, and links that lead nowhere. **Compare** asks the old site for that page and shows what it says line by line, with the missing lines marked, beside your draft. It also adds up what a browser has to load for each: the page, its styles, its scripts and its pictures. Gesso only asks when you select the button, reads the page once and keeps nothing of it. When the old site does not answer, you see the lines that the export knows about.
+
+Next to it stands how long people have worked on this move: the time between your choices and between changes in the editor. A break of more than five minutes does not count, and neither does what a program changed.
 
 ## What to do next
 
@@ -79,7 +89,34 @@ Taking back needs the right to delete. When visitors see something of the import
 - Up to ten imports of a site can wait at a time. **Delete** in the list of your imports makes room. Files that could not be read do not count.
 - A file you uploaded but did not start is removed after 30 days. After an import only its report stays, unless files are missing or drafts wait: then the export is kept for 30 days.
 - An upload that waits is not part of a [backup](@/operations.md#backups). What was imported is.
-- Gesso fetches files only from public addresses, never from your own network.
+- Gesso fetches files only from public addresses, never from your own network. It never asks for the password of the old site and changes nothing there.
+- A WordPress site at its address is asked one question after the other, with a pause in between, and at most 1,500 of them.
+
+## Page builders of WordPress
+
+Pages made with the block editor (Gutenberg), Elementor, Divi, WPBakery and Bricks come in as sections with headings, texts, pictures, buttons, columns, fold-out questions, tabs, lists, quotes and forms. Each of them can be edited here like any other. What has no counterpart, such as a countdown or a slider that moves by itself, is listed in the report. Its words and pictures stay where it had any.
+
+- **Custom fields** of Advanced Custom Fields become fields of the content type, rows of a repeater included. Fields of a page become blocks on that page, and layouts of flexible content become its sections.
+- **Yoast SEO and Rank Math**: titles, descriptions and pages that search engines should leave out come along. Redirects have an export of their own in both, and in the plugin Redirection: put the `.csv` into a `.zip` together with the `.xml`. Rules with patterns are counted and left out.
+- **Gravity Forms** has an export of its own too (**Forms → Import/Export**). Put the `.json` into the same `.zip`. The same goes for the `theme.json` of a block theme, which holds its colors.
+- **Scripts** are never taken over.
+
+From an address, Gesso sees the finished page and not what the builder knows about it. The block editor can still be read from that. Pages of the other builders come in as texts and pictures below each other, so prefer the export. An address also gives no menus, because WordPress shows those only to people who sign in.
+
+## Many locations
+
+One export with a page or an entry for each location, or one website for each: both become a content type called **Locations**, with one design for the page of every location.
+
+For a network of websites, or separate websites of one brand, Gesso compares the pages. What all of them say is stored once. The address, the phone number, the hours, the people and the name of the town belong to each location. Everything else that is different at one of them is shown to you before the import:
+
+- a service that the others offer and this one does not
+- a price of its own
+- a sentence in other words
+- a section or a page that only this location has
+
+Choose for each whether it stays so, or whether the location follows the others. You can answer a whole group at once.
+
+Old addresses such as `/denver/contact/` lead to the page of that location. If the websites had web addresses of their own, those can only lead here once they point at this site.
 
 ## Pages from an AI builder
 

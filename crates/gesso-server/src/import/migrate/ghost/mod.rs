@@ -381,6 +381,7 @@ fn tags(
         });
     }
     parts.collections.push(BundleCollection {
+        template: None,
         is_silent: false,
         key: "tags".into(),
         kind: CollectionKind::Terms,
@@ -562,6 +563,7 @@ fn articles(
         FieldSpec::new("featured", "Featured", FieldKind::Bool),
     ]);
     parts.collections.push(BundleCollection {
+        template: None,
         is_silent: false,
         key: "posts".into(),
         kind: CollectionKind::Posts,

@@ -4,7 +4,7 @@
 
 use crate::import::migrate::{
     BundleCollection, BundleItem, CollectionKind, CollectionPlan, FieldKind, FieldTarget,
-    ImportBundle, ImportPlan, AUTHOR, BODY, EXCERPT, IMAGE, TITLE,
+    ImportBundle, ImportPlan, Layout, AUTHOR, BODY, EXCERPT, IMAGE, TITLE,
 };
 use gesso_core::changes::NodeExtras;
 use gesso_core::content::{new_id, Binding, Dir, Filter, FilterOp, ListConfig, Node, SortKey};
@@ -275,6 +275,47 @@ impl<'a> Shape<'a> {
             (refers && to.is_none_or(|to| to == target)).then_some((key, kind, target))
         });
         specs.collect()
+    }
+
+    /// The design the old pages of its entries had, with everything called as
+    /// it is on this site.
+    pub fn old_design(&self, all: &[Self]) -> Option<Layout> {
+        let mut out = self.source.template.clone()?;
+        let children = std::mem::take(&mut out.tree.children);
+        let children = children
+            .into_iter()
+            .filter_map(|c| self.renamed(c, all, false));
+        out.tree.children = children.collect();
+        Some(out)
+    }
+
+    /// `None` for a block that shows a field the site did not take. In the rows
+    /// of a field the names are the ones of the row.
+    fn renamed(&self, mut node: Node, all: &[Self], is_row: bool) -> Option<Node> {
+        let mut rows = is_row;
+        if let Some(binding) = &mut node.binding {
+            let of = all.iter().find(|s| s.key() == binding.collection)?;
+            let name = |key: &str| match key.starts_with('$') {
+                true => Some(key.to_owned()),
+                false => Some(of.field(key)?.0.to_owned()),
+            };
+            let in_row = is_row && of.key() == self.key();
+            binding.collection = of.slug.to_owned();
+            if let Some(field) = binding.field.take() {
+                let kind = of.field(&field).map(|(_, kind)| kind);
+                rows |= binding.list.is_some() && kind == Some(FieldKind::Repeater);
+                binding.field = Some(if in_row { field } else { name(&field)? });
+            }
+            if !in_row {
+                let props = std::mem::take(&mut binding.props).into_iter();
+                binding.props = props.filter_map(|(k, v)| Some((k, name(&v)?))).collect();
+            }
+        }
+        let children = std::mem::take(&mut node.children).into_iter();
+        node.children = children
+            .filter_map(|c| self.renamed(c, all, rows))
+            .collect();
+        Some(node)
     }
 
     fn date(&self) -> Block {

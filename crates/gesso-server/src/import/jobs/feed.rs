@@ -1,4 +1,5 @@
-//! Fetch a feed by its address, or by the address of the page that names it.
+//! Fetch a feed by its address, or by the address of the page that names it. A
+//! WordPress site says more than its feed, so that is asked instead.
 
 use super::{folder, Stop, SOURCE};
 use crate::http::AppState;
@@ -19,7 +20,8 @@ pub(super) async fn fetch(state: &AppState, job: &Job) -> Result<(), Stop> {
     for is_first in [true, false] {
         let path = get(state, &dir, &address).await?;
         let from = path.clone();
-        let found = tokio::task::spawn_blocking(move || look(&from)).await;
+        let at = Url::parse(&address).ok();
+        let found = tokio::task::spawn_blocking(move || look(&from, at.as_ref())).await;
         match found {
             Ok(Ok(Found::Feed)) => {
                 let kept = tokio::fs::rename(&path, dir.join(SOURCE)).await;
@@ -27,6 +29,9 @@ pub(super) async fn fetch(state: &AppState, job: &Job) -> Result<(), Stop> {
                     tracing::error!(error = %e, "feed cannot be kept");
                     Stop::problem("The feed could not be saved on the server.")
                 });
+            }
+            Ok(Ok(Found::WordPress(door, page))) if is_first => {
+                return super::public::fetch(state, job, door, &page).await;
             }
             Ok(Ok(Found::Page(Some(link)))) if is_first => {
                 let base = Url::parse(&address).ok();
@@ -63,9 +68,11 @@ enum Found {
     Feed,
     /// A web page, with the feed it names.
     Page(Option<String>),
+    /// A page of WordPress: where it answers, and the page.
+    WordPress(Url, String),
 }
 
-fn look(path: &std::path::Path) -> std::io::Result<Found> {
+fn look(path: &std::path::Path, at: Option<&Url>) -> std::io::Result<Found> {
     let mut head = Vec::new();
     std::fs::File::open(path)?
         .take(HEAD)
@@ -80,7 +87,11 @@ fn look(path: &std::path::Path) -> std::io::Result<Found> {
     {
         return Ok(Found::Feed);
     }
-    Ok(Found::Page(html::feed_link(&html::parse_document(&text))))
+    let page = html::parse_document(&text);
+    if let Some(door) = at.and_then(|at| super::public::door(&page, at)) {
+        return Ok(Found::WordPress(door, text.into_owned()));
+    }
+    Ok(Found::Page(html::feed_link(&page)))
 }
 
 fn clip_start(text: &str) -> &str {

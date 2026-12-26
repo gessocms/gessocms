@@ -6,7 +6,7 @@
 
 use super::run::{announce, close, store_look, FEED, TRASHED};
 use super::{reason, rights, Stop};
-use crate::appearance::{self, Appearance};
+use crate::appearance::{self, Appearance, Worn};
 use crate::content::live::Actor;
 use crate::http::AppState;
 use crate::media;
@@ -166,6 +166,15 @@ impl Undo<'_> {
                         redirects::delete_in(&mut tx, &self.job.site_id, &e.source, &id).await?;
                     }
                     Step::Link => {}
+                    Step::Form => {
+                        let by = Actor {
+                            user: self.job.user_id.as_deref().unwrap_or_default(),
+                            ip: None,
+                        };
+                        let then = e.memo.as_deref().unwrap_or_default();
+                        let site = &self.job.site_id;
+                        kept = crate::forms::withdraw(&mut tx, by, site, &id, then).await?;
+                    }
                     Step::Aside => {
                         let by = Author::user(self.job.user_id.as_deref().unwrap_or_default());
                         let now = e.memo.as_deref().unwrap_or_default();
@@ -216,6 +225,9 @@ impl Undo<'_> {
     async fn look(&self, tx: &mut Tx, e: &Entry) -> Result<Option<String>, Stop> {
         let site = &self.job.site_id;
         let Some(memo) = &e.memo else { return Ok(None) };
+        if e.source == imports::THEME {
+            return self.colours(tx, memo).await;
+        }
         let was: Appearance = serde_json::from_str(memo).map_err(DbError::from)?;
         let mut now = appearance::load_in(tx, site).await?;
         let actor = Actor {
@@ -240,6 +252,27 @@ impl Undo<'_> {
             store_look(tx, actor, site, now).await?;
         }
         Ok(Some("It was changed since, so it stays.".to_owned()))
+    }
+
+    /// The colours, font and names the site had.
+    async fn colours(&self, tx: &mut Tx, memo: &str) -> Result<Option<String>, Stop> {
+        let site = &self.job.site_id;
+        let (was, then): (Worn, Worn) = serde_json::from_str(memo).map_err(DbError::from)?;
+        let mut now = appearance::load_in(tx, site).await?;
+        if !now.take_off(was, &then) {
+            return Ok(Some("It was changed since, so it stays.".to_owned()));
+        }
+        if !now.lets_go(tx, site).await? {
+            return Ok(Some(
+                "Pages that stay use these colours, so they stay.".to_owned(),
+            ));
+        }
+        let actor = Actor {
+            user: self.job.user_id.as_deref().unwrap_or_default(),
+            ip: None,
+        };
+        store_look(tx, actor, site, now).await?;
+        Ok(None)
     }
 
     /// The start page the site had comes back, and what was around its pages.

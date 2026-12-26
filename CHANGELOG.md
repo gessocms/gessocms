@@ -81,6 +81,14 @@ There is no release yet. This is what the first one will contain.
   before publishing names pages that still have the old number.
 - Moving in from a WordPress export, spreadsheets and other files, with a plan
   to check first and a way to take it back.
+- Pages made with Gutenberg, Elementor, Divi, WPBakery and Bricks come in as
+  sections and blocks. Custom fields, forms, redirects of three plugins, and the
+  colors and fonts of the old theme come along. A WordPress site can also be read
+  at its address, without its password.
+- Several websites of one brand, or a WordPress network, become one site with
+  locations. What is different at one of them is shown for a decision.
+- After an import, each old page can be held beside the new one: lines that are
+  missing, links, and how much a browser loads.
 - Import of pages from AI builders: their look on computers, tablets and
   phones, questions that open, tables, lists, icons and pictures behind
   sections. A page that is empty until a script writes it is refused with

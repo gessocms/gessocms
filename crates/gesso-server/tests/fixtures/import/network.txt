@@ -1,0 +1,375 @@
+theme Theme { ink: None, paper: None, accent: None, colors: [], sizes: [], font: None, headings: None, known: {}, known_sizes: {} }
+
+/ "Home" []
+<p>Brightside Dental has twelve practices.</p><p>Find the one near you.</p>
+
+/about-brightside "About Brightside" []
+<p>Brightside began in 2009 with two chairs. Today we look after sixty thousand people.</p><h2>What we promise</h2><p>You know the price before we start.</p>
+
+/press "Press" []
+<p>Write to press@brightside.example.</p>
+
+/services "Services" []
+<p>Everything for healthy teeth.</p>
+
+collection locations Some("locations")
+  title Text "Name"
+  image Image "Photo"
+  pictures Gallery "Pictures"
+  excerpt LongText "Introduction"
+  street Text "Street and number"
+  postcode Text "Postcode"
+  town Text "Town"
+  region Text "State or region"
+  country Text "Country"
+  phone Text "Phone"
+  email Email "Email"
+  book Url "Link for appointments"
+  hours Repeater "Opening hours" day:Select opens:Text closes:Text
+  special_hours Repeater "Days with other hours" from:Date until:Date opens:Text closes:Text note:Text
+  lat Number "Latitude"
+  lng Number "Longitude"
+  map Image "Picture of the map"
+  zone Text "Time zone"
+  groups Repeater "Groups" name:Text
+  people Repeater "People" name:Text job:Text photo:Image
+  your_dentist_in Text "Your dentist in …"
+  call_us_on_or_visit_us_at RichText "Call us on … or visit us at …, …."
+  who_looks_after_you RichText "Who looks after you"
+  only_here RichText "Only at this location"
+  services MultiRef "Services"
+  own_prices Repeater "Own prices" name:Text price:Text
+  - austin "Brightside Dental Austin"
+      excerpt: Text("Your dentist in Austin")
+      street: Text("210 Congress Avenue")
+      postcode: Text("78701")
+      town: Text("Austin")
+      region: Text("Texas")
+      phone: Text("(512) 555-0110")
+      email: Text("austin@brightside.example")
+      hours: Rows([{"closes": Text("17:00"), "day": Text("mon"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("tue"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("wed"), "opens": Text("08:00")}, {"closes": Text("17:0
+      your_dentist_in: Text("Your dentist in Austin")
+      call_us_on_or_visit_us_at: RichText("<p>Call us on <a href=\"tel:+15125550110\">(512) 555-0110</a> or visit us at 210 Congress Avenue, Austin.</p>")
+      who_looks_after_you: RichText("<p>Dr. Lena Ortiz leads the team in Austin.</p>")
+      only_here: RichText("<h2>Live music on Fridays</h2><p>Every first Friday a band from the street plays in our waiting room.</p>")
+      services: Refs(["braces", "check-up", "cleaning", "whitening"])
+  - boise "Brightside Dental Boise"
+      excerpt: Text("Your dentist in Boise")
+      street: Text("9 Grove Street")
+      postcode: Text("83702")
+      town: Text("Boise")
+      region: Text("Idaho")
+      phone: Text("(208) 555-0119")
+      email: Text("boise@brightside.example")
+      hours: Rows([{"closes": Text("17:00"), "day": Text("mon"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("tue"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("wed"), "opens": Text("08:00")}, {"closes": Text("17:0
+      your_dentist_in: Text("Your dentist in Boise")
+      call_us_on_or_visit_us_at: RichText("<p>Call us on <a href=\"tel:+12085550119\">(208) 555-0119</a> or visit us at 9 Grove Street, Boise.</p>")
+      who_looks_after_you: RichText("<p>Dr. Eva Lund leads the team in Boise.</p>")
+      services: Refs(["braces", "check-up", "cleaning", "whitening"])
+  - boulder "Brightside Dental Boulder"
+      excerpt: Text("Your dentist in Boulder")
+      street: Text("31 Pearl Street")
+      postcode: Text("80302")
+      town: Text("Boulder")
+      region: Text("Colorado")
+      phone: Text("(720) 555-0114")
+      email: Text("boulder@brightside.example")
+      hours: Rows([{"closes": Text("17:00"), "day": Text("mon"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("tue"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("wed"), "opens": Text("08:00")}, {"closes": Text("17:0
+      your_dentist_in: Text("Your dentist in Boulder")
+      call_us_on_or_visit_us_at: RichText("<p>Call us on <a href=\"tel:+17205550114\">(720) 555-0114</a> or visit us at 31 Pearl Street, Boulder.</p>")
+      who_looks_after_you: RichText("<p>Dr. Ana Wolf leads the team in Boulder.</p>")
+      services: Refs(["braces", "check-up", "cleaning", "whitening"])
+  - dallas "Brightside Dental Dallas"
+      excerpt: Text("Your dentist in Dallas")
+      street: Text("18 Elm Street")
+      postcode: Text("75201")
+      town: Text("Dallas")
+      region: Text("Texas")
+      phone: Text("(214) 555-0111")
+      email: Text("dallas@brightside.example")
+      hours: Rows([{"closes": Text("17:00"), "day": Text("mon"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("tue"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("wed"), "opens": Text("08:00")}, {"closes": Text("17:0
+      your_dentist_in: Text("Your dentist in Dallas")
+      call_us_on_or_visit_us_at: RichText("<p>Call us on <a href=\"tel:+12145550111\">(214) 555-0111</a> or visit us at 18 Elm Street, Dallas.</p>")
+      who_looks_after_you: RichText("<p>Dr. Omar Reed leads the team in Dallas.</p>")
+      services: Refs(["braces", "check-up", "cleaning", "whitening"])
+  - denver "Brightside Dental Denver"
+      excerpt: Text("Your dentist in Denver")
+      street: Text("5 Larimer Square")
+      postcode: Text("80202")
+      town: Text("Denver")
+      region: Text("Colorado")
+      phone: Text("(303) 555-0113")
+      email: Text("denver@brightside.example")
+      hours: Rows([{"closes": Text("17:00"), "day": Text("mon"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("tue"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("wed"), "opens": Text("08:00")}, {"closes": Text("17:0
+      your_dentist_in: Text("Your dentist in Denver")
+      call_us_on_or_visit_us_at: RichText("<p>Call us on <a href=\"tel:+13035550113\">(303) 555-0113</a> or visit us at 5 Larimer Square, Denver.</p>")
+      who_looks_after_you: RichText("<p>Dr. Tom Abel leads the team in Denver.</p>")
+      services: Refs(["check-up", "cleaning", "whitening"])
+  - houston "Brightside Dental Houston"
+      excerpt: Text("Your dentist in Houston")
+      street: Text("77 Bayou Road")
+      postcode: Text("77002")
+      town: Text("Houston")
+      region: Text("Texas")
+      phone: Text("(713) 555-0112")
+      email: Text("houston@brightside.example")
+      hours: Rows([{"closes": Text("17:00"), "day": Text("mon"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("tue"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("wed"), "opens": Text("08:00")}, {"closes": Text("17:0
+      your_dentist_in: Text("Your dentist in Houston")
+      call_us_on_or_visit_us_at: RichText("<p>Call us on <a href=\"tel:+17135550112\">(713) 555-0112</a> or visit us at 77 Bayou Road, Houston.</p>")
+      who_looks_after_you: RichText("<p>Dr. Priya Nair leads the team in Houston.</p>")
+      services: Refs(["braces", "check-up", "cleaning", "whitening"])
+  - omaha "Brightside Dental Omaha"
+      excerpt: Text("Your dentist in Omaha")
+      street: Text("44 Howard Street")
+      postcode: Text("68102")
+      town: Text("Omaha")
+      region: Text("Nebraska")
+      phone: Text("(402) 555-0120")
+      email: Text("omaha@brightside.example")
+      hours: Rows([{"closes": Text("17:00"), "day": Text("mon"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("tue"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("wed"), "opens": Text("08:00")}, {"closes": Text("17:0
+      your_dentist_in: Text("Your dentist in Omaha")
+      call_us_on_or_visit_us_at: RichText("<p>Call us on <a href=\"tel:+14025550120\">(402) 555-0120</a> or visit us at 44 Howard Street, Omaha.</p>")
+      who_looks_after_you: RichText("<p>Dr. Sam Doyle leads the team in Omaha.</p>")
+      services: Refs(["braces", "check-up", "cleaning", "whitening"])
+  - phoenix "Brightside Dental Phoenix"
+      excerpt: Text("Your dentist in Phoenix")
+      street: Text("900 Camelback Road")
+      postcode: Text("85012")
+      town: Text("Phoenix")
+      region: Text("Arizona")
+      phone: Text("(602) 555-0115")
+      email: Text("phoenix@brightside.example")
+      hours: Rows([{"closes": Text("17:00"), "day": Text("mon"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("tue"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("wed"), "opens": Text("08:00")}, {"closes": Text("17:0
+      your_dentist_in: Text("Your dentist in Phoenix")
+      call_us_on_or_visit_us_at: RichText("<p>Call us on <a href=\"tel:+16025550115\">(602) 555-0115</a> or visit us at 900 Camelback Road, Phoenix.</p>")
+      who_looks_after_you: RichText("<p>Dr. Ruth Hale leads the team in Phoenix.</p>")
+      services: Refs(["braces", "check-up", "cleaning", "whitening"])
+  - portland "Brightside Dental Portland"
+      excerpt: Text("Your dentist in Portland")
+      street: Text("62 Alder Street")
+      postcode: Text("97205")
+      town: Text("Portland")
+      region: Text("Oregon")
+      phone: Text("(503) 555-0117")
+      email: Text("portland@brightside.example")
+      hours: Rows([{"closes": Text("17:00"), "day": Text("mon"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("tue"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("wed"), "opens": Text("08:00")}, {"closes": Text("17:0
+      your_dentist_in: Text("Your dentist in Portland")
+      call_us_on_or_visit_us_at: RichText("<p>Call us on <a href=\"tel:+15035550117\">(503) 555-0117</a> or visit us at 62 Alder Street, Portland.</p>")
+      who_looks_after_you: RichText("<p>Dr. Mia Chen leads the team in Portland.</p>")
+      only_here: RichText("<h2>Asleep if you like</h2><p>Here we also work while you sleep. Ask for it when you call.</p>")
+      services: Refs(["braces", "check-up", "cleaning", "whitening"])
+  - seattle "Brightside Dental Seattle"
+      excerpt: Text("Your dentist in Seattle")
+      street: Text("128 Pike Place")
+      postcode: Text("98101")
+      town: Text("Seattle")
+      region: Text("Washington")
+      phone: Text("(206) 555-0118")
+      email: Text("seattle@brightside.example")
+      hours: Rows([{"closes": Text("18:00"), "day": Text("mon"), "opens": Text("07:00")}, {"closes": Text("18:00"), "day": Text("tue"), "opens": Text("07:00")}, {"closes": Text("18:00"), "day": Text("wed"), "opens": Text("07:00")}, {"closes": Text("18:0
+      your_dentist_in: Text("Your dentist in Seattle")
+      call_us_on_or_visit_us_at: RichText("<p>Call us on <a href=\"tel:+12065550118\">(206) 555-0118</a> or visit us at 128 Pike Place, Seattle.</p>")
+      who_looks_after_you: RichText("<p>Dr. Ian Frost leads the team in Seattle.</p>")
+      services: Refs(["braces", "check-up", "whitening"])
+      own_prices: Rows([{"name": Text("Cleaning"), "price": Text("$140")}])
+  - tucson "Brightside Dental Tucson"
+      excerpt: Text("Your dentist in Tucson")
+      street: Text("14 Fourth Avenue")
+      postcode: Text("85705")
+      town: Text("Tucson")
+      region: Text("Arizona")
+      phone: Text("(520) 555-0116")
+      email: Text("tucson@brightside.example")
+      hours: Rows([{"closes": Text("17:00"), "day": Text("mon"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("tue"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("wed"), "opens": Text("08:00")}, {"closes": Text("17:0
+      your_dentist_in: Text("Your dentist in Tucson")
+      call_us_on_or_visit_us_at: RichText("<p>Call us on <a href=\"tel:+15205550116\">(520) 555-0116</a> or visit us at 14 Fourth Avenue, Tucson.</p>")
+      who_looks_after_you: RichText("<p>Dr. Leo Banks leads the team in Tucson.</p>")
+      services: Refs(["check-up", "cleaning", "whitening"])
+  - tulsa "Brightside Dental Tulsa"
+      excerpt: Text("Your dentist in Tulsa")
+      street: Text("3 Boston Avenue")
+      postcode: Text("74103")
+      town: Text("Tulsa")
+      region: Text("Oklahoma")
+      phone: Text("(918) 555-0121")
+      email: Text("tulsa@brightside.example")
+      hours: Rows([{"closes": Text("17:00"), "day": Text("mon"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("tue"), "opens": Text("08:00")}, {"closes": Text("17:00"), "day": Text("wed"), "opens": Text("08:00")}, {"closes": Text("17:0
+      your_dentist_in: Text("Your dentist in Tulsa")
+      call_us_on_or_visit_us_at: RichText("<p>Call us on <a href=\"tel:+19185550121\">(918) 555-0121</a> or visit us at 3 Boston Avenue, Tulsa.</p>")
+      who_looks_after_you: RichText("<p>Dr. Kim Vargas leads the team in Tulsa.</p>")
+      services: Refs(["braces", "check-up", "cleaning", "whitening"])
+  page of each
+    page
+      section [background-color: var(--site-accent)] [color: var(--site-on-accent)]
+        container
+          heading1
+          text
+          button "Book a visit" href=#contact [background-color: var(--site-on-accent)] [color: var(--site-accent)]
+      section
+        container
+          heading2 "Why people stay with us"
+          text "<p>No waiting, no lectures, and somebody who remembers your name.</p>"
+      section
+        container
+          heading2 "Who looks after you"
+          text
+      section
+        container
+          text
+      section
+        container
+          heading2 "Services"
+          collection-list [grid-template-columns: 1fr 1fr 1fr]
+            container
+              heading3
+              text
+          container
+            collection-list [grid-template-columns: 1fr 1fr 1fr]
+              container
+                heading3
+                text
+      section anchor=contact
+        container
+          container [grid-template-columns: 1fr 1fr]
+            container
+              heading2 "Contact"
+              text
+              container
+                text
+                text
+                text
+              text
+              link
+            container
+              heading3 "Opening hours"
+              collection-list
+                container [grid-template-columns: 1fr auto auto]
+                  text
+                  text
+                  text
+
+collection services Some("services")
+  title Text "Name"
+  excerpt LongText "Summary"
+  price Text "Price"
+  body RichText "Description"
+  - braces "Braces"
+      excerpt: Text("From the age of eleven.")
+      price: Text("from $2,900")
+      body: RichText("<p>From the age of eleven.</p>")
+  - check-up "Check-up"
+      excerpt: Text("Twice a year, half an hour.")
+      price: Text("$90")
+      body: RichText("<p>Twice a year, half an hour.</p>")
+  - cleaning "Cleaning"
+      excerpt: Text("Gentle, with a polish at the end.")
+      price: Text("$120")
+      body: RichText("<p>Gentle, with a polish at the end.</p>")
+  - whitening "Whitening"
+      excerpt: Text("One visit, two shades.")
+      price: Text("$350")
+      body: RichText("<p>One visit, two shades.</p>")
+
+decide Service "Brightside Dental Denver" "Braces"
+  own ""
+  others "Braces"
+
+decide Service "Brightside Dental Tucson" "Braces"
+  own ""
+  others "Braces"
+
+decide Price "Brightside Dental Seattle" "Cleaning"
+  own "$140"
+  others "$120"
+
+decide Section "Brightside Dental Portland" "Asleep if you like"
+  own "Asleep if you like Here we also work while you sleep. Ask for it when you call."
+  others ""
+
+decide Section "Brightside Dental Austin" "Live music on Fridays"
+  own "Live music on Fridays Every first Friday a band from the street plays in our waiting room."
+  others ""
+
+old addresses
+  /austin/contact/ -> Item { collection: "locations", slug: "austin" }
+  /austin/services/braces/ -> Item { collection: "services", slug: "braces" }
+  /austin/services/check-up/ -> Item { collection: "services", slug: "check-up" }
+  /austin/services/cleaning/ -> Item { collection: "services", slug: "cleaning" }
+  /austin/services/whitening/ -> Item { collection: "services", slug: "whitening" }
+  /boise/about-brightside/ -> Page("about-brightside")
+  /boise/contact/ -> Item { collection: "locations", slug: "boise" }
+  /boise/services/ -> Page("services")
+  /boise/services/braces/ -> Item { collection: "services", slug: "braces" }
+  /boise/services/check-up/ -> Item { collection: "services", slug: "check-up" }
+  /boise/services/cleaning/ -> Item { collection: "services", slug: "cleaning" }
+  /boise/services/whitening/ -> Item { collection: "services", slug: "whitening" }
+  /boulder/about-brightside/ -> Page("about-brightside")
+  /boulder/contact/ -> Item { collection: "locations", slug: "boulder" }
+  /boulder/services/ -> Page("services")
+  /boulder/services/braces/ -> Item { collection: "services", slug: "braces" }
+  /boulder/services/check-up/ -> Item { collection: "services", slug: "check-up" }
+  /boulder/services/cleaning/ -> Item { collection: "services", slug: "cleaning" }
+  /boulder/services/whitening/ -> Item { collection: "services", slug: "whitening" }
+  /dallas/about-brightside/ -> Page("about-brightside")
+  /dallas/contact/ -> Item { collection: "locations", slug: "dallas" }
+  /dallas/services/ -> Page("services")
+  /dallas/services/braces/ -> Item { collection: "services", slug: "braces" }
+  /dallas/services/check-up/ -> Item { collection: "services", slug: "check-up" }
+  /dallas/services/cleaning/ -> Item { collection: "services", slug: "cleaning" }
+  /dallas/services/whitening/ -> Item { collection: "services", slug: "whitening" }
+  /denver/about-brightside/ -> Page("about-brightside")
+  /denver/contact/ -> Item { collection: "locations", slug: "denver" }
+  /denver/services/ -> Page("services")
+  /denver/services/check-up/ -> Item { collection: "services", slug: "check-up" }
+  /denver/services/cleaning/ -> Item { collection: "services", slug: "cleaning" }
+  /denver/services/whitening/ -> Item { collection: "services", slug: "whitening" }
+  /houston/about-brightside/ -> Page("about-brightside")
+  /houston/contact/ -> Item { collection: "locations", slug: "houston" }
+  /houston/services/ -> Page("services")
+  /houston/services/braces/ -> Item { collection: "services", slug: "braces" }
+  /houston/services/check-up/ -> Item { collection: "services", slug: "check-up" }
+  /houston/services/cleaning/ -> Item { collection: "services", slug: "cleaning" }
+  /houston/services/whitening/ -> Item { collection: "services", slug: "whitening" }
+  /omaha/about-brightside/ -> Page("about-brightside")
+  /omaha/contact/ -> Item { collection: "locations", slug: "omaha" }
+  /omaha/services/ -> Page("services")
+  /omaha/services/braces/ -> Item { collection: "services", slug: "braces" }
+  /omaha/services/check-up/ -> Item { collection: "services", slug: "check-up" }
+  /omaha/services/cleaning/ -> Item { collection: "services", slug: "cleaning" }
+  /omaha/services/whitening/ -> Item { collection: "services", slug: "whitening" }
+  /phoenix/about-brightside/ -> Page("about-brightside")
+  /phoenix/contact/ -> Item { collection: "locations", slug: "phoenix" }
+  /phoenix/services/ -> Page("services")
+  /phoenix/services/braces/ -> Item { collection: "services", slug: "braces" }
+  /phoenix/services/check-up/ -> Item { collection: "services", slug: "check-up" }
+  /phoenix/services/cleaning/ -> Item { collection: "services", slug: "cleaning" }
+  /phoenix/services/whitening/ -> Item { collection: "services", slug: "whitening" }
+  /portland/about-brightside/ -> Page("about-brightside")
+  /portland/contact/ -> Item { collection: "locations", slug: "portland" }
+  /portland/services/ -> Page("services")
+  /portland/services/braces/ -> Item { collection: "services", slug: "braces" }
+  /portland/services/check-up/ -> Item { collection: "services", slug: "check-up" }
+  /portland/services/cleaning/ -> Item { collection: "services", slug: "cleaning" }
+  /portland/services/whitening/ -> Item { collection: "services", slug: "whitening" }
+  /seattle/about-brightside/ -> Page("about-brightside")
+  /seattle/contact/ -> Item { collection: "locations", slug: "seattle" }
+  /seattle/services/ -> Page("services")
+  /seattle/services/braces/ -> Item { collection: "services", slug: "braces" }
+  /seattle/services/check-up/ -> Item { collection: "services", slug: "check-up" }
+  /seattle/services/cleaning/ -> Item { collection: "services", slug: "cleaning" }
+  /seattle/services/whitening/ -> Item { collection: "services", slug: "whitening" }
+  /tucson/about-brightside/ -> Page("about-brightside")
+  /tucson/contact/ -> Item { collection: "locations", slug: "tucson" }
+  /tucson/services/ -> Page("services")
+  /tucson/services/check-up/ -> Item { collection: "services", slug: "check-up" }
+  /tucson/services/cleaning/ -> Item { collection: "services", slug: "cleaning" }
+  /tucson/services/whitening/ -> Item { collection: "services", slug: "whitening" }
+  /tulsa/about-brightside/ -> Page("about-brightside")
+  /tulsa/contact/ -> Item { collection: "locations", slug: "tulsa" }
+  /tulsa/services/ -> Page("services")
+  /tulsa/services/braces/ -> Item { collection: "services", slug: "braces" }
+  /tulsa/services/check-up/ -> Item { collection: "services", slug: "check-up" }
+  /tulsa/services/cleaning/ -> Item { collection: "services", slug: "cleaning" }
+  /tulsa/services/whitening/ -> Item { collection: "services", slug: "whitening" }
+
+notes

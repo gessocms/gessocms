@@ -1,0 +1,127 @@
+theme Theme { ink: None, paper: None, accent: None, colors: [], sizes: [], font: None, headings: None, known: {}, known_sizes: {} }
+
+/ "Home" []
+<p>Coffee in three towns.</p>
+
+/beans "Beans" []
+page
+  section
+    container
+      heading1 "Beans"
+      heading2 "Roasted on Mondays"
+      image src=lyon.jpg
+      text "<p>We roast in <strong>small</strong> lots.</p>"
+  section
+    container
+      heading2 "Take some home"
+      text "<p>In bags of 250 g.</p>"
+
+/catering "Catering" []
+page
+  section
+    container
+      heading1 "Catering"
+      text "<p>We come to you.</p>"
+      text "From ten people"
+
+collection locations Some("locations")
+  title Text "Name"
+  image Image "Photo"
+  pictures Gallery "Pictures"
+  excerpt LongText "Introduction"
+  street Text "Street and number"
+  postcode Text "Postcode"
+  town Text "Town"
+  region Text "State or region"
+  country Text "Country"
+  phone Text "Phone"
+  email Email "Email"
+  book Url "Link for appointments"
+  hours Repeater "Opening hours" day:Select opens:Text closes:Text
+  special_hours Repeater "Days with other hours" from:Date until:Date opens:Text closes:Text note:Text
+  lat Number "Latitude"
+  lng Number "Longitude"
+  map Image "Picture of the map"
+  zone Text "Time zone"
+  groups Repeater "Groups" name:Text
+  people Repeater "People" name:Text job:Text photo:Image
+  body RichText "Body"
+  author Ref "Author"
+  - ashford "Copper Kettle Ashford"
+      image: Media(MediaRef { key: "https://kettle.example/wp-content/uploads/2024/05/lyon.jpg", alt: "Our shop in Lyon Street" })
+      street: Text("4 Lyon Street")
+      postcode: Text("TN23 1AA")
+      town: Text("Ashford")
+      country: Text("United Kingdom")
+      phone: Text("01233 555010")
+      email: Text("ashford@kettle.example")
+      hours: Rows([{"closes": Text("17:30"), "day": Text("mon"), "opens": Text("08:00")}, {"closes": Text("13:00"), "day": Text("sat"), "opens": Text("09:00")}])
+      lat: Number(Number(51.1))
+      lng: Number(Number(0.8))
+      people: Rows([{"job": Text("Roaster"), "name": Text("Ola")}])
+      body: RichText("<p>Our shop in Ashford has a garden.</p>")
+      author: Refs(["ana"])
+  - bath "Copper Kettle Bath"
+      image: Media(MediaRef { key: "https://kettle.example/wp-content/uploads/2024/05/lyon.jpg", alt: "Our shop in Lyon Street" })
+      street: Text("9 Mill Lane")
+      postcode: Text("BA1 1AA")
+      town: Text("Bath")
+      country: Text("United Kingdom")
+      phone: Text("01225 555011")
+      email: Text("bath@kettle.example")
+      hours: Rows([{"closes": Text("17:30"), "day": Text("mon"), "opens": Text("08:00")}, {"closes": Text("13:00"), "day": Text("sat"), "opens": Text("09:00")}])
+      lat: Number(Number(52.1))
+      lng: Number(Number(-0.19999999999999996))
+      people: Rows([{"job": Text("Roaster"), "name": Text("Ola")}])
+      body: RichText("<p>Our shop in Bath has a garden.</p>")
+      author: Refs(["ana"])
+  - kendal "Copper Kettle Kendal"
+      image: Media(MediaRef { key: "https://kettle.example/wp-content/uploads/2024/05/lyon.jpg", alt: "Our shop in Lyon Street" })
+      street: Text("2 Kent Side")
+      postcode: Text("LA9 4AA")
+      town: Text("Kendal")
+      country: Text("United Kingdom")
+      phone: Text("01539 555012")
+      email: Text("kendal@kettle.example")
+      hours: Rows([{"closes": Text("17:30"), "day": Text("mon"), "opens": Text("08:00")}, {"closes": Text("13:00"), "day": Text("sat"), "opens": Text("09:00")}])
+      lat: Number(Number(53.1))
+      lng: Number(Number(-1.2))
+      people: Rows([{"job": Text("Roaster"), "name": Text("Ola")}])
+      body: RichText("<p>Our shop in Kendal has a garden.</p>")
+      author: Refs(["ana"])
+  page of each
+    page
+      section
+        container
+          heading1
+          image
+          text
+      section
+        container
+          collection-list [grid-template-columns: 1fr 1fr 1fr]
+            container
+              image
+              heading3
+              text
+      section anchor=contact
+        container
+          container [grid-template-columns: 1fr 1fr]
+            container
+              text
+              container
+                text
+                text
+                text
+              text
+              link
+            container
+              collection-list
+                container [grid-template-columns: 1fr auto auto]
+                  text
+                  text
+                  text
+
+notes
+  ContentType/acf-field-group ×1
+  Field/minimum ×1
+  Field/wide ×1

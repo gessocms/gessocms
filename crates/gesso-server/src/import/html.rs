@@ -945,8 +945,8 @@ fn icon_words(el: &Element) -> impl Iterator<Item = String> + '_ {
     named.chain(classes.map(str::to_owned))
 }
 
-/// The icon of ours that shows the same, by its name or by its lines.
-fn icon_name(el: &Element) -> Option<&'static str> {
+/// The icon of ours for a name that other icon sets give a drawing.
+pub fn icon_called(word: &str) -> Option<&'static str> {
     const OTHER: &[(&str, &str)] = &[
         ("arrow-right-long", "arrow-right"),
         ("bag-shopping", "shopping-bag"),
@@ -988,12 +988,15 @@ fn icon_name(el: &Element) -> Option<&'static str> {
             .map(|(id, _)| id)
             .find(|id| *id == word)
     };
-    let named = icon_words(el).find_map(|word| {
-        known(&word).or_else(|| {
-            let other = OTHER.iter().find(|(name, _)| *name == word);
-            other.map(|(_, id)| *id)
-        })
-    });
+    known(word).or_else(|| {
+        let other = OTHER.iter().find(|(name, _)| *name == word);
+        other.map(|(_, id)| *id)
+    })
+}
+
+/// The icon of ours that shows the same, by its name or by its lines.
+fn icon_name(el: &Element) -> Option<&'static str> {
+    let named = icon_words(el).find_map(|word| icon_called(&word));
     if named.is_some() || el.tag != "svg" {
         // Only the drawing of a cross is an `x`; as a name it closes something.
         return named.filter(|id| *id != "x" || !icon_words(el).any(|w| w == "x"));

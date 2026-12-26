@@ -2,6 +2,9 @@
 //! depends on how Gesso stores content.
 
 use super::notes::Note;
+use super::places::Decision;
+use super::theme::Theme;
+use crate::forms::fields::Field;
 use gesso_core::changes::NodeExtras;
 use gesso_core::content::Node;
 use serde::{Deserialize, Serialize};
@@ -50,8 +53,47 @@ pub struct ImportBundle {
     pub media: Vec<MediaItem>,
     pub menus: Vec<Menu>,
     pub redirects: Vec<Redirect>,
+    pub forms: Vec<BundleForm>,
+    #[serde(skip_serializing_if = "Theme::is_empty")]
+    pub theme: Theme,
+    /// What is different at one of many places, for a person to look at.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub decisions: Vec<Decision>,
     pub comments: Comments,
     pub notes: Vec<Note>,
+}
+
+impl ImportBundle {
+    pub fn empty(format: Format) -> Self {
+        Self {
+            format,
+            site: SiteInfo::default(),
+            authors: Vec::new(),
+            collections: Vec::new(),
+            pages: Vec::new(),
+            media: Vec::new(),
+            menus: Vec::new(),
+            redirects: Vec::new(),
+            forms: Vec::new(),
+            theme: Theme::default(),
+            decisions: Vec::new(),
+            comments: Comments::default(),
+            notes: Vec::new(),
+        }
+    }
+}
+
+/// A form of the old site. Blocks of kind `form` name it by its key.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct BundleForm {
+    pub key: String,
+    pub title: String,
+    pub fields: Vec<Field>,
+    /// Places that show it.
+    pub uses: usize,
+    /// Only a page had it, not the list of forms of the old site.
+    #[serde(skip)]
+    pub is_drawn: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -103,6 +145,10 @@ pub struct BundleCollection {
     pub is_silent: bool,
     pub fields: Vec<FieldSpec>,
     pub items: Vec<BundleItem>,
+    /// The design of the page of each item, when the old pages had one. Its
+    /// bindings name this collection and its fields as they are called here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub template: Option<Layout>,
 }
 
 /// Names of the fields an item carries as members of its own.
@@ -133,6 +179,8 @@ pub enum FieldKind {
     Color,
     Ref,
     MultiRef,
+    /// Rows of the same few fields.
+    Repeater,
     Json,
 }
 
@@ -140,6 +188,9 @@ pub enum FieldKind {
 pub struct FieldSpec {
     /// `[a-z][a-z0-9_]*`, unique in the collection.
     pub key: String,
+    /// The key it gets here, when that is another one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rename: Option<String>,
     /// Label for people.
     pub name: String,
     /// What the export calls it.
@@ -154,6 +205,12 @@ pub struct FieldSpec {
     pub choices: Vec<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub multiple: bool,
+    /// What people read instead of a choice.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub labels: BTreeMap<String, String>,
+    /// The fields of a row of a `repeater`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub fields: Vec<FieldSpec>,
     #[serde(skip_serializing_if = "Day::is_no")]
     pub day: Day,
 }
@@ -179,6 +236,7 @@ impl FieldSpec {
     pub fn new(key: &str, name: &str, kind: FieldKind) -> Self {
         Self {
             key: key.to_owned(),
+            rename: None,
             name: name.to_owned(),
             source: name.to_owned(),
             kind,
@@ -186,6 +244,8 @@ impl FieldSpec {
             target: None,
             choices: Vec::new(),
             multiple: false,
+            labels: BTreeMap::new(),
+            fields: Vec::new(),
             day: Day::No,
         }
     }
@@ -197,6 +257,16 @@ impl FieldSpec {
 
     pub fn required(mut self) -> Self {
         self.required = true;
+        self
+    }
+
+    pub fn called(mut self, key: &str) -> Self {
+        self.rename = Some(key.to_owned());
+        self
+    }
+
+    pub fn rows(mut self, fields: Vec<FieldSpec>) -> Self {
+        self.fields = fields;
         self
     }
 
@@ -259,6 +329,8 @@ pub enum FieldValue {
     /// Slugs in the field's target collection.
     Refs(Vec<String>),
     Choices(Vec<String>),
+    /// Rows of a repeater, by the key of the field in it.
+    Rows(Vec<BTreeMap<String, FieldValue>>),
     Json(Value),
 }
 

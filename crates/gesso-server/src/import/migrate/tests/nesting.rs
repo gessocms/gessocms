@@ -45,6 +45,16 @@ const PAIRS: &[(&str, &str)] = &[
         "<!-- wp:navigation-submenu {\"label\":\"a\",\"url\":\"/a\"} -->",
         "<!-- /wp:navigation-submenu -->",
     ),
+    ("<!-- wp:cover --><div>", "</div><!-- /wp:cover -->"),
+    (
+        "<!-- wp:columns --><!-- wp:column -->a",
+        "<!-- /wp:column --><!-- /wp:columns -->",
+    ),
+    ("[vc_row][vc_column]", "[/vc_column][/vc_row]"),
+    ("[et_pb_section]", "[/et_pb_section]"),
+    ("[{\"elType\":\"container\",\"elements\":", "}]"),
+    ("a:1:{s:8:\"children\";", "}"),
+    ("O:1:\"a\":1:{s:1:\"a\";", "}"),
     ("[caption]", "[/caption]"),
     ("[gallery ids=\"", "\"]"),
     ("a:1:{i:0;", "}"),
@@ -70,6 +80,15 @@ fn post(kind: &str, content: &str, meta: &str) -> Vec<u8> {
     wxr(&format!(
         "<item><title>One</title><wp:post_id>1</wp:post_id><wp:post_name>one</wp:post_name><wp:status>publish</wp:status><wp:post_type>{kind}</wp:post_type><content:encoded><![CDATA[{content}]]></content:encoded><wp:postmeta><wp:meta_key>price</wp:meta_key><wp:meta_value><![CDATA[{meta}]]></wp:meta_value></wp:postmeta></item>"
     ))
+}
+
+/// A page with settings of a page builder.
+fn built(key: &str, value: &str) -> Vec<u8> {
+    let page = String::from_utf8(post("page", "a", value)).unwrap();
+    let mode = "<wp:postmeta><wp:meta_key>_elementor_edit_mode</wp:meta_key><wp:meta_value>builder</wp:meta_value></wp:postmeta><wp:postmeta><wp:meta_key>price<";
+    page.replacen("<wp:postmeta><wp:meta_key>price<", mode, 1)
+        .replacen(">price<", &format!(">{key}<"), 1)
+        .into_bytes()
 }
 
 fn ghost(row: serde_json::Value) -> Vec<u8> {
@@ -108,6 +127,11 @@ fn files(text: &str) -> Vec<(&'static str, Vec<u8>)> {
         ("a.xml", post("post", text, "1")),
         ("a.xml", post("post", "a", text)),
         ("a.xml", post("wp_navigation", text, "1")),
+        ("a.xml", post("page", text, "1")),
+        ("a.xml", built("_elementor_data", text)),
+        ("a.xml", built("_bricks_page_content_2", text)),
+        ("a.json", format!("{{\"gesso_site\":1,\"part\":\"site\"}}\n{}", serde_json::json!({"part": "posts", "list": [{"id": 1, "slug": "a", "type": "page", "status": "publish", "title": {"rendered": "a"}, "content": {"rendered": text}}]})).into_bytes()),
+        ("a.json", format!("{{\"gesso_site\":1,\"part\":\"posts\",\"list\":{text}}}").into_bytes()),
         ("a.json", ghost(row("html"))),
         ("a.json", ghost(row("lexical"))),
         ("a.json", ghost(row("mobiledoc"))),

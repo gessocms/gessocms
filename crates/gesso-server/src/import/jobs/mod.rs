@@ -8,11 +8,13 @@
 //! cut off by a restart goes on where it was, and one that was carried out can
 //! be taken back.
 
+mod compare;
 mod entries;
 mod feed;
 mod layout;
 mod look;
 mod plan_view;
+mod public;
 mod report;
 mod routes;
 mod run;
@@ -393,6 +395,7 @@ async fn read(state: &AppState, job: &Job) -> Result<(), Stop> {
         // draft of a new site.
         start_page: matches!(front, Some((_, false))),
         menu: look.has_no_frame(),
+        look: look.has_no_frame() && !bundle.theme.is_empty(),
         ..Choices::default()
     };
     let mut tx = wait_for_turn(state).await?;
@@ -452,6 +455,20 @@ fn parse(path: &Path, name: &str, options: &ParseOptions) -> Result<ImportBundle
     })?;
     let input = std::io::BufReader::with_capacity(256 * 1024, file);
     migrate::parse(name, input, options).map_err(|e| Stop::problem(e.to_string()))
+}
+
+/// The import as the person wants it, with every exception answered.
+async fn settled(bundle: Arc<ImportBundle>, choices: &Choices) -> Result<Arc<ImportBundle>, Stop> {
+    if bundle.decisions.is_empty() || choices.decisions.is_empty() {
+        return Ok(bundle);
+    }
+    let answers = choices.decisions.clone();
+    tokio::task::spawn_blocking(move || match bundle.answered(&answers) {
+        Some(own) => Arc::new(own),
+        None => bundle,
+    })
+    .await
+    .map_err(|_| Stop::problem("Something in this file made the plan stop."))
 }
 
 /// The plan for a site as `snapshot` describes it. Takes a while for a large
@@ -543,7 +560,7 @@ fn day_and_time(ms: i64, zone: &Zone) -> String {
 }
 
 /// At most `max` bytes of a text, without cutting a character in half.
-fn clip(text: &str, max: usize) -> &str {
+pub(in crate::import) fn clip(text: &str, max: usize) -> &str {
     let mut end = text.len().min(max);
     while !text.is_char_boundary(end) {
         end -= 1;
