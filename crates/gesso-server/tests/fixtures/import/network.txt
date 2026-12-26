@@ -191,11 +191,7 @@ collection locations Some("locations")
               link
             container
               heading3 "Opening hours"
-              collection-list
-                container [grid-template-columns: 1fr auto auto]
-                  text
-                  text
-                  text
+              addon
 
 collection services Some("services")
   title Text "Name"

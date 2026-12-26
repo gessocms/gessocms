@@ -414,6 +414,10 @@ async fn one_change_reaches_a_group_and_is_taken_back_with_one_call() {
         let page = at(&format!("/changes/look/{}", shop["id"].as_str().unwrap()));
         let page = chain.head.get(&page).await.expect(200).text.clone();
         assert!(page.contains("+1 555 7777") && page.contains(shop["name"].as_str().unwrap()));
+        // It leads to what is new, and shows it.
+        let new = page.split_once(" data-gesso-changed").unwrap().1;
+        let words = &new[..new.len().min(300)];
+        assert!(words.contains("+1 555 7777"), "{words}");
     }
     assert!(!chain.live("locations/shop-0").contains("+1 555 7777"));
     let change = chain.change(act, texas, json!({})).await;

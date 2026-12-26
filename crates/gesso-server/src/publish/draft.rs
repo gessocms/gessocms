@@ -37,6 +37,7 @@ use std::sync::Arc;
 
 mod along;
 mod elsewhere;
+mod first;
 mod guests;
 mod local;
 mod readable;
@@ -445,11 +446,22 @@ async fn is_unread(state: &AppState, target: &Target) -> Res<bool> {
 type Seen = ([(HeaderName, HeaderValue); 3], Html<String>);
 
 /// The page of a location as it would be with `change`, which nobody made yet.
+/// What is new in it has a frame.
 pub(crate) async fn with_change(state: &AppState, item: &str, change: Change) -> Res<Seen> {
-    let of = (Of::Live, None, Some(change));
     let (reach, target) = (&Reach::Everywhere, Target::item(item));
+    let live = (Of::Live, None, None);
+    let mut now = Draft::made(state, reach, &target, None, live, Around::Live, 1).await?;
+    let of = (Of::Live, None, Some(change));
     let draft = Draft::made(state, reach, &target, None, of, Around::Live, 1).await?;
-    respond(draft, 1, false, |html| html).await
+    let filled = now.filled.take();
+    respond(draft, 1, false, move |html| {
+        let before = filled.and_then(|filled| now.site.html(&filled.page).ok());
+        match before {
+            Some(before) => first::marked(&before, html),
+            None => html,
+        }
+    })
+    .await
 }
 
 /// The page of a draft as visitors would see it, without anything that runs.

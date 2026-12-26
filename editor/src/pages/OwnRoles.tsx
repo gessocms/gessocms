@@ -39,7 +39,7 @@ export function held(holds: string[], name: string, on: boolean, all: Permitted[
   return all.filter((p) => next.has(p.name)).map((p) => p.name);
 }
 
-interface Hit { kind: 'page' | 'item'; id: string; title: string; collection_id?: string; path?: string }
+interface Hit { kind: 'page' | 'item'; id: string; title: string; collectionId?: string; path?: string }
 
 /** Choose the parts of the site that somebody works on. */
 export function Places({ value, change, disabled }: { value: Place[]; change: (places: Place[]) => void; disabled?: boolean }) {
@@ -101,9 +101,9 @@ export function Places({ value, change, disabled }: { value: Place[]; change: (p
       {problem && <Problem>{problem}</Problem>}
       <div aria-live="polite">{hits && !hits.length && <p>{t('pages.OwnRoles.nothing_found')}</p>}</div>
       {!!hits?.length && <ul class="places-found">
-        {hits.map(({ kind, id, title, path, collection_id }) => <li key={id}>
+        {hits.map(({ kind, id, title, path, collectionId }) => <li key={id}>
           <span>{title}{path && <small>{path}</small>}</span>
-          {kind === 'item' ? adds({ kind, id, collection: collection_id ?? '' }, t('pages.OwnRoles.add_item'), title) : <>
+          {kind === 'item' ? adds({ kind, id, collection: collectionId! }, t('pages.OwnRoles.add_item'), title) : <>
             {adds({ kind, id }, t('pages.OwnRoles.add_page'), title)}
             {path !== undefined && adds({ kind: 'folder', at: path.replace(/^\/|\/$/g, '') }, path === '/' ? t('pages.OwnRoles.add_all') : t('pages.OwnRoles.add_below'), title)}
           </>}

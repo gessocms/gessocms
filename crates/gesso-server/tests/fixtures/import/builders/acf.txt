@@ -116,11 +116,7 @@ collection locations Some("locations")
               text
               link
             container
-              collection-list
-                container [grid-template-columns: 1fr auto auto]
-                  text
-                  text
-                  text
+              addon
 
 locations
 
