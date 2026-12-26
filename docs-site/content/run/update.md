@@ -77,8 +77,9 @@ What a visitor can see:
 
 What only programs see:
 
-- The content of a page is inside `<main id="site-content">`, styles have a fixed order, and long words break instead of making a phone scroll sideways.
+- The content of a page is inside `<main id="site-content">`, with a link to it that shows when somebody uses the keyboard. Empty paragraphs are left out. Styles have a fixed order, and long words break instead of making a phone scroll sideways.
 - A picture can also be offered as WebP in its full size, and pages have packed copies (`.br`, `.gz`) next to them.
+- If the counting of page views was on, every page now loads the script for it by itself. Take out the script tag that you had to add by hand, or each view is counted twice.
 - As long as a site has only the placeholder as its address, it has no canonical links and no sitemap. Set the address under [**Settings → Site**](@/run/site-settings.md#web-address-and-language).
 - Feeds and structured data name the language, films of YouTube and Vimeo are told the address of your site, which their players ask for, and a `_headers` file is written. The word counts in `analytics.json` can differ slightly.
 
