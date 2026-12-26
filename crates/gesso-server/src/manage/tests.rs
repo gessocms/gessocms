@@ -470,7 +470,7 @@ async fn of_several_at_once_with_one_revision_one_wins_and_the_others_hear_412()
         let moves = !matches!(path, p if p.ends_with("publish") || p.ends_with("schedule"));
         let one = |n: usize| {
             // Two of these do not move the revision, so an edit goes in between.
-            let edit = !moves && n % 2 == 0;
+            let edit = !moves && n.is_multiple_of(2);
             let (method, path, body) = match edit {
                 true => (Method::PATCH, of, json!({ "title": format!("E{n}") })),
                 false => (method.clone(), path, body(n)),
