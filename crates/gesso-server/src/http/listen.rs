@@ -13,7 +13,7 @@ use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Semaphore;
 use tower::ServiceExt;
 
@@ -61,7 +61,7 @@ pub async fn serve(
             _ = shutdown.as_mut() => break,
         };
         let (stream, addr) = tokio::select! {
-            result = listener.accept() => match result {
+            result = accept(listener) => match result {
                 Ok(conn) => conn,
                 Err(err) => {
                     tracing::warn!("accept failed: {err}");
@@ -97,6 +97,16 @@ pub async fn serve(
     Ok(())
 }
 
+/// Take the next connection. What is written to it leaves at once. Otherwise the system holds a
+/// second small piece, such as the end of a page after its head, until the visitor has confirmed
+/// the first one, and on Linux that takes 40 ms.
+async fn accept(listener: &TcpListener) -> std::io::Result<(TcpStream, SocketAddr)> {
+    let (stream, addr) = listener.accept().await?;
+    // Fails only when the visitor has gone again, and then the connection says so.
+    let _ = stream.set_nodelay(true);
+    Ok((stream, addr))
+}
+
 async fn handle(
     app: Router,
     addr: SocketAddr,
@@ -130,5 +140,18 @@ async fn shutdown_signal() {
     tokio::select! {
         _ = ctrl_c => {}
         _ = terminate => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn what_is_written_to_a_visitor_leaves_at_once() {
+        let listener = listen(([127, 0, 0, 1], 0).into()).await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let (accepted, _visitor) = tokio::join!(accept(&listener), TcpStream::connect(address));
+        assert!(accepted.unwrap().0.nodelay().unwrap());
     }
 }
