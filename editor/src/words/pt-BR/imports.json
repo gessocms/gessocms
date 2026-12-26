@@ -1,4 +1,68 @@
 {
+  "Compare.asking_the_old_site": [
+    "Asking the old site…",
+    "Consultando o site antigo…"
+  ],
+  "Compare.at_least": [
+    "without {unknown} that did not come",
+    "sem {unknown} que não vieram"
+  ],
+  "Compare.every_line_is_here": [
+    "Every line of the old page is on the new one.",
+    "Todas as linhas da página antiga estão na nova."
+  ],
+  "Compare.missing": [
+    "{lines} on the new page.",
+    "{lines} na página nova."
+  ],
+  "Compare.missing_here": [
+    "missing on the new page",
+    "falta na página nova"
+  ],
+  "Compare.new_page": [
+    "New page",
+    "Página nova"
+  ],
+  "Compare.new_page_title": [
+    "New page: {title}",
+    "Página nova: {title}"
+  ],
+  "Compare.next_page": [
+    "Next page",
+    "Próxima página"
+  ],
+  "Compare.no_address": [
+    "The export doesn’t say where this page was, so only the lines it knows to be missing are listed.",
+    "O arquivo exportado não diz onde esta página ficava, por isso só aparecem as linhas que se sabe que faltam."
+  ],
+  "Compare.old_page": [
+    "Old page",
+    "Página antiga"
+  ],
+  "Compare.open_in_the_editor": [
+    "Open in the editor",
+    "Abrir no editor"
+  ],
+  "Compare.open_the_old_page": [
+    "Open the old page",
+    "Abrir a página antiga"
+  ],
+  "Compare.page_of": [
+    "{at} of {total}",
+    "{at} de {total}"
+  ],
+  "Compare.previous_page": [
+    "Previous page",
+    "Página anterior"
+  ],
+  "Compare.weight": [
+    "{size} in {files}",
+    "{size} em {files}"
+  ],
+  "Compare.what_the_old_page_says": [
+    "What the old page says",
+    "O que a página antiga diz"
+  ],
   "Imports.actions": [
     "Actions",
     "Ações"
@@ -76,8 +140,8 @@
     "Não foi possível carregar esta importação."
   ],
   "JobView.fetching_the_feed_and_looking": [
-    "Fetching the feed and looking through it.",
-    "Buscando o feed e examinando o conteúdo."
+    "Reading the site and looking through what it has. A large one takes some minutes, because it is asked one thing at a time.",
+    "Lendo o site e examinando o que ele tem. Um site grande leva alguns minutos, porque se pergunta uma coisa de cada vez."
   ],
   "JobView.go_on": [
     "Go on",
@@ -226,6 +290,122 @@
   "JobView.you_stopped_this_import_what": [
     "You stopped this import. What was made until then is still there.",
     "Você parou esta importação. O que foi criado até então continua lá."
+  ],
+  "Moved.all_like_the_others": [
+    "All like the others",
+    "Tudo como nas outras"
+  ],
+  "Moved.all_of_them": [
+    "Everything that is different",
+    "Tudo o que é diferente"
+  ],
+  "Moved.colors_of_the_old_site": [
+    "Colors of the old site",
+    "Cores do site antigo"
+  ],
+  "Moved.everything_else_is_shared": [
+    "What all locations say is shared, and each has its own address, hours and people. {total} different at one location. Decide whether it stays so.",
+    "O que todas as unidades dizem é compartilhado, e cada uma tem seu endereço, seu horário e suas pessoas. {total} em uma unidade. Decida se fica assim."
+  ],
+  "Moved.fonts": [
+    "Fonts: {fonts}. A font that isn’t here becomes the one closest to it.",
+    "Fontes: {fonts}. Uma fonte que não existe aqui vira a mais parecida."
+  ],
+  "Moved.form": [
+    "form",
+    "formulário"
+  ],
+  "Moved.forms": [
+    "Forms",
+    "Formulários"
+  ],
+  "Moved.forms_2": [
+    "forms",
+    "formulários"
+  ],
+  "Moved.keep_all": [
+    "Keep all as they are",
+    "Manter tudo como está"
+  ],
+  "Moved.keep_its_own": [
+    "Keep its own",
+    "Manter o próprio"
+  ],
+  "Moved.like_the_others": [
+    "Like the others",
+    "Como as outras"
+  ],
+  "Moved.look_needs_approval": [
+    "The colors and fonts of the old site stay behind, because this site asks for approval.",
+    "As cores e as fontes do site antigo ficam lá, porque este site pede aprovação."
+  ],
+  "Moved.look_not_allowed": [
+    "The colors and fonts of the old site stay behind, because you may not change the design.",
+    "As cores e as fontes do site antigo ficam lá, porque você não pode mudar o design."
+  ],
+  "Moved.make_the_forms": [
+    "Make {forms} here. New answers arrive under Messages.",
+    "Criar {forms} aqui. As respostas novas chegam em Mensagens."
+  ],
+  "Moved.on_no_page": [
+    "on no page",
+    "em nenhuma página"
+  ],
+  "Moved.page": [
+    "Page “{what}”",
+    "Página “{what}”"
+  ],
+  "Moved.place": [
+    "place",
+    "lugar"
+  ],
+  "Moved.places": [
+    "places",
+    "lugares"
+  ],
+  "Moved.price": [
+    "Price of {what}",
+    "Preço de {what}"
+  ],
+  "Moved.question": [
+    "question",
+    "pergunta"
+  ],
+  "Moved.questions": [
+    "questions",
+    "perguntas"
+  ],
+  "Moved.section": [
+    "Section “{what}”",
+    "Seção “{what}”"
+  ],
+  "Moved.service": [
+    "{what} is not offered",
+    "{what} não é oferecido"
+  ],
+  "Moved.take_over_the_look": [
+    "Take over the colors, fonts and text sizes of the old site. The colors and fonts of this site change with it.",
+    "Usar as cores, as fontes e os tamanhos de texto do site antigo. As cores e as fontes deste site mudam junto."
+  ],
+  "Moved.text": [
+    "Wording: {what}",
+    "Texto: {what}"
+  ],
+  "Moved.the_others": [
+    "The others: {text}",
+    "As outras: {text}"
+  ],
+  "Moved.thing_is": [
+    "thing is",
+    "coisa é diferente"
+  ],
+  "Moved.things_are": [
+    "things are",
+    "coisas são diferentes"
+  ],
+  "Moved.what_is_different": [
+    "What is different at one location",
+    "O que é diferente em uma unidade"
   ],
   "NextSteps.add_a_menu": [
     "Add a menu",
@@ -604,6 +784,62 @@
   "Outcome.worth_a_look": [
     "Worth a look",
     "Vale uma olhada"
+  ],
+  "Pages.compare": [
+    "Compare",
+    "Comparar"
+  ],
+  "Pages.compare_page": [
+    "Compare {title}",
+    "Comparar {title}"
+  ],
+  "Pages.line_is_missing": [
+    "line is missing",
+    "linha falta"
+  ],
+  "Pages.lines_are_missing": [
+    "lines are missing",
+    "linhas faltam"
+  ],
+  "Pages.loading": [
+    "Loading…",
+    "Carregando…"
+  ],
+  "Pages.minute": [
+    "minute",
+    "minuto"
+  ],
+  "Pages.minutes": [
+    "People have worked on this move for about {minutes}, breaks left out.",
+    "Até agora esta mudança levou às pessoas cerca de {minutes}, sem contar as pausas."
+  ],
+  "Pages.minutes_2": [
+    "minutes",
+    "minutos"
+  ],
+  "Pages.nothing_is_missing": [
+    "No text of the old pages is known to be missing, and their links lead somewhere.",
+    "Não se conhece nenhum texto que falte das páginas antigas, e os links delas levam a algum lugar."
+  ],
+  "Pages.old_and_new": [
+    "Old and new beside each other",
+    "O antigo e o novo, lado a lado"
+  ],
+  "Pages.page_has": [
+    "page has",
+    "página tem"
+  ],
+  "Pages.pages_have": [
+    "pages have",
+    "páginas têm"
+  ],
+  "Pages.pages_to_look_at": [
+    "{pages} lines or links that did not make it. They come first.",
+    "{pages} linhas ou links que não vieram. Aparecem primeiro."
+  ],
+  "Pages.the_comparison_couldnt_be": [
+    "The comparison couldn’t be loaded.",
+    "Não foi possível carregar a comparação."
   ],
   "Review.a_menu_that_leads_to": [
     "a menu that leads to what is imported",
@@ -1142,8 +1378,8 @@
     "Endereço do site antigo"
   ],
   "Start.address_of_the_site_or": [
-    "Address of the site or its RSS feed",
-    "Endereço do site ou do feed RSS"
+    "Address of a WordPress site, or of an RSS feed",
+    "Endereço de um site WordPress ou de um feed RSS"
   ],
   "Start.choose_another_file": [
     "Choose another file",
@@ -1162,12 +1398,12 @@
     "Digite o endereço do site ou do feed."
   ],
   "Start.feeds_often_hold_only_the": [
-    "Feeds often hold only the newest posts, and some hold only their beginnings. An export has everything.",
-    "Feeds costumam trazer só os posts mais novos, e alguns só o começo deles. Um arquivo exportado tem tudo."
+    "A WordPress site is read whole: published pages, posts and pictures, nothing else, and without its password. Of any other site only its feed is read, which often holds just the newest posts. An export has everything.",
+    "Um site WordPress é lido inteiro: páginas, posts e imagens publicados, nada mais, e sem a senha dele. De qualquer outro site só o feed é lido, que costuma trazer só os posts mais novos. Um arquivo exportado tem tudo."
   ],
   "Start.from_a_feed": [
-    "From a feed",
-    "De um feed"
+    "From an address",
+    "De um endereço"
   ],
   "Start.from_a_file": [
     "From a file",
@@ -1186,8 +1422,8 @@
     "Hugo, Jekyll, Astro, Eleventy"
   ],
   "Start.in_your_wordpress_dashboard_open": [
-    "In your WordPress dashboard, open Tools → Export, choose All content and select Download Export File. You get a file that ends in .xml. Leave the old site online until the import is done: the pictures are fetched from there.",
-    "No painel do WordPress, abra Ferramentas → Exportar, escolha Todo o conteúdo e selecione Baixar arquivo de exportação. Você recebe um arquivo que termina em .xml. Deixe o site antigo no ar até a importação terminar: as imagens são buscadas lá."
+    "In your WordPress dashboard, open Tools → Export, choose All content and select Download Export File. You get a file that ends in .xml. Leave the old site online until the import is done: the pictures are fetched from there. Several locations with a site each: export every site and pack the files into one .zip. Redirects and Gravity Forms have exports of their own, which can go into the same .zip.",
+    "No painel do WordPress, abra Ferramentas → Exportar, escolha Todo o conteúdo e selecione Baixar arquivo de exportação. Você recebe um arquivo que termina em .xml. Deixe o site antigo no ar até a importação terminar: as imagens são buscadas lá. Se há várias unidades com um site cada, exporte todos os sites e junte os arquivos em um .zip. Os redirecionamentos e o Gravity Forms têm exportações próprias, que podem ir no mesmo .zip."
   ],
   "Start.leave_now_the_upload_stops": [
     "Leave now? The upload stops.",
@@ -1218,8 +1454,8 @@
     "Compacte a pasta com os arquivos .html, os estilos e as imagens em um único .zip."
   ],
   "Start.read_the_feed": [
-    "Read the feed",
-    "Ler o feed"
+    "Read it",
+    "Ler"
   ],
   "Start.save_it_as_csv_the": [
     "Save it as .csv. The first row names the columns.",
@@ -1401,9 +1637,25 @@
     "Finishing",
     "Finalizando"
   ],
+  "logic.form": [
+    "Form",
+    "Formulário"
+  ],
+  "logic.form_2": [
+    "form",
+    "formulário"
+  ],
   "logic.formatted_text": [
     "Formatted text",
     "Texto formatado"
+  ],
+  "logic.forms": [
+    "Forms",
+    "Formulários"
+  ],
+  "logic.forms_2": [
+    "forms",
+    "formulários"
   ],
   "logic.forms_and_what_people_sent": [
     "Forms, and what people sent with them. Build them again under Forms.",
@@ -1485,13 +1737,17 @@
     "Long text",
     "Texto longo"
   ],
-  "logic.menu": [
-    "Menu",
-    "Menu"
+  "logic.menu_colors_and_fonts": [
+    "Menu, colors and fonts",
+    "Menu, cores e fontes"
   ],
-  "logic.menu_and_header": [
-    "Menu and header",
-    "Menu e cabeçalho"
+  "logic.menu_or_colors": [
+    "Menu or colors",
+    "Menu ou cores"
+  ],
+  "logic.missing_text": [
+    "Missing text",
+    "Texto que falta"
   ],
   "logic.more": [
     "{value} more",
@@ -1601,6 +1857,10 @@
     "References between items",
     "Referências entre itens"
   ],
+  "logic.rows_of_fields": [
+    "Rows of fields",
+    "Linhas de campos"
+  ],
   "logic.scheduled": [
     "Scheduled",
     "Agendado"
@@ -1641,6 +1901,10 @@
     "The address is too long.",
     "O endereço é longo demais."
   ],
+  "logic.the_colors_and_fonts_of": [
+    "The colors and fonts of the old site",
+    "As cores e as fontes do site antigo"
+  ],
   "logic.the_menu_of_the_site": [
     "The menu of the site, in its header",
     "O menu do site, no cabeçalho"
@@ -1660,6 +1924,10 @@
   "logic.waits_for_you": [
     "Waits for you",
     "Espera por você"
+  ],
+  "logic.what_people_sent_through_forms": [
+    "What people sent through the forms",
+    "O que as pessoas enviaram pelos formulários"
   ],
   "logic.what_plugins_showed_inside_the": [
     "What plugins showed inside the text: {plugins}.",

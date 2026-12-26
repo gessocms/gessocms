@@ -81,7 +81,7 @@ impl Page<'_> {
                 put(
                     &mut look,
                     "padding",
-                    &format!("{top} var(--site-gutter) {bottom}"),
+                    &[*top, "var(--site-gutter)", *bottom].join(" "),
                 );
                 let small = "var(--site-space-l) var(--site-gutter)";
                 put(&mut look, "mobile:padding", small);

@@ -219,7 +219,7 @@ impl Page<'_> {
                 put(
                     &mut style,
                     "padding",
-                    &format!("{top} var(--site-gutter) {bottom}"),
+                    &[*top, "var(--site-gutter)", *bottom].join(" "),
                 );
                 put(
                     &mut style,

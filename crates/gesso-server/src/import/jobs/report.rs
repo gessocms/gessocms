@@ -8,7 +8,7 @@ use crate::import::migrate::{
     Choices, Comments, ImportBundle, ImportPlan, LostAddress, MenuItem, NoteKind, Origin, Publish,
     Target,
 };
-use gesso_db::imports::{Entry, Outcome, Step};
+use gesso_db::imports::{Entry, Outcome, Step, THEME};
 use serde::Serialize;
 use std::collections::HashMap;
 
@@ -30,6 +30,30 @@ pub(super) struct Report<'a> {
     menus: Vec<MenuView<'a>>,
     /// Files of the old library nothing imported shows.
     unused_files: usize,
+    /// The colours and fonts of the old site are in use here.
+    look: bool,
+    /// What came in as a page, to hold it beside the old one.
+    pages: Vec<Beside<'a>>,
+}
+
+/// More pages than this are in the list of pages only.
+const MAX_BESIDE: usize = 500;
+
+#[derive(Serialize)]
+struct Beside<'a> {
+    id: &'a str,
+    kind: Step,
+    title: &'a str,
+    /// Full address at the old site.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    old: Option<String>,
+    /// Where it is now, with both slashes.
+    path: String,
+    /// Lines of the old page that are not on this one, as far as the export
+    /// knows.
+    missing: Vec<&'a str>,
+    /// Links that lead nowhere here.
+    broken: usize,
 }
 
 #[derive(Serialize)]
@@ -88,7 +112,7 @@ pub(super) fn report<'a>(
     let places = Places::new(bundle, entries);
     let has_menu = entries
         .iter()
-        .any(|e| e.step == Step::Look && e.outcome == Outcome::Done);
+        .any(|e| e.step == Step::Look && e.outcome == Outcome::Done && e.source != THEME);
     let menu = has_menu.then(|| look::menu(bundle, plan));
     let mut others = menus(bundle, plan);
     if let Some(taken) = menu.as_ref().and_then(|m| m.name) {
@@ -119,7 +143,71 @@ pub(super) fn report<'a>(
         menu,
         menus: others,
         unused_files: plan.media.unused,
+        look: entries
+            .iter()
+            .any(|e| e.step == Step::Look && e.outcome == Outcome::Done && e.source == THEME),
+        pages: beside(bundle, plan, &places),
     }
+}
+
+fn beside<'a>(
+    bundle: &'a ImportBundle,
+    plan: &'a ImportPlan,
+    places: &Places<'a>,
+) -> Vec<Beside<'a>> {
+    let base = bundle.site.url.as_deref();
+    let base = base.and_then(|u| url::Url::parse(u).ok());
+    // Old addresses begin at the root of the old site.
+    let full = |old: Option<&String>| match old {
+        Some(old) if old.starts_with("http") => Some(old.clone()),
+        old => Some(base.as_ref()?.join(old?).ok()?.to_string()),
+    };
+    let mut missing: HashMap<(&str, &str), Vec<&str>> = HashMap::new();
+    for note in plan.notes.iter().filter(|n| n.kind == NoteKind::Words) {
+        for at in &note.items {
+            let lines = missing.entry((&at.collection, &at.id)).or_default();
+            if !note.name.is_empty() {
+                lines.push(&note.name);
+            }
+        }
+    }
+    let mut broken: HashMap<(&str, &str), usize> = HashMap::new();
+    for link in &plan.links.broken_list {
+        let at = (link.origin.collection.as_str(), link.origin.id.as_str());
+        *broken.entry(at).or_default() += 1;
+    }
+    let mut out = Vec::new();
+    let mut add = |at: (&'a str, &'a str), title: &'a str, old: Option<&String>, path: &str| {
+        let Some((kind, id)) = places.0.get(&at).filter(|_| out.len() < MAX_BESIDE) else {
+            return;
+        };
+        out.push(Beside {
+            id,
+            kind: *kind,
+            title,
+            old: full(old),
+            path: match path.trim_matches('/') {
+                "" => "/".to_owned(),
+                path => format!("/{path}/"),
+            },
+            missing: missing.remove(&at).unwrap_or_default(),
+            broken: broken.get(&at).copied().unwrap_or(0),
+        });
+    };
+    for (page, planned) in bundle.pages.iter().zip(&plan.pages) {
+        let old = page.old_address.as_ref();
+        add(("", &page.id), &page.title, old, &planned.path);
+    }
+    for (c, planned) in bundle.collections.iter().zip(&plan.collections) {
+        for (item, planned) in c.items.iter().zip(&planned.items) {
+            let Some(address) = &planned.address else {
+                continue;
+            };
+            let old = item.old_address.as_ref();
+            add((&c.key, &item.id), &item.title, old, address);
+        }
+    }
+    out
 }
 
 /// Finds what became of an item or a page of the export.

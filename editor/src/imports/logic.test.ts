@@ -13,7 +13,7 @@ const job = (state: Job['state'], progress: Progress[]) => ({ state, progress })
 const choices: Choices = {
   collections: {}, fields: { posts: { body: 'skip' } }, on_conflict: 'rename', pages: true, redirects: true, layouts: true,
   start_page: false, known: 'skip', menu: true, schedule: true, publish: 'as_before', skip_hosts: [], people: {},
-  kinds: {}, names: {}, public: [],
+  kinds: {}, names: {}, public: [], look: false, forms: true, decisions: {},
 };
 
 describe('how far an import is', () => {
@@ -52,11 +52,14 @@ it('says what an import came to', () => {
   ]);
   expect(results({ progress: [step('collection', { reused: 6 }), step('file', { reused: 1 })] }))
     .toEqual(['6 content types, here already', '1 file, here already']);
+  // One step sets up the menu and the colors: the report says which it was.
+  const looks = { progress: [step('look', { done: 1 }), step('form', { done: 2 })] };
+  expect(results(looks, { menu: null, look: true })).toEqual(['2 forms', 'The colors and fonts of the old site']);
 });
 
 describe('what a plan says in words', () => {
   const plan = {
-    comments: { total: 0, approved: 0 }, notes: [], collections: [], files: { total: 0, download: 0, unused: 0, hosts: [] }, lists: [],
+    comments: { total: 0, approved: 0 }, notes: [], forms: { total: 0, list: [], reason: null }, collections: [], files: { total: 0, download: 0, unused: 0, hosts: [] }, lists: [],
   } as unknown as Plan;
   const note = (kind: string, name: string, detail = '') => ({ kind, name, detail, count: 1, items: [] });
 

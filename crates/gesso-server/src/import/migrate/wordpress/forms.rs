@@ -28,8 +28,6 @@ pub enum Tool {
     ContactForm7,
     WpForms,
     Gravity,
-    /// Drawn on the page itself.
-    Page,
 }
 
 impl Forms {

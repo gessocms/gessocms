@@ -330,7 +330,7 @@ async fn a_page_that_was_taken_off_the_site_stays_off_it_when_files_come() {
     owner.post(&path("files"), Value::Null).await.expect(200);
     work(&app).await;
     let (has_picture, is_public): (bool, bool) = sqlx::query_as(
-        "SELECT tree_json LIKE '%/media/%', published_at IS NOT NULL FROM pages WHERE id = ?",
+        "SELECT tree_json || seo_json LIKE '%/media/%', published_at IS NOT NULL FROM pages WHERE id = ?",
     )
     .bind(&page)
     .fetch_one(&app.pool)

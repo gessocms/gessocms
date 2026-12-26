@@ -1,4 +1,3 @@
-import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { Button, Input, Select, Table } from '../ui/controls';
@@ -6,19 +5,13 @@ import { choose, getPlan, runJob, type Choices, type Job, type Plan, type Planne
 import {
   count, fieldTargetOf, found, goesOnline, kindOf, listOf, listPages, staysBehind, targetOf, toggled, withCollection, withField, withKind,
 } from './logic';
-import { Differences, Fold, More } from './parts';
+import { Check, Differences, Fold, More } from './parts';
+import { Decisions, Forms, OldLook } from './Moved';
 import { Problem } from '../ui/loaded';
 import { shortDay } from '../ui/time';
 import { t } from '../words';
 
 type Change = (next: Choices) => void;
-
-function Check({ on, change, disabled, children }: { on: boolean; change: (on: boolean) => void; disabled?: boolean; children: ComponentChildren }) {
-  return <label class="check">
-    <input type="checkbox" checked={on} disabled={disabled} onChange={(event) => change(event.currentTarget.checked)} />
-    <span>{children}</span>
-  </label>;
-}
 
 /** One of a few, each with a sentence about what it means. */
 function Radios<T extends string>({ name, legend, value, change, options }: {
@@ -225,7 +218,9 @@ export function Review({ job, started }: { job: Job; started: (job: Job) => void
   }
   const { pages, files, people, conflicts, redirects, known, aside } = plan;
   const { layouts } = choices;
-  const differences = plan.notes.length + plan.links.broken + plan.lost.total + plan.comments.total + plan.menus.length;
+  // Those are held beside the page once it is here.
+  const notes = plan.notes.filter((note) => note.kind !== 'words');
+  const differences = notes.length + plan.links.broken + plan.lost.total + plan.comments.total + plan.menus.length;
   const listed = plan.collections.filter((c) => c.route && targetOf(c) === 'new');
   const hosts = files.hosts.filter((h) => h.name);
   const behind = staysBehind(plan, job.format);
@@ -256,8 +251,10 @@ export function Review({ job, started }: { job: Job; started: (job: Job) => void
       {plan.can_start && plan.site_front !== null && <Check on={choices.start_page} change={(start_page) => void change({ ...choices, start_page })}>
         {plan.home !== null || choices.start_page ? t('imports.Review.use_the_start_page_of') : t('imports.Review.make_the_import_the_home')} {plan.site_front ? `“${plan.site_front}”` : t('imports.Review.the_one_you_have')} {t('imports.Review.moves_to_another_address_or')}
       </Check>}
+      <OldLook look={plan.look} on={choices.look} change={(look) => void change({ ...choices, look })} />
       <MenuChoice menu={plan.menu} on={choices.menu} change={(menu) => void change({ ...choices, menu })} />
     </section>
+    <Decisions of={plan.decisions} change={(decisions) => void change({ ...choices, decisions: { ...choices.decisions, ...decisions } })} />
     {plan.collections.length > 0 && <section class="settings-section">
       <h2>{t('imports.Review.collections')}</h2>
       {plan.collections.map((c) => <Collection key={c.source} of={c} plan={plan} choices={choices} change={change} />)}
@@ -285,6 +282,7 @@ export function Review({ job, started }: { job: Job; started: (job: Job) => void
         <More total={conflicts.total} shown={conflicts.list.length} />
       </Fold>}
     </section>}
+    <Forms forms={plan.forms} on={choices.forms} change={(forms) => void change({ ...choices, forms })} />
     {(files.total > 0 || (files.unused > 0 && !known)) && <section class="settings-section">
       <h2>{t('imports.Review.pictures_and_files')}</h2>
       <p>{t('imports.Review.into_your_media_library', { total: count(files.total, t('imports.Review.file'), t('imports.Review.files_2')), value: files.total === 1 ? t('imports.Review.goes') : t('imports.Review.go'), value2: files.download > 0 && t('imports.Review.of_them_from_the_web', { download: files.download.toLocaleString() }) })}
@@ -321,7 +319,7 @@ export function Review({ job, started }: { job: Job; started: (job: Job) => void
     </section>}
     {differences > 0 && <section class="settings-section">
       <h2>{t('imports.Review.what_does_not_come_along')}</h2>
-      <Differences notes={plan.notes} lost={plan.lost} comments={plan.comments} menus={plan.menus}
+      <Differences notes={notes} lost={plan.lost} comments={plan.comments} menus={plan.menus}
         links={{ broken: plan.links.broken, list: plan.links.list.map((l) => ({ href: l.href, place: l.origin })) }} />
     </section>}
     <section class="settings-card import-start">

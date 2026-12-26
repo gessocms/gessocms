@@ -54,6 +54,7 @@ const OPEN: &[(&str, &str)] = &[
     ("GET DELETE", "/api/editor/imports/{id}"),
     ("POST", "/api/editor/imports/{id}/cancel"),
     ("PUT", "/api/editor/imports/{id}/choices"),
+    ("POST", "/api/editor/imports/{id}/compare"),
     ("GET", "/api/editor/imports/{id}/entries"),
     ("POST", "/api/editor/imports/{id}/files"),
     ("GET", "/api/editor/imports/{id}/plan"),

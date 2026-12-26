@@ -5,7 +5,7 @@ import { request, RequestError } from '../api/request';
 export type State = 'reading' | 'review' | 'running' | 'cancelled' | 'failed' | 'done' | 'undoing' | 'undone';
 export type Step =
   | 'collection' | 'field' | 'file' | 'aside' | 'item' | 'link' | 'page' | 'template' | 'list' | 'home' | 'redirect'
-  | 'look' | 'front';
+  | 'look' | 'front' | 'form';
 export type Outcome = 'pending' | 'done' | 'reused' | 'skipped' | 'failed' | 'undone';
 
 export type Progress = Record<Outcome, number> & {
@@ -39,6 +39,8 @@ export interface Next {
   /** Go online on the day the old site had for them. */
   planned: number;
   has_menu: boolean;
+  /** Minutes that people were busy with this import. */
+  minutes?: number;
   /** Drafts of the site that keep visitors from what is online now. */
   hidden: { id: string; title: string; path: string }[];
 }
@@ -70,10 +72,29 @@ export interface Choices {
   pages: boolean;
   redirects: boolean;
   layouts: boolean;
+  /** Colors, fonts and sizes of the old site. */
+  look: boolean;
+  forms: boolean;
+  /** What stays different at one location, by {@link Decision.id}. */
+  decisions: Record<string, Answer>;
   start_page: boolean;
   publish: 'as_before' | 'drafts';
   skip_hosts: string[];
   people: Record<string, string>;
+}
+
+/** The one location keeps its own, or follows the others. */
+export type Answer = 'own' | 'common';
+export interface Decision {
+  id: string;
+  kind: 'service' | 'price' | 'text' | 'section' | 'page';
+  place_name: string;
+  /** What it is about: a service, a heading, a page. */
+  what: string;
+  /** What the location says, and what the others say. */
+  own: string;
+  common: string;
+  answer: Answer;
 }
 
 export interface Totals { total: number; public: number; renamed: number; reused: number; known: number; skipped: number }
@@ -117,7 +138,7 @@ export interface SiteCollection { key: string; name: string; route: string | nul
 
 export interface Place { title: string; kind: Step | null; id: string | null }
 export type NoteKind = 'shortcode' | 'block' | 'element' | 'style' | 'embed' | 'content_type' | 'field' | 'visibility'
-  | 'address' | 'media' | 'comments' | 'reference' | 'file';
+  | 'address' | 'media' | 'comments' | 'reference' | 'words' | 'file';
 export interface Note { kind: NoteKind; name: string; detail: string; count: number; items: Place[] }
 export interface Menu { name: string; items: { label: string; href: string; depth: number }[] }
 export interface SiteMenu { name: string | null; links: { label: string; href: string; depth: number }[]; left_out: string[] }
@@ -149,6 +170,9 @@ export interface Plan {
   members: { id: string; name: string }[];
   menus: Menu[];
   menu: SiteMenu & { can: boolean; reason: 'permission' | 'approval' | null; is_first: boolean };
+  look: { can: boolean; reason: 'permission' | 'approval' | null; colours: string[]; fonts: string[]; sizes: number };
+  forms: Listed<{ title: string; fields: number; uses: number }> & { reason: string | null };
+  decisions: Listed<Decision>;
   known: { entries: number; at: number } | null;
   /** Addresses of drafts of the site that move. */
   aside: Listed<string>;
@@ -172,6 +196,28 @@ export interface Report {
   /** Menus of the old site that are not in use here. */
   menus: Menu[];
   unused_files: number;
+  /** The colors and fonts came along. Reports from before that say nothing. */
+  look?: boolean;
+  pages?: PageBeside[];
+}
+
+/** A page of the old site and what it became. */
+export interface PageBeside {
+  id: string;
+  kind: 'page' | 'item';
+  title: string;
+  /** Full address at the old site. */
+  old?: string;
+  path: string;
+  missing: string[];
+  /** Links on it that lead nowhere here. */
+  broken: number;
+}
+
+export interface Weight { bytes: number; files: number; unknown: number }
+export interface Compared {
+  old: { url: string; problem?: string; lines: { text: string; is_missing: boolean }[]; missing: number; weight: Weight | null } | null;
+  weight: Weight;
 }
 
 export interface Entry {
@@ -237,6 +283,10 @@ const unlessBlocked = (answer: Promise<Job>) => answer.catch((cause: unknown) =>
 
 export const undoJob = (id: string, headers?: Record<string, string>) => unlessBlocked(request<Job>(of(id) + '/undo', { method: 'POST', headers }));
 export const deleteJob = (id: string) => request<void>(of(id), { method: 'DELETE' });
+
+/** Ask the old site for one page and hold it beside the new one. */
+export const comparePage = (id: string, page: string, signal?: AbortSignal) =>
+  request<Compared>(of(id) + '/compare', { method: 'POST', body: { id: page }, signal });
 
 export const getReport = (id: string, signal?: AbortSignal) => request<Report>(of(id) + '/report', { signal });
 

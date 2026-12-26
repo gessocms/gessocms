@@ -10,6 +10,13 @@ import { t } from '../words';
 export const State = ({ job }: { job: Pick<JobRow, 'state' | 'is_undo'> }) =>
   <span class={'state ' + toneOf(job)}>{stateOf(job)}</span>;
 
+export function Check({ on, change, disabled, children }: { on: boolean; change: (on: boolean) => void; disabled?: boolean; children: ComponentChildren }) {
+  return <label class="check">
+    <input type="checkbox" checked={on} disabled={disabled} onChange={(event) => change(event.currentTarget.checked)} />
+    <span>{children}</span>
+  </label>;
+}
+
 /** Ask before something that is hard to repair. */
 export function Ask({ title, yes, danger, busy, act, close, children }: {
   title: string; yes: string; danger?: boolean; busy: boolean; act: () => void; close: () => void; children: ComponentChildren;

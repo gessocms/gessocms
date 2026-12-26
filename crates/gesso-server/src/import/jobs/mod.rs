@@ -8,6 +8,7 @@
 //! cut off by a restart goes on where it was, and one that was carried out can
 //! be taken back.
 
+mod compare;
 mod entries;
 mod feed;
 mod layout;

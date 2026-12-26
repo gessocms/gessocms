@@ -459,6 +459,47 @@ pub async fn set_choices(
     set(conn, sql, id, choices).await
 }
 
+/// Somebody who does nothing for longer than this has a break.
+const BREAK: i64 = 5 * 60 * 1000;
+/// What one change takes that stands alone.
+const ALONE: i64 = 60 * 1000;
+
+/// Somebody is at work on the choices of a job that waits for them.
+pub async fn work_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE import_jobs SET work_ms = work_ms + max(0, min(?1 - coalesce(worked_at, updated_at), ?2)),
+                                worked_at = ?1
+         WHERE id = ?3 AND state = 'review'",
+    )
+    .bind(now_ms())
+    .bind(BREAK)
+    .bind(id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// The time people needed for an import so far, in milliseconds: choosing, and
+/// changing in the editor what it made. Breaks are left out.
+pub async fn worked(pool: &SqlitePool, id: &str) -> Result<i64, DbError> {
+    let sql = "WITH mine AS (
+             SELECT e.at, e.at - lag(e.at) OVER (ORDER BY e.at) AS since
+             FROM import_entries i JOIN edits e ON e.target_id = i.target_id
+             WHERE i.job_id = ?1 AND i.step IN ('item', 'page', 'template', 'list', 'home')
+               AND i.state = 'done' AND e.revision > coalesce(i.revision, 1) AND e.client IS NOT NULL)
+         SELECT (SELECT work_ms FROM import_jobs WHERE id = ?1)
+              + coalesce((SELECT sum(CASE WHEN since IS NULL OR since > ?2 THEN ?3 ELSE since END)
+                          FROM mine), 0)";
+    let ms: Option<i64> = sqlx::query_scalar(sql)
+        .bind(id)
+        .bind(BREAK)
+        .bind(ALONE)
+        .fetch_optional(pool)
+        .await?
+        .flatten();
+    Ok(ms.unwrap_or(0))
+}
+
 pub async fn set_snapshot(
     conn: &mut SqliteConnection,
     id: &str,

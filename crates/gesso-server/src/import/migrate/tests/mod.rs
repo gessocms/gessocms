@@ -99,7 +99,12 @@ fn numbered(mut bundle: ImportBundle) -> ImportBundle {
             walk(child, extras, next);
         }
     }
-    for layout in bundle.pages.iter_mut().filter_map(|p| p.layout.as_mut()) {
+    let pages = bundle.pages.iter_mut().filter_map(|p| p.layout.as_mut());
+    let templates = bundle
+        .collections
+        .iter_mut()
+        .filter_map(|c| c.template.as_mut());
+    for layout in pages.chain(templates) {
         walk(&mut layout.tree, &mut layout.extras, &mut 0);
     }
     bundle
@@ -116,8 +121,13 @@ fn check_layout(
         out.push(node);
         node.children.iter().for_each(|c| all(c, out));
     }
+    // The run puts the id of the form that it made here.
+    let mut ready = layout.extras.clone();
+    for form in ready.values_mut().filter_map(|said| said.get_mut("form")) {
+        *form = Value::String(gesso_core::content::new_id());
+    }
     let mut seo = serde_json::Map::new();
-    gesso_core::changes::extras_into_seo(&mut seo, &layout.extras);
+    gesso_core::changes::extras_into_seo(&mut seo, &ready);
     let whole = gesso_core::changes::editor_page_tree("page-1", &layout.tree, &seo);
     gesso_core::changes::check_page(&whole).map_err(|e| format!("{e:?}"))?;
     let mut nodes = Vec::new();
@@ -136,6 +146,9 @@ fn check_layout(
         let empty = serde_json::Map::new();
         let said = layout.extras.get(&node.id).unwrap_or(&empty);
         for (key, value) in said {
+            if key == "form" {
+                continue;
+            }
             let known = gesso_core::blocks::prop(&node.kind, key);
             if !known.is_some_and(|p| p.accepts(value)) && !(node.kind == "link" && key == "label")
             {

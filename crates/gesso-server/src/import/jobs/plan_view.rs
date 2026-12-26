@@ -15,6 +15,8 @@ use std::collections::HashMap;
 
 const SAMPLES: usize = 5;
 const LISTED: usize = 100;
+/// All that a person may have to decide, for a hundred locations.
+const DECIDED: usize = 2_000;
 const SAMPLE_CHARS: usize = 120;
 
 pub(super) fn view(
@@ -76,7 +78,10 @@ pub(super) fn view(
         "look": look_of(bundle, rights),
         "forms": forms(bundle, choices, rights),
         // What is different at one location, for a person to decide.
-        "decisions": cut(&bundle.decisions),
+        "decisions": {
+            "total": bundle.decisions.len(),
+            "list": &bundle.decisions[..bundle.decisions.len().min(DECIDED)],
+        },
         // Here already from an earlier import.
         "known": plan.known,
         // Drafts of the site that move.

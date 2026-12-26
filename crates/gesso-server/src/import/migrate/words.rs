@@ -1,9 +1,8 @@
 //! What a page says, line by line, and which of it another page does not say.
 //! Two pages are never the same HTML, so words are compared.
 
-use super::blocks::level_of;
 use super::bundle::Layout;
-use super::markup::{self, Node};
+use super::markup::{self, Element, Node};
 use gesso_core::content::Node as Block;
 use serde_json::Value;
 use std::collections::HashSet;
@@ -13,6 +12,66 @@ const MAX_LINE: usize = 400;
 
 /// The lines a visitor reads in `html`.
 pub fn lines(html: &str) -> Vec<String> {
+    lines_in(&markup::parse(html), &[])
+}
+
+/// What a page says itself, without what stands around every page of a site.
+pub fn own_lines(html: &str) -> Vec<String> {
+    fn find<'a>(
+        nodes: &'a [Node],
+        is_it: &dyn Fn(&Element) -> bool,
+        depth: usize,
+    ) -> Option<&'a Element> {
+        nodes.iter().find_map(|node| match node {
+            Node::Element(e) if is_it(e) => Some(e),
+            Node::Element(e) if depth < 200 => find(&e.children, is_it, depth + 1),
+            _ => None,
+        })
+    }
+    let page = markup::parse(html);
+    let is_main = |e: &Element| e.tag == "main" || e.attr("role") == Some("main");
+    let around = ["header", "nav", "footer", "aside"];
+    match find(&page, &is_main, 0).or_else(|| find(&page, &|e| e.tag == "article", 0)) {
+        Some(main) => lines_in(&main.children, &around[1..2]),
+        None => lines_in(&page, &around),
+    }
+}
+
+/// Where a page keeps what a browser has to load for it: styles, scripts and
+/// pictures, each once.
+pub fn files_of(html: &str) -> Vec<String> {
+    const MAX: usize = 400;
+    fn walk(nodes: &[Node], depth: usize, out: &mut Vec<String>) {
+        for node in nodes {
+            let Node::Element(e) = node else { continue };
+            let is_style = e.attr("rel").is_some_and(|r| {
+                let mut words = r.split_ascii_whitespace();
+                words.any(|w| w.eq_ignore_ascii_case("stylesheet"))
+            });
+            let at = match e.tag.as_str() {
+                "link" if is_style => e.attr("href"),
+                "script" | "img" => e.attr("src"),
+                _ => None,
+            };
+            if let Some(at) = at
+                .map(str::trim)
+                .filter(|a| !a.is_empty() && !a.starts_with("data:"))
+            {
+                if out.len() < MAX && !out.iter().any(|o| o == at) {
+                    out.push(at.to_owned());
+                }
+            }
+            if depth < 200 {
+                walk(&e.children, depth + 1, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(&markup::parse(html), 0, &mut out);
+    out
+}
+
+fn lines_in(nodes: &[Node], without: &[&str]) -> Vec<String> {
     fn is_inline(tag: &str) -> bool {
         matches!(
             tag,
@@ -46,14 +105,21 @@ pub fn lines(html: &str) -> Vec<String> {
             out.push(words);
         }
     }
-    fn walk(nodes: &[Node], depth: usize, line: &mut String, out: &mut Vec<String>) {
+    fn walk(
+        nodes: &[Node],
+        without: &[&str],
+        depth: usize,
+        line: &mut String,
+        out: &mut Vec<String>,
+    ) {
         for node in nodes {
             match node {
                 Node::Text(text) => line.push_str(text),
                 Node::Comment(_) => {}
                 Node::Element(e) => {
+                    let tag = e.tag.as_str();
                     let is_silent = matches!(
-                        e.tag.as_str(),
+                        tag,
                         "script"
                             | "style"
                             | "noscript"
@@ -64,14 +130,14 @@ pub fn lines(html: &str) -> Vec<String> {
                             | "iframe"
                             | "textarea"
                     );
-                    if is_silent || depth > 200 {
+                    if is_silent || depth > 200 || without.contains(&tag) {
                         continue;
                     }
-                    let inline = is_inline(&e.tag) && level_of(&e.tag).is_none();
+                    let inline = is_inline(tag);
                     if !inline {
                         end(line, out);
                     }
-                    walk(&e.children, depth + 1, line, out);
+                    walk(&e.children, without, depth + 1, line, out);
                     if !inline {
                         end(line, out);
                     }
@@ -80,7 +146,7 @@ pub fn lines(html: &str) -> Vec<String> {
         }
     }
     let (mut line, mut out) = (String::new(), Vec::new());
-    walk(&markup::parse(html), 0, &mut line, &mut out);
+    walk(nodes, without, 0, &mut line, &mut out);
     end(&mut line, &mut out);
     out
 }
@@ -179,5 +245,16 @@ mod tests {
         assert_eq!(said.missing(&old), ["and cakes on Sunday.", "Rye"]);
         // All its words are there, but nobody says it.
         assert_eq!(said.missing(&["bread shop day our".to_owned()]).len(), 1);
+    }
+
+    #[test]
+    fn what_is_around_every_page_does_not_count() {
+        let page = "<head><title>T</title><link rel=stylesheet href=/a.css></head><body><header>Logo</header><main><nav>1 2</nav><h1>Bread</h1><img src=/b.jpg><img src=/b.jpg></main><footer>2026</footer><script src=//c.example/x.js></script>";
+        assert_eq!(own_lines(page), ["Bread"]);
+        assert_eq!(
+            own_lines("<header>Logo</header><div>Bread</div><footer>2026</footer>"),
+            ["Bread"]
+        );
+        assert_eq!(files_of(page), ["/a.css", "/b.jpg", "//c.example/x.js"]);
     }
 }
