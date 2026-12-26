@@ -88,8 +88,9 @@ it('puts a draft into a new release, and what is only online there to go offline
 });
 
 it('gives an end, or a place in a release, to something that has nothing to publish', async () => {
-  HTMLDialogElement.prototype.showModal ??= () => {};
-  HTMLDialogElement.prototype.close ??= () => {};
+  // As a browser does it: the first button gets the focus.
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; this.querySelector('button')!.focus(); };
+  HTMLDialogElement.prototype.close = () => {};
   const changed = vi.fn();
   await act(() => render(<LaterDialog kind="item" id="p" siteId="s" title="Easter opening hours" flush={async () => {}} changed={changed} close={() => {}} />, host));
   await settle();
@@ -97,6 +98,7 @@ it('gives an end, or a place in a release, to something that has nothing to publ
   expect(host.querySelector('dialog')!.getAttribute('aria-label')).toBe('End date and release');
   expect(host.textContent).toContain('Easter opening hours');
   expect(host.textContent).toContain('It is online. The release can take it offline.');
+  expect(document.activeElement).toBe(host.querySelector('input[type=datetime-local]'));
   await type(host.querySelector<HTMLInputElement>('input[type=datetime-local]')!, '2099-05-04T18:00');
   await press('Take it offline then');
   expect(asked[0]![0]).toBe('POST /api/editor/items/p/end');

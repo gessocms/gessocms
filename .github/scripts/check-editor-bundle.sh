@@ -267,8 +267,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/release.js"]="${RELEASE_BUDGET_BYTES:-20160}"
   # The day a page or an item goes offline, and the way into a release. Loads when somebody opens
   # that line of the publish panel, or puts the look of the site into a release. About 2 KB of its own.
-  # Also opens in a dialog of its own for what is online and has nothing to publish, and takes a typed day along (2.6 KB, most of it the shared dialog and the names of states).
-  ["${DIST}/assets/later.js"]="${LATER_BUDGET_BYTES:-13824}"
+  # Also opens in a dialog of its own for what is online and has nothing to publish, starts in its first field once that is there, and takes a typed day along (2.8 KB, most of it the shared dialog and the names of states).
+  ["${DIST}/assets/later.js"]="${LATER_BUDGET_BYTES:-13952}"
   # Links its own styles (0.7 KB), which used to be in the initial CSS.
   ["${DIST}/assets/metadata.js"]="${METADATA_BUDGET_BYTES:-10752}"
   # Texts that are hard to read on the color behind them, for the checklist and Themes.
