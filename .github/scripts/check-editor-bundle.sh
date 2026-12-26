@@ -334,6 +334,9 @@ declare -A ON_DEMAND=(
   # shares with the entry above (8 KB), which a browser loads once.
   ["${DIST}/assets/importReview.js"]="${IMPORT_REVIEW_BUDGET_BYTES:-13568}"
   # The settings screens that Workspace opens one at a time.
+  # One brand with many websites: locations with groups, values and a table from a file, what is shared,
+  # services with exceptions, changes with progress, requests, and the side of a location.
+  ["${DIST}/assets/locations.js"]="${LOCATIONS_BUDGET_BYTES:-30720}"
   ["${DIST}/assets/webhooks.js"]="${WEBHOOKS_BUDGET_BYTES:-12800}"
   ["${DIST}/assets/mail.js"]="${MAIL_BUDGET_BYTES:-9216}"
   # Names every event: those of sessions and the identity provider (0.2 KB), and those of

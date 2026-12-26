@@ -58,7 +58,7 @@ impl Drop for Spool {
 
 pub(crate) const SPOOL_PREFIX: &str = "upload-";
 
-async fn create_spool(dir: &Path) -> std::io::Result<(Spool, tokio::fs::File)> {
+pub(crate) async fn create_spool(dir: &Path) -> std::io::Result<(Spool, tokio::fs::File)> {
     let mut nonce = [0u8; 8];
     getrandom::fill(&mut nonce).map_err(|_| std::io::Error::other("no randomness"))?;
     tokio::fs::create_dir_all(dir).await?;
@@ -846,9 +846,39 @@ pub(crate) async fn ingest_file<'a>(
     alt: &str,
     user_id: &str,
 ) -> Result<Ingested<'a>, MediaError> {
-    let limits = state.media.limits;
+    let (family, hash, len) = look_through(state.media.limits, path).await?;
+    let source = Source::File(path.to_owned());
+    ingest(state, source, family, (hash, len), (name, alt), user_id).await
+}
+
+/// Like [`ingest_file`], for a file that another site has under `id`. A picture
+/// was written anew there, so its bytes do not lead to its id any more. `sum` is
+/// what they have to be.
+pub(crate) async fn ingest_known<'a>(
+    state: &'a AppState,
+    path: &Path,
+    (id, sum): (&str, &str),
+    (name, alt): (&str, &str),
+) -> Result<Ingested<'a>, MediaError> {
+    let (family, hash, len) = look_through(state.media.limits, path).await?;
+    if hash != sum || !super::store::is_hash(id) {
+        return Err(MediaError::Invalid("the file did not arrive whole"));
+    }
+    let source = Source::File(path.to_owned());
+    let found = ingest(state, source, family, (id.to_owned(), len), (name, alt), "").await;
+    found.map(|mut done| {
+        done.row.uploaded_by = done.row.uploaded_by.filter(|by| !by.is_empty());
+        done
+    })
+}
+
+/// What a file is, its SHA-256 and its length.
+async fn look_through(
+    limits: super::Limits,
+    path: &Path,
+) -> Result<(Family, String, u64), MediaError> {
     let from = path.to_owned();
-    let (family, hash, len) = tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         use std::io::Read;
         let failed = |e: std::io::Error| read_failed(&e);
         let mut file = std::fs::File::open(from).map_err(failed)?;
@@ -871,9 +901,7 @@ pub(crate) async fn ingest_file<'a>(
         Ok::<_, MediaError>((family, hex(&hasher.finalize()), len))
     })
     .await
-    .map_err(|_| MediaError::Internal)??;
-    let source = Source::File(path.to_owned());
-    ingest(state, source, family, (hash, len), (name, alt), user_id).await
+    .map_err(|_| MediaError::Internal)?
 }
 
 fn check_head(limits: &super::Limits, head: &[u8], len: u64) -> Result<Family, MediaError> {

@@ -47,6 +47,8 @@ pub enum Purpose {
     TwoFactor,
     /// Client secret of the identity provider.
     Sso,
+    /// What a head office signs with, and what a location proves itself with.
+    Brand,
 }
 
 impl Purpose {
@@ -58,6 +60,7 @@ impl Purpose {
             Purpose::Deploy => (b"gesso-deploy-v1", b"secret"),
             Purpose::TwoFactor => (b"gesso-totp-v1", b"secret"),
             Purpose::Sso => (b"gesso-sso-v1", b"client-secret"),
+            Purpose::Brand => (b"gesso-brand-v1", b"secret"),
         }
     }
 }
@@ -333,6 +336,7 @@ async fn reseal(
     }
     reseal_ai(conn, keys, &mut tally).await?;
     crate::webhooks::address::migrate(conn, keys, &mut tally).await?;
+    crate::brand::reseal(conn, keys, &mut tally).await?;
     Ok(tally)
 }
 

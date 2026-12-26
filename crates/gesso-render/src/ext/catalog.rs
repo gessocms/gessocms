@@ -131,6 +131,16 @@ fn build() -> Vec<Manifest> {
             object(&[]),
             json!({}),
         ),
+        Manifest::new(
+            "brand",
+            "Brand network",
+            "1.0.0",
+            Category::Publishing,
+            "One head office, a website for each location. Share pages, services and the look, send a change to all of them at once, and keep what is local.",
+            &[],
+            object(&[]),
+            json!({}),
+        ),
     ]
 }
 

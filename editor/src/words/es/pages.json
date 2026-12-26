@@ -125,13 +125,13 @@
     "“{name}” is installed. You find its blocks when you add something to a page.",
     "“{name}” está instalado. Sus bloques aparecen cuando añades algo a una página."
   ],
-  "AddonFiles.its_settings": [
-    "How it works here",
-    "Cómo funciona aquí"
-  ],
   "AddonFiles.it_may": [
     "It may",
     "Puede"
+  ],
+  "AddonFiles.its_settings": [
+    "How it works here",
+    "Cómo funciona aquí"
   ],
   "AddonFiles.last_problem": [
     "Last time it did not work: {problem}",
@@ -7911,6 +7911,10 @@
     "Go to",
     "Ir a"
   ],
+  "menu.head_office": [
+    "Head office",
+    "Central"
+  ],
   "menu.menu": [
     "Menu",
     "Menú"
@@ -8430,6 +8434,10 @@
   "settingsTabs.languages": [
     "Languages",
     "Idiomas"
+  ],
+  "settingsTabs.locations": [
+    "Locations",
+    "Locales"
   ],
   "settingsTabs.mail": [
     "Mail",

@@ -58,6 +58,7 @@ const ENTRIES = {
   imports: 'src/imports/Imports.tsx',
   importReview: 'src/imports/Review.tsx',
   webhooks: 'src/pages/Webhooks.tsx',
+  locations: 'src/locations/Locations.tsx',
   mail: 'src/pages/Mail.tsx',
   audit: 'src/pages/Audit.tsx',
   backups: 'src/pages/Backups.tsx',

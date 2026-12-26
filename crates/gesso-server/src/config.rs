@@ -197,6 +197,12 @@ pub struct Config {
     #[arg(long, env = "GESSO_ALLOW_LOCAL_AI")]
     pub allow_local_ai: bool,
 
+    /// Let the websites of a brand reach each other on this computer or in a
+    /// private network, also with plain http. Link-local and cloud metadata
+    /// addresses stay blocked.
+    #[arg(long, env = "GESSO_BRAND_LOCAL")]
+    pub brand_local: bool,
+
     /// Allow an identity provider on loopback or a private network, such as a
     /// Keycloak next to Gesso. Plain http only on loopback.
     #[arg(long, env = "GESSO_ALLOW_LOCAL_SSO")]
@@ -295,6 +301,9 @@ pub enum Command {
     /// Check the folder or file of an add-on, make one file of it, and print
     /// its SHA-256.
     Addon(crate::addons::PackArgs),
+    /// Make this website one of a head office, with the invitation from there.
+    /// Gesso must not be running. The next start fetches the pages.
+    Join(crate::brand::JoinArgs),
 }
 
 /// One IP or CIDR that may set `X-Forwarded-For`.
@@ -563,6 +572,7 @@ pub(crate) fn test_config() -> Config {
         setup_token: None,
         ai_test_base_url: None,
         allow_local_ai: false,
+        brand_local: false,
         allow_local_sso: false,
         demo: false,
         webhook_test_allow_loopback: false,

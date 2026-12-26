@@ -1,0 +1,125 @@
++++
+title = "One brand, many websites"
+description = "Head office and a website for each location: what is shared, how a change reaches everybody, services with exceptions, and what a location adds itself."
++++
+
+A brand with many shops can have a website for each of them. Head office writes what is the same everywhere. Each location has a Gesso of its own, on the same server or on one of its own, and keeps what it writes itself. No other service is between them.
+
+This page is about a website for each location. When all locations are in one website, you do not need it.
+
+It is off until an owner turns it on: **Settings → Add-ons → Tools → Brand network**, on both sides. While it is off, nothing of it shows and nothing runs.
+
+## Head office
+
+### Start
+
+1. Turn on **Brand network**, then open **Settings → Locations**.
+2. Choose **Head office**, write the name of the brand, and **Make this head office**.
+3. Under **Shared**, choose **Share something**: pages, shared parts, content types with their entries, forms and the look with the menu. What they need goes along by itself, such as pictures or a form on a page.
+4. Under **Locations**, add your locations, one by one or with **Table from a file**. Each gets an invitation, shown once.
+5. Choose **Send a change** and publish it.
+
+The website of head office is a website like any other. Visitors see it if you publish it, or it is only the place where you write. What you share goes out as its drafts are, so you do not have to publish anything here first.
+
+### What a location may do with it
+
+| Setting | At the location |
+| --- | --- |
+| **Fixed** | Cannot be changed. This is where everything starts. |
+| **Free to change** | Can be changed. From then on the location has its own version, and later changes do not touch it unless you say so. |
+| **Filled in by each location** | A shared part that is a place: it stands on your page, and each location puts its own sections there. |
+
+**What is free** says more. For a content type: which fields a location fills in differently, such as the price, and whether it can add entries of its own. For the look: colors and fonts, icon, menu, or header and footer. For a place: which blocks may stand there, and whether head office reads it before it goes online.
+
+Head tags and statistics are never shared, because they can hold scripts. Each website has its own.
+
+### Values of each location
+
+Write `{city}` or `{phone}` in a text, and each location shows its own: "Visit us in {city}, call {phone}". **Settings** on the same screen names the values, the table of locations fills them in, and a location can correct its own. They work in texts, links, titles and descriptions.
+
+A text with a value belongs to locations. Head office cannot publish it on its own website, where nobody knows which city is meant.
+
+If a value is missing, **Send a change** names it with its locations before anything goes out. What needs it does not change there until somebody fills it in. Visitors never see `{phone}`.
+
+### Send a change
+
+Edit what you like, on as many pages as you like. Then **Send a change** is one step for one location or for hundreds:
+
+- **What**: everything that changed since the last time is chosen already.
+- **Where**: all locations, all except some, or only some, by name or by group.
+- **Name and time**: when it starts and ends, by the clock of each location. After the end, what was there before is back.
+- **Before it goes out** says what it means: missing values, locations with their own version, sections of a location that would lose their place, and who cannot be reached. **See it as it is in** shows a page with the values of three real locations.
+
+When a location has its own version, you choose: **Keep theirs**, which is the default, or **Replace them**. A version that is replaced stays in the history of that page.
+
+To be careful, send it to one or two locations first and look at them. Then choose **Send to all locations** at the same change.
+
+**Changes** shows how far each one has come, who is missing and why. A location that is switched off gets it when it is back. **Take back** returns everybody to what was there before.
+
+A new location gets what applies to it as soon as it connects. You do not send anything again.
+
+### Services with exceptions
+
+Share a content type, such as Services or Offers. Each of its entries is then at all locations, at all except some, or only at some. **Services** shows entries and locations as one table: tick or clear boxes, a whole column if you like, and **Save and publish**. Below the name of an entry is its rule. "All except Austin" stays true for locations that join next year.
+
+Where an entry is off, it is gone from lists, search, the sentryap and structured data. Its own page leads to the page above it, and links to it in texts of head office become plain text.
+
+### Requests
+
+A location asks, you decide, singly or many at once: switch a service on or off, or put online what it wrote in a place that you read first. Nothing changes until you agree. For a location that you trust, tick **It switches services on and off without asking**.
+
+**What locations added** lists the sections that locations wrote. **Use for all locations** makes a shared part of one, as a draft. Its pictures do not come along; the screen says so.
+
+## A location
+
+### Connect
+
+You need the invitation from head office. It counts once and for seven days.
+
+- **You have a Gesso already:** turn on **Brand network**, open **Settings → Locations**, choose **A location** and paste it. Your pages stay as they are.
+- **You have a new, empty server:** run this once, then start Gesso as usual and make an account on its first screen.
+
+```bash
+gesso join gesso-location-eyJhIjoi…
+```
+
+The screen is called **Head office** now, and stands in the menu under **Settings** and on its own.
+
+### What is new
+
+Head office decides whether its changes go online by themselves or wait for you. When they wait, the screen lists what is new, changed or gone, and **Take it over** puts it online. **Back to the version before** undoes the last one, until there is something newer.
+
+When an address of head office is taken by a page of yours, yours stays, and the screen says so. **Move the page in the way to the trash** makes room.
+
+### Your own
+
+- **Your own sections**: places that head office keeps on its pages. What you put there stays when the pages change. If a page loses such a place, your sections are kept, but no page shows them.
+- **What you offer**: switch a service on or off, or ask for it with a reason and a day.
+- **Facts about your location**: address, phone and the like.
+- **What you changed**: things with a version of your own. **Use the one of head office** ends that.
+- Pages, posts and pictures that you make yourself are yours. Head office does not see or change them, except for the sections in its places.
+
+### Leave
+
+**Leave this brand** keeps every page online as it is. From then on you can change all of it, and nothing more comes from head office. When head office removes a location, the same happens at the next contact.
+
+## How they talk to each other
+
+- Head office tells its locations when something is new. They fetch it. A location also asks when somebody opens its editor and it has heard nothing for an hour, and when its server starts. Nobody asks every few minutes.
+- A location that cannot be reached is tried again after seconds, then minutes, then every hour, and once a day after two weeks.
+- Only pages that changed are fetched and published. Pictures are fetched once.
+- Both addresses have to be reachable with https. For websites in one private network, or on your own computer, start all of them with [`--brand-local`](@/deploy.md#environment-variables).
+- Update head office last: a location with an older Gesso says that it needs an update, and stays as it is until then.
+
+### What is checked
+
+- The invitation holds the key of head office. A location takes over only what is signed with it, for this location, as an answer to its own question, and newer than what it has. Whoever takes over the address of head office without its key gets nowhere, and an old answer cannot be sent again.
+- Whoever has the key as well can send pages, and nothing else: what arrives is checked like an edit, scripts are not part of it, and pictures are made anew. Nobody at head office can sign in at a location, read its messages or change its settings.
+- Head office knows a location by a secret of its own, which it keeps only as a print. One location cannot speak for another.
+- After [moving](@/operations.md#move-to-another-server) or [restoring](@/operations.md#backups) a location, make it a new invitation and connect again. A copy of a website must not speak for the first one. A head office that moves keeps its locations as long as its address stays the same.
+
+### Many of them on one server
+
+Each location is a program of its own with a folder of its own. At rest it does nothing. [Small servers](@/operations.md#small-servers) says how to make one smaller.
+
+@@NUMBERS@@

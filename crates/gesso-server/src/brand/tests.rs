@@ -1,0 +1,801 @@
+//! A head office and its locations, each a server of its own on this machine.
+
+use super::sign;
+use crate::testkit::{App, Person, SITE};
+use axum::http::Method;
+use gesso_core::content::new_id;
+use serde_json::{json, Value};
+use std::path::Path;
+use std::time::Duration;
+
+/// One website, with its worker, reachable over the network.
+struct Web {
+    app: App,
+    owner: Person,
+    id: String,
+    work: Vec<tokio::task::JoinHandle<()>>,
+}
+
+impl Drop for Web {
+    fn drop(&mut self) {
+        self.work.iter().for_each(|one| one.abort());
+    }
+}
+
+impl Web {
+    async fn new(dir: &Path, name: &str) -> Self {
+        let dir = dir.join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let app = App::on_disk(&dir, |config| {
+            config.origin = origin;
+            config.brand_local = true;
+            config.rate_limit_burst = 100_000;
+        })
+        .await;
+        let owner = app.person("olga", "owner").await;
+        for step in ["install", "enable"] {
+            let path = format!("/sites/s/extensions/brand/{step}");
+            let done = owner.post(&path, json!({})).await;
+            assert!(done.status.is_success(), "{step}: {}", done.text);
+        }
+        let work = vec![
+            app.serve(listener),
+            tokio::spawn(super::run(app.state.clone())),
+        ];
+        Self {
+            app,
+            owner,
+            id: String::new(),
+            work,
+        }
+    }
+
+    async fn get(&self, what: &str) -> Value {
+        let path = format!("/sites/s/brand{what}");
+        self.owner.get(&path).await.expect(200).json()
+    }
+
+    async fn post(&self, what: &str, body: Value) -> Value {
+        let path = format!("/sites/s/brand{what}");
+        self.owner.post(&path, body).await.expect(200).json()
+    }
+
+    async fn put(&self, what: &str, body: Value) -> Value {
+        let path = format!("/sites/s/brand{what}");
+        self.owner.put(&path, body).await.expect(200).json()
+    }
+
+    /// What visitors get at an address.
+    fn page(&self, slug: &str) -> Option<String> {
+        let path = self.app.state.public_dir.join(slug).join("index.html");
+        std::fs::read_to_string(path).ok()
+    }
+
+    async fn edit(&self, page: &str, patch: Value) {
+        let body = json!({ "patch": patch, "keep": true });
+        let path = format!("/sites/s/pages/{page}/changes");
+        self.owner.post(&path, body).await.expect(201);
+    }
+
+    async fn new_page(&self, slug: &str, blocks: Vec<Value>) -> String {
+        let body = json!({ "title": slug, "slug": slug });
+        let made = self.owner.post("/pages", body).await.expect(201).json();
+        let id = made["id"].as_str().unwrap().to_owned();
+        self.fill(&id, blocks).await;
+        id
+    }
+
+    async fn root(&self, page: &str) -> String {
+        let page = gesso_db::pages::get(&self.app.pool, page).await;
+        page.unwrap().unwrap().tree.id
+    }
+
+    async fn fill(&self, page: &str, blocks: Vec<Value>) {
+        let root = self.root(page).await;
+        let patch: Vec<Value> = blocks
+            .into_iter()
+            .enumerate()
+            .map(|(at, node)| json!({ "op": "insert", "parent": root, "index": at, "node": node }))
+            .collect();
+        self.edit(page, json!(patch)).await;
+    }
+
+    async fn new_part(&self, name: &str) -> String {
+        let made = self.owner.post("/sites/s/parts", json!({ "name": name }));
+        let made = made.await.expect(201).json();
+        made["id"].as_str().unwrap().to_owned()
+    }
+}
+
+fn text(words: &str) -> Value {
+    json!({ "id": new_id(), "kind": "text", "props": { "text": words }, "children": [] })
+}
+
+fn part(id: &str) -> Value {
+    json!({ "id": new_id(), "kind": "part", "props": { "part": id }, "children": [] })
+}
+
+struct Net {
+    dir: tempfile::TempDir,
+    head: Web,
+}
+
+impl Net {
+    async fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let head = Web::new(dir.path(), "head").await;
+        let body = json!({ "name": "Glow", "ownUpdates": true, "keys": ["city", "phone"] });
+        head.put("/office", body).await;
+        Self { dir, head }
+    }
+
+    async fn invite(&self, name: &str, more: Value) -> (String, String) {
+        let mut one = json!({ "name": name, "values": { "city": name, "phone": "555 0100" } });
+        for (key, value) in more.as_object().unwrap() {
+            one[key] = value.clone();
+        }
+        let made = self
+            .head
+            .put("/locations", json!({ "locations": [one] }))
+            .await;
+        let text = |key: &str| made["invitations"][0][key].as_str().unwrap().to_owned();
+        (text("id"), text("invitation"))
+    }
+
+    async fn join(&self, name: &str, more: Value) -> Web {
+        let (id, invitation) = self.invite(name, more).await;
+        let mut web = Web::new(self.dir.path(), name).await;
+        web.id = id;
+        web.post("/home", json!({ "invitation": invitation })).await;
+        web
+    }
+
+    async fn share(&self, id: &str, kind: &str, sharing: &str, rules: Value) {
+        let body = json!({ "kind": kind, "sharing": sharing, "rules": rules });
+        self.head.put(&format!("/shared/{id}"), body).await;
+    }
+
+    async fn send(&self, things: &[&str]) -> String {
+        let done = self.head.post("/changes", json!({ "things": things }));
+        done.await["id"].as_str().unwrap().to_owned()
+    }
+
+    /// Until all of them have everything that was sent.
+    async fn settled(&self) {
+        let until = tokio::time::Instant::now() + Duration::from_secs(60);
+        loop {
+            let all = self.head.get("/locations").await;
+            let all = all["locations"].as_array().unwrap().clone();
+            let busy = all.iter().filter(|one| one["state"] == "joined");
+            let busy: Vec<_> = busy.filter(|one| one["standing"] != "live").collect();
+            if busy.is_empty() {
+                return;
+            }
+            assert!(tokio::time::Instant::now() < until, "{busy:#?}");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+
+    /// A content type with entries of these names, all of them everywhere.
+    async fn services(&self, names: &[&str]) -> (String, Vec<String>) {
+        let body = json!({ "name": "Services", "slug": "services", "route": "services" });
+        let made = self.head.owner.post("/sites/s/collections", body).await;
+        let of = made.expect(201).json()["id"].as_str().unwrap().to_owned();
+        let mut all = Vec::new();
+        for name in names {
+            all.push(self.service(&of, name).await);
+        }
+        self.share(&of, "type", "fixed", json!({})).await;
+        (of, all)
+    }
+
+    async fn service(&self, of: &str, name: &str) -> String {
+        let body = json!({ "slug": name, "data": { "title": name } });
+        let path = format!("/collections/{of}/items");
+        let made = self.head.owner.post(&path, body);
+        made.await.expect(201).json()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+}
+
+fn list_of(collection: &str) -> Value {
+    json!({ "id": new_id(), "kind": "collection-list", "props": {},
+            "binding": { "collection": collection, "list": { "limit": 50 } },
+            "children": [{ "id": new_id(), "kind": "heading", "props": { "text": "Title", "level": 3 },
+                           "binding": { "collection": collection, "field": "title" }, "children": [] }] })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_change_with_local_values_and_the_way_back() {
+    let net = Net::new().await;
+    let page = net
+        .head
+        .new_page("visit", vec![text("Visit us in {city}, call {phone}.")])
+        .await;
+    net.share(&page, "page", "fixed", json!({})).await;
+    let austin = net.join("Austin", json!({})).await;
+    let reno = net
+        .join("Reno", json!({ "values": { "city": "Reno" } }))
+        .await;
+
+    // What is missing is named before anything goes out.
+    let seen = net
+        .head
+        .post("/changes/check", json!({ "things": [page] }))
+        .await;
+    assert_eq!(seen["count"], 2);
+    let of = |name: &str| {
+        let all = seen["locations"].as_array().unwrap();
+        all.iter().find(|one| one["name"] == name).unwrap().clone()
+    };
+    assert_eq!(of("Reno")["missing"], json!(["phone"]));
+    assert_eq!(of("Austin")["missing"], json!([]));
+
+    let first = net.send(&[&page]).await;
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while austin.page("visit").is_none() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let html = austin.page("visit").unwrap();
+    assert!(
+        html.contains("Visit us in Austin, call 555 0100."),
+        "{html}"
+    );
+    // Without its telephone number there is no such page, instead of half a one.
+    assert!(reno.page("visit").is_none());
+    let filled = json!({ "locations": [{ "id": reno.id, "name": "Reno", "values": { "phone": "555 0199" } }] });
+    net.head.put("/locations", filled).await;
+    net.settled().await;
+    assert!(reno
+        .page("visit")
+        .unwrap()
+        .contains("Visit us in Reno, call 555 0199."));
+
+    // Head office itself cannot put the raw text online.
+    let refused = net.head.owner.publish(&format!("/pages/{page}")).await;
+    assert!(
+        refused.text.contains("value of a location"),
+        "{}",
+        refused.text
+    );
+
+    net.head
+        .edit(&page, json!([{ "op": "set_title", "value": "Visit" }]))
+        .await;
+    let tree = gesso_db::pages::get(&net.head.app.pool, &page).await;
+    let block = tree.unwrap().unwrap().tree.children[0].id.clone();
+    let words = json!([{ "op": "set", "id": block, "prop": "text", "value": "Closed in {city}." }]);
+    net.head.edit(&page, words).await;
+    let second = net.send(&[&page]).await;
+    net.settled().await;
+    assert!(austin.page("visit").unwrap().contains("Closed in Austin."));
+    let changes = net.head.get("/changes").await;
+    assert_eq!(changes["changes"][0]["live"], 2);
+
+    net.head
+        .post(&format!("/changes/{second}/back"), json!({}))
+        .await;
+    net.settled().await;
+    for web in [&austin, &reno] {
+        assert!(web.page("visit").unwrap().contains("Visit us in"));
+    }
+    net.head
+        .post(&format!("/changes/{first}/back"), json!({}))
+        .await;
+    net.settled().await;
+    assert!(austin.page("visit").is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_service_everywhere_except_and_a_location_that_comes_later() {
+    let net = Net::new().await;
+    let (of, entries) = net.services(&["laser", "facial", "massage"]).await;
+    let page = net.head.new_page("offers", vec![list_of("services")]).await;
+    net.share(&page, "page", "fixed", json!({})).await;
+    net.head
+        .put(
+            "/services",
+            json!({ "entries": [entries[0]], "audience": { "only": false } }),
+        )
+        .await;
+    let austin = net.join("Austin", json!({ "groups": ["Texas"] })).await;
+    let reno = net.join("Reno", json!({})).await;
+    net.send(&[&of, &page]).await;
+    net.settled().await;
+    for web in [&austin, &reno] {
+        let html = web.page("offers").unwrap();
+        assert!(html.contains("laser") && html.contains("massage"), "{html}");
+        assert!(web.page("services/laser").is_some());
+    }
+
+    let off = json!({ "entries": [entries[0]], "locations": [reno.id], "on": false });
+    net.head.put("/services", off).await;
+    net.settled().await;
+    let html = reno.page("offers").unwrap();
+    assert!(
+        !html.contains("laser") && html.contains("massage"),
+        "{html}"
+    );
+    let gone = reno.page("services/laser");
+    assert!(gone.is_none_or(|html| html.contains("refresh")));
+    let leads: Vec<(String,)> = sqlx::query_as("SELECT source FROM redirects")
+        .fetch_all(&reno.app.pool)
+        .await
+        .unwrap();
+    assert!(
+        leads.iter().any(|(path,)| path.contains("services/laser")),
+        "{leads:?}"
+    );
+    assert!(austin.page("offers").unwrap().contains("laser"));
+
+    // Whoever comes later has it, because the rule names the exceptions.
+    let waco = net.join("Waco", json!({})).await;
+    net.settled().await;
+    assert!(waco.page("offers").unwrap().contains("laser"));
+
+    // Asking for it changes nothing until head office agrees.
+    let ask = json!({ "kind": "on", "thing": entries[0], "reason": "We have the machine." });
+    reno.post("/home/requests", ask).await;
+    assert!(!reno.page("offers").unwrap().contains("laser"));
+    let inbox = net.head.get("/requests").await;
+    let one = &inbox["requests"][0];
+    assert_eq!(
+        (&one["location"], &one["state"]),
+        (&json!("Reno"), &json!("open"))
+    );
+    let yes = json!({ "ids": [one["id"]], "yes": true, "answer": "Good luck" });
+    net.head.post("/requests", yes).await;
+    net.settled().await;
+    assert!(reno.page("offers").unwrap().contains("laser"));
+    assert!(reno.page("services/laser").unwrap().contains("laser"));
+
+    // One that is trusted does not wait.
+    let trust = json!({ "locations": [{ "id": waco.id, "name": "Waco", "trusted": true }] });
+    net.head.put("/locations", trust).await;
+    let off = json!({ "kind": "off", "thing": entries[2], "reason": "" });
+    let done = waco.post("/home/requests", off).await;
+    assert_eq!(done["done"], true);
+    net.settled().await;
+    assert!(!waco.page("offers").unwrap().contains("massage"));
+    assert!(austin.page("offers").unwrap().contains("massage"));
+    assert_eq!(
+        net.head.get("/services").await["types"][0]["entries"][2]["on"],
+        "110"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_location_adds_survives_changes_of_head_office() {
+    let net = Net::new().await;
+    let mut places = Vec::new();
+    for name in ["Team", "Events", "Prices"] {
+        let id = net.head.new_part(name).await;
+        let rules = json!({ "blocks": ["text", "heading"] });
+        net.share(&id, "part", "own", rules).await;
+        places.push(id);
+    }
+    let blocks = vec![
+        text("One"),
+        part(&places[0]),
+        part(&places[1]),
+        part(&places[2]),
+    ];
+    let kept: Vec<Value> = blocks.iter().map(|block| block["id"].clone()).collect();
+    let page = net.head.new_page("about", blocks).await;
+    net.share(&page, "page", "fixed", json!({})).await;
+    let web = net.join("Austin", json!({})).await;
+    net.send(&[&page]).await;
+    net.settled().await;
+
+    for (at, place) in places.iter().enumerate() {
+        web.fill(place, vec![text(&format!("Austin's own {at}"))])
+            .await;
+        web.owner
+            .publish(&format!("/pages/{place}"))
+            .await
+            .expect(200);
+    }
+    let video = json!({ "id": new_id(), "kind": "video", "props": {}, "children": [] });
+    let root = web.root(&places[0]).await;
+    let patch = json!([{ "op": "insert", "parent": root, "index": 0, "node": video }]);
+    let path = format!("/sites/s/pages/{}/changes", places[0]);
+    let refused = web
+        .owner
+        .post(&path, json!({ "patch": patch, "keep": true }))
+        .await;
+    assert_eq!(refused.status, 409, "{}", refused.text);
+
+    let own = |html: &str| {
+        (0..3)
+            .map(|at| html.find(&format!("Austin's own {at}")))
+            .collect::<Vec<_>>()
+    };
+    let root = net.head.root(&page).await;
+    for round in 1..=5 {
+        let patch = match round {
+            3 => json!([{ "op": "move", "id": kept[3], "parent": root, "index": 0 }]),
+            _ => {
+                json!([{ "op": "set", "id": kept[0], "prop": "text", "value": format!("Round {round}") }])
+            }
+        };
+        net.head.edit(&page, patch).await;
+        net.send(&[&page]).await;
+        net.settled().await;
+        let html = web.page("about").unwrap();
+        let found = own(&html);
+        assert!(found.iter().all(Option::is_some), "round {round}: {html}");
+        assert_eq!(found[2] < found[0], round >= 3, "round {round}");
+    }
+
+    // Head office sees who has something there before a place goes.
+    let patch = json!([{ "op": "remove", "id": kept[2] }]);
+    net.head.edit(&page, patch).await;
+    let seen = net
+        .head
+        .post("/changes/check", json!({ "things": [page] }))
+        .await;
+    assert_eq!(
+        seen["locations"][0]["places"],
+        json!(["Events"]),
+        "{seen:#}"
+    );
+    net.send(&[&page]).await;
+    net.settled().await;
+    let html = web.page("about").unwrap();
+    let found = own(&html);
+    assert!(found[1].is_none() && found[0].is_some() && found[2].is_some());
+    let page = gesso_db::pages::get(&web.app.pool, &places[1])
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(page.tree.children.len(), 1, "nothing is lost");
+
+    let added = net.head.get("/additions").await;
+    assert_eq!(added["additions"].as_array().unwrap().len(), 3);
+    let use_it = json!({ "location": web.id, "thing": places[0] });
+    let made = net.head.post("/additions", use_it).await;
+    let copy = gesso_db::pages::get(&net.head.app.pool, made["id"].as_str().unwrap()).await;
+    let copy = serde_json::to_string(&copy.unwrap().unwrap().tree).unwrap();
+    assert!(copy.contains("Austin's own 0"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_is_put_into_a_place_waits_for_head_office_if_it_has_to() {
+    let net = Net::new().await;
+    let place = net.head.new_part("News").await;
+    net.share(&place, "part", "own", json!({ "approve": true }))
+        .await;
+    let page = net
+        .head
+        .new_page("", vec![text("Hello"), part(&place)])
+        .await;
+    net.share(&page, "page", "fixed", json!({})).await;
+    let web = net.join("Austin", json!({})).await;
+    net.send(&[&page]).await;
+    net.settled().await;
+    web.fill(&place, vec![text("We moved")]).await;
+    let refused = web.owner.publish(&format!("/pages/{place}")).await;
+    assert!(
+        refused.text.contains("Head office reads this"),
+        "{}",
+        refused.text
+    );
+    let ask = json!({ "kind": "content", "thing": place, "reason": "" });
+    web.post("/home/requests", ask).await;
+    let inbox = net.head.get("/requests").await;
+    assert!(inbox["requests"][0]["says"]
+        .as_str()
+        .unwrap()
+        .contains("We moved"));
+    let yes = json!({ "ids": [inbox["requests"][0]["id"]], "yes": true });
+    net.head.post("/requests", yes).await;
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while !web.page("").is_some_and(|html| html.contains("We moved")) {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn fixed_free_and_an_own_version() {
+    let net = Net::new().await;
+    let fixed = net.head.new_page("rules", vec![text("The rules")]).await;
+    let free = net.head.new_page("hello", vec![text("Hello")]).await;
+    net.share(&fixed, "page", "fixed", json!({})).await;
+    net.share(&free, "page", "free", json!({})).await;
+    let web = net.join("Austin", json!({})).await;
+    net.send(&[&fixed, &free]).await;
+    net.settled().await;
+
+    let root = web.root(&fixed).await;
+    let patch = json!([{ "op": "insert", "parent": root, "index": 0, "node": text("Mine") }]);
+    for (page, status) in [(&fixed, 409), (&free, 201)] {
+        let mut patch = patch.clone();
+        patch[0]["parent"] = json!(web.root(page).await);
+        let body = json!({ "patch": patch, "keep": true });
+        let path = format!("/sites/s/pages/{page}/changes");
+        web.owner.post(&path, body).await.expect(status);
+    }
+    web.owner
+        .delete(&format!("/pages/{free}"))
+        .await
+        .expect(409);
+    web.owner
+        .publish(&format!("/pages/{free}"))
+        .await
+        .expect(200);
+
+    let change = |words: &str| {
+        let words = words.to_owned();
+        let (net, free) = (&net, &free);
+        async move {
+            let tree = gesso_db::pages::get(&net.head.app.pool, free)
+                .await
+                .unwrap()
+                .unwrap();
+            let id = &tree.tree.children[0].id;
+            let set = json!([{ "op": "set", "id": id, "prop": "text", "value": words }]);
+            net.head.edit(free, set).await;
+        }
+    };
+    change("Hello again").await;
+    let until = tokio::time::Instant::now() + Duration::from_secs(20);
+    loop {
+        let seen = net
+            .head
+            .post("/changes/check", json!({ "things": [free] }))
+            .await;
+        if seen["locations"][0]["own"] == json!([free]) {
+            break;
+        }
+        assert!(tokio::time::Instant::now() < until, "{seen:#}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    net.send(&[&free]).await;
+    net.settled().await;
+    let html = web.page("hello").unwrap();
+    assert!(
+        html.contains("Mine") && !html.contains("Hello again"),
+        "{html}"
+    );
+    let body = json!({ "things": [free], "replaces": [free] });
+    net.head.post("/changes", body).await;
+    net.settled().await;
+    let html = web.page("hello").unwrap();
+    assert!(
+        !html.contains("Mine") && html.contains("Hello again"),
+        "{html}"
+    );
+
+    // Leaving: everything stays, and is its own.
+    web.owner.delete("/sites/s/brand/home").await.expect(200);
+    assert!(web.page("rules").is_some());
+    let patch = json!([{ "op": "insert", "parent": root, "index": 0, "node": text("Mine") }]);
+    web.edit(&fixed, patch).await;
+    web.owner
+        .publish(&format!("/pages/{fixed}"))
+        .await
+        .expect(200);
+    assert!(web.page("rules").unwrap().contains("Mine"));
+    let all = net.head.get("/locations").await;
+    assert_eq!(all["locations"][0]["state"], "left");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_location_cannot_speak_for_another_and_an_invitation_counts_once() {
+    let net = Net::new().await;
+    let (_, invitation) = net.invite("Austin", json!({})).await;
+    let web = Web::new(net.dir.path(), "austin").await;
+    web.post("/home", json!({ "invitation": invitation })).await;
+    let other = Web::new(net.dir.path(), "other").await;
+    let again = other
+        .owner
+        .post("/sites/s/brand/home", json!({ "invitation": invitation }))
+        .await
+        .expect(422);
+    assert_eq!(again.json()["field"], "invitation");
+
+    let http = reqwest_like(&net.head);
+    for path in [
+        "ask", "objects", "file", "tell", "request", "values", "leave",
+    ] {
+        for token in ["", "Bearer ", "Bearer nonsense"] {
+            let reply = http(path, token).await;
+            assert!([403, 422, 400].contains(&reply), "{path}: {reply}");
+        }
+    }
+    assert_eq!(
+        net.head.get("/locations").await["locations"][0]["state"],
+        "joined"
+    );
+
+    // News from somebody without the key, and old ones, make nobody ask.
+    let brand: String = sqlx::query_scalar("SELECT brand_id FROM brand_homes")
+        .fetch_one(&web.app.pool)
+        .await
+        .unwrap();
+    let location: String = sqlx::query_scalar("SELECT location_id FROM brand_homes")
+        .fetch_one(&web.app.pool)
+        .await
+        .unwrap();
+    let (_, secret) = sign::new_keys().unwrap();
+    let at = gesso_db::now_ms();
+    let signature = sign::sign(
+        &secret,
+        sign::Says::News,
+        &format!("{brand}\n{location}\n{at}"),
+    );
+    let body = json!({ "brand": brand, "location": location, "at": at, "signature": signature });
+    let reply = web.owner.call(Method::POST, "/api/brand/news", body).await;
+    assert_eq!(reply.status, 404, "{}", reply.text);
+}
+
+/// Posts to the public addresses of head office, with a header of one's own.
+fn reqwest_like<'a>(
+    web: &'a Web,
+) -> impl Fn(&'static str, &'static str) -> std::pin::Pin<Box<dyn std::future::Future<Output = u16> + 'a>>
+{
+    move |path, token| {
+        Box::pin(async move {
+            let body = match path {
+                "ask" => {
+                    json!({ "ask": "x", "address": "http://127.0.0.1:1", "version": "1", "zone": "UTC",
+                                 "seen": 0, "hasNews": 0, "report": {} })
+                }
+                "objects" => json!({ "hashes": [] }),
+                "file" => json!({ "id": "x", "of": "y" }),
+                "tell" => json!({ "hasNews": 0, "report": {} }),
+                "request" => json!({ "kind": "on", "thing": new_id() }),
+                "values" => json!({ "values": {} }),
+                _ => json!({}),
+            };
+            let request = axum::http::Request::post(format!("/api/brand/{path}"))
+                .header("authorization", token)
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(body.to_string()))
+                .unwrap();
+            web.app.send(request).await.status.as_u16()
+        })
+    }
+}
+
+/// A list that is not from this head office, not for this location, or old.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_replaced_head_office_and_old_lists_change_nothing() {
+    use super::take::read_for_test as read;
+    let net = Net::new().await;
+    let page = net.head.new_page("rules", vec![text("The rules")]).await;
+    net.share(&page, "page", "fixed", json!({})).await;
+    let web = net.join("Austin", json!({})).await;
+    net.send(&[&page]).await;
+    net.settled().await;
+    let mut conn = web.app.pool.acquire().await.unwrap();
+    let home = gesso_db::brand::home::get_in(&mut conn, SITE)
+        .await
+        .unwrap()
+        .unwrap();
+    drop(conn);
+    let sealed: String = sqlx::query_scalar("SELECT sealed_key FROM brand_offices")
+        .fetch_one(&net.head.app.pool)
+        .await
+        .unwrap();
+    let key = super::unseal(net.head.app.state.secret.as_ref(), &home.brand_id, &sealed).unwrap();
+    let good: Value = serde_json::from_str(home.list_json.as_ref().unwrap()).unwrap();
+    let with = |key: &str, change: &dyn Fn(&mut Value)| {
+        let mut list = good.clone();
+        list["seq"] = json!(home.seq + 1);
+        list["ask"] = json!("question");
+        change(&mut list);
+        let text = list.to_string();
+        let signature = sign::sign(key, sign::Says::List, &text);
+        let answer = json!({ "list": text, "signature": signature }).to_string();
+        read(&home, "question", answer.as_bytes())
+            .map(drop)
+            .map_err(|why| why.text())
+    };
+    assert_eq!(with(&key, &|_| {}), Ok(()));
+    let (_, other) = sign::new_keys().unwrap();
+    let refused: [(&str, &str, &dyn Fn(&mut Value)); 6] = [
+        ("another key", &other, &|_| {}),
+        ("an old list", &key, &|list| list["seq"] = json!(home.seq)),
+        ("another question", &key, &|list| {
+            list["ask"] = json!("other")
+        }),
+        ("another location", &key, &|list| {
+            list["location"] = json!(new_id())
+        }),
+        ("another brand", &key, &|list| {
+            list["brand"] = json!(new_id())
+        }),
+        ("a newer format", &key, &|list| list["gesso"] = json!(99)),
+    ];
+    for (what, key, change) in refused {
+        assert!(with(key, change).is_err(), "{what}");
+    }
+
+    // Something that no editor would store: a script, by whatever name.
+    let body: String =
+        sqlx::query_scalar("SELECT body FROM brand_objects WHERE body LIKE '%The rules%'")
+            .fetch_one(&web.app.pool)
+            .await
+            .unwrap();
+    let mut conn = web.app.pool.acquire().await.unwrap();
+    for (from, to) in [
+        ("\"kind\":\"text\"", "\"kind\":\"script\""),
+        ("The rules", "<script>alert(1)</script>"),
+        (
+            "\"props\":{\"text\"",
+            "\"props\":{\"onclick\":\"alert(1)\",\"text\"",
+        ),
+    ] {
+        let bad = body.replace(from, to);
+        assert_ne!(bad, body);
+        let written = serde_json::from_str(&bad).unwrap();
+        gesso_db::brand::home::applying_in(&mut conn, SITE, true)
+            .await
+            .unwrap();
+        let stored = super::thing::store_in(&mut conn, SITE, written, true).await;
+        gesso_db::brand::home::applying_in(&mut conn, SITE, false)
+            .await
+            .unwrap();
+        if stored.is_ok() {
+            // Text stays text.
+            let page = gesso_db::pages::get_in(&mut conn, &page)
+                .await
+                .unwrap()
+                .unwrap();
+            let site = crate::publish::PublishRequest {
+                out: &web.dir_out(),
+                site: None,
+                base_url: None,
+                default_url: None,
+                pretty: false,
+                protected: vec![],
+                media_dir: None,
+                incremental: false,
+                max_bytes: None,
+            };
+            drop(page);
+            gesso_db::brand::home::applying_in(&mut conn, SITE, true)
+                .await
+                .unwrap();
+            super::thing::put_online(
+                &mut conn,
+                &gesso_core::content::Target::page(&home_page(&bad)),
+            )
+            .await
+            .unwrap();
+            gesso_db::brand::home::applying_in(&mut conn, SITE, false)
+                .await
+                .unwrap();
+            crate::publish::publish_site(&web.app.pool, site)
+                .await
+                .unwrap();
+            let html = std::fs::read_to_string(web.dir_out().join("rules/index.html")).unwrap();
+            assert!(
+                !html.contains("alert(1)</script>") && !html.contains("onclick"),
+                "{html}"
+            );
+        }
+    }
+}
+
+fn home_page(written: &str) -> String {
+    let written: Value = serde_json::from_str(written).unwrap();
+    written["id"].as_str().unwrap().to_owned()
+}
+
+impl Web {
+    fn dir_out(&self) -> std::path::PathBuf {
+        self.app.state.config.data_dir.join("checked")
+    }
+}

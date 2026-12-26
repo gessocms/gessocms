@@ -69,6 +69,16 @@ WHEN NEW.published_at IS NOT NULL
              WHERE k.id = OLD.id AND k.off = 0 AND k.asks = 1 AND h.applying = 0)
 BEGIN SELECT RAISE(ABORT, 'brand_asks'); END;
 
+-- Head office lists what its locations have of their own. Saying so is work for
+-- after this.
+CREATE TRIGGER brand_heard_pages AFTER UPDATE OF published_tree_json ON pages
+WHEN EXISTS (SELECT 1 FROM brand_kept k JOIN brand_homes h ON h.site_id = k.site_id
+             WHERE k.id = OLD.id AND k.off = 0 AND k.sharing <> 'fixed' AND h.applying = 0)
+BEGIN
+    UPDATE brand_homes SET ask_at = CAST(unixepoch('subsec') * 1000 AS INTEGER), tries = 0
+     WHERE site_id = NEW.site_id AND sealed_token <> '';
+END;
+
 CREATE TRIGGER brand_fixed_items
 BEFORE UPDATE OF slug, data_json, seo_json, deleted_at, published_at ON items
 WHEN EXISTS (SELECT 1 FROM brand_kept k JOIN brand_homes h ON h.site_id = k.site_id
@@ -88,6 +98,18 @@ CREATE TRIGGER brand_fixed_items_new BEFORE INSERT ON items
 WHEN EXISTS (SELECT 1 FROM brand_kept k JOIN brand_homes h ON h.site_id = k.site_id
              WHERE k.id = NEW.collection_id AND k.off = 0 AND k.adds = 0 AND h.applying = 0)
 BEGIN SELECT RAISE(ABORT, 'brand_no_entries'); END;
+
+-- What is switched off comes back only from head office.
+CREATE TRIGGER brand_off_pages BEFORE UPDATE OF deleted_at ON pages
+WHEN NEW.deleted_at IS NULL AND OLD.deleted_at IS NOT NULL
+ AND EXISTS (SELECT 1 FROM brand_kept k JOIN brand_homes h ON h.site_id = k.site_id
+             WHERE k.id = OLD.id AND k.off = 1 AND k.hash <> '' AND h.applying = 0)
+BEGIN SELECT RAISE(ABORT, 'brand_off'); END;
+CREATE TRIGGER brand_off_items BEFORE UPDATE OF deleted_at ON items
+WHEN NEW.deleted_at IS NULL AND OLD.deleted_at IS NOT NULL
+ AND EXISTS (SELECT 1 FROM brand_kept k JOIN brand_homes h ON h.site_id = k.site_id
+             WHERE k.id = OLD.id AND k.off = 1 AND k.hash <> '' AND h.applying = 0)
+BEGIN SELECT RAISE(ABORT, 'brand_off'); END;
 
 -- A content type of head office keeps its fields, whatever else is free: its
 -- entries would not fit any more.

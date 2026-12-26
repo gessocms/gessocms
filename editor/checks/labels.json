@@ -2243,6 +2243,306 @@
     {
       "label": "Forgotten passwords",
       "means": "Whether people can ask for a link to a new password by mail."
+    },
+    {
+      "label": "Take back ?",
+      "means": "Asks before a change of head office goes away at every location."
+    },
+    {
+      "label": "Take back everywhere",
+      "means": "What a change of head office replaced comes back at every location."
+    },
+    {
+      "label": "Send to all locations",
+      "means": "A change that only some locations have goes to the others too."
+    },
+    {
+      "label": "Take back",
+      "means": "Undo a change of head office at every location that has it."
+    },
+    {
+      "label": "locations are not there yet",
+      "means": "Opens the list of locations that do not show a change yet, with the reason."
+    },
+    {
+      "label": "Leave ?",
+      "means": "Asks before a website stops being a location of its head office."
+    },
+    {
+      "label": "Leave",
+      "means": "The website stops being a location, and keeps every page."
+    },
+    {
+      "label": "Something new from head office",
+      "means": "A change that waits until somebody at the location takes it over."
+    },
+    {
+      "label": "Waiting for the first pages",
+      "means": "A location that has not received anything from head office yet."
+    },
+    {
+      "label": "Up to date",
+      "means": "The location has everything that head office sent."
+    },
+    {
+      "label": "Back to the version before",
+      "means": "The location shows again what it had before the last change of head office."
+    },
+    {
+      "label": "Take it over",
+      "means": "Put the waiting change of head office online at this location."
+    },
+    {
+      "label": "Look for something new",
+      "means": "Ask head office now whether there is a change."
+    },
+    {
+      "label": "Needs a look",
+      "means": "Something from head office could not be put in place, with the reason."
+    },
+    {
+      "label": "Move the page in the way to the trash",
+      "means": "A page of the location has the address of one from head office. This makes room."
+    },
+    {
+      "label": "Your own sections",
+      "means": "The places on pages of head office that this location fills."
+    },
+    {
+      "label": "Ask to put it online",
+      "means": "Head office reads what the location wrote before visitors see it."
+    },
+    {
+      "label": "What you offer",
+      "means": "The entries of shared content types, on or off at this location."
+    },
+    {
+      "label": "Switch off",
+      "means": "Take an entry of head office off this location, or ask for it."
+    },
+    {
+      "label": "Switch on",
+      "means": "Have an entry of head office at this location, or ask for it."
+    },
+    {
+      "label": "What you changed",
+      "means": "Things of head office that this location has a version of its own of."
+    },
+    {
+      "label": "Use the one of head office",
+      "means": "Replace what the location changed with what head office has."
+    },
+    {
+      "label": "things from head office",
+      "means": "Opens the list of everything the location has from head office, with what is free."
+    },
+    {
+      "label": "Your requests",
+      "means": "What this location asked head office for, with the answers."
+    },
+    {
+      "label": "Leave this brand",
+      "means": "Opens the question whether to stop being a location of this head office."
+    },
+    {
+      "label": "Ask head office",
+      "means": "Send a request to head office."
+    },
+    {
+      "label": "Facts about your location",
+      "means": "The values of this location that texts of head office show, such as its telephone number."
+    },
+    {
+      "label": "Connect again",
+      "means": "Use a new invitation after the connection to head office ended."
+    },
+    {
+      "label": "This website is",
+      "means": "Whether this website is head office or a location."
+    },
+    {
+      "label": "Make this head office",
+      "means": "This website gets locations and sends them changes."
+    },
+    {
+      "label": "Connect",
+      "means": "This website becomes the location that the invitation is for."
+    },
+    {
+      "label": "Locations",
+      "means": "The websites that belong to a head office."
+    },
+    {
+      "label": "Shared",
+      "means": "What locations have from head office, and what of it is free."
+    },
+    {
+      "label": "Changes",
+      "means": "What head office sent, and how far it has come."
+    },
+    {
+      "label": "Requests",
+      "means": "What locations ask head office for."
+    },
+    {
+      "label": "Send a change",
+      "means": "Opens the screen where head office chooses what changes, where and when."
+    },
+    {
+      "label": "Head office",
+      "means": "The website that writes for all locations of a brand. At a location, the screen about it."
+    },
+    {
+      "label": "Where",
+      "means": "The locations that something is for."
+    },
+    {
+      "label": "Groups",
+      "means": "Names for several locations, such as a state."
+    },
+    {
+      "label": "Agree ()",
+      "means": "Say yes to the chosen requests of locations."
+    },
+    {
+      "label": "Decline ()",
+      "means": "Say no to the chosen requests of locations."
+    },
+    {
+      "label": "What locations added",
+      "means": "Sections that locations wrote in the places head office keeps for them."
+    },
+    {
+      "label": "Use for all locations",
+      "means": "Make a shared part of what one location wrote."
+    },
+    {
+      "label": "Answered before",
+      "means": "Requests of locations that have an answer."
+    },
+    {
+      "label": "What",
+      "means": "The things that a change of head office sends."
+    },
+    {
+      "label": "Show what did not change",
+      "means": "Lists shared things that are as they were sent, to send them again."
+    },
+    {
+      "label": "Name and time",
+      "means": "A name for a change, and when it starts and ends at each location."
+    },
+    {
+      "label": "Before it goes out",
+      "means": "What a change means at the locations: missing values, own versions, places that go."
+    },
+    {
+      "label": "Publish at locations",
+      "means": "Send a change of head office and put it online there."
+    },
+    {
+      "label": "Where is ?",
+      "means": "The locations that have one entry."
+    },
+    {
+      "label": ": . Change where it is",
+      "means": "Opens the rule that says at which locations an entry is."
+    },
+    {
+      "label": "Save and publish",
+      "means": "Switch the entries on and off at the locations whose boxes changed."
+    },
+    {
+      "label": "Share something",
+      "means": "Choose pages, parts, types, forms or the look for the locations."
+    },
+    {
+      "label": "Stop sharing ?",
+      "means": "Asks before something of head office goes from all locations."
+    },
+    {
+      "label": "Stop sharing",
+      "means": "Something of head office goes from all locations."
+    },
+    {
+      "label": "What is free",
+      "means": "Opens what locations can change of a shared thing."
+    },
+    {
+      "label": "Share",
+      "means": "The chosen things belong to the locations from the next change on."
+    },
+    {
+      "label": "What is free:",
+      "means": "What locations can change of this shared thing."
+    },
+    {
+      "label": "Fields that each location can fill in differently",
+      "means": "The fields of an entry that belong to each location, such as the price."
+    },
+    {
+      "label": "Parts that each location can change",
+      "means": "The parts of the look that belong to each location."
+    },
+    {
+      "label": "Blocks that can stand there",
+      "means": "The kinds of blocks a location can put into its place."
+    },
+    {
+      "label": "New location",
+      "means": "Add a location, with an invitation for its website."
+    },
+    {
+      "label": "Table from a file",
+      "means": "Add or change many locations with a CSV file."
+    },
+    {
+      "label": "Save all",
+      "means": "Take over every row of the table with locations."
+    },
+    {
+      "label": "Remove ?",
+      "means": "Asks before head office lets go of a location."
+    },
+    {
+      "label": "Save as a table",
+      "means": "Download all locations as a CSV file."
+    },
+    {
+      "label": "New invitation",
+      "means": "A code that connects one website to head office as this location."
+    },
+    {
+      "label": "invitations",
+      "means": "The codes that were just made, shown once."
+    },
+    {
+      "label": "Save all as a file",
+      "means": "Download the invitations that were just made."
+    },
+    {
+      "label": "I have it",
+      "means": "Close the invitations, which are not shown again."
+    },
+    {
+      "label": "Add location",
+      "means": "Save a new location and make its invitation."
+    },
+    {
+      "label": "Layout",
+      "means": "A page that others start from, or that shows each entry of a type."
+    },
+    {
+      "label": "Entry",
+      "means": "One thing of a content type, such as one service."
+    },
+    {
+      "label": "Look and menu",
+      "means": "The colors, fonts, menu, header and footer that head office shares."
+    },
+    {
+      "label": "Values",
+      "means": "Words that differ at each location, such as its city."
     }
   ],
   "retired": [

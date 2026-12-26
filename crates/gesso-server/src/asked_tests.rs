@@ -742,6 +742,63 @@ const UNASKED: &[(&str, &str, &str)] = &[
     ),
     ("auth/handlers/support.rs", "tell", "the server's own work"),
     (
+        "brand/door.rs",
+        "ask",
+        "the key of the location is who it is",
+    ),
+    (
+        "brand/door.rs",
+        "join",
+        "the code of the invitation is who it is",
+    ),
+    (
+        "brand/door.rs",
+        "leave",
+        "the key of the location is who it is",
+    ),
+    (
+        "brand/door.rs",
+        "news",
+        "only notes that there may be something new",
+    ),
+    (
+        "brand/door.rs",
+        "request",
+        "the key of the location is who it is",
+    ),
+    (
+        "brand/door.rs",
+        "tell",
+        "the key of the location is who it is",
+    ),
+    (
+        "brand/door.rs",
+        "values",
+        "the key of the location is who it is",
+    ),
+    (
+        "brand/join.rs",
+        "run_cli",
+        "whoever starts the program on the server",
+    ),
+    ("brand/mod.rs", "opened", "plans a question that is due"),
+    ("brand/take.rs", "fetch", "the server's own work"),
+    ("brand/take.rs", "fetch_file", "the server's own work"),
+    ("brand/take.rs", "look_in", "the server's own work"),
+    (
+        "brand/take.rs",
+        "put_in_place",
+        "whoever clicked was asked before the fetching",
+    ),
+    (
+        "brand/take.rs",
+        "run",
+        "notes that head office did not answer",
+    ),
+    ("brand/take.rs", "run_for", "the server's own work"),
+    ("brand/worker.rs", "ask_again", "the start of the server"),
+    ("brand/worker.rs", "office_step", "notes who was told"),
+    (
         "collaboration.rs",
         "read_one",
         "marks something of their own as read",

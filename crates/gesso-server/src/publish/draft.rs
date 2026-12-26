@@ -343,6 +343,8 @@ async fn is_unread(state: &AppState, target: &Target) -> Res<bool> {
         .is_some())
 }
 
+type Seen = ([(HeaderName, HeaderValue); 3], Html<String>);
+
 /// The page of a draft as visitors would see it, without anything that runs.
 pub(super) async fn preview(
     State(state): State<AppState>,
@@ -350,9 +352,28 @@ pub(super) async fn preview(
     _turn: Turn,
     Subject(target): Subject,
     Query(look): Query<Look>,
-) -> Res<([(HeaderName, HeaderValue); 3], Html<String>)> {
+) -> Res<Seen> {
+    shown_as(&state, &reach, &target, &look, |html| html).await
+}
+
+/// The same, as `say` changes it.
+pub(crate) async fn preview_as(
+    state: &AppState,
+    target: &Target,
+    say: impl FnOnce(String) -> String + Send + 'static,
+) -> Res<Seen> {
+    shown_as(state, &Reach::Everywhere, target, &Look::default(), say).await
+}
+
+async fn shown_as(
+    state: &AppState,
+    reach: &Reach,
+    target: &Target,
+    look: &Look,
+    say: impl FnOnce(String) -> String + Send + 'static,
+) -> Res<Seen> {
     let number = look.page.unwrap_or(1).max(1);
-    let mut draft = Draft::load(&state, &reach, &target, look.item.as_deref(), number).await?;
+    let mut draft = Draft::load(state, reach, target, look.item.as_deref(), number).await?;
     if draft.path.is_none() {
         let why = match (&draft.item, draft.shape()) {
             (None, Some(_)) => {
@@ -365,9 +386,9 @@ pub(super) async fn preview(
     let filled = draft.filled.take();
     let filled = filled.filter(|filled| number <= filled.pages.max(1));
     let filled = filled.ok_or_else(ApiError::not_found)?;
-    let closed = !look.outside && is_unread(&state, &target).await?;
+    let closed = !look.outside && is_unread(state, target).await?;
     let shown = blocking(move || {
-        let html = draft.site.html(&filled.page)?;
+        let html = say(draft.site.html(&filled.page)?);
         draft.site.texts.check()?;
         Ok(match closed {
             true => (

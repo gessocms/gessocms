@@ -94,7 +94,7 @@ Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do n
 - `secretbox`: encryption of saved secrets, and the server key.
 - `seo`: draft metadata, redirects, link targets.
 - `appearance`: theme, menu, site header and footer. `appearance/design` holds the names for colors, sizes, spaces, corners, text styles and buttons; `appearance/around` says which shared parts stand around every page, and turns the header and footer components of older documents into parts. `appearance/overrides` finds pages whose own font or colors hide the theme. A document without `look` is from before the site header and renders as it always did (`publish/tests/before_themes`).
-- `extensions`: nine first-party exporters (RSS, llms.txt, JSON-LD, TOC, reading time, home link, and others).
+- `extensions`: ten first-party tools (RSS, llms.txt, JSON-LD, TOC, reading time, home link, and others).
 - `forms`: editor CRUD and public hosted forms.
 - `metrics`: opt-in page views and Core Web Vitals.
 - `site`: serves the published folder (compression, ETags, ranges, per-site policy) and writes what a publish adds to it (fonts, `_headers`, the page-view script).

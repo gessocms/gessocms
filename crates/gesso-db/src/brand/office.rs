@@ -294,7 +294,7 @@ pub async fn left_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbErro
     .execute(&mut *conn)
     .await?;
     sqlx::query(
-        "UPDATE brand_requests SET state = 'over' WHERE location_id = ? AND state = 'open'",
+        "UPDATE brand_requests SET state = 'over' WHERE location_id = ? AND state IN ('open', 'due')",
     )
     .bind(id)
     .execute(conn)
@@ -418,22 +418,25 @@ pub struct Thing {
     pub kind: String,
     pub sharing: Sharing,
     pub rules: Rules,
+    /// It was sent, and is not shared any more.
+    pub dropped: bool,
 }
 
 pub async fn things_in(conn: &mut SqliteConnection, site: &str) -> Result<Vec<Thing>, DbError> {
-    let rows: Vec<(String, String, String, String)> = sqlx::query_as(
-        "SELECT id, kind, sharing, rules_json FROM brand_things WHERE site_id = ? ORDER BY id",
+    let rows: Vec<(String, String, String, String, bool)> = sqlx::query_as(
+        "SELECT id, kind, sharing, rules_json, dropped FROM brand_things WHERE site_id = ? ORDER BY id",
     )
     .bind(site)
     .fetch_all(conn)
     .await?;
     rows.into_iter()
-        .map(|(id, kind, sharing, rules)| {
+        .map(|(id, kind, sharing, rules, dropped)| {
             Ok(Thing {
                 id,
                 kind,
                 sharing: Sharing::read(&sharing),
                 rules: serde_json::from_str(&rules)?,
+                dropped,
             })
         })
         .collect()
@@ -446,7 +449,8 @@ pub async fn share_in(
 ) -> Result<(), DbError> {
     sqlx::query(
         "INSERT INTO brand_things (id, site_id, kind, sharing, rules_json) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT (id) DO UPDATE SET sharing = excluded.sharing, rules_json = excluded.rules_json",
+         ON CONFLICT (id) DO UPDATE SET sharing = excluded.sharing, rules_json = excluded.rules_json,
+             dropped = 0",
     )
     .bind(&thing.id)
     .bind(site)
@@ -456,6 +460,46 @@ pub async fn share_in(
     .execute(conn)
     .await?;
     Ok(())
+}
+
+/// It is not shared any more. If it was `sent`, its row stays, so that the
+/// change that took it away can be taken back.
+pub async fn unshare_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    id: &str,
+    sent: bool,
+) -> Result<(), DbError> {
+    let sql = match sent {
+        true => "UPDATE brand_things SET dropped = 1 WHERE site_id = ? AND id = ?",
+        false => "DELETE FROM brand_things WHERE site_id = ? AND id = ?",
+    };
+    sqlx::query(sql).bind(site).bind(id).execute(conn).await?;
+    Ok(())
+}
+
+/// An entry is shared like its content type, whatever that is at the moment.
+pub async fn share_entry_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    id: &str,
+) -> Result<(), DbError> {
+    let done = sqlx::query(
+        "INSERT INTO brand_things (id, site_id, kind, sharing)
+         SELECT i.id, ?1, 'entry', 'fixed' FROM items i
+         JOIN collections c ON c.id = i.collection_id WHERE i.id = ?2 AND c.site_id = ?1
+         UNION ALL SELECT id, site_id, kind, sharing FROM brand_things WHERE id = ?2 AND site_id = ?1
+         LIMIT 1
+         ON CONFLICT (id) DO UPDATE SET dropped = 0",
+    )
+    .bind(site)
+    .bind(id)
+    .execute(conn)
+    .await?;
+    match done.rows_affected() {
+        0 => Err(DbError::NotFound),
+        _ => Ok(()),
+    }
 }
 
 #[must_use]
@@ -801,7 +845,26 @@ static NOWHERE: BTreeSet<String> = BTreeSet::new();
 impl Network {
     pub async fn load_in(conn: &mut SqliteConnection, site: &str) -> Result<Self, DbError> {
         let office = get_in(conn, site).await?.ok_or(DbError::NotFound)?;
-        let things = things_in(conn, site).await?;
+        let mut things = things_in(conn, site).await?;
+        // Fields that are free are written down once, at the content type.
+        let of: HashMap<String, String> = sqlx::query_as::<_, (String, String)>(
+            "SELECT t.id, i.collection_id FROM brand_things t JOIN items i ON i.id = t.id
+             WHERE t.site_id = ? AND t.kind = 'entry'",
+        )
+        .bind(site)
+        .fetch_all(&mut *conn)
+        .await?
+        .into_iter()
+        .collect();
+        let rules: HashMap<String, Vec<String>> = things
+            .iter()
+            .filter(|thing| thing.kind == "type")
+            .map(|thing| (thing.id.clone(), thing.rules.fields.clone()))
+            .collect();
+        for thing in things.iter_mut().filter(|thing| thing.kind == "entry") {
+            let fields = of.get(&thing.id).and_then(|of| rules.get(of));
+            thing.rules.fields = fields.cloned().unwrap_or_default();
+        }
         let locations = locations_in(conn, site).await?;
         let members = members_in(conn, site).await?;
         let mut changes = changes_in(conn, site, i64::MAX).await?;
@@ -969,11 +1032,12 @@ impl Network {
 
 /// Sites with locations that wait for word, or with changes that have a time.
 pub async fn busy_in(conn: &mut SqliteConnection) -> Result<Vec<String>, DbError> {
-    Ok(sqlx::query_scalar(
+    Ok(sqlx::query_scalar(concat!(
         "SELECT site_id FROM brand_changes
-         WHERE taken_back_at IS NULL AND (starts IS NOT NULL OR ends IS NOT NULL)
-         GROUP BY site_id",
-    )
+         WHERE taken_back_at IS NULL AND (starts IS NOT NULL OR ends IS NOT NULL) AND ",
+        on!(),
+        " GROUP BY site_id",
+    ))
     .fetch_all(conn)
     .await?)
 }
@@ -992,8 +1056,9 @@ pub async fn due_in(
 ) -> Result<(Vec<Location>, Option<i64>), DbError> {
     let busy = serde_json::to_string(but)?;
     let sql = format!(
-        "{LOCATION} WHERE due_at <= ? AND id NOT IN (SELECT value FROM json_each(?))
-         ORDER BY due_at LIMIT ?"
+        "{LOCATION} WHERE due_at <= ? AND id NOT IN (SELECT value FROM json_each(?)) AND {}
+         ORDER BY due_at LIMIT ?",
+        on!()
     );
     let due = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(now)
@@ -1001,10 +1066,11 @@ pub async fn due_in(
         .bind(limit)
         .fetch_all(&mut *conn)
         .await?;
-    let next: Option<i64> = sqlx::query_scalar(
+    let next: Option<i64> = sqlx::query_scalar(concat!(
         "SELECT min(due_at) FROM brand_locations
-         WHERE due_at IS NOT NULL AND id NOT IN (SELECT value FROM json_each(?))",
-    )
+         WHERE due_at IS NOT NULL AND id NOT IN (SELECT value FROM json_each(?)) AND ",
+        on!()
+    ))
     .bind(&busy)
     .fetch_one(conn)
     .await?;
@@ -1076,6 +1142,25 @@ pub async fn asked_in(
     .await?)
 }
 
+/// What a location has in place now.
+pub async fn heard_in(
+    conn: &mut SqliteConnection,
+    id: &str,
+    has_news: i64,
+    report: &Report,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE brand_locations SET has_news = min(max(has_news, ?), news), report_json = ?
+         WHERE id = ?",
+    )
+    .bind(has_news)
+    .bind(serde_json::to_string(report)?)
+    .bind(id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 // ---- What locations ask for and add --------------------------------------
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -1090,11 +1175,12 @@ pub struct Request {
     pub state: String,
     pub answer: String,
     pub created_at: i64,
+    pub due_at: Option<i64>,
     pub decided_at: Option<i64>,
 }
 
 const REQUEST: &str = "SELECT id, location_id, kind, thing_id, reason, day, hash, state, answer,
-    created_at, decided_at FROM brand_requests";
+    created_at, due_at, decided_at FROM brand_requests";
 
 /// Open ones first, and of the others the last hundred.
 pub async fn requests_in(
@@ -1144,7 +1230,7 @@ pub async fn ask_in(
 ) -> Result<(), DbError> {
     sqlx::query(
         "UPDATE brand_requests SET state = 'over'
-         WHERE location_id = ? AND thing_id = ? AND state = 'open'",
+         WHERE location_id = ? AND thing_id = ? AND state IN ('open', 'due')",
     )
     .bind(&request.location_id)
     .bind(&request.thing_id)
@@ -1179,8 +1265,8 @@ pub async fn ask_in(
     .await?;
     // Old answers are no archive.
     sqlx::query(
-        "DELETE FROM brand_requests WHERE state <> 'open' AND site_id = ?1 AND id NOT IN
-             (SELECT id FROM brand_requests WHERE site_id = ?1 AND state <> 'open'
+        "DELETE FROM brand_requests WHERE state NOT IN ('open', 'due') AND site_id = ?1 AND id NOT IN
+             (SELECT id FROM brand_requests WHERE site_id = ?1 AND state NOT IN ('open', 'due')
               ORDER BY created_at DESC LIMIT 1000)",
     )
     .bind(site)
@@ -1196,8 +1282,8 @@ pub async fn answer_in(
     by: Option<&str>,
 ) -> Result<(), DbError> {
     let done = sqlx::query(
-        "UPDATE brand_requests SET state = ?, answer = ?, decided_at = ?, decided_by = ?
-         WHERE id = ? AND state = 'open'",
+        "UPDATE brand_requests SET state = ?, answer = ?, decided_at = ?, decided_by = coalesce(?, decided_by), due_at = NULL
+         WHERE id = ? AND state IN ('open', 'due')",
     )
     .bind(state)
     .bind(answer)
@@ -1234,6 +1320,52 @@ pub async fn additions_in(
     .bind(site)
     .fetch_all(conn)
     .await?)
+}
+
+/// Agree to it, for later.
+pub async fn agree_in(
+    conn: &mut SqliteConnection,
+    id: &str,
+    due: i64,
+    by: Option<&str>,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE brand_requests SET state = 'due', due_at = ?, decided_by = ?
+         WHERE id = ? AND state = 'open'",
+    )
+    .bind(due)
+    .bind(by)
+    .bind(id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Requests that were agreed to for a day, those whose day has come first, and
+/// when the next one is.
+pub async fn agreed_in(
+    conn: &mut SqliteConnection,
+    now: i64,
+) -> Result<(Vec<(String, Request)>, Option<i64>), DbError> {
+    let sites: Vec<(String, String)> = sqlx::query_as(concat!(
+        "SELECT site_id, id FROM brand_requests WHERE state = 'due' AND due_at <= ? AND ",
+        on!()
+    ))
+    .bind(now)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut all = Vec::new();
+    for (site, id) in sites {
+        let one = request_in(conn, &site, &id).await?;
+        all.push((site, one));
+    }
+    let next = sqlx::query_scalar(
+        "SELECT min(due_at) FROM brand_requests WHERE state = 'due' AND due_at > ?",
+    )
+    .bind(now)
+    .fetch_one(conn)
+    .await?;
+    Ok((all, next))
 }
 
 /// All that a location added, in place of what it said before.

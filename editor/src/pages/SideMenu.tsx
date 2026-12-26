@@ -13,6 +13,7 @@ const ICONS: Record<string, string> = {
   Media: 'M3 5h18v14H3z M9 11a1.6 1.6 0 1 0-.01 0 M4 18l6-5 4 3 3-2.5 4 3.5',
   Forms: 'M4 4h16v12h-9l-5 4v-4H4z',
   Themes: 'M12 3a9 9 0 1 0 0 18c2.5 0 1-3 2-4.5s7 .5 7-4.5a9 9 0 0 0-9-9z M8 10h.01 M12 7h.01 M16 10h.01',
+  Locations: 'M12 21s-6-5.5-6-11a6 6 0 1 1 12 0c0 5.5-6 11-6 11z M14 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0',
   Navigation: 'M4 6h16 M4 12h16 M4 18h10',
   'Site settings': 'M3 8h8m6 0h4 M3 16h3m6 0h9 M17 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0 M12 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0',
 };
@@ -54,7 +55,7 @@ export function SideMenu({ entries, open, site, name, unread }: { entries: Entry
       {count > 0 && <span class="nav-count">{count > 99 ? '99+' : count}<span class="sr-only"> {t('pages.menu.new')}</span></span>}
     </a>
   );
-  const one = ({ id, label, url, icon }: Entry) => link(id, label, url, <Icon path={ICONS[icon]} />, id === 'Forms' ? unread : 0);
+  const one = ({ id, label, url, icon, count }: Entry) => link(id, label, url, <Icon path={ICONS[icon]} />, id === 'Forms' ? unread : count);
   const foot = entries.filter(({ id }) => id === 'settings');
   // On a phone, what people write is one tap away.
   const near = [entries.find(({ icon }) => icon === 'post'), entries.find(({ id }) => id === 'Pages')].filter((entry) => !!entry);

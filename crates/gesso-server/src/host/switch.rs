@@ -439,6 +439,8 @@ const SHUTS: &[(Method, &str)] = &[
     (Method::POST, "/api/auth/users/*/logout"),
     (Method::POST, "/api/auth/keys/remove"),
     (Method::DELETE, "/api/editor/connect/*"),
+    (Method::DELETE, "/api/editor/sites/*/brand/locations/*"),
+    (Method::DELETE, "/api/editor/sites/*/brand/home"),
     (Method::DELETE, "/api/editor/ai/key"),
     (Method::DELETE, "/api/editor/ai/team"),
     (Method::DELETE, "/api/editor/preview-links/*"),

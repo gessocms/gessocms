@@ -319,6 +319,11 @@ impl From<gesso_db::DbError> for ApiError {
             gesso_db::DbError::ProtectedField => {
                 Self::conflict("cannot delete or rename the title field")
             }
+            gesso_db::DbError::Brand(lock) => Self {
+                status: StatusCode::CONFLICT,
+                error: "head_office",
+                message: lock.message(),
+            },
             // `Fail` also says which block it is.
             gesso_db::DbError::NeedsDesign(_) => Self {
                 status: StatusCode::FORBIDDEN,

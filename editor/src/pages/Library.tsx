@@ -140,7 +140,7 @@ export function Library({ select, name, search, ...tools }: SiteTools & {
   const [opened, setOpened] = useState<string>();
   useEffect(() => onOpened(setOpened), []);
   const main = useRef<HTMLElement>(null);
-  const shown = useEntries(site.id, name, entries(sorted, can, !!state.desk?.messages.forms, everywhere()), !!collections && !!state.desk);
+  const shown = useEntries(site.id, name, entries(sorted, can, !!state.desk?.messages.forms, everywhere(), state.desk?.brand), !!collections && !!state.desk);
   // The first choice of the menu moves people on into the screen it opened.
   const before = useRef(at);
   useEffect(() => {
@@ -162,7 +162,7 @@ export function Library({ select, name, search, ...tools }: SiteTools & {
   const lists = tabsOf(sorted, kind?.id ?? '');
   const title = tab === 'Overview' ? greeting(name)
     : tab === 'Collections' && list ? one?.name ?? shown.find(({ id }) => id === list)?.label ?? ''
-    : tabLabel(tab);
+    : tab === 'Locations' && state.desk?.brand?.side === 'home' ? t('pages.menu.head_office') : tabLabel(tab);
 
   function screen(): ComponentChildren {
     const change = link.get('change');

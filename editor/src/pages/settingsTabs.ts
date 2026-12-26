@@ -12,6 +12,7 @@ export const SITE_TABS: Record<string, string> = {
   Collections: t('pages.settingsTabs.collections'),
   Calendar: t('pages.settingsTabs.calendar'),
   Forms: t('pages.settingsTabs.forms'),
+  Locations: t('pages.settingsTabs.locations'),
   Import: t('pages.settingsTabs.import'),
   Themes: t('pages.settingsTabs.themes'),
   Components: t('pages.settingsTabs.shared_parts'),
@@ -28,7 +29,7 @@ export const SITE_TABS: Record<string, string> = {
 } satisfies Record<(typeof SITE_SCREENS)[number], string>;
 
 /** Screens about all of the site, not for people who work on a part of it. */
-export const WHOLE = ['Analytics', 'AI apps', 'Import', 'Forms', 'Themes', 'Components', 'Navigation', 'Templates', 'Marketplace', 'Integrations', 'API keys'];
+export const WHOLE = ['Analytics', 'AI apps', 'Import', 'Forms', 'Locations', 'Themes', 'Components', 'Navigation', 'Templates', 'Marketplace', 'Integrations', 'API keys'];
 
 /** Tabs of the Settings screen, with their name in full. All but the first are for owners. */
 export const SETTINGS_TABS: Record<string, string> = {

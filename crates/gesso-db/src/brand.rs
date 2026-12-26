@@ -6,10 +6,21 @@
 //! to write a page, an entry or the look gets around it. Tables are empty and
 //! cost one look at an index on a site that uses none of this.
 
+/// Sites that have the extension on. Nothing is due at the others.
+macro_rules! on {
+    () => {
+        "site_id IN (SELECT site_id FROM site_extensions
+                     WHERE extension_id = 'brand' AND enabled = 1)"
+    };
+}
+
 pub mod home;
 pub mod office;
 
+use crate::targets::Doc;
+use crate::DbError;
 use serde::{Deserialize, Serialize};
+use sqlx::SqliteConnection;
 use std::collections::BTreeSet;
 
 /// Why a location cannot change something.
@@ -22,6 +33,10 @@ pub enum Lock {
     Entries,
     /// Head office reads it before visitors do.
     Asks,
+    /// Switched off by head office.
+    Off,
+    /// A value of a location stands in it, and this is head office.
+    Values,
 }
 
 impl Lock {
@@ -31,6 +46,8 @@ impl Lock {
             "brand_blocks" => Some(Self::Blocks),
             "brand_no_entries" => Some(Self::Entries),
             "brand_asks" => Some(Self::Asks),
+            "brand_off" => Some(Self::Off),
+            "brand_values" => Some(Self::Values),
             _ => None,
         }
     }
@@ -41,6 +58,8 @@ impl Lock {
             Self::Fixed => "Head office keeps this the same at all locations. See Head office for what you can change here.",
             Self::Blocks => "Head office does not allow this kind of block here.",
             Self::Asks => "Head office reads this before it goes online. Ask on the screen Head office.",
+            Self::Off => "Head office switched this off for this location. Ask for it on the screen Head office.",
+            Self::Values => "This has a value of a location in it, such as {city}. Only websites of locations can show it, so send it to them instead of publishing it here.",
             Self::Entries => "Only head office adds entries of this type.",
         }
     }
@@ -139,6 +158,36 @@ impl Audience {
                 self.but.insert(location.to_owned());
             }
         }
+    }
+}
+
+/// What the triggers would say about publishing this draft, before it happens.
+pub(crate) async fn check_ready(conn: &mut SqliteConnection, doc: &Doc) -> Result<(), DbError> {
+    let (site, text) = match doc {
+        Doc::Page(page) => {
+            let text = serde_json::to_string(&(&page.title, &page.tree, &page.seo))?;
+            (&page.site_id, text)
+        }
+        Doc::Item { site_id, item } => (site_id, serde_json::to_string(&(&item.data, &item.seo))?),
+    };
+    if let Some(office) = office::get_in(conn, site).await? {
+        if office
+            .keys()
+            .iter()
+            .any(|key| text.contains(&format!("{{{key}}}")))
+        {
+            return Err(DbError::Brand(Lock::Values));
+        }
+    }
+    let asks: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM brand_kept WHERE id = ? AND off = 0 AND asks = 1)",
+    )
+    .bind(doc.target().id)
+    .fetch_one(conn)
+    .await?;
+    match asks {
+        true => Err(DbError::Brand(Lock::Asks)),
+        false => Ok(()),
     }
 }
 

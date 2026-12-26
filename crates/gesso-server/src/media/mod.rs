@@ -63,9 +63,34 @@ pub use handlers::{editor_router, public_router};
 pub(crate) use handlers::{going, remove_files, Item};
 pub use upload::upload_router;
 pub(crate) use upload::{
-    content_hash, end_ingested, ingest_body, ingest_bytes, ingest_file, is_awaited,
-    rollback_ingested, Ingested,
+    content_hash, create_spool, end_ingested, ingest_body, ingest_bytes, ingest_file, ingest_known,
+    is_awaited, rollback_ingested, Ingested,
 };
+
+/// The file of a row in the library, as it was stored.
+pub(crate) fn original(dir: &Path, row: &gesso_db::media::Media) -> Option<PathBuf> {
+    let name = store::FileName {
+        hash: row.id.clone(),
+        width: None,
+        kind: sniff::Kind::from_ext(&row.ext)?,
+    };
+    Some(name.path(dir))
+}
+
+/// SHA-256 of a file.
+pub(crate) fn sum_of(path: &Path) -> std::io::Result<String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let mut file = std::fs::File::open(path)?;
+    let (mut sum, mut buf) = (Sha256::new(), vec![0; 64 * 1024]);
+    loop {
+        match file.read(&mut buf)? {
+            0 => break,
+            n => sum.update(&buf[..n]),
+        }
+    }
+    Ok(sum.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
 
 use crate::config::Config;
 use crate::http::wire::Fail;
@@ -73,7 +98,7 @@ use crate::http::ApiError;
 use axum::http::StatusCode;
 use sniff::Group;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{OwnedMutexGuard, Semaphore};

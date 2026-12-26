@@ -283,6 +283,7 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
         .merge(uploads)
         .merge(backups)
         .merge(crate::manage::router(&state))
+        .merge(crate::brand::public_router())
         .layer(middleware::from_fn_with_state(
             state.clone(),
             crate::host::switch::guard,
@@ -319,6 +320,7 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
         .merge(crate::ai::team_router())
         .merge(crate::extensions::router())
         .merge(crate::addons::router())
+        .merge(crate::brand::router())
         .merge(crate::share::router())
         .merge(crate::webhooks::router())
         .merge(crate::deploy::router())

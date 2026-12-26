@@ -61,6 +61,8 @@ CREATE TABLE brand_things (
     site_id     TEXT NOT NULL REFERENCES sites (id) ON DELETE CASCADE,
     kind        TEXT NOT NULL,
     sharing     TEXT NOT NULL CHECK (sharing IN ('fixed', 'free', 'own')),
+    dropped     INTEGER NOT NULL DEFAULT 0  -- not shared any more, but it was sent
+                CHECK (dropped IN (0, 1)),
     rules_json  TEXT NOT NULL DEFAULT '{}'  -- fields that are free, blocks that may be added
                 CHECK (json_valid(rules_json))
 ) STRICT;
@@ -109,9 +111,10 @@ CREATE TABLE brand_requests (
     reason      TEXT NOT NULL DEFAULT '',
     day         TEXT,                       -- on which it should happen
     hash        TEXT,                       -- of the content that was read
-    state       TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'yes', 'no', 'over')),
+    state       TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'due', 'yes', 'no', 'over')),
     answer      TEXT NOT NULL DEFAULT '',
     created_at  INTEGER NOT NULL,
+    due_at      INTEGER,                    -- agreed to, for this moment
     decided_at  INTEGER,
     decided_by  TEXT REFERENCES users (id) ON DELETE SET NULL
 ) STRICT;
@@ -125,3 +128,23 @@ CREATE TABLE brand_additions (
     hash        TEXT NOT NULL,              -- of brand_objects
     PRIMARY KEY (location_id, thing_id)
 ) STRICT, WITHOUT ROWID;
+
+-- A value such as {city} is filled in at each location. Head office has none,
+-- so nothing with one of them goes online there.
+CREATE TRIGGER brand_values_pages BEFORE UPDATE OF published_tree_json, published_title, published_seo_json ON pages
+WHEN NEW.published_at IS NOT NULL
+ AND EXISTS (SELECT 1 FROM brand_offices o, json_each(o.keys_json) k
+             WHERE o.site_id = NEW.site_id
+               AND instr(NEW.published_tree_json || NEW.published_title || NEW.published_seo_json,
+                         '{' || k.value || '}') > 0)
+BEGIN SELECT RAISE(ABORT, 'brand_values'); END;
+CREATE TRIGGER brand_values_items BEFORE UPDATE OF published_data_json, published_seo_json ON items
+WHEN NEW.published_at IS NOT NULL
+ AND EXISTS (SELECT 1 FROM brand_offices o JOIN collections c ON c.site_id = o.site_id, json_each(o.keys_json) k
+             WHERE c.id = NEW.collection_id
+               AND instr(NEW.published_data_json || NEW.published_seo_json, '{' || k.value || '}') > 0)
+BEGIN SELECT RAISE(ABORT, 'brand_values'); END;
+CREATE TRIGGER brand_values_look BEFORE UPDATE OF document ON site_appearance
+WHEN EXISTS (SELECT 1 FROM brand_offices o, json_each(o.keys_json) k
+             WHERE o.site_id = NEW.site_id AND instr(NEW.document, '{' || k.value || '}') > 0)
+BEGIN SELECT RAISE(ABORT, 'brand_values'); END;

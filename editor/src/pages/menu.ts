@@ -2,6 +2,7 @@
 import { collectionUrl, type Collection, type SubField } from '../collections/model';
 import type { Permission } from '../state/role';
 import { t } from '../words';
+import type { Desk } from './desk';
 import { tabLabel, tabOf, tabUrl } from './settingsTabs';
 
 /** Kinds of posts in the menu before the rest goes under "More content". */
@@ -13,6 +14,8 @@ export interface Entry {
   label: string;
   url: string;
   icon: string;
+  /** What waits there for somebody. */
+  count?: number;
 }
 
 export interface Tab {
@@ -73,7 +76,8 @@ export function sortOut(all: Collection[]): Sorted {
 }
 
 /** The entries of the menu, without the one of the person. */
-export function entries(sorted: Sorted, may: May, forms: boolean, whole = true): Entry[] {
+export function entries(sorted: Sorted, may: May, forms: boolean, whole = true, brand?: Desk['brand']): Entry[] {
+  const home = brand?.side === 'home';
   const screen = (id: string, label = tabLabel(id)): Entry => ({ id, label, url: tabUrl(id), icon: id });
   return [
     screen('Overview'),
@@ -82,6 +86,7 @@ export function entries(sorted: Sorted, may: May, forms: boolean, whole = true):
     screen('Pages'),
     ...(may('edit') ? [screen('Media')] : []),
     ...(forms && ((whole && may('publish')) || may('messages')) ? [screen('Forms')] : []),
+    ...(brand && whole && may(home ? 'publish' : 'manageSettings') ? [{ ...screen('Locations', home ? t('pages.menu.head_office') : undefined), count: brand.requests }] : []),
     ...(!whole ? [] : may('design') ? [{ ...screen('Themes', t('pages.menu.design')), id: 'design' }] : may('publish') ? [screen('Navigation', t('pages.menu.menu'))] : []),
     ...(may('manageSettings') ? [{ ...screen('Site settings', t('pages.menu.settings')), id: 'settings' }] : may('manageTeam') ? [screen('Team')] : []),
   ];

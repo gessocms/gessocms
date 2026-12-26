@@ -40,6 +40,8 @@ pub(crate) const BUSY: &str =
 pub enum Feature {
     Ai,
     Apps,
+    /// Head office and its locations.
+    Brand,
     /// `gesso mcp`, which talks to one site.
     Bridge,
     Deploys,
@@ -64,7 +66,7 @@ pub enum Feature {
 const FEATURES: [Feature; Feature::Webhooks as usize + 1] = {
     use Feature::*;
     [
-        Ai, Apps, Bridge, Deploys, Fonts, FormMail, Imports, Mail, Reach, SignIn, Turnstile,
+        Ai, Apps, Brand, Bridge, Deploys, Fonts, FormMail, Imports, Mail, Reach, SignIn, Turnstile,
         Webhooks,
     ]
 };
@@ -74,6 +76,7 @@ impl Feature {
     const fn places(self) -> [usize; 2] {
         match self {
             Self::Ai | Self::Apps => [0, 12],
+            Self::Brand => [2, 1],
             // One for each kind of target.
             Self::Deploys => [4, 0],
             // Mail goes out one by one, but a server that hangs must not hold

@@ -50,6 +50,7 @@ links = [
   { title = "Editor", path = "/editor/" },
   { title = "Content types", path = "/collections/" },
   { title = "Template files", path = "/template-files/" },
+  { title = "Many locations", path = "/brand-network/" },
   { title = "SEO, media & forms", path = "/seo/" },
   { title = "AI", path = "/ai/" },
   { title = "AI apps", path = "/ai-apps/" },

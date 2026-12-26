@@ -124,6 +124,22 @@ pub async fn ask_at_in(
     Ok(())
 }
 
+/// Whether nothing was heard for an hour, and nothing is planned for soon.
+pub async fn is_old_in(conn: &mut SqliteConnection, site: &str) -> Result<bool, DbError> {
+    const HOUR: i64 = 3_600_000;
+    let now = crate::now_ms();
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM brand_homes WHERE site_id = ?1 AND sealed_token <> ''
+                          AND max(coalesce(contact_at, 0), joined_at) < ?2 - ?3
+                          AND (ask_at IS NULL OR ask_at > ?2 + 60000))",
+    )
+    .bind(site)
+    .bind(now)
+    .bind(HOUR)
+    .fetch_one(conn)
+    .await?)
+}
+
 pub async fn all_ask_in(conn: &mut SqliteConnection) -> Result<(), DbError> {
     sqlx::query("UPDATE brand_homes SET ask_at = ? WHERE sealed_token <> ''")
         .bind(now_ms())
@@ -136,12 +152,12 @@ pub async fn due_in(
     conn: &mut SqliteConnection,
     now: i64,
 ) -> Result<(Vec<Home>, Option<i64>), DbError> {
-    let sql = format!("{HOME} WHERE ask_at <= ?");
+    let sql = format!("{HOME} WHERE ask_at <= ? AND {}", on!());
     let due = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(now)
         .fetch_all(&mut *conn)
         .await?;
-    let next = sqlx::query_scalar("SELECT min(ask_at) FROM brand_homes")
+    let next = sqlx::query_scalar(concat!("SELECT min(ask_at) FROM brand_homes WHERE ", on!()))
         .fetch_one(conn)
         .await?;
     Ok((due, next))

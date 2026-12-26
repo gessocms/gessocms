@@ -595,6 +595,7 @@ async fn item_ready(
 /// What would stop this draft from going live now, as the error publishing it
 /// would give.
 pub async fn check_ready(conn: &mut SqliteConnection, doc: &Doc) -> Result<(), DbError> {
+    crate::brand::check_ready(conn, doc).await?;
     match doc {
         Doc::Page(page) => {
             parts::check_size(conn, page).await?;
