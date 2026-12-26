@@ -14,7 +14,7 @@ use crate::render::Template;
 use gesso_core::content::address::url_path;
 use gesso_core::content::{FieldType, Shape};
 use gesso_core::languages::{item_path, split};
-use gesso_core::local::{is_on, put, Act, Mode, Parts, Section};
+use gesso_core::local::{is_blank, is_on, put, Act, Mode, Parts, Section};
 use gesso_core::places::Spot;
 use gesso_core::zone::Zone;
 use gesso_db::locations::{self, Change, List, ListKind, Setup};
@@ -184,8 +184,38 @@ impl Locals {
             .flatten()
             .cloned()
             .collect();
+        let items: Vec<&mut PublishedItem> = items.collect();
+        // The entry in the main language says where a location is, also when
+        // the name of its state is translated.
+        let mut main: HashMap<String, (Spot, Vec<Option<Value>>)> = HashMap::new();
+        let changed: Vec<&str> = (self.setup.changes.iter())
+            .filter_map(|change| match &change.act {
+                Act::Field { field, .. } => Some(field.as_str()),
+                _ => None,
+            })
+            .collect();
+        if self.on && !voices.all.is_empty() {
+            let own = items.iter().filter(|item| split(&item.slug).0.is_none());
+            main.extend(own.map(|item| {
+                let values = changed.iter().map(|key| item.data.get(*key).cloned());
+                let spot = Spot::of(&item.id, &item.data);
+                (item.id.clone(), (spot, values.collect()))
+            }));
+        }
         for item in items {
             let id = voices.main_id(&item.id).to_owned();
+            let first = main.get(&id).filter(|_| id != item.id);
+            let translated = |field: &str| {
+                let at = changed.iter().position(|key| *key == field);
+                let said = first.zip(at).and_then(|((_, values), at)| values.get(at));
+                let own = item.data.get(field);
+                said.is_some_and(|said| !is_blank(own) && said.as_ref() != own)
+            };
+            let translated: HashSet<&str> = changed
+                .iter()
+                .copied()
+                .filter(|key| translated(key))
+                .collect();
             let named = item.data.get("zone").and_then(Value::as_str).unwrap_or("");
             let named = named.trim().to_owned();
             let (_, clock) = zones.entry(named.clone()).or_insert_with(|| {
@@ -196,7 +226,7 @@ impl Locals {
             });
             let clock = clock.clone();
             let mut place = Place {
-                spot: Spot::of(&id, &item.data),
+                spot: first.map_or_else(|| Spot::of(&id, &item.data), |(spot, _)| spot.clone()),
                 parts: Parts::default(),
                 shared: Vec::new(),
                 clock,
@@ -217,6 +247,8 @@ impl Locals {
                             change.ends.as_deref(),
                         );
                     match &change.act {
+                        // What somebody translated stays in that language.
+                        Act::Field { field, .. } if translated.contains(field.as_str()) => {}
                         Act::Field { field, value, mode } if holds => {
                             put(&mut item.data, field, value, *mode);
                         }

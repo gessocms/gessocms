@@ -611,6 +611,66 @@ async fn a_service_everywhere_except_at_three_and_then_nobody_forgets() {
 }
 
 #[tokio::test]
+async fn groups_services_and_taking_back_hold_in_every_language() {
+    let chain = Chain::new(9, 3).await;
+    let speak = json!({ "languages": ["pt-BR"] });
+    chain
+        .head
+        .patch(&format!("/sites/{SITE}"), speak)
+        .await
+        .expect(200);
+    let service = chain.item("service-1").await;
+    let say = async |id: &str, texts: Value| {
+        let path = format!("/items/{id}/languages/pt-BR");
+        let made = chain.head.post(&path, json!({ "texts": texts })).await;
+        let made = made.expect(201).json();
+        let own = format!("/items/{}", made["own"]["id"].as_str().unwrap());
+        chain.head.publish(&own).await.expect(200);
+    };
+    say(&service, json!({ "name": { "text": "Serviço 1" } })).await;
+    for n in [3, 4, 6] {
+        let region = if n == 4 { "Maine" } else { "Texas (EUA)" };
+        let texts =
+            json!({ "name": { "text": format!("Loja {n}") }, "region": { "text": region } });
+        say(&chain.item(&format!("shop-{n}")).await, texts).await;
+    }
+    chain.settled().await;
+    let there = |n: usize| chain.live(&format!("pt-br/locations/loja-{n}"));
+    assert!([3, 4, 6].iter().all(|n| there(*n).contains("Serviço 1")));
+    assert!(chain.has("pt-br/locations/loja-3/services/servico-1"));
+
+    // Texas is Texas in every language.
+    let texas = json!({ "how": "only", "groups": ["region:texas"] });
+    let act =
+        json!({ "does": "field", "field": "phone", "value": "+1 555 7777", "mode": "replace" });
+    let change = chain.change(act, texas.clone(), json!({})).await;
+    assert!(there(3).contains("+1 555 7777") && there(6).contains("+1 555 7777"));
+    assert!(!there(4).contains("+1 555 7777"));
+    // A name that somebody translated is not overwritten by one that nobody did.
+    let act = json!({ "does": "field", "field": "town", "value": "Austin", "mode": "replace" });
+    chain.change(act, texas, json!({})).await;
+    assert!(there(3).contains("Austin") && there(3).contains("Loja 3"));
+
+    let where_of = at(&format!("/services/{service}"));
+    let all_but = json!({ "where": { "how": "except", "groups": ["region:texas"] } });
+    chain.head.put(&where_of, all_but).await.expect(200);
+    chain.settled().await;
+    assert!(!there(3).contains("Serviço 1") && there(4).contains("Serviço 1"));
+    assert!(!chain.has("pt-br/locations/loja-3/services/servico-1"));
+    assert!(chain.has("pt-br/locations/loja-4/services/servico-1"));
+    let id = change["id"].as_str().unwrap();
+    chain
+        .head
+        .delete(&at(&format!("/changes/{id}")))
+        .await
+        .expect(200);
+    chain.settled().await;
+    assert!(there(3).contains("+1 555 0003"));
+    assert_eq!(chain.dead_links(), BTreeSet::new());
+    chain.app.same_as_a_full_build().await;
+}
+
+#[tokio::test]
 async fn the_forms_of_a_shop_have_only_what_it_offers_among_their_choices() {
     let chain = Chain::new(4, 3).await;
     let choice = json!({ "label": "What is it about?", "kind": "select", "required": true,
