@@ -72,7 +72,7 @@ pub fn fill(text: &str, reads: Reads, values: &Values) -> Option<String> {
 }
 
 /// Write `value` behind what is there already.
-fn put(out: &mut String, value: &str, reads: Reads) {
+pub(crate) fn put(out: &mut String, value: &str, reads: Reads) {
     let link = match reads {
         Reads::Plain => None,
         Reads::Link => Some(out.as_str()),
@@ -83,7 +83,11 @@ fn put(out: &mut String, value: &str, reads: Reads) {
             .filter(|open| !open.contains('"')),
     };
     if let Some(link) = link {
-        if link.starts_with("tel:") {
+        if let Some(country) = link.strip_prefix("tel:").map(str::len) {
+            // `tel:+1{phone}`, for numbers that are written without it.
+            if value.trim().starts_with('+') {
+                out.truncate(out.len() - country);
+            }
             let digits = value.trim().char_indices();
             out.extend(
                 digits
@@ -253,6 +257,7 @@ mod tests {
         let all = values();
         let link = |text| fill(text, Reads::Link, &all).unwrap();
         assert_eq!(link("tel:{phone}"), "tel:+15125550100");
+        assert_eq!(link("tel:+49{phone}"), "tel:+15125550100");
         assert_eq!(link("mailto:{email}"), "mailto:hi@austin.test");
         assert_eq!(
             link("https://maps.test/?q={city}"),

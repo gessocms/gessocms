@@ -5,6 +5,7 @@
 //! locations have in common, so what is said for a group, or for all except a
 //! few, also holds for a location that opens later.
 
+use crate::values::{self, Reads};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;
@@ -190,13 +191,32 @@ fn next_name(text: &str) -> Option<(usize, &str)> {
 ///
 /// When a value is missing, with its name.
 pub fn filled(text: &str, value: impl Fn(&str) -> Option<String>) -> Result<String, Vec<String>> {
+    filled_as(text, Reads::Plain, value)
+}
+
+/// The same for HTML or for the address of a link.
+///
+/// # Errors
+///
+/// When a value is missing, with its name.
+pub fn filled_as(
+    text: &str,
+    reads: Reads,
+    value: impl Fn(&str) -> Option<String>,
+) -> Result<String, Vec<String>> {
     let mut out = String::with_capacity(text.len());
     let mut missing = Vec::new();
     for piece in pieces(text) {
         match piece {
             Piece::Text(text) => out.push_str(text),
             Piece::Name(name) => match value(name).filter(|v| !v.trim().is_empty()) {
-                Some(value) => out.push_str(&value),
+                // Somebody who gives the name back wants it to stay.
+                Some(same)
+                    if same.strip_prefix('{').and_then(|s| s.strip_suffix('}')) == Some(name) =>
+                {
+                    out.push_str(&same);
+                }
+                Some(value) => values::put(&mut out, &value, reads),
                 None => missing.push(name.to_owned()),
             },
         }

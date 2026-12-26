@@ -15,6 +15,7 @@ use crate::model::{
 use crate::resolve::Current;
 use gesso_core::local::{Kind, Parts, Section};
 use gesso_core::places::{self, How, Spot, Where};
+use gesso_core::values::Reads;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -366,7 +367,9 @@ pub fn fill_values(
         ("title", &mut page.seo.title),
         ("description", &mut page.seo.description),
     ] {
-        let filled = text.as_deref().map(|text| filled(text, value));
+        let filled = text
+            .as_deref()
+            .map(|text| filled(text, Reads::Plain, value));
         match filled {
             Some(Ok(Some(new))) => *text = Some(new),
             Some(Err(names)) => {
@@ -385,13 +388,14 @@ pub fn fill_values(
 /// `None` when there is nothing to fill in.
 fn filled(
     text: &str,
+    reads: Reads,
     value: &dyn Fn(&str) -> Option<String>,
 ) -> Result<Option<String>, Vec<String>> {
     if !text.contains('{') || !places::names(text).any(|name| value(name).is_some()) {
         return Ok(None);
     }
     let known = |name: &str| value(name).or_else(|| Some(format!("{{{name}}}")));
-    places::filled(text, known).map(Some)
+    places::filled_as(text, reads, known).map(Some)
 }
 
 /// Whether the node stays.
@@ -414,7 +418,7 @@ fn fill_node(
     if let Some(text) = &mut node.text {
         let new = match node.rich {
             true => rich(text, value, &mut lacks),
-            false => filled(text, value).unwrap_or_else(|names| {
+            false => filled(text, Reads::Plain, value).unwrap_or_else(|names| {
                 lacks(names);
                 stays = false;
                 None
@@ -425,16 +429,7 @@ fn fill_node(
         }
     }
     if let Some(href) = &mut node.href {
-        // A phone number may have spaces in it, an address may not.
-        let plain = |name: &str| {
-            value(name).map(|v| {
-                let phone = href.starts_with("tel:");
-                v.chars()
-                    .filter(|c| !phone || !c.is_whitespace())
-                    .collect::<String>()
-            })
-        };
-        match filled(href, &plain) {
+        match filled(href, Reads::Link, value) {
             Ok(Some(new)) => *href = new,
             Ok(None) => {}
             Err(names) => {
@@ -444,7 +439,7 @@ fn fill_node(
         }
     }
     if let Some(image) = &mut node.image {
-        match filled(&image.alt, value) {
+        match filled(&image.alt, Reads::Plain, value) {
             Ok(Some(new)) => image.alt = new,
             Ok(None) => {}
             Err(_) => image.alt.clear(),
@@ -466,13 +461,6 @@ fn rich(
     value: &dyn Fn(&str) -> Option<String>,
     lacks: &mut dyn FnMut(Vec<String>),
 ) -> Option<String> {
-    let escaped = |name: &str| {
-        value(name).map(|v| {
-            let mut out = String::with_capacity(v.len());
-            crate::escape::escape_attr_into(&v, &mut out);
-            out
-        })
-    };
     if !html.contains('{') {
         return None;
     }
@@ -486,7 +474,7 @@ fn rich(
             .min();
         let (part, more) = rest.split_at(end.unwrap_or(rest.len()));
         rest = more;
-        match filled(part, &escaped) {
+        match filled(part, Reads::Html, value) {
             Ok(Some(new)) => {
                 out.push_str(&new);
                 changed = true;
