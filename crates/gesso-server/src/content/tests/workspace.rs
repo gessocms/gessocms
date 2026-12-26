@@ -286,7 +286,10 @@ async fn a_title_becomes_an_address_in_its_own_language() {
         let mut rows = rows["rows"].as_array().unwrap().iter();
         rows.find(|row| row["id"] == wanted).unwrap()["language"].clone()
     };
-    assert_eq!((of(&first), of(&own)), (json!("English"), json!("Português")));
+    assert_eq!(
+        (of(&first), of(&own)),
+        (json!("English"), json!("Português"))
+    );
 }
 
 #[tokio::test]
