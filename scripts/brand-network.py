@@ -368,7 +368,7 @@ class Brand:
         # All the way back.
         for change_, words in ((wednesday, 'Tuesday'), (tuesday, 'Monday'), (monday, 'Open until five')):
             at = time.monotonic()
-            goes = self.get(f'/changes/{change_}/back')['goes']
+            goes = self.head.get(BRAND + f'/changes/{change_}/back')['goes']
             self.post(f'/changes/{change_}/back', {'goes': len(goes)})
             self.everywhere(lambda one: words in one.shown('visit'), stay)
             self.say(f'taken back everywhere, "{words}" is back', f'{time.monotonic() - at:.2f} s')
