@@ -69,7 +69,7 @@ export function releaseTogether(browser: Browser, bin: string, look: (page: Page
       await button(editor, 'Approve').click();
       await editor.getByText('You approved everything in it.').waitFor();
       const before = await live();
-      await button(editor, 'Publish all of it now').click();
+      await button(editor, 'Publish now').click();
       await editor.getByText('All of it is online.').waitFor();
       await look(editor, 'release-online');
       const online = await live();
