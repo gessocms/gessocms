@@ -243,19 +243,26 @@ pub(crate) fn check_page_path(path: &str) -> Res<()> {
     }
 }
 
-/// Run `work` for every item on several threads, keeping the order. It is for
-/// work with files, where more threads wait for each other in the system: with
-/// eight a publish took no less time than with three, and twice the processor.
+/// Most threads of [`parallel`]. More wait for each other, in the system or for
+/// memory, and use the processor for that: with eight a publish took as long as
+/// with three. The allocator of musl, which the programs for Linux come with, has
+/// one lock for all, and there one thread is quicker than two.
+const WITH_FILES: usize = if cfg!(target_env = "musl") { 1 } else { 3 };
+/// Most threads of [`parallel_each`].
+const COMPUTING: usize = 3;
+
+/// Run `work` for every item, on several threads where that helps, keeping the
+/// order. It is for work with files and pages.
 pub(crate) fn parallel<'a, T: Sync, R: Send>(
     items: &'a [T],
     work: impl Fn(&'a T) -> R + Sync,
 ) -> Vec<R> {
-    spread(items.len() / 32, 3, items, work)
+    spread(items.len() / 32, WITH_FILES, items, work)
 }
 
 /// [`parallel`] for work that only computes, where one item is worth a thread.
 fn parallel_each<'a, T: Sync, R: Send>(items: &'a [T], work: impl Fn(&'a T) -> R + Sync) -> Vec<R> {
-    spread(items.len(), 8, items, work)
+    spread(items.len(), COMPUTING, items, work)
 }
 
 async fn blocking<T: Send + 'static>(

@@ -4,6 +4,11 @@ use crate::config::{Config, LogFormat};
 use std::io::{IsTerminal, Write};
 use std::process::ExitCode;
 
+/// Threads that take requests and send answers. What takes long runs on others:
+/// the database, files, pictures, publishing. More of these wake each other and
+/// wait for each other, and the same page costs up to eight times the processor.
+const ANSWERING: usize = 2;
+
 /// What `main.rs` of the package `gesso` runs. It is here and not there, or the compiler would make
 /// everything the server waits for once for the library and once for the command.
 pub fn main() -> ExitCode {
@@ -22,16 +27,23 @@ pub fn main() -> ExitCode {
             }
         };
     }
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build();
-    match runtime {
+    match runtime() {
         Ok(runtime) => runtime.block_on(serve(config)),
         Err(err) => {
             eprintln!("gesso: {err}");
             ExitCode::FAILURE
         }
     }
+}
+
+fn runtime() -> std::io::Result<tokio::runtime::Runtime> {
+    let mut runtime = tokio::runtime::Builder::new_multi_thread();
+    // Whoever sets this variable, which tokio reads itself, knows better.
+    if std::env::var_os("TOKIO_WORKER_THREADS").is_none() {
+        let cores = std::thread::available_parallelism().map_or(1, usize::from);
+        runtime.worker_threads(cores.min(ANSWERING));
+    }
+    runtime.enable_all().build()
 }
 
 async fn serve(config: Config) -> ExitCode {
@@ -64,6 +76,17 @@ fn start_logging(config: &Config) {
             // Colour codes are noise in a file or a log collector.
             let colour = std::io::stderr().is_terminal() && std::env::var_os("NO_COLOR").is_none();
             logs.with_ansi(colour).init();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_machine_with_many_cores_does_not_get_a_thread_for_each() {
+        if std::env::var_os("TOKIO_WORKER_THREADS").is_none() {
+            let workers = super::runtime().unwrap().metrics().num_workers();
+            assert!((1..=super::ANSWERING).contains(&workers), "{workers}");
         }
     }
 }
