@@ -210,6 +210,8 @@ async fn serve_once(
 async fn background(state: AppState) {
     tokio::join!(
         work_inside(state.clone()),
+        forms::run_retention(state.clone()),
+        import::jobs::run(state.clone()),
         mail::run(state.clone()),
         host::chores::run(state.clone()),
         addons::hooks::run(state.clone()),
@@ -218,11 +220,7 @@ async fn background(state: AppState) {
     );
 }
 
-/// The part of it that needs nobody else, which is all a demo does.
+/// The part of it that a copy of the demo has as well: dates to publish on.
 async fn work_inside(state: AppState) {
-    tokio::join!(
-        publish::schedule::run(state.clone()),
-        forms::run_retention(state.clone()),
-        import::jobs::run(state),
-    );
+    publish::schedule::run(state).await;
 }

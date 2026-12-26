@@ -42,15 +42,11 @@ pub(crate) async fn demo_owner(pool: &SqlitePool) -> Result<String, DbError> {
     Ok(id)
 }
 
-/// An account of their own for a visitor, so that nobody sees the devices and
-/// notes of the others.
-pub(crate) async fn demo_guest(
-    pool: &SqlitePool,
-    owner: &str,
-    number: usize,
-    until: i64,
-) -> Result<String, DbError> {
+/// The account that a visitor has in their copy. Not the owner: whoever tries
+/// the demo should not find screens for things that are switched off.
+pub(crate) async fn demo_guest(pool: &SqlitePool, owner: &str) -> Result<String, DbError> {
     let now = gesso_db::now_ms();
+    let until = now + 60_000;
     let (_, invite) = secret()?;
     // The process itself asks, not somebody with a session.
     let by = Asked::Here;
@@ -60,8 +56,8 @@ pub(crate) async fn demo_guest(
     let id = new_id();
     let account = NewPasswordAccount {
         id: &id,
-        name: &format!("Guest {number}"),
-        email: &format!("guest-{number}@demo.invalid"),
+        name: "Guest",
+        email: "guest@demo.invalid",
         role: Role::Editor,
         password_hash: NO_PASSWORD,
         recovery_hash: &secret()?.1,

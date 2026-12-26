@@ -74,6 +74,8 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
   const [revision, refresh] = useState(0);
   const [kind, setKind] = useState<MediaKind | undefined>(only);
   const [limits, setLimits] = useState<MediaLimits>();
+  // The public demo takes nothing else.
+  const takes = only ?? (limits?.document === 0 ? 'image' : undefined);
   const [space, setSpace] = useState<{ used: number; limit: number }>();
   const [Details, setDetails] = useState<typeof MediaDetails>();
   const [over, setOver] = useState(false);
@@ -231,8 +233,8 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
     setError('');
     setNotice('');
     if (!given.length) return;
-    const wrong = only && given.find((other) => kindOfFile(other) !== only);
-    if (wrong) return setError(t('media.MediaPicker.is_not', { name: wrong.name, WORDS: WORDS[only][1] }));
+    const wrong = takes && given.find((other) => kindOfFile(other) !== takes);
+    if (wrong) return setError(t('media.MediaPicker.is_not', { name: wrong.name, WORDS: WORDS[takes][1] }));
     const files = pick && !chosen ? given.slice(0, 1) : given;
     // A new file shows up in the list, whatever that is limited to now.
     const kinds = new Set(files.map(kindOfFile));
@@ -378,7 +380,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
             multiple={!pick || !!chosen}
             tabIndex={-1}
             aria-label={t('media.MediaPicker.files_to_upload')}
-            accept={accepts(only)}
+            accept={accepts(takes)}
             onChange={() => take(file.current?.files)}
           />
           <button type="button" class="file-pick" onClick={() => file.current?.click()}>
@@ -387,8 +389,8 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
           </button>
           <small>
             {t('media.MediaPicker.drop')}{' '}
-            {limits && (only
-              ? t('media.MediaPicker.up_to_each', { limits: sizeOf(limits[only]) })
+            {limits && (takes
+              ? t('media.MediaPicker.up_to_each', { limits: sizeOf(limits[takes]) })
               : t('media.MediaPicker.images_up_to_documents_up', { image: sizeOf(limits.image), document: sizeOf(limits.document), video: sizeOf(limits.video) }))}
             {space && <> {t('media.MediaPicker.of_used', { used: sizeOf(space.used), limit: sizeOf(space.limit) })}</>}
           </small>

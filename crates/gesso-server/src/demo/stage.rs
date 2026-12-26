@@ -1,83 +1,80 @@
-//! One hour of the demo: a data folder, a site in it, and its visitors.
+//! One copy of the demo: a data folder and the site in it, for one visitor.
+//!
+//! Every copy begins as the [`Mold`], which is made once when the demo starts.
+//! So a visitor waits for a few files to be copied, and not for a site to be
+//! built and published.
 
-use super::guests::{Full, Guests, Left, Limits, Pass};
+use super::guests::{Limits, Pass};
 use super::rules;
 use crate::auth;
-use crate::config::Config;
-use crate::datadir::DataLock;
+use crate::config::{Config, Secret};
 use crate::http::{self, AppState};
-use crate::media::decode_cost;
+use crate::media::{decode_cost, store, Media};
 use crate::startup::{self, Problem};
 use axum::body::Body;
 use axum::http::{header, Method, Request, StatusCode};
 use axum::{middleware, Router};
-use gesso_db::DbError;
 use serde_json::{json, Value};
 use std::fs;
-use std::net::IpAddr;
+use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tokio::task::AbortHandle;
 use tower::ServiceExt;
 
 const PREFIX: &str = "site-";
-const STARTER: &str = "blog";
-const SITE_NAME: &str = "Gesso demo";
+/// The flower shop, and the page that visitors see first.
+const STARTER: &str = "local-business";
+const FIRST_PAGE: &str = "prices";
+const SITE_NAME: &str = "Flower shop";
 
-/// Room in the database that guests cannot use up: people still have to be
-/// signed in, and pages to be published.
+/// Room in the database that a guest cannot use up, so that pages can still be
+/// published.
 const RESERVE: u64 = 4 * 1024 * 1024;
 /// The size of the folder is looked up again when somebody changes something
-/// after guests brought this much, or after this time. Imports go on by
-/// themselves.
+/// after this much was brought, or after this time.
 const MEASURE_EVERY: u64 = 1024 * 1024;
 const MEASURE_AGAIN: Duration = Duration::from_secs(60);
+
+type Failure = Box<dyn std::error::Error + Send + Sync>;
+
+/// The site that every copy begins as. Nobody opens it after it was made.
+pub(super) struct Mold {
+    pub(super) dir: PathBuf,
+    /// The account that each visitor gets in their own copy.
+    guest: String,
+    /// The page they see first.
+    pub(super) page: String,
+}
 
 pub(super) struct Stage {
     pub(super) state: AppState,
     pub(super) router: Router,
     pub(super) dir: PathBuf,
-    owner: String,
-    /// When it is replaced. 0 until somebody comes.
-    ends_at: AtomicI64,
-    pub(super) guests: Guests,
     limits: Limits,
-    /// Guests so far, for their names.
-    names: AtomicUsize,
     /// Size of the database after the last change.
     database: Mutex<u64>,
     folder: Mutex<Option<Measured>>,
-    background: Mutex<Option<AbortHandle>>,
-    _lock: DataLock,
+    background: AbortHandle,
 }
 
 /// The size of the folder at some moment.
 #[derive(Clone, Copy)]
 struct Measured {
     at: Instant,
-    /// What guests had used until then.
+    /// What the guest had used until then.
     used: u64,
     bytes: u64,
-}
-
-/// Why somebody did not get in.
-#[derive(Debug)]
-pub(super) enum Shut {
-    Full(Full),
-    Failed(DbError),
-}
-
-impl From<DbError> for Shut {
-    fn from(e: DbError) -> Self {
-        Self::Failed(e)
-    }
 }
 
 pub(super) fn is_stage(name: &str) -> bool {
     name.strip_prefix(PREFIX)
         .is_some_and(|id| gesso_core::content::validate_id(id).is_ok())
+}
+
+fn new_folder(root: &Path) -> PathBuf {
+    root.join(format!("{PREFIX}{}", gesso_core::content::new_id()))
 }
 
 /// Bytes of all files below `dir`. One that has several names counts once.
@@ -104,141 +101,166 @@ fn share_of(meta: &fs::Metadata) -> u64 {
     meta.len()
 }
 
+/// Memory that a copy in use takes, measured and rounded up.
+pub(super) const MEMORY: u64 = 4 * 1024 * 1024;
+
+/// Files that are open when so many copies are in use at the same moment: two
+/// connections of three files to each database, and what goes on beside them.
+pub(super) const fn files_for(copies: usize) -> u64 {
+    copies as u64 * 6 + 1200
+}
+
+const MIB: usize = 1024 * 1024;
+/// The photos of phones have 4032 x 3024.
+const PIXELS: u64 = 12_500_000;
+const PICTURE: usize = 5 * MIB;
+
+/// MiB for the largest picture, or less on a small server.
+pub(super) fn for_pictures() -> u32 {
+    decode_cost(PIXELS, PICTURE as u64).min(crate::room::for_pictures())
+}
+
 /// The operator's settings, with a folder of its own and smaller limits.
 fn limited(base: &Config, dir: &Path) -> Config {
-    const MIB: usize = 1024 * 1024;
     let mut config = base.clone();
     config.data_dir = dir.to_owned();
     config.database_url = None;
     config.public_dir = None;
-    config.media_max_bytes = config.media_max_bytes.min(5 * MIB);
-    config.media_max_document_bytes = config.media_max_document_bytes.min(2 * MIB);
-    config.media_max_av_bytes = config.media_max_av_bytes.min(2 * MIB);
-    // The photos of phones have 4032 x 3024.
-    config.media_max_pixels = config.media_max_pixels.min(12_500_000);
-    config.media_max_uploads = config.media_max_uploads.min(2);
+    config.media_max_bytes = config.media_max_bytes.min(PICTURE);
+    // Pictures only.
+    config.media_max_document_bytes = 0;
+    config.media_max_av_bytes = 0;
+    config.media_max_pixels = config.media_max_pixels.min(PIXELS);
     // Room for one of the largest, so that they are read one after the other.
-    let one = decode_cost(config.media_max_pixels, config.media_max_bytes as u64);
+    let one = for_pictures();
     config.media_memory_mib = Some(config.media_memory_mib.map_or(one, |mib| mib.min(one)));
+    // Nobody but the visitor asks, so an answer is not worth keeping.
+    config.public_api.public_cache_mib = 0;
     config
 }
 
-impl Stage {
-    pub(super) async fn open(base: &Config, root: &Path, limits: Limits) -> Result<Self, Problem> {
-        let dir = root.join(format!("{PREFIX}{}", gesso_core::content::new_id()));
+/// What all copies have together: a hundred visitors who add a photo at the same
+/// moment wait for each other, and do not fill the memory.
+pub(super) fn shared_media(base: &Config, root: &Path) -> Media {
+    let mut config = limited(base, root);
+    // They come over slow lines, into files and not into memory.
+    config.media_max_uploads = 16;
+    Media::new(&config)
+}
+
+/// Give every file of `from` a name in `to` as well. The program never writes
+/// into a file that is there: it makes a new one and puts it in the place. Only
+/// SQLite does, so the database is copied.
+fn copy_folder(from: &Path, to: &Path) -> io::Result<()> {
+    fs::create_dir(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let (path, name) = (entry.path(), entry.file_name());
+        let copy = to.join(&name);
+        if entry.file_type()?.is_dir() {
+            copy_folder(&path, &copy)?;
+        } else if name.to_string_lossy().starts_with("gesso.db")
+            || fs::hard_link(&path, &copy).is_err()
+        {
+            fs::copy(&path, &copy)?;
+        }
+    }
+    Ok(())
+}
+
+fn router(state: &AppState) -> Router {
+    http::app_with_state(state.clone())
+        .layer(middleware::from_fn(rules::check))
+        .layer(middleware::from_fn(http::security_headers))
+}
+
+impl Mold {
+    pub(super) async fn make(base: &Config, root: &Path) -> Result<Self, Problem> {
+        let dir = new_folder(root);
+        let failed = |e: Failure| Problem::new(format!("could not make the demo site: {e}"));
         let mut config = limited(base, &dir);
-        // A key that is written nowhere and ends with the site.
-        config.secret = Some(auth::demo_key().map_err(|e| Problem::new(e.to_string()))?);
+        config.secret = Some(new_key().map_err(failed)?);
         let lock = startup::claim_data_dir(&config)?;
-        let keys = crate::secretbox::load(&config).map_err(|e| {
-            Problem::new(format!("no key for the demo site: {}", startup::plain(&e)))
-        })?;
         let pool = startup::open_database(&config).await?;
-        gesso_db::open::limit(&pool, limits.database)
-            .await
-            .map_err(|e| Problem::new(format!("could not limit the demo database: {e}")))?;
-        config.secret = Some(keys.current);
         let state = AppState::new(&config, pool);
-        let router = http::app_with_state(state.clone());
-        let owner = furnish(&state, &router)
-            .await
-            .map_err(|e| Problem::new(format!("could not make the demo site: {e}")))?;
-        // Only now: the site was made with requests that visitors may not send.
-        let router = router
-            .layer(middleware::from_fn(rules::check))
-            .layer(middleware::from_fn(http::security_headers));
+        let made = furnish(&state).await;
+        state.public.close().await;
+        // The last connection puts everything into the one file.
+        state.pool.close().await;
+        drop(state);
+        drop(lock);
+        let (guest, page) = made.map_err(failed)?;
+        Ok(Self { dir, guest, page })
+    }
+}
+
+/// A key that is written nowhere and ends with the copy.
+fn new_key() -> Result<Secret, Failure> {
+    Ok(auth::demo_key()?)
+}
+
+impl Stage {
+    /// A copy of its own for the visitor with the session `pass`.
+    pub(super) async fn open(
+        mold: &Mold,
+        base: &Config,
+        media: &Media,
+        limits: Limits,
+        (pass, until): (&Pass, i64),
+    ) -> Result<Self, Failure> {
+        let root = mold.dir.parent().ok_or("the demo has no folder")?;
+        let dir = new_folder(root);
+        let made = Self::open_in(&dir, mold, base, media, limits, (pass, until)).await;
+        if made.is_err() {
+            remove(dir).await;
+        }
+        made
+    }
+
+    async fn open_in(
+        dir: &Path,
+        mold: &Mold,
+        base: &Config,
+        media: &Media,
+        limits: Limits,
+        (pass, until): (&Pass, i64),
+    ) -> Result<Self, Failure> {
+        let (from, to) = (mold.dir.clone(), dir.to_owned());
+        tokio::task::spawn_blocking(move || copy_folder(&from, &to)).await??;
+        let mut config = limited(base, dir);
+        config.secret = Some(new_key()?);
+        let pool = gesso_db::open::open_one_of_many(&config.database()).await?;
+        gesso_db::open::limit(&pool, limits.database).await?;
+        auth::demo_session(&pool, pass, &mold.guest, until).await?;
+        let state = AppState::beside(&config, pool, media);
+        let work = tokio::spawn(crate::work_inside(state.clone()));
         Ok(Self {
+            router: router(&state),
             state,
-            router,
-            dir,
-            owner,
-            ends_at: AtomicI64::new(0),
-            guests: Guests::new(limits),
+            dir: dir.to_owned(),
             limits,
-            names: AtomicUsize::new(0),
             database: Mutex::default(),
             folder: Mutex::default(),
-            background: Mutex::default(),
-            _lock: lock,
+            background: work.abort_handle(),
         })
     }
 
-    /// Start the hour and the work beside the server (dates to publish on,
-    /// imports). `false` when it has begun already.
-    pub(super) fn begin(&self, ends_at: i64) -> bool {
-        let first = self
-            .ends_at
-            .compare_exchange(0, ends_at, Ordering::Relaxed, Ordering::Relaxed)
-            .is_ok();
-        if first {
-            let work = tokio::spawn(crate::work_inside(self.state.clone()));
-            *lock(&self.background) = Some(work.abort_handle());
-        }
-        first
-    }
-
-    /// End earlier than planned. `false` when it ends before that anyway.
-    pub(super) fn end_by(&self, at: i64) -> bool {
-        let before = self.ends_at.load(Ordering::Relaxed);
-        if before != 0 && before <= at {
-            return false;
-        }
-        self.ends_at.store(at, Ordering::Relaxed);
-        true
-    }
-
-    /// Time left, and 0 when it is over. The whole hour until somebody comes.
-    pub(super) fn ms_left(&self, now: i64) -> i64 {
-        match self.ends_at.load(Ordering::Relaxed) {
-            0 => super::LASTS_MS,
-            at => (at - now).max(0),
-        }
-    }
-
-    pub(super) fn is_over(&self, now: i64) -> bool {
-        self.ms_left(now) == 0
-    }
-
-    /// Sign a new visitor in. Returns the cookie of the session.
-    pub(super) async fn sign_in(&self, ip: IpAddr) -> Result<String, Shut> {
-        let now = gesso_db::now_ms();
-        let until = self.ends_at.load(Ordering::Relaxed) + super::RETRY_MS;
-        let (cookie, pass) = auth::demo_ticket(until - now)?;
-        let pool = &self.state.pool;
-        let gone = self.guests.admit(pass, ip, now);
-        if let Some(gone) = gone.map_err(Shut::Full)? {
-            gesso_db::sessions::revoke(pool, &gone).await?;
-        }
-        let number = self.names.fetch_add(1, Ordering::Relaxed) + 1;
-        let made = async {
-            let id = auth::demo_guest(pool, &self.owner, number, until).await?;
-            auth::demo_session(pool, &pass, &id, until).await
-        };
-        if let Err(e) = made.await {
-            self.guests.leave(&pass);
-            return Err(e.into());
-        }
-        Ok(cookie)
-    }
-
-    /// Whether the whole site has no room for another change, and the size of
-    /// its database.
-    pub(super) async fn is_full(&self) -> (bool, u64) {
+    /// Whether the copy has no room for another change, and the size of its
+    /// database. `used` is what the guest has used so far.
+    pub(super) async fn is_full(&self, used: u64) -> (bool, u64) {
         let database = match gesso_db::open::used(&self.state.pool).await {
             Ok(bytes) => bytes,
             Err(e) => {
-                tracing::error!("could not read the size of the demo database: {e}");
+                tracing::error!("could not read the size of a demo database: {e}");
                 return (true, u64::MAX);
             }
         };
         let full = database + RESERVE > self.limits.database
-            || self.folder().await >= self.limits.folder
-            || self.guests.used() >= self.limits.all.bytes;
+            || self.folder(used).await >= self.limits.folder;
         (full, database)
     }
 
-    async fn folder(&self) -> u64 {
-        let used = self.guests.used();
+    async fn folder(&self, used: u64) -> u64 {
         let known = lock(&self.folder).filter(|known| {
             used - known.used.min(used) < MEASURE_EVERY && known.at.elapsed() < MEASURE_AGAIN
         });
@@ -253,48 +275,63 @@ impl Stage {
         bytes
     }
 
-    /// Count what a change wrote into the database, which can be much more
-    /// than the request that asked for it. `before` is the size when it began.
-    pub(super) async fn settle(&self, pass: &Pass, before: u64) {
+    /// Bytes on the disk, as far as somebody looked. A new copy is little more
+    /// than its database.
+    pub(super) fn on_disk(&self) -> u64 {
+        let database = *lock(&self.database);
+        lock(&self.folder).map_or(database, |known| known.bytes.max(database))
+    }
+
+    /// What a change wrote into the database, which can be much more than the
+    /// request that asked for it. `before` is the size when it began.
+    pub(super) async fn grown(&self, before: u64) -> u64 {
         let Ok(after) = gesso_db::open::used(&self.state.pool).await else {
-            return;
+            return 0;
         };
-        let grown = {
-            let mut last = lock(&self.database);
-            // Up to there it was the work of somebody who is done already.
-            let from = before.max(*last);
-            *last = after;
-            after.saturating_sub(from)
-        };
-        self.guests.spend(pass, grown);
+        let mut last = lock(&self.database);
+        // Up to there it was another change, which is counted already.
+        let from = before.max(*last);
+        *last = after;
+        after.saturating_sub(from)
     }
 
-    pub(super) fn left(&self, pass: &Pass) -> Left {
-        self.guests.left(pass)
+    /// Whether the file at this address of `/media/` is here.
+    pub(super) fn has(&self, name: &str) -> bool {
+        store::parse_name(name).is_some_and(|file| file.path(&self.state.media_dir).is_file())
     }
 
-    pub(super) async fn close(&self) {
-        if let Some(work) = lock(&self.background).take() {
-            work.abort();
-        }
+    /// End the work of the copy and remove what it has on the disk.
+    pub(super) async fn throw_away(&self) {
+        self.background.abort();
+        self.state.public.close().await;
         // Somebody who still holds a connection does not hold up the rest.
         let _ = tokio::time::timeout(super::DRAIN, self.state.pool.close()).await;
+        remove(self.dir.clone()).await;
     }
+}
+
+async fn remove(dir: PathBuf) {
+    let _ = tokio::task::spawn_blocking(move || match fs::remove_dir_all(&dir) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => {
+            tracing::warn!(dir = %dir.display(), "an old copy stays behind for now: {e}");
+        }
+        _ => {}
+    })
+    .await;
 }
 
 fn lock<T>(of: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     of.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-type Failure = Box<dyn std::error::Error + Send + Sync>;
-
 /// Make the starter site and publish all of it, with the same requests the
-/// editor sends. Returns the ID of the owner.
-async fn furnish(state: &AppState, router: &Router) -> Result<String, Failure> {
-    let pool = &state.pool;
+/// editor sends. Returns the IDs of the account for the visitor and of the page
+/// they see first.
+async fn furnish(state: &AppState) -> Result<(String, String), Failure> {
+    let (pool, router) = (&state.pool, &http::app_with_state(state.clone()));
     let owner = auth::demo_owner(pool).await?;
-    let until = gesso_db::now_ms() + super::RETRY_MS;
-    let (cookie, pass) = auth::demo_ticket(super::RETRY_MS)?;
+    let until = gesso_db::now_ms() + 60_000;
+    let (cookie, pass) = auth::demo_ticket(60_000)?;
     auth::demo_session(pool, &pass, &owner, until).await?;
     let cookie = cookie.split(';').next().unwrap_or_default().to_owned();
     let made = json!({ "title": SITE_NAME, "starter": STARTER });
@@ -312,15 +349,22 @@ async fn furnish(state: &AppState, router: &Router) -> Result<String, Failure> {
     let publish = format!("/api/editor/pages/{home}/publish");
     let done = ask(router, &cookie, &publish, &json!({ "with": rest })).await?;
     match done["staticExport"].as_str() {
-        Some("ok" | "building") => {}
+        Some("ok") => {}
+        // A copy of half a site helps nobody.
+        Some("building") => state.rebuild.idle().await,
         other => return Err(format!("the public site is not there ({other:?})").into()),
     }
+    let first: String = sqlx::query_scalar("SELECT id FROM pages WHERE slug = ?")
+        .bind(FIRST_PAGE)
+        .fetch_one(pool)
+        .await?;
+    let guest = auth::demo_guest(pool, &owner).await?;
     let mut turn = gesso_db::begin_immediate(pool).await?;
     sqlx::query("DELETE FROM sessions")
         .execute(&mut *turn)
         .await?;
     turn.commit().await?;
-    Ok(owner)
+    Ok((guest, first))
 }
 
 async fn ask(router: &Router, cookie: &str, path: &str, body: &Value) -> Result<Value, Failure> {

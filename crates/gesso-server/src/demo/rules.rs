@@ -50,19 +50,10 @@ const OPEN: &[(&str, &str)] = &[
     ("GET", "/api/editor/dashboard/summary"),
     ("GET", "/api/editor/export.zip"),
     ("PATCH DELETE", "/api/editor/fields/{id}"),
-    ("POST", "/api/editor/import"),
-    ("GET DELETE", "/api/editor/imports/{id}"),
-    ("POST", "/api/editor/imports/{id}/cancel"),
-    ("PUT", "/api/editor/imports/{id}/choices"),
-    ("POST", "/api/editor/imports/{id}/compare"),
+    ("GET", "/api/editor/imports/{id}"),
     ("GET", "/api/editor/imports/{id}/entries"),
-    ("POST", "/api/editor/imports/{id}/files"),
     ("GET", "/api/editor/imports/{id}/plan"),
-    ("POST", "/api/editor/imports/{id}/publish"),
     ("GET", "/api/editor/imports/{id}/report"),
-    ("POST", "/api/editor/imports/{id}/resume"),
-    ("POST", "/api/editor/imports/{id}/run"),
-    ("POST", "/api/editor/imports/{id}/undo"),
     ("GET PATCH DELETE", "/api/editor/items/{id}"),
     ("GET POST", "/api/editor/items/{id}/approval"),
     ("GET", "/api/editor/items/{id}/approved"),
@@ -182,7 +173,7 @@ const OPEN: &[(&str, &str)] = &[
     ("GET", "/api/editor/sites/{site_id}/addon-blocks"),
     ("GET", "/api/editor/sites/{site_id}/addon-files"),
     (
-        "GET POST",
+        "GET",
         "/api/editor/collections/{id}/addon-files/{addon}/{format}",
     ),
     (
@@ -253,7 +244,6 @@ const OPEN: &[(&str, &str)] = &[
     ),
     ("POST", "/api/editor/sites/{site_id}/locations/setup"),
     ("GET", "/api/editor/sites/{site_id}/locations/table.csv"),
-    ("POST", "/api/editor/sites/{site_id}/locations/table"),
     ("PUT DELETE", "/api/editor/sites/{site_id}/locations/trial"),
     ("GET PUT", "/api/editor/sites/{site_id}/menu"),
     ("GET PUT", "/api/editor/sites/{site_id}/menu/{lang}"),
@@ -291,9 +281,8 @@ const OPEN: &[(&str, &str)] = &[
     ),
     ("GET POST", "/api/editor/sites/{site_id}/parts"),
     ("GET", "/api/editor/sites/{site_id}/parts/{id}/uses"),
-    ("GET POST", "/api/editor/sites/{site_id}/template-file"),
+    ("GET", "/api/editor/sites/{site_id}/template-file"),
     ("GET", "/api/editor/sites/{site_id}/template-file/contents"),
-    ("POST", "/api/editor/sites/{site_id}/template-file/{file}"),
     (
         "GET",
         "/api/editor/sites/{site_id}/template-file/{file}/pages/{at}",
@@ -320,7 +309,7 @@ const OPEN: &[(&str, &str)] = &[
     ("POST", "/api/editor/sites/{site}/changes/{change}/undo"),
     ("GET", "/api/editor/sites/{site}/desk"),
     ("GET", "/api/editor/sites/{site}/home"),
-    ("GET POST", "/api/editor/sites/{site}/imports"),
+    ("GET", "/api/editor/sites/{site}/imports"),
     ("GET", "/api/editor/sites/{site}/inbox"),
     ("GET PUT", "/api/editor/sites/{site}/metrics"),
     ("GET", "/api/editor/sites/{site}/policy"),
@@ -347,7 +336,7 @@ const OPEN: &[(&str, &str)] = &[
     ("GET", "/editor"),
     ("GET", "/editor/"),
     ("GET", "/editor/{*path}"),
-    ("GET POST", "/forms/{form_id}"),
+    ("GET", "/forms/{form_id}"),
     ("GET POST", "/graphql"),
     ("GET", "/healthz"),
     ("GET", "/media/fonts/{name}"),
@@ -726,6 +715,38 @@ const SHUT: &[(&str, &str, &str)] = &[
         "/api/editor/sites/{site_id}/ai/drafts/{change}",
         words::AI,
     ),
+    ("POST", "/api/editor/import", words::IMPORT),
+    ("DELETE", "/api/editor/imports/{id}", words::IMPORT),
+    ("POST", "/api/editor/imports/{id}/cancel", words::IMPORT),
+    ("PUT", "/api/editor/imports/{id}/choices", words::IMPORT),
+    ("POST", "/api/editor/imports/{id}/compare", words::IMPORT),
+    ("POST", "/api/editor/imports/{id}/files", words::IMPORT),
+    ("POST", "/api/editor/imports/{id}/publish", words::IMPORT),
+    ("POST", "/api/editor/imports/{id}/resume", words::IMPORT),
+    ("POST", "/api/editor/imports/{id}/run", words::IMPORT),
+    ("POST", "/api/editor/imports/{id}/undo", words::IMPORT),
+    ("POST", "/api/editor/sites/{site}/imports", words::IMPORT),
+    (
+        "POST",
+        "/api/editor/sites/{site_id}/template-file",
+        words::PICTURES_ONLY,
+    ),
+    (
+        "POST",
+        "/api/editor/sites/{site_id}/template-file/{file}",
+        words::PICTURES_ONLY,
+    ),
+    (
+        "POST",
+        "/api/editor/sites/{site_id}/locations/table",
+        words::PICTURES_ONLY,
+    ),
+    (
+        "POST",
+        "/api/editor/collections/{id}/addon-files/{addon}/{format}",
+        words::PICTURES_ONLY,
+    ),
+    ("POST", "/forms/{form_id}", words::FORMS),
 ];
 
 /// Screens that people may look at although nothing on them works here. The
@@ -895,12 +916,12 @@ pub(super) mod tests {
     #[tokio::test]
     async fn every_address_has_a_decision() {
         let tmp = tempfile::tempdir().unwrap();
-        let (demo, app) = demo(tmp.path(), crate::demo::LASTS_MS).await;
+        let (demo, app) = demo(tmp.path()).await;
         let guest = enter(&app).await;
         let mut config = config(tmp.path());
         config.rate_limit_burst = 100_000;
         config.site_limits.site_rate_limit_burst = 100_000;
-        let pool = demo.shown().unwrap().state.pool.clone();
+        let pool = demo.copy_of(&guest).state.pool.clone();
         let app = crate::http::app(&config, pool);
 
         let mut there = BTreeSet::new();
@@ -930,8 +951,10 @@ pub(super) mod tests {
     /// The same for the work beside the answers.
     #[test]
     fn every_worker_has_a_decision() {
-        const RUNS: &[&str] = &["forms/mod.rs", "import/jobs/mod.rs", "publish/schedule.rs"];
+        const RUNS: &[&str] = &["publish/schedule.rs"];
         const RESTS: &[&str] = &[
+            "forms/mod.rs",
+            "import/jobs/mod.rs",
             "deploy/mod.rs",
             "host/chores.rs",
             "addons/hooks.rs",
@@ -1002,9 +1025,9 @@ pub(super) mod tests {
     #[tokio::test]
     async fn what_gives_access_is_switched_off_and_says_so() {
         let tmp = tempfile::tempdir().unwrap();
-        let (demo, app) = demo(tmp.path(), crate::demo::LASTS_MS).await;
+        let (demo, app) = demo(tmp.path()).await;
         let guest = enter(&app).await;
-        let pool = demo.shown().unwrap().state.pool.clone();
+        let pool = demo.copy_of(&guest).state.pool.clone();
         let page: String = sqlx::query_scalar("SELECT id FROM pages LIMIT 1")
             .fetch_one(&pool)
             .await

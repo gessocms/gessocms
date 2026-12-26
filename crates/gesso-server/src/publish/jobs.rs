@@ -35,8 +35,6 @@ struct Outcome {
     error: Option<String>,
     /// There is no site to publish yet.
     empty: bool,
-    /// The site is larger than it may be.
-    too_large: bool,
     finished_at: i64,
     took: Duration,
     pages: usize,
@@ -102,12 +100,12 @@ impl Rebuild {
         self.queue().running_since.is_some()
     }
 
-    /// Whether the last rebuild ended because the site is too large.
-    pub(crate) fn too_large(&self) -> bool {
-        self.queue()
-            .last
-            .as_ref()
-            .is_some_and(|last| last.too_large)
+    /// Wait until no rebuild runs.
+    pub(crate) async fn idle(&self) {
+        let mut ended = self.ended.subscribe();
+        let _ = ended
+            .wait_for(|_| self.queue().running_since.is_none())
+            .await;
     }
 
     /// Record the end of the rebuild that covered requests up to `covered`.
@@ -195,7 +193,6 @@ async fn run(state: AppState) {
             Err(PublishError::NoSite) => outcome.empty = true,
             Err(e) => {
                 tracing::error!(error = %e, "the published site could not be updated");
-                outcome.too_large = matches!(e, PublishError::TooLarge(_));
                 outcome.error = Some(reason(&e));
             }
         }

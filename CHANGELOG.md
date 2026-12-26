@@ -208,10 +208,11 @@ There is no release yet. This is what the first one will contain.
   audit log says how far it got.
 - Deploy files for Railway, Render, Fly, Coolify and CasaOS. None has been
   tried yet: see [deploy/README.md](deploy/README.md).
-- `gesso --demo`: a site anybody can try, which starts over every hour and
-  contacts no other computer. AI apps, preview links and other ways in from
-  outside are switched off in it. Each guest and each address has a share of
-  the room, and nothing of it stays in the caches of others.
+- `gesso --demo`: whoever opens it gets a copy of a flower shop for themselves,
+  without an account, and lands on its prices. A copy is deleted after an hour
+  or when nobody uses it. The demo contacts no other computer and takes nothing
+  in: no forms, imports, AI apps, preview links or other ways in from outside.
+  Copies, memory, disk and what one address may use have a limit.
 
 ### Security
 

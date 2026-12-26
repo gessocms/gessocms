@@ -139,6 +139,7 @@ const ENTRIES = {
   lookHistory: 'src/pages/LookHistory.tsx',
   designMore: 'src/panels/design/More.tsx',
   night: 'src/canvas/night.ts',
+  demo: 'src/demo/Bar.tsx',
 } satisfies Record<string, string>;
 
 // On-demand entries are fetched by URL from the already-built assets folder.

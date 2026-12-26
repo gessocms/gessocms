@@ -45,8 +45,7 @@ impl Alarm {
         }
     }
 
-    /// Look more often than once a minute.
-    #[cfg(test)]
+    /// Look more or less often than once a minute.
     pub(crate) fn looking_every(self, look: Duration) -> Self {
         Self { look, ..self }
     }

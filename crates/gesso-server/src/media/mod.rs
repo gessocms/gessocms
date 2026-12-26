@@ -344,6 +344,10 @@ impl Limits {
         if e != MediaError::TooLarge {
             return e.into();
         }
+        // Only the demo has no room for them at all.
+        if self.largest() == self.max_bytes && self.max_document_bytes == 0 {
+            return ApiError::unprocessable(crate::demo::PICTURES_ONLY).into();
+        }
         let message = format!(
             "The file is too large. A picture can have {}, a document {}, audio and video {}.",
             megabytes(self.max_bytes),
@@ -426,6 +430,19 @@ impl Media {
             #[cfg(test)]
             gate: Arc::default(),
             spool_dir: config.uploads_dir(),
+        }
+    }
+
+    /// The library of one of many sites in one process. All of them take their
+    /// turns from `all`.
+    pub(crate) fn beside(config: &Config, all: &Self) -> Self {
+        Self {
+            cpu: all.cpu.clone(),
+            uploads: all.uploads.clone(),
+            large_uploads: all.large_uploads.clone(),
+            memory: all.memory.clone(),
+            memory_total: all.memory_total,
+            ..Self::new(config)
         }
     }
 

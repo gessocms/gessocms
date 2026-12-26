@@ -127,11 +127,10 @@ you to look: delete a release that nobody has used yet, and run the job again.
   Google, Entra, Okta and Keycloak (the notes in `docs-site/content/auth.md` are
   not checked against them), connecting Claude, ChatGPT and Claude Code over
   HTTPS to a public address, and a mail through a real server.
-- Look at the public demo once as a stranger would, on the server and behind the
-  proxy it will have: `gesso --demo`, for longer than an hour, with
-  `--trusted-proxy` set. It was only tried on one Mac without a proxy. What it
-  allows is in `docs-site/content/deploy.md`. A release does not update a demo:
-  put the new program there and start it again.
+- Decide where the public demo runs and have somebody from outside attack it
+  before it is linked anywhere. [DEMO.md](DEMO.md) says how it works, what was
+  measured, what a tester should get, what hosting costs, and the steps. A
+  release does not update a demo: put the new program there and start it again.
 - Try the deploy files and note it in [deploy/README.md](../deploy/README.md).
 - Turn on in `website/data/site.json` what exists by then (the installer at an
   address of ours, the demo, suggestions of AI apps), take the pictures again

@@ -8,6 +8,50 @@ pub(crate) fn for_pictures() -> u32 {
     share(total_mib())
 }
 
+/// Bytes that the copies of a demo may take, when one picture at a time takes
+/// `pictures` MiB. An eighth stays free for the system.
+pub(crate) fn for_copies(pictures: u32) -> Option<u64> {
+    total_mib().map(|mib| beside_pictures(mib, pictures) << 20)
+}
+
+fn beside_pictures(total: u64, pictures: u32) -> u64 {
+    total.saturating_sub(total / 8 + u64::from(pictures))
+}
+
+/// Bytes of memory this process holds now. `None` on anything but Linux.
+pub(crate) fn held() -> Option<u64> {
+    held_in(&read_to_string("/proc/self/status").ok()?)
+}
+
+/// How many files this process may have open. Many systems start a program with
+/// a low limit that it may raise by itself, so it is raised first.
+#[cfg(unix)]
+pub(crate) fn files() -> Option<u64> {
+    use rustix::process::{getrlimit, setrlimit, Resource, Rlimit};
+    let limit = getrlimit(Resource::Nofile);
+    let most = limit.maximum.unwrap_or(1 << 16).min(1 << 16);
+    if limit.current.is_some_and(|now| now < most) {
+        let raised = Rlimit {
+            current: Some(most),
+            maximum: limit.maximum,
+        };
+        let _ = setrlimit(Resource::Nofile, raised);
+    }
+    getrlimit(Resource::Nofile).current
+}
+
+#[cfg(not(unix))]
+pub(crate) fn files() -> Option<u64> {
+    None
+}
+
+fn held_in(status: &str) -> Option<u64> {
+    let line = status
+        .lines()
+        .find_map(|line| line.strip_prefix("VmRSS:"))?;
+    Some(line.trim().strip_suffix(" kB")?.parse::<u64>().ok()? << 10)
+}
+
 const MOST: u32 = 512;
 
 fn share(total: Option<u64>) -> u32 {
@@ -45,6 +89,16 @@ fn least(limits: impl Iterator<Item = String>, meminfo: Option<&str>) -> Option<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copies_of_a_demo_leave_room_for_a_picture() {
+        assert_eq!(beside_pictures(1024, 196), 700);
+        assert_eq!(beside_pictures(256, 128), 96);
+        assert_eq!(beside_pictures(64, 196), 0);
+        let status = "Name:\tgesso\nVmHWM:\t   90000 kB\nVmRSS:\t   81920 kB\n";
+        assert_eq!(held_in(status), Some(80 << 20));
+        assert_eq!(held_in("Name:\tgesso\n"), None);
+    }
 
     #[test]
     fn pictures_get_half_of_a_small_server() {
