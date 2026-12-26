@@ -20,24 +20,25 @@ import { brotliDecompressSync } from 'node:zlib';
 
 const [, , base = 'http://127.0.0.1:5014', many = '200', container, photo] = process.argv;
 const VISITORS = Number(many);
-const CSRF = '0'.repeat(64);
 const { hostname, port, host } = new URL(base);
 if (!['127.0.0.1', 'localhost', '[::1]'].includes(hostname)) throw new Error('only for a server on this computer');
 
 const times = {};
 const failed = {};
 let connections = 0;
+let again = 0;
+let received = 0;
 
 /** What a browser does: a few connections of its own, which stay open. */
 function visitor(n) {
   const agent = new http.Agent({ keepAlive: true, maxSockets: 6 });
   // Two people share an address now and then.
   const address = `198.51.${Math.floor(n / 2 / 250)}.${(Math.floor(n / 2) % 250) + 1}`;
-  let cookie = `gesso_csrf=${CSRF}`;
+  let cookie = '';
   const ask = (step, method, path, body, kind = 'application/json') => new Promise((done) => {
     const began = performance.now();
     const headers = { host, cookie, 'x-forwarded-for': address, 'accept-encoding': 'br', accept: '*/*' };
-    if (method !== 'GET') headers['x-csrf-token'] = CSRF;
+    if (method !== 'GET') headers['x-csrf-token'] = /gesso_csrf=(\w+)/.exec(cookie)?.[1] ?? '';
     if (body) Object.assign(headers, { 'content-type': kind, 'content-length': Buffer.byteLength(body) });
     const request = http.request({ hostname, port, method, path, agent, headers }, (answer) => {
       const parts = [];
@@ -45,6 +46,7 @@ function visitor(n) {
       answer.on('end', () => {
         (times[step] ??= []).push(performance.now() - began);
         const whole = Buffer.concat(parts);
+        received += whole.length;
         const text = (answer.headers['content-encoding'] === 'br' ? brotliDecompressSync(whole) : whole).toString();
         if (answer.statusCode >= 400) (failed[`${step} ${answer.statusCode}`] ??= []).push(text.slice(0, 200));
         for (const one of answer.headers['set-cookie'] ?? []) cookie += `; ${one.split(';')[0]}`;
@@ -53,6 +55,11 @@ function visitor(n) {
     });
     request.on('socket', (socket) => { if (!socket.counted) { socket.counted = true; connections++; } });
     request.on('error', (error) => {
+      // The server closed a connection that was idle, just as it was used again. A browser asks once more too.
+      if (request.reusedSocket && error.code === 'ECONNRESET') {
+        again++;
+        return ask(step, method, path, body, kind).then(done);
+      }
       (failed[`${step} ${error.code ?? error.message}`] ??= []).push(path);
       done({ status: 0, headers: {}, text: '' });
     });
@@ -80,6 +87,7 @@ async function arrive(who) {
 
 async function changePrice(who, price) {
   const { text } = await who.ask('read', 'GET', `/api/editor/pages/${who.page}`);
+  if (!text) return;
   const page = JSON.parse(text);
   const node = find(page.root, (one) => typeof one.props?.text === 'string' && /€\d/.test(one.props.text));
   const patch = [{ op: 'set', id: node.id, prop: 'text', value: node.props.text.replace(/€\d+/, `€${price}`) }];
@@ -141,7 +149,7 @@ for (const [step, list] of Object.entries(times)) {
   const sorted = list.toSorted((a, b) => a - b);
   console.log(`${step} | ${sorted.length} | ${at(sorted, 0.5)} | ${at(sorted, 0.95)} | ${at(sorted, 1)}`);
 }
-console.log('connections', connections);
+console.log('connections', connections, 'asked again after a closed one', again, 'KiB for each visitor', Math.round(received / 1024 / inside.length));
 console.log('failed', JSON.stringify(Object.fromEntries(Object.entries(failed).map(([step, list]) => [step, [list.length, list[0]]])), null, 1));
 all.forEach((who) => who.end());
 process.exitCode = Object.keys(failed).length ? 1 : 0;
