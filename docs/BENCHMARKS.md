@@ -212,10 +212,14 @@ hardly moves at all: use it to tell a small change from noise. `±` is the
 distance between the lowest and the highest run, so with one round there is none.
 
 CI runs it on every pull request (job `footprint`). The ceilings in
-`scripts/footprint-budgets.json` are about twice the memory and four times the
-processor time of the laptop below. A budget that was not measured fails too.
+`scripts/footprint-budgets.json` are mostly about twice the memory and four to six
+times the processor time of a build for Linux on the laptop below. A budget that was not measured fails too.
 `wakeups_per_s` is the one that finds a worker that polls: at rest the server
 wakes up about four times a minute, and one look a second goes past the ceiling.
+Linux counts each time a thread waits, macOS each time a core wakes up, so the
+numbers of the two are not alike: a question of an open editor is 24 waits on Linux.
+With one every five seconds that is about 6 a second, over the ceiling of 2, which
+was set on macOS. 86f0e28e has 5.7 there.
 
 Medians of 3 runs in turns on 24 Dec 2026, on a laptop (Apple silicon, 10 cores)
 that was busy with other work. "Before" is the commit before the first change.
@@ -233,6 +237,89 @@ that was busy with other work. "Before" is the commit before the first change.
 | save a draft, 1,000 posts | 3.2 ms ±15% | 1.7 ms ±34% |
 | peak with one picture of 12 megapixels, 3 posts | 250 MB | 195 MB |
 | peak with four of them at once, 3 posts | 436 MB | 317 MB |
+
+### The program for Linux
+
+The image has a program that is linked with musl, whose allocator lets one thread in
+at a time. Many threads then spend their time waiting for it. So two threads answer
+requests, however many cores there are (`TOKIO_WORKER_THREADS` sets another number),
+three compute a publish, and one of them writes its files.
+
+One run of each program in turns on 26 Dec 2026, with other work on the machine:
+Apple M5, Docker with 10 cores, 7.6 GB and Linux 6.12.68, arm64. "Before" is
+86f0e28e, "now" is 53ec89a8. Memory is what the process has for itself (`RssAnon`).
+One run says nothing about differences of a fifth.
+
+| processor time | before | now |
+| --- | ---: | ---: |
+| a visitor's page, 1,000 posts | 0.76 ms | 0.04 ms |
+| save a draft, 1,000 posts | 2.7 ms | 2.7 ms |
+| sign in, 1,000 posts | 18 ms | 12 ms |
+| a JPEG of 12 megapixels, 1,000 posts | 1,060 ms | 1,023 ms |
+| publish a post that all lists show, 1,000 posts | 8,718 ms | 992 ms |
+| the same, 5,000 posts | 41,568 ms | 4,912 ms |
+| publish everything, 1,000 posts | 11,210 ms | 1,350 ms |
+| the same, 5,000 posts | 61,110 ms | 6,700 ms |
+| import 1,000 posts | 13,370 ms | 2,024 ms |
+| import 5,000 posts | 72,800 ms | 17,910 ms |
+
+| memory | before | now |
+| --- | ---: | ---: |
+| after the first sign-in | 8 MB | 8 MB |
+| at rest, 3 / 1,000 / 5,000 posts | 10 / 14 / 17 MB | 10 / 15 / 17 MB |
+| peak of a sign-in, 1,000 posts | 36 MB | 36 MB |
+| peak of one picture of 12 megapixels, 1,000 posts | 130 MB | 133 MB |
+| peak of four at once, 1,000 posts | 231 MB | 230 MB |
+| peak of publishing everything, 1,000 / 5,000 posts | 40 / 93 MB | 31 / 85 MB |
+| peak of importing 1,000 / 5,000 posts | 58 / 115 MB | 25 / 135 MB |
+| two minutes after all of this, 1,000 / 5,000 posts | 22 / 41 MB | 21 / 29 MB |
+
+Ten minutes of rest took 13 to 15 ms of processor time a minute, with 3, 1,000 and
+5,000 posts. That is the look of all workers once a minute (`alarm.rs`); shorter
+runs miss it and show 0. With an open editor it was 42 to 45 ms.
+
+On macOS the numbers for memory are higher, 32 MB after the first sign-in and 38 MB
+at rest with 1,000 posts: its allocator keeps what was given back.
+
+With one core and 512 MB, the script included, everything in the table with 1,000
+posts went through. The peak was 123 MB, with one picture and with four, because one
+core works on one at a time.
+
+BIGSITE
+Requests from `ab` with 32 connections in the same machine, one run each:
+
+| | before | 10 threads | 4 | 2, as now |
+| --- | ---: | ---: | ---: | ---: |
+| the home page, in a second | 765 | 21,050 | 30,450 | 42,960 |
+| processor time of each | 480 µs | 359 µs | 106 µs | 42 µs |
+
+"Before" waited about 40 ms for the second part of each page. The other three send
+the page from memory (`site/held.rs`). A new list of the API came 753 times a second
+with two threads and 818 times before. On macOS, where the allocator does not hold
+threads up, two of them send 66,240 pages a second instead of 96,200, with 30 µs of
+processor time for each instead of 77.
+
+The program for Linux has 38,639,896 bytes, built with `lto = "thin"` because the
+machine had too little memory for the last step of the release. `"fat"` makes it
+smaller.
+
+### The editor in a tab
+
+`--browser` with Chromium headless shell 1255 on macOS, 1,000 posts, one run on
+26 Dec 2026:
+
+| | |
+| --- | ---: |
+| a page is open and nobody does anything: processor time in a minute | 18 to 28 ms |
+| the same: pictures drawn / requests in a minute | 0 / 6 |
+| in the background: pictures drawn / requests in a minute | 0 / 0 |
+| more memory after 60 pages were opened | 0.1 MB |
+| more memory after 600 changes (3 posts) | 0.5 MB |
+| processor time for a key | 3.4 ms |
+| tasks over 50 ms while typing | 0 |
+
+600 changes are one every six seconds for an hour, but made in a row. An hour of
+real work was not measured.
 
 ### What keeps the program small
 
