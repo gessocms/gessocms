@@ -8,19 +8,20 @@ group = "Programs"
 
 Gesso can publish your site by itself. It can also be the place where people write, while a website of your own shows it. This page builds such a website with [Astro](https://astro.build): it lists events, has a page for each, and takes suggestions from visitors as drafts. It has four pages of code, and takes about 20 minutes.
 
-You need a running Gesso with an owner account, see [Quick start](@/run/install.md), and Node 22 or later. The commands ask Gesso at `http://127.0.0.1:4848`. For another address, set `GESSO_URL`.
+You need a running Gesso with an owner account, see [Install Gesso](@/run/install.md), and Node 22 or later. The commands ask Gesso at `http://127.0.0.1:4848`. For another address, set `GESSO_URL`.
 
 ## 1. Content type
 
 Make a key under **Settings → Connections → API keys**, with the scopes `schema:read`, `schema:write`, `content:read`, `content:write` and `content:publish`. Call it “Setup”. You delete it at the end.
 
 ```sh
-mkdir events && cd events
+mkdir -p events/src && cd events
 export GESSO_KEY=gso_…
 ```
 
 `gesso.schema.json`:
 
+<!-- file: gesso.schema.json -->
 ```json
 {
   "version": 1,
@@ -75,6 +76,7 @@ gesso types --out src/content.ts
 }
 ```
 
+<!-- not run: downloads from npm -->
 ```sh
 npm install astro @astrojs/node ./gessocms-client-0.0.1.tgz
 ```
@@ -225,6 +227,7 @@ GESSO_KEY=gso_…
 
 Keep `.env` out of git. Now start it:
 
+<!-- not run: needs the packages of the step above -->
 ```sh
 npm run dev
 ```

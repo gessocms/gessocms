@@ -6,7 +6,7 @@ weight = 63
 group = "The server"
 +++
 
-<!-- not run: keeps running; crates/gesso/tests/demo.rs starts and uses a demo -->
+<!-- keeps running -->
 ```sh
 gesso --demo --data-dir ./demo --origin https://demo.example.com --rp-id demo.example.com
 ```

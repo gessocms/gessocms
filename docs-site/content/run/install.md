@@ -1,5 +1,5 @@
 +++
-title = "Install in five minutes"
+title = "Install Gesso"
 description = "Get the program, start it, make your account and publish a first page on your own computer."
 weight = 26
 [extra]
@@ -8,7 +8,7 @@ caption = "The first account is the owner of the site."
 group = "Every site"
 +++
 
-There is no release yet. Until there is one, you build Gesso from its source, and that takes longer than five minutes the first time. You need [Rust](https://rustup.rs) and [Node 24](https://nodejs.org).
+There is no release yet. Until there is one, you build Gesso from its source, and the first build takes a while. You need [Rust](https://rustup.rs) and [Node 24](https://nodejs.org).
 
 1. **Get the source and build it**
 
@@ -23,6 +23,7 @@ cargo build --release --locked -p gesso
 2. **Start it**
    It keeps everything in the folder `data` beside it.
 
+<!-- keeps running -->
 ```sh
 ./target/release/gesso
 ```
@@ -69,6 +70,7 @@ The way to get it will then stand here. The installer, `install.sh`, is in the s
 
 ### Check a download
 
+<!-- not run: there is no release yet -->
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
 gh attestation verify gesso-x86_64-unknown-linux-musl --repo gessocms/gessocms
@@ -85,12 +87,14 @@ Each release contains a formula, `gesso.rb`, with the checksums of its files. It
 
 Build the image from the source. When there is a release, `ghcr.io/gessocms/gessocms` has it ready.
 
+<!-- not run: the CI job "image" builds it -->
 ```sh
 docker build -t gesso .
 ```
 
 Run it with a read-only root filesystem. Only `/data` is writable:
 
+<!-- not run: there is no image yet -->
 ```sh
 docker run --read-only \
   --cap-drop ALL \

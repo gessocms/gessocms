@@ -18,8 +18,8 @@ gesso content ls
 3. **Take a post, change the file and send it back**
 
 ```sh
-gesso content get posts/first > first.json
-gesso content set posts/first first.json --publish
+gesso content get posts/opening-hours > hours.json
+gesso content set posts/opening-hours hours.json --publish
 ```
 
 Without `GESSO_URL` it asks `http://127.0.0.1:4848`. Every other address has to begin with `https://`, so that nobody reads the key on the way. `--key` exists too, but other programs on the computer can see it there.
@@ -36,9 +36,9 @@ Without `GESSO_URL` it asks `http://127.0.0.1:4848`. Every other address has to 
 gesso content ls                                  # pages
 gesso content ls posts --state draft
 gesso content ls posts --filter 'price[gte]=10' --sort=-price --json
-gesso content get posts/first > first.json
-gesso content set posts/first first.json --publish
-gesso content publish posts/first pages/docs/setup
+gesso content get posts/opening-hours > hours.json
+gesso content set posts/opening-hours hours.json --publish
+gesso content publish posts/opening-hours pages/docs/setup
 ```
 
 A page is `pages/` and its address, and the home page is `pages/index`. An item is the slug of its content type and its own.

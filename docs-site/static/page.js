@@ -7,6 +7,7 @@ const open = () => { if (all) all.open = wide.matches; };
 open();
 wide.addEventListener('change', open);
 
+const KINDS = { shellscript: 'Terminal', json: 'JSON', javascript: 'JavaScript', typescript: 'TypeScript', html: 'HTML', yaml: 'YAML', graphql: 'GraphQL', nginx: 'nginx', caddy: 'Caddy', astro: 'Astro', rust: 'Rust' };
 for (const code of document.querySelectorAll('pre > code')) {
   const button = document.createElement('button');
   button.type = 'button';
@@ -24,7 +25,7 @@ for (const code of document.querySelectorAll('pre > code')) {
   });
   const box = document.createElement('div');
   box.className = 'code';
-  if (code.dataset.name) box.dataset.name = code.dataset.name;
+  box.dataset.name = code.dataset.name ?? KINDS[code.dataset.lang] ?? 'Text';
   code.parentElement.replaceWith(box);
   box.append(code.parentElement, button);
 }

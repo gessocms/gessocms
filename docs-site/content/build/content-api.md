@@ -23,7 +23,23 @@ curl -sS 'https://www.example.com/api/v1/collections/posts/items?limit=2&sort=-p
 
 </div>
 
-<!-- answer: posts -->
+```json,name=Answer
+{
+  "data": [
+    {
+      "id": "01MAS70VERRCD0G35889YHYVMG",
+      "slug": "price-list",
+      "url": "/blog/price-list/",
+      "publishedAt": 1798290042339,
+      "updatedAt": 1798290042339,
+      "data": { "title": "Price list", "price": 14 }
+    }
+  ],
+  "page": { "limit": 2, "nextCursor": null, "total": 2 }
+}
+```
+
+Here the second post is left out. `data` has the fields of your content type, and times are milliseconds since 1970.
 
 3. **Ask for one of them**
 
@@ -51,7 +67,7 @@ curl -sSg 'https://www.example.com/api/v1/collections/posts/items?filter[price][
 
 ```sh
 curl -sS -H 'Content-Type: application/json' \
-  -d '{ "query": "{ posts(limit: 2) { items { slug title } } }" }' \
+  -d '{ "query": "{ posts(first: 2) { items { slug data { title } } } }" }' \
   https://www.example.com/graphql
 ```
 

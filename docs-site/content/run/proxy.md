@@ -9,6 +9,7 @@ group = "The server"
 1. **Start Gesso on the inside only**
    So that nobody gets past the web server:
 
+<!-- keeps running -->
 ```sh
 gesso --addr 127.0.0.1:4848 \
   --origin https://cms.example.com \
@@ -194,8 +195,9 @@ Each site gets its own Content-Security-Policy, worked out from what its pages u
 ```sh
 sed -n '/^\/\*$/,/^\/media/ s/^  \([^:]*\): \(.*\)$/add_header \1 "\2" always;/p' \
   /var/www/gesso/_headers > /etc/nginx/gesso-headers.conf
-nginx -s reload
 ```
+
+Then load it with `nginx -s reload`.
 
 - **S3 and R2** cannot attach these headers to a bucket. Set them on the CDN in front.
 

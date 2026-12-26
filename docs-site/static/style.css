@@ -115,7 +115,7 @@ figcaption { margin-top: 10px; color: var(--muted); font-size: .9375rem; }
 
 code { padding: .12em .36em; border-radius: 5px; background: var(--raised); font: .875em/1.5 var(--mono); overflow-wrap: anywhere; }
 pre, pre.z-code { margin: 0 0 20px; padding: 18px 20px; overflow-x: auto; border-radius: 12px; background: var(--code); color: #e9eae6; font: .875rem/1.6 var(--mono); }
-pre code { display: inline-block; padding: 0 60px 0 0; border-radius: 0; background: none; font: inherit; white-space: pre; overflow-wrap: normal; }
+pre code { display: inline-block; padding: 0; border-radius: 0; background: none; font: inherit; white-space: pre; overflow-wrap: normal; }
 main ol pre code, main ol + * code { color: inherit; }
 .code { position: relative; margin: 0 0 20px; min-width: 0; }
 .code pre { margin: 0; }

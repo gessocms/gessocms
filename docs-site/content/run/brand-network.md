@@ -109,7 +109,8 @@ You need the invitation from head office. It counts once and for seven days.
 - **You have a Gesso already:** turn on **Brand network**, open **Locations** in the menu, choose **A location** and paste it. Your pages stay as they are.
 - **You have a new, empty server:** run this once, then start Gesso as usual and make an account on its first screen.
 
-```bash
+<!-- not run: needs the invitation of a second site; the tests in crates/gesso-server/src/brand use one -->
+```sh
 gesso join gesso-location-eyJhIjoi…
 ```
 

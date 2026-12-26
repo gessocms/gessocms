@@ -28,13 +28,26 @@ curl -sS -H "Authorization: Bearer $GESSO_AI_KEY" -H 'Content-Type: application/
 ```sh,name=Ask
 curl -sS -H "Authorization: Bearer $GESSO_AI_KEY" -H 'Content-Type: application/json' \
   -d '{ "jsonrpc": "2.0", "id": 2, "method": "tools/call",
-        "params": { "name": "search", "arguments": { "query": "opening hours" } } }' \
+        "params": { "name": "find_content", "arguments": { "text": "opening hours" } } }' \
   https://www.example.com/mcp
 ```
 
 </div>
 
-<!-- answer: tool -->
+```json,name=Answer
+{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "result": {
+    "content": [
+      { "type": "text", "text": "posts/opening-hours#title  \"Opening hours\"  Live" }
+    ],
+    "isError": false
+  }
+}
+```
+
+The real text goes on: it also says what was not searched. The place at the beginning of a line is what `read_content` and `edit_content` take.
 
 ## The tools
 

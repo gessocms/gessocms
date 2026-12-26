@@ -15,6 +15,7 @@ group = "The project"
 
 You need Rust (see `rust-toolchain.toml`) and Node 24.
 
+<!-- not run: the CI does all of it, in .github/workflows/ci.yml -->
 ```sh
 cargo build
 cargo test
@@ -36,6 +37,7 @@ These docs are in `docs-site`. [Its README](https://github.com/gessocms/gessocms
 4. Add tests. Rust unit tests go next to the code. Browser tests use [e2e](https://github.com/e2e-inc/e2e), see `e2e/`.
 5. Before pushing, run:
 
+<!-- not run: the CI does all of it, in .github/workflows/ci.yml -->
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -50,6 +52,7 @@ The editor is in English, Portuguese (Brazil) and Spanish. The two translations 
 
 A change that adds or rewrites an English text also needs its translations, or `npm test` fails. In `editor/`:
 
+<!-- not run: changes the catalogue of the editor -->
 ```sh
 node scripts/translate.mjs                  # what is missing or no longer fits
 node scripts/translate.mjs es > todo.json   # these texts, to fill in

@@ -42,6 +42,7 @@ gesso restore --data-dir ./data ./gesso-snapshot.tar.gz
 
 With Docker Compose:
 
+<!-- not run: needs the containers of deploy/docker-compose.yml -->
 ```sh
 docker compose stop gesso
 docker compose run --rm gesso restore --yes /data/backups/<file>

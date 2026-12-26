@@ -40,6 +40,7 @@ Gesso never looks for updates by itself, because it contacts nobody on its own. 
 2. **Restore the copy that was made at the update**
    The old version names the file when you start it.
 
+<!-- not run: the name of the copy differs; crates/gesso/tests/operations.rs goes back like this -->
 ```sh
 gesso restore --data-dir ./data ./data/backups/pre-upgrade-20260301-091500-schema25.db
 ```
