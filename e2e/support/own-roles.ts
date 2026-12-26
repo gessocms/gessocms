@@ -96,7 +96,7 @@ export function manageOneBranch(browser: Browser, bin: string, shot: Shot = asyn
       await look(manager, 'uses team key');
 
       await editor.goto(`${base}/editor/?tab=Team`);
-      const works = await editor.getByText('Works on one part of the site').textContent();
+      const works = await editor.getByText('Works on: ').textContent();
       await look(editor, 'team');
       return { settings, promised, menu, listed, refused, said, readBack, left, works, wrong };
     } finally {

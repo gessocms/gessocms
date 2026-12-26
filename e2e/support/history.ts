@@ -73,7 +73,8 @@ export function someOfAVersion(browser: Browser, bin: string, shot: Shot = async
     const after = await words();
     await shot(editor, 'history-done');
     await button(editor, 'Undo').first().click();
-    await editor.waitForFunction(async ([path, text]) => (await (await fetch(path)).text()).includes(text), [`/api/editor/pages/${id}`, 'New words'] as const);
+    // `waitForFunction` does not wait for a promise.
+    for (let i = 0; i < 100 && !(await words()).includes('New words'); i++) await editor.waitForTimeout(100);
     const undone = await words();
 
     // The oldest is what visitors see, so with it nothing is left to publish.

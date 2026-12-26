@@ -86,13 +86,22 @@ impl Saying {
 pub(crate) struct Same(HashMap<String, (String, String)>);
 
 impl Same {
-    /// `places` are those of whole groups, in the order of the groups.
-    pub(crate) fn of(languages: &Languages, lang: &str, places: &[Place]) -> Self {
+    /// `places` are those of whole groups, in the order of the groups. `waiting`
+    /// are the originals that are not among them, by group: the menu leads to a
+    /// page in `lang` as soon as visitors can open that page itself.
+    pub(crate) fn of(
+        languages: &Languages,
+        lang: &str,
+        places: &[Place],
+        waiting: &HashMap<String, String>,
+    ) -> Self {
         let mut out = HashMap::new();
         for group in places.chunk_by(|a, b| a.group_id == b.group_id) {
             let find = |lang: &str| group.iter().find(|place| place.lang == lang);
-            if let (Some(main), Some(own)) = (find(languages.main()), find(lang)) {
-                out.insert(main.path.clone(), (own.path.clone(), own.title.clone()));
+            let main = find(languages.main()).map(|main| &main.path);
+            let main = main.or_else(|| waiting.get(&group.first()?.group_id));
+            if let (Some(main), Some(own)) = (main, find(lang)) {
+                out.insert(main.clone(), (own.path.clone(), own.title.clone()));
             }
         }
         Self(out)
@@ -225,7 +234,7 @@ async fn answer(s: &AppState, doc: &Appearance, site: &str, lang: &str) -> Res<J
     let mut conn = s.pool.acquire().await.map_err(DbError::from)?;
     let (all, lang) = other(&mut conn, site, lang).await?;
     let places = translations::places_in(&mut conn, site, true, None).await?;
-    let same = Same::of(&all, &lang, &places);
+    let same = Same::of(&all, &lang, &places, &HashMap::new());
     let own = doc.saying(&lang).cloned().unwrap_or_default();
     let footer = doc.footer.as_ref().filter(|footer| footer.show);
     Ok(Json(json!({
