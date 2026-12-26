@@ -236,7 +236,7 @@ async fn a_held_page_follows_its_file_and_leaves_with_it() {
     fs::write(about.join("index.html"), "<p>one</p>").unwrap();
     let first = env.get("/about/").await;
     assert_eq!(first.text(), "<p>one</p>");
-    assert!(env.state.site_cache.held.bytes() > 0);
+    assert!(env.state.site_cache.held_bytes() > 0);
     let again = env.get("/about/").await;
     assert_eq!(again.headers, first.headers);
     assert_eq!(again.text(), first.text());

@@ -595,6 +595,17 @@ async fn no_copy_is_made_without_memory_for_it() {
 }
 
 #[tokio::test]
+async fn the_pages_of_a_copy_do_not_stay_in_memory() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (demo, app) = demo(tmp.path()).await;
+    let guest = enter(&app).await;
+    for _ in 0..2 {
+        assert_eq!(get(&app, "/prices/", &guest).await.status, StatusCode::OK);
+    }
+    assert_eq!(demo.copy_of(&guest).state.site_cache.held_bytes(), 0);
+}
+
+#[tokio::test]
 async fn the_disk_has_a_limit_for_all_copies_together() {
     let tmp = tempfile::tempdir().unwrap();
     let limits = Limits {

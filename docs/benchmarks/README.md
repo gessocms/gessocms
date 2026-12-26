@@ -20,6 +20,11 @@ optimization and with one part of it built in 32 pieces. It is 59 MB and not bel
 40, and ran on Debian and not in the image that we publish. Whether the program that
 ships is faster or slower was not measured.
 
+**It is also from before a change.** Later on the same day Gesso began to send small
+pages from memory and to answer with two threads, and publishing got cheaper
+([BENCHMARKS.md](../BENCHMARKS.md#the-program-for-linux)). None of that is in the
+numbers here, and the comparison was not repeated with it.
+
 ## Where others do better
 
 - **Most pages per second:** nginx with finished files. The site made by Astro

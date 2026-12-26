@@ -201,7 +201,7 @@ impl AppState {
             ai_limit: Arc::new(crate::ai::AiLimiter::new()),
             webhook_test_allow_loopback: config.webhook_test_allow_loopback,
             public_dir: config.public_dir(),
-            site_cache: Arc::default(),
+            site_cache: Arc::new(crate::site::Cache::new(config.demo)),
             media_dir: config.media_dir(),
             rebuild: std::sync::Arc::new(crate::publish::Rebuild::default()),
             deploys: Arc::default(),

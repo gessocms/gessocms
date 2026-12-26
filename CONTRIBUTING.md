@@ -4,7 +4,7 @@ Thanks for wanting to help. Keep changes small and tested.
 
 ## Goal
 
-GessoCMS aims to be the fastest and most secure CMS. When a change has two ways to do it, pick the faster and safer one. If you had to trade one for the other, say so in the PR.
+GessoCMS should be fast, small and hard to attack. When a change has two ways to do it, pick the faster and safer one. If you had to trade one for the other, say so in the PR.
 
 ## Setup
 

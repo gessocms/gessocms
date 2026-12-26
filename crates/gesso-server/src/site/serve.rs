@@ -35,6 +35,8 @@ pub(crate) struct Cache {
     files: Mutex<HashMap<PathBuf, (Stamp, Arc<Known>)>>,
     info: Mutex<Option<HeldInfo>>,
     pub(super) held: Held,
+    /// A copy of the demo has one visitor, and hundreds of them share the memory.
+    for_one: bool,
 }
 
 /// The policy file last read. `None` inside: it is there but not usable.
@@ -79,6 +81,18 @@ pub(super) struct Known {
 }
 
 impl Cache {
+    pub(crate) fn new(for_one: bool) -> Self {
+        Self {
+            for_one,
+            ..Self::default()
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn held_bytes(&self) -> usize {
+        self.held.bytes()
+    }
+
     pub(super) fn info(&self, root: &Path) -> Option<Arc<Info>> {
         let stamp = Stamp::of(&fs::symlink_metadata(root.join(info::FILE)).ok()?);
         let mut held = self.info.lock().unwrap_or_else(|e| e.into_inner());
@@ -266,7 +280,7 @@ fn opened(
     }
     let content = Content::of(file, span, len)?;
     let mut first = false;
-    if let (Content::Read(bytes), true) = (&content, whole) {
+    if let (Content::Read(bytes), true) = (&content, whole && !cache.for_one) {
         // A publish in between may have put a copy of the new page beside the
         // old one. The folder still showing the old one says it did not.
         if fs::symlink_metadata(path).is_ok_and(|now| Stamp::of(&now) == stamp) {

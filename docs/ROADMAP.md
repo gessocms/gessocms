@@ -58,7 +58,7 @@ Target was a usable alpha in about four weeks. That core is on `main`. There is 
 
 ## After the alpha
 
-A first tagged release, results of the comparison in `bench/`, and a hosted version.
+A first tagged release, the comparison in `bench/` again with the program of that release, and a hosted version.
 
 ## Parallel work
 

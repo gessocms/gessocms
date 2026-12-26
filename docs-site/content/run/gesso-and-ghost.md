@@ -35,6 +35,8 @@ Written by the people who make Gesso, on December 26, 2026, about Ghost as its o
 
 The license of Ghost asks less of you than ours when you change the program.
 
+We make no statement about speed here. A [first comparison](https://github.com/gessocms/gessocms/blob/main/docs/benchmarks/README.md) says what was measured and how, where Ghost did better, and what was not measured.
+
 ## Move
 
 [Move from Ghost](@/run/ghost.md) says what comes along and what does not.
