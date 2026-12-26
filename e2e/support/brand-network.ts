@@ -186,9 +186,18 @@ export function oneBrand(browser: Browser, bin: string, shot: Shot = async () =>
 
     // Back everywhere, and away.
     await screen(head, 'changes');
-    await button(office, 'Take back: Visit us').click();
+    const again = button(office, 'Take back: Visit us');
+    await again.focus();
+    await office.keyboard.press('Enter');
     await look(office, 'take back');
-    await button(office, 'Take back everywhere').click();
+    await office.keyboard.press('Escape');
+    await office.getByRole('dialog').waitFor({ state: 'detached' });
+    // The keyboard is back where it was, and comes to the end of the window by itself.
+    const keys = await again.evaluate((one) => one === document.activeElement);
+    await office.keyboard.press('Enter');
+    const last = button(office, 'Take back everywhere');
+    for (let i = 0; i < 5 && !(await last.evaluate((one) => one === document.activeElement)); i++) await office.keyboard.press('Tab');
+    await office.keyboard.press('Enter');
     const back = await shown('/visit/', (html) => html.includes('Visit us in Austin') && html.includes('Our team in Austin'));
     await local.reload();
     await button(local, 'Leave this brand').click();
@@ -201,6 +210,6 @@ export function oneBrand(browser: Browser, bin: string, shot: Shot = async () =>
     await screen(head);
     await office.getByText('Left', { exact: true }).waitFor();
     await look(office, 'left');
-    return { wrong, before, missing, first, counted, second, ours, fixed, typed, off, on, back, alone };
+    return { wrong, before, missing, first, counted, second, ours, fixed, typed, off, on, keys, back, alone };
   }, LOCAL), LOCAL);
 }
