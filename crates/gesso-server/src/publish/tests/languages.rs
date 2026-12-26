@@ -780,6 +780,30 @@ async fn a_translation_goes_online_among_its_own_language() {
     assert_eq!(look["links"].as_array().unwrap().len(), 2, "{look}");
 }
 
+/// The menu of a language leads to what visitors can open in that language,
+/// whether the original is online yet or not.
+#[tokio::test]
+async fn a_menu_leads_to_a_translation_that_is_online_before_its_original() {
+    let paper = Paper::translated().await;
+    let menu = |page: &str| {
+        let html = paper.read(page);
+        let nav = html.split("<nav").nth(1).unwrap_or_default().to_owned();
+        nav.split("</nav>").next().unwrap().to_owned()
+    };
+    assert!(menu("pt-br/index.html").contains(">Sobre nós</a>"));
+    let about = &paper.about;
+    let before = paper.app.state.rebuild.asked();
+    paper
+        .owner
+        .post(&format!("/pages/{about}/unpublish"), json!({}))
+        .await
+        .expect(200);
+    paper.app.rebuilt(before).await;
+    let (main, own) = (menu("index.html"), menu("pt-br/index.html"));
+    assert!(!main.contains(">About</a>"), "{main}");
+    assert!(own.contains(">Sobre nós</a>"), "{own}");
+}
+
 /// The words in a block of an add-on are translated like any others, are
 /// called what the block calls them, and stand in its order.
 #[tokio::test]

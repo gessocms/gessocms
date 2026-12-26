@@ -37,7 +37,7 @@ use gesso_db::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::SqliteConnection;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// Rows of the overview that are compared at once.
 const ROWS: i64 = 25;
@@ -744,7 +744,7 @@ async fn same_in(
     lang: &str,
 ) -> Result<Same, DbError> {
     let places = translations::places_in(conn, site, true, None).await?;
-    Ok(Same::of(all, lang, &places))
+    Ok(Same::of(all, lang, &places, &HashMap::new()))
 }
 
 /// Leads a link to the page in the other language, if there is one.
