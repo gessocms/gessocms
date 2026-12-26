@@ -659,6 +659,7 @@ impl<'a> Blocks<'a> {
         let mut tree = self.node("page", Style::new(), Vec::new());
         tree.children = children;
         flatten(&mut tree, 0);
+        readable(&mut tree, None, None, &self.extras);
         let mut used = std::collections::BTreeSet::new();
         ids(&tree, &mut used);
         let mut extras = self.extras;
@@ -737,6 +738,60 @@ fn ids(node: &Node, out: &mut std::collections::BTreeSet<String>) {
 }
 
 /// Take the boxes away that are too deep in others. What is in them stays.
+const ACCENT: &str = "var(--site-accent)";
+const ON_ACCENT: &str = "var(--site-on-accent)";
+
+/// A theme colours letters and buttons for a dark band by rules that are in no
+/// export. Without them dark words would stand on it, and a button of the same
+/// colour would be gone. `ground` is what is behind the block and `ink` the
+/// colour of the letters around it, where the page says so.
+fn readable(node: &mut Node, ground: Option<&str>, ink: Option<&str>, extras: &NodeExtras) {
+    let own = |node: &Node, key: &str| {
+        let value = node.style.get(key).and_then(Value::as_str);
+        value.map(str::to_owned)
+    };
+    let is_button = node.kind == "button";
+    let behind = own(node, "background-color");
+    if !is_button && !node.style.contains_key("color") {
+        let color = match behind.as_deref() {
+            Some(ACCENT) => Some(ON_ACCENT),
+            Some("var(--site-ink)") => Some("var(--site-paper)"),
+            _ => None,
+        };
+        if let Some(color) = color {
+            node.style.insert("color".into(), json!(color));
+        }
+    }
+    // Quiet letters are made for the ground of the site.
+    if let Some(ink) = ink.filter(|ink| *ink != "var(--site-ink)") {
+        if own(node, "color").as_deref() == Some("var(--site-muted)") {
+            node.style.insert("color".into(), json!(ink));
+        }
+    }
+    if is_button && behind.is_none() && !node.style.contains_key("color") {
+        let look = extras.get(&node.id).and_then(|said| said.get("look"));
+        match look.and_then(Value::as_str) {
+            Some("main") if ground == Some(ACCENT) => {
+                node.style
+                    .insert("background-color".into(), json!(ON_ACCENT));
+                node.style.insert("color".into(), json!(ACCENT));
+            }
+            Some("second") => {
+                if let Some(ink) = ink {
+                    node.style.insert("color".into(), json!(ink));
+                    node.style.insert("border-color".into(), json!(ink));
+                }
+            }
+            _ => {}
+        }
+    }
+    let ink = own(node, "color").or_else(|| ink.map(str::to_owned));
+    let ground = behind.or_else(|| ground.map(str::to_owned));
+    for child in &mut node.children {
+        readable(child, ground.as_deref(), ink.as_deref(), extras);
+    }
+}
+
 fn flatten(node: &mut Node, depth: usize) {
     fn leaves(nodes: Vec<Node>, out: &mut Vec<Node>) {
         for mut node in nodes {

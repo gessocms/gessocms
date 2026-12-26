@@ -10,7 +10,7 @@ page
       text "<p>Baked at four, <strong>warm at seven</strong>.</p>"
       button-group
         button "Order bread" href=/order/
-        button "Our breads" href=#breads
+        button "Our breads" href=#breads [color: #ffffff]
   section [background-color: var(--site-c-rye)]
     container
       heading2 "Our breads"

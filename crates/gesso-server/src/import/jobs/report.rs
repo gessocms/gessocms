@@ -120,6 +120,9 @@ pub(super) fn report<'a>(
         at.map(|at| others.remove(at));
     }
     let because = limit.or((choices.publish == Publish::Drafts).then_some("choice"));
+    let has_front = entries
+        .iter()
+        .any(|e| e.step == Step::Front && e.outcome == Outcome::Done);
     Report {
         site: &bundle.site.title,
         site_url: bundle.site.url.as_deref(),
@@ -146,7 +149,7 @@ pub(super) fn report<'a>(
         look: entries
             .iter()
             .any(|e| e.step == Step::Look && e.outcome == Outcome::Done && e.source == THEME),
-        pages: beside(bundle, plan, &places),
+        pages: beside(bundle, plan, &places, has_front),
     }
 }
 
@@ -154,6 +157,7 @@ fn beside<'a>(
     bundle: &'a ImportBundle,
     plan: &'a ImportPlan,
     places: &Places<'a>,
+    has_front: bool,
 ) -> Vec<Beside<'a>> {
     let base = bundle.site.url.as_deref();
     let base = base.and_then(|u| url::Url::parse(u).ok());
@@ -196,7 +200,12 @@ fn beside<'a>(
     };
     for (page, planned) in bundle.pages.iter().zip(&plan.pages) {
         let old = page.old_address.as_ref();
-        add(("", &page.id), &page.title, old, &planned.path);
+        // It got a path of its own while another page was the home page.
+        let path = match has_front && page.path.is_empty() {
+            true => "",
+            false => &planned.path,
+        };
+        add(("", &page.id), &page.title, old, path);
     }
     for (c, planned) in bundle.collections.iter().zip(&plan.collections) {
         for (item, planned) in c.items.iter().zip(&planned.items) {

@@ -49,7 +49,7 @@ export function Compare({ job, pages, at, go, close }: { job: string; pages: Pag
             : !found ? <Skeleton label={t('imports.Compare.asking_the_old_site')} /> : <>
               {old?.problem && <Problem retry={() => again((n) => n + 1)}>{old.problem}</Problem>}
               {!old && <p>{t('imports.Compare.no_address')}</p>}
-              <p role="status">{missing ? t('imports.Compare.missing', { lines: count(missing, t('imports.Pages.line_is_missing'), t('imports.Pages.lines_are_missing')) }) : t('imports.Compare.every_line_is_here')}</p>
+              {(missing > 0 || (old && !old.problem)) && <p role="status">{missing ? t('imports.Compare.missing', { lines: count(missing, t('imports.Pages.line_is_missing'), t('imports.Pages.lines_are_missing')) }) : t('imports.Compare.every_line_is_here')}</p>}
               <ul>{lines.map((line, i) => <li key={i}>{line.is_missing ? <mark>{line.text}<span class="sr-only"> ({t('imports.Compare.missing_here')})</span></mark> : line.text}</li>)}</ul>
             </>}
         </div>

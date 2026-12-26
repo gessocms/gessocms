@@ -789,11 +789,15 @@ impl Page<'_> {
             let href = link_of(&told(&href));
             buttons.extend(self.blocks.button(&label, &href, kind, Style::new()));
         }
-        inside.extend(self.blocks.row(buttons, None));
         let align = told(&["text_orientation", "txt_align"]);
-        if align == "center" || (is_hero && align.is_empty()) || module.code.name == "et_pb_cta" {
+        let centred =
+            align == "center" || (is_hero && align.is_empty()) || module.code.name == "et_pb_cta";
+        if centred {
             put(&mut look.style, "text-align", "center");
         }
+        let buttons = (!buttons.is_empty()).then_some(buttons);
+        let row = |b| self.blocks.row(b, centred.then_some("center"));
+        inside.extend(buttons.and_then(row));
         if is_hero || look.style.contains_key("background-color") || !look.picture.is_empty() {
             look.style
                 .entry("padding")

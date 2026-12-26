@@ -94,6 +94,7 @@ async fn a_page_builder_site_keeps_its_look_and_its_forms() {
     assert!(look(&app).await.contains("#e8d9c3"));
     let told = report(&owner, &id).await;
     assert_eq!(told["look"], true);
+    assert_eq!(told["pages"][0]["path"], "/", "{:#}", told["pages"]);
 
     undo(&app, &owner, &id).await;
     assert_eq!(count(&app, "SELECT count(*) FROM forms").await, 0);
@@ -202,6 +203,11 @@ async fn a_network_becomes_locations_and_each_difference_is_a_choice() {
         "two prices for one service: {seattle}"
     );
     assert!(seattle.contains("07:00"), "the hours: {seattle}");
+    // The band has the main colour, so its words and its button do not.
+    assert!(
+        seattle.contains("{color:var(--site-on-accent)}"),
+        "{seattle}"
+    );
     // Nothing is only here, so there is no empty stripe either.
     let bare = regex::Regex::new(r#"class="[^"]*"></div></section>"#).unwrap();
     assert!(!bare.is_match(&seattle), "{seattle}");

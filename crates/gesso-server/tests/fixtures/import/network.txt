@@ -200,11 +200,11 @@ collection locations Some("locations")
       services: Refs(["braces", "check-up", "cleaning", "whitening"])
   page of each
     page
-      section [background-color: var(--site-accent)]
+      section [background-color: var(--site-accent)] [color: var(--site-on-accent)]
         container
           heading1
           text
-          button "Book a visit" href=#contact
+          button "Book a visit" href=#contact [background-color: var(--site-on-accent)] [color: var(--site-accent)]
       section
         container
           heading2 "Why people stay with us"
