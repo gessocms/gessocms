@@ -234,6 +234,70 @@ that was busy with other work. "Before" is the commit before the first change.
 | peak with one picture of 12 megapixels, 3 posts | 250 MB | 195 MB |
 | peak with four of them at once, 3 posts | 436 MB | 317 MB |
 
+### What keeps the program small
+
+The release may have 40 MiB, or 41,943,040 bytes (`binary` in
+`scripts/footprint-budgets.json`). It had 41,669,552 and has 31,841,248 now, on
+macOS with Apple silicon; the build for Linux was not measured. A clean build took
+7 minutes and 30 seconds and takes 4:45. Each step, measured one after the other:
+
+| | bytes less |
+| --- | ---: |
+| the state of the server is one pointer for handlers | 66,000 |
+| the text of a JSON request is read in one place | 198,000 |
+| no tables of old encodings | 165,000 |
+| no second packer for archives | 149,000 |
+| the starters are packed | 380,000 |
+| `main` calls the library and holds nothing itself | 2,977,000 |
+| what is not hot is built to be small | 5,695,000 |
+
+The rules that follow from it:
+
+- `main.rs` stays one line. What a program waits for is generic code, and the
+  compiler builds it where it is waited for: once more for `main`, although the
+  library has all of it. Put it into `program.rs`.
+- A new crate is built small. It gets a line in `[profile.release.package]` of
+  `Cargo.toml` only if a measurement says so: build the program with and without
+  the line and compare the two with `scripts/footprint.py NEW --versus OLD`. The
+  instructions (`minstr`) tell more than the clock.
+- No line for `gesso-server` there. Cargo then keeps the symbols in the program.
+- The last step of the build joins all crates, and it follows the setting of the
+  server. So a loop that is only fast when the compiler finds out how to do many
+  steps at once has to say so itself, like `closer_look` in `gesso-core`.
+- What goes over every pixel belongs in `gesso-pictures`, calls to encoders of the
+  `image` crate as well. A generic function is built like the crate that calls it.
+- An extractor or a helper that is generic over a type does as little as possible
+  itself and leaves the rest to a function that knows nothing of the type
+  (`json_text` in `http/wire.rs`).
+- A dependency comes with `default-features = false` and the features that are
+  used. `Field::text` of a form is refused by Clippy (`clippy.toml`): it was the
+  only thing that needed the tables of all old encodings.
+- Files in the program are packed, unless they are already (`build.rs`).
+- `panic = "abort"` would save more and is not an option. One request that fails
+  would stop the server for everybody.
+
+Processor time for one of each, 1,000 posts, medians of 4 runs in turns on 25 Dec
+2026, lowest and highest in brackets, on the same laptop while other work ran on it:
+
+| | 41.7 MB | 31.8 MB |
+| --- | ---: | ---: |
+| start | 95 ms (93-97) | 90 ms (90-94) |
+| a visitor's page | 0.110 ms (0.105-0.123) | 0.102 ms (0.102-0.109) |
+| a list of the API | 0.044 ms (0.044-0.049) | 0.043 ms (0.043-0.049) |
+| an item of the API | 0.036 ms (0.035-0.039) | 0.035 ms (0.034-0.042) |
+| words in all texts | 6.1 ms (5.9-6.9) | 6.0 ms (6.0-7.7) |
+| save a page | 1.29 ms (1.24-1.37) | 1.34 ms (1.25-1.51) |
+| publish a page | 498 ms (439-509) | 483 ms (464-493) |
+| publish everything | 4.5 s (4.5-4.7) | 4.6 s (4.3-4.7) |
+| sign in | 12.1 ms (11.8-12.4) | 15.3 ms (14.6-16.3) |
+| the list of starters | 2.2 ms (2.1-2.3) | 2.8 ms (2.7-2.9) |
+| a picture of 12 megapixels | 1.05 s (1.00-1.05) | 1.15 s (1.12-1.15) |
+| memory at rest | 34 MB | 33 MB |
+
+The last step of the build costs the sign-in 3 ms and pictures a tenth. Building
+only this step for speed gives both back for 0.4 MB, but cargo can say that only
+of a package, so the command would have to be one of its own.
+
 ### What grows with a site
 
 Processor time of the server for one request, in milliseconds: medians of 3 runs
