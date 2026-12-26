@@ -229,7 +229,12 @@ fn contact_form_7(template: &str) -> Vec<Field> {
     let mut out: Vec<Field> = Vec::new();
     let mut from = 0;
     let mut at = 0;
+    // After it nothing is a tag, and each opening would be looked at in vain.
+    let last = template.rfind(']').unwrap_or(0);
     while let Some(open) = template[at..].find('[').map(|i| at + i) {
+        if open > last {
+            break;
+        }
         // The star of a required field is no part of a shortcode's name.
         let tail = &template[open + 1..];
         let len = tail
