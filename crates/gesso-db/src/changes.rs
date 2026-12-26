@@ -915,7 +915,8 @@ pub(crate) async fn try_in(
     Ok(inverse)
 }
 
-/// The rows of one change set, the first page first.
+/// The rows of one change set, the first page first. The rows of one moment
+/// keep the order in which they were written: an id says nothing about that.
 pub(crate) async fn of_set_in(
     conn: &mut SqliteConnection,
     set: &str,
@@ -923,7 +924,7 @@ pub(crate) async fn of_set_in(
     let rows: Vec<ChangeRow> = sqlx::query_as(
         "SELECT id, target_kind, target_id, site_id, source, status, patch_json, inverse_json,
                 created_by, created_at, updated_at, kept_seq
-         FROM changes WHERE set_id = ? ORDER BY created_at, id",
+         FROM changes WHERE set_id = ? ORDER BY created_at, rowid",
     )
     .bind(set)
     .fetch_all(conn)

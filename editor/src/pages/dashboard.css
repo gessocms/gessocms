@@ -81,6 +81,9 @@
 .team-view { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 32%); align-items: start; gap: 28px; }
 .invite-box { grid-column: 2; grid-row: 1; padding: 24px; }
 .team-view > div { grid-column: 1; grid-row: 1; }
+/* Beside the invitation a name keeps its room, and what can be done goes below it. */
+.team-view .member { flex-wrap: wrap; }
+.team-view .member .initial + span { flex-basis: 160px; }
 .team-view :is(.member, p) + h2 { margin-top: 32px; }
 .dashboard .team-view .member + p { margin-top: 18px; }
 .member small, .invite-box small { display: block; margin-top: 4px; }
@@ -99,7 +102,7 @@
 @media (max-width: 700px) {
   .event-row, .member { flex-wrap: wrap; gap: 8px; }
   .event-row time { flex-basis: 100%; padding-left: 46px; margin-top: -6px; }
-  .member .initial + span { flex-basis: calc(100% - 54px); }
+  .member .initial + span, .team-view .member .initial + span { flex-basis: calc(100% - 54px); }
 }
 .draft-preview { border: none; padding: 0; width: min(1440px,96vw); background: var(--wash); border-radius: 14px; }
 .draft-preview::backdrop { background: var(--scrim); }

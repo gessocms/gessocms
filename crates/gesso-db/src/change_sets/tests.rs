@@ -268,6 +268,28 @@ async fn a_draft_of_the_change_is_written_directly_until_a_person_touches_it() {
 }
 
 #[tokio::test]
+async fn pages_of_one_moment_stay_in_the_order_of_the_app() {
+    let shop = Shop::new().await;
+    let set = shop.set().await.id;
+    let mut pages = Vec::new();
+    for slug in ["one", "two", "three", "four", "five", "six"] {
+        let page = shop.add(slug).await;
+        shop.suggest(&set, &page, text(TITLE, "Rolls"))
+            .await
+            .unwrap();
+        pages.push(page.id);
+    }
+    sqlx::query("UPDATE changes SET created_at = 1")
+        .execute(&shop.pool)
+        .await
+        .unwrap();
+    let mut conn = shop.pool.acquire().await.unwrap();
+    let rows = edits_in(&mut conn, &set).await.unwrap();
+    let order: Vec<_> = rows.into_iter().map(|row| row.target.id).collect();
+    assert_eq!(order, pages);
+}
+
+#[tokio::test]
 async fn a_suggestion_needs_the_right_to_design_as_a_save_does() {
     let shop = Shop::new().await;
     let page = shop.add("home").await;
