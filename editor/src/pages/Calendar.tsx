@@ -16,7 +16,7 @@ import { Screen } from '../ui/Screen';
 import { plainDay } from '../ui/time';
 import { useUnsaved } from '../ui/unsaved';
 import { editorHref } from './activity';
-import { viewUrl } from './menu';
+import { viewUrl } from './views';
 import { t } from '../words';
 
 type Entry = { kind: string; id: string; title: string; standing: Standing };

@@ -263,7 +263,8 @@ async fn overview(
         "on": true,
         "head": head,
         "collection": {
-            "id": desk.collection.id, "name": desk.collection.name, "slug": desk.collection.slug,
+            "id": desk.collection.id, "name": desk.collection.name,
+            "singular_name": desk.collection.singular_name, "slug": desk.collection.slug,
             "route": desk.collection.route, "template": desk.collection.template_page_id,
         },
         "fields": desk.fields.iter().filter(|f| f.key != gesso_core::local::PARTS)

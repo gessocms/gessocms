@@ -55,6 +55,7 @@
 }
 .layer-twist.is-leaf { visibility: hidden; }
 .layer-kind { color: var(--muted); flex: 0 0 auto; }
+.layer-kind:not(:has(+ .layer-extra)) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .layer-extra {
   min-width: 0;
   overflow: hidden;

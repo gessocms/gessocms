@@ -9,7 +9,7 @@ import { follow, go } from '../ui/route';
 import { Screen } from '../ui/Screen';
 import { t } from '../words';
 import { ChangeForm } from './ChangeForm';
-import { viewUrl } from '../pages/menu';
+import { viewUrl } from '../pages/views';
 import { PagesTitle, type ViewProps } from './HeadOffice';
 import { ALL, read, type Act, type Free, type Place, type Section } from './model';
 import { KINDS } from './SectionForm';

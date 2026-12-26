@@ -562,8 +562,8 @@
     "Vale na hora, também para as páginas que os visitantes veem."
   ],
   "HeadOffice.rules_people": [
-    "Who works for which location is decided under Settings, Team.",
-    "Quem trabalha para qual unidade se decide em Configurações, Equipe."
+    "Who works for which location is decided under Settings, People.",
+    "Quem trabalha para qual unidade se decide em Configurações, Pessoas."
   ],
   "HeadOffice.sections": [
     {
@@ -1194,7 +1194,7 @@
     "Rascunho"
   ],
   "state.live": [
-    "Online",
+    "Live",
     "No ar"
   ],
   "state.waiting": [

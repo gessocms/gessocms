@@ -30,7 +30,7 @@ export interface Rules { ask: boolean; own_services: boolean; own_pages: boolean
 export interface Overview {
   on: boolean;
   head: boolean;
-  collection: { id: string; name: string; template: string | null } | null;
+  collection: { id: string; name: string; singular_name: string; template: string | null } | null;
   fields: Field[];
   rules: Rules;
   lists: List[];

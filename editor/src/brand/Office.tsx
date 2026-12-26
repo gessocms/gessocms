@@ -1,8 +1,8 @@
 import { useState } from 'preact/hooks';
 import { Button, Dialog, Input } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
-import { deskChanged } from '../pages/desk';
-import { viewUrl } from '../pages/menu';
+import { deskChanged } from '../pages/deskChanged';
+import { viewUrl } from '../pages/views';
 import { go } from '../ui/route';
 import { Screen } from '../ui/Screen';
 import { differs, useUnsaved } from '../ui/unsaved';

@@ -18,7 +18,7 @@ function host(): GessoHost {
   return h;
 }
 
-export function EditTools() {
+export function EditTools({ named }: { named: () => void }) {
   const h = host();
   const page = h.useDoc((s) => s.page);
   const selection = h.useDoc((s) => s.selection);
@@ -35,7 +35,11 @@ export function EditTools() {
     setParts([]);
     // Without them the blocks can still be added.
     loadParts(site, [], c.signal).then((all) => c.signal.aborted || setParts(all), () => {});
-    loadAddonBlocks(site).then((all) => c.signal.aborted || bring(all.map(addonChoice)), () => {});
+    loadAddonBlocks(site).then((all) => {
+      if (c.signal.aborted) return;
+      bring(all.map(addonChoice));
+      if (all.length) named();
+    }, () => {});
     return () => c.abort();
   }, [writer, site, build]);
   const names = useNames(build ? site : undefined);

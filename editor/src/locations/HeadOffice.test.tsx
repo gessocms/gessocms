@@ -13,7 +13,7 @@ vi.mock('../state/role', async (real) => ({ ...(await real<object>()), can: () =
 
 const row = (n: number): Row => ({ id: 'l' + n, name: 'Shop ' + n, address: '', town: '', path: null, groups: [], state: 'live', own: 0, added: 0, pages: 0 });
 const all: Overview = {
-  on: true, head: true, collection: { id: 'c', name: 'Shops', template: 'layout' },
+  on: true, head: true, collection: { id: 'c', name: 'Shops', singular_name: 'Shop', template: 'layout' },
   fields: [{ id: 'f', key: 'phone', name: 'Phone', type: 'text', required: false, help: '', options: {} } as unknown as Field],
   rules: { ask: true, own_services: false, own_pages: true, own_prices: true }, lists: [], groups: [], rows: [row(10), row(1), row(2)], own_in: {}, requests: 0, trial: null,
 };

@@ -89,7 +89,8 @@ export function blockName(kind: string): string {
   return blockOf(kind)?.name ?? kind;
 }
 
-/** The name of what a block shows, where one kind shows several things: a map, a film, a booking calendar. */
+/** The name of what a block shows, where one kind shows several things: a map, a film, a booking calendar, or what an add-on brings. */
 export function shownName({ kind, props }: Pick<Node, 'kind' | 'props'>): string | undefined {
-  return 'shows' in props ? blockOf(kind)?.called?.[String(props.shows)] : undefined;
+  const { shows, block } = props as { shows?: string; block?: string };
+  return blockOf(kind)?.called?.[shows ?? block!];
 }

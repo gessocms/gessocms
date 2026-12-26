@@ -29,7 +29,7 @@ import {
 } from './marketplace';
 import { tabLabel, tabUrl } from './settingsTabs';
 import { collectionsChanged } from '../collections/changed';
-import { deskChanged } from './desk';
+import { deskChanged } from './deskChanged';
 import { follow } from '../ui/route';
 import './extensions.css';
 import { t } from '../words';

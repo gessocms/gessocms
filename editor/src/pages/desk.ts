@@ -5,13 +5,10 @@ import { hearDesk } from '../api/stream';
 import { onRoute } from '../ui/route';
 import { API_KEY_MADE, APP_CONNECTED, KEY_MADE } from '../connect/notice';
 import { can, everywhere } from '../state/role';
+import { DESK } from './deskChanged';
 import { t } from '../words';
 
 const EVERY_MS = 60_000;
-const CHANGED = 'gesso:desk';
-
-/** For screens that settled something: read the list again now. */
-export const deskChanged = () => void dispatchEvent(new Event(CHANGED));
 
 /** A new page needs a folder that they work on. */
 export const addsPages = () => can('edit') && (everywhere() || globalThis.__gesso!.places!.some(({ kind }) => kind === 'folder'));
@@ -111,13 +108,13 @@ export function useDesk(siteId?: string): DeskState {
     document.addEventListener('visibilitychange', back);
     const quiet = hearDesk();
     const stop = onRoute(reload);
-    addEventListener(CHANGED, reload);
+    addEventListener(DESK, reload);
     return () => {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', back);
       stop();
       quiet();
-      removeEventListener(CHANGED, reload);
+      removeEventListener(DESK, reload);
     };
   }, []);
   return { ...state, reload };

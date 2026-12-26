@@ -562,8 +562,8 @@
     "Vale enseguida, también para las páginas que ven los visitantes."
   ],
   "HeadOffice.rules_people": [
-    "Who works for which location is decided under Settings, Team.",
-    "Quién trabaja para qué sede se decide en Ajustes, Equipo."
+    "Who works for which location is decided under Settings, People.",
+    "Quién trabaja para qué sede se decide en Ajustes, Personas."
   ],
   "HeadOffice.sections": [
     {
@@ -1194,7 +1194,7 @@
     "Borrador"
   ],
   "state.live": [
-    "Online",
+    "Live",
     "En línea"
   ],
   "state.waiting": [

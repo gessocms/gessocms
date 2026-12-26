@@ -4,7 +4,7 @@ import { messageOf } from '../api/message';
 import { request } from '../api/request';
 import { toLocal, toUtc } from '../collections/zones';
 import { Approval, isReady, type ApprovalState } from '../pages/Approval';
-import { viewUrl } from '../pages/menu';
+import { viewUrl } from '../pages/views';
 import { isAhead, keepTime, tomorrowIn, type Plan } from '../pages/plans';
 import { can, everywhere } from '../state/role';
 import { Button, Dialog, Input } from '../ui/controls';

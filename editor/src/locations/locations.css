@@ -58,6 +58,7 @@ button.loc-name { padding: 6px 0; border: 0; background: none; color: inherit; f
 .loc-bulk { display: flex; gap: 4px; }
 .loc-warn { padding-left: var(--space-3); border-left: 2px solid var(--warn); }
 .loc-look p.loc-warn, .loc-says { color: var(--ink); overflow-wrap: anywhere; white-space: pre-line; }
+.loc-bar.loc-bar { bottom: var(--foot, 0px); }
 .loc-change .confirm-actions, .loc-bar { position: sticky; bottom: 0; z-index: 2; padding-block: var(--space-3); background: var(--surface); }
 .loc-change .loc-shown { height: min(420px, 45vh); }
 .loc-bar { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-top: var(--space-3); padding-inline: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-control); }

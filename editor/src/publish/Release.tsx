@@ -4,7 +4,7 @@ import { messageOf } from '../api/message';
 import { request, RequestError } from '../api/request';
 import { toLocal, toUtc } from '../collections/zones';
 import { bypassHeader } from '../pages/approvals';
-import { deskChanged } from '../pages/desk';
+import { deskChanged } from '../pages/deskChanged';
 import { tomorrowIn } from '../pages/plans';
 import { tabUrl } from '../pages/settingsTabs';
 import { can } from '../state/role';

@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { useUnsaved } from '../ui/unsaved';
 import { messageOf } from '../api/message';
 import { itemUrl } from '../collections/model';
-import { deskChanged } from '../pages/desk';
+import { deskChanged } from '../pages/deskChanged';
 import { can } from '../state/role';
 import { Button, Dialog, Input, Select, Table } from '../ui/controls';
 import { Badge, Empty, Field, Skeleton } from '../ui/kit';

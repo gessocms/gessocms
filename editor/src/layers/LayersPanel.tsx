@@ -1,7 +1,6 @@
 import type { ComponentType } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { loadAddonBlocks } from '../blocks/addons';
-import { addonNames, blockLabel } from '../canvas/kinds';
+import { blockLabel } from '../canvas/kinds';
 import { can } from '../state/role';
 import { store, useDoc, type Node, type Op } from '../state';
 import { extraText, nodeLabel } from './label';
@@ -24,8 +23,9 @@ export function LayersPanel() {
   const also = useDoc((s) => s.also);
   const problems = useDoc((s) => s.bound?.problems);
   const parts = useDoc((s) => s.parts);
-  const [Tools, setTools] = useState<ComponentType | null>(null);
+  const [Tools, setTools] = useState<ComponentType<{ named: () => void }> | null>(null);
   const [editErr, setEditErr] = useState(false);
+  /** Another set draws the rows again, as when the tools know what the blocks of add-ons are called. */
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(EMPTY);
   const dragRef = useRef<LayerDrag | null>(null);
   const liveRef = useRef<HTMLDivElement>(null);
@@ -69,13 +69,6 @@ export function LayersPanel() {
     walk(page.root, 1, collapsed, out);
     return out;
   }, [page?.root, collapsed]);
-
-  // Blocks of add-ons have names of their own, which the site says.
-  const [, named] = useState(0);
-  const nameless = rows.some(({ node }) => node.kind === 'addon' && !addonNames.has(node.props.block));
-  useEffect(() => {
-    if (nameless && page?.siteId) loadAddonBlocks(page.siteId).then(() => named((n) => n + 1), () => {});
-  }, [nameless, page?.siteId]);
 
   // Something selected elsewhere may be in a collapsed branch.
   useEffect(() => {
@@ -172,7 +165,7 @@ export function LayersPanel() {
 
   return (
     <div class="layers-panel">
-      {editErr ? <p class="load-error" role="alert">{t('layers.LayersPanel.couldnt_load_editing_tools')}</p> : Tools ? <Tools /> : null}
+      {editErr ? <p class="load-error" role="alert">{t('layers.LayersPanel.couldnt_load_editing_tools')}</p> : Tools ? <Tools named={() => setCollapsed((all) => new Set(all))} /> : null}
       {designer && <>
       <p id="layers-hint" class="sr-only">
         {t('layers.LayersPanel.drag_to_reorder_altarrow_moves')}

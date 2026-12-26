@@ -4,13 +4,13 @@ import type { Permission } from '../state/role';
 import { t } from '../words';
 import type { Desk } from './desk';
 import { tabLabel, tabOf, tabUrl } from './settingsTabs';
+import { viewUrl } from './views';
 
 /** Kinds of posts in the menu before the rest goes under "More content". */
 const IN_MENU = 5;
 
 /** Tab of one view of the screen with all locations. */
 export const viewTab = (view: string) => `locations.${view}`;
-export const viewUrl = (view: string) => tabUrl('Locations') + (view && '&view=' + view);
 
 export interface Entry {
   /** A screen of tabs.ts, or the id of a collection. */

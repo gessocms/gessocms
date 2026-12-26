@@ -156,7 +156,7 @@
   "HeadOffice.rule_services": "They may add services that only they offer",
   "HeadOffice.rules": "What locations may do",
   "HeadOffice.rules_live": "It counts at once, for the pages that visitors see too.",
-  "HeadOffice.rules_people": "Who works for which location is decided under Settings, Team.",
+  "HeadOffice.rules_people": "Who works for which location is decided under Settings, People.",
   "HeadOffice.sections": {
     "one": "1 section",
     "other": "{count} sections"
@@ -329,6 +329,6 @@
   "say.is": "{what}: {value}",
   "say.price": "New price: {value}",
   "state.draft": "Draft",
-  "state.live": "Online",
+  "state.live": "Live",
   "state.waiting": "Changes not online"
 }

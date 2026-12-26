@@ -12,7 +12,7 @@ import { follow, go, useSearch } from '../ui/route';
 import { Screen } from '../ui/Screen';
 import { mayLeave } from '../ui/unsaved';
 import { withApproval } from './approvals';
-import { deskChanged } from './desk';
+import { deskChanged } from './deskChanged';
 import { FormSettingsPanel } from './FormSettings';
 import type { Field } from './formFields';
 import { csvUrl, settingsPayload, type FormSettings } from './formsLogic';

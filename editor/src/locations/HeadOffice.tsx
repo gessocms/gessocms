@@ -5,9 +5,10 @@ import { getCollection } from '../collections/api';
 import { BulkBar } from '../collections/Bulk';
 import { collectionsChanged } from '../collections/changed';
 import { itemUrl, NO_NAMES } from '../collections/model';
+import { lower, singular } from '../collections/model';
 import { newItemUrl } from '../collections/newItem';
 import type { RowSource } from '../collections/rows';
-import { viewUrl } from '../pages/menu';
+import { viewUrl } from '../pages/views';
 import { can } from '../state/role';
 import { Button, Dialog, Input, Select, Table } from '../ui/controls';
 import { Badge, Empty, Skeleton, type Tone } from '../ui/kit';
@@ -114,7 +115,7 @@ function Locations(props: ViewProps) {
         <>
           {can('manageSettings') && <Button onClick={() => rule(true)}>{t('locations.HeadOffice.rules')}</Button>}
           <Button onClick={() => load(true)}>{t('locations.HeadOffice.table')}</Button>
-          {can('edit') && <Button onClick={() => go(newItemUrl(collection.id))}>{t('locations.HeadOffice.new')}</Button>}
+          {can('edit') && <Button onClick={() => go(newItemUrl(collection.id))}>{t('collections.Home.new', { c: lower(singular(collection)) })}</Button>}
           {can('publish') && all.rows.length > 0 && <Button variant="primary" onClick={() => change({ how: 'all' })}>{t('locations.HeadOffice.change')}</Button>}
         </>
       }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { FunctionComponent } from 'preact';
 import { messageOf } from '../api/message';
 import { collectionsChanged } from '../collections/changed';
-import { viewUrl } from '../pages/menu';
+import { viewUrl } from '../pages/views';
 import { withApproval } from '../pages/approvals';
 import { can } from '../state/role';
 import { Button, Dialog } from '../ui/controls';

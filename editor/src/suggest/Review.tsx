@@ -6,7 +6,7 @@ import { Icon } from '../collections/Icon';
 import { sinceText, type Collection } from '../collections/model';
 import { useNames } from '../look/site';
 import { withApproval } from '../pages/approvals';
-import { deskChanged } from '../pages/desk';
+import { deskChanged } from '../pages/deskChanged';
 import { tabUrl } from '../pages/settingsTabs';
 import { can } from '../state/role';
 import type { Node } from '../state/types';

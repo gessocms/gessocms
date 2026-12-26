@@ -17,7 +17,7 @@ import { Screen } from '../ui/Screen';
 import { editorHref } from './activity';
 import { addsPages, asksIn, waitsIn, type DeskState } from './desk';
 import type { Site } from './liveApi';
-import { viewUrl } from './menu';
+import { viewUrl } from './views';
 import { tabUrl } from './settingsTabs';
 import { StillOpen } from './StillOpen';
 import { OpenComments, WaitingList } from './WaitingList';

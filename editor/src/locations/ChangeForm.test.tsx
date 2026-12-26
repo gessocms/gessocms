@@ -13,7 +13,7 @@ const rows = (count: number): Row[] => Array.from({ length: count }, (_, n) => (
   id: 'l' + n, name: 'Shop ' + n, address: '', town: '', path: null, groups: [STATES[n % 2]!], state: 'live', own: 0, added: 0, pages: 0,
 }));
 const chain = (count: number): Overview => ({
-  on: true, head: true, collection: { id: 'c', name: 'Shops', template: null },
+  on: true, head: true, collection: { id: 'c', name: 'Shops', singular_name: 'Shop', template: null },
   fields: [{ id: 'f', key: 'phone', name: 'Phone', type: 'text', required: false, help: '', options: {} } as unknown as Field],
   rules: { ask: true, own_services: false, own_pages: true, own_prices: true }, lists: [],
   groups: STATES.map((id) => ({ id, name: id.slice(7), count: Math.floor(count / 2) })), rows: rows(count), own_in: {}, requests: 0, trial: null,

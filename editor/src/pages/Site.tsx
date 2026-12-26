@@ -10,7 +10,7 @@ import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { follow } from '../ui/route';
 import { useUnsaved } from '../ui/unsaved';
 import { addressDoubt, deployLine, readSite, readStatus, rebuild, saveSite, type Site as SiteRow, type Status } from './liveApi';
-import { deskChanged } from './desk';
+import { deskChanged } from './deskChanged';
 import { EditorAddress } from './EditorAddress';
 import { languageName, SITE_LANGUAGES as LANGUAGES } from './siteLanguages';
 import { LoadError, Problem, useScreen } from '../ui/loaded';

@@ -7,7 +7,7 @@ import { LoadError, Problem } from '../ui/loaded';
 import { announce } from '../ui/notice';
 import { follow } from '../ui/route';
 import { readable } from '../ui/time';
-import { deskChanged } from './desk';
+import { deskChanged } from './deskChanged';
 import type { SiteForm } from './Forms';
 import { callUrl, mailUrl } from '../layers/dial';
 import { deletionBatches, summaryOf } from './formsLogic';
