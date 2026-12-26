@@ -95,10 +95,72 @@ zeroize = { version = "1", features = ["alloc"] }
 blake3 = { version = "1.5", default-features = false }
 
 [profile.release]
+# The program is built small, and what is named below is built fast. A sixth of
+# its size depends on this, and nothing that somebody could notice: most of what
+# it does is to wait for the database. docs/BENCHMARKS.md has the numbers, and
+# says how to find out whether a crate belongs on the list.
+# There is no line for gesso-server or for "*": with one for the package of the
+# command, cargo leaves 7 MB of symbols in it, and a new crate is small until it
+# is named.
+opt-level = "s"
 # One tenth smaller than "thin" and as fast. Only the build takes longer.
 lto = "fat"
 codegen-units = 1
 strip = true
+
+[profile.release.package]
+# Rules, search in texts, pages, and what goes over every pixel of a picture.
+gesso-core.opt-level = 3
+gesso-render.opt-level = 3
+gesso-pictures.opt-level = 3
+# The database itself, and its rows.
+libsqlite3-sys.opt-level = 3
+sqlx-sqlite.opt-level = 3
+# Pictures: they take the most processor time of all.
+image.opt-level = 3
+image-webp.opt-level = 3
+webp-lossy.opt-level = 3
+zune-core.opt-level = 3
+zune-jpeg.opt-level = 3
+png.opt-level = 3
+fdeflate.opt-level = 3
+gif.opt-level = 3
+weezl.opt-level = 3
+# Packing and unpacking: answers, archives, PNG and the files of the editor.
+flate2.opt-level = 3
+miniz_oxide.opt-level = 3
+zlib-rs.opt-level = 3
+brotli.opt-level = 3
+brotli-decompressor.opt-level = 3
+simd-adler32.opt-level = 3
+crc32fast.opt-level = 3
+# Passwords, the names of files, tags of answers, and TLS.
+argon2.opt-level = 3
+blake2.opt-level = 3
+blake3.opt-level = 3
+sha1.opt-level = 3
+sha2.opt-level = 3
+ring.opt-level = 3
+# Texts: search, filters, and all JSON that is stored or answered.
+memchr.opt-level = 3
+aho-corasick.opt-level = 3
+regex-automata.opt-level = 3
+unicode-normalization.opt-level = 3
+serde_json.opt-level = 3
+itoa.opt-level = 3
+hashbrown.opt-level = 3
+indexmap.opt-level = 3
+# The way of a request from the network to its handler.
+tokio.opt-level = 3
+hyper.opt-level = 3
+hyper-util.opt-level = 3
+httparse.opt-level = 3
+http.opt-level = 3
+bytes.opt-level = 3
+axum.opt-level = 3
+axum-core.opt-level = 3
+matchit.opt-level = 3
+tower.opt-level = 3
 
 # Measured often, and built once for each suite.
 [profile.bench]

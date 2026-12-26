@@ -20,6 +20,7 @@ gessocms/
     gesso-core/     domain model and rules. No I/O.
     gesso-db/       storage. SQLite, migrations, repositories.
     gesso-render/   page tree → static HTML/CSS, sitemap, folder writer.
+    gesso-pictures/ what goes over every pixel of a picture. No I/O.
     gesso-server/   the 'gesso' binary. HTTP, auth, API, publishing, media.
   editor/           editor UI (Preact + TypeScript + Vite)
   e2e/              browser tests
@@ -37,7 +38,8 @@ Dependencies point one way:
 gesso-server ──▶ gesso-db ──▶ gesso-core
       │                           ▲
       ├──────────▶ gesso-render ──┘
-      └───────────────────────────┘
+      ├───────────────────────────┘
+      └──────────▶ gesso-pictures
 ```
 
 `gesso-core` never depends on the others. If a rule needs the database, it still belongs in core as pure logic, and db only loads and saves.
@@ -81,6 +83,10 @@ Turns a page node tree into static HTML and CSS. No JavaScript by default. CSS i
 Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do not collide with `gesso-core`.
 
 `src/base.css` and `src/embed.css` are the only defaults every published page has. The editor canvas imports the same two files, so change defaults there and nowhere else. `src/blocks.css` has the rules of icons, videos, lines, fold-out texts, logos and menus; a page gets those of the blocks it has. `src/theme.rs` works out the `--site-*` colors from the theme, with a contrast of at least 4.5:1 for text; `editor/src/pages/themeColors.ts` repeats the sum for previews and both are tested against the same values. `src/shell.rs` draws the site header, footer and menu with `src/shell.css`, for published pages, the 404 page and the canvas. Styles may carry a `tablet:` (768 px and narrower) or `mobile:` (480 px and narrower) prefix; they become media queries after the plain styles, phone last. Then come `dark:` and the states, in the order of `grammar.json`. `src/dark.rs` is what a page needs in dark mode besides the names: colors become `light-dark()` pairs, and blocks with a fixed background stay light. `editor/src/canvas/night.ts` works out the same for the canvas, and both run the cases of `tests/canvas_cases.json`. `src/modes.rs` is the switch for visitors; its script is only on pages that have it.
+
+### `gesso-pictures`
+
+Makes pictures smaller and writes JPEG, PNG and WebP. `media` in the server decides what is made of an upload and how much of it at once. It is a crate of its own because the server is built to be small and these loops to be fast; [BENCHMARKS.md](BENCHMARKS.md#what-keeps-the-program-small) says why.
 
 ### `gesso-server`
 
