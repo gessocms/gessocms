@@ -1,4 +1,4 @@
-//! HTTP layer for GessoCMS. `main.rs` only parses flags and calls [`serve`].
+//! HTTP layer for GessoCMS. [`program`] is the command, which parses flags and calls [`serve`].
 
 // Release builds forbid unsafe outright. Test builds only deny it, so the
 // counting allocator in `media::memtest` can opt in for memory measurements.
@@ -48,6 +48,7 @@ mod metrics;
 mod notify;
 mod outbound;
 mod policy;
+pub mod program;
 pub mod publish;
 pub mod render;
 mod reviews;
