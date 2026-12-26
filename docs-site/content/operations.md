@@ -21,6 +21,27 @@ A copy like this replaces only the database. An older Gesso refuses to open a da
 
 The public site in `public/` is built from the database. At startup, before it accepts visitors, Gesso brings that folder up to date when it is missing, incomplete, behind the database, or built by another version. The log says why. If that takes longer than 30 seconds, Gesso starts to answer and visitors get the previous build until the new one is ready.
 
+### From the first public version
+
+This is for sites made with the code of 21 December 2026 (commit `ed2ef9e`). The first start builds every published page again, and the HTML differs from before. Sites from later code keep their files byte for byte.
+
+What a visitor can see:
+
+- Text blocks with formatting have a line height of 1.65, underlined links, a bar beside quotes, a box around code, and headings of their own sizes. Look at pages that have long texts first.
+- With the extension for a table of contents, the table stands inside the page after its first heading and can be folded. The reading time stands there too.
+- A film or map keeps the size that you gave it.
+- A picture beside other blocks in a row keeps its shape. If you gave it a width in percent, it now takes that share of the row.
+- The page for addresses that do not exist has a new look.
+
+What only programs see:
+
+- The content of a page is inside `<main id="site-content">`, styles have a fixed order, and long words break instead of making a phone scroll sideways.
+- A picture can also be offered as WebP in its full size, and pages have packed copies (`.br`, `.gz`) next to them.
+- As long as a site has only the placeholder as its address, it has no canonical links and no sitemap. Set the address under **Settings → Site**.
+- Feeds and structured data name the language, films of YouTube and Vimeo are told the address of your site, which their players ask for, and a `_headers` file is written. The word counts in `analytics.json` can differ slightly.
+
+Before the upgrade, keep a copy of `public/`. Afterwards, compare your most important pages with it.
+
 Rebuild the editor before the Rust binary if you compile from source: the server embeds `editor/dist` at compile time.
 
 ```sh

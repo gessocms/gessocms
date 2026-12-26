@@ -12,6 +12,13 @@ not part of this file.
 
 There is no release yet. This is what the first one will contain.
 
+### Before you update
+
+- Only for sites made with the code of 21 December 2026 (commit `ed2ef9e`): the
+  first start builds all published pages again, and some look different. What
+  changes is listed in the
+  [notes for upgrading](docs-site/content/operations.md#from-the-first-public-version).
+
 ### Added
 
 **Pages**
