@@ -30,7 +30,7 @@ What a visitor can see:
 - Text blocks with formatting have a line height of 1.65, underlined links, a bar beside quotes, a box around code, and headings of their own sizes. Look at pages that have long texts first.
 - With the extension for a table of contents, the table stands inside the page after its first heading and can be folded. The reading time stands there too.
 - A film or map keeps the size that you gave it.
-- A picture beside other blocks in a row keeps its shape. If you gave it a width in percent, it now takes that share of the row.
+- A picture beside other blocks in a row keeps its shape. If you gave it a width in percent, it now takes that share of the row, and if you set how it grows or shrinks, that counts now. Such a picture can be smaller or larger than before.
 - The page for addresses that do not exist has a new look.
 
 What only programs see:
