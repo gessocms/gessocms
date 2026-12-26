@@ -24,7 +24,7 @@ use serde_json::Value;
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// Most nodes one page can grow to. A list that would pass it ends early and
@@ -37,6 +37,9 @@ pub const MAX_RESOLVED_BYTES: usize = 16 << 20;
 pub const MAX_VIEW_BYTES: usize = 4 << 20;
 /// Most bytes of one text that the canvas gets for an entry of a list.
 const MAX_ENTRY_TEXT: usize = 10_000;
+/// Orders for the item that a page shows, kept for the next page of its list.
+/// Each item can have its own, so only the last ones stay.
+const MAX_OWN_ORDERS: usize = 8;
 /// A node without any text, about.
 const NODE_BYTES: usize = 100;
 
@@ -56,6 +59,9 @@ pub struct Resolver<'a> {
     /// The same orders by the item a reference field points at. Without them
     /// every author page would look at every post.
     pointing: Mutex<HashMap<(usize, String), Pointing>>,
+    /// The last orders of lists that compare with the item around them.
+    /// Without them every page of an author would look at all their posts.
+    own: Mutex<VecDeque<((usize, String), Order)>>,
     /// Set when only a part of the items is here.
     partly: Option<&'a Partly>,
     gaps: Mutex<Gaps>,
@@ -395,6 +401,7 @@ impl<'a> Resolver<'a> {
             zone: Zone::default(),
             orders: Mutex::default(),
             pointing: Mutex::default(),
+            own: Mutex::default(),
             partly: None,
             gaps: Mutex::default(),
             local: None,
@@ -415,6 +422,7 @@ impl<'a> Resolver<'a> {
             zone: self.zone.clone(),
             orders: Mutex::default(),
             pointing: Mutex::default(),
+            own: Mutex::default(),
             partly: self.partly,
             gaps: Mutex::default(),
             local: None,
@@ -434,6 +442,7 @@ impl<'a> Resolver<'a> {
             zone: self.zone.clone(),
             orders: Mutex::default(),
             pointing: Mutex::default(),
+            own: Mutex::default(),
             partly: self.partly,
             gaps: Mutex::default(),
             local: Some((local, self)),
@@ -757,7 +766,12 @@ impl<'a> Resolver<'a> {
             .iter()
             .any(|f| f.value.as_str() == Some(CURRENT))
         {
-            return keep(enough);
+            if enough < usize::MAX {
+                return keep(enough);
+            }
+            let around = current.map(|around| (&around.item.id, &around.item.slug));
+            let key = serde_json::json!([sort, config.filter, around]).to_string();
+            return self.own((c, key), || keep(enough));
         }
         self.cached(c, &serde_json::json!([sort, config.filter]), || {
             keep(usize::MAX)
@@ -774,6 +788,21 @@ impl<'a> Resolver<'a> {
         let order = make();
         lock().insert(key, Arc::clone(&order));
         order
+    }
+
+    fn own(&self, key: (usize, String), make: impl FnOnce() -> Order) -> Order {
+        let lock = || self.own.lock().unwrap_or_else(PoisonError::into_inner);
+        let known = lock()
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, o)| o.clone());
+        known.unwrap_or_else(|| {
+            let order = make();
+            let mut own = lock();
+            own.truncate(MAX_OWN_ORDERS - 1);
+            own.push_front((key, Arc::clone(&order)));
+            order
+        })
     }
 
     fn sorted(&self, c: usize, sort: &[SortKey]) -> Order {
@@ -1918,6 +1947,62 @@ mod tests {
         assert!(resolver
             .list("none", &ListConfig::default(), None)
             .is_empty());
+    }
+
+    /// An author with many posts has many pages. They look at the posts once.
+    #[test]
+    fn the_pages_of_a_list_about_an_item_share_its_order() {
+        let by =
+            |slug: &str, author: &str| item(slug, &[("author", FieldValue::Ref(author.into()))]);
+        let all = [posts(vec![by("a", "ana"), by("b", "bo"), by("c", "ana")])];
+        let resolver = Resolver::new(&all, "en");
+        let config = |more: Value| -> ListConfig {
+            let mut config = json!({
+                "sort": [{ "field": "$slug", "dir": "asc" }],
+                "filter": [{ "field": "author", "op": "eq", "value": CURRENT }],
+            });
+            config
+                .as_object_mut()
+                .unwrap()
+                .extend(more.as_object().unwrap().clone());
+            serde_json::from_value(config).unwrap()
+        };
+        let order = |who: &CollectionItem, config: &ListConfig, enough| {
+            let current = Current {
+                collection: "people",
+                item: who,
+            };
+            resolver.order(0, config, Some(current), enough)
+        };
+        let id = |id: &str| CollectionItem {
+            id: id.into(),
+            ..item(id, &[])
+        };
+        let (ana, bo) = (id("ana"), id("bo"));
+        let paged = config(json!({ "per_page": 1 }));
+
+        let first = order(&ana, &paged, usize::MAX);
+        assert_eq!(*first, [0, 2]);
+        assert!(Arc::ptr_eq(&first, &order(&ana, &paged, usize::MAX)));
+        assert_eq!(*order(&bo, &paged, usize::MAX), [1]);
+        assert!(resolver.order(0, &paged, None, usize::MAX).is_empty());
+        // A short list ends early and is not taken for the whole one.
+        assert_eq!(*order(&ana, &config(json!({ "limit": 1 })), 1), [0]);
+        assert_eq!(*order(&ana, &paged, usize::MAX), [0, 2]);
+        // A filter by slug follows it, although the item is the same.
+        let others =
+            config(json!({ "filter": [{ "field": "$slug", "op": "ne", "value": CURRENT }] }));
+        let renamed = CollectionItem {
+            slug: "c".into(),
+            ..id("x")
+        };
+        assert_eq!(*order(&id("x"), &others, usize::MAX), [0, 1, 2]);
+        assert_eq!(*order(&renamed, &others, usize::MAX), [0, 1]);
+
+        for i in 0..3 * MAX_OWN_ORDERS {
+            order(&id(&format!("one-{i}")), &others, usize::MAX);
+        }
+        assert_eq!(resolver.own.lock().unwrap().len(), MAX_OWN_ORDERS);
     }
 
     fn posts(items: Vec<CollectionItem>) -> Collection {
