@@ -17,7 +17,8 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { all, blockAt, canvasOf, openEditor, saved, treeOf, wordsOf } from '../../e2e/support/hands.ts';
 import { call, withServer } from '../../e2e/support/parity.ts';
-import { button, join } from '../../e2e/support/screens.ts';
+import { payload, pdf, send } from '../../e2e/support/samples.ts';
+import { addHere, button, join } from '../../e2e/support/screens.ts';
 
 const at = (path) => fileURLToPath(new URL(`../../${path}`, import.meta.url));
 const { chromium } = createRequire(at('e2e/package.json'))('playwright-core');
@@ -196,14 +197,20 @@ await on(['run-wordpress', 'run-ghost', 'run-import'], '', async ({ base, shot }
       await page.getByText('import your content').click();
     } else { await nav(page, 'Settings'); await tab(page, 'Import'); }
     await page.locator('input[type=file]').first().setInputFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(text) });
-    await page.getByRole('button', { name: /^Start the import/ }).waitFor();
+    await button(page, 'Upload and look inside').click();
+    await button(page, 'Start the import').waitFor();
   };
   await shot('run-wordpress', (page) => plan(page, 'rosaflowers.xml', wp));
   await shot('run-ghost', (page) => plan(page, 'rosa.ghost.json', ghost));
-  await shot('run-import', async (page) => {
+  await shot('run-import', async (page, look) => {
+    if (look !== LOOKS[0]) {
+      await settings(page, base, 'Import');
+      await page.getByRole('link', { name: /rosaflowers\.xml/ }).or(page.getByRole('button', { name: /rosaflowers\.xml/ })).first().click();
+      return void await page.getByRole('heading', { name: 'Everything is here' }).waitFor();
+    }
     await plan(page, 'rosaflowers.xml', wp);
-    await page.getByRole('button', { name: /^Start the import/ }).click();
-    await page.getByRole('button', { name: /Take this import back/ }).waitFor({ timeout: 30000 });
+    await button(page, 'Start the import').click();
+    await page.getByRole('heading', { name: 'Everything is here' }).waitFor({ timeout: 30000 });
   });
 });
 
@@ -252,14 +259,14 @@ await on(SHOP, 'local-business', async ({ base, editor, shot }) => {
     await topbar(page, 'Publish');
     await page.locator('.live-card').getByRole('button', { name: 'Put the old version back online' }).waitFor();
     await menu(page, 'History');
-    await page.locator('ins, del').first().waitFor();
+    await page.getByRole('dialog', { name: 'History' }).frameLocator('iframe').first().locator('ins').first().waitFor();
   });
   await reset();
   await call(editor, 'POST', `/api/editor/pages/${prices}/publish`, {});
   await shot('write-swap-a-picture', async (page) => {
     await openEditor(page, base, prices, '#edit');
     await canvasOf(page).locator('#page img').first().click();
-    await page.getByRole('button', { name: /^Replace/ }).or(canvasOf(page).getByRole('button', { name: /^Replace/ })).first().click();
+    await page.locator('.quick button').filter({ hasText: /^Change$/ }).click();
     await page.getByRole('dialog', { name: 'Choose a picture' }).waitFor();
   });
   await shot('write-sections', async (page) => {
@@ -268,9 +275,8 @@ await on(SHOP, 'local-business', async ({ base, editor, shot }) => {
   });
   await shot('write-blocks', async (page) => {
     await openEditor(page, base, prices, '#edit');
-    await blockAt(page, roses).click();
-    await page.locator('.quick-add').first().click();
-    await page.locator('.insert-sheet').waitFor();
+    await button(page, 'What our flowers cost 3 prices').or(page.locator('.quick-part > .quick-row')).first().click();
+    await (await addHere(page)).waitFor();
   });
   await shot('write-details', async (page) => {
     await settings(page, base, 'Site');
@@ -301,9 +307,9 @@ await on(SHOP, 'local-business', async ({ base, editor, shot }) => {
   await shot('write-files', async (page) => {
     await home(page, base);
     await nav(page, 'Media');
-    const pdf = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF');
-    await page.locator('input[type=file]').first().setInputFiles({ name: 'Price list 2027.pdf', mimeType: 'application/pdf', buffer: pdf });
-    await page.getByText('Price list 2027').first().click();
+    await send(page, payload('Price list 2027.pdf', 'application/pdf', pdf('Price list 2027')));
+    await page.getByText('Price list 2027.pdf').first().waitFor();
+    await page.getByText('roses.jpg').first().click();
   });
   await shot('write-address', async (page) => {
     await home(page, base);
@@ -345,37 +351,10 @@ await on(SHOP, 'local-business', async ({ base, editor, shot }) => {
   await shot('write-comments', async (page) => {
     await openEditor(page, base, prices, '#edit');
     await blockAt(page, roses).click();
-    await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Comment', exact: true }).or(canvasOf(page).getByRole('button', { name: 'Comment', exact: true })).first().click();
-    await page.keyboard.type('Is this still right with the new supplier?');
+    await menu(page, 'Comments');
+    await button(page, 'Comment on block').click();
+    await page.getByRole('textbox', { name: 'Comment' }).fill('Is this still right with the new supplier?');
   });
-  const ana = await join(browser, { base, editor }, 'editor', 'Ana');
-  await button(ana, 'I’ve saved my key').click();
-  const ben = await join(browser, { base, editor }, 'contributor', 'Ben');
-  await button(ben, 'I’ve saved my key').click();
-  await shot('write-review', async (page, look) => {
-    await change(ben, prices, [{ op: 'set', id: roses, prop: 'text', value: look === 'light' ? '€15' : '€16' }]);
-    await openEditor(ben, base, prices, '#edit');
-    await topbar(ben, 'Send for review');
-    await ben.getByRole('dialog').getByRole('button', { name: /^Send for review/ }).click();
-    await ben.getByRole('dialog').waitFor({ state: 'detached' });
-    await home(page, base);
-    await page.getByRole('link', { name: 'Review' }).or(page.getByRole('button', { name: 'Review' })).first().click();
-    await page.getByRole('button', { name: 'Approve', exact: true }).waitFor();
-  });
-  await reset();
-  await shot('write-together', async (page, look) => {
-    await openEditor(page, base, prices, '#edit');
-    await blockAt(page, roses).click();
-    await page.keyboard.press('ControlOrMeta+a');
-    await page.keyboard.type('€15 for ten');
-    await change(ana, prices, [{ op: 'set', id: roses, prop: 'text', value: look === 'light' ? '€14' : '€13' }]);
-    await saved(page).catch(() => {});
-    await page.getByRole('button', { name: 'Keep mine' }).waitFor();
-  });
-  await reset();
-  await call(editor, 'POST', `/api/editor/pages/${prices}/publish`, {}).catch(() => {});
-
   // What an AI app suggests.
   if (wanted(['write-claude'])) {
     const app = await call(editor, 'POST', '/api/editor/connect/keys', { name: 'Claude', level: 'suggest', days: 30 });
@@ -397,24 +376,52 @@ await on(SHOP, 'local-business', async ({ base, editor, shot }) => {
       await page.locator('ins').first().waitFor();
     });
   }
-  // A stand-in for the provider would show made-up words of an AI. The picture shows where the key goes.
-  await shot('write-ai-help', async (page) => {
-    await settings(page, base, 'AI', 'AI settings');
-    await page.getByLabel('API key').waitFor();
-  });
-
   await shot('run-team', async (page) => {
     await settings(page, base, 'People');
     await page.getByRole('combobox').first().selectOption({ label: 'Editor · Edit and publish' }).catch(() => page.locator('main select').first().selectOption('editor'));
     await button(page, 'Create invite link').click();
     await page.getByRole('button', { name: 'Copy link' }).first().waitFor();
   });
+  const ana = await join(browser, { base, editor }, 'editor', 'Ana');
+  await button(ana, 'I’ve saved my key').click();
+  const ben = await join(browser, { base, editor }, 'contributor', 'Ben');
+  await button(ben, 'I’ve saved my key').click();
+  await shot('write-review', async (page, look) => {
+    await change(ben, prices, [{ op: 'set', id: roses, prop: 'text', value: look === 'light' ? '€15' : '€16' }]);
+    await ben.goto('about:blank');
+    await openEditor(ben, base, prices, '#edit');
+    await topbar(ben, 'Send for review');
+    await ben.getByRole('dialog').getByRole('button', { name: /^Send for review/ }).click();
+    await ben.getByText('You sent it for review.').waitFor();
+    await home(page, base);
+    await page.getByRole('link', { name: 'Review' }).or(page.getByRole('button', { name: 'Review' })).first().click();
+    await page.getByRole('button', { name: 'Approve', exact: true }).waitFor();
+  }, { state: await ana.context().storageState() });
+  await reset();
+  await shot('write-together', async (page, look) => {
+    await openEditor(page, base, prices, '#edit');
+    await blockAt(page, roses).click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('€15 for ten');
+    await change(ana, prices, [{ op: 'set', id: roses, prop: 'text', value: look === 'light' ? '€14' : '€13' }]);
+    await saved(page).catch(() => {});
+    await page.getByRole('button', { name: 'Keep mine' }).waitFor();
+  });
+  await reset();
+  await call(editor, 'POST', `/api/editor/pages/${prices}/publish`, {}).catch(() => {});
+
+  // A stand-in for the provider would show made-up words of an AI. The picture shows where the key goes.
+  await shot('write-ai-help', async (page) => {
+    await settings(page, base, 'AI', 'AI settings');
+    await page.getByLabel('API key').waitFor();
+  });
+
   await shot('run-backup', async (page) => {
     await settings(page, base, 'Backups');
     const coming = page.waitForEvent('download');
     await button(page, 'Create and download').click();
     await coming;
-  });
+  }, { size: { width: 1160, height: 640 } });
   await shot('run-site-settings', async (page) => {
     await settings(page, base, 'Site');
     await page.getByLabel('Web address of the site').fill('https://www.rosaflowers.example');
@@ -432,12 +439,12 @@ await on(SHOP, 'local-business', async ({ base, editor, shot }) => {
       await fetch(`${base}/forms/${forms[0].id}`, { method: 'POST', body, headers: { origin: base }, redirect: 'manual' });
     }
     await home(page, base);
-    await nav(page, 'Messages');
+    await page.locator('.site-nav a').filter({ hasText: 'Messages' }).click();
     await page.getByText('Mara Lind').first().waitFor();
   });
   await shot('run-statistics', async (page, look) => {
     await home(page, base);
-    await link(page, 'Statistics').first().click();
+    await page.locator('.home-statistics').click();
     if (look === LOOKS[0]) {
       await button(page, 'Count visits').click();
       const visitor = await open('light');
@@ -450,7 +457,7 @@ await on(SHOP, 'local-business', async ({ base, editor, shot }) => {
   });
   await shot('run-sign-in', async (page) => {
     await page.goto(`${base}/editor/?tab=Account`);
-    await page.getByText('Two-step sign-in', { exact: true }).click();
+    await page.getByText('Two-step sign-in').first().click();
     await page.getByLabel(/password/i).first().fill(OWNER.password);
     await page.keyboard.press('Enter');
     await page.getByLabel(/code/i).first().waitFor();
@@ -477,8 +484,10 @@ await on(SHOP, 'local-business', async ({ base, editor, shot }) => {
   });
   await shot('run-support', async (page) => {
     await settings(page, base, 'People');
-    await page.getByText('Access for support').first().click();
-    await page.getByRole('textbox').first().waitFor();
+    await button(page, 'Let somebody in').click();
+    await page.getByLabel('Name of the person').fill('Kim, from the web agency');
+    await page.getByLabel('What they come for').fill('The menu is too wide on phones');
+    await page.getByRole('heading', { name: 'Access for support' }).evaluate((el) => el.scrollIntoView({ block: 'start' }));
   });
   await shot('run-activity', async (page) => {
     await settings(page, base, 'Activity', 'Audit log');
@@ -506,13 +515,16 @@ await on(SHOP, 'local-business', async ({ base, editor, shot }) => {
   });
   await shot('build-phone', async (page) => {
     await openEditor(page, base, prices, '#design');
-    await page.getByRole('button', { name: 'Phone' }).or(page.getByRole('radio', { name: 'Phone' })).first().click();
+    await menu(page, 'Phone (390px)');
+    await page.keyboard.press('Escape');
+    await blockAt(page, roses).click();
   });
   await shot('build-dark-mode', async (page) => {
     await home(page, base);
     await nav(page, 'Design');
     await tab(page, 'Colors and fonts');
-    await page.getByText(/[Ll]ight and dark/).first().evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await page.getByLabel('Visitors see dark colors').selectOption({ label: 'When their device is dark' });
+    await page.getByRole('heading', { name: 'Dark mode' }).evaluate((el) => el.scrollIntoView({ block: 'center' }));
   });
   await shot('build-shared-parts', async (page) => {
     await home(page, base);
@@ -525,7 +537,8 @@ await on(SHOP, 'local-business', async ({ base, editor, shot }) => {
     await nav(page, 'Design');
     await tab(page, 'Layouts');
     await button(page, 'Make a template file').click();
-    await page.getByRole('dialog').waitFor();
+    await page.getByRole('dialog').getByLabel('Name').fill('Flower shop');
+    await page.getByRole('dialog').getByLabel('What it is for').fill('A shop with prices, pictures and a form');
   });
   await shot('build-write-api', async (page) => {
     await settings(page, base, 'Connections', 'API keys');
@@ -560,6 +573,12 @@ await on(['write-write-a-post', 'write-writing', 'write-long-list', 'write-relea
     await page.getByRole('button', { name: 'New post' }).or(link(page, 'New post')).first().click();
     await page.locator('.item-title textarea').fill(title);
   };
+  await shot('write-long-list', async (page) => {
+    await home(page, base);
+    await nav(page, 'Posts');
+    await page.locator('.grid-row').nth(2).waitFor();
+    for (const n of [0, 1, 2]) await page.locator('.grid-row').nth(n).getByRole('checkbox').check();
+  });
   await shot('write-write-a-post', async (page) => {
     await fresh(page, 'Why peonies wait until May');
     await page.locator('.ProseMirror').first().click();
@@ -574,45 +593,59 @@ await on(['write-write-a-post', 'write-writing', 'write-long-list', 'write-relea
     await page.keyboard.type('/');
     await page.waitForTimeout(500);
   });
-  await shot('write-long-list', async (page) => {
-    await home(page, base);
-    await nav(page, 'Posts');
-    await page.locator('.grid-row').nth(2).waitFor();
-    for (const n of [0, 1, 2]) await page.locator('.grid-row').nth(n).getByRole('checkbox').check();
-  });
   await shot('write-releases', async (page, look) => {
     await home(page, base);
     await nav(page, 'Posts');
     await page.getByRole('link', { name: 'Calendar' }).or(page.getByRole('button', { name: 'Calendar' })).first().click();
+    if (look !== LOOKS[0]) {
+      await page.getByRole('link', { name: /Spring/ }).first().click();
+      await button(page, 'Delete').click();
+      await button(page.getByRole('dialog'), 'Delete').click();
+    }
     await button(page, 'New release').click();
-    await page.getByRole('dialog').getByRole('textbox').first().fill(look === 'light' ? 'Spring' : 'Summer');
+    await page.getByRole('dialog').getByRole('textbox').first().fill('Spring');
     await page.keyboard.press('Enter');
     await button(page, 'Add drafts').click();
     const dialog = page.getByRole('dialog').last();
-    for (const n of [0, 1]) await dialog.getByRole('checkbox').nth(n).check();
+    for (const title of ['How to stop a chair', 'The list on the fridge']) await dialog.getByRole('checkbox', { name: title }).check();
     await dialog.getByRole('button', { name: /^Add/ }).last().click();
-    await page.getByRole('button', { name: 'Publish all of it now' }).waitFor();
+    await button(page, 'Check whether it could go online').click();
+    await button(page, 'Publish now').waitFor();
   });
   await shot('build-content-types', async (page) => {
     await home(page, base);
     await nav(page, 'Design');
     await tab(page, 'Content types');
-    await page.getByRole('button', { name: /^More/ }).first().click();
-    await page.getByRole('menuitem', { name: 'Fields' }).or(page.getByRole('button', { name: 'Fields', exact: true })).or(link(page, 'Fields')).first().click();
+    await page.getByRole('button', { name: /^More .*Posts/ }).click();
+    await page.getByText('Edit fields', { exact: true }).click();
+    await button(page, 'Add a field').waitFor();
   });
   await shot('build-layouts', async (page) => {
     await home(page, base);
     await nav(page, 'Design');
     await tab(page, 'Layouts');
-    await page.getByRole('link', { name: /[Pp]ost/ }).first().click();
+    await page.getByRole('link', { name: /^Post page/ }).click();
     await canvasOf(page).locator('#page [data-node-id]').first().waitFor();
   });
 });
-await on(['run-locations'], 'chain', async ({ base, shot }) => {
+await on(['run-locations'], 'chain', async ({ base, editor, shot }) => {
+  const { sites: [site] } = await call(editor, 'GET', '/api/editor/sites');
+  const { collections } = await call(editor, 'GET', `/api/editor/sites/${site.id}/collections`);
+  for (const { id, slug } of collections) {
+    const { items } = await call(editor, 'GET', `/api/editor/sites/${site.id}/items?collection=${slug}&limit=50`);
+    if (items.length) await call(editor, 'POST', `/api/editor/collections/${id}/items/bulk`, { action: 'publish', ids: items.map((item) => item.id) });
+  }
+  for (const { id } of (await call(editor, 'GET', '/api/editor/pages')).pages) await call(editor, 'POST', `/api/editor/pages/${id}/publish`, {});
   await shot('run-locations', async (page) => {
     await home(page, base);
-    await nav(page, 'Locations');
-    await page.getByRole('link', { name: 'Change for many' }).or(page.getByRole('button', { name: 'Change for many' })).first().click();
+    await nav(page, 'Shops');
+    await button(page, 'Change for many').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('What changes?').selectOption('price');
+    await dialog.getByLabel('Service').selectOption({ index: 1 });
+    await dialog.getByLabel('New price').fill('from €65');
+    await button(dialog, 'See what changes').click();
+    await dialog.getByRole('group', { name: 'How it looks at' }).waitFor();
   });
 });
 await on(['run-brand-network'], 'local-business', async ({ base, shot, editor }) => {
@@ -621,12 +654,17 @@ await on(['run-brand-network'], 'local-business', async ({ base, shot, editor })
   await shot('run-brand-network', async (page) => {
     await home(page, base);
     await nav(page, 'Locations');
-    if (await page.getByText('Head office', { exact: true }).count()) {
-      await page.getByText('Head office', { exact: true }).first().click();
-      await page.getByRole('textbox').last().fill('Rosa Flowers');
-      await page.getByRole('button', { name: 'Make this head office' }).click();
-      await page.getByRole('button', { name: 'Send a change' }).waitFor();
+    await page.getByRole('button', { name: 'Make this head office' }).or(button(page, 'Send a change')).first().waitFor();
+    if (await button(page, 'Make this head office').count()) {
+      await page.getByLabel('Name of the brand').fill('Rosa Flowers');
+      await button(page, 'Make this head office').click();
+      await button(page, 'New location').click();
+      const form = page.getByRole('dialog', { name: 'New location' });
+      await form.getByLabel('Name', { exact: true }).fill('Hove');
+      await button(form, 'Add location').click();
+      await button(page, 'I have it').click();
     }
+    await button(page, 'Send a change').waitFor();
   });
 }, ['--brand-local']);
 
