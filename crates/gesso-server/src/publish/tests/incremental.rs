@@ -15,6 +15,16 @@ pub(super) struct Env {
 
 const PAGES: usize = 80;
 
+fn empty_folder(dir: &Path) -> Option<PathBuf> {
+    let entries: Vec<_> = fs::read_dir(dir).unwrap().map(Result::unwrap).collect();
+    if entries.is_empty() {
+        return Some(dir.to_owned());
+    }
+    let folders = entries.iter().map(|entry| entry.path());
+    let mut folders = folders.filter(|path| path.is_dir());
+    folders.find_map(|path| empty_folder(&path))
+}
+
 impl Env {
     async fn new() -> Self {
         Self::with(PAGES).await
@@ -63,6 +73,7 @@ impl Env {
         let fresh = self.tmp.path().join(format!("full-{}", self.full_builds));
         let full = self.publish(&fresh, false).await;
         assert_eq!(all_files(&self.live()), all_files(&fresh), "{what}");
+        assert_eq!(empty_folder(&self.live()), None, "{what}");
         for file in all_files(&fresh) {
             assert!(
                 fs::read(self.live().join(&file)).unwrap() == fs::read(fresh.join(&file)).unwrap(),

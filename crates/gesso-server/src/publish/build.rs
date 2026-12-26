@@ -337,7 +337,10 @@ impl<'a> Build<'a> {
             .filter_map(|rel| self.before.packed.get(&rel).map(|stamp| (rel, *stamp)))
             .collect();
         reuse.extend(packed);
-        let (dir, kept) = out_dir::stage_spare(self.root, &reuse)?;
+        // Each source gets a page there, or there is no new site.
+        let folders = self.sources.iter().map(|source| source.path.as_str());
+        let folders = folders.filter(|path| !path.is_empty()).collect();
+        let (dir, kept) = out_dir::stage_spare(self.root, &reuse, &folders)?;
         Ok(Staging { dir, kept, room })
     }
 

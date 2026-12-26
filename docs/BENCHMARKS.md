@@ -284,6 +284,35 @@ millions of instructions:
 Most peaks of memory are the same. Those from the sign-in to a saved page were
 about 5 MB higher in the middle run, which is what the runs of the other differ by.
 
+The three settings again, with real requests over the network, on 26 Dec 2026
+(`target/release/gesso` of 86f0e28e, Apple M5, 10 cores, 1,000 posts, medians of 2
+rounds in changing order, one other job on the machine). `3` is for speed:
+
+| | `"z"` | `"s"` | `3` |
+| --- | ---: | ---: | ---: |
+| bytes, macOS | 34,462,640 | 40,463,888 | 49,876,816 |
+| bytes, Linux (musl, arm64) | 38,705,432 | not built | not built |
+| start | 56 ms | 54 ms | 58 ms |
+| memory at rest | 38 MB | 39 MB | 38 MB |
+| the home page, 32 connections: in a second | 23,250 | 28,040 | 24,990 |
+| the same: 99 of 100 within | 4.5 ms | 3 ms | 4 ms |
+| the same: thousand instructions each | 1,270 | 1,442 | 1,444 |
+| a kept list of the API: in a second | 56,870 | 64,930 | 58,630 |
+| the same: thousand instructions each | 256 | 224 | 221 |
+| a new list of the API, 300 in a second: half within | 2.5 ms | 2.7 ms | 2.5 ms |
+| sign in: half within | 12.7 ms | 12.3 ms | 11.5 ms |
+| search in titles: half within | 3.7 ms | 3.5 ms | 3.2 ms |
+| save a draft: half within | 1.34 ms | 1.20 ms | 1.19 ms |
+| publish a page | 92 ms | 87 ms | 88 ms |
+| publish a post that 1,000 pages show | 504 ms | 503 ms | 466 ms |
+
+So `gesso-server` stays at `"z"`. The other settings gain 0 to 13% where they gain
+at all, less than two runs of the same program differ by, and the program for Linux,
+which is 4 MB larger than the one for macOS, would come close to the limit or pass it.
+What a request costs depends on what it does and not on this line: a page that is
+sent from memory (`site/held.rs`) takes 330 thousand instructions instead of 1,274,
+and 65 µs of processor time instead of 287.
+
 The pointer also doubles what the content API answers at most, with 1,000 posts:
 from 36,019 (32,514-36,934) lists in a second to 74,101 (48,823-74,527). Cores no
 longer count the same thirty pointers up and down for every request.
