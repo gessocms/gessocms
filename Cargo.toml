@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/gesso",
     "crates/gesso-addon",
     "crates/gesso-core",
     "crates/gesso-db",
@@ -27,6 +28,7 @@ gesso-core = { path = "crates/gesso-core" }
 gesso-db = { path = "crates/gesso-db" }
 gesso-pictures = { path = "crates/gesso-pictures" }
 gesso-render = { path = "crates/gesso-render" }
+gesso-server = { path = "crates/gesso-server" }
 
 axum = { version = "0.8", features = ["multipart"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "fs", "sync", "io-util"] }
@@ -86,7 +88,8 @@ pulldown-cmark = { version = "0.13", default-features = false, features = ["html
 saphyr-parser = "0.4"
 toml = { version = "1", default-features = false, features = ["parse", "serde"] }
 tokio-util = { version = "0.7", default-features = false, features = ["io"] }
-zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
+# "deflate" alone also brings zopfli, a slow packer that nothing here asks for.
+zip = { version = "9.0.5", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 chacha20poly1305 = "0.11"
 # In the tree through rustls already. Checks the RSA signatures of passkeys.
 ring = "0.17"
@@ -100,41 +103,79 @@ zeroize = { version = "1", features = ["alloc"] }
 blake3 = { version = "1.5", default-features = false }
 
 [profile.release]
-# The server is built small, so that the program stays below 40 MiB. What draws
-# pages and the libraries that do the work of an answer are built fast below.
-# It is said here and not in a line for gesso-server: with one, cargo leaves the
-# symbols in the program, which are 8 MB. The last step puts everything together
-# at this level too, so pictures take about a tenth longer than with 3.
-opt-level = "s"
+# The program is built small, and what is named below is built fast. A sixth of
+# its size depends on this, and nothing that somebody could notice: most of what
+# it does is to wait for the database. docs/BENCHMARKS.md has the numbers, and
+# says how to find out whether a crate belongs on the list.
+# This level is for the last step, which joins all crates and follows the package
+# of the command. Built small, it would leave the loops over pixels slow.
+opt-level = 3
 # One tenth smaller than "thin" and as fast. Only the build takes longer.
 lto = "fat"
 codegen-units = 1
 strip = true
 
+[profile.release.package."*"]
+opt-level = "s"
+
 [profile.release.package]
-"*".opt-level = 3
+# "*" does not mean our own crates. There is no line for gesso, or cargo leaves
+# 7 MB of symbols in the program.
+gesso-addon.opt-level = "s"
+gesso-db.opt-level = "s"
+gesso-server.opt-level = "s"
+# Rules, search in texts, pages, and what goes over every pixel of a picture.
+gesso-core.opt-level = 3
 gesso-render.opt-level = 3
 gesso-pictures.opt-level = 3
-# What runs once at the start, waits for the disk or runs the programs of
-# add-ons, which few sites have, is built small too.
-gesso-core.opt-level = "s"
-gesso-db.opt-level = "s"
-sqlx-core.opt-level = "s"
-rustls.opt-level = "s"
-h2.opt-level = "s"
-pulldown-cmark.opt-level = "s"
-async-graphql-parser.opt-level = "s"
-clap_builder.opt-level = "z"
-toml.opt-level = "z"
-toml_parser.opt-level = "z"
-saphyr-parser.opt-level = "z"
-tracing-subscriber.opt-level = "z"
-zip.opt-level = "s"
-wasmi.opt-level = "z"
-wasmi_ir.opt-level = "z"
-wasmi_core.opt-level = "z"
-wasmi_collections.opt-level = "z"
-wasmparser.opt-level = "z"
+# The database itself, and its rows.
+libsqlite3-sys.opt-level = 3
+sqlx-sqlite.opt-level = 3
+# Pictures: they take the most processor time of all.
+image.opt-level = 3
+image-webp.opt-level = 3
+webp-lossy.opt-level = 3
+zune-core.opt-level = 3
+zune-jpeg.opt-level = 3
+png.opt-level = 3
+fdeflate.opt-level = 3
+gif.opt-level = 3
+weezl.opt-level = 3
+# Packing and unpacking: answers, archives, PNG and the files of the editor.
+flate2.opt-level = 3
+miniz_oxide.opt-level = 3
+zlib-rs.opt-level = 3
+brotli.opt-level = 3
+brotli-decompressor.opt-level = 3
+simd-adler32.opt-level = 3
+crc32fast.opt-level = 3
+# Passwords, the names of files, tags of answers, and TLS.
+argon2.opt-level = 3
+blake2.opt-level = 3
+blake3.opt-level = 3
+sha1.opt-level = 3
+sha2.opt-level = 3
+ring.opt-level = 3
+# Texts: search, filters, and all JSON that is stored or answered.
+memchr.opt-level = 3
+aho-corasick.opt-level = 3
+regex-automata.opt-level = 3
+unicode-normalization.opt-level = 3
+serde_json.opt-level = 3
+itoa.opt-level = 3
+hashbrown.opt-level = 3
+indexmap.opt-level = 3
+# The way of a request from the network to its handler.
+tokio.opt-level = 3
+hyper.opt-level = 3
+hyper-util.opt-level = 3
+httparse.opt-level = 3
+http.opt-level = 3
+bytes.opt-level = 3
+axum.opt-level = 3
+axum-core.opt-level = 3
+matchit.opt-level = 3
+tower.opt-level = 3
 
 # Measured often, and built once for each suite.
 [profile.bench]
@@ -149,6 +190,7 @@ blake2.opt-level = 3
 image.opt-level = 3
 image-webp.opt-level = 3
 webp-lossy.opt-level = 3
+gesso-pictures.opt-level = 3
 zune-jpeg.opt-level = 3
 png.opt-level = 3
 fdeflate.opt-level = 3

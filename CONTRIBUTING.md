@@ -62,7 +62,8 @@ Don't add an "ai-generated" label.
 - `crates/gesso-db`: SQLite, migrations
 - `crates/gesso-pictures`: reads pictures and writes them in the sizes of a site, built for speed
 - `crates/gesso-render`: page tree → static HTML/CSS, sitemap, output-folder writer
-- `crates/gesso-server`: the `gesso` binary, HTTP, API, publishing
+- `crates/gesso-server`: HTTP, API, publishing
+- `crates/gesso`: the `gesso` command, which calls `gesso-server`, and the tests that run it
 - `packages/client`: the TypeScript client for the APIs of a site, MIT
 - `editor/`: the editor UI
 - `docs/ARCHITECTURE.md`: module boundaries and the data model

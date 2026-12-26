@@ -52,7 +52,7 @@ jobs:
         with:
           toolchain: 1.100.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo build -p gesso-server --locked
+      - run: cargo build -p gesso --locked
       - name: Start the binary, back up, restore
         shell: bash
         env:
@@ -64,7 +64,7 @@ jobs:
       # What touches files, paths and locks. The rest is the same everywhere
       # and runs on Linux.
       - run: cargo test -p gesso-db --locked
-      - run: cargo test -p gesso-server --test operations --locked
+      - run: cargo test -p gesso --test operations --locked
       - run: "cargo test -p gesso-server --lib --locked -- backup:: config:: datadir:: startup:: publish::"
 
   editor:
@@ -188,8 +188,8 @@ jobs:
       - name: Build editor
         working-directory: editor
         run: npm run build
-      - name: Build gesso-server
-        run: cargo build -p gesso-server --locked
+      - name: Build gesso
+        run: cargo build -p gesso --locked
       - name: e2e (server)
         working-directory: e2e
         run: npx e2e run --config e2e.config.ts --strict-cache --reporter list,junit --output .e2e/server

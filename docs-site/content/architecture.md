@@ -18,12 +18,13 @@ This is the map for people building GessoCMS. It follows `docs/ARCHITECTURE.md` 
 ```
 gessocms/
   crates/
+    gesso/          the 'gesso' command: one line that calls gesso-server.
     gesso-addon/    for whoever writes the program of an add-on in Rust.
     gesso-core/     domain model and rules. No I/O.
     gesso-db/       storage. SQLite, migrations, repositories.
     gesso-pictures/ reads pictures and writes them in the sizes of a site. No I/O.
     gesso-render/   page tree → static HTML/CSS, sitemap, folder writer.
-    gesso-server/   the 'gesso' binary. HTTP, auth, API, publishing, media.
+    gesso-server/   everything the command does. HTTP, auth, API, publishing, media.
   editor/           editor UI (Preact + TypeScript + Vite)
   e2e/              browser tests
   templates/        starter page trees (JSON), their pictures and their made-up facts
@@ -36,11 +37,11 @@ gessocms/
 Dependencies point one way:
 
 ```
-gesso-server ──▶ gesso-db ──▶ gesso-core
-      │                           ▲
-      ├──────────▶ gesso-render ──┘
-      ├──────────▶ gesso-pictures │
-      └───────────────────────────┘
+gesso ──▶ gesso-server ──▶ gesso-db ──▶ gesso-core
+                │                           ▲
+                ├──────────▶ gesso-render ──┘
+                ├───────────────────────────┘
+                └──────────▶ gesso-pictures
 ```
 
 `gesso-core` never depends on the others. If a rule needs the database, it still belongs in core as pure logic, and db only loads and saves.
@@ -80,6 +81,10 @@ Turns a page node tree into static HTML and CSS. No JavaScript by default. CSS i
 Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do not collide with `gesso-core`.
 
 `src/base.css` and `src/embed.css` are the only defaults every published page has. The editor canvas imports the same two files, so change defaults there and nowhere else. `src/blocks.css` has the rules of icons, videos, lines, fold-out texts, logos and menus; a page gets those of the blocks it has. `src/theme.rs` works out the `--site-*` colors from the theme, with a contrast of at least 4.5:1 for text; `editor/src/pages/themeColors.ts` repeats the sum for previews and both are tested against the same values. `src/shell.rs` draws the site header, footer and menu with `src/shell.css`, for published pages, the 404 page and the canvas. Styles may carry a `tablet:` (768 px and narrower) or `mobile:` (480 px and narrower) prefix; they become media queries after the plain styles, phone last. Then come `dark:` and the states, in the order of `grammar.json`. `src/dark.rs` is what a page needs in dark mode besides the names: colors become `light-dark()` pairs, and blocks with a fixed background stay light. `editor/src/canvas/night.ts` works out the same for the canvas, and both run the cases of `tests/canvas_cases.json`. `src/modes.rs` is the switch for visitors; its script is only on pages that have it.
+
+### `gesso`
+
+The package of the command, and nothing but `main`. The last step of a release build joins all crates and is built like this package: for speed, while `gesso-server` is built to be small. The tests that start the program as an operator does are here.
 
 ### `gesso-server`
 

@@ -199,7 +199,7 @@ people do and reports what the server process used. It needs Python and nothing
 else; with `--browser` and a Chromium it also measures the editor, through Node.
 
 ```bash
-cargo build --release -p gesso-server
+cargo build --release -p gesso
 scripts/footprint.py target/release/gesso                         # 3 and 1,000 posts
 scripts/footprint.py NEW --versus OLD --rounds 3                  # in turns, on the same data
 scripts/footprint.py NEW --sizes 5000 --steps seed,start,quiet    # some of the steps
@@ -233,6 +233,106 @@ that was busy with other work. "Before" is the commit before the first change.
 | save a draft, 1,000 posts | 3.2 ms ±15% | 1.7 ms ±34% |
 | peak with one picture of 12 megapixels, 3 posts | 250 MB | 195 MB |
 | peak with four of them at once, 3 posts | 436 MB | 317 MB |
+
+### What keeps the program small
+
+The release may have 40 MiB, or 41,943,040 bytes (`binary` in
+`scripts/footprint-budgets.json`). It had 41,669,552 and has 32,221,280 now, on
+macOS with Apple silicon; the build for Linux was not measured. A clean build took
+7 minutes and 30 seconds, and 4:45 after all steps but the last, which adds a tenth
+of processor time. Each step, measured one after the other. The same source built in
+another folder can differ by 0.1 MB:
+
+| | bytes less |
+| --- | ---: |
+| the state of the server is one pointer for handlers | 66,000 |
+| the text of a JSON request is read in one place | 198,000 |
+| no tables of old encodings | 165,000 |
+| no second packer for archives | 149,000 |
+| the starters are packed | 380,000 |
+| `main` calls the library and holds nothing itself | 2,977,000 |
+| what is not hot is built to be small | 5,695,000 |
+| the last step of the build is for speed | -380,000 |
+
+With site languages, the write API, teams, roles of one's own and add-ons on top,
+the program has 36,378,656 bytes.
+
+The pointer also doubles what the content API answers at most, with 1,000 posts:
+from 36,019 (32,514-36,934) lists in a second to 74,101 (48,823-74,527). Cores no
+longer count the same thirty pointers up and down for every request.
+
+The rules that follow from it:
+
+- `main.rs` stays one line. What a program waits for is generic code, and the
+  compiler builds it where it is waited for: once more for `main`, although the
+  library has all of it. Put it into `program.rs`.
+- A new crate is built small. It gets a line in `[profile.release.package]` of
+  `Cargo.toml` only if a measurement says so: build the program with and without
+  the line and compare the two with `scripts/footprint.py NEW --versus OLD`. The
+  instructions (`minstr`) tell more than the clock. A crate of our own always gets
+  a line, because `"*"` does not mean those.
+- The last step of the build joins all crates and is what makes one wide step out of
+  many small ones in a loop. It follows the package of the command, whatever the
+  line of a library says. So the command is a package of its own, `crates/gesso`,
+  and `opt-level = 3` at the top of the profile is for it. While the command was in
+  `gesso-server`, which is built small, a PNG took 1.4 to 2.5 times the instructions.
+- No line for `gesso` there. Cargo then keeps the symbols in the program.
+  `crates/gesso/tests/profile.rs` checks these three.
+- The benches belong to `gesso-server`, so their last step is for size. Compare them
+  with each other, and programs with `footprint.py`.
+- What goes over every pixel belongs in `gesso-pictures`, calls to encoders of the
+  `image` crate as well. A generic function is built like the crate that calls it.
+- An extractor or a helper that is generic over a type does as little as possible
+  itself and leaves the rest to a function that knows nothing of the type
+  (`json_text` in `http/wire.rs`).
+- A dependency comes with `default-features = false` and the features that are
+  used. `Field::text` of a form is refused by Clippy (`clippy.toml`): it was the
+  only thing that needed the tables of all old encodings.
+- Files in the program are packed, unless they are already (`build.rs`).
+- `panic = "abort"` would save more and is not an option. One request that fails
+  would stop the server for everybody.
+
+One of each with 1,000 posts, medians of 5 runs in turns in the night to 26 Dec 2026,
+lowest and highest in brackets, on the same laptop. Other work kept it busy, so the
+processor time moves a lot. The instructions, in millions, hardly do:
+
+| | before: time | instructions | now: time | instructions |
+| --- | ---: | ---: | ---: | ---: |
+| a visitor's page | 0.23 ms (0.13-0.26) | 1.33 | 0.16 ms (0.11-0.24) | 1.25 |
+| a list of the API | 0.09 ms (0.04-0.12) | 0.46 | 0.06 ms (0.05-0.09) | 0.41 |
+| an item of the API | 0.05 ms (0.04-0.08) | 0.36 | 0.05 ms (0.03-0.05) | 0.31 |
+| save a page | 2.3 ms (1.4-2.9) | 14.8 | 2.5 ms (2.3-2.8) | 14.9 |
+| publish a page | 429 ms (416-484) | 1,896 | 410 ms (360-451) | 1,917 |
+| publish everything | 4.0 s (3.5-4.4) | 26,143 | 4.2 s (3.9-4.4) | 26,519 |
+| sign in | 15.6 ms (12.9-29.2) | 188 | 16.5 ms (13.4-21.5) | 188 |
+| a JPEG of 12 megapixels | 1.26 s (1.11-1.43) | 17,089 | 1.26 s (1.09-1.35) | 17,342 |
+| a PNG of 6 megapixels | 567 ms (495-717) | 8,027 | 612 ms (500-635) | 8,133 |
+| a PNG of 3 megapixels that can be seen through | 450 ms (362-474) | 4,993 | 446 ms (359-489) | 5,005 |
+| a PNG of a screenshot, 1 megapixel | 31 ms (25-34) | 454 | 33 ms (25-38) | 454 |
+| a backup | 333 ms (296-344) | 3,982 | 323 ms (315-365) | 3,976 |
+
+At rest both have about 35 MB of memory.
+
+A few things do cost more. Whoever compares a later program with one from before
+should not take them for something new. Each was measured in the same way:
+
+| | instructions before | now | |
+| --- | ---: | ---: | --- |
+| the list of starters | 39.7 | 46.5 | 1.17 times: they are unpacked for each request |
+| the preview of a starter | 46.7 | 53.4 | 1.14 times, for the same reason |
+| words in all texts | 87.4 | 94.1 | 1.08 times |
+| read an import before the review: 1,000 Markdown files | 1,091 | 1,171 | 1.07 times |
+| the same: 60 web pages | 1,239 | 1,323 | 1.07 times |
+| the same: 5,000 rows of CSV | 521 | 539 | 1.03 times |
+| the same: a WordPress export with 1,000 posts | 808 | 827 | 1.02 times |
+
+That is less than a millisecond for each of the first three, and 1 to 12 ms for an
+import that is read. The import itself, which takes seconds, costs the same (1.01 times).
+
+Programs of add-ons got quicker. Their interpreter used to be built as small as it
+goes, and is small like the rest now. A program with a loop of a million turns took
+223 million instructions then and 79 now, and one that reads a page and puts a line
+in front of it 1.3 and 1.2 (4 runs in turns, without the 16 for the page itself).
 
 ### What grows with a site
 

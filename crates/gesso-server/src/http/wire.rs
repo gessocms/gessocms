@@ -19,6 +19,8 @@ use gesso_db::DbError;
 use serde::de::DeserializeOwned;
 use serde_json::json;
 use std::borrow::Cow;
+use std::future::Future;
+use std::pin::Pin;
 
 pub(crate) type Res<T> = Result<T, Fail>;
 
@@ -313,27 +315,43 @@ impl<T: WireBody> FromRequest<AppState> for Wire<T> {
     type Rejection = Fail;
 
     async fn from_request(req: Request, _: &AppState) -> Res<Self> {
+        let text = json_text(req, T::MAX_BYTES).await?;
+        let value: T =
+            serde_json::from_str(&text).map_err(|err| misshapen(text.as_bytes(), &err))?;
+        value.validate()?;
+        Ok(Wire(value))
+    }
+}
+
+/// The text of a JSON request of at most `most` bytes. It knows nothing of the
+/// type that is read from it, so the program holds this once and not for each of
+/// some hundred types.
+pub(crate) fn json_text(
+    req: Request,
+    most: usize,
+) -> Pin<Box<dyn Future<Output = Result<String, ApiError>> + Send>> {
+    Box::pin(async move {
         if !is_json(req.headers()) {
-            return Err(ApiError::unsupported_media_type().into());
+            return Err(ApiError::unsupported_media_type());
         }
+        // Reject on the declared length before reading anything.
         let declared = req
             .headers()
             .get(header::CONTENT_LENGTH)
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.parse::<usize>().ok());
-        if declared.is_some_and(|n| n > T::MAX_BYTES) {
-            return Err(ApiError::payload_too_large().into());
+        if declared.is_some_and(|n| n > most) {
+            return Err(ApiError::payload_too_large());
         }
-        let bytes = to_bytes(req.into_body(), T::MAX_BYTES)
+        // Chunked bodies carry no length: the read itself is capped.
+        let bytes = to_bytes(req.into_body(), most)
             .await
-            .map_err(|_| Fail::from(ApiError::payload_too_large()))?;
-        if bytes.len() > T::MAX_BYTES {
-            return Err(ApiError::payload_too_large().into());
+            .map_err(|_| ApiError::payload_too_large())?;
+        if bytes.len() > most {
+            return Err(ApiError::payload_too_large());
         }
-        let value: T = serde_json::from_slice(&bytes).map_err(|err| misshapen(&bytes, &err))?;
-        value.validate()?;
-        Ok(Wire(value))
-    }
+        String::from_utf8(bytes.into()).map_err(|_| ApiError::unprocessable(INVALID))
+    })
 }
 
 #[cfg(test)]

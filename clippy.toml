@@ -1,0 +1,4 @@
+# docs/BENCHMARKS.md, "What keeps the program small".
+disallowed-methods = [
+  { path = "axum::extract::multipart::Field::text", reason = "it brings the tables of every old encoding, 160 KB; read `bytes` as UTF-8" },
+]

@@ -1,13 +1,17 @@
-use gesso_server::config::{Config, LogFormat};
+//! The `gesso` command: flags, logs and exit codes.
+
+use crate::config::{Config, LogFormat};
 use std::io::IsTerminal;
 use std::process::ExitCode;
 
-fn main() -> ExitCode {
+/// What `main.rs` of the package `gesso` runs. It is here and not there, or the compiler would make
+/// everything the server waits for once for the library and once for the command.
+pub fn main() -> ExitCode {
     let config = Config::from_command_line();
     // A container asks every few seconds, so this comes before the threads of
     // the server.
     if config.healthcheck {
-        return match gesso_server::http::probe_health(config.addr) {
+        return match crate::http::probe_health(config.addr) {
             Ok(()) => {
                 println!("ok");
                 ExitCode::SUCCESS
@@ -33,10 +37,10 @@ fn main() -> ExitCode {
 async fn serve(config: Config) -> ExitCode {
     let format = config.log_format;
     start_logging(&config);
-    match gesso_server::run(config).await {
+    match crate::run(config).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            let line = gesso_server::startup::one_line(err.as_ref());
+            let line = crate::startup::one_line(err.as_ref());
             match format {
                 LogFormat::Text => eprintln!("gesso: {line}"),
                 LogFormat::Json => tracing::error!("{line}"),
