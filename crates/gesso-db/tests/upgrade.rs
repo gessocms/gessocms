@@ -404,8 +404,8 @@ async fn an_old_feed_follows_its_collection_after_the_upgrade() {
     assert_eq!(to("map").await.as_deref(), Some("x.xml"));
 }
 
-/// The first program held the height of a row away from its pictures. They keep
-/// their shape, and nothing else about the page changes.
+/// The first program held the height of a row away from its pictures and let them
+/// get smaller. They still do, and nothing else about the page changes.
 #[tokio::test]
 async fn pictures_in_a_row_keep_their_shape() {
     let picture = |id: &str, style: serde_json::Value| match style.as_object().unwrap().is_empty() {
@@ -413,23 +413,34 @@ async fn pictures_in_a_row_keep_their_shape() {
         false => json!({"id": id, "kind": "image", "style": style}),
     };
     let row = |id: &str, style, pictures| json!({"id": id, "kind": "container", "style": style, "children": pictures});
-    let told = json!({"width": "50%", "align-self": "flex-start"});
-    let page = |first, second| {
+    let page = |upgraded: bool| {
+        let own = |own: serde_json::Value, more: serde_json::Value| {
+            let mut own = own;
+            if upgraded {
+                own.as_object_mut()
+                    .unwrap()
+                    .extend(more.as_object().unwrap().clone());
+            }
+            own
+        };
+        let small = || json!({"min-width": "0"});
+        let both = || json!({"align-self": "flex-start", "min-width": "0"});
+        let top = || json!({"align-self": "flex-start"});
         json!({"id": "r", "kind": "page", "children": [
             row("a", json!({"display": "flex", "gap": "24px"}), vec![
-                picture("a1", first),
-                picture("a2", second),
-                picture("a3", json!({"object-fit": "cover"})),
-                picture("a4", json!({"height": "80px"})),
+                picture("a1", own(json!({"width": "50%"}), both())),
+                picture("a2", own(json!({}), both())),
+                picture("a3", own(json!({"object-fit": "cover"}), small())),
+                picture("a4", own(json!({"height": "80px"}), small())),
+                picture("a5", own(json!({"min-width": "90px"}), top())),
             ]),
             row("b", json!({"display": "flex", "flex-direction": "column"}), vec![picture("b1", json!({}))]),
-            row("c", json!({"display": "flex", "align-items": "center"}), vec![picture("c1", json!({}))]),
-            row("d", json!({"display": "flex", "mobile:align-items": "center"}), vec![picture("d1", json!({}))]),
+            row("c", json!({"display": "flex", "align-items": "center"}), vec![picture("c1", own(json!({}), small()))]),
+            row("d", json!({"display": "flex", "mobile:align-items": "center"}), vec![picture("d1", own(json!({}), small()))]),
             row("e", json!({"display": "grid"}), vec![picture("e1", json!({}))]),
         ]})
     };
-    let before = page(json!({"width": "50%"}), json!({}));
-    let after = page(told, json!({"align-self": "flex-start"}));
+    let (before, after) = (page(false), page(true));
 
     let db = old().await;
     let mut conn = SqliteConnection::connect(&db.url).await.unwrap();

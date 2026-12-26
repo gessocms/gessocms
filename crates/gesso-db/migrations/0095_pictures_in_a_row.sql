@@ -1,8 +1,10 @@
 -- The first program put each picture that has a WebP copy into an element of its
--- own, which took the height of the row it stands in. The picture kept its shape.
--- That element is gone from the layout since, as it never was on the canvas, so the
--- picture itself would be pulled as high as the row. Pages from then say what they
--- looked like: a picture in a row without a height starts at the top.
+-- own, which took the height of the row it stands in and got smaller with it. The
+-- picture kept its shape. That element is gone from the layout since, as it never
+-- was on the canvas, so the picture itself would be pulled as high as the row, and
+-- large ones beside each other would run past the page. Pages from then say what
+-- they looked like: a picture in a row without a height starts at the top, and it
+-- may get smaller.
 -- Only when this upgrade is the one that comes from the first program, whose newest
 -- step was 25. Whatever was published since looks as it did.
 CREATE TEMP TABLE from_the_first AS
@@ -23,25 +25,35 @@ pictures (id, live, tree, at, own, box) AS (
      WHERE n.type = 'object' AND n.path LIKE '%.children'
        AND json_extract(n.value, '$.kind') = 'image'
 )
-SELECT id, live, tree, at, row_number() OVER (PARTITION BY id, live ORDER BY at) AS nth
-  FROM pictures
- WHERE json_extract(box, '$.display') IN ('flex', 'inline-flex')
-   AND coalesce(json_extract(box, '$."flex-direction"'), json_extract(box, '$.flexDirection'), 'row')
-       NOT LIKE 'column%'
-   AND coalesce(json_extract(box, '$."align-items"'), json_extract(box, '$.alignItems'), 'stretch')
-       IN ('stretch', 'normal')
-   -- Elsewhere the row lines them up in another way.
-   AND box NOT LIKE '%:align-items"%' AND box NOT LIKE '%:alignItems"%'
-   -- These were told how to fill their place.
-   AND NOT EXISTS (SELECT 1 FROM json_each(coalesce(own, '{}'))
-                    WHERE key IN ('height', 'align-self', 'alignSelf', 'object-fit', 'objectFit'));
+SELECT id, live, tree, at, own, more, row_number() OVER (PARTITION BY id, live ORDER BY at) AS nth
+  FROM (SELECT id, live, tree, at, coalesce(own, '{}') AS own,
+               -- A null leaves its key out.
+               json_patch('{}', json_object(
+                   'align-self', iif(
+                       coalesce(json_extract(box, '$."align-items"'), json_extract(box, '$.alignItems'), 'stretch')
+                           IN ('stretch', 'normal')
+                       -- Elsewhere the row lines them up in another way.
+                       AND box NOT LIKE '%:align-items"%' AND box NOT LIKE '%:alignItems"%'
+                       -- These were told how to fill their place.
+                       AND NOT EXISTS (SELECT 1 FROM json_each(coalesce(own, '{}'))
+                                        WHERE key IN ('height', 'align-self', 'alignSelf', 'object-fit', 'objectFit')),
+                       'flex-start', NULL),
+                   'min-width', iif(
+                       NOT EXISTS (SELECT 1 FROM json_each(coalesce(own, '{}'))
+                                    WHERE key IN ('min-width', 'minWidth')),
+                       '0', NULL))) AS more
+          FROM pictures
+         WHERE json_extract(box, '$.display') IN ('flex', 'inline-flex')
+           AND coalesce(json_extract(box, '$."flex-direction"'), json_extract(box, '$.flexDirection'), 'row')
+               NOT LIKE 'column%')
+ WHERE more <> '{}';
 
 CREATE TEMP TABLE told AS
 WITH RECURSIVE told (id, live, nth, tree) AS (
-    SELECT id, live, 1, json_set(tree, at || '.style."align-self"', 'flex-start')
+    SELECT id, live, 1, json_set(tree, at || '.style', json(json_patch(own, more)))
       FROM rows_of_pictures WHERE nth = 1
     UNION ALL
-    SELECT t.id, t.live, r.nth, json_set(t.tree, r.at || '.style."align-self"', 'flex-start')
+    SELECT t.id, t.live, r.nth, json_set(t.tree, r.at || '.style', json(json_patch(r.own, r.more)))
       FROM told t JOIN rows_of_pictures r ON r.id = t.id AND r.live = t.live AND r.nth = t.nth + 1
 )
 SELECT id, live, tree FROM told
