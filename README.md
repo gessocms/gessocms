@@ -14,11 +14,20 @@
 
 ---
 
-Product docs: [docs.gessocms.com](https://docs.gessocms.com). The plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
+[Website](https://gessocms.com) · [Docs](https://docs.gessocms.com) · [Run it now](#run-locally) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md)
+
+## Status
+
+There is no release yet. You can build Gesso from the source and use everything that is described below. Before you rely on it, know what nobody has tried so far:
+
+- Claude and ChatGPT themselves. AI apps were tested with programs that stand in for them.
+- Moving a real website in. The importers were tested with example sites that we wrote ourselves.
+- The [deploy files](deploy/README.md) for Railway, Render, Fly, Coolify and CasaOS.
+- The Portuguese and Spanish texts of the editor, which no native speaker has read.
 
 ## Goal
 
-A CMS that does much with little memory and processor time, and gives an attacker little to work with. Published sites are static files, the core is Rust, and the programs of add-ons run in a WASM sandbox. [`bench/`](bench/README.md) has scripts to compare it with other systems. There are no results yet.
+A CMS that does much with little memory and processor time, and gives an attacker little to work with. Published sites are static files, the core is Rust, and the programs of add-ons run in a WASM sandbox. [`bench/`](bench/README.md) has scripts to compare it with other systems. There are no results yet, so nothing here says that Gesso is faster than another one.
 
 ## Why
 
@@ -31,18 +40,19 @@ Visual site builders are great to design in, but you rent them. Self-hosted CMSs
 - **Visual editor.** Click the canvas. **Edit** for writing; **Build** for layers, Design, Pages, and AI. Named versions include a visual comparison of the saved snapshot against the draft.
 - **Home and one menu.** What waits for you, your drafts and what goes live next, and the entries your role can use. Page library, activity, publishing calendar, starter templates (`local-business`, `chain`, `restaurant`, `club`, `event`, `north-studio`, `product-launch`, `blog`, `journal`, `portfolio`, `handbook`, `changelog`, `blank`), collections, appearance, forms, analytics, team, and a unified inbox.
 - **Email and password accounts.** Create an owner account with your email and a password. Optional WebAuthn passkeys live under **Account → Security**. Argon2id password hashes, a single-use recovery key, and multi-device session management. Owners invite teammates. Two-step sign-in with an authenticator app, which owners can require per role. First-run setup needs the token from the terminal unless your browser is on the same computer.
-- **Review before publishing.** Owner, editor, contributor, reviewer, and viewer roles. A site can require a second person to approve every change to the live site. Notifications in the workspace and by email, signed webhooks with retries, and an audit log with CSV export.
+- **Review before publishing.** Owner, editor, contributor, reviewer, and viewer roles, and roles of your own, for the whole site or a part of it. A site can require a second person to approve every change to the live site. Notifications in the workspace and by email, signed webhooks with retries, and an audit log with CSV export.
 - **Eleven first-party extensions.** RSS, llms.txt, JSON-LD Article, table of contents, reading time, home link, safer external links, a contact form hook, publish stats, and two for brands with many locations: a page for each, or a website for each. They ship in the binary.
 - **Add-ons from others.** Blocks from a checked template, and small WebAssembly programs that do only what an owner allows, without files or network. One file, no store. A [guide](docs-site/content/addons.md) and two examples show how to make one.
 - **Publish static HTML.** Publish a snapshot in the editor (with checks for links, pictures and search, an optional review, a schedule and a way back), and Gesso updates only the pages that changed. Deploy to Cloudflare Pages, Netlify or S3/R2, download a zip, or run `gesso publish --out dist`. Visitors hit files, not the app server.
 - **Headless too.** Published pages and collections on `GET /api/v1/…` and `GET`/`POST /graphql`. Drafts stay out. With a key, programs also write and publish: over `/api/v1/manage`, from the command line, or with the TypeScript client in `packages/client`.
+- **Moving in.** From WordPress (with pages made in Gutenberg, Elementor, Divi, WPBakery and Bricks), Ghost, Webflow, Hugo and other Markdown sites, HTML, spreadsheets and feeds. You see the plan first, and can take the whole import back. See [Import](docs-site/content/import.md).
+- **Several languages.** Pages, posts, the menu and forms are translated beside their originals, each language with its own addresses. The editor is in English, Portuguese (Brazil) and Spanish.
+- **Many locations.** One website with a [page for each shop](docs-site/content/locations.md), or a [website for each](docs-site/content/brand-network.md) that follows one head office. One change reaches all of them, or only some, and can be taken back.
 - **Media.** Searchable library, sniffed uploads, re-encoded rasters with small WebP versions in every size, sanitized SVGs, lossless PNG recompression, usage tracking, and replace-in-drafts.
 - **Forms and analytics.** Hosted forms on the running process. Opt-in page views and Core Web Vitals. Nothing is collected until an owner enables it.
 - **Connect an AI app.** Claude, ChatGPT and other MCP apps can read your site over `/mcp` and suggest changes, with a sign-in in the browser or a key. Nothing goes live until a person has kept it.
 - **Bring your own AI key.** Prompts go to the provider you configure (OpenAI, Anthropic, Google, Mistral, Groq, xAI). Save the key in the AI tab; it is encrypted on your server.
 - **One binary.** Run `gesso`, open a browser. Everything is in one SQLite file and one folder. There is no database server to run.
-
-Later: multi-site for franchises and agencies.
 
 ## Stack
 

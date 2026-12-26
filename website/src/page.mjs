@@ -108,6 +108,7 @@ function apps({ site, picture }) {
       ${rows([
         ['What it never gets', never],
         ['Without an app', `You can also ask in the editor, with ${key}.`],
+        ...(site.appsTried ? [] : [['Not tried yet', 'Gesso speaks MCP, the protocol of these apps. So far we have tested it with programs that stand in for them, not with Claude or ChatGPT themselves.']]),
       ])}
   </section>`;
   }
@@ -139,16 +140,18 @@ const cards = ({ picture }) => `<section class="wrap cards">
 const moving = ({ site }) => `<section class="wrap split" id="moving">
     <div>
       <h2>Bring your old site ${keep('with you')}</h2>
-      <p>From WordPress, Ghost, Webflow, Hugo, a spreadsheet or a feed. See what will be moved before anything happens. If you don’t like the result, undo the whole import.</p>
+      <p>From WordPress, Ghost, Webflow, Hugo, a spreadsheet or a feed. See what will be moved before anything happens. If you don’t like the result, undo the whole import.</p>${site.movesTried ? '' : `
+      <p>So far we have tried this with example sites that we wrote ourselves.</p>`}
       <p>No site yet? Start from a finished one for a local shop, a restaurant, a blog or a portfolio.</p>
       ${link(`${site.docs}/import/`, 'How moving works', ' class="more"')}
     </div>
       ${rows([
         ['Posts and pages', 'With their dates, categories and tags, and with the writers that the export names.'],
+        ['Page builders', 'Pages made in WordPress with Gutenberg, Elementor, Divi, WPBakery or Bricks become sections that you can edit. Gesso lists what it has no counterpart for.'],
         ['Pictures and files', 'Fetched from the old site, with their descriptions.'],
         ['Your old addresses', 'If the export names them, old links lead to the new pages. Gesso lists those that cannot.'],
         ['Your menu', 'Taken over if it is in the export. Otherwise Gesso makes one from your pages.'],
-        ['Forms', 'You make them again in Gesso, which also has an inbox for the messages.'],
+        ['Forms', 'Those of Contact Form 7, WPForms, Gravity Forms and three page builders come along. You make others again. Old messages stay behind.'],
         ['Comments and plugins', 'Stay behind. Gesso names what it finds before you start.'],
       ])}
   </section>`;
@@ -172,6 +175,7 @@ function speed({ site, speed: { place, systems } }) {
   if (!place) {
     return section(`<p>Nothing has been measured yet, so there is no number here. The scripts for it are public.</p>
       ${more('Look at the scripts')}`, rows([
+      ['Results', 'Not measured yet.'],
       ['What we will measure', 'The time from publishing a change until a visitor sees it, and the memory a system uses when nobody visits.'],
       ['Against what', 'WordPress, Ghost, EmDash, Zola, Payload, Strapi and Directus, all with the same content on the same computer.'],
       ['The rule', 'No result appears here until all of them have run. If one is faster than Gesso, you will read it here.'],
@@ -215,8 +219,10 @@ function install({ site }) {
       <p class="note">${note}</p>
       <p class="unseen" role="status"></p>
       ${rows([
-        ['For a team', 'Five roles, from owner to viewer. If you like, a second person has to approve what goes live. Each installation holds one site.'],
-        ['For developers', `Your published content over REST and GraphQL. ${link(`${site.docs}/api/`, 'The API')}`],
+        ['For a team', 'Five roles, from owner to viewer, and roles of your own, such as one for a single branch. If you like, a second person has to approve what goes live.'],
+        ['In several languages', 'Pages, posts, the menu and forms are translated beside their originals. The editor itself speaks English, Portuguese and Spanish. No native speaker has read the last two yet.'],
+        ['For many locations', `One website with a page for each shop, or a website for each that follows one brand. A change reaches all of them, or only some. ${link(`${site.docs}/locations/`, 'How locations work')}`],
+        ['For developers', `Your published content over REST and GraphQL. With a key, programs can also write and publish. ${link(`${site.docs}/api/`, 'The API')}`],
       ])}
     </div>
   </section>`;

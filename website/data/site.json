@@ -4,5 +4,7 @@
   "repo": "https://github.com/gessocms/gessocms",
   "demo": null,
   "install": null,
-  "suggestions": true
+  "suggestions": true,
+  "appsTried": false,
+  "movesTried": false
 }

@@ -45,7 +45,13 @@ test('every file the page names is there', () => {
 test('every link leads somewhere', () => {
   const ids = new Set(all(page, /\sid="([^"]+)"/g));
   for (const to of [...all(page, /href="\/?#([^"]+)"/g), ...all(lost, /href="\/#([^"]+)"/g)]) assert.ok(ids.has(to), `#${to}`);
-  for (const to of all(page, new RegExp(`href="${site.docs}/([^"]+)/"`, 'g'))) assert.ok(existsSync(at(`../docs-site/content/${to}.md`)), to);
+  // A page of the docs, or an address that leads on to one.
+  const docs = readdirSync(at('../docs-site/content'), { recursive: true }).filter((name) => name.endsWith('.md'));
+  const known = new Set(docs.flatMap((name) => {
+    const [, aliases = ''] = /^aliases = \[([^\]]*)\]/m.exec(readFileSync(at(`../docs-site/content/${name}`), 'utf8')) ?? [];
+    return [name.replace(/(\/_?index)?\.md$/, ''), ...all(aliases, /"\/?([^"]*?)\/?"/g)];
+  }));
+  for (const to of all(page, new RegExp(`href="${site.docs}/([^"]+)/"`, 'g'))) assert.ok(known.has(to), to);
   for (const to of all(page, new RegExp(`href="${site.repo}/(?:blob|tree)/main/([^"]+)"`, 'g'))) assert.ok(existsSync(at(`../${to}`)), to);
 });
 
@@ -71,6 +77,13 @@ test('in both positions the page says how to connect an app, what the AI never g
     assert.match(html, /never gets<\/dt><dd>Messages from your visitors, passwords/);
     assert.match(html, /access key from an AI provider/);
   }
+});
+
+test('what was only tried with stand-ins and examples says so, until it was tried for real', () => {
+  const now = draw({ appsTried: false, movesTried: false });
+  assert.match(now, /not with Claude or ChatGPT themselves/);
+  assert.match(now, /example sites that we wrote ourselves/);
+  assert.doesNotMatch(draw({ appsTried: true, movesTried: true }), /Not tried yet|example sites/);
 });
 
 test('the installer puts gesso where the second command looks for it', () => {
@@ -108,7 +121,8 @@ const every = (id, more) => SYSTEMS.map(([one, , api]) => run(one, {
 test('before anything was measured it says so, and shows no table', () => {
   const now = draw();
   assert.match(now, /Nothing has been measured yet/);
-  assert.doesNotMatch(now, /<table|Every system (runs|ran)|>Speed<|Not measured/);
+  assert.match(now, /<dt>Results<\/dt><dd>Not measured yet\.</);
+  assert.doesNotMatch(now, /<table|Every system (runs|ran)|>Speed</);
   // Each system that will be compared has its name there.
   for (const [, name] of SYSTEMS) if (name !== 'WordPress with a cache') assert.ok(now.includes(name), name);
 });
