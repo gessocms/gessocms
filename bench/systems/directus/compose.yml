@@ -1,11 +1,14 @@
 # Directus with PostgreSQL and the Redis cache its deployment guide sets up.
 name: bench-directus
+# Finds the other containers and no other computer, so nothing leaves this one.
+x-alone: &alone ["127.0.0.1"]
 services:
   web:
     image: directus/directus:12.8.0@sha256:6bb943bdbcbce928bde9e58c7c66c93e939f2178b4731eba3e6ca2d1aeae5365
     cpuset: "0,1"
     mem_limit: 1152m
     memswap_limit: 1152m
+    dns: *alone
     environment:
       SECRET: only-for-this-benchmark-only-for-this-benchmark
       PUBLIC_URL: http://localhost:4906
@@ -22,8 +25,12 @@ services:
       CACHE_AUTO_PURGE: "true"
       CACHE_STORE: redis
       REDIS: redis://cache:6379
-      # Its terms may not let you turn this off. Read them before you publish.
+      # Without a license it counts requests in any case and would send the sums.
       TELEMETRY: "false"
+      # No system here writes a line for each request.
+      LOG_LEVEL: warn
+      # Would answer 503 as soon as its one process is busy.
+      PRESSURE_LIMITER_ENABLED: "false"
       PROJECT_OWNER_ENABLED: "false"
     ports: ["127.0.0.1:4906:8055"]
     depends_on:
@@ -46,7 +53,10 @@ services:
     volumes: [data:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "bench"]
-      interval: 2s
-      retries: 60
+      # Often while it starts, and then as rarely as the one of Gesso, as every
+      # check costs processor time.
+      interval: 30s
+      start_period: 120s
+      start_interval: 250ms
 volumes:
   data:

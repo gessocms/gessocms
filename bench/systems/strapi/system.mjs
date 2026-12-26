@@ -9,9 +9,9 @@ export default {
   port: 4904,
   service: { host: "web", port: 1337 },
   // Answers once the posts are in, as the start puts them there.
-  ready: "/favicon.ico",
+  ready: "/_health",
   api: {
-    post: (p) => `/api/posts?filters[slug][$eq]=${p.slug}`,
+    post: (p) => `/api/posts?filters[slug][$eq]=${p.slug}&pagination[withCount]=false`,
     list: "/api/posts?sort=date:desc&pagination[pageSize]=10",
   },
 
@@ -22,6 +22,21 @@ export default {
       const { data } = (await ask(`${url}/api/posts?sort=slug&fields[0]=slug&pagination[pageSize]=100&pagination[page]=${page}`)).json;
       for (const item of data) posts.find((p) => p.slug === item.slug).id = item.documentId;
     }
+  },
+
+  admin: {
+    async enter(page, { url }) {
+      const person = { email: "bench@example.com", password: "Only-for-this-benchmark-1" };
+      // The first one to come becomes the owner. Later there is one already.
+      await page.request.post(`${url}/admin/register-admin`, { data: { firstname: "Bench", ...person } });
+      await page.goto(`${url}/admin/auth/login`);
+      await page.fill('input[name="email"]', person.email);
+      await page.fill('input[name="password"]', person.password);
+      await page.click('button[type="submit"]');
+      await page.waitForURL((to) => !to.pathname.includes("/auth/"));
+    },
+    open: (post) => `/admin/content-manager/collection-types/api::post.post/${post.id}`,
+    ready: (page) => [page.locator('input[name="title"]'), page.locator(".CodeMirror-line")],
   },
 
   // The API publishes what it changes.

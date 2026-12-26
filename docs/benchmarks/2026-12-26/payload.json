@@ -1,0 +1,642 @@
+{
+ "system": "Payload",
+ "version": "3.97.0, Next.js 16.5.3, Node 24.24.0, PostgreSQL 17.12",
+ "setup": "Content API only, with the address of the post indexed. Its websites are Next.js apps that everybody writes for themselves.",
+ "quick": false,
+ "containers": true,
+ "commit": "e8ea6949411a72db339fdaaabcf12a773ddb0be9",
+ "machine": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "memoryGiB": 24,
+  "system": "Darwin 25.6.0 arm64"
+ },
+ "posts": 500,
+ "plan": {
+  "rounds": 3,
+  "starts": 3,
+  "settle": 30,
+  "idle": 60,
+  "warmup": 5,
+  "seconds": 15,
+  "rates": [
+   50,
+   500,
+   2000
+  ],
+  "edits": 5
+ },
+ "pages": {
+  "api post": {
+   "bytes": 3606,
+   "sent": 1784,
+   "compressed": "gzip"
+  },
+  "api list": {
+   "bytes": 36576,
+   "sent": 14104,
+   "compressed": "gzip"
+  }
+ },
+ "rounds": [
+  {
+   "date": "2026-12-26T16:34:41.074Z",
+   "order": 1,
+   "startMs": [
+    1627,
+    1650,
+    1572
+   ],
+   "load": {
+    "api post": [
+     {
+      "rate": null,
+      "connections": 32,
+      "threads": 2,
+      "seconds": 15,
+      "sent": 47428,
+      "perSecond": 3160,
+      "p50": 9.232,
+      "p95": 17.517,
+      "p99": 22.484,
+      "max": 59.414,
+      "bytesPerAnswer": 2548,
+      "failed": 0,
+      "statuses": {
+       "200": 47428
+      },
+      "generatorBusy": 0.04
+     },
+     {
+      "rate": 50,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 750,
+      "perSecond": 50,
+      "p50": 4.206,
+      "p95": 5.54,
+      "p99": 10.85,
+      "max": 37.001,
+      "bytesPerAnswer": 2549,
+      "failed": 0,
+      "statuses": {
+       "200": 750
+      },
+      "generatorBusy": 0.02
+     },
+     {
+      "rate": 500,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 7500,
+      "perSecond": 500,
+      "p50": 3.184,
+      "p95": 7.548,
+      "p99": 20.171,
+      "max": 59.251,
+      "bytesPerAnswer": 2548,
+      "failed": 0,
+      "statuses": {
+       "200": 7500
+      },
+      "generatorBusy": 0.04
+     },
+     {
+      "rate": 2000,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 30000,
+      "perSecond": 2000,
+      "p50": 3.42,
+      "p95": 12.552,
+      "p99": 66.137,
+      "max": 107.353,
+      "bytesPerAnswer": 2548,
+      "failed": 0,
+      "statuses": {
+       "200": 30000
+      },
+      "generatorBusy": 0.05
+     },
+     {
+      "rate": null,
+      "connections": 32,
+      "threads": 2,
+      "seconds": 15,
+      "sent": 44783,
+      "perSecond": 2983,
+      "p50": 9.687,
+      "p95": 18.362,
+      "p99": 23.479,
+      "max": 104.448,
+      "bytesPerAnswer": 2548,
+      "failed": 0,
+      "statuses": {
+       "200": 44783
+      },
+      "generatorBusy": 0.04,
+      "whileChanging": true,
+      "changes": 16
+     }
+    ],
+    "api list": [
+     {
+      "rate": null,
+      "connections": 32,
+      "threads": 2,
+      "seconds": 15,
+      "sent": 24899,
+      "perSecond": 1658,
+      "p50": 17.752,
+      "p95": 31.38,
+      "p99": 36.965,
+      "max": 108.302,
+      "bytesPerAnswer": 14787,
+      "failed": 0,
+      "statuses": {
+       "200": 24899
+      },
+      "generatorBusy": 0.03
+     },
+     {
+      "rate": 50,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 750,
+      "perSecond": 50,
+      "p50": 5.909,
+      "p95": 10.387,
+      "p99": 24.142,
+      "max": 42.863,
+      "bytesPerAnswer": 14787,
+      "failed": 0,
+      "statuses": {
+       "200": 750
+      },
+      "generatorBusy": 0.02
+     },
+     {
+      "rate": 500,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 7500,
+      "perSecond": 500,
+      "p50": 3.183,
+      "p95": 9.351,
+      "p99": 19.871,
+      "max": 94.626,
+      "bytesPerAnswer": 14787,
+      "failed": 0,
+      "statuses": {
+       "200": 7500
+      },
+      "generatorBusy": 0.03
+     },
+     {
+      "rate": 2000,
+      "tooMany": true
+     }
+    ]
+   },
+   "editMs": {
+    "api": [
+     21,
+     9,
+     7,
+     6,
+     6
+    ]
+   },
+   "idle": {
+    "memoryMiB": 83.1,
+    "withFilesMiB": 86.9,
+    "cpuPercentOfOneCore": 0.153,
+    "computerBusyPercent": 4.9
+   },
+   "afterLoadMiB": 313.2,
+   "browser": {
+    "admin": {
+     "firstMs": 346,
+     "againMs": 30,
+     "requests": 17,
+     "bytes": 729093,
+     "kinds": {
+      "Document": 23932,
+      "Stylesheet": 48128,
+      "Script": 657033
+     },
+     "elsewhere": [
+      "www.gravatar.com"
+     ]
+    }
+   }
+  },
+  {
+   "date": "2026-12-26T18:09:28.067Z",
+   "order": 2,
+   "startMs": [
+    1996,
+    1545,
+    1543
+   ],
+   "load": {
+    "api post": [
+     {
+      "rate": null,
+      "connections": 32,
+      "threads": 2,
+      "seconds": 15,
+      "sent": 47329,
+      "perSecond": 3153,
+      "p50": 9.228,
+      "p95": 17.806,
+      "p99": 23.487,
+      "max": 68.265,
+      "bytesPerAnswer": 2549,
+      "failed": 0,
+      "statuses": {
+       "200": 47329
+      },
+      "generatorBusy": 0.04
+     },
+     {
+      "rate": 50,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 750,
+      "perSecond": 50,
+      "p50": 3.964,
+      "p95": 5.868,
+      "p99": 10.554,
+      "max": 30.434,
+      "bytesPerAnswer": 2551,
+      "failed": 0,
+      "statuses": {
+       "200": 750
+      },
+      "generatorBusy": 0.02
+     },
+     {
+      "rate": 500,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 7500,
+      "perSecond": 500,
+      "p50": 3.349,
+      "p95": 7.776,
+      "p99": 17.947,
+      "max": 49.949,
+      "bytesPerAnswer": 2549,
+      "failed": 0,
+      "statuses": {
+       "200": 7500
+      },
+      "generatorBusy": 0.04
+     },
+     {
+      "rate": 2000,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 30000,
+      "perSecond": 2000,
+      "p50": 3.218,
+      "p95": 14.443,
+      "p99": 44.109,
+      "max": 80.687,
+      "bytesPerAnswer": 2549,
+      "failed": 0,
+      "statuses": {
+       "200": 30000
+      },
+      "generatorBusy": 0.05
+     },
+     {
+      "rate": null,
+      "connections": 32,
+      "threads": 2,
+      "seconds": 15,
+      "sent": 45596,
+      "perSecond": 3038,
+      "p50": 9.592,
+      "p95": 17.702,
+      "p99": 21.634,
+      "max": 121.075,
+      "bytesPerAnswer": 2549,
+      "failed": 0,
+      "statuses": {
+       "200": 45596
+      },
+      "generatorBusy": 0.04,
+      "whileChanging": true,
+      "changes": 16
+     }
+    ],
+    "api list": [
+     {
+      "rate": null,
+      "connections": 32,
+      "threads": 2,
+      "seconds": 15,
+      "sent": 24979,
+      "perSecond": 1663,
+      "p50": 17.689,
+      "p95": 30.794,
+      "p99": 36.908,
+      "max": 60.265,
+      "bytesPerAnswer": 14787,
+      "failed": 0,
+      "statuses": {
+       "200": 24979
+      },
+      "generatorBusy": 0.03
+     },
+     {
+      "rate": 50,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 750,
+      "perSecond": 50,
+      "p50": 5.38,
+      "p95": 10.908,
+      "p99": 22.794,
+      "max": 35.866,
+      "bytesPerAnswer": 14787,
+      "failed": 0,
+      "statuses": {
+       "200": 750
+      },
+      "generatorBusy": 0.02
+     },
+     {
+      "rate": 500,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 7500,
+      "perSecond": 500,
+      "p50": 2.948,
+      "p95": 9.383,
+      "p99": 19.39,
+      "max": 81.233,
+      "bytesPerAnswer": 14787,
+      "failed": 0,
+      "statuses": {
+       "200": 7500
+      },
+      "generatorBusy": 0.03
+     },
+     {
+      "rate": 2000,
+      "tooMany": true
+     }
+    ]
+   },
+   "editMs": {
+    "api": [
+     19,
+     6,
+     6,
+     6,
+     5
+    ]
+   },
+   "idle": {
+    "memoryMiB": 81,
+    "withFilesMiB": 84.8,
+    "cpuPercentOfOneCore": 0.118,
+    "computerBusyPercent": 5.1
+   },
+   "afterLoadMiB": 311.8,
+   "browser": {
+    "admin": {
+     "firstMs": 342,
+     "againMs": 41,
+     "requests": 17,
+     "bytes": 729173,
+     "kinds": {
+      "Document": 24012,
+      "Stylesheet": 48128,
+      "Script": 657033
+     },
+     "elsewhere": [
+      "www.gravatar.com"
+     ]
+    }
+   }
+  },
+  {
+   "date": "2026-12-26T18:42:19.043Z",
+   "order": 3,
+   "startMs": [
+    1574,
+    1589,
+    1559
+   ],
+   "load": {
+    "api post": [
+     {
+      "rate": null,
+      "connections": 32,
+      "threads": 2,
+      "seconds": 15,
+      "sent": 46879,
+      "perSecond": 3123,
+      "p50": 9.303,
+      "p95": 18.435,
+      "p99": 23.421,
+      "max": 63.981,
+      "bytesPerAnswer": 2549,
+      "failed": 0,
+      "statuses": {
+       "200": 46879
+      },
+      "generatorBusy": 0.04
+     },
+     {
+      "rate": 50,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 750,
+      "perSecond": 50,
+      "p50": 3.884,
+      "p95": 5.768,
+      "p99": 13.004,
+      "max": 27.702,
+      "bytesPerAnswer": 2551,
+      "failed": 0,
+      "statuses": {
+       "200": 750
+      },
+      "generatorBusy": 0.02
+     },
+     {
+      "rate": 500,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 7500,
+      "perSecond": 500,
+      "p50": 3.148,
+      "p95": 7.933,
+      "p99": 20.226,
+      "max": 103.125,
+      "bytesPerAnswer": 2549,
+      "failed": 0,
+      "statuses": {
+       "200": 7500
+      },
+      "generatorBusy": 0.04
+     },
+     {
+      "rate": 2000,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 30000,
+      "perSecond": 1999,
+      "p50": 3.462,
+      "p95": 13.467,
+      "p99": 45.46,
+      "max": 103.81,
+      "bytesPerAnswer": 2549,
+      "failed": 0,
+      "statuses": {
+       "200": 30000
+      },
+      "generatorBusy": 0.05
+     },
+     {
+      "rate": null,
+      "connections": 32,
+      "threads": 2,
+      "seconds": 15,
+      "sent": 45081,
+      "perSecond": 3003,
+      "p50": 9.621,
+      "p95": 18.553,
+      "p99": 23.378,
+      "max": 121.619,
+      "bytesPerAnswer": 2549,
+      "failed": 0,
+      "statuses": {
+       "200": 45081
+      },
+      "generatorBusy": 0.04,
+      "whileChanging": true,
+      "changes": 16
+     }
+    ],
+    "api list": [
+     {
+      "rate": null,
+      "connections": 32,
+      "threads": 2,
+      "seconds": 15,
+      "sent": 24449,
+      "perSecond": 1628,
+      "p50": 17.861,
+      "p95": 32.317,
+      "p99": 37.973,
+      "max": 92.102,
+      "bytesPerAnswer": 14787,
+      "failed": 0,
+      "statuses": {
+       "200": 24449
+      },
+      "generatorBusy": 0.03
+     },
+     {
+      "rate": 50,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 750,
+      "perSecond": 50,
+      "p50": 5.746,
+      "p95": 8.771,
+      "p99": 23.309,
+      "max": 39.194,
+      "bytesPerAnswer": 14787,
+      "failed": 0,
+      "statuses": {
+       "200": 750
+      },
+      "generatorBusy": 0.02
+     },
+     {
+      "rate": 500,
+      "connections": 128,
+      "threads": 1,
+      "seconds": 15,
+      "sent": 7500,
+      "perSecond": 499,
+      "p50": 2.949,
+      "p95": 10.807,
+      "p99": 20.338,
+      "max": 80.64,
+      "bytesPerAnswer": 14787,
+      "failed": 0,
+      "statuses": {
+       "200": 7500
+      },
+      "generatorBusy": 0.03
+     },
+     {
+      "rate": 2000,
+      "tooMany": true
+     }
+    ]
+   },
+   "editMs": {
+    "api": [
+     21,
+     11,
+     7,
+     6,
+     5
+    ]
+   },
+   "idle": {
+    "memoryMiB": 82.8,
+    "withFilesMiB": 86.6,
+    "cpuPercentOfOneCore": 0.131,
+    "computerBusyPercent": 4.8
+   },
+   "afterLoadMiB": 336.1,
+   "browser": {
+    "admin": {
+     "firstMs": 309,
+     "againMs": 38,
+     "requests": 16,
+     "bytes": 459208,
+     "kinds": {
+      "Document": 24060,
+      "Stylesheet": 48128,
+      "Script": 387020
+     },
+     "elsewhere": [
+      "www.gravatar.com"
+     ]
+    }
+   }
+  }
+ ],
+ "place": {
+  "docker": "29.2.1",
+  "engine": "Docker Desktop, Linux 6.12.68-linuxkit, 10 cores, 8217317376 bytes of memory",
+  "images": [
+   "postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325 sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325",
+   "bench/payload:local sha256:30713443181ccc96a13ac2c9a3f649e051ba6ad89c4877c2c4cb31b8a07dc7a4"
+  ]
+ }
+}

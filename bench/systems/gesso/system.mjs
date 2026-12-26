@@ -49,6 +49,18 @@ export default {
     return { api, site: site.id };
   },
 
+  admin: {
+    async enter(page, { url }) {
+      await page.goto(`${url}/editor/`);
+      await page.getByLabel("Email").fill("bench@example.com");
+      await page.getByLabel("Password", { exact: true }).fill("only for this benchmark 4848");
+      await page.keyboard.press("Enter");
+      await page.getByRole("navigation").first().waitFor();
+    },
+    open: (post) => `/editor/?item=${post.id}`,
+    ready: (page, post) => [page.getByRole("textbox", { name: "Title" }), page.getByText(`End of post ${post.number}.`)],
+  },
+
   async retitle({ post, title }) {
     await api(`/items/${post.id}`, { set: { title } }, "PATCH");
     await api(`/collections/${collection}/items/bulk`, { action: "publish", ids: [post.id] });

@@ -55,6 +55,7 @@ bash .github/scripts/release-notes.sh "${version}-check" | grep -q 'gh attestati
 echo "== benchmark scripts"
 if command -v node >/dev/null; then
   while IFS= read -r file; do node --check "$file"; done < <(git ls-files 'bench/*.mjs')
+  node --test "bench/lib/*.test.mjs"
 fi
 
 echo "== compose files"

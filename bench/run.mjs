@@ -1,166 +1,310 @@
 #!/usr/bin/env node
-// Measure one system. See README.md.
+// Measure systems, one at a time and in turns. See README.md.
 //
-//   node run.mjs <system> [--quick] [--keep] [--binary <gesso> [--port <port>]]
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+//   node run.mjs <system>… [--rounds 3] [--quick] [--keep] [--beside <command>]
+//                [--browser <chromium>] [--linux <gesso>]
+//                [--binary <gesso> [--port <port>]]
+import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { gunzipSync } from "node:zlib";
+import { browse } from "./lib/browser.mjs";
 import { LIST, POSTS, write } from "./lib/content.mjs";
 import { inContainers } from "./lib/docker.mjs";
-import { sleep, until } from "./lib/http.mjs";
+import { PAGE, each, sleep, until } from "./lib/http.mjs";
 import { asProgram } from "./lib/program.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
-const { values: flags, positionals: [id] } = parseArgs({
+const { values: flags, positionals: names } = parseArgs({
   allowPositionals: true,
   options: {
     quick: { type: "boolean" },
     keep: { type: "boolean" },
+    rounds: { type: "string" },
+    // Runs during each measurement: for example a lock that keeps other work on
+    // this computer away. It says a line when it is ready, and ends with its input.
+    beside: { type: "string" },
+    // Opens pages and the screen to change a post in this Chromium.
+    browser: { type: "string" },
+    // A program for Linux to put into the container, instead of building the image.
+    linux: { type: "string" },
     binary: { type: "string" },
     port: { type: "string", default: "4984" },
   },
 });
-if (!id || !existsSync(`${here}systems/${id}/system.mjs`)) {
-  console.error("usage: node run.mjs <folder in systems/> [--quick] [--keep] [--binary <gesso>]");
+if (!names.length || names.some((id) => !existsSync(`${here}systems/${id}/system.mjs`))) {
+  console.error("usage: node run.mjs <folder in systems/>… [--rounds <n>] [--quick] [--keep] [--binary <gesso>]");
   process.exit(2);
 }
-if (flags.binary && id !== "gesso") throw new Error("--binary is for gesso");
+if (flags.binary && names.join() !== "gesso") throw new Error("--binary is for gesso");
 
 // A quick run finds mistakes in a setup. Its numbers are not worth keeping.
 const plan = flags.quick
-  ? { starts: 2, settle: 3, idle: 5, warmup: 1, seconds: 2, rounds: 1, rates: [50, 500], edits: 3 }
-  : { starts: 5, settle: 60, idle: 60, warmup: 10, seconds: 20, rounds: 3, rates: [50, 500, 2000], edits: 10 };
+  ? { rounds: 1, starts: 1, settle: 3, idle: 5, warmup: 1, seconds: 2, rates: [50, 500], edits: 2 }
+  : { rounds: 3, starts: 3, settle: 30, idle: 60, warmup: 5, seconds: 15, rates: [50, 500, 2000], edits: 5 };
+if (flags.rounds) plan.rounds = Number(flags.rounds);
 
-const system = (await import(`./systems/${id}/system.mjs`)).default;
-const place = flags.binary ? asProgram(flags.binary, Number(flags.port)) : inContainers(id, system);
-const { url } = place;
+if (flags.linux) {
+  const folder = `${here}out/program/`;
+  mkdirSync(folder, { recursive: true });
+  copyFileSync(flags.linux, `${folder}gesso`);
+  copyFileSync(`${here}systems/gesso/program.Dockerfile`, `${folder}Dockerfile`);
+  process.env.BENCH_GESSO = folder;
+}
+
 const posts = write(`${here}out`);
-const median = (list) => list.toSorted((a, b) => a - b)[Math.floor(list.length / 2)];
-const say = (text) => console.error(`== ${text}`);
-const kinds = ["website", "api"].filter((kind) => system[kind]);
-const seen = system[kinds[0]];
+const say = (text) => console.error(`${new Date().toTimeString().slice(0, 8)} ${text}`);
+const mib = (bytes) => Number((bytes / 2 ** 20).toFixed(1));
+let failed = false;
+
+const git = (...words) => execFileSync("git", words, { cwd: here, encoding: "utf8" }).trim();
+let commit = null;
+try {
+  commit = git("rev-parse", "HEAD") + (git("status", "--porcelain") ? " with changes" : "");
+} catch { /* a download without git */ }
+
+async function beside() {
+  if (!flags.beside) return () => {};
+  const child = spawn(flags.beside, { shell: true, stdio: ["pipe", "pipe", "inherit"] });
+  await new Promise((resolve, reject) => {
+    child.stdout.once("data", resolve);
+    child.once("exit", (code) => reject(new Error(`${flags.beside} ended with ${code}`)));
+  });
+  return () => child.stdin.end();
+}
+
+/** How busy this whole computer was, in percent of all its cores. */
+function computer() {
+  const now = () => os.cpus().reduce(([busy, all], { times: t }) => {
+    const sum = t.user + t.nice + t.sys + t.irq + t.idle;
+    return [busy + sum - t.idle, all + sum];
+  }, [0, 0]);
+  const [busy, all] = now();
+  return () => {
+    const [b, a] = now();
+    return Number(((100 * (b - busy)) / (a - all)).toFixed(1));
+  };
+}
 
 /** What one address sends: that it is the right thing, and how large it is. */
-async function look(path, wanted) {
+async function look(url, path, wanted) {
   // Twice, as some systems fill a cache first.
-  for (let i = 0; i < 2; i++) await fetch(url + path).then((a) => a.arrayBuffer());
+  for (let i = 0; i < 2; i++) await fetch(url + path, { headers: PAGE }).then((a) => a.arrayBuffer());
   const { request } = await import("node:http");
-  const answer = await new Promise((resolve, reject) => {
-    request(url + path, { headers: { "accept-encoding": "gzip" } }, (res) => {
+  const { res, body } = await new Promise((resolve, reject) => {
+    request(url + path, { headers: { ...PAGE, "accept-encoding": "gzip" } }, (res) => {
       const parts = [];
       res.on("data", (part) => parts.push(part)).on("end", () => resolve({ res, body: Buffer.concat(parts) }));
     }).on("error", reject).end();
   });
-  const { res, body } = answer;
   if (res.statusCode !== 200) throw new Error(`${path}: ${res.statusCode}`);
   const text = (res.headers["content-encoding"] === "gzip" ? gunzipSync(body) : body).toString();
   for (const part of wanted) if (!text.includes(part)) throw new Error(`${path} does not contain "${part}"`);
   return { bytes: Buffer.byteLength(text), sent: body.length, compressed: res.headers["content-encoding"] ?? null };
 }
 
-const result = {
-  system: system.name,
-  version: system.version,
-  setup: system.setup_notes,
-  quick: Boolean(flags.quick),
-  containers: !flags.binary,
-  date: new Date().toISOString(),
-  machine: { cpu: os.cpus()[0].model, cores: os.cpus().length, memoryGiB: Math.round(os.totalmem() / 2 ** 30), system: `${os.type()} ${os.release()} ${os.arch()}` },
-  posts: POSTS,
-  plan,
-  pages: {},
-  load: {},
-};
-try {
-  result.commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: here, encoding: "utf8" }).trim();
-  if (execFileSync("git", ["status", "--porcelain"], { cwd: here, encoding: "utf8" })) result.commit += " with changes";
-} catch { /* a download without git */ }
-
-try {
+/** Start a system, fill it, check it, and leave it stopped. */
+async function fill(id) {
+  const system = (await import(`./systems/${id}/system.mjs`)).default;
+  // What a system remembers about a post, such as its ID, is its own.
+  const own = posts.map((p) => ({ ...p }));
+  const place = flags.binary ? asProgram(flags.binary, Number(flags.port)) : inContainers(id, system);
+  const { url } = place;
+  const kinds = ["website", "api"].filter((kind) => system[kind]);
+  const result = {
+    system: system.name,
+    version: system.version,
+    setup: system.setup_notes,
+    quick: Boolean(flags.quick),
+    containers: !flags.binary,
+    commit,
+    machine: { cpu: os.cpus()[0].model, cores: os.cpus().length, memoryGiB: Math.round(os.totalmem() / 2 ** 30), system: `${os.type()} ${os.release()} ${os.arch()}` },
+    posts: POSTS,
+    plan,
+    pages: {},
+    rounds: [],
+  };
+  const it = { id, system, posts: own, place, kinds, result, newest: own.at(-1) };
   say(`${system.name}: start and fill with ${POSTS} posts`);
-  await system.prepare?.({ posts });
-  await place.start();
-  await until(url + (system.ready ?? "/healthz"), undefined, { limit: 600_000 });
-  await system.setup({ url, posts, exec: place.exec, run: place.run, logs: place.logs });
-  const newest = posts.at(-1);
-  await until(url + seen.post(newest), (text) => text.includes(newest.title));
-  result.place = place.describe();
-
-  say("check that every address has its content");
-  for (const kind of kinds) {
-    const { post, list } = system[kind];
-    for (const p of [posts[0], posts[Math.floor(POSTS / 2)], newest]) {
-      result.pages[`${kind} post`] = await look(post(p), [p.title, `End of post ${p.number}.`]);
+  open.push(it);
+  try {
+    await system.prepare?.({ posts: own });
+    await place.start();
+    await until(url + (system.ready ?? "/healthz"), undefined, { limit: 600_000, alive: place.alive });
+    await system.setup({ url, posts: own, exec: place.exec, run: place.run, logs: place.logs });
+    await until(url + system[kinds[0]].post(it.newest), (text) => text.includes(it.newest.title));
+    result.place = place.describe();
+    if (flags.linux && id === "gesso") {
+      result.setup = result.setup.replace("Built from source.", "A program built before, in a container with Debian.");
+      result.program = { sha256: createHash("sha256").update(readFileSync(flags.linux)).digest("hex"), bytes: readFileSync(flags.linux).length };
     }
-    const shown = posts.slice(-LIST);
-    // The order of a list is up to the system, its length is not.
-    result.pages[`${kind} list`] = await look(list, [kind === "website" ? "Post 0" : '"', ...(system.newestFirst === false ? [] : [shown.at(-1).title])]);
+    for (const kind of kinds) {
+      const { post, list } = system[kind];
+      for (const p of [own[0], own[Math.floor(POSTS / 2)], it.newest]) {
+        result.pages[`${kind} post`] = await look(url, post(p), [p.title, `End of post ${p.number}.`]);
+      }
+      // The ten newest posts, and from an API with their whole text.
+      result.pages[`${kind} list`] = await look(url, list, own.slice(-LIST).flatMap((p) => [p.title, ...(kind === "api" ? [`End of post ${p.number}.`] : [])]));
+    }
+  } catch (error) {
+    await finish(it);
+    throw error;
   }
+  await place.stop();
+  return it;
+}
 
-  say(`start again ${plan.starts} times`);
-  const starts = [];
+async function measure({ system, posts, place, kinds, result, newest }, order) {
+  const { url } = place;
+  const round = { date: new Date().toISOString(), order, startMs: [], load: {}, editMs: {} };
+  const seen = system[kinds[0]];
+
+  say(`${system.name}: start ${plan.starts} times`);
   for (let i = 0; i < plan.starts; i++) {
-    await place.stop();
+    if (i) await place.stop();
     const from = performance.now();
     await place.resume();
     await until(url + seen.post(newest), (text) => text.includes(newest.title), { every: 5 });
-    starts.push(performance.now() - from);
+    round.startMs.push(Math.round(performance.now() - from));
   }
-  result.startMs = { median: Math.round(median(starts)), all: starts.map(Math.round) };
 
-  say(`nobody there for ${plan.settle + plan.idle} s`);
+  say(`${system.name}: nobody there for ${plan.settle + plan.idle} s`);
   await sleep(plan.settle * 1000);
-  const before = await place.usage();
+  const others = computer();
+  const [from, before] = [performance.now(), await place.usage()];
   await sleep(plan.idle * 1000);
   const after = await place.usage();
-  result.idle = {
-    memoryMiB: Number((after.memory / 2 ** 20).toFixed(1)),
-    cpuPercentOfOneCore: Number(((after.cpuMs - before.cpuMs) / (plan.idle * 10)).toFixed(3)),
+  round.idle = {
+    memoryMiB: mib(after.memory),
+    withFilesMiB: mib(after.withFiles ?? after.memory),
+    cpuPercentOfOneCore: Number(((100 * (after.cpuMs - before.cpuMs)) / (performance.now() - from)).toFixed(3)),
+    // Nothing of ours runs in this minute, so this is other work.
+    computerBusyPercent: others(),
   };
 
+  let edits = 0;
+  const retitle = async (kind) => {
+    const n = edits++;
+    const post = posts[(n * 37) % POSTS];
+    const title = `Edited ${kind} ${order} ${n} ${newest.title}`;
+    await system.retitle({ url, post, title, exec: place.exec });
+    return { post, title };
+  };
   for (const kind of kinds) {
     const { post, list } = system[kind];
     // All posts in turn, so that a cache of one page is no help.
     for (const [name, paths] of [["post", posts.map(post)], ["list", [list]]]) {
-      say(`load: ${kind} ${name}`);
-      await place.load({ paths, seconds: plan.warmup, connections: 8 });
-      const runs = [];
-      for (const rate of [...plan.rates, null]) {
-        const rounds = [];
-        for (let i = 0; i < plan.rounds; i++) rounds.push(await place.load({ paths, seconds: plan.seconds, connections: rate ? 128 : 32, rate }));
-        rounds.sort((a, b) => (rate ? a.p99 - b.p99 : a.perSecond - b.perSecond));
-        const middle = rounds[Math.floor(rounds.length / 2)];
-        runs.push({ ...middle, spread: rounds.map((r) => (rate ? r.p99 : r.perSecond)) });
+      say(`${system.name}: load, ${kind} ${name}`);
+      // Each address once, so that every cache is full, and then all together.
+      await each(paths, 4, (path) => fetch(url + path, { headers: PAGE }).then((a) => a.arrayBuffer()));
+      const load = (more) => place.load({ paths, seconds: plan.seconds, ...more });
+      await load({ seconds: plan.warmup, connections: 8 });
+      const runs = [await load({ connections: 32, threads: 2 })];
+      const most = runs[0].perSecond;
+      for (const rate of plan.rates) {
+        await sleep(1000);
+        // More than it can answer only says how long the queue got.
+        runs.push(rate < most ? await load({ connections: 128, rate }) : { rate, tooMany: true });
       }
-      result.load[`${kind} ${name}`] = runs;
+      if (name === "post" && system.retitle) {
+        // Caches are empty again after a change. The time of a change is measured below.
+        let going = true;
+        let changes = 0;
+        const changing = (async () => {
+          while (going) {
+            const next = performance.now() + 1000;
+            await retitle(kind);
+            changes++;
+            await sleep(Math.max(0, next - performance.now()));
+          }
+        })();
+        changing.catch(() => {});
+        const run = await load({ connections: 32, threads: 2 });
+        going = false;
+        await changing;
+        runs.push({ ...run, whileChanging: true, changes });
+      }
+      round.load[`${kind} ${name}`] = runs;
     }
   }
-  result.afterLoad = { memoryMiB: Number(((await place.usage()).memory / 2 ** 20).toFixed(1)) };
+  round.afterLoadMiB = mib((await place.usage()).memory);
 
   // For the website and for the API on their own: the one says nothing about the other.
-  result.editMs = system.retitle ? {} : null;
   for (const kind of system.retitle ? kinds : []) {
-    say(`change a title ${plan.edits} times until it is there: ${kind}`);
-    const edits = [];
+    say(`${system.name}: change a title ${plan.edits} times until it is there, ${kind}`);
+    round.editMs[kind] = [];
     for (let i = 0; i < plan.edits; i++) {
-      const post = posts[(i * 37) % POSTS];
-      const title = `Edited ${kind} ${i} ${post.title}`;
       const from = performance.now();
-      await system.retitle({ url, post, title, exec: place.exec });
+      const { post, title } = await retitle(kind);
       await until(url + system[kind].post(post), (text) => text.includes(title), { every: 5 });
-      edits.push(performance.now() - from);
+      round.editMs[kind].push(Math.round(performance.now() - from));
     }
-    result.editMs[kind] = { median: Math.round(median(edits)), all: edits.map(Math.round) };
   }
+  result.rounds.push(round);
+  if (flags.browser) {
+    say(`${system.name}: open pages in a browser`);
+    // One that was not changed, so that its title is known.
+    round.browser = await browse(flags.browser, { system, url, post: posts[POSTS / 2 + 1] });
+  }
+}
 
+function save({ id, result }) {
   mkdirSync(`${here}results`, { recursive: true });
   const file = `${here}results/${id}${flags.binary ? "-program" : ""}${flags.quick ? "-quick" : ""}.json`;
-  writeFileSync(file, `${JSON.stringify(result, null, 2)}\n`);
-  say(`written to ${file}`);
-} finally {
-  if (flags.keep) say(`still running at ${url}`);
+  writeFileSync(file, `${JSON.stringify(result, null, 1)}\n`);
+  return file;
+}
+
+async function finish({ place, system }) {
+  if (flags.keep) say(`${system.name} stays at ${place.url}`);
   else await place.remove();
 }
+
+const all = [];
+const open = [];
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.once(signal, () => {
+    say("stopped, removing what was started");
+    for (const it of open) finish(it);
+    process.exit(130);
+  });
+}
+try {
+  for (const id of names) {
+    const free = await beside();
+    try {
+      all.push(await fill(id));
+    } catch (error) {
+      failed = true;
+      say(`${id} left out: ${error.stack}`);
+    } finally {
+      free();
+    }
+  }
+  for (let round = 0; round < plan.rounds; round++) {
+    // Another one is first each time, and every second round goes backwards.
+    const at = Math.floor((round * all.length) / plan.rounds);
+    const turn = [...all.slice(at), ...all.slice(0, at)];
+    for (const it of round % 2 ? turn.reverse() : turn) {
+      const free = await beside();
+      try {
+        say(`round ${round + 1} of ${plan.rounds}: ${it.system.name}`);
+        await measure(it, round + 1);
+        say(`written to ${save(it)}`);
+      } catch (error) {
+        failed = true;
+        say(`${it.system.name}, round ${round + 1}: ${error.stack}`);
+        if (it.result.rounds.length) save(it);
+      } finally {
+        await it.place.stop();
+        free();
+      }
+    }
+  }
+} finally {
+  for (const it of all) await finish(it);
+}
+process.exit(failed ? 1 : 0);

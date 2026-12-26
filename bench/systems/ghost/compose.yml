@@ -1,11 +1,14 @@
 # Ghost with MySQL, the only database it supports for production.
 name: bench-ghost
+# Finds the other containers and no other computer, so nothing leaves this one.
+x-alone: &alone ["127.0.0.1"]
 services:
   web:
     image: ghost:6.85.0-alpine@sha256:da2b390ea846189117828a85531ce9720ae25823e179815c1e2dbe6241945ceb
     cpuset: "0,1"
     mem_limit: 1280m
     memswap_limit: 1280m
+    dns: *alone
     environment:
       url: http://localhost:4903
       database__client: mysql
@@ -15,6 +18,8 @@ services:
       database__connection__database: bench
       # Would send a code by mail at the first sign-in.
       security__staffDeviceVerification: "false"
+      # No system here writes a line for each request.
+      logging__level: error
       # Nothing leaves the computer.
       privacy__useUpdateCheck: "false"
       privacy__useGravatar: "false"

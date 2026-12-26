@@ -10,7 +10,7 @@ export default buildConfig({
   telemetry: false,
   admin: { user: "users" },
   collections: [
-    { slug: "users", auth: true, fields: [] },
+    { slug: "users", auth: { tokenExpiration: 86400 }, fields: [] },
     {
       slug: "posts",
       access: { read: () => true },

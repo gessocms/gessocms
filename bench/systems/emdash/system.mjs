@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { ask } from "../../lib/http.mjs";
 
 const folder = fileURLToPath(new URL("../../out/emdash/", import.meta.url));
 
@@ -15,7 +16,7 @@ const portable = (blocks) =>
 export default {
   name: "EmDash",
   version: "1.8.0, Astro 7.5.3, Node 24.24.0, SQLite",
-  setup_notes: "On Node, not on Cloudflare. Small pages of our own with the same style as the static site, no cache in front.",
+  setup_notes: "On Node, not on Cloudflare. Small pages of our own with the same style as the static site. Its cache of finished pages is on.",
   port: 4907,
   service: { host: "web", port: 4321 },
   ready: "/",
@@ -52,7 +53,12 @@ export default {
 
   async setup() {},
 
-  // Its owner signs in with a passkey, and only then there can be a token. A
-  // script cannot do that, so the time of a change is not measured.
-  retitle: null,
+  // What its own command "content update" does: read, save, publish.
+  async retitle({ url, post, title }) {
+    const headers = { authorization: "Bearer ec_pat_only-for-this-benchmark-only-for-this-bench" };
+    const item = `${url}/_emdash/api/content/posts/${post.slug}`;
+    const { data } = (await ask(item, { headers })).json;
+    await ask(item, { method: "PUT", headers, body: { data: { title }, _rev: data._rev } });
+    await ask(`${item}/publish`, { headers, body: {} });
+  },
 };

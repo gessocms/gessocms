@@ -18,7 +18,7 @@ Product docs: [docs.gessocms.com](https://docs.gessocms.com). The plan is in [do
 
 ## Goal
 
-A CMS that does much with little memory and processor time, and gives an attacker little to work with. Published sites are static files, the core is Rust, and the programs of add-ons run in a WASM sandbox. [`bench/`](bench/README.md) has scripts to compare it with other systems. There are no results yet.
+A CMS that does much with little memory and processor time, and gives an attacker little to work with. Published sites are static files, the core is Rust, and the programs of add-ons run in a WASM sandbox. [`bench/`](bench/README.md) has scripts to compare it with other systems, and [the results](docs/benchmarks/README.md) say where others do better.
 
 ## Why
 

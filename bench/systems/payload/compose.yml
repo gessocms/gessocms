@@ -1,5 +1,7 @@
 # Payload with PostgreSQL, inside of a Next.js app, which is how it runs.
 name: bench-payload
+# Finds the other containers and no other computer, so nothing leaves this one.
+x-alone: &alone ["127.0.0.1"]
 services:
   web:
     build: .
@@ -8,6 +10,7 @@ services:
     cpuset: "0,1"
     mem_limit: 1280m
     memswap_limit: 1280m
+    dns: *alone
     environment:
       PAYLOAD_SECRET: only-for-this-benchmark-only-for-this-benchmark
       DATABASE_URL: postgres://bench:bench@db:5432/bench
