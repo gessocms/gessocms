@@ -4,7 +4,7 @@
 //   node website/scripts/speed.mjs [folder with the results, otherwise bench/results]
 //
 // The rules of bench/README.md hold here too: full runs in containers on one machine, and all
-// systems or none. If one is missing, nothing is written.
+// systems or none. The number in a table is the median of all rounds. If one is missing, nothing is written.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +15,18 @@ function measured(id, result, path) {
   const value = path.split('.').reduce((at, key) => at?.[key], result);
   if (!(Number.isFinite(value) && value > 0)) throw new Error(`${id}.json: ${path} is ${JSON.stringify(value) ?? 'missing'}, not a number above 0.`);
   return value;
+}
+
+/** The middle one of what all rounds measured. A round without it is a broken measurement too. */
+function middle(id, { rounds, plan }, name, of) {
+  if (!rounds?.length || rounds.length !== plan?.rounds) throw new Error(`${id}.json: ${rounds?.length ?? 0} of ${plan?.rounds ?? 'unknown'} rounds. Measure it again.`);
+  const values = rounds.flatMap((round, at) => {
+    const found = [of(round) ?? []].flat(), wrong = found.find((value) => !(Number.isFinite(value) && value > 0));
+    if (!found.length || wrong !== undefined) throw new Error(`${id}.json: ${name} of round ${at + 1} is ${found.length ? JSON.stringify(wrong) : 'missing'}, not a number above 0.`);
+    return found;
+  }).sort((a, b) => a - b);
+  const half = values.length >> 1;
+  return values.length % 2 ? values[half] : (values[half - 1] + values[half]) / 2;
 }
 
 function version(id, { version, commit }) {
@@ -37,10 +49,10 @@ export function table(results) {
   const all = SYSTEMS.map(([id, , api]) => ({ ...full.find((one) => one.id === id), api }));
   const places = new Set(all.map(({ result: { machine, place, posts } }) => JSON.stringify([machine, place?.docker, posts])));
   if (places.size > 1) throw new Error('These results come from different machines or different content and cannot stand in one table.');
-  const days = all.map(({ id, result: { date } }) => {
-    if (Number.isNaN(Date.parse(date))) throw new Error(`${id}.json: date is ${JSON.stringify(date) ?? 'missing'}.`);
+  const days = all.flatMap(({ id, result: { rounds = [] } }) => rounds.map(({ date }, at) => {
+    if (!date || Number.isNaN(Date.parse(date))) throw new Error(`${id}.json: date of round ${at + 1} is ${JSON.stringify(date) ?? 'missing'}.`);
     return new Date(date).toISOString().slice(0, 10);
-  }).sort();
+  })).sort();
   if (Date.parse(days.at(-1)) - Date.parse(days[0]) > DAYS * 864e5) throw new Error(`These results are from ${days[0]} to ${days.at(-1)}. Measure all systems again within ${DAYS} days.`);
   const [{ id: first, result }] = all;
   if (!result.machine?.cpu) throw new Error(`${first}.json: machine.cpu is missing.`);
@@ -54,9 +66,9 @@ export function table(results) {
       system: id,
       version: version(id, result),
       // EmDash is the only one whose change a script cannot time.
-      ...(id !== 'emdash' && !api && { websiteMs: measured(id, result, 'editMs.website.median') }),
-      ...((api || id === 'gesso') && { apiMs: measured(id, result, 'editMs.api.median') }),
-      memoryMB: Math.round(measured(id, result, 'idle.memoryMiB') * 10.48576) / 10,
+      ...(id !== 'emdash' && !api && { websiteMs: middle(id, result, 'editMs.website', ({ editMs }) => editMs?.website) }),
+      ...((api || id === 'gesso') && { apiMs: middle(id, result, 'editMs.api', ({ editMs }) => editMs?.api) }),
+      memoryMB: Math.round(middle(id, result, 'idle.memoryMiB', ({ idle }) => idle?.memoryMiB) * 10.48576) / 10,
     })),
   };
 }

@@ -3,7 +3,7 @@
 // files of assets/brand. Wrangler runs it before `dev` and `deploy`.
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { wordmark } from '../../assets/brand/mark.mjs';
 import { INK, still } from '../../editor/src/auth/brushShape.ts';
@@ -11,7 +11,8 @@ import { home, missing, plain as words } from '../src/page.mjs';
 
 const at = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 const read = (path) => JSON.parse(readFileSync(at(path), 'utf8'));
-const site = read('data/site.json');
+const moved = at('../docs-site/static/moved.json');
+const site = { ...read('data/site.json'), moved: existsSync(moved) ? JSON.parse(readFileSync(moved, 'utf8')) : {} };
 const out = at('dist/');
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out + 'assets', { recursive: true });

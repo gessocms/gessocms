@@ -14,6 +14,8 @@ export const SYSTEMS = [
 ];
 
 const link = (href, text, more = '') => `<a href="${href}"${more}>${text}</a>`;
+/** A page of the docs, where docs-site/static/moved.json says it is now. */
+const docs = (site, page) => site.docs + (site.moved?.[`/${page}/`]?.[''] ?? `/${page}/`);
 const rows = (list) => `<dl class="rows">
 ${list.map(([name, text]) => `        <div><dt>${name}</dt><dd>${text}</dd></div>`).join('\n')}
       </dl>`;
@@ -93,7 +95,7 @@ function hero({ site, brush, picture }) {
 }
 
 function apps({ site, picture }) {
-  const connect = link(`${site.docs}/ai-apps/`, 'How to connect an app', ' class="more"');
+  const connect = link(docs(site, 'ai-apps'), 'How to connect an app', ' class="more"');
   const never = 'Messages from your visitors, passwords, or the accounts of your team.';
   const key = 'an access key from an AI provider such as OpenAI or Anthropic';
   if (site.suggestions) {
@@ -117,12 +119,12 @@ function apps({ site, picture }) {
     <div>
       <h2>${keep('Let AI draft it.')} ${keep('You have the last word.')}</h2>
       <p>Describe a change in the editor. The AI drafts it on the page, and you keep it or undo it.</p>
-      ${link(`${site.docs}/ai/`, 'How it works', ' class="more"')}
+      ${link(docs(site, 'ai'), 'How it works', ' class="more"')}
     </div>
       ${rows([
         ['What you need', `${key[0].toUpperCase()}${key.slice(1)}. The provider charges you for what you use.`],
         ['What it never gets', never],
-        ['Claude and ChatGPT', `Connect the app you already use. Today it can read your menu and the list of your pages. Suggesting changes comes next. ${link(`${site.docs}/ai-apps/`, 'How to connect an app')}`],
+        ['Claude and ChatGPT', `Connect the app you already use. Today it can read your menu and the list of your pages. Suggesting changes comes next. ${link(docs(site, 'ai-apps'), 'How to connect an app')}`],
       ])}
   </section>`;
 }
@@ -144,7 +146,7 @@ const moving = ({ site }) => `<section class="wrap split" id="moving">
       <p>From WordPress, Ghost, Webflow, Hugo, a spreadsheet or a feed. See what will be moved before anything happens. If you don’t like the result, undo the whole import.</p>${site.movesTried ? '' : `
       <p>So far we have tried this with example sites that we wrote ourselves.</p>`}
       <p>No site yet? Start from a finished one for a local shop, a restaurant, a blog or a portfolio.</p>
-      ${link(`${site.docs}/import/`, 'How moving works', ' class="more"')}
+      ${link(docs(site, 'import'), 'How moving works', ' class="more"')}
     </div>
       ${rows([
         ['Posts and pages', 'With their dates, categories and tags, and with the writers that the export names.'],
@@ -196,7 +198,7 @@ function speed({ site, speed: { place, systems } }) {
       </table>
       </div>`;
   return section(`<p>Every system ran on the same computer with the same content. The scripts are public.</p>
-      ${more('Run the test yourself')}`, `<p class="note">${place.date}. ${place.machine}, of which each system may use 2 cores and 2 GB. ${place.posts} posts.</p>
+      ${more('Run the test yourself')}`, `<p class="note">${place.date}. ${place.machine}, of which each system may use 2 cores and 2 GB. ${place.posts} posts. Each number is the middle one of several rounds.</p>
       ${table('speed-website', 'Systems with a website', 'A change is live after', 'websiteMs', SYSTEMS.filter(([, , api]) => !api))}
       <p class="note">Zola only turns files into a website, and nobody can edit it in a browser. It is there as a lower limit, not as a rival. The time of EmDash is missing because its owner signs in with a passkey, which a script cannot do.</p>
       ${table('speed-api', 'Systems with only an API', 'A change is in the API after', 'apiMs', SYSTEMS.filter(([id, , api]) => api || id === 'gesso'))}
@@ -205,9 +207,9 @@ function speed({ site, speed: { place, systems } }) {
 
 function install({ site }) {
   const [label, lines, note] = site.install
-    ? ['Linux and macOS', [`curl -fsSL ${site.install} | sh`, '~/.local/bin/gesso'], `Then open localhost:4848, create your account and name your site. The docs have the way for ${link(`${site.docs}/install/`, 'Windows and Docker')}.`]
+    ? ['Linux and macOS', [`curl -fsSL ${site.install} | sh`, '~/.local/bin/gesso'], `Then open localhost:4848, create your account and name your site. The docs have the way for ${link(docs(site, 'install'), 'Windows and Docker')}.`]
     : ['Build from source', [`git clone ${site.repo}`, 'cd gessocms', '(cd editor &amp;&amp; npm ci &amp;&amp; npm run build)', 'cargo run --release -p gesso'],
-      `You need Rust and Node 24. Then open localhost:4848, create your account and name your site. ${link(`${site.docs}/install/`, 'More about installing')}`];
+      `You need Rust and Node 24. Then open localhost:4848, create your account and name your site. ${link(docs(site, 'install'), 'More about installing')}`];
   return `<section class="wrap split" id="install">
     <div>
       <h2>One program. One folder. Yours.</h2>
@@ -222,8 +224,8 @@ function install({ site }) {
       ${rows([
         ['For a team', 'Five roles, from owner to viewer, and roles of your own, such as one for a single branch. If you like, a second person has to approve what goes live.'],
         ['In several languages', 'Pages, posts, the menu and forms are translated beside their originals. The editor itself speaks English, Portuguese and Spanish. No native speaker has read the last two yet.'],
-        ['For many locations', `One website with a page for each shop, or a website for each that follows one brand. A change reaches all of them, or only some. ${link(`${site.docs}/locations/`, 'How locations work')}`],
-        ['For developers', `Your published content over REST and GraphQL. With a key, programs can also write and publish. ${link(`${site.docs}/api/`, 'The API')}`],
+        ['For many locations', `One website with a page for each shop, or a website for each that follows one brand. A change reaches all of them, or only some. ${link(docs(site, 'locations'), 'How locations work')}`],
+        ['For developers', `Your published content over REST and GraphQL. With a key, programs can also write and publish. ${link(docs(site, 'api'), 'The API')}`],
       ])}
     </div>
   </section>`;
@@ -262,9 +264,9 @@ export const plain = ({ site }) => `# Gesso
 > Gesso (GessoCMS) is a free, open-source CMS. People edit the page itself, and it publishes plain HTML files. It is one program with one folder of data, written in Rust, under AGPL-3.0.
 
 ${site.install ? '' : 'There is no release yet. Until then it is built from source.\n\n'}- [Docs](${site.docs}): how to install, write, publish and move from another system
-- [Install](${site.docs}/install/)
-- [Moving from WordPress, Ghost, Webflow, files or a feed](${site.docs}/import/)
-- [Connecting AI apps](${site.docs}/ai-apps/)
-- [API](${site.docs}/api/)
+- [Install](${docs(site, 'install')})
+- [Moving from WordPress, Ghost, Webflow, files or a feed](${docs(site, 'import')})
+- [Connecting AI apps](${docs(site, 'ai-apps')})
+- [API](${docs(site, 'api')})
 - [Source](${site.repo})
 `;

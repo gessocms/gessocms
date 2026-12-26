@@ -61,7 +61,7 @@ Until the systems of [`bench/`](../bench/README.md) have been measured on one ma
 node website/scripts/speed.mjs     # reads bench/results/
 ```
 
-It writes all systems or none, with the machine and the date. It refuses results with a number missing, of a commit with changes, or more than two weeks apart. Systems that are only an API get a table of their own, with Gesso measured by its API too. Write down a system that is faster than Gesso like any other.
+It writes all systems or none, with the machine and the date. Each number is the median of all rounds of `bench/run.mjs`. It refuses results with a number or a round missing, of a commit with changes, or more than two weeks apart. Systems that are only an API get a table of their own, with Gesso measured by its API too. Write down a system that is faster than Gesso like any other.
 
 ## Deploy
 

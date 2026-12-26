@@ -45,13 +45,9 @@ test('every file the page names is there', () => {
 test('every link leads somewhere', () => {
   const ids = new Set(all(page, /\sid="([^"]+)"/g));
   for (const to of [...all(page, /href="\/?#([^"]+)"/g), ...all(lost, /href="\/#([^"]+)"/g)]) assert.ok(ids.has(to), `#${to}`);
-  // A page of the docs, or an address that leads on to one.
-  const docs = readdirSync(at('../docs-site/content'), { recursive: true }).filter((name) => name.endsWith('.md'));
-  const known = new Set(docs.flatMap((name) => {
-    const [, aliases = ''] = /^aliases = \[([^\]]*)\]/m.exec(readFileSync(at(`../docs-site/content/${name}`), 'utf8')) ?? [];
-    return [name.replace(/(\/_?index)?\.md$/, ''), ...all(aliases, /"\/?([^"]*?)\/?"/g)];
-  }));
-  for (const to of all(page, new RegExp(`href="${site.docs}/([^"]+)/"`, 'g'))) assert.ok(known.has(to), to);
+  const pages = all(page, new RegExp(`href="${site.docs}/([^"#]+)/["#]`, 'g'));
+  assert.ok(pages.length > 3);
+  for (const to of pages) assert.ok(['.md', '/_index.md'].some((end) => existsSync(at(`../docs-site/content/${to}${end}`))), to);
   for (const to of all(page, new RegExp(`href="${site.repo}/(?:blob|tree)/main/([^"]+)"`, 'g'))) assert.ok(existsSync(at(`../${to}`)), to);
 });
 
@@ -105,22 +101,33 @@ test('the starters it names are there', () => {
 
 test('the steps to build from the source are those of the README', () => {
   const steps = /<pre[^>]*><code>([^]*?)<\/code>/.exec(draw({ install: null }))[1].replaceAll('&amp;', '&').split('\n');
-  const known = readFileSync(at('../README.md'), 'utf8') + readFileSync(at('../docs-site/content/install.md'), 'utf8');
+  const known = readFileSync(at('../README.md'), 'utf8') + readdirSync(at('../docs-site/content'), { recursive: true }).filter((name) => name.endsWith('install.md'))
+    .map((name) => readFileSync(at(`../docs-site/content/${name}`), 'utf8')).join('');
   for (const step of steps) assert.ok(known.includes(step.replace('cargo run --release', 'cargo run')), step);
 });
 
+test('a page of the docs that has moved is linked where it is now', () => {
+  const html = draw({ moved: { '/import/': { '': '/run/import/', 'old': '/run/other/#new' } } });
+  assert.ok(html.includes(`href="${site.docs}/run/import/"`) && !html.includes(`href="${site.docs}/import/"`));
+  assert.ok(html.includes(`href="${site.docs}/ai-apps/"`));
+});
+
+/** Three rounds. The middle one of all values counts, so an odd one in one round does not. */
+const rounds = ({ website = 1234, api = 2345, memory = 100, date = '2027-01-02T10:00:00Z' } = {}) => [0, 1, 2].map((n) => ({
+  date, idle: { memoryMiB: n ? memory : memory && memory * 3 }, editMs: { website: [website, website, n ? website : 9e6], api: [api] },
+}));
 /** A result as bench/run.mjs writes it. */
-const run = (id, more = {}) => ({
+const run = (id, { each, ...more } = {}) => ({
   id, result: {
-    version: '1.2', date: '2027-01-02T10:00:00Z', quick: false, containers: true, posts: 500, place: { docker: '29' }, idle: { memoryMiB: 100 },
-    editMs: { website: { median: 1234 }, api: { median: 2345 } }, machine: { cpu: 'A processor', cores: 4, memoryGiB: 8, system: 'Linux' }, ...more,
+    version: '1.2', quick: false, containers: true, posts: 500, place: { docker: '29' }, plan: { rounds: 3 },
+    rounds: rounds(each), machine: { cpu: 'A processor', cores: 4, memoryGiB: 8, system: 'Linux' }, ...more,
   },
 });
 const COMMIT = '0123456789abcdef0123456789abcdef01234567';
-const OWN = { version: 'this checkout', commit: COMMIT, editMs: { website: { median: 80 }, api: { median: 30 } }, idle: { memoryMiB: 7 } };
+const OWN = { version: 'this checkout', commit: COMMIT, each: { website: 80, api: 30, memory: 7 } };
 /** All systems, one of them with other values. */
-const every = (id, more) => SYSTEMS.map(([one, , api]) => run(one, {
-  ...(one === 'emdash' ? { editMs: null } : one === 'gesso' ? OWN : api ? { editMs: { api: { median: 2345 } } } : {}), ...(one === id ? more : {}),
+const every = (id, more) => SYSTEMS.map(([one]) => run(one, {
+  ...(one === 'gesso' ? OWN : {}), ...(one === id ? more : {}),
 }));
 
 test('before anything was measured it says so, and shows no table', () => {
@@ -149,7 +156,7 @@ test('the speed tables say where they come from, and do not mix websites with AP
   // What the numbers cannot say.
   assert.match(full, /Zola [^<]*a lower limit/);
   assert.match(full, /EmDash is missing because/);
-  assert.match(draw({}, table(every('gesso', { ...OWN, editMs: { website: { median: 999.6 }, api: { median: 30 } } }))), /<td>1 s<\/td>/);
+  assert.match(draw({}, table(every('gesso', { ...OWN, each: { website: 999.6, api: 30 } }))), /<td>1 s<\/td>/);
 });
 
 test('each system gets the two cores and 2 GB that the page names', () => {
@@ -167,18 +174,20 @@ test('a broken or incomplete measurement is refused, with its file and field', (
   const refused = (id, more, why) => assert.throws(() => table(every(id, more)), why, JSON.stringify(more));
   refused('gesso', { quick: true }, /gesso.*All systems or none/);
   refused('ghost', { machine: { cpu: 'Another' } }, /different machines/);
-  for (const value of [null, 0, -5, undefined, '80']) {
-    refused('gesso', { idle: { memoryMiB: value } }, /gesso\.json: idle\.memoryMiB is/);
-    refused('ghost', { editMs: { website: { median: value } } }, /ghost\.json: editMs\.website\.median is/);
-    refused('strapi', { editMs: { api: { median: value } } }, /strapi\.json: editMs\.api\.median is/);
+  for (const value of [null, 0, -5, '80']) {
+    refused('gesso', { each: { memory: value } }, /gesso\.json: idle\.memoryMiB of round \d is/);
+    refused('ghost', { each: { website: value } }, /ghost\.json: editMs\.website of round \d is/);
+    refused('strapi', { each: { api: value } }, /strapi\.json: editMs\.api of round \d is/);
   }
-  refused('ghost', { idle: undefined }, /ghost\.json: idle\.memoryMiB is missing/);
-  refused('ghost', { editMs: null }, /ghost\.json: editMs\.website\.median is missing/);
+  refused('ghost', { rounds: rounds().map(({ idle, ...round }) => round) }, /ghost\.json: idle\.memoryMiB of round 1 is missing/);
+  refused('ghost', { rounds: rounds().map((round) => ({ ...round, editMs: { website: [] } })) }, /ghost\.json: editMs\.website of round 1 is missing/);
+  refused('ghost', { rounds: rounds().slice(1) }, /ghost\.json: 2 of 3 rounds/);
+  refused('ghost', { rounds: undefined }, /ghost\.json: 0 of 3 rounds/);
   refused('gesso', { commit: `${COMMIT} with changes` }, /gesso\.json: commit is .*with changes/);
   refused('gesso', { commit: undefined }, /gesso\.json: commit is missing/);
   refused('ghost', { version: undefined }, /ghost\.json: version is missing/);
-  refused('ghost', { date: undefined }, /ghost\.json: date is missing/);
-  refused('ghost', { date: '2028-01-02T10:00:00Z' }, /from 2027-01-02 to 2028-01-02/);
+  refused('ghost', { each: { date: null } }, /ghost\.json: date of round 1 is null/);
+  refused('ghost', { each: { date: '2028-01-02T10:00:00Z' } }, /from 2027-01-02 to 2028-01-02/);
 });
 
 test('started through a link to its folder, a script still does its work', () => {
