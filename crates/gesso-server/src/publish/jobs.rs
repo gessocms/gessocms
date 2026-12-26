@@ -56,6 +56,9 @@ pub struct Rebuild {
     /// The highest request number whose rebuild has ended.
     ended: watch::Sender<u64>,
     pub(crate) rules: RuleCache,
+    /// When the site changes without anybody saving something: a change for
+    /// locations that begins or ends. Nothing until the first rebuild.
+    due: Mutex<Option<Option<i64>>>,
 }
 
 impl Default for Rebuild {
@@ -64,6 +67,7 @@ impl Default for Rebuild {
             queue: Mutex::default(),
             ended: watch::Sender::new(0),
             rules: RuleCache::default(),
+            due: Mutex::default(),
         }
     }
 }
@@ -71,6 +75,20 @@ impl Default for Rebuild {
 impl Rebuild {
     fn queue(&self) -> MutexGuard<'_, Queue> {
         self.queue.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// When the next rebuild is due on its own, once that is known.
+    pub(super) fn due(&self) -> Option<Option<i64>> {
+        *self.due.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub(super) fn set_due(&self, due: Option<i64>) {
+        *self.due.lock().unwrap_or_else(|e| e.into_inner()) = Some(due);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn next_due(&self) -> Option<i64> {
+        self.due().flatten()
     }
 
     /// Rebuilds asked for so far.
@@ -229,6 +247,14 @@ async fn export(state: &AppState) -> Result<PublishReport, PublishError> {
                 pause = (pause * 2).min(Duration::from_millis(500));
             }
             Ok(report) => {
+                state.rebuild.set_due(report.due);
+                if !report.gone.is_empty() {
+                    // Kept, so that the old address of a service leads on.
+                    let mut turn = crate::host::switch::turn(state).await?;
+                    let site = &report.site_id;
+                    gesso_db::locations::set_gone_in(&mut turn, site, &report.gone).await?;
+                    turn.commit().await.map_err(gesso_db::DbError::from)?;
+                }
                 let (site, news) = (&report.site_id, &report.news);
                 crate::addons::hooks::tell(&state.pool, &state.switch, site, news).await;
                 return Ok(report);

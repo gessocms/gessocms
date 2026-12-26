@@ -22,6 +22,7 @@
 //! theme, and use `var(--site-accent)` and the like for the rest.
 
 use crate::appearance::{StarterLook, SITE_NAME};
+use crate::content::kits;
 use crate::forms;
 use crate::http::wire::{Fail, Res};
 use crate::http::{ApiError, AppState};
@@ -152,6 +153,9 @@ pub struct TemplateNode {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TemplateCollection {
+    /// The kit that its fields and settings come from, for what they do not say here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kit: Option<String>,
     pub name: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub singular_name: String,
@@ -191,6 +195,9 @@ pub struct TemplateItem {
     /// Day it seems to have been published on: `{today-3}`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub published: Option<String>,
+    /// The locations that have it. All of them without.
+    #[serde(default, rename = "where", skip_serializing_if = "Option::is_none")]
+    pub at: Option<gesso_core::places::Where>,
     pub data: Map<String, Value>,
 }
 
@@ -225,11 +232,17 @@ pub struct Instance {
     pub pictures: Vec<Picture>,
     /// Forms with their new ids.
     pub forms: Vec<TemplateForm>,
+    /// Entries that only some locations have.
+    pub places: Vec<(String, gesso_core::places::Where)>,
+    /// Kits of its collections, with the ID of each.
+    pub chain: Vec<(String, String)>,
 }
 
 /// A picture that a starter brings along.
 #[derive(Debug, Clone)]
 pub struct Picture {
+    /// The library has it under this.
+    pub id: String,
     /// File name for the library.
     pub name: String,
     pub alt: String,
@@ -244,9 +257,10 @@ impl Picture {
         let file = Pictures::get(&name).ok_or(LoadError::Invalid("picture"))?;
         let hash = crate::media::content_hash(&file.data);
         Ok(Self {
+            src: format!("/media/{hash}.jpg"),
+            id: hash,
             name,
             alt: spec.alt.clone(),
-            src: format!("/media/{hash}.jpg"),
             bytes: file.data,
         })
     }
@@ -312,10 +326,12 @@ pub fn instantiate(id: &str, site_id: &str, site_name: &str) -> Result<Instance,
         site: site_name,
         own: HashMap::new(),
     };
+    let mut ids = HashMap::new();
     let mut pictures = Vec::with_capacity(template.pictures.len());
     for spec in &template.pictures {
         let picture = Picture::load(spec)?;
         let own = format!("picture:{}", spec.name);
+        ids.insert(own.clone(), picture.id.clone());
         names.own.insert(own, picture.src.clone());
         pictures.push(picture);
     }
@@ -328,9 +344,13 @@ pub fn instantiate(id: &str, site_id: &str, site_name: &str) -> Result<Instance,
     let mut collections = Vec::with_capacity(template.collections.len());
     let mut items = Vec::new();
     let mut templates = Vec::new();
-    let mut ids = HashMap::new();
+    let mut places = Vec::new();
+    let mut chain = Vec::new();
     for spec in &template.collections {
         let (collection, fields) = materialize_collection(spec, site_id)?;
+        if let Some(kit) = &spec.kit {
+            chain.push((kit.clone(), collection.id.clone()));
+        }
         for item in &spec.items {
             let fill = Fill {
                 site_name,
@@ -339,6 +359,9 @@ pub fn instantiate(id: &str, site_id: &str, site_name: &str) -> Result<Instance,
             };
             let made = materialize_item(item, &collection.id, &fields, &fill)?;
             ids.insert(format!("{}/{}", spec.slug, item.slug), made.id.clone());
+            if let Some(at) = &item.at {
+                places.push((made.id.clone(), at.clone()));
+            }
             items.push(made);
         }
         if let Some(layout) = &spec.template {
@@ -369,6 +392,8 @@ pub fn instantiate(id: &str, site_id: &str, site_name: &str) -> Result<Instance,
         templates,
         pictures,
         forms,
+        places,
+        chain,
     })
 }
 
@@ -444,6 +469,15 @@ pub(crate) async fn insert_collections(
     instance: &Instance,
     right: Right<'_>,
 ) -> Result<(), gesso_db::DbError> {
+    // A layout can only have blocks of an add-on that is there.
+    if let Some((collection, _)) = instance
+        .collections
+        .first()
+        .filter(|_| !instance.chain.is_empty())
+    {
+        let (site, addon) = (&collection.site_id, gesso_db::locations::EXTENSION);
+        gesso_db::extensions::install(conn, site, addon, &Map::new()).await?;
+    }
     for (collection, fields) in &instance.collections {
         gesso_db::collections::create_in(conn, collection.clone()).await?;
         for field in fields {
@@ -459,6 +493,39 @@ pub(crate) async fn insert_collections(
         let page = gesso_db::pages::create_template_in(conn, collection, page, right).await?;
         // Ready for the first item somebody publishes. Until then nobody sees it.
         gesso_db::published::publish_page_in(conn, &page.id, Approval::Bypassed).await?;
+    }
+    set_up_locations(conn, instance).await
+}
+
+/// A starter for a chain of shops turns on the add-on that it is made for.
+async fn set_up_locations(
+    conn: &mut sqlx::SqliteConnection,
+    instance: &Instance,
+) -> Result<(), gesso_db::DbError> {
+    use gesso_db::locations::{self, ListKind};
+    let of = |kit: &str| {
+        let found = instance.chain.iter().find(|(id, _)| id == kit);
+        found.map(|(_, collection)| collection.as_str())
+    };
+    let Some(places) = of("locations") else {
+        return Ok(());
+    };
+    let site = &instance.collections[0].0.site_id;
+    locations::set_site_in(conn, site, places, &locations::Rules::default()).await?;
+    for (kit, kind, own_pages) in [
+        ("services", ListKind::Services, true),
+        ("offers", ListKind::Offers, false),
+    ] {
+        if let Some(list) = of(kit) {
+            locations::set_list_in(conn, site, list, Some((kind, own_pages))).await?;
+        }
+    }
+    for (item, at) in &instance.places {
+        let rule = locations::For {
+            owner: None,
+            at: at.clone(),
+        };
+        locations::set_for_in(conn, item, &rule).await?;
     }
     Ok(())
 }
@@ -680,6 +747,26 @@ pub(crate) fn materialize_collection(
     spec: &TemplateCollection,
     site_id: &str,
 ) -> Result<(Collection, Vec<Field>), LoadError> {
+    if let Some(kit) = &spec.kit {
+        let kit = kits::find(kit, kits::Language::default()).ok_or(LoadError::Invalid("kit"))?;
+        let mut collection = kit.collection(site_id);
+        collection.id = new_id();
+        collection.slug.clone_from(&spec.slug);
+        for (own, usual) in [
+            (&spec.name, &mut collection.name),
+            (&spec.singular_name, &mut collection.singular_name),
+            (&spec.description, &mut collection.description),
+        ] {
+            if !own.is_empty() {
+                usual.clone_from(own);
+            }
+        }
+        if spec.route.is_some() {
+            collection.route.clone_from(&spec.route);
+        }
+        let fields = kit.fields(&collection.id);
+        return Ok((collection, fields));
+    }
     let collection = Collection {
         id: new_id(),
         site_id: site_id.into(),
@@ -723,7 +810,7 @@ pub(crate) fn materialize_collection(
 struct Fill<'a> {
     site_name: &'a str,
     now: i64,
-    /// `people/ann` → the ID of that item.
+    /// `people/ann` and `picture:shop` → the ID of that item or picture.
     ids: &'a HashMap<String, String>,
 }
 
@@ -738,6 +825,10 @@ impl Fill<'_> {
                 if let Some(at) = day(s, self.now) {
                     return Ok(crate::render::iso_date(at).into());
                 }
+                if s.starts_with("picture:") {
+                    let id = self.ids.get(s).ok_or(LoadError::Invalid("picture"))?;
+                    return Ok(id.as_str().into());
+                }
                 match s.strip_prefix("{item:").and_then(|s| s.strip_suffix('}')) {
                     Some(name) => {
                         let id = self.ids.get(name).ok_or(LoadError::Invalid("item"))?;
@@ -745,6 +836,10 @@ impl Fill<'_> {
                     }
                     None => named(value, self.site_name),
                 }
+            }
+            Value::Object(all) => {
+                let all = all.iter().map(|(k, v)| Ok((k.clone(), self.value(v)?)));
+                Value::Object(all.collect::<Result<_, LoadError>>()?)
             }
             other => other.clone(),
         })
@@ -903,6 +998,27 @@ pub(crate) fn published_item(item: &Item) -> PublishedItem {
     }
 }
 
+/// The pictures of a starter that no library has yet.
+struct InFile<'a>(&'a [Picture]);
+
+impl crate::render::MediaSource for InFile<'_> {
+    fn resolve(&self, src: &str) -> Option<gesso_render::ImageAsset> {
+        let picture = self.0.iter().find(|picture| picture.id == src)?;
+        Some(gesso_render::ImageAsset {
+            src: picture.src.clone(),
+            alt: picture.alt.clone(),
+            width: None,
+            height: None,
+            variants: Vec::new(),
+            captions: Vec::new(),
+        })
+    }
+
+    fn file(&self, _id: &str) -> Option<gesso_render::FileAsset> {
+        None
+    }
+}
+
 fn preview(id: &str, name: &str) -> Result<String, LoadError> {
     let Instance {
         look,
@@ -916,7 +1032,7 @@ fn preview(id: &str, name: &str) -> Result<String, LoadError> {
         .into_iter()
         .find(|p| p.slug.is_empty())
         .ok_or(LoadError::Invalid("home"))?;
-    let media = &crate::render::NoMedia;
+    let media = &InFile(&pictures);
     let mut page = crate::render::page(
         &PublishedPage {
             id: home.id,
@@ -952,7 +1068,7 @@ fn preview(id: &str, name: &str) -> Result<String, LoadError> {
     let rendered = render_page(&site, &site.pages[0], &RenderOptions::default());
     let mut html = rendered.map_err(|_| LoadError::Invalid("page"))?.html;
     // The library has none of its pictures yet.
-    for picture in pictures {
+    for picture in &pictures {
         let data = BASE64.encode(&picture.bytes);
         html = html.replace(&picture.src, &format!("data:image/jpeg;base64,{data}"));
     }
@@ -1020,6 +1136,7 @@ mod tests {
             [
                 "blank",
                 "blog",
+                "chain",
                 "changelog",
                 "club",
                 "event",
@@ -1208,7 +1325,7 @@ mod tests {
                 }
                 // Mail to the reserved example domain reaches nobody.
                 let ours = crate::appearance::page_slug(href).is_some_and(|s| slugs.contains(s))
-                    || ["mailto:hello@example.com", "tel:05550100"].contains(&href);
+                    || ["mailto:hello@example.com", "tel:05550100", "tel:{phone}"].contains(&href);
                 assert!(ours, "{}: {href} leads away from the site", t.id);
             }
         }

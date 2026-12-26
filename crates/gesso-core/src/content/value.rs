@@ -10,8 +10,9 @@ use super::field::{Field, FieldType, Spec, SubField};
 use super::id::{validate_id, validate_media_id};
 use super::ValidationError;
 use crate::changes::looks_like_href;
+use crate::local::{Parts, PARTS};
 use crate::zone::Zone;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
 
@@ -64,6 +65,12 @@ fn check(fields: &[Field], data: &Data, all: bool) -> Vec<Problem> {
         .collect();
     for f in fields {
         check_value(&f.spec(), data.get(&f.key), &f.key, all, &mut out);
+        // What a location wrote itself. Anything else under this name is free.
+        let own = data.get(&f.key).filter(|_| f.key == PARTS);
+        let own = own.and_then(|own| Parts::deserialize(own).ok());
+        if let Some(Err(message)) = own.map(|own| own.check()) {
+            out.push(Problem::new(&f.key, "invalid", message));
+        }
     }
     if data.iter().map(|(k, v)| k.len() + weight(v)).sum::<usize>() > MAX_ITEM_BYTES {
         out.push(Problem::new(

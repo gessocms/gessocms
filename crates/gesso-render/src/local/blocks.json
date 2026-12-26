@@ -1,0 +1,391 @@
+{
+ "gesso": 1,
+ "id": "gesso-locations",
+ "name": "Locations",
+ "version": "1.0.0",
+ "author": "The Gesso project",
+ "license": "AGPL-3.0-only",
+ "about": "What a location says about itself, and a list to find one.",
+ "blocks": [
+  {
+   "id": "hours",
+   "name": "Opening hours of the location",
+   "about": "The week and the days with other hours, from the entry of the location.",
+   "search": "times week closed holiday shop",
+   "fields": [
+    {
+     "id": "title",
+     "name": "Text",
+     "type": "text"
+    },
+    {
+     "id": "more",
+     "name": "Text",
+     "type": "text"
+    },
+    {
+     "id": "days",
+     "name": "Days",
+     "type": "list",
+     "start": [
+      {
+       "day": "Monday to Friday",
+       "hours": "09:00 – 18:00"
+      },
+      {
+       "day": "Saturday",
+       "hours": "10:00 – 14:00"
+      }
+     ],
+     "fields": [
+      {
+       "id": "day",
+       "name": "Text",
+       "type": "text"
+      },
+      {
+       "id": "hours",
+       "name": "Text",
+       "type": "text"
+      }
+     ]
+    },
+    {
+     "id": "special",
+     "name": "Other days",
+     "type": "list",
+     "start": [],
+     "fields": [
+      {
+       "id": "day",
+       "name": "Text",
+       "type": "text"
+      },
+      {
+       "id": "hours",
+       "name": "Text",
+       "type": "text"
+      },
+      {
+       "id": "note",
+       "name": "Text",
+       "type": "text"
+      }
+     ]
+    }
+   ],
+   "options": [
+    {
+     "id": "look",
+     "name": "Look",
+     "type": "choice",
+     "start": "plain",
+     "choices": [
+      {
+       "id": "plain",
+       "name": "Plain"
+      },
+      {
+       "id": "card",
+       "name": "In a frame"
+      }
+     ]
+    },
+    {
+     "id": "titled",
+     "name": "With a heading",
+     "type": "flag",
+     "start": true
+    }
+   ],
+   "html": "<div class=\"{{look}}\">{{#if titled and title}}<h2>{{title}}</h2>{{/if}}<ul>{{#each days as d}}<li><span class=\"day\">{{d.day}}</span> <span>{{d.hours}}</span></li>{{/each}}</ul>{{#if special}}<h3>{{more}}</h3><ul>{{#each special as d}}<li><span class=\"day\">{{d.day}}{{#if d.note}}<small>{{d.note}}</small>{{/if}}</span> <span>{{d.hours}}</span></li>{{/each}}</ul>{{/if}}</div>",
+   "css": ".card { padding: var(--site-space-l, 1.5rem); border: 1px solid var(--site-line, currentColor); border-radius: var(--site-radius-m, 0.5rem); }\nh2 { margin: 0 0 0.75rem; font-size: 1.25rem; }\nh3 { margin: 1.25rem 0 0.25rem; font-size: 1rem; }\nul { margin: 0; padding: 0; list-style: none; }\nli { display: flex; justify-content: space-between; gap: 1rem; padding: 0.4rem 0; }\nli + li { border-top: 1px solid var(--site-line, currentColor); }\nsmall { display: block; }\n.day + span { text-align: right; font-variant-numeric: tabular-nums; }"
+  },
+  {
+   "id": "contact",
+   "name": "Address and phone of the location",
+   "about": "Street, town, phone and email, with links to call, write and find the way.",
+   "search": "map way route call book appointment",
+   "fields": [
+    {
+     "id": "title",
+     "name": "Text",
+     "type": "text"
+    },
+    {
+     "id": "street",
+     "name": "Text",
+     "type": "text"
+    },
+    {
+     "id": "town",
+     "name": "Text",
+     "type": "text"
+    },
+    {
+     "id": "region",
+     "name": "Text",
+     "type": "text"
+    },
+    {
+     "id": "phone",
+     "name": "Text",
+     "type": "text"
+    },
+    {
+     "id": "call",
+     "name": "Link",
+     "type": "link"
+    },
+    {
+     "id": "email",
+     "name": "Text",
+     "type": "text"
+    },
+    {
+     "id": "write",
+     "name": "Link",
+     "type": "link"
+    },
+    {
+     "id": "way",
+     "name": "Text",
+     "type": "text"
+    },
+    {
+     "id": "route",
+     "name": "Link",
+     "type": "link"
+    },
+    {
+     "id": "book",
+     "name": "Text",
+     "type": "text"
+    },
+    {
+     "id": "booking",
+     "name": "Link",
+     "type": "link"
+    }
+   ],
+   "options": [
+    {
+     "id": "look",
+     "name": "Look",
+     "type": "choice",
+     "start": "plain",
+     "choices": [
+      {
+       "id": "plain",
+       "name": "Plain"
+      },
+      {
+       "id": "card",
+       "name": "In a frame"
+      }
+     ]
+    },
+    {
+     "id": "titled",
+     "name": "With a heading",
+     "type": "flag",
+     "start": true
+    }
+   ],
+   "html": "<div class=\"{{look}}\">{{#if titled and title}}<h2>{{title}}</h2>{{/if}}<address>{{#if street}}<p>{{street}}{{#if town}}<br>{{town}}{{/if}}{{#if region}}<br>{{region}}{{/if}}</p>{{/if}}{{#if phone}}<p><a href=\"{{call}}\">{{phone}}</a></p>{{/if}}{{#if email}}<p><a href=\"{{write}}\">{{email}}</a></p>{{/if}}</address>{{#if route or booking}}<ul>{{#if booking}}<li><a href=\"{{booking}}\">{{book}}</a></li>{{/if}}{{#if route}}<li><a href=\"{{route}}\">{{way}}</a></li>{{/if}}</ul>{{/if}}</div>",
+   "css": ".card { padding: var(--site-space-l, 1.5rem); border: 1px solid var(--site-line, currentColor); border-radius: var(--site-radius-m, 0.5rem); }\nh2 { margin: 0 0 0.75rem; font-size: 1.25rem; }\naddress { font-style: normal; }\np { margin: 0 0 0.6rem; }\nul { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin: 0; padding: 0; list-style: none; }\na { overflow-wrap: anywhere; }"
+  },
+  {
+   "id": "map",
+   "name": "Map of the location",
+   "about": "The picture of the map, with a link to the way there. Nothing loads from another site.",
+   "search": "picture way route",
+   "fields": [
+    {
+     "id": "picture",
+     "name": "Picture",
+     "type": "picture"
+    },
+    {
+     "id": "way",
+     "name": "Text",
+     "type": "text"
+    },
+    {
+     "id": "route",
+     "name": "Link",
+     "type": "link"
+    }
+   ],
+   "options": [],
+   "html": "{{#if picture}}{{#if route}}<a href=\"{{route}}\">{{picture picture \"60rem\"}}<span>{{way}}</span></a>{{else}}{{picture picture \"60rem\"}}{{/if}}{{/if}}",
+   "css": "a { display: block; }\nimg { display: block; width: 100%; height: auto; border-radius: var(--site-radius-l, 0.75rem); }\nspan { display: inline-block; padding: 0.6rem 0; }"
+  },
+  {
+   "id": "prices",
+   "name": "Services and prices of the location",
+   "about": "What this location offers, with its own prices and sentences.",
+   "search": "list offers menu",
+   "fields": [
+    {
+     "id": "title",
+     "name": "Text",
+     "type": "text"
+    },
+    {
+     "id": "services",
+     "name": "Services",
+     "type": "list",
+     "start": [
+      {
+       "name": "First service",
+       "price": "$49"
+      },
+      {
+       "name": "Second service",
+       "price": "$89"
+      }
+     ],
+     "fields": [
+      {
+       "id": "name",
+       "name": "Text",
+       "type": "text"
+      },
+      {
+       "id": "page",
+       "name": "Link",
+       "type": "link"
+      },
+      {
+       "id": "about",
+       "name": "Text",
+       "type": "text"
+      },
+      {
+       "id": "price",
+       "name": "Text",
+       "type": "text"
+      }
+     ]
+    }
+   ],
+   "options": [
+    {
+     "id": "look",
+     "name": "Look",
+     "type": "choice",
+     "start": "plain",
+     "choices": [
+      {
+       "id": "plain",
+       "name": "Plain"
+      },
+      {
+       "id": "card",
+       "name": "In a frame"
+      }
+     ]
+    },
+    {
+     "id": "titled",
+     "name": "With a heading",
+     "type": "flag",
+     "start": true
+    }
+   ],
+   "html": "{{#if services}}<div class=\"{{look}}\">{{#if titled and title}}<h2>{{title}}</h2>{{/if}}<ul>{{#each services as s}}<li><div>{{#if s.page}}<a href=\"{{s.page}}\">{{s.name}}</a>{{else}}<strong>{{s.name}}</strong>{{/if}}{{#if s.about}}<p>{{s.about}}</p>{{/if}}</div>{{#if s.price}}<span>{{s.price}}</span>{{/if}}</li>{{/each}}</ul></div>{{/if}}",
+   "css": ".card { padding: var(--site-space-l, 1.5rem); border: 1px solid var(--site-line, currentColor); border-radius: var(--site-radius-m, 0.5rem); }\nh2 { margin: 0 0 0.75rem; font-size: 1.25rem; }\nul { margin: 0; padding: 0; list-style: none; }\nli { display: flex; justify-content: space-between; align-items: baseline; gap: 1.5rem; padding: 0.9rem 0; border-top: 1px solid var(--site-line, currentColor); }\nli > div { flex: 1; }\np { margin: 0.25rem 0 0; max-width: 34em; }\nspan { white-space: nowrap; font-variant-numeric: tabular-nums; }"
+  },
+  {
+   "id": "finder",
+   "name": "Find a location",
+   "about": "A box for a town, a postcode or a name, above the list of all locations.",
+   "search": "search store near map postcode",
+   "fields": [
+    {
+     "id": "title",
+     "name": "Text",
+     "type": "text"
+    },
+    {
+     "id": "asks",
+     "name": "Text",
+     "type": "text"
+    },
+    {
+     "id": "here",
+     "name": "Text",
+     "type": "text"
+    },
+    {
+     "id": "nothing",
+     "name": "Text",
+     "type": "text"
+    },
+    {
+     "id": "service",
+     "name": "Text",
+     "type": "text"
+    },
+    {
+     "id": "places",
+     "name": "Locations",
+     "type": "list",
+     "start": [
+      {
+       "name": "First location",
+       "address": "1 High Street"
+      },
+      {
+       "name": "Second location",
+       "address": "2 High Street"
+      }
+     ],
+     "fields": [
+      {
+       "id": "region",
+       "name": "Text",
+       "type": "text"
+      },
+      {
+       "id": "name",
+       "name": "Text",
+       "type": "text"
+      },
+      {
+       "id": "page",
+       "name": "Link",
+       "type": "link"
+      },
+      {
+       "id": "address",
+       "name": "Text",
+       "type": "text"
+      },
+      {
+       "id": "phone",
+       "name": "Text",
+       "type": "text"
+      },
+      {
+       "id": "call",
+       "name": "Link",
+       "type": "link"
+      }
+     ]
+    }
+   ],
+   "options": [
+    {
+     "id": "position",
+     "name": "Offer to use the position of the visitor",
+     "type": "flag",
+     "start": true
+    }
+   ],
+   "html": "<div class=\"finder\" aria-label=\"{{title}}\"><p class=\"nothing\" role=\"status\" hidden>{{nothing}}</p>{{#if service}}<p class=\"service\" hidden>{{service}}</p>{{/if}}<ul>{{#each places as p}}{{#if p.region}}<li class=\"region\">{{p.region}}</li>{{/if}}<li>{{#if p.page}}<a href=\"{{p.page}}\">{{p.name}}</a>{{else}}<strong>{{p.name}}</strong>{{/if}}{{#if p.address}}<span>{{p.address}}</span>{{/if}}{{#if p.phone}}<a class=\"phone\" href=\"{{p.call}}\">{{p.phone}}</a>{{/if}}</li>{{/each}}</ul></div>",
+   "css": ".find { display: none; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin: 0; }\n@media (scripting: enabled) { .find { display: flex; } }\n.box, .go { font: inherit; box-sizing: border-box; padding: 0.75em 1em; border: 1px solid; border-radius: 0.4em; background: transparent; color: inherit; }\n.box { flex: 1 1 16rem; min-width: 0; }\n.go { cursor: pointer; }\nul { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0 2rem; margin: 1.5rem 0 0; padding: 0; list-style: none; }\nli { display: flex; flex-direction: column; gap: 0.2rem; padding: 1rem 0; border-top: 1px solid var(--site-line, currentColor); }\nli.region { grid-column: 1 / -1; padding: 1.5rem 0 0.5rem; border: 0; font-size: 0.875rem; font-weight: 600; color: var(--site-muted, inherit); } li.region:first-child { padding-top: 0; } span { line-height: 1.4; }\nli > a:first-of-type { font-weight: 600; }"
+  }
+ ]
+}

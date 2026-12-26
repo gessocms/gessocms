@@ -153,6 +153,9 @@ pub struct HeadAssets {
     /// Address of the script behind a search box, for the pages that have one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub search: Option<String>,
+    /// Address of the script that finds a location, for the same.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finder: Option<String>,
 }
 
 /// `@font-face` rules whose files are part of the site.
@@ -242,6 +245,9 @@ pub struct ItemInfo {
     /// Leave it out of `search.json`, `llms.txt` and the page statistics.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub private: bool,
+    /// The location it is about, for search engines.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -435,6 +441,9 @@ pub struct RenderNode {
     pub text_images: BTreeMap<String, ImageAsset>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub special: Option<crate::Special>,
+    /// What it says about locations. [`crate::local::fit`] reads it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local: Option<Box<crate::local::LocalRule>>,
     #[serde(default)]
     pub children: Vec<RenderNode>,
 }
@@ -473,6 +482,7 @@ impl RenderNode {
             image: None,
             text_images: BTreeMap::new(),
             special: None,
+            local: None,
             children: Vec::new(),
         }
     }

@@ -12,7 +12,7 @@ import { Around, Screen } from '../ui/Screen';
 import { go, useSearch } from '../ui/route';
 import { useDesk, waitsIn } from './desk';
 import { LeftEdits } from './LeftEdits';
-import { collectionAt, DESIGN, entries, entryOf, PAGES, partOf, SETTINGS, sortOut, tabsOf, type Entry } from './menu';
+import { collectionAt, DESIGN, entries, entryOf, PAGES, partOf, SETTINGS, sortOut, tabsOf, viewTab, type Entry } from './menu';
 import { PageList } from './PageList';
 import { Parts } from './Parts';
 import { SideMenu } from './SideMenu';
@@ -63,6 +63,10 @@ const loadTeam = () => {
 const loadLanguages = () => {
   const url = './languages.js';
   return (import.meta.env.DEV ? import('../languages/Languages') : (import(/* @vite-ignore */ url) as Promise<typeof import('../languages/Languages')>)).then((mod) => mod.Languages);
+};
+const loadLocations = () => {
+  const url = './locations.js';
+  return (import.meta.env.DEV ? import('../locations/HeadOffice') : (import(/* @vite-ignore */ url) as Promise<typeof import('../locations/HeadOffice')>)).then((mod) => mod.HeadOffice);
 };
 const loadTemplates = () => {
   const url = './templates.js';
@@ -159,11 +163,13 @@ export function Library({ select, name, search, ...tools }: SiteTools & {
   // A list of posts, whose name and tabs come with the kinds of posts.
   const list = one?.id ?? link.get('collection') ?? link.get('from');
   const design = DESIGN.some(({ id }) => id === tab) && !list && !inItem;
-  const kind = one ?? (tab === 'Calendar' ? sorted.main[0] : undefined);
-  const lists = tabsOf(sorted, kind?.id ?? '');
+  const chain = tab === 'Locations' ? collections?.find((c) => c.chain === 'locations') : undefined;
+  const kind = one ?? (tab === 'Calendar' ? sorted.main[0] : chain);
+  const lists = tabsOf(sorted, kind?.id ?? '', (permission) => everywhere() && can(permission));
+  const view = link.get('view');
   const title = tab === 'Overview' ? greeting(name)
     : tab === 'Collections' && list ? one?.name ?? shown.find(({ id }) => id === list)?.label ?? ''
-    : tabLabel(tab);
+    : chain?.name ?? tabLabel(tab);
 
   function screen(): ComponentChildren {
     const change = link.get('change');
@@ -174,6 +180,7 @@ export function Library({ select, name, search, ...tools }: SiteTools & {
       return <Fetched key={tab} load={loadHome} siteId={site.id} main={sorted.main.find((c) => c.adds !== false)} lacksPosts={!!collections && lacksPosts(collections)} collections={collections ?? []} state={state} asked={link.get('request')} newPage={newPage} />;
     }
     if (tab === 'Pages') return <PageList siteId={site.id} newPage={newPage} />;
+    if (tab === 'Locations') return <Fetched key={tab} load={loadLocations} siteId={site.id} />;
     if (tab === 'Languages') return <Fetched key={tab} load={loadLanguages} siteId={site.id} />;
     if (tab === 'Activity') return <Timeline />;
     if (tab === 'Calendar') return <Fetched key={tab} load={loadCalendar} siteId={site.id} />;
@@ -199,7 +206,7 @@ export function Library({ select, name, search, ...tools }: SiteTools & {
         {writer && site.id && <LeftEdits />}
         <Around.Provider value={{ title, tabs: !inItem && <>
           {!collections && (list || tab === 'Calendar') && <div class="parts" aria-hidden="true"><a>&nbsp;</a></div>}
-          {(one || tab === 'Calendar') && <Parts label={lists[0]?.label ?? SITE_TABS.Calendar} tabs={lists} open={tab === 'Calendar' ? tab : one!.id} />}
+          {(one || chain || tab === 'Calendar') && <Parts label={lists[0]?.label ?? SITE_TABS.Calendar} tabs={lists} open={tab === 'Calendar' ? tab : chain && view ? viewTab(view) : kind!.id} />}
           {state.desk?.languages && (tab === 'Pages' || tab === 'Languages') && <Parts label={SITE_TABS.Pages} tabs={PAGES} open={tab} />}
           {design && designer && <Parts label={t('pages.menu.design')} tabs={DESIGN} open={tab} />}
           {settings && owner && <Parts label={t('pages.menu.settings')} tabs={SETTINGS.map(({ label, screens: [first] }) => ({ ...first, label }))} open={settings.screens[0].id} />}

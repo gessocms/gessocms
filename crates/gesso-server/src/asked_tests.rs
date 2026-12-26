@@ -782,6 +782,11 @@ const UNASKED: &[(&str, &str, &str)] = &[
         "the server's own work",
     ),
     (
+        "locations/table.rs",
+        "export",
+        "notes a download that begins right away",
+    ),
+    (
         "mail.rs",
         "save_preferences",
         "which mail they get themselves",
@@ -801,6 +806,7 @@ const UNASKED: &[(&str, &str, &str)] = &[
         "drop",
         "waits for its turn and writes nothing",
     ),
+    ("publish/jobs.rs", "export", "the server's own work"),
     ("publish/releases/go.rs", "fire", "the server's own work"),
     ("publish/schedule.rs", "report", "the server's own work"),
     ("secretbox.rs", "count", "takes back what it wrote"),

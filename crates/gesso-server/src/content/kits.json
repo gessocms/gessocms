@@ -158,5 +158,102 @@
       { "name": "Answer", "key": "answer", "type": "richtext", "required": true },
       { "name": "Topic", "key": "topic", "type": "text", "help": "Group questions, for example Shipping or Payment." }
     ]
+  },
+  {
+    "id": "locations",
+    "with": "locations",
+    "name": "Locations",
+    "singular_name": "Location",
+    "description": "Shops, offices or practices, each with its address, opening hours and a page of its own.",
+    "route": "locations",
+    "title_field": "name",
+    "settings": {
+      "sort": [{ "field": "name", "dir": "asc" }],
+      "seo": { "description": "intro", "image": "photo" }
+    },
+    "fields": [
+      { "name": "Name", "key": "name", "type": "text", "required": true, "options": { "max": 120, "placeholder": "Hill Street" } },
+      { "name": "Photo", "key": "photo", "type": "image" },
+      { "name": "Pictures", "key": "pictures", "type": "gallery" },
+      { "name": "Introduction", "key": "intro", "type": "longtext", "help": "One or two sentences for lists and search results.", "options": { "max": 300 } },
+      { "name": "Street and number", "key": "street", "type": "text", "options": { "max": 200 } },
+      { "name": "Postcode", "key": "postcode", "type": "text", "options": { "max": 20 } },
+      { "name": "Town", "key": "town", "type": "text", "options": { "max": 120 } },
+      { "name": "State or region", "key": "region", "type": "text", "help": "Locations with the same one are a group.", "options": { "max": 120 } },
+      { "name": "Country", "key": "country", "type": "text", "options": { "max": 60 } },
+      { "name": "Phone", "key": "phone", "type": "text", "options": { "max": 40 } },
+      { "name": "Email", "key": "email", "type": "email" },
+      { "name": "Link for appointments", "key": "book", "type": "url", "options": { "placeholder": "https://" } },
+      { "name": "Opening hours", "key": "hours", "type": "repeater", "help": "A day without a line is closed. Two lines make a break.", "options": { "max": 28, "fields": [
+        { "key": "day", "name": "Day", "type": "select", "required": true, "options": { "options": [
+          { "value": "mon", "label": "Monday" }, { "value": "tue", "label": "Tuesday" }, { "value": "wed", "label": "Wednesday" },
+          { "value": "thu", "label": "Thursday" }, { "value": "fri", "label": "Friday" }, { "value": "sat", "label": "Saturday" },
+          { "value": "sun", "label": "Sunday" }
+        ] } },
+        { "key": "opens", "name": "Opens", "type": "text", "required": true, "options": { "pattern": "([01][0-9]|2[0-3]):[0-5][0-9]", "placeholder": "09:00" } },
+        { "key": "closes", "name": "Closes", "type": "text", "required": true, "options": { "pattern": "([01][0-9]|2[0-3]):[0-5][0-9]", "placeholder": "18:00" } }
+      ] } },
+      { "name": "Days with other hours", "key": "special_hours", "type": "repeater", "help": "Holidays, for example. Without times the location is closed.", "options": { "max": 100, "fields": [
+        { "key": "from", "name": "First day", "type": "date", "required": true },
+        { "key": "until", "name": "Last day", "type": "date" },
+        { "key": "opens", "name": "Opens", "type": "text", "options": { "pattern": "([01][0-9]|2[0-3]):[0-5][0-9]" } },
+        { "key": "closes", "name": "Closes", "type": "text", "options": { "pattern": "([01][0-9]|2[0-3]):[0-5][0-9]" } },
+        { "key": "note", "name": "Note", "type": "text", "options": { "max": 120 } }
+      ] } },
+      { "name": "Latitude", "key": "lat", "type": "number", "options": { "min": -90, "max": 90 } },
+      { "name": "Longitude", "key": "lng", "type": "number", "options": { "min": -180, "max": 180 } },
+      { "name": "Picture of the map", "key": "map", "type": "image" },
+      { "name": "Time zone", "key": "zone", "type": "text", "help": "Empty is the one of the website.", "options": { "max": 60, "placeholder": "America/Chicago" } },
+      { "name": "Groups", "key": "groups", "type": "repeater", "help": "What it has in common with others, for example With drive-through.", "options": { "max": 20, "fields": [
+        { "key": "name", "name": "Group", "type": "text", "required": true, "options": { "max": 80 } }
+      ] } },
+      { "name": "People", "key": "people", "type": "repeater", "options": { "max": 50, "fields": [
+        { "key": "name", "name": "Name", "type": "text", "required": true, "options": { "max": 120 } },
+        { "key": "job", "name": "Role", "type": "text", "options": { "max": 120 } },
+        { "key": "photo", "name": "Photo", "type": "image" }
+      ] } },
+      { "name": "Own parts", "key": "parts", "type": "json", "help": "What this location wrote itself. The screen Locations shows it." }
+    ]
+  },
+  {
+    "id": "services",
+    "with": "locations",
+    "name": "Services",
+    "singular_name": "Service",
+    "description": "What the locations offer, with a text, a picture and a price.",
+    "route": "services",
+    "title_field": "name",
+    "settings": {
+      "sort": [{ "field": "$position", "dir": "asc" }],
+      "seo": { "description": "summary", "image": "photo" }
+    },
+    "fields": [
+      { "name": "Name", "key": "name", "type": "text", "required": true, "options": { "max": 120 } },
+      { "name": "Photo", "key": "photo", "type": "image" },
+      { "name": "Summary", "key": "summary", "type": "longtext", "help": "One or two sentences for lists and search results.", "options": { "max": 300 } },
+      { "name": "Price", "key": "price", "type": "text", "options": { "max": 60 } },
+      { "name": "Description", "key": "body", "type": "richtext" }
+    ]
+  },
+  {
+    "id": "offers",
+    "with": "locations",
+    "name": "News and offers",
+    "singular_name": "News or offer",
+    "description": "What is new at one location, at some of them or everywhere.",
+    "route": "offers",
+    "title_field": "title",
+    "settings": {
+      "sort": [{ "field": "$published_at", "dir": "desc" }],
+      "seo": { "description": "summary", "image": "photo" }
+    },
+    "fields": [
+      { "name": "Title", "key": "title", "type": "text", "required": true, "options": { "max": 200 } },
+      { "name": "Photo", "key": "photo", "type": "image" },
+      { "name": "Summary", "key": "summary", "type": "longtext", "help": "One or two sentences for lists and search results.", "options": { "max": 300 } },
+      { "name": "Starts", "key": "starts", "type": "date" },
+      { "name": "Ends", "key": "ends", "type": "date" },
+      { "name": "Body", "key": "body", "type": "richtext" }
+    ]
   }
 ]

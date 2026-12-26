@@ -72,7 +72,17 @@ const FRAME: HeaderValue = HeaderValue::from_static("DENY");
 const COOP_NAME: HeaderName = HeaderName::from_static("cross-origin-opener-policy");
 const COOP: HeaderValue = HeaderValue::from_static("same-origin");
 const PERMISSIONS_NAME: HeaderName = HeaderName::from_static("permissions-policy");
-pub(crate) const PERMISSIONS: &str = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
+const PERMISSIONS: &str = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
+const WITH_POSITION: &str = "camera=(), microphone=(), geolocation=(self), payment=(), usb=()";
+
+/// What a page may ask a browser for. Where the visitor is only on a site whose
+/// visitors can look for the closest location.
+pub(crate) fn permissions(position: bool) -> &'static str {
+    match position {
+        true => WITH_POSITION,
+        false => PERMISSIONS,
+    }
+}
 const HSTS: HeaderValue = HeaderValue::from_static("max-age=31536000");
 const NO_STORE: HeaderValue = HeaderValue::from_static("no-store");
 
@@ -93,7 +103,8 @@ pub async fn headers(req: Request, next: Next) -> Response {
     });
     h.entry(header::X_FRAME_OPTIONS).or_insert(FRAME);
     h.entry(COOP_NAME).or_insert(COOP);
-    h.insert(PERMISSIONS_NAME, HeaderValue::from_static(PERMISSIONS));
+    h.entry(PERMISSIONS_NAME)
+        .or_insert(HeaderValue::from_static(PERMISSIONS));
     h.insert(header::STRICT_TRANSPORT_SECURITY, HSTS);
     if is_api {
         h.entry(header::CACHE_CONTROL).or_insert(NO_STORE);

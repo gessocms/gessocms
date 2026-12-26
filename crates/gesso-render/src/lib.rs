@@ -48,6 +48,7 @@ mod feeds;
 mod format;
 mod head;
 mod html;
+pub mod local;
 mod markdown;
 mod model;
 mod modes;

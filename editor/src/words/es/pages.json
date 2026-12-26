@@ -1001,6 +1001,14 @@
     "What is your site for?",
     "¿Para qué es tu sitio?"
   ],
+  "Dashboard.several_shops": [
+    "Several shops",
+    "Varias tiendas"
+  ],
+  "Dashboard.for_a_chain": [
+    "For a chain, a franchise or a practice with branches: a page for each location, a search by town, and services with prices.",
+    "Para una cadena, una franquicia o una consulta con sucursales: una página para cada sede, una búsqueda por ciudad y servicios con precios."
+  ],
   "Dashboard.club_or_association": [
     "Club or association",
     "Club o asociación"
@@ -6085,6 +6093,54 @@
     "Item unpublished",
     "Elemento retirado del sitio"
   ],
+  "auditLogic.ev_location_approve": [
+    "Request of a location approved",
+    "Petición de una sede aprobada"
+  ],
+  "auditLogic.ev_location_ask": [
+    "Location asked head office",
+    "Sede preguntó a la central"
+  ],
+  "auditLogic.ev_location_change": [
+    "Change for many locations published",
+    "Cambio para varias sedes publicado"
+  ],
+  "auditLogic.ev_location_change_back": [
+    "Change for many locations taken back",
+    "Cambio para varias sedes deshecho"
+  ],
+  "auditLogic.ev_location_change_save": [
+    "Change for many locations changed",
+    "Cambio para varias sedes modificado"
+  ],
+  "auditLogic.ev_location_decline": [
+    "Request of a location declined",
+    "Petición de una sede rechazada"
+  ],
+  "auditLogic.ev_location_offers": [
+    "What locations offer changed",
+    "Lo que ofrecen las sedes modificado"
+  ],
+  "auditLogic.ev_location_rules": [
+    "What locations may do changed",
+    "Lo que pueden hacer las sedes modificado"
+  ],
+  "auditLogic.ev_location_setup": [
+    "Content types for locations made",
+    "Tipos de contenido para sedes creados"
+  ],
+  "auditLogic.ev_location_trial": [
+    "New layout tried at a few locations",
+    "Diseño nuevo probado en algunas sedes"
+  ],
+  "auditLogic.ev_location_trial_end": [
+    "Trial of a layout ended",
+    "Prueba de un diseño terminada"
+  ],
+  "auditLogic.ev_location_where": [
+    "Locations of a service changed",
+    "Sedes de un servicio modificadas"
+  ],
   "auditLogic.ev_media_delete": [
     "File deleted",
     "Archivo eliminado"
@@ -9626,5 +9682,21 @@
   "webhooksApi.will_retry": [
     "Will retry",
     "Se volverá a intentar"
+  ],
+  "menu.for_many": [
+    "Changed for many",
+    "Cambiado para varias"
+  ],
+  "menu.who_offers": [
+    "Who offers what",
+    "Quién ofrece qué"
+  ],
+  "menu.added": [
+    "Added by locations",
+    "Añadido por sedes"
+  ],
+  "menu.locations": [
+    "Locations",
+    "Sedes"
   ]
 }

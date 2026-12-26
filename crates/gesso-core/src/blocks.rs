@@ -200,6 +200,8 @@ pub enum PropType {
     Fields,
     /// The look that was chosen for it.
     Options,
+    /// The locations that have it, see [`crate::places`].
+    Where,
 }
 
 impl Prop {
@@ -231,6 +233,7 @@ impl Prop {
             PropType::Addon => text.is_some_and(|name| crate::addons::split_name(name).is_some()),
             PropType::Fields => crate::addons::is_fields(value),
             PropType::Options => crate::addons::is_options(value),
+            PropType::Where => crate::places::is_where(value),
         }
     }
 

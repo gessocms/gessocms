@@ -1,3 +1,6 @@
 {
-  "classes": { "type": "classes", "name": "Block styles", "agent": true }
+  "classes": { "type": "classes", "name": "Block styles", "agent": true },
+  "local": { "type": "choice", "options": ["free", "place"] },
+  "called": { "type": "text" },
+  "where": { "type": "where" }
 }

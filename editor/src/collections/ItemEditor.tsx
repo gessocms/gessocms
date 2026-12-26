@@ -244,6 +244,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   };
   const form: FormContext = {
     siteId,
+    item: { id: item.id, collection: collection.id },
     names: { refs: item.refs, media: item.media },
     learn: (found) => item.learn(found),
     problem,
@@ -478,12 +479,16 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   }
 
   const others = fields.filter((f) => f !== bigTitle);
-  const wide = others.filter((f) => isWide(f.type));
+  const wide = others.filter((f) => isWide(f.type) || (f.type === 'json' && f.key === 'parts'));
   const beside = wide.length ? others.filter((f) => !wide.includes(f)) : [];
   const middle = wide.length ? wide : others;
-  const control = (f: (typeof fields)[number]) => (
-    <FieldControl key={f.id} field={f} path={f.key} value={content.data[f.key]} onChange={(value) => set(f.key, value)} form={form} />
-  );
+  const control = (f: (typeof fields)[number]) => {
+    // Its groups decide what a location offers, so whoever works there cannot change them.
+    const fixed = collection.chain === 'locations' && (f.key === 'groups' || f.key === 'region') && !everywhere();
+    return (
+      <FieldControl key={f.id} field={fixed ? { ...f, help: t('locations.Parts.groups_fixed') } : f} path={f.key} value={content.data[f.key]} onChange={(value) => set(f.key, value)} form={fixed ? { ...form, readOnly: true } : form} />
+    );
+  };
   const address = placeOfItem(collection.route, content.slug);
   const path = address.before + (address.own && address.own + '/');
   const shownProblems = strict ? problems : [];

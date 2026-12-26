@@ -25,6 +25,7 @@ const ASKS = LANGUAGE !== 'en';
 export const starters = [
   { id: 'local-business', name: t('pages.Dashboard.local_business'), detail: t('pages.Dashboard.a_shop_a_cafe_or') },
   { id: 'restaurant', name: t('pages.Dashboard.restaurant'), detail: t('pages.Dashboard.an_evening_place_with_its') },
+  { id: 'chain', name: t('pages.Dashboard.several_shops'), detail: t('pages.Dashboard.for_a_chain') },
   { id: 'club', name: t('pages.Dashboard.club_or_association'), detail: t('pages.Dashboard.what_you_do_together_what') },
   { id: 'event', name: t('pages.Dashboard.event'), detail: t('pages.Dashboard.a_conference_festival_or_party') },
   { id: 'north-studio', name: t('pages.Dashboard.north_studio'), detail: t('pages.Dashboard.architecture_or_design_practice_selected') },

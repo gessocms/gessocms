@@ -12,9 +12,12 @@ use std::sync::LazyLock;
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Kit {
+pub(crate) struct Kit {
     /// Also the slug of its collection, unless somebody names it otherwise.
     pub id: String,
+    /// The extension it belongs to. It is not offered without one.
+    #[serde(default, skip_serializing)]
+    with: Option<String>,
     name: String,
     singular_name: String,
     description: String,
@@ -51,7 +54,7 @@ static WORDS: LazyLock<HashMap<String, HashMap<String, String>>> =
 
 /// The language that names are made in: that of the editor of whoever asks.
 #[derive(Clone, Copy, Default)]
-pub(super) struct Language(Option<&'static HashMap<String, String>>);
+pub(crate) struct Language(Option<&'static HashMap<String, String>>);
 
 impl Language {
     /// English for a tag that nobody has translated to.
@@ -73,6 +76,9 @@ impl Language {
 
     fn put_all(self, options: &mut FieldOptions) {
         self.put(&mut options.placeholder);
+        for option in &mut options.options {
+            self.put(&mut option.label);
+        }
         for field in &mut options.fields {
             self.put(&mut field.name);
             self.put(&mut field.help);
@@ -82,17 +88,18 @@ impl Language {
 }
 
 pub(super) fn all(language: Language) -> Vec<Kit> {
-    KITS.iter().map(|kit| kit.within(language)).collect()
+    let shown = KITS.iter().filter(|kit| kit.with.is_none());
+    shown.map(|kit| kit.within(language)).collect()
 }
 
-pub(super) fn find(id: &str, language: Language) -> Option<Kit> {
+pub(crate) fn find(id: &str, language: Language) -> Option<Kit> {
     let kit = KITS.iter().find(|kit| kit.id == id)?;
     Some(kit.within(language))
 }
 
 /// Create a collection at the address of its kit. When something else has that
 /// address, it starts without one and can get another later.
-pub(super) async fn create_in(
+pub(crate) async fn create_in(
     conn: &mut SqliteConnection,
     collection: &mut Collection,
     fields: &[Field],
@@ -134,6 +141,37 @@ impl Kit {
         }
     }
 
+    /// The content type it makes, without its fields.
+    pub fn collection(&self, site_id: &str) -> Collection {
+        let mut collection = Collection {
+            id: new_id(),
+            site_id: site_id.to_owned(),
+            name: self.name.clone(),
+            slug: self.id.clone(),
+            route: self.route.clone(),
+            ..Collection::default()
+        };
+        self.fill(&mut collection);
+        collection
+    }
+
+    /// All of its fields for the collection `id`.
+    pub fn fields(&self, id: &str) -> Vec<Field> {
+        let all = self.fields.iter().enumerate();
+        all.map(|(position, field)| Field {
+            id: new_id(),
+            collection_id: id.to_owned(),
+            name: field.name.clone(),
+            key: field.key.clone(),
+            field_type: field.ty,
+            required: field.required,
+            position: position as i64,
+            help: field.help.clone(),
+            options: field.options.clone(),
+        })
+        .collect()
+    }
+
     /// Its fields for the collection `id`. A field that points into a
     /// collection the site does not have is left out.
     pub async fn fields_in(
@@ -143,7 +181,7 @@ impl Kit {
         id: &str,
     ) -> Result<Vec<Field>, DbError> {
         let mut fields = Vec::with_capacity(self.fields.len());
-        for field in &self.fields {
+        for field in self.fields(id) {
             if let Some(slug) = &field.options.collection {
                 if collections::by_slug_in(conn, site_id, slug)
                     .await?
@@ -152,17 +190,8 @@ impl Kit {
                     continue;
                 }
             }
-            fields.push(Field {
-                id: new_id(),
-                collection_id: id.to_owned(),
-                name: field.name.clone(),
-                key: field.key.clone(),
-                field_type: field.ty,
-                required: field.required,
-                position: fields.len() as i64,
-                help: field.help.clone(),
-                options: field.options.clone(),
-            });
+            let position = fields.len() as i64;
+            fields.push(Field { position, ..field });
         }
         Ok(fields)
     }
@@ -185,15 +214,7 @@ impl Kit {
             let Some(kit) = find(slug, self.language) else {
                 continue;
             };
-            let mut collection = Collection {
-                id: new_id(),
-                site_id: site_id.to_owned(),
-                name: kit.name.clone(),
-                slug: kit.id.clone(),
-                route: kit.route.clone(),
-                ..Collection::default()
-            };
-            kit.fill(&mut collection);
+            let mut collection = kit.collection(site_id);
             let fields = kit.fields_in(conn, site_id, &collection.id).await?;
             create_in(conn, &mut collection, &fields).await?;
             made.push(collection.id);

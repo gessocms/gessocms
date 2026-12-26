@@ -36,6 +36,9 @@ it('leads to where it is settled', () => {
   expect(placeOf({ ...about, pageId: null, itemId: 'i 1', kind: 'mention', threadId: 't' })).toBe('?item=i%201&comment=t');
   expect(placeOf({ ...about, pageId: null, kind: 'request', reviewId: 'r/1' })).toBe('?request=r%2F1');
   expect(placeOf({ ...about, pageId: null, kind: 'request_approved' })).toBe('?tab=Overview');
+  expect(placeOf({ ...about, pageId: null, kind: 'location_request' })).toBe('?tab=Locations&view=services');
+  expect(says({ kind: 'location_request', by: 'Ann' })).toBe('Ann asks if this may be done');
+  expect(isTask('location_request')).toBe(true);
 });
 
 it('leads from what an app suggests to its review', () => {

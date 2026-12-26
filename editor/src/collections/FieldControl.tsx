@@ -2,6 +2,7 @@ import { messageOf } from '../api/message';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { MediaItem } from '../media/api';
 import { followLinks } from '../layers/target';
+import { LazyParts } from '../locations/Lazy';
 import { RichTextField } from '../richtext/Lazy';
 import { Button, Input, Select } from '../ui/controls';
 import { CROSS, DOWN, Icon, PLUS, UP } from './Icon';
@@ -18,6 +19,8 @@ import { t } from '../words';
 /** What the controls need to know of the form around them. */
 export interface FormContext {
   siteId: string;
+  /** The entry that it writes, when it writes one. */
+  item?: { id: string; collection: string };
   names: Names;
   learn: (found: { refs?: Choice[]; media?: MediaItem[] }) => void;
   /** What is wrong with a value, by its place: `title`, `steps[2].name`. */
@@ -184,6 +187,13 @@ function Control({ field, path, value, onChange, form, id, describedBy, invalid 
     case 'repeater':
       return <Rows field={field} path={path} value={value} onChange={onChange} form={form} id={id} />;
     case 'json':
+      if (form.item && path === 'parts') {
+        return (
+          <LazyParts siteId={form.siteId} item={form.item.id} collection={form.item.collection} value={value} onChange={onChange} disabled={form.readOnly}>
+            <JsonInput {...common} value={value} change={onChange} />
+          </LazyParts>
+        );
+      }
       return <JsonInput {...common} value={value} change={onChange} />;
     default:
       return (

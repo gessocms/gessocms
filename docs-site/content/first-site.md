@@ -150,7 +150,7 @@ Stop the process with Ctrl-C. Data stays in `./data` (`gesso.db`, `media/`, `bac
 
 In the page editor: canvas, layers, and the Design / Pages / AI tabs. Choose **Menu → [Media](@/editor.md#media)** to open your library. **Menu → New page** creates a page (on an empty database it also creates a default site, so you do not need an import to start). **Publish** opens a panel that says what visitors will see. **Menu → History** shows earlier versions and brings them back.
 
-The binary ships its starters (`local-business`, `restaurant`, `club`, `event`, `north-studio`, `product-launch`, `blog`, `journal`, `portfolio`, `handbook`, `changelog`, plus `blank`) as JSON: colors and fonts, a menu, pages, content types with sample items, and a list of what is made up in them (`samples`). `GET /api/editor/templates` lists them once you are signed in. The first screen offers these starters before the site is created.
+The binary ships its starters (`local-business`, `chain`, `restaurant`, `club`, `event`, `north-studio`, `product-launch`, `blog`, `journal`, `portfolio`, `handbook`, `changelog`, plus `blank`) as JSON: colors and fonts, a menu, pages, content types with sample items, and a list of what is made up in them (`samples`). `GET /api/editor/templates` lists them once you are signed in. The first screen offers these starters before the site is created.
 
 ## Also in the binary
 

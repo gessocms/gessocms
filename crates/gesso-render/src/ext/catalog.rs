@@ -65,6 +65,16 @@ fn build() -> Vec<Manifest> {
             json!({ "newTab": false }),
         ),
         Manifest::new(
+            "locations",
+            "Locations",
+            "1.0.0",
+            Category::Publishing,
+            "For shops, offices or practices with one design. Each location has a page with its address, opening hours and prices, and head office changes something once for all of them, for a group or for a few.",
+            &[Permission::RenderHtml],
+            object(&[]),
+            json!({}),
+        ),
+        Manifest::new(
             "rss-feed",
             "RSS feed",
             "1.0.0",

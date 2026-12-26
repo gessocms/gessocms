@@ -147,7 +147,7 @@ impl Half {
             match (before, name.trim_end_matches('}').trim_start_matches('*')) {
                 ("sites", _) => SITE.to_owned(),
                 ("pages", _) => self.page.clone(),
-                ("items", _) => self.item.clone(),
+                ("items" | "one", _) => self.item.clone(),
                 ("collections", _) => self.collection.clone(),
                 ("changes", _) => self.change.clone(),
                 ("of", _) => self.page.clone(),
@@ -217,6 +217,19 @@ impl World {
             owner,
             mine,
             other,
+        }
+    }
+
+    /// The entries of their half are the locations of the site.
+    async fn with_locations(&self) {
+        for sql in [
+            "INSERT INTO site_extensions (site_id, extension_id, updated_at) SELECT site_id, 'locations', 0
+             FROM collections WHERE id = ?",
+            "INSERT INTO location_sites (site_id, collection_id, created_at) SELECT site_id, id, 0
+             FROM collections WHERE id = ?",
+        ] {
+            let query = sqlx::query(sql).bind(&self.mine.collection);
+            query.execute(&self.app.pool).await.unwrap();
         }
     }
 
@@ -367,6 +380,7 @@ async fn no_answer_shows_what_is_outside() {
         "/api/editor/stream",
     ];
     let world = World::new().await;
+    world.with_locations().await;
     let bea = world.at_branch("bea", FOR_A_PART).await;
     let mut asked = BTreeMap::new();
     for (method, route) in routes(&world.owner).await {
@@ -528,6 +542,12 @@ fn bodies(method: &Method, route: &str, half: &Half, at: &str) -> Vec<Value> {
             json!({ "what": "start", "id": page, "from": 4_070_908_800_000_i64, "to": "2098-01-01T00:00:00Z" }),
             json!({ "what": "end", "id": page, "from": 4_070_908_800_000_i64, "to": "2098-01-01T00:00:00Z" }),
         ],
+        "/api/editor/sites/{site_id}/locations/one/{id}/entries" => {
+            vec![json!({ "collection": half.collection, "title": "New" })]
+        }
+        "/api/editor/sites/{site_id}/locations/services" => {
+            vec![json!({ "locations": [item], "entries": [item], "offered": true })]
+        }
         "/api/editor/media/{id}/replace" => vec![json!({ "replacementId": half.spare })],
         "/api/editor/preview-links/{link}" => vec![Value::Null],
         _ => panic!("what does {route} take? Say it in auth/doors/tests.rs"),
@@ -538,6 +558,7 @@ fn bodies(method: &Method, route: &str, half: &Half, at: &str) -> Vec<Value> {
 #[tokio::test]
 async fn no_write_reaches_what_is_outside() {
     let world = World::new().await;
+    world.with_locations().await;
     let bea = world.at_branch("bea", FOR_A_PART).await;
     let before = outside(&world).await;
     let mut count = 0;

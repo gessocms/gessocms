@@ -68,8 +68,8 @@ it('finds nothing to change in the starters', () => {
   const node = ({ kind, style, children = [], ...props }: Block): Node =>
     ({ id: kind, kind, style, props, children: children.map(node) }) as unknown as Node;
   const files = Object.values(import.meta.glob<File>('../../../templates/*.json', { eager: true, import: 'default' }));
-  // Every starter: there are twelve.
-  expect(files).toHaveLength(12);
+  // Every starter: there are thirteen.
+  expect(files).toHaveLength(13);
   for (const { name, look, pages } of files) {
     for (const { title, tree } of pages) {
       expect(hardToRead(node(tree), look.theme), `${name}: ${title}`).toEqual([]);

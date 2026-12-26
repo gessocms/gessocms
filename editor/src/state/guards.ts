@@ -84,6 +84,8 @@ const VALID: Partial<Record<Prop['type'], (v: unknown, prop: Prop) => boolean>> 
 /** What the page around a shared part has, and any block in one. The server checks what is in them. */
 const VARIANTS = { variants: { type: 'variants' } } as const;
 const SHARED = { shared: { type: 'shared' } } as const;
+/** What any block may have, from shared-props.json in gesso-core. */
+const ANY: Record<string, (v: unknown) => boolean> = { classes: isStr, local: isStr, called: isStr, where: isRecord };
 
 function styleOk(v: unknown): boolean {
   if (v === undefined) return true;
@@ -110,7 +112,7 @@ export function hasValidProps(v: unknown): v is Node {
   const known: Record<string, Prop> = block ? { ...block.props, ...SHARED } : VARIANTS;
   const { props } = v;
   return (
-    Object.keys(props).every((key) => Object.hasOwn(known, key) || (key === 'classes' && isStr(props[key]))) &&
+    Object.keys(props).every((key) => Object.hasOwn(known, key) || (Object.hasOwn(ANY, key) && ANY[key](props[key]))) &&
     Object.entries(known).every(([key, prop]) => (props[key] === undefined ? !prop.required : (VALID[prop.type] ?? isStr)(props[key], prop)))
   );
 }

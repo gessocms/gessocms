@@ -7,14 +7,14 @@ mod editor_routes;
 mod find;
 mod first_pages;
 mod items;
-mod kits;
+pub(crate) mod kits;
 pub(crate) mod languages;
 pub(crate) mod live;
 mod page_templates;
 pub(crate) mod pages;
 pub(crate) mod parts;
 pub(crate) mod presence;
-mod schema;
+pub(crate) mod schema;
 pub(crate) mod trash;
 mod workspace;
 

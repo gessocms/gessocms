@@ -259,6 +259,18 @@ const NAMES: Record<string, string> = {
   'release.failed': t('pages.auditLogic.release_could_not_go_online'),
   'release.put_back': t('pages.auditLogic.release_put_back'),
   'review.withdraw': t('pages.auditLogic.ev_review_withdraw'),
+  'location.change': t('pages.auditLogic.ev_location_change'),
+  'location.change.save': t('pages.auditLogic.ev_location_change_save'),
+  'location.change.back': t('pages.auditLogic.ev_location_change_back'),
+  'location.trial': t('pages.auditLogic.ev_location_trial'),
+  'location.trial.end': t('pages.auditLogic.ev_location_trial_end'),
+  'location.setup': t('pages.auditLogic.ev_location_setup'),
+  'location.rules': t('pages.auditLogic.ev_location_rules'),
+  'location.offers': t('pages.auditLogic.ev_location_offers'),
+  'location.where': t('pages.auditLogic.ev_location_where'),
+  'location.ask': t('pages.auditLogic.ev_location_ask'),
+  'location.approve': t('pages.auditLogic.ev_location_approve'),
+  'location.decline': t('pages.auditLogic.ev_location_decline'),
 };
 
 /** One whole sentence for each, because the words around it change in many languages. */
@@ -267,7 +279,7 @@ export const eventName = (event: string): string => NAMES[event] ?? upper(event.
 /** Names that the server gives to its records. They tell a reader nothing. */
 const ID = /^(?:[0-9A-HJKMNP-TV-Z]{26}|[0-9a-f]{64}|[0-9a-f-]{36})$/;
 /** Their detail is a name or an address that somebody wrote. */
-const NAMED = /^(version_(save|delete)|view\.|template\.|api_key\.|field\.(create|delete)|preview_link\.create|release\.|import\.|media\.replace)/;
+const NAMED = /^(version_(save|delete)|view\.|template\.|api_key\.|field\.(create|delete)|preview_link\.create|release\.|location\.(change|ask|approve|decline)|import\.|media\.replace)/;
 const ISO = /\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z/g;
 /** What the server says in a detail without a name of the site in it. */
 const WORDS: Record<string, string> = {

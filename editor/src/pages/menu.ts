@@ -7,6 +7,9 @@ import { tabLabel, tabOf, tabUrl } from './settingsTabs';
 /** Kinds of posts in the menu before the rest goes under "More content". */
 const IN_MENU = 5;
 
+/** Tab of one view of the screen with all locations. */
+export const viewTab = (view: string) => `locations.${view}`;
+
 export interface Entry {
   /** A screen of tabs.ts, or the id of a collection. */
   id: string;
@@ -68,16 +71,23 @@ export function sortOut(all: Collection[]): Sorted {
     if (root === c) roots.push(c);
     else under.set(root.id, [...(under.get(root.id) ?? []), c]);
   }
-  const main = roots.filter((c) => c.route !== null).slice(0, IN_MENU);
-  return { main, more: roots.filter((c) => !main.includes(c)), under };
+  // What locations offer belongs to the locations.
+  const chain = roots.find((c) => c.chain === 'locations');
+  const theirs = chain ? roots.filter((c) => c.chain && c !== chain) : [];
+  if (chain && theirs.length) under.set(chain.id, [...theirs, ...theirs.flatMap((c) => under.get(c.id) ?? []), ...(under.get(chain.id) ?? [])]);
+  const own = roots.filter((c) => !theirs.includes(c));
+  const main = own.filter((c) => c.route !== null).slice(0, IN_MENU);
+  return { main, more: own.filter((c) => !main.includes(c)), under };
 }
+
+const listUrl = (c: Collection) => (c.chain === 'locations' ? tabUrl('Locations') : collectionUrl(c.id));
 
 /** The entries of the menu, without the one of the person. */
 export function entries(sorted: Sorted, may: May, forms: boolean, whole = true): Entry[] {
   const screen = (id: string, label = tabLabel(id)): Entry => ({ id, label, url: tabUrl(id), icon: id });
   return [
     screen('Overview'),
-    ...sorted.main.map(({ id, name }) => ({ id, label: name, url: collectionUrl(id), icon: 'post' })),
+    ...sorted.main.map((c) => ({ id: c.id, label: c.name, url: listUrl(c), icon: 'post' })),
     ...(sorted.more.length ? [screen('More')] : []),
     screen('Pages'),
     ...(may('edit') ? [screen('Media')] : []),
@@ -125,11 +135,19 @@ export function collectionAt(search: string, all: Collection[], open?: string): 
 }
 
 /** A kind of posts and what belongs to it, as tabs above their lists. Empty for one that is gone. */
-export function tabsOf(sorted: Sorted, id: string): Tab[] {
+export function tabsOf(sorted: Sorted, id: string, may?: May): Tab[] {
   const all = [...sorted.main, ...sorted.more];
   const root = all.find((c) => c.id === id || sorted.under.get(c.id)?.some((other) => other.id === id));
   if (!root) return [];
-  const list = (c: Collection): Tab => ({ id: c.id, label: c.name, url: collectionUrl(c.id) });
+  const list = (c: Collection): Tab => ({ id: c.id, label: c.name, url: listUrl(c) });
+  if (root.chain === 'locations') {
+    const view = (name: string, label: string): Tab => ({ id: viewTab(name), label, url: `${tabUrl('Locations')}&view=${name}` });
+    return [
+      list(root),
+      ...(may?.('publish') ? [view('changes', t('pages.menu.for_many')), view('services', t('pages.menu.who_offers')), view('added', t('pages.menu.added'))] : []),
+      ...(sorted.under.get(root.id) ?? []).map(list),
+    ];
+  }
   return [
     list(root),
     ...(root.route === null ? [] : [{ id: 'Calendar', label: tabLabel('Calendar'), url: `${tabUrl('Calendar')}&from=${encodeURIComponent(root.id)}` }]),
@@ -151,6 +169,7 @@ export function entryOf(search: string, shown: Entry[], sorted: Sorted, open?: s
   if (link.has('collection') || link.has('item')) return shown.find(({ id }) => id === (link.get('collection') ?? open))?.id ?? '';
   const screen = tabOf(search);
   if (screen === 'Calendar') return sorted.main[0]?.id ?? 'Overview';
+  if (screen === 'Locations') return all.find((c) => c.chain === 'locations')?.id ?? 'settings';
   if (screen === 'Analytics') return 'Overview';
   if (screen === 'Languages') return 'Pages';
   if (DESIGN.some(({ id }) => id === screen) && has('design')) return 'design';

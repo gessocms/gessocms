@@ -140,6 +140,10 @@ pub async fn blocks_in(conn: &mut SqliteConnection, site: &str) -> Result<Blocks
     for one in list_in(conn, site).await? {
         out.add(&one.blocks);
     }
+    // The ones of Gesso itself, while the extension that they belong to is on.
+    if crate::locations::on_in(conn, site).await? {
+        out.add(gesso_render::local::own_blocks());
+    }
     Ok(out)
 }
 

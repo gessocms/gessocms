@@ -17,7 +17,7 @@ const files = Object.values(import.meta.glob<File>('../../../templates/*.json', 
 it('describes every starter in the words of its file', () => {
   const shipped = files.map(({ id, name, description }) => ({ id, name, detail: description }));
   const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
-  expect(shipped).toHaveLength(12);
+  expect(shipped).toHaveLength(13);
   expect([...starters].sort(byId)).toEqual(shipped.sort(byId));
 });
 

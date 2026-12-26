@@ -575,6 +575,9 @@ pub async fn update_by(
     by: &Author<'_>,
 ) -> Result<Item, DbError> {
     let (stored, next) = checked_in(conn, item).await?;
+    if let Some(user) = by.user {
+        crate::locations::check_own_in(conn, &stored, &next, user).await?;
+    }
     if (&next.slug, &next.data, &next.seo) != (&stored.slug, &stored.data, &stored.seo) {
         let (times, target) = ((stored.updated_at, now_ms()), Target::item(&stored.id));
         versions::hourly_in(conn, &target, times, || snapshot(&stored)).await?;

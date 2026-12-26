@@ -590,6 +590,7 @@ impl Writer {
             }
         });
         TemplateCollection {
+            kit: None,
             name,
             singular_name,
             slug,
@@ -623,6 +624,7 @@ impl Writer {
             data.extend(value.map(|value| (field.key.clone(), value)));
         }
         TemplateItem {
+            at: None,
             slug: item.slug.clone(),
             published: Some(format!("{{today{sign}{}}}", days.abs())),
             data,

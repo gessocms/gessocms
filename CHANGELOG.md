@@ -22,8 +22,8 @@ There is no release yet. This is what the first one will contain.
   empty space, breadcrumbs, a table of contents and a search box as blocks.
   Maps, films and calendars of other websites can wait until a visitor asks for
   them.
-- Twelve starters, among them a shop in the words of five trades, a restaurant,
-  a club, an event and a handbook. A new site shows what is left to do before it
+- Thirteen starters, among them a shop in the words of five trades, a chain of
+  shops, a restaurant, a club, an event and a handbook. A new site shows what is left to do before it
   goes online. Their texts are in English; whoever uses the editor in another
   language is asked for the language of the site.
 - Shared parts, which can have several looks, say what a page may change or
@@ -90,6 +90,20 @@ There is no release yet. This is what the first one will contain.
 - Add-ons that other people made: blocks from a checked template, and small
   programs that do only what an owner allows. An owner installs them from a
   file. `gesso addon` makes such a file, and there is a guide with two examples.
+
+**Many locations**
+
+- Locations, an add-on that is off until an owner turns it on: one website for a
+  chain, with a page for each shop from one layout, a search by town or postcode,
+  opening hours with exceptions, and texts that take in the values of each shop.
+- One change for all shops, for a group or for a few, with a look at three real
+  pages before, a begin and an end on the clock of each shop, a trial at a few
+  first, and one click to take it back everywhere.
+- Services that all shops offer, all except some, or only some. A shop asks head
+  office before it switches one on or off.
+- Parts of the layout that a shop may change, and places where it may add
+  sections. Changes of the layout keep what shops wrote.
+- All facts of all shops as a table, out to a spreadsheet and back.
 
 **Going online**
 

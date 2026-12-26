@@ -1,0 +1,1056 @@
+{
+  "Added.about": [
+    "What locations wrote themselves. A change of the layout keeps all of it.",
+    "O que as próprias unidades escreveram. Uma mudança no layout mantém tudo."
+  ],
+  "Added.gone": [
+    "A part that the layout no longer has",
+    "Uma parte que o layout não tem mais"
+  ],
+  "Added.loading": [
+    "Loading what locations added",
+    "Carregando o que as unidades adicionaram"
+  ],
+  "Added.lost": [
+    "not shown, its place is gone",
+    "não aparece, o lugar dela sumiu"
+  ],
+  "Added.none": [
+    "No location has added anything",
+    "Nenhuma unidade adicionou nada"
+  ],
+  "Added.none_help": [
+    "In Build, make a part of the layout “Free to change”, or a box a place where locations may add something.",
+    "Em Construir, deixe uma parte do layout “Livre para mudar”, ou faça de uma caixa um lugar onde as unidades podem adicionar algo."
+  ],
+  "Added.own": [
+    "Changed by locations",
+    "Mudado pelas unidades"
+  ],
+  "Added.pages": [
+    "Pages",
+    "Páginas"
+  ],
+  "Added.replace": [
+    "Replace theirs",
+    "Substituir o delas"
+  ],
+  "Added.sections": [
+    "Sections",
+    "Seções"
+  ],
+  "Added.use": [
+    "Use for all locations",
+    "Usar em todas as unidades"
+  ],
+  "Added.versions": [
+    {
+      "one": "1 location has its own version.",
+      "other": "{count} locations have their own version."
+    },
+    {
+      "one": "1 unidade tem a versão própria.",
+      "other": "{count} unidades têm a versão própria."
+    }
+  ],
+  "ChangeForm.add": [
+    "Add it to theirs",
+    "Acrescentar ao delas"
+  ],
+  "ChangeForm.clock": [
+    "On the clock of each location. Empty is now.",
+    "No relógio de cada unidade. Vazio é agora."
+  ],
+  "ChangeForm.facts": [
+    "Facts of the locations",
+    "Dados das unidades"
+  ],
+  "ChangeForm.few": [
+    "First a few, all the others later",
+    "Primeiro algumas, as outras depois"
+  ],
+  "ChangeForm.few_which": [
+    "Which ones first?",
+    "Quais primeiro?"
+  ],
+  "ChangeForm.from": [
+    "Begins",
+    "Começa"
+  ],
+  "ChangeForm.keep": [
+    "They keep theirs",
+    "Elas mantêm o seu"
+  ],
+  "ChangeForm.look": [
+    "See what changes",
+    "Ver o que muda"
+  ],
+  "ChangeForm.more": [
+    "Name, time and a trial",
+    "Nome, horário e um teste"
+  ],
+  "ChangeForm.name": [
+    "Name of this change",
+    "Nome desta alteração"
+  ],
+  "ChangeForm.named": [
+    "{what} changed",
+    "{what} alterado"
+  ],
+  "ChangeForm.new_price": [
+    "New price",
+    "Novo preço"
+  ],
+  "ChangeForm.own": [
+    {
+      "one": "One of them has a value of its own.",
+      "other": "{count} of them have a value of their own."
+    },
+    {
+      "one": "Uma delas tem um valor próprio.",
+      "other": "{count} delas têm um valor próprio."
+    }
+  ],
+  "ChangeForm.page": [
+    "On their pages",
+    "Nas páginas delas"
+  ],
+  "ChangeForm.place": [
+    "Where on the page?",
+    "Onde na página?"
+  ],
+  "ChangeForm.plan": [
+    "Plan it",
+    "Agendar"
+  ],
+  "ChangeForm.price": [
+    "Price of a service",
+    "Preço de um serviço"
+  ],
+  "ChangeForm.publish": [
+    {
+      "one": "Publish at 1 location",
+      "other": "Publish at {count} locations"
+    },
+    {
+      "one": "Publicar em 1 unidade",
+      "other": "Publicar em {count} unidades"
+    }
+  ],
+  "ChangeForm.reaches": [
+    {
+      "one": "This changes 1 location.",
+      "other": "This changes {count} locations."
+    },
+    {
+      "one": "Isto muda 1 unidade.",
+      "other": "Isto muda {count} unidades."
+    }
+  ],
+  "ChangeForm.replace": [
+    "Replace theirs",
+    "Substituir o delas"
+  ],
+  "ChangeForm.same": [
+    "The same text everywhere",
+    "O mesmo texto em toda parte"
+  ],
+  "ChangeForm.same_help": [
+    "All locations you choose show the shared text again. Their own versions are kept, and come back when you take this back.",
+    "Todas as unidades que você escolher mostram de novo o texto compartilhado. As versões próprias ficam guardadas e voltam se você desfizer isto."
+  ],
+  "ChangeForm.section": [
+    "A section for the page of each location",
+    "Uma seção para a página de cada unidade"
+  ],
+  "ChangeForm.service": [
+    "Service",
+    "Serviço"
+  ],
+  "ChangeForm.until": [
+    "Ends",
+    "Termina"
+  ],
+  "ChangeForm.until_help": [
+    "Empty is until you take it back.",
+    "Vazio é até você desfazer."
+  ],
+  "ChangeForm.what": [
+    "What changes?",
+    "O que muda?"
+  ],
+  "ChangeForm.where": [
+    "At which locations?",
+    "Em quais unidades?"
+  ],
+  "Changes.about": [
+    "What was changed once for many locations. Each change can be taken back everywhere at once, and what a location wrote itself comes back with that.",
+    "O que foi mudado uma vez para várias unidades. Cada alteração pode ser desfeita em toda parte de uma vez, e com isso volta o que cada unidade escreveu."
+  ],
+  "Changes.back": [
+    "Taken back",
+    "Desfeita"
+  ],
+  "Changes.by": [
+    "{by}, {at}",
+    "{by}, {at}"
+  ],
+  "Changes.ended": [
+    "Over",
+    "Encerrada"
+  ],
+  "Changes.everywhere": [
+    "On all the others too",
+    "Em todas as outras também"
+  ],
+  "Changes.everywhere_done": [
+    "It is online everywhere you chose.",
+    "Está no ar em toda parte que você escolheu."
+  ],
+  "Changes.few": [
+    "At a few first",
+    "Primeiro em algumas"
+  ],
+  "Changes.from": [
+    "from {at}",
+    "a partir de {at}"
+  ],
+  "Changes.loading": [
+    "Loading the changes",
+    "Carregando as alterações"
+  ],
+  "Changes.none": [
+    "Nothing was changed for many yet",
+    "Nada foi mudado para várias ainda"
+  ],
+  "Changes.none_help": [
+    "Holiday hours for one state, a new price or a notice on every page: do it once here.",
+    "Horário de feriado para um estado, um novo preço ou um aviso em todas as páginas: faça uma vez aqui."
+  ],
+  "Changes.online": [
+    "Online",
+    "No ar"
+  ],
+  "Changes.open": [
+    "Open",
+    "Abrir"
+  ],
+  "Changes.own": [
+    {
+      "one": "1 location keeps its own version.",
+      "other": "{count} locations keep their own version."
+    },
+    {
+      "one": "1 unidade mantém a versão própria.",
+      "other": "{count} unidades mantêm a versão própria."
+    }
+  ],
+  "Changes.planned": [
+    "Planned",
+    "Agendada"
+  ],
+  "Changes.progress": [
+    "Online at {live} of {of}",
+    "No ar em {live} de {of}"
+  ],
+  "Changes.replace": [
+    "Replace theirs",
+    "Substituir o delas"
+  ],
+  "Changes.replaced": [
+    "All of them say the same now.",
+    "Todas dizem o mesmo agora."
+  ],
+  "Changes.take_back": [
+    "Take it back",
+    "Desfazer"
+  ],
+  "Changes.taken": [
+    "Taken back everywhere.",
+    "Desfeito em toda parte."
+  ],
+  "Changes.trial": [
+    {
+      "one": "1 location shows the new layout.",
+      "other": "{count} locations show the new layout."
+    },
+    {
+      "one": "1 unidade mostra o novo layout.",
+      "other": "{count} unidades mostram o novo layout."
+    }
+  ],
+  "Changes.trial_begun": [
+    "The new layout is online at the locations you chose.",
+    "O novo layout está no ar nas unidades que você escolheu."
+  ],
+  "Changes.trial_end": [
+    "End the trial",
+    "Encerrar o teste"
+  ],
+  "Changes.trial_ended": [
+    "All locations have the same layout again.",
+    "Todas as unidades têm de novo o mesmo layout."
+  ],
+  "Changes.trial_help": [
+    "Publish the layout to use it everywhere, or end the trial.",
+    "Publique o layout para usá-lo em toda parte, ou encerre o teste."
+  ],
+  "Changes.try": [
+    "Try the new layout at a few",
+    "Testar o novo layout em algumas"
+  ],
+  "Changes.try_help": [
+    "The draft of the layout goes online at the locations you choose. All the others keep the layout they have until you publish it.",
+    "O rascunho do layout vai ao ar nas unidades que você escolher. As outras mantêm o layout atual até você publicá-lo."
+  ],
+  "Changes.until": [
+    "until {at}",
+    "até {at}"
+  ],
+  "Changes.working": [
+    "One moment …",
+    "Um momento …"
+  ],
+  "Design.fixed": [
+    "Fixed",
+    "Fixo"
+  ],
+  "Design.free": [
+    "Free to change",
+    "Livre para mudar"
+  ],
+  "Design.name": [
+    "What locations read for this place",
+    "O que as unidades leem para este lugar"
+  ],
+  "Design.place": [
+    "Locations may add here",
+    "Unidades podem adicionar aqui"
+  ],
+  "Design.title": [
+    "Locations",
+    "Unidades"
+  ],
+  "Design.values": [
+    "Write {city} in a text and each page shows its own. You can use: {names}",
+    "Escreva {city} em um texto e cada página mostra o seu. Você pode usar: {names}"
+  ],
+  "Design.where": [
+    "Shown at",
+    "Aparece em"
+  ],
+  "Design.who": [
+    "What may locations do with it?",
+    "O que as unidades podem fazer com isto?"
+  ],
+  "HeadOffice.about": [
+    "Each location has a page of its own from one layout. Change something once for all of them, for a group or for a few.",
+    "Cada unidade tem uma página própria a partir de um só layout. Mude algo uma vez para todas, para um grupo ou para algumas."
+  ],
+  "HeadOffice.all_groups": [
+    "All groups",
+    "Todos os grupos"
+  ],
+  "HeadOffice.any_state": [
+    "Any state",
+    "Qualquer estado"
+  ],
+  "HeadOffice.ask_owner": [
+    "Ask an owner of this site to set them up.",
+    "Peça a um proprietário deste site para configurá-las."
+  ],
+  "HeadOffice.change": [
+    "Change for many",
+    "Mudar para várias"
+  ],
+  "HeadOffice.change_picked": [
+    {
+      "one": "Change this one",
+      "other": "Change these {count}"
+    },
+    {
+      "one": "Mudar esta",
+      "other": "Mudar estas {count}"
+    }
+  ],
+  "HeadOffice.count": [
+    {
+      "one": "1 location",
+      "other": "{count} locations"
+    },
+    {
+      "one": "1 unidade",
+      "other": "{count} unidades"
+    }
+  ],
+  "HeadOffice.empty": [
+    "Add your first location",
+    "Adicione sua primeira unidade"
+  ],
+  "HeadOffice.empty_help": [
+    "Write one, or bring all of them from a spreadsheet with “All facts as a table”.",
+    "Escreva uma, ou traga todas de uma planilha com “Todos os dados em uma tabela”."
+  ],
+  "HeadOffice.group": [
+    "Group",
+    "Grupo"
+  ],
+  "HeadOffice.groups": [
+    "Groups",
+    "Grupos"
+  ],
+  "HeadOffice.loading": [
+    "Loading the locations",
+    "Carregando as unidades"
+  ],
+  "HeadOffice.location": [
+    "Location",
+    "Unidade"
+  ],
+  "HeadOffice.more": [
+    "Show {count} more",
+    "Mostrar mais {count}"
+  ],
+  "HeadOffice.new": [
+    "New location",
+    "Nova unidade"
+  ],
+  "HeadOffice.none": [
+    "No locations yet",
+    "Ainda não há unidades"
+  ],
+  "HeadOffice.off": [
+    "Locations are switched off",
+    "As unidades estão desligadas"
+  ],
+  "HeadOffice.off_help": [
+    "Turn on “Locations” under Settings, Add-ons to give each shop a page of its own.",
+    "Ative “Unidades” em Configurações, Extensões para dar a cada loja uma página própria."
+  ],
+  "HeadOffice.own": [
+    "Of its own",
+    "Próprio"
+  ],
+  "HeadOffice.pages": [
+    {
+      "one": "1 page",
+      "other": "{count} pages"
+    },
+    {
+      "one": "1 página",
+      "other": "{count} páginas"
+    }
+  ],
+  "HeadOffice.pick": [
+    "Pick {name}",
+    "Escolher {name}"
+  ],
+  "HeadOffice.pick_all": [
+    "Pick all",
+    "Escolher todas"
+  ],
+  "HeadOffice.rule_ask": [
+    "They ask head office before a service is switched on or off",
+    "Elas perguntam à matriz antes de ligar ou desligar um serviço"
+  ],
+  "HeadOffice.rule_pages": [
+    "They may have pages of their own",
+    "Elas podem ter páginas próprias"
+  ],
+  "HeadOffice.rule_prices": [
+    "They may set a price of their own and add a sentence",
+    "Elas podem definir um preço próprio e acrescentar uma frase"
+  ],
+  "HeadOffice.rule_services": [
+    "They may add services that only they offer",
+    "Elas podem adicionar serviços que só elas oferecem"
+  ],
+  "HeadOffice.rules": [
+    "What locations may do",
+    "O que as unidades podem fazer"
+  ],
+  "HeadOffice.rules_people": [
+    "Who works for which location is decided under Settings, Team.",
+    "Quem trabalha para qual unidade se decide em Configurações, Equipe."
+  ],
+  "HeadOffice.sections": [
+    {
+      "one": "1 section",
+      "other": "{count} sections"
+    },
+    {
+      "one": "1 seção",
+      "other": "{count} seções"
+    }
+  ],
+  "HeadOffice.set_up": [
+    "Set up locations",
+    "Configurar unidades"
+  ],
+  "HeadOffice.set_up_help": [
+    "This makes three content types: locations, services, and news and offers. A site that has them keeps what is in them.",
+    "Isto cria três tipos de conteúdo: unidades, serviços e novidades e ofertas. Um site que já os tem mantém o que está neles."
+  ],
+  "HeadOffice.state": [
+    "State",
+    "Estado"
+  ],
+  "HeadOffice.table": [
+    "All facts as a table",
+    "Todos os dados em uma tabela"
+  ],
+  "HeadOffice.table_drafts": [
+    "Then choose them in the list and publish them.",
+    "Depois escolha-as na lista e publique."
+  ],
+  "HeadOffice.table_found": [
+    "This changes {changed} locations and adds {added}.",
+    "Isto muda {changed} unidades e adiciona {added}."
+  ],
+  "HeadOffice.table_help": [
+    "Take all addresses, phone numbers and opening hours to a spreadsheet, change them there, and bring the file back. You see what it changes before anything is saved.",
+    "Leve todos os endereços, telefones e horários para uma planilha, mude lá e traga o arquivo de volta. Você vê o que ele muda antes de algo ser salvo."
+  ],
+  "HeadOffice.table_in": [
+    "Bring a CSV file",
+    "Trazer um arquivo CSV"
+  ],
+  "HeadOffice.table_line": [
+    "Line {row}, {field}: {message}",
+    "Linha {row}, {field}: {message}"
+  ],
+  "HeadOffice.table_out": [
+    "Save as CSV",
+    "Salvar como CSV"
+  ],
+  "HeadOffice.table_problems": [
+    {
+      "one": "One line has to be repaired first. Nothing is saved until then.",
+      "other": "{count} lines have to be repaired first. Nothing is saved until then."
+    },
+    {
+      "one": "Uma linha precisa ser corrigida antes. Até lá nada é salvo.",
+      "other": "{count} linhas precisam ser corrigidas antes. Até lá nada é salvo."
+    }
+  ],
+  "HeadOffice.table_reading": [
+    "Reading the table …",
+    "Lendo a tabela …"
+  ],
+  "HeadOffice.table_same": [
+    "This table says what the locations say already.",
+    "Esta tabela diz o que as unidades já dizem."
+  ],
+  "HeadOffice.table_save": [
+    "Save as drafts",
+    "Salvar como rascunhos"
+  ],
+  "HeadOffice.table_unknown": [
+    "These columns are left out: {names}",
+    "Estas colunas ficam de fora: {names}"
+  ],
+  "HeadOffice.versions": [
+    {
+      "one": "1 own version",
+      "other": "{count} own versions"
+    },
+    {
+      "one": "1 versão própria",
+      "other": "{count} versões próprias"
+    }
+  ],
+  "HeadOffice.with_own": [
+    "With something of its own",
+    "Com algo próprio"
+  ],
+  "HeadOffice.written": [
+    {
+      "one": "1 location was saved as a draft.",
+      "other": "{count} locations were saved as drafts."
+    },
+    {
+      "one": "1 unidade foi salva como rascunho.",
+      "other": "{count} unidades foram salvas como rascunhos."
+    }
+  ],
+  "HeadOffice.yours": [
+    "The locations you work for.",
+    "As unidades para as quais você trabalha."
+  ],
+  "Parts.add_page": [
+    "Add a page",
+    "Adicionar uma página"
+  ],
+  "Parts.add_section": [
+    "Add a section",
+    "Adicionar uma seção"
+  ],
+  "Parts.ask": [
+    "Ask head office",
+    "Perguntar à matriz"
+  ],
+  "Parts.ask_about": [
+    "Head office gets your question and answers it.",
+    "A matriz recebe sua pergunta e responde."
+  ],
+  "Parts.ask_off": [
+    "Stop offering “{title}”",
+    "Deixar de oferecer “{title}”"
+  ],
+  "Parts.ask_on": [
+    "Offer “{title}”",
+    "Oferecer “{title}”"
+  ],
+  "Parts.asked": [
+    "Head office was asked.",
+    "A matriz foi consultada."
+  ],
+  "Parts.button": [
+    "Button",
+    "Botão"
+  ],
+  "Parts.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "Parts.changes": [
+    {
+      "one": "One change of head office counts here: {titles}.",
+      "other": "{count} changes of head office count here: {titles}."
+    },
+    {
+      "one": "Uma alteração da matriz vale aqui: {titles}.",
+      "other": "{count} alterações da matriz valem aqui: {titles}."
+    }
+  ],
+  "Parts.day": [
+    "From which day?",
+    "A partir de que dia?"
+  ],
+  "Parts.day_help": [
+    "Leave it empty for as soon as possible.",
+    "Deixe vazio para o quanto antes."
+  ],
+  "Parts.declined": [
+    "Declined: {answer}",
+    "Recusado: {answer}"
+  ],
+  "Parts.down": [
+    "Move down",
+    "Mover para baixo"
+  ],
+  "Parts.first": [
+    "Write a name first. What belongs only to this location can be added once it is saved.",
+    "Escreva um nome primeiro. O que pertence só a esta unidade pode ser adicionado depois de salvo."
+  ],
+  "Parts.free": [
+    "Texts and pictures you can change",
+    "Textos e imagens que você pode mudar"
+  ],
+  "Parts.free_help": [
+    "Everybody has these. What you write here shows only on the page of this location.",
+    "Todas as unidades têm estes. O que você escrever aqui aparece só na página desta unidade."
+  ],
+  "Parts.from": [
+    "from {day}",
+    "a partir de {day}"
+  ],
+  "Parts.heading": [
+    "Heading",
+    "Título"
+  ],
+  "Parts.loading": [
+    "Loading what belongs to this location",
+    "Carregando o que é desta unidade"
+  ],
+  "Parts.lost": [
+    "Sections without a place",
+    "Seções sem lugar"
+  ],
+  "Parts.lost_help": [
+    "Head office took away the place they stood in. Visitors do not see them until you move them.",
+    "A matriz retirou o lugar onde elas estavam. Os visitantes não as veem até você mudá-las de lugar."
+  ],
+  "Parts.name": [
+    "What is it called?",
+    "Como se chama?"
+  ],
+  "Parts.new": [
+    "New: {one}",
+    "Novo: {one}"
+  ],
+  "Parts.new_page": [
+    "New page",
+    "Nova página"
+  ],
+  "Parts.news": [
+    "News and offers of this location",
+    "Novidades e ofertas desta unidade"
+  ],
+  "Parts.offered": [
+    "What this location offers",
+    "O que esta unidade oferece"
+  ],
+  "Parts.offered_ask": [
+    "Head office answers before something changes for visitors.",
+    "A matriz responde antes de algo mudar para os visitantes."
+  ],
+  "Parts.offered_now": [
+    "What you switch here changes for visitors at once.",
+    "O que você mudar aqui muda na hora para os visitantes."
+  ],
+  "Parts.own": [
+    "Your version",
+    "Sua versão"
+  ],
+  "Parts.own_note": [
+    "A sentence for this location",
+    "Uma frase para esta unidade"
+  ],
+  "Parts.own_price": [
+    "Price at this location",
+    "Preço nesta unidade"
+  ],
+  "Parts.own_price_help": [
+    "Empty is the price of all locations: {price}",
+    "Vazio é o preço de todas as unidades: {price}"
+  ],
+  "Parts.page_address": [
+    "Last part of its address",
+    "Última parte do endereço"
+  ],
+  "Parts.page_address_help": [
+    "Small letters, digits and hyphens.",
+    "Letras minúsculas, números e hífens."
+  ],
+  "Parts.page_address_taken": [
+    "Another of your pages has this address.",
+    "Outra página sua tem este endereço."
+  ],
+  "Parts.page_sections": [
+    "What is on it",
+    "O que há nela"
+  ],
+  "Parts.page_title": [
+    "Name of the page",
+    "Nome da página"
+  ],
+  "Parts.pages": [
+    "Your own pages",
+    "Suas próprias páginas"
+  ],
+  "Parts.pages_help": [
+    "A page about your team, for example. It stands below the page of this location.",
+    "Uma página sobre sua equipe, por exemplo. Ela fica abaixo da página desta unidade."
+  ],
+  "Parts.picture": [
+    "Picture",
+    "Imagem"
+  ],
+  "Parts.place": [
+    "Your sections",
+    "Suas seções"
+  ],
+  "Parts.price": [
+    "Price",
+    "Preço"
+  ],
+  "Parts.put_in": [
+    "Move to “{place}”",
+    "Mover para “{place}”"
+  ],
+  "Parts.reason": [
+    "Why?",
+    "Por quê?"
+  ],
+  "Parts.remove": [
+    "Remove",
+    "Remover"
+  ],
+  "Parts.remove_page": [
+    "Remove this page",
+    "Remover esta página"
+  ],
+  "Parts.save": [
+    "Save",
+    "Salvar"
+  ],
+  "Parts.saved": [
+    "Saved.",
+    "Salvo."
+  ],
+  "Parts.shared": [
+    "Use the shared one again",
+    "Usar de novo a compartilhada"
+  ],
+  "Parts.text": [
+    "Text",
+    "Texto"
+  ],
+  "Parts.up": [
+    "Move up",
+    "Mover para cima"
+  ],
+  "Parts.waits": [
+    "Waits for head office",
+    "Espera a matriz"
+  ],
+  "Parts.write": [
+    "Write it",
+    "Escrever"
+  ],
+  "SectionForm.alt": [
+    "What it shows",
+    "O que ela mostra"
+  ],
+  "SectionForm.alt_help": [
+    "For people who cannot see it.",
+    "Para quem não pode vê-la."
+  ],
+  "SectionForm.both": [
+    "Picture and text",
+    "Imagem e texto"
+  ],
+  "SectionForm.button": [
+    "Button",
+    "Botão"
+  ],
+  "SectionForm.choose_picture": [
+    "Choose a picture",
+    "Escolher uma imagem"
+  ],
+  "SectionForm.href": [
+    "Where the button leads",
+    "Para onde o botão leva"
+  ],
+  "SectionForm.kind": [
+    "Kind of section",
+    "Tipo de seção"
+  ],
+  "SectionForm.label": [
+    "Text of the button",
+    "Texto do botão"
+  ],
+  "SectionForm.label_if": [
+    "Text of the button, if you want one",
+    "Texto do botão, se quiser um"
+  ],
+  "SectionForm.no_library": [
+    "The library did not open. Try again.",
+    "A biblioteca não abriu. Tente de novo."
+  ],
+  "SectionForm.no_picture": [
+    "No picture",
+    "Sem imagem"
+  ],
+  "SectionForm.notice": [
+    "Notice",
+    "Aviso"
+  ],
+  "SectionForm.other_picture": [
+    "Choose another picture",
+    "Escolher outra imagem"
+  ],
+  "SectionForm.picture": [
+    "Picture",
+    "Imagem"
+  ],
+  "SectionForm.text": [
+    "Text",
+    "Texto"
+  ],
+  "SectionForm.title": [
+    "Title",
+    "Título"
+  ],
+  "SectionForm.words": [
+    "Text",
+    "Texto"
+  ],
+  "Services.about": [
+    "Which location offers what. Choose the name of a service to say it for all of them, also for those that open later.",
+    "Qual unidade oferece o quê. Escolha o nome de um serviço para dizer isso para todas, também para as que abrirem depois."
+  ],
+  "Services.approve": [
+    "Approve",
+    "Aprovar"
+  ],
+  "Services.approve_all": [
+    "Approve all",
+    "Aprovar todas"
+  ],
+  "Services.approved": [
+    "Approved. Visitors see it now.",
+    "Aprovado. Os visitantes já veem."
+  ],
+  "Services.asked": [
+    {
+      "one": "1 location asks you something",
+      "other": "{count} questions of locations"
+    },
+    {
+      "one": "1 unidade pergunta algo",
+      "other": "{count} perguntas de unidades"
+    }
+  ],
+  "Services.cell": [
+    "{service} at {location}",
+    "{service} em {location}"
+  ],
+  "Services.clear": [
+    {
+      "one": "Also forget what was decided for 1 location alone",
+      "other": "Also forget what was decided for {count} locations alone"
+    },
+    {
+      "one": "Esquecer também o que foi decidido só para 1 unidade",
+      "other": "Esquecer também o que foi decidido só para {count} unidades"
+    }
+  ],
+  "Services.decline": [
+    "Decline",
+    "Recusar"
+  ],
+  "Services.declined": [
+    "Declined. The location reads your answer.",
+    "Recusado. A unidade lê sua resposta."
+  ],
+  "Services.edit": [
+    "Text, picture and price of this service",
+    "Texto, imagem e preço deste serviço"
+  ],
+  "Services.loading": [
+    "Loading the services",
+    "Carregando os serviços"
+  ],
+  "Services.none": [
+    "No services yet",
+    "Ainda não há serviços"
+  ],
+  "Services.none_help": [
+    "Write what your locations offer under “Services”. All of them have it until you say otherwise here.",
+    "Escreva o que suas unidades oferecem em “Serviços”. Todas têm até você dizer o contrário aqui."
+  ],
+  "Services.off": [
+    "Off",
+    "Não"
+  ],
+  "Services.on": [
+    "On",
+    "Sim"
+  ],
+  "Services.picked": [
+    {
+      "one": "1 location picked",
+      "other": "{count} locations picked"
+    },
+    {
+      "one": "1 unidade escolhida",
+      "other": "{count} unidades escolhidas"
+    }
+  ],
+  "Services.saved": [
+    "Saved. Visitors see it now.",
+    "Salvo. Os visitantes já veem."
+  ],
+  "Services.table": [
+    "Which location offers what",
+    "Qual unidade oferece o quê"
+  ],
+  "Services.wants_off": [
+    "{location} would like to stop offering “{service}”",
+    "{location} gostaria de deixar de oferecer “{service}”"
+  ],
+  "Services.wants_on": [
+    "{location} would like to offer “{service}”",
+    "{location} gostaria de oferecer “{service}”"
+  ],
+  "Services.who": [
+    "Who offers it?",
+    "Quem oferece?"
+  ],
+  "Services.why": [
+    "What should the location know?",
+    "O que a unidade deve saber?"
+  ],
+  "Where.choose": [
+    "Choose at least one location or group.",
+    "Escolha pelo menos uma unidade ou um grupo."
+  ],
+  "Where.count": [
+    "{count} of {all} locations today. Locations that open later count too.",
+    "{count} de {all} unidades hoje. As que abrirem depois também contam."
+  ],
+  "Where.except": [
+    "All except …",
+    "Todas, exceto …"
+  ],
+  "Where.find": [
+    "Find a location",
+    "Encontrar uma unidade"
+  ],
+  "Where.groups": [
+    "Groups",
+    "Grupos"
+  ],
+  "Where.more": [
+    "{count} more. Search to find them.",
+    "Mais {count}. Use a busca para encontrá-las."
+  ],
+  "Where.none": [
+    "No location matches.",
+    "Nenhuma unidade corresponde."
+  ],
+  "Where.only": [
+    "Only …",
+    "Só …"
+  ],
+  "Where.places": [
+    "Locations",
+    "Unidades"
+  ],
+  "model.all": [
+    "All locations",
+    "Todas as unidades"
+  ],
+  "model.except": [
+    "All locations except {names}",
+    "Todas as unidades, exceto {names}"
+  ],
+  "model.more": [
+    "and {count} more",
+    "e mais {count}"
+  ],
+  "model.nobody": [
+    "No location yet",
+    "Nenhuma unidade ainda"
+  ],
+  "model.not_online": [
+    "It is saved, but the site could not be updated. Look at the site’s status.",
+    "Foi salvo, mas o site não pôde ser atualizado. Veja o estado do site."
+  ],
+  "model.only": [
+    "Only {names}",
+    "Só {names}"
+  ],
+  "state.draft": [
+    "Draft",
+    "Rascunho"
+  ],
+  "state.live": [
+    "Online",
+    "No ar"
+  ],
+  "state.waiting": [
+    "Changes not online",
+    "Alterações fora do ar"
+  ],
+  "Parts.groups_fixed": [
+    "Head office decides which groups a location is in.",
+    "A matriz decide em quais grupos uma unidade está."
+  ],
+  "ChangeForm.shown": [
+    "How it looks at",
+    "Como fica em"
+  ]
+}

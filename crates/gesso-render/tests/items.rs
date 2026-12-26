@@ -26,6 +26,7 @@ fn item_page() -> RenderPage {
             url: Some("/people/ann/".into()),
         }],
         private: false,
+        place: None,
     });
     page.crumbs = vec![
         Crumb {

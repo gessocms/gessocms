@@ -20,7 +20,9 @@ use super::precompress::{self, Packed, Plain};
 use super::site::{hash, Ask, Hashes, Row, Site, Source, Uses, What};
 use super::voices::Resolvers;
 use super::{parallel, PublishError, PublishReport, PublishRequest};
+use gesso_core::content::address::Source as Address;
 use gesso_db::published::{self, PublishedRow};
+use gesso_render::Resolver;
 use gesso_render::{page_path, PageMeta, Reads};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -143,6 +145,7 @@ pub async fn publish_site(
         all_drafts: false,
         out: Some(&root),
         near: None,
+        change: None,
     };
     let site = Site::load(pool, found, &rows, &templates, ask).await?;
     let changers = site.changers.clone();
@@ -150,11 +153,24 @@ pub async fn publish_site(
         let _lock = lock;
         let resolvers = site.resolvers();
         let hashes = Hashes::of_site(&site);
+        let sources = site.sources(&rows, &hashes);
+        let live = sources.iter().map(|source| source.path.as_str()).collect();
+        let before = cache.pages.keys().map(String::as_str);
+        let gone = site.gone(before, &live);
+        let mut moved = site.redirects.clone();
+        for (path, _, to) in &gone {
+            if let Some(source) = Address::of(path, None) {
+                moved.entry(source).or_insert_with(|| to.clone());
+            }
+        }
+        drop(live);
+        let due = site.locals.as_ref().and_then(super::locals::Locals::due);
         let build = Build {
             incremental: req.incremental,
             site: &site,
             resolvers: &resolvers,
-            sources: site.sources(&rows, &hashes),
+            sources,
+            moved,
             hashes,
             root: &root,
             before: &cache,
@@ -168,6 +184,8 @@ pub async fn publish_site(
             site_id,
             out: root,
             news: changers.news(),
+            gone: gone.into_iter().map(|(path, id, _)| (path, id)).collect(),
+            due,
             ..report
         })
     })
@@ -226,6 +244,8 @@ struct Build<'a> {
     site: &'a Site,
     resolvers: &'a Resolvers<'a>,
     sources: Vec<Source<'a>>,
+    /// Old addresses, and those that this publish takes away.
+    moved: super::redirects::Map,
     hashes: Hashes<'a>,
     root: &'a Path,
     before: &'a Cache,
@@ -277,13 +297,13 @@ impl<'a> Build<'a> {
             return Vec::new();
         };
         let current = source.what.current();
-        let still = |entry: &&PageEntry| {
-            entry.key == source.key
-                && entry.got
-                    == self
-                        .hashes
-                        .digest(&entry.reads, current, self.resolvers.at(&source.path))
+        let base = self.resolvers.at(&source.path);
+        let digest = |entry: &PageEntry| {
+            let seen =
+                |resolver: &Resolver<'_>| self.hashes.digest(&entry.reads, current, resolver);
+            self.site.seen(&source.what, base, false, seen)
         };
+        let still = |entry: &&PageEntry| entry.key == source.key && entry.got == digest(entry);
         (1..=first.pages.max(1))
             .map(|n| {
                 let entry = self.before.pages.get(&page_path(&source.path, n));
@@ -362,7 +382,7 @@ impl<'a> Build<'a> {
     }
 
     fn others(&self, metas: &[PageMeta]) -> Result<Vec<Other>, PublishError> {
-        let files = self.site.other_files(metas, self.resolvers)?;
+        let files = self.site.other_files(metas, self.resolvers, &self.moved)?;
         let files = files.into_iter().map(|(rel, body)| Other::new(rel, body));
         Ok(files.collect())
     }
@@ -544,15 +564,17 @@ impl<'a> Build<'a> {
         let stamp = out_dir::stamp_of_new(&dest)?;
         let (row, uses) = match &source.what {
             What::Page(row) => (row.hash.clone(), row.uses.clone()),
-            What::Item(_) => Default::default(),
+            _ => Default::default(),
         };
         let current = source.what.current();
+        let digest = |resolver: &Resolver<'_>| self.hashes.digest(&filled.reads, current, resolver);
+        let got = self.site.seen(&source.what, resolver, false, digest);
         Ok(Placed {
             entry: PageEntry {
                 row,
                 uses,
                 key: source.key.clone(),
-                got: self.hashes.digest(&filled.reads, current, resolver),
+                got,
                 reads: filled.reads,
                 pages: filled.pages,
                 meta: PageMeta::of(&self.site.render, &filled.page),
@@ -583,6 +605,8 @@ fn report(pages: usize, rendered: usize, changed: bool, files: Vec<String>) -> P
         changed,
         files,
         news: Vec::new(),
+        gone: Vec::new(),
+        due: None,
     }
 }
 

@@ -313,6 +313,27 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 ++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/sites/{site_id}/items/{target}/versions/{version_id}
 --         --         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/sites/{site_id}/items/{target}/versions/{version_id}/restore
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/languages/{lang}  asks
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/locations  asks
+++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site_id}/locations/added
+++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site_id}/locations/changes
+--         --         --         ++         ++         ++         ++         --         oo         --         POST /api/editor/sites/{site_id}/locations/changes
+--         --         --         ++         ++         ++         ++         --         oo         --         POST /api/editor/sites/{site_id}/locations/changes/check
+++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site_id}/locations/changes/look/{item}
+--         --         --         ++         ++         ++         ++         --         oo         --         DELETE /api/editor/sites/{site_id}/locations/changes/{id}
+--         --         --         ++         ++         ++         ++         --         oo         --         PUT /api/editor/sites/{site_id}/locations/changes/{id}
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/locations/one/{id}  asks
+--         --         ++         ++         ++         ++         ++         --         ++         --         POST /api/editor/sites/{site_id}/locations/one/{id}/entries  asks
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/locations/requests  asks
+--         --         --         ++         ++         ++         ++         --         oo         --         POST /api/editor/sites/{site_id}/locations/requests
+--         --         --         --         ++         ++         --         --         --         --         PUT /api/editor/sites/{site_id}/locations/rules
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/locations/services  asks
+--         --         ++         ++         ++         ++         ++         --         ++         --         PUT /api/editor/sites/{site_id}/locations/services  asks
+--         --         --         ++         ++         ++         ++         --         oo         --         PUT /api/editor/sites/{site_id}/locations/services/{entry}
+--         --         --         --         ++         ++         --         --         --         --         POST /api/editor/sites/{site_id}/locations/setup
+--         --         ++         ++         ++         ++         ++         --         oo         --         POST /api/editor/sites/{site_id}/locations/table
+++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site_id}/locations/table.csv
+--         --         --         ++         ++         ++         ++         --         oo         --         DELETE /api/editor/sites/{site_id}/locations/trial
+--         --         --         ++         ++         ++         ++         --         oo         --         PUT /api/editor/sites/{site_id}/locations/trial
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/menu
 --         --         --         ++         ++         ++         ++         --         oo         --         PUT /api/editor/sites/{site_id}/menu
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/menu/{lang}

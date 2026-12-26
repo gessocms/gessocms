@@ -507,6 +507,16 @@ impl<'s> Shelf<'s> {
             blocks.push(drawn);
         }
 
+        let mut asked: Vec<&mut RenderNode> = blocks.iter_mut().flatten().collect();
+        if asked
+            .iter()
+            .any(|block| block.kind == RenderNodeKind::Addon)
+        {
+            let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+            let item = current.as_ref().map(|(_, item, _)| item);
+            crate::locations::fill_in(&mut conn, (site_id, &self.lang), item, &mut asked).await?;
+        }
+
         // Only now is it known which few images are on the page.
         let mut srcs = BTreeSet::new();
         for nodes in &mut nodes {

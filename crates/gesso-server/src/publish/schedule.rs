@@ -345,8 +345,17 @@ async fn cancel(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Where something is written that happens later.
+const CLOCKED: &[&str] = &[
+    "schedules",
+    "end_dates",
+    "releases",
+    "location_changes",
+    "location_offers",
+];
+
 pub(crate) async fn run(state: AppState) {
-    let alarm = Alarm::new(&state.pool, &["schedules", "end_dates", "releases"]);
+    let alarm = Alarm::new(&state.pool, CLOCKED);
     loop {
         state.switch.writable().await;
         let fired = fire_due(&state, gesso_db::now_ms()).await;
@@ -364,7 +373,21 @@ async fn next_due(state: &AppState) -> Result<Option<i64>, DbError> {
     let starts = schedules::next_due(&state.pool).await?;
     let ends = gesso_db::ends::next_due(&state.pool).await?;
     let releases = gesso_db::releases::next_due(&state.pool).await?;
-    Ok([starts, ends, releases].into_iter().flatten().min())
+    let places = of_locations(state).await?;
+    Ok([starts, ends, releases, places].into_iter().flatten().min())
+}
+
+/// When a change for locations begins or ends somewhere. The last rebuild knows
+/// it. Before the first one, whatever waits for its time asks for one.
+async fn of_locations(state: &AppState) -> Result<Option<i64>, DbError> {
+    if let Some(due) = state.rebuild.due() {
+        return Ok(due);
+    }
+    let waits = gesso_db::locations::waits(&state.pool).await?;
+    if !waits {
+        state.rebuild.set_due(None);
+    }
+    Ok(waits.then(gesso_db::now_ms))
 }
 
 /// Publish what is due and take down what ends, then pass on every outcome that nobody heard about:
@@ -372,6 +395,10 @@ async fn next_due(state: &AppState) -> Result<Option<i64>, DbError> {
 /// was cut short.
 pub(crate) async fn fire_due(state: &AppState, now: i64) -> Result<(), DbError> {
     let owed = super::owe_if(state, false);
+    if of_locations(state).await?.is_some_and(|due| due <= now) {
+        owed.note();
+        state.rebuild.set_due(None);
+    }
     let open = || !state.switch.now().read_only();
     let mut ran = schedules::run_due_while(&state.pool, now, open, || owed.note()).await;
     // An outcome that cannot be passed on must not hold up the rest.

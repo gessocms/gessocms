@@ -116,6 +116,9 @@ fn the_words_of_the_kits_are_complete() {
                 ("name" | "singular_name" | "description" | "help" | "placeholder", _) => {
                     out.push(value.as_str().unwrap());
                 }
+                ("options", Value::Array(all)) => {
+                    out.extend(all.iter().map(|one| one["label"].as_str().unwrap()));
+                }
                 ("options", inside) => take(inside, out),
                 ("fields", Value::Array(all)) => all.iter().for_each(|one| take(one, out)),
                 _ => {}

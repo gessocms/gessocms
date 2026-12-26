@@ -352,10 +352,10 @@ async fn write(
         style.insert("font-family".into(), "system-ui, sans-serif".into());
     }
     if starter.is_some() {
-        crate::templates::insert_collections(&mut tx, &instance, user.design()).await?;
         for file in files.iter().filter_map(Ingested::new_row) {
             gesso_db::media::insert_in(&mut tx, &file).await?;
         }
+        crate::templates::insert_collections(&mut tx, &instance, user.design()).await?;
         for form in &instance.forms {
             crate::forms::create_sample(&mut tx, actor, &site_id, form).await?;
         }

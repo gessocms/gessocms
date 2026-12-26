@@ -4,7 +4,7 @@
 use super::fonts;
 use super::info::{Export, Info, FILE, GESSO};
 use crate::appearance::Appearance;
-use crate::editor_assets::{metrics_script, search_script};
+use crate::editor_assets::{finder_script, metrics_script, search_script};
 use gesso_render::{
     modes_script, ExtensionRuntime, HeadAssets, MetricsTag, PageMeta, RenderSite, SitePolicy,
     MODES_SCRIPT,
@@ -44,12 +44,18 @@ pub(crate) async fn head(
             site: site_id.to_owned(),
         }),
         search: search_src(""),
+        finder: None,
     })
 }
 
 /// Address of the script behind the search boxes of one language.
 pub(crate) fn search_src(folder: &str) -> Option<String> {
     search_script(folder).map(|script| script_name("search", &script))
+}
+
+/// Address of the script that finds a location.
+pub(crate) fn finder_src() -> Option<String> {
+    finder_script().map(|script| script_name("finder", &script))
 }
 
 /// Address of a script this build ships, by content hash.
@@ -70,6 +76,7 @@ pub(crate) fn files(
 ) -> Result<Vec<(String, Vec<u8>)>, serde_json::Error> {
     let mut files = Vec::new();
     let policy = SitePolicy::for_site(site, pages, extensions);
+    let asks = policy.asks_position();
     if let Some(tag) = &site.head.metrics {
         if let Some(script) = metrics_script() {
             files.push((tag.src.trim_start_matches('/').to_owned(), script));
@@ -84,6 +91,12 @@ pub(crate) fn files(
         let name = script_name("search", &script);
         files.push((name.trim_start_matches('/').to_owned(), script));
     }
+    let finds = pages.iter().any(|page| page.outside.finds.is_some());
+    if let Some(name) = site.head.finder.as_ref().filter(|_| finds) {
+        if let Some(script) = finder_script() {
+            files.push((name.trim_start_matches('/').to_owned(), script));
+        }
+    }
     if let Some(path) = modes_script(&site.shell) {
         let script = MODES_SCRIPT.as_bytes().to_vec();
         files.push((path.trim_start_matches('/').to_owned(), script));
@@ -96,23 +109,26 @@ pub(crate) fn files(
             false => policy.clone(),
         };
         Export {
-            headers: headers_file(&policy.exported()),
+            headers: headers_file(&policy.exported(), asks),
             forms,
-            counted: (tag.is_some()).then(|| headers_file(&policy.counted_at(GESSO))),
+            counted: (tag.is_some()).then(|| headers_file(&policy.counted_at(GESSO), asks)),
             tag: tag.unwrap_or_default(),
         }
     });
-    files.push((HEADERS.into(), headers_file(&policy.hosted()).into_bytes()));
-    let info = serde_json::to_vec_pretty(&Info::new(policy.served(), export))?;
+    files.push((
+        HEADERS.into(),
+        headers_file(&policy.hosted(), asks).into_bytes(),
+    ));
+    let info = serde_json::to_vec_pretty(&Info::new(policy.served(), export, asks))?;
     files.push((FILE.into(), info));
     Ok(files)
 }
 
 /// Netlify and Cloudflare Pages read this file; the nginx and Caddy recipes in
 /// the docs take the policy from it.
-fn headers_file(csp: &str) -> String {
+fn headers_file(csp: &str, asks: bool) -> String {
     format!(
         "/*\n  Content-Security-Policy: {csp}\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  X-Frame-Options: DENY\n  Permissions-Policy: {}\n/media/*\n  Cache-Control: public, max-age=31536000, immutable\n",
-        crate::http::PERMISSIONS,
+        crate::http::permissions(asks),
     )
 }

@@ -27,7 +27,9 @@ import {
   type MarketTab,
   type SchemaField,
 } from './marketplace';
-import { tabLabel } from './settingsTabs';
+import { tabLabel, tabUrl } from './settingsTabs';
+import { collectionsChanged } from '../collections/changed';
+import { follow } from '../ui/route';
 import './extensions.css';
 import { t } from '../words';
 
@@ -309,7 +311,10 @@ export function Extensions({
   // Extensions change every published page at once.
   const change = async (send: Send<ExtensionItem>) => {
     const done = await withApproval('manageSettings', null, send);
-    if (done) setCatalog((c) => (c ? { ...c, extensions: replaceItem(c.extensions, done.value) } : c));
+    if (!done) return;
+    setCatalog((c) => (c ? { ...c, extensions: replaceItem(c.extensions, done.value) } : c));
+    // The menu shows what an add-on brings.
+    collectionsChanged();
   };
 
   async function test(path: string) {
@@ -391,6 +396,7 @@ export function Extensions({
                   >
                     {item.enabled ? t('pages.Extensions.disable') : t('pages.Extensions.enable')}
                   </Button>
+                  {item.id === 'locations' && item.enabled && <a class="g-button" href={tabUrl('Locations')} onClick={follow}>{t('locations.Changes.open')}</a>}
                   <Button onClick={() => dispatch({ type: 'select', id: item.id })}>{t('pages.Extensions.settings')}</Button>
                   <Button
                     disabled={!can || busy === item.id}

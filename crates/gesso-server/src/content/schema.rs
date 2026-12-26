@@ -20,7 +20,7 @@ use gesso_core::content::{
     FieldOptions, FieldType, Page, Settings, SortKey, MAX_NAME_LEN,
 };
 use gesso_core::roles::Permission;
-use gesso_db::{audit, collections, pages, pending, translations, DbError};
+use gesso_db::{audit, collections, locations, pages, pending, translations, DbError};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Value};
 use sqlx::{Connection, SqliteConnection};
@@ -52,7 +52,7 @@ pub(super) fn router() -> Router<AppState> {
 }
 
 #[derive(Serialize)]
-struct FieldOut {
+pub(crate) struct FieldOut {
     id: String,
     name: String,
     key: String,
@@ -104,6 +104,10 @@ struct CollectionOut {
     /// Only there when it is not.
     #[serde(skip_serializing_if = "Clone::clone")]
     mine: bool,
+    /// While the add-on for locations is on: this content type has the
+    /// locations, or locations offer from it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    chain: Option<&'static str>,
     fields: Vec<FieldOut>,
 }
 
@@ -123,6 +127,7 @@ fn out(collection: Collection, fields: Vec<Field>, (items, live): (i64, i64)) ->
         live,
         adds: None,
         mine: true,
+        chain: None,
         fields: fields.into_iter().map(FieldOut::from).collect(),
     }
 }
@@ -156,6 +161,14 @@ async fn list_collections(
         fields.entry(of).or_default().push(field);
     }
     let counts = collections::counts_within(&mut tx, &site_id, &reach).await?;
+    let mut chain: HashMap<String, &str> = HashMap::new();
+    if locations::on_in(&mut tx, &site_id).await? {
+        if let Some((of, _)) = locations::site_in(&mut tx, &site_id).await? {
+            let lists = locations::lists_in(&mut tx, &site_id).await?;
+            chain.extend(lists.into_iter().map(|l| (l.collection, l.kind.as_str())));
+            chain.insert(of, "locations");
+        }
+    }
     let collections = listed
         .into_iter()
         .map(|c| {
@@ -165,6 +178,7 @@ async fn list_collections(
             let mut out = out(c, fields, counts);
             out.adds = reach.is_limited().then_some(has);
             out.mine = !reach.is_limited() || touches;
+            out.chain = chain.get(&out.id).copied();
             out
         })
         .collect();

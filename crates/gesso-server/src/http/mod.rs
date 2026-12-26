@@ -21,7 +21,7 @@ pub(crate) use heavy::{Download, Turn};
 pub(crate) use listen::{listen, serve};
 pub(crate) use rate_limit::{ip_of, ClientIp};
 pub use rate_limit::{FormLimiter, RateLimiter, SiteLimits};
-pub(crate) use security::{canvas_policy, is_loopback_host, origin_host, PERMISSIONS};
+pub(crate) use security::{canvas_policy, is_loopback_host, origin_host, permissions};
 pub(crate) use security::{headers as security_headers, origin_allowed};
 
 use crate::config::Config;
@@ -114,6 +114,8 @@ pub struct Shared {
     pub(crate) connect: Arc<crate::connect::Connect>,
     /// Open screens that hear what the others do.
     pub(crate) stream: Arc<crate::stream::Hub>,
+    /// Changes for many locations that somebody looks at before making them.
+    pub(crate) looks: Arc<crate::locations::Looks>,
 }
 
 impl std::ops::Deref for AppState {
@@ -191,6 +193,7 @@ impl AppState {
             deploys: Arc::default(),
             connect: Arc::new(crate::connect::Connect::new()),
             stream: Arc::default(),
+            looks: Arc::default(),
         }));
         // The demo has no webhooks, and what it does beside its answers starts
         // with its first visitor.
@@ -285,7 +288,9 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
             "/api/editor",
             with_editor_guard(
                 &state,
-                crate::media::upload_router(&state).merge(crate::import::jobs::upload_router()),
+                crate::media::upload_router(&state)
+                    .merge(crate::import::jobs::upload_router())
+                    .merge(crate::locations::upload_router()),
             ),
         )
         .merge(crate::connect::upload_router())
@@ -342,6 +347,7 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
         .merge(crate::ai::team_router())
         .merge(crate::extensions::router())
         .merge(crate::addons::router())
+        .merge(crate::locations::router())
         .merge(crate::share::router())
         .merge(crate::webhooks::router())
         .merge(crate::deploy::router())

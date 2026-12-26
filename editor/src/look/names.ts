@@ -49,7 +49,7 @@ export type Own = { [G in Group]?: OwnName[] } & { [F in Family]?: OwnLook[] } &
 };
 
 /** The names of a site, as `GET /sites/{id}/design` sends them. */
-export type Names = { revision: number; own: Own; warnings: Weak[] } & Record<Group, Named[]> & Record<Family, LookStyle[]>;
+export type Names = { revision: number; own: Own; warnings: Weak[]; /** The site has locations, see src/locations. */ locations?: boolean } & Record<Group, Named[]> & Record<Family, LookStyle[]>;
 
 const VARIABLE: Partial<Record<Group, string>> = { colors: 'c', type: 'text' };
 

@@ -14,6 +14,7 @@ interface Files {
   imports: typeof import('./en/imports.json');
   languages: typeof import('./en/languages.json');
   layers: typeof import('./en/layers.json');
+  locations: typeof import('./en/locations.json');
   look: typeof import('./en/look.json');
   media: typeof import('./en/media.json');
   pages: typeof import('./en/pages.json');

@@ -277,6 +277,14 @@ pub(crate) fn search_script(folder: &str) -> Option<Vec<u8>> {
     Some(own.into_bytes())
 }
 
+/// What makes the list of all locations find one.
+pub(crate) fn finder_script() -> Option<Vec<u8>> {
+    let script = script("assets/finder.js");
+    #[cfg(test)]
+    let script = script.or_else(|| Some(b"fetch(`/locations.json`)".to_vec()));
+    script
+}
+
 /// Each coding is its own representation, so it has its own tag.
 fn etag_for(hash: &[u8; 32], coding: Option<Coding>) -> HeaderValue {
     let mut tag = String::with_capacity(70);
