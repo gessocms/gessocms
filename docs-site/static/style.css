@@ -139,7 +139,7 @@ th:empty { padding: 0; }
 .list span { display: block; padding-bottom: 12px; color: var(--muted); }
 footer { border-top: 1px solid var(--line); padding: 22px 28px 34px; color: var(--muted); font-size: .9375rem; }
 footer p { max-width: 1304px; margin: 0 auto; display: flow-root; }
-footer a { margin-right: 14px; }
+footer a:not(:first-child) { margin-right: 14px; }
 
 @media (max-width: 1180px) {
   .wrap { grid-template-columns: 230px minmax(0, 726px); gap: 0 44px; }
