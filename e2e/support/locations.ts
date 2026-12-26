@@ -100,8 +100,17 @@ export function workForOne(browser: Browser, bin: string): Promise<Record<string
     const { base, editor } = site;
     const all = await openChain(site);
     const shop = all.rows.find(({ name }) => name === 'Harbour Street')!;
-    const role = await call<{ id: string }>(editor, 'POST', '/api/auth/roles', { name: 'Shop', holds: ['edit', 'publish'], reach: 'person' });
-    const { token } = await call<{ token: string }>(editor, 'POST', '/api/auth/invites', { role: 'custom', roleId: role.id, places: [{ kind: 'item', collection: all.collection.id, id: shop.id }] });
+    await call(editor, 'POST', '/api/auth/roles', { name: 'Shop', holds: ['edit', 'publish'], reach: 'person' });
+    await editor.goto(`${base}/editor/?tab=Team`);
+    await editor.getByLabel('Invite role').selectOption({ label: 'Shop · A part of the site' });
+    await button(editor, 'Create invite link').click();
+    const where = editor.getByRole('dialog', { name: 'Where they work' });
+    await where.getByRole('searchbox').fill(shop.name);
+    await where.getByRole('button', { name: new RegExp(`: ${shop.name}$`) }).first().click();
+    await button(where, 'Save').click();
+    const link = editor.locator('.invite-box input[readonly]');
+    await link.waitFor();
+    const token = /invite=([^&]+)/.exec(await link.inputValue())![1]!;
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     try {
       await context.route((to) => to.hostname !== 'localhost', (route) => route.abort());

@@ -71,6 +71,8 @@ export function Changes(props: ViewProps) {
             {list.value.changes.map((change) => {
               const [name, tone] = STATES[change.state];
               const over = change.state === 'back' || change.state === 'ended';
+              /** How far it has come says something once it has begun and changes anything. */
+              const counts = change.of > 0 && (change.state === 'few' || change.state === 'online');
               const says = said(change.act, all.fields);
               return (
                 <li key={change.id} class="loc-card">
@@ -78,9 +80,9 @@ export function Changes(props: ViewProps) {
                   {says.length > 0 && (says.join(' ').length > 200
                     ? <details><summary>{t('locations.Changes.says')}</summary>{says.map((line, n) => <p key={n} class="loc-says">{line}</p>)}</details>
                     : says.filter((line) => line !== change.title).map((line, n) => <p key={n} class="loc-says">{line}</p>))}
-                  <p>{inWords(change.where, all.groups, all.rows)}{!over && change.state !== 'hidden' && <> · {t('locations.Changes.progress', { live: change.live, of: change.of })}</>}</p>
+                  <p>{inWords(change.where, all.groups, all.rows)}{counts && <> · {t('locations.Changes.progress', { live: change.live, of: change.of })}</>}</p>
                   {change.state === 'hidden' && <p>{t('locations.Changes.hidden_help')}</p>}
-                  {!over && change.state !== 'hidden' && change.live < change.of && <progress max={change.of || 1} value={change.live} aria-label={t('locations.Changes.progress', { live: change.live, of: change.of })} />}
+                  {counts && change.live < change.of && <progress max={change.of} value={change.live} aria-label={t('locations.Changes.progress', { live: change.live, of: change.of })} />}
                   <small>
                     {change.by ? t('locations.Changes.by', { by: change.by, at: readable(change.at) }) : readable(change.at)}
                     {change.from && ' · ' + t('locations.Changes.from', { at: clock(change.from) })}

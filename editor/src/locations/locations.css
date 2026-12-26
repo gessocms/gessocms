@@ -58,6 +58,8 @@ button.loc-name { padding: 6px 0; border: 0; background: none; color: inherit; f
 .loc-bulk { display: flex; gap: 4px; }
 .loc-warn { padding-left: var(--space-3); border-left: 2px solid var(--warn); }
 .loc-look p.loc-warn, .loc-says { color: var(--ink); overflow-wrap: anywhere; white-space: pre-line; }
+/* The window around it scrolls, so the buttons stay at its edge. */
+.loc-change > .g-dialog__body { overflow: visible; }
 .loc-bar.loc-bar { bottom: var(--foot, 0px); }
 .loc-change .confirm-actions, .loc-bar { position: sticky; bottom: 0; z-index: 2; padding-block: var(--space-3); background: var(--surface); }
 .loc-change .loc-shown { height: min(420px, 45vh); }

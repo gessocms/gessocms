@@ -53,7 +53,8 @@ export function Parts({ siteId, item, value, onChange, disabled }: {
   if (!one.value) {
     return one.error ? <Problem retry={one.reload}>{one.error}</Problem> : <Skeleton label={t('locations.Parts.loading')} lines={4} />;
   }
-  const { free, places, rules, changes } = one.value;
+  const { free, places, rules } = one.value;
+  const changes = one.value.changes.filter(({ counts }) => counts);
   // What stood in a place that is gone stays here, so that nobody loses it.
   const known = new Set(places.map(({ id }) => id));
   const lost = (parts.added ?? []).filter(({ at }) => !known.has(at ?? ''));

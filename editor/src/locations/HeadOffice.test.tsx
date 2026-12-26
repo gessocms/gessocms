@@ -7,6 +7,7 @@ import { Notices } from '../ui/notice';
 import { Changes } from './Changes';
 import type { Change, Overview, Row } from './model';
 import { byName, clock } from './say';
+import { Parts } from './Parts';
 import { Services } from './Services';
 
 vi.mock('../state/role', async (real) => ({ ...(await real<object>()), can: () => true }));
@@ -113,4 +114,15 @@ it('shows whose words a trial of the layout puts online', async () => {
 it('sorts names with numbers, and writes a time as people do', () => {
   expect(byName([row(10), row(2), row(1)]).map(({ name }) => name)).toEqual(['Shop 1', 'Shop 2', 'Shop 10']);
   expect(clock('2999-01-31T09:00')).toMatch(/Jan 31, 2999, 9:00/);
+});
+
+it('names at a location only the changes that count there now', async () => {
+  answer = () => ({
+    id: 'l1', name: 'Shop 1', path: null, free: [], places: [], offered: [], own: [], lists: [], rules: all.rules, may: { edit: true, publish: true, delete: true },
+    changes: [{ id: 'a', title: 'New price', counts: true }, { id: 'b', title: 'Easter hours', counts: false }],
+  });
+  await show(<Parts siteId="s" item="l1" value={undefined} onChange={() => {}} disabled={false} />);
+  await vi.waitFor(() => expect(box.querySelector('.loc-note')).toBeTruthy());
+  expect(box.querySelector('.loc-note')!.textContent).toContain('New price');
+  expect(box.textContent).not.toContain('Easter hours');
 });

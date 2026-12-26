@@ -21,11 +21,11 @@ On a site that you have already:
 
 ## Bring your locations
 
-One by one with **New location**, or all at once:
+One by one with the button **New …** and the name of one of them, such as **New shop**, or all at once:
 
 1. Open **All facts as a table** and choose **Save as CSV**. The file has a line for each location. With none yet, it has the names of the columns.
 2. Fill it in with a spreadsheet and save it as CSV.
-3. Choose **Bring a CSV file**. You see how many locations it changes and adds, and which lines have to be repaired. Nothing is saved until you choose **Save as drafts**.
+3. Choose **Bring a CSV file**. You see how each column is read, how many locations it changes and adds, and which lines have to be repaired. As long as one line has to be repaired, nothing at all is saved. Then choose **Save as drafts**.
 4. Choose them in the list and choose **Publish**. The box at the top chooses all, and **Any state** shows only those that are not online yet.
 
 A line belongs to the location with the same `address`, the last part of its web address. Columns that are not in the file stay as they are, and so do locations without a line.
@@ -69,8 +69,10 @@ On the page of a service it lists only the locations that offer it.
 1. Open **Locations** and choose **Change for many**.
 2. **What changes?** An opening time, a phone number or another fact, the price of a service, or a section for the page of each location.
 3. **At which locations?** All, all except some, or only some. You can choose groups and single locations.
-4. **See what changes** names them and shows the new page of three of them.
+4. **See what changes** names them and shows the new page of three of them, with a frame around the place that changes. The number on the button counts only locations where something changes.
 5. **Publish at 300 locations**.
+
+If the page of the locations shows no such value anywhere, or a location has no value for a name in your text, you read that here first.
 
 These are the same steps for one location and for a thousand. A group stays a group: a shop that opens in Texas next year gets what you changed for Texas.
 
@@ -81,15 +83,17 @@ These are the same steps for one location and for a thousand. A group stays a gr
 - A begin and an end, on the clock of each location. Nine o'clock is nine in New York and nine in Los Angeles.
 - **First a few, all the others later**. When you like it, open **Changed for many** and choose **On all the others too**.
 
-**Changed for many** lists every change, where it is online and how many locations keep their own version. **Take it back** ends it everywhere. The entries of the locations never changed, so what each of them had is back.
+**Changed for many** lists every change, what it says, where it is online and how many locations keep their own version. **Take it back** ends it everywhere. The entries of the locations never changed, so what each of them had is back. A planned change can be edited until it begins, and one that is over can be the start of a new one with **Use it again**. **Home** and the **Calendar** show what is planned.
 
-Everything that is the same everywhere, such as the layout, a [shared part](@/first-site.md#reuse-content-and-style-your-site), the menu or a page with legal texts, is one thing already. Edit it once and publish it. To see a new layout at a few locations first, choose **Try the new layout at a few**.
+When you change the price of a service itself while a change for many still sets another one, Gesso says so before you publish, and ends that change there if you want.
+
+Everything that is the same everywhere, such as the layout, a [shared part](@/first-site.md#reuse-content-and-style-your-site), the menu or a page with legal texts, is one thing already. Edit it once and publish it. To see a new layout at a few locations first, choose **Try the new layout at a few**. It checks the layout like publishing does, and says whose drafts are in it. Publishing the layout for everybody ends the trial.
 
 ## Services with exceptions
 
 Write your services once, under **Services**. All locations offer them until you say otherwise.
 
-**Who offers what** is a table of locations and services. Switch a service on or off for one location, or pick several. Choose the name of a service to say it for all: **All locations**, **All except …** or **Only …**. With "all except three", a location that opens later offers it too.
+**Who offers what** is a table of locations and services. Switch a service on or off for one location, or pick several. Choose the name of a service to say it for all: **All locations**, **All except …** or **Only …**. With "all except three", a location that opens later offers it too. The boxes that you change go online together, when you choose **Save and publish**.
 
 When a location does not offer a service any more, it is gone there at once: from its page, its lists, its prices, the search for a location, the choices of its forms, search engines and the list of pages. The address of the service at that location leads to the location.
 
@@ -115,13 +119,17 @@ Under **What locations may do** you choose whether they also have pages of their
 
 ### Questions to head office
 
-A question waits on **Home** and above the table of services. Approve or decline one, or all of them. Until then nothing changes for visitors. The location reads your answer.
+A question waits on **Home** and above the table of services. Approve or decline one, or all of them. Until then nothing changes for visitors. With a day in it, it changes on that day. The location reads your answer.
 
 ### What they added
 
 **Added by locations** lists every section, page and own version. **Use for all locations** takes a good section and gives it to everybody.
 
 A change of the layout keeps all of it. If the layout no longer has the place that a section stood in, Gesso names the locations before you publish. The section is kept and not shown until the location moves it or the place is back.
+
+## When a location closes
+
+Take its page off the site, or move the entry to the trash. Rules that name it count without it, and are as before when you restore it. For good is for good: what was said about it is deleted with it. Its address answers that nothing is there. Once it is deleted for good, you can lead visitors from there to your list of locations: write the address under [**Old web addresses**](@/seo.md) of that page.
 
 ## In other languages
 

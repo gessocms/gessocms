@@ -31,11 +31,13 @@ The website of head office is a website like any other. Visitors see it if you p
 
 **What is free** says more. For a content type: which fields a location fills in differently, such as the price, and whether it can add entries of its own. For the look: colors and fonts, icon, menu, or header and footer. For a place: which blocks may stand there, and whether head office reads it before it goes online.
 
+When you allow less than before, and a location wrote something of its own there, Gesso names the locations and asks: **Keep what is there** until you replace it with a change, or **Use the one of head office now**. When you stop sharing a page that a location changed, its version stays there and belongs to it.
+
 Head tags and statistics are never shared, because they can hold scripts. Each website has its own.
 
 ### Values of each location
 
-Write `{city}` or `{phone}` in a text, and each location shows its own: "Visit us in {city}, call {phone}". **Settings** on the same screen names the values, the table of locations fills them in, and a location can correct its own. They work in texts, links, titles and descriptions.
+Write `{city}` or `{phone}` in a text, and each location shows its own: "Visit us in {city}, call {phone}". **Settings** on the same screen names the values, the table of locations fills them in, and a location can correct its own. A spreadsheet can also have the columns `groups` and `zone`, the time zone of each location. Before it is saved you see how every column is read. They work in texts, links, titles and descriptions. When the text of a link says `{phone}`, write `tel:{phone}` as its address too.
 
 When this website also has locations with a page of their own, `{town}` and the other names of their fields stand for those in the layout of these pages. A name can mean only one of the two.
 
@@ -54,13 +56,13 @@ Edit what you like, on as many pages as you like. Then **Send a change** is one 
 - **What**: everything that changed since the last time is chosen already.
 - **Where**: all locations, all except some, or only some, by name or by group.
 - **Name and time**: when it starts and ends, by the clock of each location. After the end, what was there before is back.
-- **Before it goes out** says what it means: missing values, locations with their own version, sections of a location that would lose their place, and who cannot be reached. **See it as it is in** shows a page with the values of three real locations.
+- **Before it goes out** says what it means: missing values, locations with their own version, sections of a location that would lose their place, and who cannot be reached. It names colleagues whose unpublished changes would go along, what still needs an approval, texts that are still those of the example, phone links that call one number everywhere, and when a planned change begins on each clock. **See it as it is in** shows a page with the values of three real locations.
 
 When a location has its own version, you choose: **Keep theirs**, which is the default, or **Replace them**. A version that is replaced stays in the history of that page.
 
 To be careful, send it to one or two locations first and look at them. Then open **Changed for many** and choose **On all the others too**.
 
-**Changed for many** shows how far each one has come, who is missing and why. A location that is switched off gets it when it is back. **Take it back** returns everybody to what was there before.
+**Changed for many** shows how far each one has come, who is missing and why. A location that is switched off gets it when it is back. **Take it back** returns everybody to what was there before. What was not there before the change disappears, and you read what that is before you do it. **Put it online again** sends the same change once more. **Home** and the **Calendar** show what is planned.
 
 A new location gets what applies to it as soon as it connects. You do not send anything again.
 
@@ -95,7 +97,7 @@ The screen is called **Head office** now, in the menu too.
 
 Head office decides whether its changes go online by themselves or wait for you. When they wait, the screen lists what is new, changed or gone, and **Take it over** puts it online. **Back to the version before** undoes the last one, until there is something newer.
 
-When an address of head office is taken by a page of yours, yours stays, and the screen says so. **Move the page in the way to the trash** makes room.
+When an address of head office is taken by a page of yours, yours stays, and the screen says so. **Move the page in the way to the trash** makes room. For anything else that stands in the way, **Use the one of head office** ends it.
 
 ### Your own
 

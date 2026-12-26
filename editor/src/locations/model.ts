@@ -143,7 +143,8 @@ export interface One {
   offered: { id: string; title: string; kind: List['kind']; summary: string; price: string; on: boolean; own: Offer | null; asked: Question | null }[];
   own: { id: string; title: string; kind: List['kind']; state: Row['state'] }[];
   lists: { collection: string; kind: List['kind']; name: string; one: string }[];
-  changes: { id: string; title: string }[];
+  /** Those that reach it, also when their time has not come yet. */
+  changes: { id: string; title: string; counts: boolean }[];
   rules: Rules;
   may: { edit: boolean; publish: boolean; delete: boolean };
 }
