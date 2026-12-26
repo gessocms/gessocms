@@ -1365,6 +1365,22 @@ pub async fn blockers_in(
 }
 
 /// Items in a collection, the ones in the trash included.
+/// How many entries an import made in one collection of the export.
+pub async fn made_in(
+    conn: &mut SqliteConnection,
+    job: &str,
+    collection: &str,
+) -> Result<i64, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT count(*) FROM import_entries
+         WHERE job_id = ? AND collection = ? AND step = 'item' AND state = 'done'",
+    )
+    .bind(job)
+    .bind(collection)
+    .fetch_one(conn)
+    .await?)
+}
+
 pub async fn items_in(conn: &mut SqliteConnection, collection_id: &str) -> Result<i64, DbError> {
     Ok(
         sqlx::query_scalar("SELECT count(*) FROM items WHERE collection_id = ?")

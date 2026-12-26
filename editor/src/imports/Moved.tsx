@@ -58,6 +58,15 @@ function One({ of: one, change }: { of: Decision; change: (answer: Answer) => vo
   </li>;
 }
 
+/** A network or many websites of one brand become one website. */
+export function Locations({ of }: { of: Plan['locations'] }) {
+  if (!of) return null;
+  return <section class="settings-section">
+    <h2>{t('imports.Moved.locations')}</h2>
+    <p>{t('imports.Moved.become_locations', { locations: count(of.count, t('imports.Moved.location'), t('imports.Moved.locations_2')) })}{!of.on && ` ${t('imports.Moved.turns_on_the_add_on')}`}</p>
+  </section>;
+}
+
 /** What one location says differently. What all of them say is shared already. */
 export function Decisions({ of: { total, list }, change }: { of: Plan['decisions']; change: (answers: Record<string, Answer>) => void }) {
   if (!total) return null;

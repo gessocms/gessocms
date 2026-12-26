@@ -6,7 +6,7 @@ import {
   count, fieldTargetOf, found, goesOnline, kindOf, listOf, listPages, staysBehind, targetOf, toggled, withCollection, withField, withKind,
 } from './logic';
 import { Check, Differences, Fold, More } from './parts';
-import { Decisions, Forms, OldLook } from './Moved';
+import { Decisions, Forms, Locations, OldLook } from './Moved';
 import { Problem } from '../ui/loaded';
 import { shortDay } from '../ui/time';
 import { t } from '../words';
@@ -254,6 +254,7 @@ export function Review({ job, started }: { job: Job; started: (job: Job) => void
       <OldLook look={plan.look} on={choices.look} change={(look) => void change({ ...choices, look })} />
       <MenuChoice menu={plan.menu} on={choices.menu} change={(menu) => void change({ ...choices, menu })} />
     </section>
+    <Locations of={plan.locations} />
     <Decisions of={plan.decisions} change={(decisions) => void change({ ...choices, decisions: { ...choices.decisions, ...decisions } })} />
     {plan.collections.length > 0 && <section class="settings-section">
       <h2>{t('imports.Review.collections')}</h2>

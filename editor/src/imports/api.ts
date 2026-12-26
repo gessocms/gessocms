@@ -38,7 +38,7 @@ export interface Next {
   needs_approval: boolean;
   /** Go online on the day the old site had for them. */
   planned: number;
-  has_menu: boolean;
+  has_menu: boolean; locations?: number;
   /** Minutes that people were busy with this import. */
   minutes?: number;
   /** Drafts of the site that keep visitors from what is online now. */
@@ -173,6 +173,8 @@ export interface Plan {
   look: { can: boolean; reason: 'permission' | 'approval' | null; colours: string[]; fonts: string[]; sizes: number };
   forms: Listed<{ title: string; fields: number; uses: number }> & { reason: string | null };
   decisions: Listed<Decision>;
+  /** Pages that become locations, and whether the add-on for them is on. */
+  locations?: { count: number; on: boolean } | null;
   known: { entries: number; at: number } | null;
   /** Addresses of drafts of the site that move. */
   aside: Listed<string>;

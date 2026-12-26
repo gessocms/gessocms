@@ -9,7 +9,7 @@ use super::{
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp, Turn};
-use crate::import::migrate::{Choices, ImportBundle, ImportPlan, Limits, Publish};
+use crate::import::migrate::{Choices, ImportBundle, ImportPlan, Limits, Publish, LOCATIONS};
 use crate::media::clean_name;
 use crate::policy::Bypass;
 use axum::extract::multipart::{Field, Multipart, MultipartError, MultipartRejection};
@@ -447,6 +447,8 @@ struct Next {
     planned: i64,
     /// The site has a menu, from the import or from somebody.
     has_menu: bool,
+    /// Locations it brought, which head office has a screen for.
+    locations: i64,
     /// What people did for this import so far: choices, and changes in the
     /// editor. Breaks do not count.
     minutes: i64,
@@ -478,6 +480,10 @@ async fn next_steps(state: &AppState, job: &Job) -> Res<Next> {
         needs_approval: approvals::required(&mut conn, &job.site_id).await?,
         minutes: (worked + 59_999) / 60_000,
         has_menu: !look.links().is_empty(),
+        locations: match gesso_db::locations::on_in(&mut conn, &job.site_id).await? {
+            true => imports::made_in(&mut conn, &job.id, LOCATIONS).await?,
+            false => 0,
+        },
         hidden: imports::hidden_pages_in(&mut conn, &job.id)
             .await?
             .into_iter()

@@ -299,6 +299,10 @@
     "Everything that is different",
     "Todo lo que es diferente"
   ],
+  "Moved.become_locations": [
+    "{locations} with one page design. Under Locations, one change reaches all of them, or only some.",
+    "{locations} con una sola maquetación de página. En Sedes, un cambio llega a todas, o solo a algunas."
+  ],
   "Moved.colors_of_the_old_site": [
     "Colors of the old site",
     "Colores del sitio anterior"
@@ -334,6 +338,18 @@
   "Moved.like_the_others": [
     "Like the others",
     "Como las demás"
+  ],
+  "Moved.location": [
+    "location",
+    "sede"
+  ],
+  "Moved.locations": [
+    "Locations",
+    "Sedes"
+  ],
+  "Moved.locations_2": [
+    "locations",
+    "sedes"
   ],
   "Moved.look_needs_approval": [
     "The colors and fonts of the old site stay behind, because this site asks for approval.",
@@ -402,6 +418,10 @@
   "Moved.things_are": [
     "things are",
     "cosas son diferentes"
+  ],
+  "Moved.turns_on_the_add_on": [
+    "The import turns on the add-on Locations for that.",
+    "La importación activa para ello el complemento Sedes."
   ],
   "Moved.what_is_different": [
     "What is different at one location",
@@ -493,6 +513,10 @@
     "leads",
     "no lleva"
   ],
+  "NextSteps.look_at_the_locations": [
+    "Look at your locations",
+    "Revisa tus sedes"
+  ],
   "NextSteps.look_at_the_menu": [
     "Look at the menu",
     "Ver el menú"
@@ -520,6 +544,10 @@
   "NextSteps.open_the_calendar": [
     "Open the calendar",
     "Abrir el calendario"
+  ],
+  "NextSteps.open_the_locations": [
+    "Open Locations",
+    "Abrir Sedes"
   ],
   "NextSteps.open_the_menu": [
     "Open the menu",
@@ -628,6 +656,10 @@
   "NextSteps.visitors_have_nothing_to_start": [
     "visitors have nothing to start from",
     "los visitantes no tienen por dónde empezar"
+  ],
+  "NextSteps.what_each_offers": [
+    "{locations} came along, with what each offers, its own prices and its own sections.",
+    "Se han importado {locations}, con lo que ofrece cada una, sus precios y sus secciones propias."
   ],
   "NextSteps.what_to_do_next": [
     "What to do next",

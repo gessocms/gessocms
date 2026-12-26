@@ -118,6 +118,11 @@ export function NextSteps({ job, report, siteId, changed }: { job: Job; report: 
     steps.push(<Row key="planned" title={t('imports.NextSteps.online_by', { planned: count(next.planned, t('imports.NextSteps.entry_goes'), t('imports.NextSteps.entries_go')), value: next.planned === 1 ? t('imports.NextSteps.itself') : t('imports.NextSteps.themselves') })}
       action={<a href="?tab=Calendar" onClick={follow}>{t('imports.NextSteps.open_the_calendar')}</a>}>{t('imports.NextSteps.on_the_day_that_was')}</Row>);
   }
+  if (next.locations) {
+    steps.push(<Row key="locations" title={t('imports.NextSteps.look_at_the_locations')} action={<a href="?tab=Locations" onClick={follow}>{t('imports.NextSteps.open_the_locations')}</a>}>
+      {t('imports.NextSteps.what_each_offers', { locations: count(next.locations, t('imports.Moved.location'), t('imports.Moved.locations_2')) })}
+    </Row>);
+  }
   if (menu) {
     const names = menu.links.filter((link) => !link.depth).map((link) => link.label);
     steps.push(<Row key="menu" title={t('imports.NextSteps.look_at_the_menu')} action={<a href="?tab=Navigation" onClick={follow}>{t('imports.NextSteps.open_the_menu')}</a>}>

@@ -299,6 +299,10 @@
     "Everything that is different",
     "Tudo o que é diferente"
   ],
+  "Moved.become_locations": [
+    "{locations} with one page design. Under Locations, one change reaches all of them, or only some.",
+    "{locations} com um só design de página. Em Unidades, uma alteração chega a todas, ou só a algumas."
+  ],
   "Moved.colors_of_the_old_site": [
     "Colors of the old site",
     "Cores do site antigo"
@@ -334,6 +338,18 @@
   "Moved.like_the_others": [
     "Like the others",
     "Como as outras"
+  ],
+  "Moved.location": [
+    "location",
+    "unidade"
+  ],
+  "Moved.locations": [
+    "Locations",
+    "Unidades"
+  ],
+  "Moved.locations_2": [
+    "locations",
+    "unidades"
   ],
   "Moved.look_needs_approval": [
     "The colors and fonts of the old site stay behind, because this site asks for approval.",
@@ -402,6 +418,10 @@
   "Moved.things_are": [
     "things are",
     "coisas são diferentes"
+  ],
+  "Moved.turns_on_the_add_on": [
+    "The import turns on the add-on Locations for that.",
+    "A importação ativa para isso o complemento Unidades."
   ],
   "Moved.what_is_different": [
     "What is different at one location",
@@ -493,6 +513,10 @@
     "leads",
     "não leva"
   ],
+  "NextSteps.look_at_the_locations": [
+    "Look at your locations",
+    "Veja as suas unidades"
+  ],
   "NextSteps.look_at_the_menu": [
     "Look at the menu",
     "Ver o menu"
@@ -520,6 +544,10 @@
   "NextSteps.open_the_calendar": [
     "Open the calendar",
     "Abrir o calendário"
+  ],
+  "NextSteps.open_the_locations": [
+    "Open Locations",
+    "Abrir Unidades"
   ],
   "NextSteps.open_the_menu": [
     "Open the menu",
@@ -628,6 +656,10 @@
   "NextSteps.visitors_have_nothing_to_start": [
     "visitors have nothing to start from",
     "os visitantes não têm por onde começar"
+  ],
+  "NextSteps.what_each_offers": [
+    "{locations} came along, with what each offers, its own prices and its own sections.",
+    "Vieram {locations}, com o que cada uma oferece, os seus preços e as suas seções próprias."
   ],
   "NextSteps.what_to_do_next": [
     "What to do next",
