@@ -3,6 +3,7 @@
 //! Feature modules merge routes into [`editor_api_router`]. Keep `AppState`
 //! and [`app`] additive so #18 and #21 can add fields without rewriting this.
 
+pub(crate) mod content;
 pub(crate) mod encoding;
 mod error;
 pub(crate) mod gate;

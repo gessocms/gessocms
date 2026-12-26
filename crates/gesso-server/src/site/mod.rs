@@ -10,6 +10,7 @@
 
 mod build;
 mod fonts;
+mod held;
 mod info;
 mod serve;
 #[cfg(test)]
@@ -21,6 +22,7 @@ pub(crate) use fonts::{
     store as store_font, stylesheet_href,
 };
 pub(crate) use info::Export;
+use serve::Found;
 pub(crate) use serve::{beside, compressible, content_type, copy_of, Cache};
 
 use crate::http::encoding::Coding;
@@ -50,9 +52,8 @@ pub async fn root(State(state): State<AppState>, req: Request) -> Response {
         if let Some(editor) = in_the_editor(req.uri()) {
             return editor;
         }
-        if let Some(abs) = contained_file(&state.public_dir, Path::new("index.html")) {
-            let (method, headers) = (req.method().clone(), req.headers().clone());
-            return send(&state, abs, method, headers, false).await;
+        if let Some(found) = published_file(&state.public_dir, Path::new("index.html")) {
+            return serve::send(&state, found, req.method(), req.headers(), false).await;
         }
     }
     Redirect::temporary("/editor/").into_response()
@@ -60,7 +61,7 @@ pub async fn root(State(state): State<AppState>, req: Request) -> Response {
 
 /// Fallback for paths that are not `/editor`, `/api`, `/media`, or `/healthz`.
 pub async fn fallback(State(state): State<AppState>, req: Request) -> Response {
-    let method = req.method().clone();
+    let method = req.method();
     if method != Method::GET && method != Method::HEAD {
         return ApiError::not_found().into_response();
     }
@@ -80,15 +81,13 @@ pub async fn fallback(State(state): State<AppState>, req: Request) -> Response {
     }
     // A language of the site has a page of its own for what is not there.
     let folder = path.trim_start_matches('/').split('/').next();
-    let folder = folder.unwrap_or_default().to_owned();
     let found = rel
         .filter(|rel| !internal(&state.public_dir, rel))
         .and_then(|rel| resolve_file(&state.public_dir, &rel));
-    let headers = req.headers().clone();
-    if let Some(abs) = found {
-        return send(&state, abs, method, headers, false).await;
+    if let Some(found) = found {
+        return serve::send(&state, found, method, req.headers(), false).await;
     }
-    missing(&state, &folder, method, headers).await
+    missing(&state, folder.unwrap_or_default(), method, req.headers()).await
 }
 
 /// `?edit` behind any address leads to the sign-in page and from there to that
@@ -109,38 +108,15 @@ fn in_the_editor(uri: &Uri) -> Option<Response> {
 pub(crate) async fn missing(
     state: &AppState,
     folder: &str,
-    method: Method,
-    headers: HeaderMap,
+    method: &Method,
+    headers: &HeaderMap,
 ) -> Response {
     let own = safe_rel(folder).filter(|rel| !rel.as_os_str().is_empty());
-    let own = own.and_then(|rel| contained_file(&state.public_dir, &rel.join("404.html")));
-    match own.or_else(|| contained_file(&state.public_dir, Path::new("404.html"))) {
-        Some(abs) => send(state, abs, method, headers, true).await,
+    let own = own.and_then(|rel| published_file(&state.public_dir, &rel.join("404.html")));
+    match own.or_else(|| published_file(&state.public_dir, Path::new("404.html"))) {
+        Some(found) => serve::send(state, found, method, headers, true).await,
         None => ApiError::not_found().into_response(),
     }
-}
-
-async fn send(
-    state: &AppState,
-    path: PathBuf,
-    method: Method,
-    headers: HeaderMap,
-    missing: bool,
-) -> Response {
-    // `path` is canonical, so what it is compared with has to be too.
-    let root = state
-        .public_dir
-        .canonicalize()
-        .unwrap_or_else(|_| state.public_dir.clone());
-    serve::send(serve::Ask {
-        cache: state.site_cache.clone(),
-        root,
-        path,
-        method,
-        headers,
-        missing,
-    })
-    .await
 }
 
 /// Files for web servers, not visitors: host rules and compressed copies.
@@ -230,39 +206,29 @@ fn from_hex(b: u8) -> Option<u8> {
     }
 }
 
-fn resolve_file(root: &Path, rel: &Path) -> Option<PathBuf> {
+fn resolve_file(root: &Path, rel: &Path) -> Option<Found> {
     let candidates = [rel.to_path_buf(), rel.join("index.html"), {
         // Added, not exchanged: `index.php` is not the home page.
         let mut html = rel.as_os_str().to_owned();
         html.push(".html");
         html.into()
     }];
-    for cand in candidates {
-        if cand.as_os_str().is_empty() {
-            continue;
-        }
-        if let Some(abs) = contained_file(root, &cand) {
-            return Some(abs);
-        }
-    }
-    None
+    candidates
+        .into_iter()
+        .filter(|cand| !cand.as_os_str().is_empty())
+        .find_map(|cand| published_file(root, &cand))
 }
 
-fn contained_file(root: &Path, rel: &Path) -> Option<PathBuf> {
-    let joined = join_under(root, rel)?;
-    let meta = fs::symlink_metadata(&joined).ok()?;
+/// The file at `rel`, or the page of the folder there. Links are not followed
+/// here, and [`serve`] opens nothing that one in the way leads out of the site.
+fn published_file(root: &Path, rel: &Path) -> Option<Found> {
+    let mut path = join_under(root, rel)?;
+    let mut meta = fs::symlink_metadata(&path).ok()?;
     if meta.is_dir() {
-        let index = joined.join("index.html");
-        let meta = fs::symlink_metadata(&index).ok()?;
-        if !meta.is_file() {
-            return None;
-        }
-        return confirm_under(root, &index);
+        path.push("index.html");
+        meta = fs::symlink_metadata(&path).ok()?;
     }
-    if !meta.is_file() {
-        return None;
-    }
-    confirm_under(root, &joined)
+    meta.is_file().then(|| Found::new(path, &meta))
 }
 
 fn join_under(root: &Path, rel: &Path) -> Option<PathBuf> {

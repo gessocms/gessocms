@@ -1,7 +1,7 @@
 //! The `gesso` command: flags, logs and exit codes.
 
 use crate::config::{Config, LogFormat};
-use std::io::IsTerminal;
+use std::io::{IsTerminal, Write};
 use std::process::ExitCode;
 
 /// What `main.rs` of the package `gesso` runs. It is here and not there, or the compiler would make
@@ -54,9 +54,10 @@ async fn serve(config: Config) -> ExitCode {
 fn start_logging(config: &Config) {
     let filter = tracing_subscriber::EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| config.log_level.clone().into());
+    let lines = crate::logs::Lines::to(|text: &[u8]| std::io::stderr().write_all(text));
     let logs = tracing_subscriber::fmt()
         .with_env_filter(filter)
-        .with_writer(std::io::stderr);
+        .with_writer(std::sync::Arc::new(lines));
     match config.log_format {
         LogFormat::Json => logs.json().flatten_event(true).init(),
         LogFormat::Text => {

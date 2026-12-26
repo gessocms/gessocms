@@ -1,8 +1,10 @@
 //! Sending one published file: coding, entity tag, caching, and byte ranges.
 
+use super::held::{self, Held};
 use super::info::{self, Info};
+use crate::http::content::Content;
 use crate::http::encoding::{negotiate, none_match, unpacks_to, Coding};
-use crate::http::{range, ApiError};
+use crate::http::{range, ApiError, AppState};
 use crate::media::sniff::Kind;
 use axum::body::Body;
 use axum::http::header::{self, HeaderMap, HeaderName, HeaderValue};
@@ -32,6 +34,7 @@ const REFERRER: HeaderValue = HeaderValue::from_static("strict-origin-when-cross
 pub(crate) struct Cache {
     files: Mutex<HashMap<PathBuf, (Stamp, Arc<Known>)>>,
     info: Mutex<Option<HeldInfo>>,
+    pub(super) held: Held,
 }
 
 /// The policy file last read. `None` inside: it is there but not usable.
@@ -39,7 +42,7 @@ type HeldInfo = (PathBuf, Stamp, Option<Arc<Info>>);
 
 /// Changes when a file is replaced or edited.
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct Stamp {
+pub(super) struct Stamp {
     len: u64,
     modified: Option<SystemTime>,
     inode: u64,
@@ -57,13 +60,22 @@ impl Stamp {
             inode,
         }
     }
+
+    #[cfg(test)]
+    pub(super) fn for_test(len: u64) -> Self {
+        Self {
+            len,
+            modified: None,
+            inode: 0,
+        }
+    }
 }
 
-struct Known {
+pub(super) struct Known {
     /// Content hash, without quotes.
-    tag: String,
+    pub(super) tag: String,
     /// Compressed copies next to the file that really hold the same bytes.
-    codings: Vec<Coding>,
+    pub(super) codings: Vec<Coding>,
 }
 
 impl Cache {
@@ -153,60 +165,134 @@ pub(crate) fn compressible(path: &Path) -> bool {
     )
 }
 
-/// A published file and how it was asked for.
-pub(super) struct Ask {
-    pub cache: Arc<Cache>,
-    pub root: PathBuf,
-    pub path: PathBuf,
-    pub method: Method,
-    pub headers: HeaderMap,
-    /// `path` is the 404 page.
-    pub missing: bool,
+/// A published file as the folder shows it.
+pub(super) struct Found {
+    path: PathBuf,
+    stamp: Stamp,
 }
 
-struct Reply {
-    status: StatusCode,
-    headers: HeaderMap,
-    body: Option<(File, u64, range::Span)>,
+impl Found {
+    pub(super) fn new(path: PathBuf, meta: &Metadata) -> Self {
+        let stamp = Stamp::of(meta);
+        Self { path, stamp }
+    }
 }
 
-pub(super) async fn send(ask: Ask) -> Response {
-    let reply = match tokio::task::spawn_blocking(move || prepare(&ask)).await {
-        Ok(Ok(reply)) => reply,
-        Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => {
-            return ApiError::not_found().into_response()
+/// `missing`: it is the 404 page.
+pub(super) async fn send(
+    state: &AppState,
+    found: Found,
+    method: &Method,
+    headers: &HeaderMap,
+    missing: bool,
+) -> Response {
+    let cache = &state.site_cache;
+    let root = &state.public_dir;
+    if let Some((known, coding, body)) = cache.held.get(&found.path, found.stamp, headers) {
+        let (mut res, etag) = head(cache, root, &found.path, headers, (&known, coding), missing);
+        if missing || !none_match(headers, &etag) {
+            of_type(&mut res, &found.path, coding);
+            res.headers_mut()
+                .insert(header::CONTENT_LENGTH, body.len().into());
+            if method != Method::HEAD {
+                *res.body_mut() = body.into();
+            }
+        } else {
+            *res.status_mut() = StatusCode::NOT_MODIFIED;
         }
-        _ => return ApiError::internal().into_response(),
+        return res;
+    }
+    let open = {
+        let (cache, root) = (cache.clone(), root.clone());
+        let (method, headers) = (method.clone(), headers.clone());
+        move || opened(&cache, &root, &found.path, &method, &headers, missing)
     };
-    let body = match reply.body {
-        None => Body::empty(),
-        Some((file, len, span)) => match span.body(tokio::fs::File::from_std(file), len).await {
-            Ok(body) => body,
-            Err(_) => return ApiError::internal().into_response(),
-        },
-    };
-    let mut res = Response::new(body);
-    *res.status_mut() = reply.status;
-    *res.headers_mut() = reply.headers;
-    res
+    match tokio::task::spawn_blocking(open).await {
+        Ok(Ok((res, first))) => {
+            if first {
+                tokio::spawn(held::rest(Arc::downgrade(cache)));
+            }
+            res
+        }
+        Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => {
+            ApiError::not_found().into_response()
+        }
+        _ => ApiError::internal().into_response(),
+    }
 }
 
-fn prepare(ask: &Ask) -> std::io::Result<Reply> {
-    let mut file = File::open(&ask.path)?;
+/// The answer from the file itself. Also whether something is held since then.
+fn opened(
+    cache: &Cache,
+    root: &Path,
+    path: &Path,
+    method: &Method,
+    asked: &HeaderMap,
+    missing: bool,
+) -> std::io::Result<(Response, bool)> {
+    // A link in the way may lead out of the site.
+    let real = super::confirm_under(root, path).ok_or(std::io::ErrorKind::NotFound)?;
+    let mut file = File::open(&real)?;
     let meta = file.metadata()?;
-    let known = ask.cache.known(&ask.path, &file, Stamp::of(&meta))?;
+    let stamp = Stamp::of(&meta);
+    let known = cache.known(path, &file, stamp)?;
     let mut len = meta.len();
-    let mut coding = negotiate(&ask.headers, &known.codings);
+    let mut coding = negotiate(asked, &known.codings);
     if let Some(wanted) = coding {
-        match File::open(beside(&ask.path, wanted)).and_then(|f| Ok((f.metadata()?.len(), f))) {
+        match File::open(beside(&real, wanted)).and_then(|f| Ok((f.metadata()?.len(), f))) {
             Ok((n, packed)) => (len, file) = (n, packed),
             Err(_) => coding = None,
         }
     }
+    let (mut res, etag) = head(cache, root, path, asked, (&known, coding), missing);
+    if !missing && none_match(asked, &etag) {
+        *res.status_mut() = StatusCode::NOT_MODIFIED;
+        return Ok((res, false));
+    }
+    of_type(&mut res, path, coding);
+    let mut span = range::Span::Whole;
+    let whole = compressible(path) || missing;
+    if whole {
+        res.headers_mut().insert(header::CONTENT_LENGTH, len.into());
+    } else {
+        if method == Method::GET {
+            span = range::requested(asked, &etag, len);
+        }
+        span.write_headers(len, res.headers_mut());
+        *res.status_mut() = span.status();
+    }
+    if method == Method::HEAD {
+        return Ok((res, false));
+    }
+    let content = Content::of(file, span, len)?;
+    let mut first = false;
+    if let (Content::Read(bytes), true) = (&content, whole) {
+        // A publish in between may have put a copy of the new page beside the
+        // old one. The folder still showing the old one says it did not.
+        if fs::symlink_metadata(path).is_ok_and(|now| Stamp::of(&now) == stamp) {
+            first = cache.held.put(path, stamp, &known, coding, bytes.clone());
+        }
+    }
+    *res.body_mut() = content.body();
+    Ok((res, first))
+}
 
-    let host = ask.headers.get(header::HOST).and_then(|h| h.to_str().ok());
-    let info = ask.cache.info(&ask.root);
-    let mut headers = HeaderMap::new();
+/// What every answer about a file says, 304 too. Returns its entity tag.
+fn head(
+    cache: &Cache,
+    root: &Path,
+    path: &Path,
+    asked: &HeaderMap,
+    (known, coding): (&Known, Option<Coding>),
+    missing: bool,
+) -> (Response, String) {
+    let host = asked.get(header::HOST).and_then(|h| h.to_str().ok());
+    let info = cache.info(root);
+    let mut res = Response::new(Body::empty());
+    if missing {
+        *res.status_mut() = StatusCode::NOT_FOUND;
+    }
+    let headers = res.headers_mut();
     headers.insert(
         header::CONTENT_SECURITY_POLICY,
         Info::policy(info.as_deref(), host),
@@ -219,14 +305,13 @@ fn prepare(ask: &Ask) -> std::io::Result<Reply> {
     }
     headers.insert(
         header::CACHE_CONTROL,
-        HeaderValue::from_static(if ask.missing {
+        HeaderValue::from_static(if missing {
             "no-cache"
         } else {
-            cache_control(ask.path.strip_prefix(&ask.root).unwrap_or(&ask.path))
+            cache_control(path.strip_prefix(root).unwrap_or(path))
         }),
     );
-    let shrinks = compressible(&ask.path);
-    if shrinks {
+    if compressible(path) {
         headers.insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
     }
     // Each coding is its own representation, so it has its own tag.
@@ -234,46 +319,26 @@ fn prepare(ask: &Ask) -> std::io::Result<Reply> {
         Some(coding) => format!("\"{}-{}\"", known.tag, coding.suffix()),
         None => format!("\"{}\"", known.tag),
     };
-    if !ask.missing {
+    if !missing {
         if let Ok(value) = HeaderValue::from_str(&etag) {
             headers.insert(header::ETAG, value);
         }
-        if none_match(&ask.headers, &etag) {
-            return Ok(Reply {
-                status: StatusCode::NOT_MODIFIED,
-                headers,
-                body: None,
-            });
-        }
     }
+    (res, etag)
+}
+
+fn of_type(res: &mut Response, path: &Path, coding: Option<Coding>) {
+    let headers = res.headers_mut();
     headers.insert(
         header::CONTENT_TYPE,
-        HeaderValue::from_static(content_type(&ask.path)),
+        HeaderValue::from_static(content_type(path)),
     );
-    let mut span = range::Span::Whole;
     if let Some(coding) = coding {
         headers.insert(
             header::CONTENT_ENCODING,
             HeaderValue::from_static(coding.token()),
         );
     }
-    if shrinks || ask.missing {
-        headers.insert(header::CONTENT_LENGTH, len.into());
-    } else {
-        if ask.method == Method::GET {
-            span = range::requested(&ask.headers, &etag, len);
-        }
-        span.write_headers(len, &mut headers);
-    }
-    Ok(Reply {
-        status: if ask.missing {
-            StatusCode::NOT_FOUND
-        } else {
-            span.status()
-        },
-        headers,
-        body: (ask.method != Method::HEAD).then_some((file, len, span)),
-    })
 }
 
 /// The compressed copy of a published file, if the client takes one. Media
@@ -282,9 +347,9 @@ pub(crate) async fn copy_of(
     cache: Arc<Cache>,
     path: PathBuf,
     headers: &HeaderMap,
-) -> Option<(Coding, tokio::fs::File, u64)> {
+) -> Option<(Coding, Content, u64)> {
     let wanted = headers.clone();
-    let (coding, file, len) = tokio::task::spawn_blocking(move || {
+    let copied = move || {
         let file = File::open(&path).ok()?;
         let known = cache
             .known(&path, &file, Stamp::of(&file.metadata().ok()?))
@@ -292,11 +357,10 @@ pub(crate) async fn copy_of(
         let coding = negotiate(&wanted, &known.codings)?;
         let copy = File::open(beside(&path, coding)).ok()?;
         let len = copy.metadata().ok()?.len();
-        Some((coding, copy, len))
-    })
-    .await
-    .ok()??;
-    Some((coding, tokio::fs::File::from_std(file), len))
+        let content = Content::of(copy, range::Span::Whole, len).ok()?;
+        Some((coding, content, len))
+    };
+    tokio::task::spawn_blocking(copied).await.ok()?
 }
 
 fn extension(path: &Path) -> String {

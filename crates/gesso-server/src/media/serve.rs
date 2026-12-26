@@ -3,6 +3,7 @@
 
 use super::sniff::{Group, Kind};
 use super::store;
+use crate::http::content::Content;
 use crate::http::encoding::none_match;
 use crate::http::{range, ApiError, AppState};
 use axum::body::Body;
@@ -11,7 +12,7 @@ use axum::http::header::{self, HeaderMap, HeaderName, HeaderValue};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use std::fmt::Write as _;
-use tokio_util::io::ReaderStream;
+use std::fs::{File, Metadata};
 
 const CORP: HeaderName = HeaderName::from_static("cross-origin-resource-policy");
 
@@ -177,8 +178,8 @@ async fn send(state: &AppState, file: LibraryFile, headers: &HeaderMap) -> Respo
         let mut r = Response::new(Body::empty());
         *r.status_mut() = StatusCode::NOT_MODIFIED;
         r
-    } else if let Some((coding, f, len)) = copy {
-        let mut r = Response::new(Body::from_stream(ReaderStream::new(f)));
+    } else if let Some((coding, content, len)) = copy {
+        let mut r = Response::new(content.body());
         r.headers_mut().insert(header::CONTENT_LENGTH, len.into());
         r.headers_mut().insert(
             header::CONTENT_ENCODING,
@@ -186,22 +187,20 @@ async fn send(state: &AppState, file: LibraryFile, headers: &HeaderMap) -> Respo
         );
         r
     } else {
-        let Ok(f) = tokio::fs::File::open(&file.path).await else {
+        let (path, headers, etag) = (file.path, headers.clone(), etag.clone());
+        let open = move || {
+            let file = File::open(&path).ok()?;
+            let meta = file.metadata().ok().filter(Metadata::is_file)?;
+            let span = range::requested(&headers, &etag, meta.len());
+            let content = Content::of(file, span, meta.len()).ok()?;
+            Some((span, meta.len(), content))
+        };
+        let Ok(Some((span, len, content))) = tokio::task::spawn_blocking(open).await else {
             return not_found();
         };
-        let Ok(meta) = f.metadata().await else {
-            return not_found();
-        };
-        if !meta.is_file() {
-            return not_found();
-        }
-        let span = range::requested(headers, &etag, meta.len());
-        let Ok(body) = span.body(f, meta.len()).await else {
-            return not_found();
-        };
-        let mut r = Response::new(body);
+        let mut r = Response::new(content.body());
         *r.status_mut() = span.status();
-        span.write_headers(meta.len(), r.headers_mut());
+        span.write_headers(len, r.headers_mut());
         r
     };
     let h = res.headers_mut();

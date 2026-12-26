@@ -1,11 +1,7 @@
 //! One byte range per request (RFC 9110 section 14), for media and fonts.
 
-use axum::body::Body;
 use axum::http::header::{self, HeaderMap, HeaderValue};
 use axum::http::StatusCode;
-use std::io::SeekFrom;
-use tokio::io::{AsyncReadExt, AsyncSeekExt};
-use tokio_util::io::ReaderStream;
 
 /// The part of a file to send.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,7 +21,7 @@ impl Span {
         }
     }
 
-    fn len(self, whole: u64) -> u64 {
+    pub(crate) fn len(self, whole: u64) -> u64 {
         match self {
             Self::Whole => whole,
             Self::Part(first, last) => last - first + 1,
@@ -45,15 +41,6 @@ impl Span {
         if let Ok(value) = HeaderValue::from_str(&range) {
             headers.insert(header::CONTENT_RANGE, value);
         }
-    }
-
-    pub(crate) async fn body(self, mut file: tokio::fs::File, whole: u64) -> std::io::Result<Body> {
-        if let Self::Part(first, _) = self {
-            file.seek(SeekFrom::Start(first)).await?;
-        }
-        Ok(Body::from_stream(ReaderStream::new(
-            file.take(self.len(whole)),
-        )))
     }
 }
 

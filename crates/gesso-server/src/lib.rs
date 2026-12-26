@@ -43,6 +43,7 @@ mod host;
 pub mod http;
 pub mod import;
 mod locations;
+mod logs;
 mod mail;
 mod manage;
 pub mod media;
