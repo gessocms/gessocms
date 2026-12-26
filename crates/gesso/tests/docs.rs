@@ -329,7 +329,10 @@ echo '{ "title": "Price list", "price": 14 }' | gesso content set posts/price-li
     /// The example with the addresses and keys of this site.
     fn own(&self, text: &str) -> String {
         let text = text
-            .replace("GESSO_AI_KEY=gso_…", &format!("GESSO_AI_KEY={}", self.ai_key))
+            .replace(
+                "GESSO_AI_KEY=gso_…",
+                &format!("GESSO_AI_KEY={}", self.ai_key),
+            )
             .replace("gso_…", &self.key)
             .replace("https://www.example.com", &self.base)
             .replace("http://localhost:4848", &self.base)
@@ -371,7 +374,9 @@ fn fits(shown: &str, real: &str) -> Result<(), String> {
 fn starts(site: &Site, block: &Block) -> Result<(), String> {
     let port = free_port();
     let base = format!("http://127.0.0.1:{port}");
-    let text = block.text.replace("127.0.0.1:4848", &format!("127.0.0.1:{port}"));
+    let text = block
+        .text
+        .replace("127.0.0.1:4848", &format!("127.0.0.1:{port}"));
     let dir = site.dir.path().join("work");
     let mut child = clean(&mut Command::new("bash"))
         .arg("-c")
@@ -404,7 +409,9 @@ fn check(page: &Path) -> Vec<String> {
         mark.is_some_and(|mark| mark.starts_with("not run: ") || mark == "keeps running")
     };
     if !blocks.iter().any(|block| runs(block) && !left(block))
-        && !blocks.iter().any(|b| b.mark.as_deref() == Some("keeps running"))
+        && !blocks
+            .iter()
+            .any(|b| b.mark.as_deref() == Some("keeps running"))
     {
         return Vec::new();
     }
@@ -426,7 +433,10 @@ fn check(page: &Path) -> Vec<String> {
     }
     // The commands of the server read a folder that no other program has open.
     let data = site.dir.path().join("work/data");
-    if script.iter().any(|(_, text)| text.contains("--data-dir ./data") || text.contains("dist")) {
+    if script
+        .iter()
+        .any(|(_, text)| text.contains("--data-dir ./data") || text.contains("dist"))
+    {
         let _ = site.run(&[]);
         let made = Command::new(env!("CARGO_BIN_EXE_gesso"))
             .args(["backup", "--data-dir"])
@@ -471,7 +481,10 @@ fn check(page: &Path) -> Vec<String> {
             }
         }
     }
-    for block in blocks.iter().filter(|b| b.mark.as_deref() == Some("keeps running")) {
+    for block in blocks
+        .iter()
+        .filter(|b| b.mark.as_deref() == Some("keeps running"))
+    {
         let _ = site.run(&[]);
         if let Err(why) = starts(&site, block) {
             wrong.push(format!("{}:{}: {why}", block.page, block.line));
@@ -502,7 +515,10 @@ fn every_command_and_request_in_the_docs_works() {
                 })
             })
             .collect();
-        workers.into_iter().flat_map(|one| one.join().unwrap()).collect()
+        workers
+            .into_iter()
+            .flat_map(|one| one.join().unwrap())
+            .collect()
     });
     assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
 }
