@@ -64,7 +64,7 @@ export function Imports({ siteId }: { siteId: string }) {
   if (id) return <JobView key={id} id={id} siteId={siteId} />;
   return <Screen form class="settings-screen import" about={t('imports.Imports.bring_your_posts_pages_and')}>
     {demo && <p><strong>{demo}</strong></p>}
-    <Start siteId={siteId} feeds={!demo} open={(job) => go(urlOf(job.id))} />
+    {!demo && <Start siteId={siteId} open={(job) => go(urlOf(job.id))} />}
     <Earlier siteId={siteId} noted={noted} />
   </Screen>;
 }

@@ -75,7 +75,7 @@ tempfile = "3"
 # Public content API only: dynamic schema, no playground/upload/email extras.
 async-graphql = { version = "7", default-features = false, features = ["dynamic-schema"] }
 # Publish: flock + atomic renameat2(RENAME_EXCHANGE), safe Rust.
-rustix = { version = "1", default-features = false, features = ["std", "fs"] }
+rustix = { version = "1", default-features = false, features = ["std", "fs", "process"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 # In the tree through image already. Writes a file while it is compressed.
 png = "0.18"

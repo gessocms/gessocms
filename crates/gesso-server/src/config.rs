@@ -208,8 +208,8 @@ pub struct Config {
     #[arg(long, env = "GESSO_ALLOW_LOCAL_SSO")]
     pub allow_local_sso: bool,
 
-    /// Show a site that anybody may try. It starts over an hour after somebody
-    /// came, sends nothing out, takes small files only, and lives in
+    /// Let anybody try Gesso. Each visitor gets a site of their own for an
+    /// hour. It sends nothing out, takes small pictures only, and lives in
     /// `{data_dir}/demo`. The site in the data directory itself is not touched.
     #[arg(long, env = "GESSO_DEMO")]
     pub demo: bool,

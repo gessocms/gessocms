@@ -20,7 +20,7 @@ pub use error::{ApiError, ErrorBody};
 pub(crate) use gate::Source;
 pub(crate) use heavy::{Download, Turn};
 pub(crate) use listen::{listen, serve};
-pub(crate) use rate_limit::{ip_of, ClientIp};
+pub(crate) use rate_limit::{ip_behind, ip_of, ClientIp};
 pub use rate_limit::{FormLimiter, RateLimiter, SiteLimits};
 pub(crate) use security::{canvas_policy, is_loopback_host, origin_host, permissions};
 pub(crate) use security::{headers as security_headers, origin_allowed};
@@ -138,6 +138,19 @@ impl std::ops::DerefMut for AppState {
 
 impl AppState {
     pub fn new(config: &Config, pool: sqlx::SqlitePool) -> Self {
+        Self::with_media(config, pool, crate::media::Media::new(config))
+    }
+
+    /// One of many sites in one process, which work on pictures in turns.
+    pub(crate) fn beside(
+        config: &Config,
+        pool: sqlx::SqlitePool,
+        all: &crate::media::Media,
+    ) -> Self {
+        Self::with_media(config, pool, crate::media::Media::beside(config, all))
+    }
+
+    fn with_media(config: &Config, pool: sqlx::SqlitePool, media: crate::media::Media) -> Self {
         let site_limiter = || {
             Arc::new(RateLimiter::new(
                 config.site_limits.site_rate_limit_burst,
@@ -166,7 +179,7 @@ impl AppState {
                 .map(crate::auth::hash_secret),
             started_at: gesso_db::now_ms() / 1000,
             auth: Arc::new(crate::auth::Auth::new(config)),
-            media: Arc::new(crate::media::Media::new(config)),
+            media: Arc::new(media),
             public: crate::api_rest::PublicState::new(config, pool.clone(), switch.clone()),
             pool,
             import_slots: Arc::new(Semaphore::new(1)),

@@ -12,6 +12,7 @@ interface Files {
   canvas: typeof import('./en/canvas.json');
   collections: typeof import('./en/collections.json');
   connect: typeof import('./en/connect.json');
+  demo: typeof import('./en/demo.json');
   imports: typeof import('./en/imports.json');
   languages: typeof import('./en/languages.json');
   layers: typeof import('./en/layers.json');

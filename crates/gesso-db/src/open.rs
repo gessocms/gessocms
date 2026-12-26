@@ -66,21 +66,43 @@ pub async fn open(db: &Database, create: bool) -> Result<SqlitePool, DbError> {
 /// [`open`] with room for so many who read or write at once. Connections are
 /// opened when they are needed.
 pub async fn open_for(db: &Database, create: bool, most: u32) -> Result<SqlitePool, DbError> {
-    let options = db
-        .options()?
-        .create_if_missing(create)
-        .foreign_keys(true)
-        .journal_mode(SqliteJournalMode::Wal)
-        .synchronous(SqliteSynchronous::Normal)
-        .busy_timeout(Duration::from_secs(5));
+    let options = usual(db.options()?.create_if_missing(create));
     // One connection for in-memory DBs so every query sees the same catalog.
     let max_connections = if db.in_memory() { 1 } else { most.max(2) };
-    let board = crate::wake::board_of(options.get_filename());
-    let mut pool = crate::wake::listen(SqlitePoolOptions::new(), board);
+    let mut pool = SqlitePoolOptions::new();
     if db.in_memory() {
         // The database ends with its connection.
         pool = pool.idle_timeout(None).max_lifetime(None);
     }
+    connect(pool, options, max_connections).await
+}
+
+/// [`open`] for one of hundreds of small databases that one process has open.
+/// Each connection keeps little in memory and goes soon after it was needed.
+pub async fn open_one_of_many(db: &Database) -> Result<SqlitePool, DbError> {
+    let options = usual(db.options()?)
+        // KiB. The whole database is not much larger, and the system has it.
+        .pragma("cache_size", "-256")
+        .statement_cache_capacity(16);
+    let pool = SqlitePoolOptions::new().idle_timeout(Duration::from_secs(20));
+    connect(pool, options, 2).await
+}
+
+fn usual(options: SqliteConnectOptions) -> SqliteConnectOptions {
+    options
+        .foreign_keys(true)
+        .journal_mode(SqliteJournalMode::Wal)
+        .synchronous(SqliteSynchronous::Normal)
+        .busy_timeout(Duration::from_secs(5))
+}
+
+async fn connect(
+    pool: SqlitePoolOptions,
+    options: SqliteConnectOptions,
+    max_connections: u32,
+) -> Result<SqlitePool, DbError> {
+    let board = crate::wake::board_of(options.get_filename());
+    let pool = crate::wake::listen(pool, board);
     Ok(pool
         .max_connections(max_connections)
         // A connection to a file does not go stale, and one that is being

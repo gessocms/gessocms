@@ -1,0 +1,192 @@
+{
+  "title": {
+    "en": "Try Gesso",
+    "es": "Prueba Gesso",
+    "pt-BR": "Experimente o Gesso"
+  },
+  "lead": {
+    "en": "A flower shop of your own for an hour. Change it, publish it, and look at the result.",
+    "es": "Una floristería para ti durante una hora. Cámbiala, publícala y mira el resultado.",
+    "pt-BR": "Uma floricultura só sua por uma hora. Mude o que quiser, publique e veja o resultado."
+  },
+  "open": {
+    "en": "Open the demo",
+    "es": "Abrir la demostración",
+    "pt-BR": "Abrir a demonstração"
+  },
+  "opening": {
+    "en": "Making your copy…",
+    "es": "Preparando tu copia…",
+    "pt-BR": "Preparando a sua cópia…"
+  },
+  "back": {
+    "en": "Back to the editor",
+    "es": "Volver al editor",
+    "pt-BR": "Voltar ao editor"
+  },
+  "retry": {
+    "en": "Try again",
+    "es": "Intentar de nuevo",
+    "pt-BR": "Tentar de novo"
+  },
+  "install": {
+    "en": "Install Gesso",
+    "es": "Instalar Gesso",
+    "pt-BR": "Instalar o Gesso"
+  },
+  "again": {
+    "en": "Your copy of the demo is gone. Here you get a new one.",
+    "es": "Tu copia de la demostración ya no existe. Aquí tienes una nueva.",
+    "pt-BR": "A sua cópia da demonstração não existe mais. Aqui você recebe uma nova."
+  },
+  "soon": {
+    "en": "Try again in a minute.",
+    "es": "Inténtalo de nuevo en un minuto.",
+    "pt-BR": "Tente de novo em um minuto."
+  },
+  "later": {
+    "en": "Try again in about {n} minutes.",
+    "es": "Inténtalo de nuevo en unos {n} minutos.",
+    "pt-BR": "Tente de novo em cerca de {n} minutos."
+  },
+  "own": {
+    "en": "On your own computer Gesso has no waiting line.",
+    "es": "En tu propio ordenador, Gesso no tiene cola de espera.",
+    "pt-BR": "No seu próprio computador, o Gesso não tem fila de espera."
+  },
+  "know": {
+    "en": "Good to know",
+    "es": "Conviene saber",
+    "pt-BR": "Bom saber"
+  },
+  "alone": {
+    "en": "You get a copy for yourself, without an account. Nobody else sees it.",
+    "es": "Recibes una copia para ti, sin crear una cuenta. Nadie más la ve.",
+    "pt-BR": "Você recebe uma cópia só sua, sem criar conta. Ninguém mais a vê."
+  },
+  "ends": {
+    "en": "It is deleted after an hour, or when you do nothing for 20 minutes. When the demo is full, 5 minutes are enough.",
+    "es": "Se borra después de una hora, o cuando no haces nada durante 20 minutos. Si la demostración está llena, bastan 5 minutos.",
+    "pt-BR": "Ela é apagada depois de uma hora, ou quando você não faz nada por 20 minutos. Se a demonstração está cheia, bastam 5 minutos."
+  },
+  "private": {
+    "en": "Do not write anything private.",
+    "es": "No escribas nada privado.",
+    "pt-BR": "Não escreva nada privado."
+  },
+  "nobody": {
+    "en": "The demo contacts nobody and takes nothing in: no mail, AI, imports, forms or links to a preview.",
+    "es": "La demostración no contacta con nadie ni recibe nada: sin correo, IA, importaciones, formularios ni enlaces de vista previa.",
+    "pt-BR": "A demonstração não contata ninguém e não recebe nada: sem e-mail, IA, importações, formulários nem links de prévia."
+  },
+  "others": {
+    "en": "Pictures, fonts and scripts of other sites are not loaded. Videos, maps and calendars that you put on a page are: they come from YouTube, Vimeo, Google and Calendly.",
+    "es": "No se cargan imágenes, fuentes ni scripts de otros sitios. Sí los vídeos, mapas y calendarios que pongas en una página: vienen de YouTube, Vimeo, Google y Calendly.",
+    "pt-BR": "Imagens, fontes e scripts de outros sites não são carregados. Vídeos, mapas e agendas que você coloca em uma página são: vêm do YouTube, Vimeo, Google e Calendly."
+  },
+  "pictures": {
+    "en": "You can add pictures of up to 5 MB and 12 megapixels, such as a photo from a phone. Other files are switched off.",
+    "es": "Puedes añadir imágenes de hasta 5 MB y 12 megapíxeles, como una foto del móvil. Otros archivos están desactivados.",
+    "pt-BR": "Você pode adicionar imagens de até 5 MB e 12 megapixels, como uma foto do celular. Outros arquivos estão desativados."
+  },
+  "editor": {
+    "en": "You are an editor here. People, backups and some settings belong to the owner of a site.",
+    "es": "Aquí eres editor. Las personas, las copias de seguridad y algunos ajustes son del propietario del sitio.",
+    "pt-BR": "Aqui você é editor. Pessoas, backups e algumas configurações são do proprietário do site."
+  },
+  "The demo is full at the moment. Please try again later.": {
+    "en": "The demo is full at the moment. Please try again later.",
+    "es": "La demostración está llena en este momento. Vuelve a intentarlo más tarde.",
+    "pt-BR": "A demonstração está cheia no momento. Tente de novo mais tarde."
+  },
+  "Many people have opened the demo from your network. Please try again later.": {
+    "en": "Many people have opened the demo from your network. Please try again later.",
+    "es": "Muchas personas de tu red han abierto la demostración. Vuelve a intentarlo más tarde.",
+    "pt-BR": "Muitas pessoas da sua rede abriram a demonstração. Tente de novo mais tarde."
+  },
+  "That did not work. Please try again.": {
+    "en": "That did not work. Please try again.",
+    "es": "Eso no funcionó. Inténtalo de nuevo.",
+    "pt-BR": "Isso não funcionou. Tente de novo."
+  },
+  "Too many people at once. Please try again in a few seconds.": {
+    "en": "Too many people at once. Please try again in a few seconds.",
+    "es": "Demasiadas personas a la vez. Inténtalo de nuevo en unos segundos.",
+    "pt-BR": "Pessoas demais ao mesmo tempo. Tente de novo em alguns segundos."
+  },
+  "Your copy of the demo is full. Delete something to go on.": {
+    "en": "Your copy of the demo is full. Delete something to go on.",
+    "es": "Tu copia de la demostración está llena. Borra algo para seguir.",
+    "pt-BR": "A sua cópia da demonstração está cheia. Exclua algo para continuar."
+  },
+  "You have used all the room the demo has for you this hour. The others need the rest.": {
+    "en": "You have used all the room the demo has for you this hour. The others need the rest.",
+    "es": "Has usado todo el espacio que la demostración tiene para ti esta hora. Los demás necesitan el resto.",
+    "pt-BR": "Você usou todo o espaço que a demonstração tem para você nesta hora. Os outros precisam do resto."
+  },
+  "Your copy of the demo is gone. Open the demo again to get a new one.": {
+    "en": "Your copy of the demo is gone. Open the demo again to get a new one.",
+    "es": "Tu copia de la demostración ya no existe. Abre la demostración otra vez para recibir una nueva.",
+    "pt-BR": "A sua cópia da demonstração não existe mais. Abra a demonstração de novo para receber uma nova."
+  },
+  "The demo signs you in by itself, so passwords, passkeys, codes and other ways to sign in are switched off here.": {
+    "en": "The demo signs you in by itself, so passwords, passkeys, codes and other ways to sign in are switched off here.",
+    "es": "La demostración inicia sesión por ti, así que aquí están desactivadas las contraseñas, las claves de acceso, los códigos y otras formas de iniciar sesión.",
+    "pt-BR": "A demonstração entra sozinha por você, então senhas, chaves de acesso, códigos e outras formas de entrar estão desativados aqui."
+  },
+  "Only the owner of a site can do this, and in the demo you are an editor.": {
+    "en": "Only the owner of a site can do this, and in the demo you are an editor.",
+    "es": "Solo el propietario de un sitio puede hacer esto, y en la demostración eres editor.",
+    "pt-BR": "Só o proprietário de um site pode fazer isto, e na demonstração você é editor."
+  },
+  "AI apps and keys are switched off in the demo, so nothing can connect to this address.": {
+    "en": "AI apps and keys are switched off in the demo, so nothing can connect to this address.",
+    "es": "Las aplicaciones y claves de IA están desactivadas en la demostración, así que nada puede conectarse a esta dirección.",
+    "pt-BR": "Apps e chaves de IA estão desativados na demonstração, então nada pode se conectar a este endereço."
+  },
+  "API keys are switched off in the demo, so no program can use this site.": {
+    "en": "API keys are switched off in the demo, so no program can use this site.",
+    "es": "Las claves de API están desactivadas en la demostración, así que ningún programa puede usar este sitio.",
+    "pt-BR": "As chaves de API estão desligadas na demonstração, então nenhum programa pode usar este site."
+  },
+  "Preview links are switched off in the demo, so no draft can be opened from outside.": {
+    "en": "Preview links are switched off in the demo, so no draft can be opened from outside.",
+    "es": "Los enlaces de vista previa están desactivados en la demostración, así que ningún borrador se puede abrir desde fuera.",
+    "pt-BR": "Links de prévia estão desativados na demonstração, então nenhum rascunho pode ser aberto de fora."
+  },
+  "The demo keeps no connection open. What others do is on the screen after a few seconds.": {
+    "en": "The demo keeps no connection open. What others do is on the screen after a few seconds.",
+    "es": "La demostración no mantiene conexiones abiertas. Lo que hacen los demás aparece en la pantalla después de unos segundos.",
+    "pt-BR": "A demonstração não mantém conexões abertas. O que os outros fazem aparece na tela depois de alguns segundos."
+  },
+  "The demo sends no mail.": {
+    "en": "The demo sends no mail.",
+    "es": "La demostración no envía correo.",
+    "pt-BR": "A demonstração não envia e-mails."
+  },
+  "The demo contacts nobody, so there is no AI here.": {
+    "en": "The demo contacts nobody, so there is no AI here.",
+    "es": "La demostración no contacta con nadie, así que aquí no hay IA.",
+    "pt-BR": "A demonstração não contata ninguém, então não há IA aqui."
+  },
+  "Imports are switched off in the demo.": {
+    "en": "Imports are switched off in the demo.",
+    "es": "Las importaciones están desactivadas en la demostración.",
+    "pt-BR": "As importações estão desativadas na demonstração."
+  },
+  "The demo takes no answers to forms.": {
+    "en": "The demo takes no answers to forms.",
+    "es": "La demostración no recibe respuestas de formularios.",
+    "pt-BR": "A demonstração não recebe respostas de formulários."
+  },
+  "This is switched off in the demo.": {
+    "en": "This is switched off in the demo.",
+    "es": "Esto está desactivado en la demostración.",
+    "pt-BR": "Isto está desativado na demonstração."
+  },
+  "The demo takes pictures only, of up to 5 MB.": {
+    "en": "The demo takes pictures only, of up to 5 MB.",
+    "es": "La demostración solo acepta imágenes, de hasta 5 MB.",
+    "pt-BR": "A demonstração só aceita imagens, de até 5 MB."
+  }
+}

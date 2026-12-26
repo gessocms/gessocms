@@ -1,0 +1,30 @@
+{
+  "Bar.about_the_demo": [
+    "About the demo",
+    "Sobre la demostración"
+  ],
+  "Bar.click_a_price_and_change": [
+    "Click a price and change it.",
+    "Haz clic en un precio y cámbialo."
+  ],
+  "Bar.demo": [
+    "Demo",
+    "Demostración"
+  ],
+  "Bar.install_gesso": [
+    "Install Gesso",
+    "Instalar Gesso"
+  ],
+  "Bar.only_you_see_this_copy": [
+    "Only you see this copy. It is deleted at {time}.",
+    "Solo tú ves esta copia. Se borra a las {time}."
+  ],
+  "Bar.open_a_new_one": [
+    "Open a new one",
+    "Abrir una nueva"
+  ],
+  "Bar.your_copy_is_gone": [
+    "Your copy of the demo is gone.",
+    "Tu copia de la demostración ya no existe."
+  ]
+}

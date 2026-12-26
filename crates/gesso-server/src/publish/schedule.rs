@@ -22,6 +22,7 @@ use gesso_db::{approvals, audit, own_roles, schedules, DbError};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
+use std::time::Duration;
 
 pub(super) fn routes() -> Router<AppState> {
     let schedule = get(read).post(set).delete(cancel);
@@ -359,7 +360,12 @@ const CLOCKED: &[&str] = &[
 ];
 
 pub(crate) async fn run(state: AppState) {
-    let alarm = Alarm::new(&state.pool, CLOCKED);
+    let mut alarm = Alarm::new(&state.pool, CLOCKED);
+    // A copy of the demo is over by then, nobody else writes to it, and
+    // hundreds of them would look at the same moment.
+    if state.config.demo {
+        alarm = alarm.looking_every(Duration::from_secs(3600));
+    }
     loop {
         state.switch.writable().await;
         let fired = fire_due(&state, gesso_db::now_ms()).await;

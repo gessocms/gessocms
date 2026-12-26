@@ -1,15 +1,14 @@
-//! `gesso --demo`: a site for anybody to try, that nobody can break for long.
+//! `gesso --demo`: a site for anybody to try.
 //!
-//! - Everybody gets an account of their own on the same site.
-//! - An hour after the first visitor came, the site is replaced by a new one.
-//!   A demo that nobody uses has nothing to reset and wakes for nothing.
-//! - The process opens no connection to another computer ([`crate::outbound`]).
-//! - What people make is shown to people who came through `/demo`, never to
-//!   somebody who only follows a link. A public form for web pages would
-//!   otherwise soon hold pages that pretend to be a bank.
-//! - Files are small. What an hour may bring and store has a limit, for one
-//!   guest, one address and all together ([`guests`]). A full site starts over
-//!   early.
+//! - Whoever opens `/demo` gets a copy of the flower shop for themselves
+//!   ([`stage`]). Nobody else sees it, so nobody reads what a stranger wrote,
+//!   and nobody can show a page that pretends to be a bank on our address.
+//! - A copy is thrown away after an hour, and earlier when nobody uses it. A
+//!   demo without visitors does nothing at all.
+//! - The process opens no connection to another computer ([`crate::outbound`]),
+//!   and what would tell somebody else something is switched off ([`rules`]).
+//! - Copies, memory, disk and what one address may use have a limit
+//!   ([`guests`]).
 //!
 //! It lives in `{data_dir}/demo` and never reads the site in `{data_dir}`.
 
@@ -23,229 +22,201 @@ mod words;
 
 #[cfg(test)]
 pub(crate) use rules::{changing, tests::addresses};
+pub(crate) use words::PICTURES_ONLY;
 
+use crate::auth;
 use crate::config::Config;
 use crate::host::leave::Leaving;
 use crate::http::RateLimiter;
+use crate::media::Media;
 use crate::startup::{self, Problem};
-use guests::Limits;
-use stage::{Shut, Stage};
+use guests::{Full, Guests, Limits, Pass};
+use stage::{Mold, Stage};
 use std::fs;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::Notify;
+use tokio::sync::Semaphore;
 
-/// How long a site lasts once somebody has come.
+/// How long a copy lasts.
 const LASTS_MS: i64 = 60 * 60 * 1000;
-/// Before a site is made again that could not be made.
-const RETRY_MS: i64 = 60 * 1000;
-/// How soon a full site starts over.
-const HURRY_MS: i64 = 5 * 60 * 1000;
-/// For requests that began on the old site.
-const DRAIN: Duration = Duration::from_secs(10);
+/// For a request that still works on a copy that goes.
+const DRAIN: Duration = Duration::from_secs(5);
+/// Copies that are made at the same moment. More would only make each slower.
+const MAKING: usize = 2;
 
 const MIB: u64 = 1024 * 1024;
-/// The largest a published demo site may be.
-pub(crate) const MAX_PUBLIC: u64 = 128 * MIB;
-/// What the files of one import may take.
-pub(crate) const MAX_IMPORT: u64 = 16 * MIB;
+/// The largest the published site of a copy may be.
+pub(crate) const MAX_PUBLIC: u64 = 32 * MIB;
+/// What the disk always keeps free.
+const FREE: u64 = 256 * MIB;
 
-/// The demo and the site it shows at the moment.
+/// The demo and all copies that people have at the moment.
 struct Demo {
     config: Config,
     root: PathBuf,
-    lasts_ms: i64,
     limits: Limits,
-    /// `None` while no site can be made, for example on a full disk.
-    now: RwLock<Option<Arc<Stage>>>,
-    /// Before then nobody tries again to make a site.
-    retry_at: AtomicI64,
-    /// One reset at a time.
-    turn: tokio::sync::Mutex<()>,
-    /// Told when a site ends earlier than planned.
-    sooner: Notify,
+    mold: Mold,
+    guests: Guests<Stage>,
+    /// The turns of all copies to work on pictures.
+    media: Media,
+    /// How much memory the process holds.
+    held: fn() -> Option<u64>,
+    making: Semaphore,
+    /// Requests of all copies that are worked on at the same time.
+    work: Arc<Semaphore>,
+    /// Large texts that are in memory at the same time.
+    large: Arc<Semaphore>,
+    /// Whether something waits for the next copy to end.
+    tended: AtomicBool,
     /// For the button on the first page.
     door: RateLimiter,
-    /// How many of the next sites cannot be made.
-    #[cfg(test)]
-    broken: std::sync::atomic::AtomicUsize,
+    /// For everything else.
+    all: RateLimiter,
+}
+
+/// Why somebody got no copy.
+enum Shut {
+    Full(Full),
+    Failed,
 }
 
 impl Demo {
     async fn open(
         config: Config,
         root: PathBuf,
-        lasts_ms: i64,
         limits: Limits,
+        held: fn() -> Option<u64>,
     ) -> Result<Arc<Self>, Problem> {
-        sweep(&root, None);
-        let demo = Self {
+        sweep(&root);
+        let mold = Mold::make(&config, &root).await?;
+        let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+        Ok(Arc::new(Self {
+            guests: Guests::new(limits),
+            media: stage::shared_media(&config, &root),
             config,
             root,
-            lasts_ms,
             limits,
-            now: RwLock::default(),
-            retry_at: AtomicI64::new(0),
-            turn: tokio::sync::Mutex::new(()),
-            sooner: Notify::new(),
+            mold,
+            held,
+            making: Semaphore::new(MAKING),
+            work: Arc::new(Semaphore::new((cores * 4).clamp(4, 16))),
+            large: Arc::new(Semaphore::new(8)),
+            tended: AtomicBool::new(false),
             door: RateLimiter::new(10, 1),
-            #[cfg(test)]
-            broken: Default::default(),
+            all: RateLimiter::new(1500, 150),
+        }))
+    }
+
+    /// Give a visitor a copy. Returns the cookie for it.
+    async fn enter(self: &Arc<Self>, ip: IpAddr) -> Result<String, Shut> {
+        // In a task of its own: somebody who hangs up leaves nothing half done.
+        let demo = self.clone();
+        let made = tokio::spawn(async move { demo.make(ip).await }).await;
+        made.unwrap_or(Err(Shut::Failed))
+    }
+
+    async fn make(self: Arc<Self>, ip: IpAddr) -> Result<String, Shut> {
+        let failed = |e: &dyn std::fmt::Display| {
+            tracing::error!("could not make a copy of the demo: {e}");
+            Shut::Failed
         };
-        let stage = demo.make().await?;
-        demo.show(Some(stage));
-        Ok(Arc::new(demo))
-    }
-
-    async fn make(&self) -> Result<Arc<Stage>, Problem> {
-        #[cfg(test)]
-        {
-            use std::sync::atomic::Ordering::SeqCst;
-            let one_less = |n: usize| n.checked_sub(1);
-            if self.broken.try_update(SeqCst, SeqCst, one_less).is_ok() {
-                return Err(Problem::new("broken for a test"));
-            }
-        }
-        let stage = Stage::open(&self.config, &self.root, self.limits).await?;
-        Ok(Arc::new(stage))
-    }
-
-    /// The site of this moment. The timer replaces it when its time is up. A
-    /// computer that slept through that does it here, and so does a demo that
-    /// has no site.
-    async fn stage(self: &Arc<Self>) -> Option<Arc<Stage>> {
-        let stage = self.shown();
+        // Also before the question whether there is room: a hundred people who
+        // come at once would all hear yes before the first copy takes any.
+        let _turn = self.making.acquire().await;
+        let (cookie, pass) = auth::demo_ticket(LASTS_MS).map_err(|e| failed(&e))?;
         let now = gesso_db::now_ms();
-        let wanting = match &stage {
-            Some(stage) => stage.is_over(now),
-            None => now >= self.retry_at.load(Ordering::Relaxed),
-        };
-        if !wanting {
-            return stage;
+        self.end_what_is_over(now).await;
+        let until = now + LASTS_MS;
+        let gone = self
+            .guests
+            .admit(pass, ip, now, until, self.is_tight())
+            .map_err(Shut::Full)?;
+        if let Some(gone) = gone {
+            gone.throw_away().await;
         }
-        self.start_over(stage.as_ref()).await;
-        self.shown()
-    }
-
-    fn shown(&self) -> Option<Arc<Stage>> {
-        self.now
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
-    }
-
-    fn show(&self, stage: Option<Arc<Stage>>) {
-        *self
-            .now
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = stage;
-    }
-
-    /// Sign a visitor in. The first one starts the hour.
-    async fn enter(self: &Arc<Self>, stage: &Arc<Stage>, ip: IpAddr) -> Result<String, Shut> {
-        if stage.begin(gesso_db::now_ms() + self.lasts_ms) {
-            self.wait_for_the_end(stage);
-        }
-        stage.sign_in(ip).await
-    }
-
-    fn wait_for_the_end(self: &Arc<Self>, stage: &Arc<Stage>) {
-        let (demo, stage) = (self.clone(), Arc::downgrade(stage));
-        tokio::spawn(async move {
-            loop {
-                let sooner = demo.sooner.notified();
-                let Some(left) = stage.upgrade().map(|s| s.ms_left(gesso_db::now_ms())) else {
-                    return;
-                };
-                if left > 0 {
-                    let left = Duration::from_millis(left.unsigned_abs());
-                    tokio::select! {
-                        () = tokio::time::sleep(left) => {}
-                        () = sooner => {}
-                    }
-                    continue;
+        self.tend();
+        let (mold, limits) = (&self.mold, self.limits);
+        let copy = Stage::open(mold, &self.config, &self.media, limits, (&pass, until));
+        match copy.await {
+            Ok(copy) => {
+                let copy = Arc::new(copy);
+                if self.guests.settle_in(&pass, copy.clone()) {
+                    return Ok(cookie);
                 }
-                if let Some(stage) = stage.upgrade() {
-                    demo.start_over(Some(&stage)).await;
-                }
-                return;
-            }
-        });
-    }
-
-    /// A site that has no room left helps nobody, so it does not last out the
-    /// hour. People still get some minutes to look at what they made.
-    fn hurry(&self, stage: &Stage) {
-        if stage.end_by(gesso_db::now_ms() + HURRY_MS) {
-            self.sooner.notify_waiters();
-            tracing::warn!("the demo site is full and starts over early");
-        }
-    }
-
-    /// Put a new site in the place of `old`. The new one is ready before the
-    /// old one goes, so nobody finds a closed door. If it cannot be made, the
-    /// old one goes all the same: its time is over, and it may be what fills
-    /// the disk.
-    async fn start_over(self: &Arc<Self>, old: Option<&Arc<Stage>>) {
-        let _turn = self.turn.lock().await;
-        let now = gesso_db::now_ms();
-        let due = match (old, &self.shown()) {
-            (Some(old), Some(shown)) => Arc::ptr_eq(old, shown) && old.is_over(now),
-            (None, None) => now >= self.retry_at.load(Ordering::Relaxed),
-            _ => false,
-        };
-        if !due {
-            return;
-        }
-        let mut made = self.make().await;
-        if let Err(e) = &made {
-            tracing::error!("the demo could not start over: {e}");
-            self.show(None);
-            if let Some(old) = old {
-                old.close().await;
-            }
-            sweep(&self.root, None);
-            if old.is_some() {
-                made = self.make().await;
-            }
-        } else if let Some(old) = old {
-            self.let_go(old.clone());
-        }
-        match made {
-            Ok(new) => {
-                let guests = old.map_or(0, |old| old.guests.count());
-                tracing::info!(guests, "the demo started over");
-                self.show(Some(new));
+                copy.throw_away().await;
+                Err(Shut::Failed)
             }
             Err(e) => {
-                tracing::error!("the demo has no site for now: {e}");
-                sweep(&self.root, None);
-                self.retry_at
-                    .store(gesso_db::now_ms() + RETRY_MS, Ordering::Relaxed);
+                self.guests.leave(&pass);
+                Err(failed(&e))
             }
         }
     }
 
-    /// Remove a site that is not shown any more.
-    fn let_go(self: &Arc<Self>, old: Arc<Stage>) {
+    /// Whether there is no memory or disk for another copy.
+    fn is_tight(&self) -> bool {
+        // Memory that was freed is not always given back, so some copies are
+        // let in whatever the system says.
+        let memory = self.limits.memory.is_some_and(|most| {
+            let sure = usize::try_from(most / stage::MEMORY).unwrap_or(usize::MAX);
+            self.guests.count() >= sure.min(self.limits.copies)
+                && (self.held)().is_some_and(|held| held > most)
+        });
+        let disk = crate::host::health::disk(&self.root);
+        memory || self.on_disk() >= self.limits.disk || disk.is_some_and(|(free, _)| free < FREE)
+    }
+
+    /// Bytes of all copies together.
+    fn on_disk(&self) -> u64 {
+        let copies = self.guests.everybody();
+        copies.iter().map(|copy| copy.on_disk()).sum()
+    }
+
+    /// Somebody is done with their copy.
+    async fn leave(&self, pass: &Pass) {
+        if let Some(copy) = self.guests.leave(pass) {
+            copy.throw_away().await;
+        }
+    }
+
+    async fn end_what_is_over(&self, now: i64) {
+        for copy in self.guests.over(now) {
+            copy.throw_away().await;
+        }
+    }
+
+    /// See to it that copies end on time. Runs only while there are some, and
+    /// sleeps until the first of them is due. One that comes later is not due
+    /// earlier.
+    fn tend(self: &Arc<Self>) {
+        if self.tended.swap(true, Ordering::SeqCst) {
+            return;
+        }
         let demo = self.clone();
         tokio::spawn(async move {
-            tokio::time::sleep(DRAIN).await;
-            old.close().await;
-            drop(old);
-            // Nobody makes a new one while this looks which ones are old.
-            let _turn = demo.turn.lock().await;
-            let shown = demo.shown();
-            sweep(&demo.root, shown.as_ref().map(|stage| stage.dir.as_path()));
+            loop {
+                let Some(next) = demo.guests.next_end() else {
+                    demo.tended.store(false, Ordering::SeqCst);
+                    // Somebody may have come between these two lines.
+                    if demo.guests.next_end().is_none() || demo.tended.swap(true, Ordering::SeqCst)
+                    {
+                        return;
+                    }
+                    continue;
+                };
+                let left = next.saturating_sub(gesso_db::now_ms()).max(0);
+                tokio::time::sleep(Duration::from_millis(left.unsigned_abs())).await;
+                demo.end_what_is_over(gesso_db::now_ms()).await;
+            }
         });
     }
 }
 
-/// Remove the sites of earlier hours and earlier starts.
-fn sweep(root: &Path, keep: Option<&Path>) {
+/// Remove the copies of earlier starts.
+fn sweep(root: &Path) {
     let Ok(entries) = fs::read_dir(root) else {
         return;
     };
@@ -254,7 +225,7 @@ fn sweep(root: &Path, keep: Option<&Path>) {
             .file_name()
             .and_then(|n| n.to_str())
             .is_some_and(stage::is_stage);
-        if ours && Some(path.as_path()) != keep {
+        if ours {
             if let Err(e) = fs::remove_dir_all(&path) {
                 tracing::warn!(dir = %path.display(), "an old demo site stays behind for now: {e}");
             }
@@ -291,8 +262,20 @@ pub(crate) async fn serve(config: Config) -> Result<(), Box<dyn std::error::Erro
     own.data_dir.clone_from(&root);
     let _lock = startup::claim_data_dir(&own)?;
     let listener = crate::http::listen(config.addr).await?;
-    let demo = Demo::open(config, root, LASTS_MS, Limits::default()).await?;
+    let limits = Limits::default();
+    let files = crate::room::files();
+    if files.is_some_and(|files| files < stage::files_for(limits.copies)) {
+        tracing::warn!(
+            "this process may have {} files open. {} copies of the demo can need {}: raise the limit (ulimit -n)",
+            files.unwrap_or_default(),
+            limits.copies,
+            stage::files_for(limits.copies)
+        );
+    }
+    let demo = Demo::open(config, root, limits, crate::room::held).await?;
     tracing::info!(
+        copies = limits.copies,
+        memory_mib = limits.memory.map(|bytes| bytes / MIB),
         "this is a demo: open {}{}",
         demo.config.origin.trim_end_matches('/'),
         words::PATH
@@ -305,9 +288,9 @@ pub(crate) async fn serve(config: Config) -> Result<(), Box<dyn std::error::Erro
         up,
     )
     .await;
-    if let Some(stage) = demo.shown() {
-        stage.close().await;
+    for copy in demo.guests.everybody() {
+        copy.throw_away().await;
     }
-    sweep(&demo.root, None);
+    sweep(&demo.root);
     result
 }

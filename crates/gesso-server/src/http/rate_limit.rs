@@ -47,11 +47,15 @@ impl FromRequestParts<AppState> for ClientIp {
 
 /// The same outside a handler.
 pub(crate) fn ip_of(state: &AppState, req: &Request) -> IpAddr {
+    ip_behind(state.trusted_proxy.as_ref(), req)
+}
+
+/// The same before a request reaches a site.
+pub(crate) fn ip_behind(proxies: Option<&TrustedProxies>, req: &Request) -> IpAddr {
     let peer = req.extensions().get::<ConnectInfo<SocketAddr>>();
     let peer = peer.map_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED), |c| {
         c.0.ip().to_canonical()
     });
-    let proxies = state.trusted_proxy.as_ref();
     bucket_key(client_ip(peer, req.headers(), proxies))
 }
 

@@ -35,6 +35,7 @@
 # assets/ssoAccount.js, loaded by the account for the same, assets/arrivals.js, loaded when a new browser signed in or
 # a provider sent somebody back, and assets/signInRules.js, loaded by the team
 # screen for sessions and the identity provider;
+# assets/demo.js, which the server of the public demo puts into the page of its visitors and nobody else loads;
 # assets/password.js, loaded on demand for password access;
 # assets/arrive.js, loaded by the first screen to take a site in, and for somebody
 # from support, and assets/host.js, loaded by Settings for closing a site, access
@@ -491,6 +492,9 @@ declare -A ON_DEMAND=(
   # Also the line above every screen while the site is closed or somebody from support is here (0.5 KB).
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.1 KB).
   ["${DIST}/assets/arrivals.js"]="${ARRIVALS_BUDGET_BYTES:-7808}"
+  # The line at the bottom of the public demo: what to try, when the copy is deleted, and Install Gesso.
+  # No editor of a real site loads it.
+  ["${DIST}/assets/demo.js"]="${DEMO_BUDGET_BYTES:-1536}"
   # How long sessions last and the settings of the identity provider, for owners,
   # with the people who were removed and what connects them with others.
   # Has the switch for links to a new password by mail (0.1 KB).

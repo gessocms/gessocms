@@ -1,0 +1,9 @@
+.demo-bar { position: fixed; z-index: 5; inset: auto auto var(--space-4) 50%; transform: translateX(-50%); width: max-content; max-width: min(760px, calc(100vw - 2 * var(--space-4))); box-sizing: border-box; display: flex; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--space-3); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); box-shadow: var(--shadow-panel); font-size: var(--text-body); line-height: 1.5; }
+.demo-bar p { flex: 1; min-width: 0; margin: 0; }
+.demo-bar p strong { font-weight: var(--medium); }
+.demo-bar p a { color: inherit; }
+.demo-bar .button { flex: none; display: flex; align-items: center; min-height: 36px; box-sizing: border-box; padding: 6px 12px; font-weight: var(--medium); color: inherit; text-decoration: none; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-control); }
+.demo-bar .button:hover { background: var(--wash); }
+/* Above what is at the bottom of a phone and a tablet. */
+@media (max-width: 1120px) { .demo-bar { bottom: calc(68px + env(safe-area-inset-bottom)); } }
+@media (max-width: 760px) { .demo-bar { inset: auto var(--space-3) calc(68px + env(safe-area-inset-bottom)); width: auto; transform: none; font-size: var(--text-ui); } }
