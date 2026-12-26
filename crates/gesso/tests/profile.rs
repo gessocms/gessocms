@@ -23,7 +23,8 @@ fn a_release_is_joined_for_speed_and_built_small() {
     // What is not named is small. "*" does not mean our own crates, so each of
     // them says what it is.
     assert_eq!(level("*"), Some(&small));
-    assert_eq!(level("gesso-server"), Some(&small));
+    // The server is by far the largest of ours, and mostly waits.
+    assert_eq!(level("gesso-server"), Some(&Value::from("z")));
     for member in all["workspace"]["members"].as_array().unwrap() {
         let name = member.as_str().unwrap().trim_start_matches("crates/");
         assert!(

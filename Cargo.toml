@@ -123,7 +123,9 @@ opt-level = "s"
 # 7 MB of symbols in the program.
 gesso-addon.opt-level = "s"
 gesso-db.opt-level = "s"
-gesso-server.opt-level = "s"
+# Smaller still: a seventh of the whole program, for at most a tenth more work in
+# any step. docs/BENCHMARKS.md has both.
+gesso-server.opt-level = "z"
 # Rules, search in texts, pages, and what goes over every pixel of a picture.
 gesso-core.opt-level = 3
 gesso-render.opt-level = 3

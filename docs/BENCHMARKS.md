@@ -255,7 +255,34 @@ another folder can differ by 0.1 MB:
 | the last step of the build is for speed | -380,000 |
 
 With site languages, the write API, teams, roles of one's own and add-ons on top,
-the program has 36,361,968 bytes.
+the program had 36,361,968 bytes.
+
+The add-ons for a business with many locations and for a brand network, and the
+import of many WordPress sites at once, brought it from 36,844,736 to 40,199,232.
+Since then `gesso-server` is built with `"z"` instead of `"s"`, the smallest a crate
+can be, and the program has 34,280,016 bytes. That line does not make the three
+parts free. Without them it would have 31,326,816, so they cost 2,953,200 bytes,
+and 3,354,496 with the setting from before.
+
+What it costs, with 1,000 posts, medians of 3 runs in turns on 26 Dec 2026, in
+millions of instructions:
+
+| | `"s"` | `"z"` | |
+| --- | ---: | ---: | --- |
+| a visitor's page | 1.19 | 1.22 | 1.03 times |
+| a list of the API | 0.403 | 0.432 | 1.07 times |
+| sign in | 187 | 194 | 1.04 times |
+| open a page in the editor | 10.2 | 10.8 | 1.06 times |
+| the checks of a page | 120 | 122 | 1.02 times |
+| save a page | 13.5 | 13.4 | the same |
+| publish a post | 17,786 | 19,003 | 1.07 times |
+| publish everything | 25,820 | 26,991 | 1.05 times |
+| an import | 32,043 | 33,886 | 1.06 times |
+| the start, until all is checked | 1,140 | 1,248 | 1.09 times |
+| pictures | | | the same |
+
+Most peaks of memory are the same. Those from the sign-in to a saved page were
+about 5 MB higher in the middle run, which is what the runs of the other differ by.
 
 The pointer also doubles what the content API answers at most, with 1,000 posts:
 from 36,019 (32,514-36,934) lists in a second to 74,101 (48,823-74,527). Cores no
