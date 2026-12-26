@@ -8,6 +8,7 @@ interface Files {
   assist: typeof import('./en/assist.json');
   auth: typeof import('./en/auth.json');
   blocks: typeof import('./en/blocks.json');
+  brand: typeof import('./en/brand.json');
   canvas: typeof import('./en/canvas.json');
   collections: typeof import('./en/collections.json');
   connect: typeof import('./en/connect.json');

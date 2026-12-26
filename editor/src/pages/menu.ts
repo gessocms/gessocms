@@ -2,6 +2,7 @@
 import { collectionUrl, type Collection, type SubField } from '../collections/model';
 import type { Permission } from '../state/role';
 import { t } from '../words';
+import type { Desk } from './desk';
 import { tabLabel, tabOf, tabUrl } from './settingsTabs';
 
 /** Kinds of posts in the menu before the rest goes under "More content". */
@@ -9,6 +10,7 @@ const IN_MENU = 5;
 
 /** Tab of one view of the screen with all locations. */
 export const viewTab = (view: string) => `locations.${view}`;
+export const viewUrl = (view: string) => tabUrl('Locations') + (view && '&view=' + view);
 
 export interface Entry {
   /** A screen of tabs.ts, or the id of a collection. */
@@ -16,6 +18,8 @@ export interface Entry {
   label: string;
   url: string;
   icon: string;
+  /** What waits there for somebody. */
+  count?: number;
 }
 
 export interface Tab {
@@ -23,6 +27,22 @@ export interface Tab {
   id: string;
   label: string;
   url: string;
+}
+
+/** A name with what waits there. */
+const waits = (label: string, count: number) => (count > 0 ? `${label} (${count})` : label);
+
+/** The parts of the screen with all locations: those with a page in this website, and those with a website of their own. */
+export function officeTabs(pages: boolean, brand?: Desk['brand']): Tab[] {
+  const view = (name: string, label: string): Tab => ({ id: viewTab(name), label, url: viewUrl(name) });
+  const office = brand?.side === 'office';
+  if (!pages && !office) return [];
+  return [
+    view('changes', t('pages.menu.for_many')),
+    view('services', waits(t('pages.menu.who_offers'), office ? brand.requests - brand.content : 0)),
+    view('added', waits(t('pages.menu.added'), office ? brand.content : 0)),
+    ...(office ? [view('shared', t('pages.menu.shared'))] : []),
+  ];
 }
 
 type May = (permission: Permission) => boolean;
@@ -83,15 +103,19 @@ export function sortOut(all: Collection[]): Sorted {
 const listUrl = (c: Collection) => (c.chain === 'locations' ? tabUrl('Locations') : collectionUrl(c.id));
 
 /** The entries of the menu, without the one of the person. */
-export function entries(sorted: Sorted, may: May, forms: boolean, whole = true): Entry[] {
+export function entries(sorted: Sorted, may: May, forms: boolean, whole = true, brand?: Desk['brand']): Entry[] {
+  const chain = sorted.main.some((c) => c.chain === 'locations');
+  const office = !!brand && brand.side !== 'home' && whole && may('manageSettings');
   const screen = (id: string, label = tabLabel(id)): Entry => ({ id, label, url: tabUrl(id), icon: id });
   return [
     screen('Overview'),
-    ...sorted.main.map((c) => ({ id: c.id, label: c.name, url: listUrl(c), icon: 'post' })),
+    ...sorted.main.map((c) => ({ id: c.id, label: c.name, url: listUrl(c), icon: 'post', ...(office && c.chain === 'locations' && { count: brand.requests }) })),
     ...(sorted.more.length ? [screen('More')] : []),
     screen('Pages'),
     ...(may('edit') ? [screen('Media')] : []),
     ...(forms && ((whole && may('publish')) || may('messages')) ? [screen('Forms')] : []),
+    ...(office && !chain ? [{ ...screen('Locations'), count: brand.requests }] : []),
+    ...(brand?.side === 'home' && whole && may('publish') ? [screen('Head office')] : []),
     ...(!whole ? [] : may('design') ? [{ ...screen('Themes', t('pages.menu.design')), id: 'design' }] : may('publish') ? [screen('Navigation', t('pages.menu.menu'))] : []),
     ...(may('manageSettings') ? [{ ...screen('Site settings', t('pages.menu.settings')), id: 'settings' }] : may('manageTeam') ? [screen('Team')] : []),
   ];
@@ -135,16 +159,15 @@ export function collectionAt(search: string, all: Collection[], open?: string): 
 }
 
 /** A kind of posts and what belongs to it, as tabs above their lists. Empty for one that is gone. */
-export function tabsOf(sorted: Sorted, id: string, may?: May): Tab[] {
+export function tabsOf(sorted: Sorted, id: string, may?: May, brand?: Desk['brand']): Tab[] {
   const all = [...sorted.main, ...sorted.more];
   const root = all.find((c) => c.id === id || sorted.under.get(c.id)?.some((other) => other.id === id));
   if (!root) return [];
   const list = (c: Collection): Tab => ({ id: c.id, label: c.name, url: listUrl(c) });
   if (root.chain === 'locations') {
-    const view = (name: string, label: string): Tab => ({ id: viewTab(name), label, url: `${tabUrl('Locations')}&view=${name}` });
     return [
       list(root),
-      ...(may?.('publish') ? [view('changes', t('pages.menu.for_many')), view('services', t('pages.menu.who_offers')), view('added', t('pages.menu.added'))] : []),
+      ...officeTabs(!!may?.('publish'), may?.('manageSettings') ? brand : undefined),
       ...(sorted.under.get(root.id) ?? []).map(list),
     ];
   }
@@ -169,7 +192,8 @@ export function entryOf(search: string, shown: Entry[], sorted: Sorted, open?: s
   if (link.has('collection') || link.has('item')) return shown.find(({ id }) => id === (link.get('collection') ?? open))?.id ?? '';
   const screen = tabOf(search);
   if (screen === 'Calendar') return sorted.main[0]?.id ?? 'Overview';
-  if (screen === 'Locations') return all.find((c) => c.chain === 'locations')?.id ?? 'settings';
+  if (screen === 'Locations') return all.find((c) => c.chain === 'locations')?.id ?? (has(screen) ? screen : has('Head office') ? 'Head office' : 'settings');
+  if (screen === 'Head office') return has(screen) ? screen : 'settings';
   if (screen === 'Analytics') return 'Overview';
   if (screen === 'Languages') return 'Pages';
   if (DESIGN.some(({ id }) => id === screen) && has('design')) return 'design';

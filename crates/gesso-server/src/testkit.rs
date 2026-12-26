@@ -54,6 +54,7 @@ pub struct Person {
     cookie: String,
     csrf: String,
     router: Router,
+    origin: String,
 }
 
 pub struct Reply {
@@ -175,6 +176,13 @@ impl App {
         reply(&self.router, request).await
     }
 
+    /// Answer over the network, as `config.origin` says.
+    pub fn serve(&self, listener: tokio::net::TcpListener) -> tokio::task::JoinHandle<()> {
+        let router = self.router.clone();
+        let service = router.into_make_service_with_connect_info::<std::net::SocketAddr>();
+        tokio::spawn(async move { axum::serve(listener, service).await.unwrap() })
+    }
+
     /// A second server over the same database, as after a restart.
     pub fn restart(&self) -> AppState {
         AppState::new(&self.state.config, self.pool.clone())
@@ -252,6 +260,7 @@ impl App {
             cookie: format!("{session}; gesso_csrf={}", self.csrf),
             csrf: self.csrf.clone(),
             router: self.router.clone(),
+            origin: self.state.config.origin.clone(),
         }
     }
 
@@ -393,8 +402,8 @@ impl Person {
         let mut request = Request::builder()
             .method(method)
             .uri(uri)
-            .header(header::HOST, "localhost:4848")
-            .header(header::ORIGIN, "http://localhost:4848")
+            .header(header::HOST, self.origin.trim_start_matches("http://"))
+            .header(header::ORIGIN, &self.origin)
             .header(header::COOKIE, &self.cookie)
             .header("x-csrf-token", &self.csrf);
         for (name, value) in extra {

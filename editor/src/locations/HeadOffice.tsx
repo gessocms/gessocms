@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { getCollection } from '../collections/api';
@@ -6,10 +7,11 @@ import { collectionsChanged } from '../collections/changed';
 import { itemUrl, NO_NAMES } from '../collections/model';
 import { newItemUrl } from '../collections/newItem';
 import type { RowSource } from '../collections/rows';
+import { viewUrl } from '../pages/menu';
 import { can } from '../state/role';
 import { Button, Dialog, Input, Select, Table } from '../ui/controls';
 import { Badge, Empty, Skeleton, type Tone } from '../ui/kit';
-import { Problem, useLoaded } from '../ui/loaded';
+import { LoadError, Problem, startAgain, useLoaded, useScreen } from '../ui/loaded';
 import { announce } from '../ui/notice';
 import { follow, go, useSearch } from '../ui/route';
 import { Screen } from '../ui/Screen';
@@ -20,6 +22,7 @@ import { ChangeForm } from './ChangeForm';
 import { Changes } from './Changes';
 import { inWords, live, read, send, tableUrl, type Overview, type Row, type Rules, type Where } from './model';
 import { Services } from './Services';
+import type { Shown } from '../brand/Brand';
 import '../collections/collections.css';
 import './locations.css';
 
@@ -27,10 +30,24 @@ const LISTED = 100;
 export const STATES: Record<Row['state'], [string, Tone]> = {
   live: [t('locations.state.live'), 'good'], waiting: [t('locations.state.waiting'), 'plan'], draft: [t('locations.state.draft'), 'plain'],
 };
-export const viewUrl = (view: string) => '?tab=Locations' + (view && '&view=' + view);
 
-/** All locations of a chain on one screen, for head office. Somebody of one location gets theirs. */
-export function HeadOffice({ siteId }: { siteId: string }) {
+const loadBrand = () => {
+  const url = './brand.js';
+  return (import.meta.env.DEV ? import('../brand/Brand') : (import(/* @vite-ignore */ url) as Promise<typeof import('../brand/Brand')>)).then((mod) => mod.Brand);
+};
+/** Locations with a website of their own, on the same screen. */
+function Websites(props: { siteId: string } & Shown) {
+  const { screen: Brand, failed } = useScreen(loadBrand);
+  if (Brand) return <Brand {...props} />;
+  const wait = failed ? <LoadError retry={startAgain}>{t('pages.frame.failed')}</LoadError> : <Skeleton rows label={t('locations.HeadOffice.loading')} />;
+  return props.below ? wait : <Screen>{wait}</Screen>;
+}
+
+/**
+ * All locations of a chain on one screen, for head office. Somebody of one location gets theirs.
+ * With `brand` there can be locations with a website of their own beside those with a page here.
+ */
+export function HeadOffice({ siteId, brand }: { siteId: string; brand?: boolean }) {
   const view = new URLSearchParams(useSearch()).get('view') ?? '';
   const all = useLoaded((signal) => read<Overview>(siteId, '', signal), [siteId]);
   const found = all.value;
@@ -42,16 +59,28 @@ export function HeadOffice({ siteId }: { siteId: string }) {
   if (!found || mine?.length === 1) {
     return <Screen>{all.error ? <Problem retry={all.reload}>{all.error}</Problem> : <Skeleton rows label={t('locations.HeadOffice.loading')} />}</Screen>;
   }
+  if (brand && (!found.collection || view === 'shared' || view === 'send')) {
+    return <Websites siteId={siteId} view={view}>{found.on && !found.collection && <SetUp siteId={siteId} done={() => { collectionsChanged(); all.reload(); }} />}</Websites>;
+  }
   if (!found.on) return <Screen><Empty title={t('locations.HeadOffice.off')}>{t('locations.HeadOffice.off_help')}</Empty></Screen>;
   if (!found.collection) return <Screen><SetUp siteId={siteId} done={() => { collectionsChanged(); all.reload(); }} /></Screen>;
   if (mine) return <Screen about={t('locations.HeadOffice.yours')}><List siteId={siteId} all={found} reload={all.reload} /></Screen>;
-  if (view === 'changes') return <Changes siteId={siteId} all={found} reload={all.reload} />;
-  if (view === 'services') return <Services siteId={siteId} all={found} reload={all.reload} />;
-  if (view === 'added') return <Added siteId={siteId} all={found} reload={all.reload} />;
-  return <Locations siteId={siteId} all={found} reload={all.reload} />;
+  const props: ViewProps = { siteId, all: found, reload: all.reload, websites: brand && <Websites key={view} siteId={siteId} view={view} below /> };
+  if (view === 'changes') return <Changes {...props} />;
+  if (view === 'services') return <Services {...props} />;
+  if (view === 'added') return <Added {...props} />;
+  return <Locations {...props} />;
 }
 
-export interface ViewProps { siteId: string; all: Overview; reload: () => void }
+export interface ViewProps {
+  siteId: string;
+  all: Overview;
+  reload: () => void;
+  /** The same about locations with a website of their own, if there is a brand. */
+  websites?: ComponentChildren;
+}
+/** Says of which locations the first part speaks, once there are both. */
+export const PagesTitle = ({ of }: { of: ViewProps }) => (of.websites ? <h2 class="loc-title">{t('locations.HeadOffice.with_a_page')}</h2> : null);
 
 function SetUp({ siteId, done }: { siteId: string; done: () => void }) {
   const [busy, wait] = useState(false);
@@ -70,7 +99,8 @@ function SetUp({ siteId, done }: { siteId: string; done: () => void }) {
   );
 }
 
-function Locations({ siteId, all, reload }: ViewProps) {
+function Locations(props: ViewProps) {
+  const { siteId, all, reload, websites } = props;
   const [changing, change] = useState<Where>();
   const [importing, load] = useState(false);
   const [ruling, rule] = useState(false);
@@ -87,12 +117,14 @@ function Locations({ siteId, all, reload }: ViewProps) {
         </>
       }
     >
+      <PagesTitle of={props} />
       {all.rows.length === 0
         ? <Empty title={t('locations.HeadOffice.empty')}>{t('locations.HeadOffice.empty_help')}</Empty>
         : <List siteId={siteId} all={all} reload={reload} change={can('publish') ? change : undefined} />}
       {changing && <ChangeForm siteId={siteId} all={all} where={changing} close={() => change(undefined)} done={() => { change(undefined); reload(); go(viewUrl('changes')); }} />}
       {importing && <TableDialog siteId={siteId} close={() => load(false)} done={reload} />}
       {ruling && <RulesDialog siteId={siteId} rules={all.rules} close={() => rule(false)} done={() => { rule(false); reload(); }} />}
+      {websites}
     </Screen>
   );
 }

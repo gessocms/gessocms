@@ -13,12 +13,24 @@
       "means": "A block takes three columns or rows of the grid."
     },
     {
+      "label": ": . Change where it is",
+      "means": "Opens the rule that says at which locations an entry is."
+    },
+    {
       "label": "A file",
       "means": "Make the link lead to a file of the media library, chosen next."
     },
     {
       "label": "A key for the team",
       "means": "One AI key that an owner shares with chosen roles."
+    },
+    {
+      "label": "Access for support",
+      "means": "Somebody who helps is let in for a limited time."
+    },
+    {
+      "label": "Access key for R2",
+      "means": "Half of the credentials for the bucket."
     },
     {
       "label": "Account",
@@ -65,12 +77,12 @@
       "means": "Put one more shadow over the others."
     },
     {
-      "label": "Add from a file",
-      "means": "Choose the file of an add-on that somebody else made."
-    },
-    {
       "label": "Add drafts",
       "means": "Opens the list of drafts that can go into a release."
+    },
+    {
+      "label": "Add from a file",
+      "means": "Choose the file of an add-on that somebody else made."
     },
     {
       "label": "Add it",
@@ -79,6 +91,10 @@
     {
       "label": "Add it at the cursor",
       "means": "Put what the AI wrote into the text, beside what is there."
+    },
+    {
+      "label": "Add location",
+      "means": "Save a new location and make its invitation."
     },
     {
       "label": "Add something here",
@@ -173,12 +189,28 @@
       "means": "Compare with a version you choose from the history."
     },
     {
+      "label": "Answered before",
+      "means": "Requests of locations that have an answer."
+    },
+    {
       "label": "Answers in tabs",
       "means": "A ready-made section: several answers in tabs."
     },
     {
+      "label": "API key",
+      "means": "What another program shows to the site so that it may read or write."
+    },
+    {
+      "label": "API keys",
+      "means": "The list of these keys, in Settings."
+    },
+    {
       "label": "Approve",
       "means": "Say that a draft may go online."
+    },
+    {
+      "label": "Approve ()",
+      "means": "Say yes to the chosen requests of locations."
     },
     {
       "label": "Approve all",
@@ -210,7 +242,11 @@
     },
     {
       "label": "Ask head office",
-      "means": "Send the question whether a service can start or stop here."
+      "means": "Send head office a question or a request, such as whether a service can start or stop here."
+    },
+    {
+      "label": "Ask to put it online",
+      "means": "Head office reads what the location wrote before visitors see it."
     },
     {
       "label": "at once",
@@ -219,6 +255,10 @@
     {
       "label": "Back",
       "means": "Go to the screen before this one."
+    },
+    {
+      "label": "Back to the version before",
+      "means": "The location shows again what it had before the last change of head office."
     },
     {
       "label": "Back to what is live",
@@ -237,12 +277,20 @@
       "means": "A ready-made section: two pictures of the same thing."
     },
     {
+      "label": "Before it goes out",
+      "means": "What a change means at the locations: missing values, own versions, places that go."
+    },
+    {
       "label": "Block from an add-on",
       "means": "What a block is called whose add-on brings its own name and fields."
     },
     {
       "label": "Block styles",
       "means": "The part of the look with styles that every kind of block can have."
+    },
+    {
+      "label": "Blocks that can stand there",
+      "means": "The kinds of blocks a location can put into its place."
     },
     {
       "label": "Booking calendar",
@@ -365,6 +413,10 @@
       "means": "The page is looked at before it goes live."
     },
     {
+      "label": "Choose a backup",
+      "means": "Pick the file with a site from another server."
+    },
+    {
       "label": "Choose a file",
       "means": "Pick a file of this computer."
     },
@@ -385,6 +437,10 @@
       "means": "Take a picture from the library or from this device."
     },
     {
+      "label": "Choose another backup",
+      "means": "Drop the uploaded one and pick another file."
+    },
+    {
       "label": "Choose another day",
       "means": "Move something planned to another time."
     },
@@ -401,6 +457,10 @@
       "means": "Close this window."
     },
     {
+      "label": "Close the site for a while",
+      "means": "Stop changes, or show visitors a notice, until an owner opens it again."
+    },
+    {
       "label": "Code",
       "means": "A block with lines of a program, exactly as they are written."
     },
@@ -415,6 +475,10 @@
     {
       "label": "Columns",
       "means": "Boxes next to each other."
+    },
+    {
+      "label": "Come in",
+      "means": "Use the link for support."
     },
     {
       "label": "comes from the left",
@@ -441,12 +505,12 @@
       "means": "A ready-made section: offers side by side in a table."
     },
     {
-      "label": "API key",
-      "means": "What another program shows to the site so that it may read or write."
+      "label": "Connect",
+      "means": "This website becomes the location that the invitation is for."
     },
     {
-      "label": "API keys",
-      "means": "The list of these keys, in Settings."
+      "label": "Connect again",
+      "means": "Use a new invitation after the connection to head office ended."
     },
     {
       "label": "Connections",
@@ -509,6 +573,10 @@
       "means": "Do not agree to a change. Nothing happens."
     },
     {
+      "label": "Decline ()",
+      "means": "Say no to the chosen requests of locations."
+    },
+    {
       "label": "Delete",
       "means": "Remove it. The question that follows says whether it can come back."
     },
@@ -517,12 +585,24 @@
       "means": "Deletes what was sent with one form, for good."
     },
     {
+      "label": "Delete everything",
+      "means": "Delete the site, all people and every backup on this server."
+    },
+    {
       "label": "Delete forever",
       "means": "Remove it for good."
     },
     {
       "label": "Delete messages?",
       "means": "The question before messages are deleted."
+    },
+    {
+      "label": "Delete older entries",
+      "means": "The activity log forgets what is older than the chosen time."
+    },
+    {
+      "label": "Delete older entries?",
+      "means": "Question before the activity log forgets what is older."
     },
     {
       "label": "Delete this release?",
@@ -617,12 +697,28 @@
       "means": "Takes out what stands in one cell of a table. The cell stays."
     },
     {
+      "label": "End access for",
+      "means": "The same as “End now”, with the name for screen readers."
+    },
+    {
       "label": "End date",
       "means": "The day on which visitors stop seeing a page or an entry."
     },
     {
+      "label": "End now",
+      "means": "Somebody from support is signed out at once, or their link stops working."
+    },
+    {
       "label": "End the trial",
       "means": "Give the few locations the layout of all the others again."
+    },
+    {
+      "label": "End the visit",
+      "means": "Somebody from support is signed out, and their access ends."
+    },
+    {
+      "label": "Entry",
+      "means": "One thing of a content type, such as one service."
     },
     {
       "label": "equal ones",
@@ -631,6 +727,14 @@
     {
       "label": "Every day as a number",
       "means": "Opens the table with the counts of each day."
+    },
+    {
+      "label": "Everything is being deleted",
+      "means": "Title after an owner deleted the site with all people and backups."
+    },
+    {
+      "label": "Facts about your location",
+      "means": "The values of this location that texts of head office show, such as its telephone number."
     },
     {
       "label": "Facts in numbers",
@@ -643,6 +747,10 @@
     {
       "label": "fades in",
       "means": "A block appears slowly when it comes into view."
+    },
+    {
+      "label": "Fields that each location can fill in differently",
+      "means": "The fields of an entry that belong to each location, such as the price."
     },
     {
       "label": "Files to download",
@@ -663,6 +771,14 @@
     {
       "label": "Food and drink",
       "means": "A ready-made section: dishes as on a printed card."
+    },
+    {
+      "label": "Forgot your password?",
+      "means": "Ask for a link to a new password by mail, or use a recovery key."
+    },
+    {
+      "label": "Forgotten passwords",
+      "means": "Whether people can ask for a link to a new password by mail."
     },
     {
       "label": "Form",
@@ -706,7 +822,7 @@
     },
     {
       "label": "Groups",
-      "means": "Choose locations by what they have in common, such as a region."
+      "means": "Names for several locations with something in common, such as a region, to choose them by."
     },
     {
       "label": "grows a little",
@@ -721,12 +837,20 @@
       "means": "Have a text size grow between phones and computers, or stay the same."
     },
     {
+      "label": "Head office",
+      "means": "The website that writes for all locations of a brand. At a location, the screen about it."
+    },
+    {
       "label": "Header with the key",
       "means": "What a script sends along, with its key."
     },
     {
       "label": "Heading",
       "means": "A title inside a page."
+    },
+    {
+      "label": "Help with",
+      "means": "Title of the page behind a link for support."
     },
     {
       "label": "Hide",
@@ -781,6 +905,10 @@
       "means": "The settings of the counting."
     },
     {
+      "label": "I have it",
+      "means": "Close the invitations, which are not shown again."
+    },
+    {
       "label": "Icon",
       "means": "A small drawing, such as a telephone."
     },
@@ -807,6 +935,10 @@
     {
       "label": "Installing",
       "means": "The add-on is being put on the site."
+    },
+    {
+      "label": "invitations",
+      "means": "The codes that were just made, shown once."
     },
     {
       "label": "It may",
@@ -881,12 +1013,24 @@
       "means": "The blocks of a page as a tree."
     },
     {
+      "label": "Layout",
+      "means": "A page that others start from, or that shows each entry of a type."
+    },
+    {
       "label": "Layouts",
       "means": "The page that shows one item of a kind of content."
     },
     {
       "label": "Leads to new addresses outside your site",
       "means": "The title above every address that a suggestion would add."
+    },
+    {
+      "label": "Leave",
+      "means": "The website stops being a location, and keeps every page."
+    },
+    {
+      "label": "Leave ?",
+      "means": "Asks before a website stops being a location of its head office."
     },
     {
       "label": "Leave it",
@@ -903,6 +1047,14 @@
     {
       "label": "Leave the languages as they are",
       "means": "The site keeps the languages it has, and its pages stay what they are."
+    },
+    {
+      "label": "Leave this brand",
+      "means": "Opens the question whether to stop being a location of this head office."
+    },
+    {
+      "label": "Let somebody in",
+      "means": "Open the form that makes a link for support."
     },
     {
       "label": "Light",
@@ -954,7 +1106,19 @@
     },
     {
       "label": "Locations",
-      "means": "The screen with all locations, and the settings that a block of their layout has for them."
+      "means": "The screen with all locations, with a page here or a website of their own, and the settings that a block of their layout has for them."
+    },
+    {
+      "label": "locations are not there yet",
+      "means": "Opens the list of locations that do not show a change yet, with the reason."
+    },
+    {
+      "label": "Locations with a page on this website",
+      "means": "The part of the screen with all locations about those that have a page here."
+    },
+    {
+      "label": "Locations with a website of their own",
+      "means": "The part of the screen with all locations about those that are websites of a brand."
     },
     {
       "label": "Logo",
@@ -973,6 +1137,10 @@
       "means": "how a block or a shared part looks."
     },
     {
+      "label": "Look and menu",
+      "means": "The colors, fonts, menu, header and footer that head office shares."
+    },
+    {
       "label": "Look at this first",
       "means": "What has to be put right before a suggestion can be kept or published."
     },
@@ -981,16 +1149,32 @@
       "means": "Ask the author of an add-on whether there is a newer version."
     },
     {
+      "label": "Look for something new",
+      "means": "Ask head office now whether there is a change."
+    },
+    {
       "label": "Look in the trash",
       "means": "Show what is in the trash of this list."
+    },
+    {
+      "label": "Look into your mail",
+      "means": "Title after a link to a new password was asked for."
     },
     {
       "label": "Look of the site",
       "means": "Colours, sizes and styles, as a suggestion would change them."
     },
     {
+      "label": "Make a backup for another server",
+      "means": "Make a backup with the key to the saved passwords in it."
+    },
+    {
       "label": "Make a block style from this block",
       "means": "Move what a block says into a block style that others can have too."
+    },
+    {
+      "label": "Make a link",
+      "means": "Make the link for support, which is shown once."
     },
     {
       "label": "Make a list of posts",
@@ -1011,6 +1195,14 @@
     {
       "label": "Make one",
       "means": "Set a shadow or a gradient of its own."
+    },
+    {
+      "label": "Make the backup",
+      "means": "The same, after the owner has shown who they are."
+    },
+    {
+      "label": "Make this head office",
+      "means": "This website gets locations and sends them changes."
     },
     {
       "label": "Map",
@@ -1053,12 +1245,20 @@
       "means": "The other starters."
     },
     {
+      "label": "More tools",
+      "means": "The tools of a text that have no room in the row above it."
+    },
+    {
       "label": "Move",
       "means": "Opens the form with another day for something planned."
     },
     {
-      "label": "More tools",
-      "means": "The tools of a text that have no room in the row above it."
+      "label": "Move a site here",
+      "means": "Title of the first screen where a backup from another server is chosen."
+    },
+    {
+      "label": "Move a site here from another server",
+      "means": "On the first screen: bring a whole site instead of starting a new one."
     },
     {
       "label": "Move back",
@@ -1073,12 +1273,28 @@
       "means": "One place further to the front."
     },
     {
+      "label": "Move here?",
+      "means": "Title above what is in the backup from another server."
+    },
+    {
       "label": "Move it",
       "means": "Give something planned the day and time that were typed."
     },
     {
+      "label": "Move it here",
+      "means": "Put the site from another server in place of the empty one."
+    },
+    {
       "label": "Move out from under it",
       "means": "Make a link in the menu stand on its own again."
+    },
+    {
+      "label": "Move the page in the way to the trash",
+      "means": "A page of the location has the address of one from head office. This makes room."
+    },
+    {
+      "label": "Move this site here?",
+      "means": "The same title, when the site has no name."
     },
     {
       "label": "Move to",
@@ -1087,6 +1303,10 @@
     {
       "label": "Move to another day:",
       "means": "The name of the button that opens the form with another day, for a screen reader."
+    },
+    {
+      "label": "Move to another server",
+      "means": "Title above the backup with the key in it."
     },
     {
       "label": "Move to trash",
@@ -1101,6 +1321,18 @@
       "means": "A block keeps its place and is drawn beside it."
     },
     {
+      "label": "Moving in. This can take some minutes",
+      "means": "The server puts the site from another server in place."
+    },
+    {
+      "label": "Name and time",
+      "means": "A name for a change, and when it starts and ends at each location."
+    },
+    {
+      "label": "Name of the Worker",
+      "means": "How the Worker is called at Cloudflare."
+    },
+    {
       "label": "Name on the button",
       "means": "What the sign-in button of the identity provider says."
     },
@@ -1113,6 +1345,10 @@
       "means": "What the list of a field holds."
     },
     {
+      "label": "Needs a look",
+      "means": "Something from head office could not be put in place, with the reason."
+    },
+    {
       "label": "new addresses to look at",
       "means": "After a number, above the addresses of a suggestion when a redirect of the site is one of them."
     },
@@ -1121,20 +1357,24 @@
       "means": "Starts a new kind of content, such as posts, products or people."
     },
     {
+      "label": "New invitation",
+      "means": "A code that connects one website to head office as this location."
+    },
+    {
       "label": "New location",
-      "means": "Make a page for one more location."
+      "means": "Add a location, with a page here or with an invitation for its website."
     },
     {
       "label": "New page",
       "means": "Start a page."
     },
     {
-      "label": "New role",
-      "means": "Make a role of the site itself, beside those that every site has."
-    },
-    {
       "label": "New release",
       "means": "Make a group of drafts and changes that go online together."
+    },
+    {
+      "label": "New role",
+      "means": "Make a role of the site itself, beside those that every site has."
     },
     {
       "label": "New shared part",
@@ -1257,6 +1497,10 @@
       "means": "Go to the draft that the AI made."
     },
     {
+      "label": "Open the first screen",
+      "means": "Go to the screen of an empty server."
+    },
+    {
       "label": "Open the page that visitors see",
       "means": "Opens the live page in a new tab."
     },
@@ -1321,6 +1565,10 @@
       "means": "The list of pages of the site."
     },
     {
+      "label": "Parts that each location can change",
+      "means": "The parts of the look that belong to each location."
+    },
+    {
       "label": "People",
       "means": "Who may work on this site, and what they may do."
     },
@@ -1382,7 +1630,7 @@
     },
     {
       "label": "Publish at locations",
-      "means": "Put a change live at the chosen locations."
+      "means": "Put a change of head office live at the chosen locations."
     },
     {
       "label": "Publish changes",
@@ -1493,12 +1741,16 @@
       "means": "How many questions about services wait for an answer."
     },
     {
-      "label": "Read a file:",
-      "means": "Choose a file whose entries the program of an add-on reads."
-    },
-    {
       "label": "questions this month",
       "means": "The title above who has asked the AI with the key of the team, and how often."
+    },
+    {
+      "label": "R2 bucket for large files",
+      "means": "Where files go that are too large for a Worker."
+    },
+    {
+      "label": "Read a file:",
+      "means": "Choose a file whose entries the program of an add-on reads."
     },
     {
       "label": "Read and change them",
@@ -1539,6 +1791,10 @@
     {
       "label": "Remove",
       "means": "Take it out of here. The thing itself stays."
+    },
+    {
+      "label": "Remove ?",
+      "means": "Asks before head office lets go of a location."
     },
     {
       "label": "Remove key",
@@ -1597,12 +1853,12 @@
       "means": "Make a link with which a member signs in again, read out with their name."
     },
     {
-      "label": "Roles of your own",
-      "means": "The roles that the site made itself."
-    },
-    {
       "label": "Reviewers",
       "means": "The colleagues who are asked for a review."
+    },
+    {
+      "label": "Roles of your own",
+      "means": "The roles that the site made itself."
     },
     {
       "label": "Rulers",
@@ -1613,8 +1869,24 @@
       "means": "Keep what was typed in this form."
     },
     {
+      "label": "Save all",
+      "means": "Take over every row of the table with locations."
+    },
+    {
+      "label": "Save all as a file",
+      "means": "Download the invitations that were just made."
+    },
+    {
+      "label": "Save and publish",
+      "means": "Switch the entries on and off at the locations whose boxes changed."
+    },
+    {
       "label": "Save as a draft",
       "means": "Makes the copy of a page in another language. Nobody sees it until it is published."
+    },
+    {
+      "label": "Save as CSV",
+      "means": "Download all locations as a table."
     },
     {
       "label": "Save as drafts",
@@ -1653,6 +1925,10 @@
       "means": "A field where visitors find pages of the site."
     },
     {
+      "label": "Secret key for R2",
+      "means": "The other half of the credentials for the bucket."
+    },
+    {
       "label": "Section",
       "means": "A band across the page that holds other blocks."
     },
@@ -1689,8 +1965,16 @@
       "means": "a heading: choosing blocks."
     },
     {
+      "label": "Send a change",
+      "means": "Opens the screen where head office chooses what changes, where and when."
+    },
+    {
       "label": "Send for review",
       "means": "Ask somebody else to look at it before it goes live."
+    },
+    {
+      "label": "Send me a link",
+      "means": "Ask for a link to a new password by mail."
     },
     {
       "label": "Set up a key for the team",
@@ -1715,6 +1999,14 @@
     {
       "label": "SHA-256",
       "means": "The fingerprint of a file, by which the right one is known."
+    },
+    {
+      "label": "Share",
+      "means": "The chosen things belong to the locations from the next change on."
+    },
+    {
+      "label": "Share something",
+      "means": "Choose pages, parts, types, forms or the look for the locations."
     },
     {
       "label": "Shared part",
@@ -1765,6 +2057,10 @@
       "means": "Open the list of blocks and add-ons that came as a file."
     },
     {
+      "label": "Show what did not change",
+      "means": "Lists shared things that are as they were sent, to send them again."
+    },
+    {
       "label": "Show what they are",
       "means": "List every text and picture that is still from the example, with a link to each."
     },
@@ -1809,12 +2105,20 @@
       "means": "Icons that lead to pages on other sites."
     },
     {
+      "label": "Something new from head office",
+      "means": "A change that waits until somebody at the location takes it over."
+    },
+    {
       "label": "Speed",
       "means": "The tab with how fast the pages open."
     },
     {
       "label": "Square",
       "means": "A picture as wide as it is high."
+    },
+    {
+      "label": "Start a new site",
+      "means": "Back from moving to creating the first owner."
     },
     {
       "label": "Start with",
@@ -1845,6 +2149,14 @@
       "means": "The program of an add-on does nothing any more. Its blocks stay."
     },
     {
+      "label": "Stop sharing",
+      "means": "Something of head office goes from all locations."
+    },
+    {
+      "label": "Stop sharing ?",
+      "means": "Asks before something of head office goes from all locations."
+    },
+    {
       "label": "Suggest",
       "means": "Ask the AI for a text."
     },
@@ -1855,6 +2167,14 @@
     {
       "label": "Suggest texts with AI",
       "means": "The AI writes the texts that are not translated into their fields. Nothing is stored."
+    },
+    {
+      "label": "Switch off",
+      "means": "Take an entry of head office off this location, or ask for it."
+    },
+    {
+      "label": "Switch on",
+      "means": "Have an entry of head office at this location, or ask for it."
     },
     {
       "label": "Table",
@@ -1873,12 +2193,20 @@
       "means": "None of what was planned together goes live by itself."
     },
     {
+      "label": "Take back everywhere?",
+      "means": "Asks before a change of head office goes away at every location."
+    },
+    {
       "label": "Take it back",
-      "means": "The author takes a draft out of review."
+      "means": "Undo what was sent: a draft in review by its author, or a change of head office at every location."
     },
     {
       "label": "Take it back and publish",
       "means": "Undoes what was kept of a suggestion, and publishes the pages that visitors read without it."
+    },
+    {
+      "label": "Take it back:",
+      "means": "Undo a change of head office at every location that has it, with the name of the change."
     },
     {
       "label": "Take it off the schedule",
@@ -1887,6 +2215,10 @@
     {
       "label": "Take it offline then",
       "means": "A page or an entry goes offline by itself on that day."
+    },
+    {
+      "label": "Take it over",
+      "means": "Put the waiting change of head office online at this location."
     },
     {
       "label": "Take off",
@@ -1945,12 +2277,20 @@
       "means": "Asks, before a page is published, what to do with the suggestion that the canvas shows."
     },
     {
+      "label": "things from head office",
+      "means": "Opens the list of everything the location has from head office, with what is free."
+    },
+    {
       "label": "This block",
       "means": "a heading: what can be done with the chosen block."
     },
     {
       "label": "This invitation is over",
       "means": "The page of a link that was used, withdrawn or is too old."
+    },
+    {
+      "label": "This website is",
+      "means": "Whether this website is head office or a location."
     },
     {
       "label": "Three colors to choose",
@@ -2005,6 +2345,10 @@
       "means": "Move an entry of a list in a block one place up."
     },
     {
+      "label": "Up to date",
+      "means": "The location has everything that head office sent."
+    },
+    {
       "label": "Updating your site",
       "means": "The time zone is being stored."
     },
@@ -2026,7 +2370,7 @@
     },
     {
       "label": "Use for all locations",
-      "means": "Give every location a section that one of them wrote."
+      "means": "Give every location what one of them wrote."
     },
     {
       "label": "Use from this device",
@@ -2039,6 +2383,10 @@
     {
       "label": "Use template",
       "means": "Makes a page from a template that an add-on brings."
+    },
+    {
+      "label": "Use the one of head office",
+      "means": "Replace what the location changed with what head office has."
     },
     {
       "label": "Use the shared one again",
@@ -2073,6 +2421,10 @@
       "means": "Hint on what asks the AI: whose key pays for it."
     },
     {
+      "label": "Values",
+      "means": "Words that differ at each location, such as its city."
+    },
+    {
       "label": "Version is there",
       "means": "The author of an add-on has a newer version."
     },
@@ -2089,6 +2441,10 @@
       "means": "Drafts that somebody has to look at."
     },
     {
+      "label": "Waiting for the first pages",
+      "means": "A location that has not received anything from head office yet."
+    },
+    {
       "label": "Waiting for you",
       "means": "What this person has to decide, answer or read."
     },
@@ -2099,6 +2455,10 @@
     {
       "label": "Web font",
       "means": "A font from a font service, which replaces the font of the site."
+    },
+    {
+      "label": "What",
+      "means": "The things that a change of head office sends."
     },
     {
       "label": "What approved",
@@ -2123,6 +2483,14 @@
     {
       "label": "What happened so far",
       "means": "Who sent, approved or sent back a draft, and when."
+    },
+    {
+      "label": "What is free",
+      "means": "Opens what locations can change of a shared thing."
+    },
+    {
+      "label": "What is free:",
+      "means": "What locations can change of this shared thing."
     },
     {
       "label": "What is in it",
@@ -2153,6 +2521,10 @@
       "means": "The title of the step that names a new kind of content."
     },
     {
+      "label": "What they did",
+      "means": "List what somebody from support looked at and changed."
+    },
+    {
       "label": "What this location offers",
       "means": "The list of services with a tick for each that this location has."
     },
@@ -2167,6 +2539,14 @@
     {
       "label": "What was new in it",
       "means": "What changed compared with the one before."
+    },
+    {
+      "label": "What you changed",
+      "means": "Things of head office that this location has a version of its own of."
+    },
+    {
+      "label": "What you offer",
+      "means": "The entries of shared content types, on or off at this location."
     },
     {
       "label": "When",
@@ -2269,6 +2649,14 @@
       "means": "The pages that only this location has."
     },
     {
+      "label": "Your own sections",
+      "means": "The places on pages of head office that this location fills."
+    },
+    {
+      "label": "Your requests",
+      "means": "What this location asked head office for, with the answers."
+    },
+    {
       "label": "Your role needs a second step",
       "means": "The title of the way back in for somebody whose role asks for two-step sign-in now."
     },
@@ -2291,146 +2679,6 @@
     {
       "label": "YouTube or Vimeo",
       "means": "A film that plays from there."
-    },
-    {
-      "label": "End the visit",
-      "means": "Somebody from support is signed out, and their access ends."
-    },
-    {
-      "label": "Move a site here",
-      "means": "Title of the first screen where a backup from another server is chosen."
-    },
-    {
-      "label": "Choose a backup",
-      "means": "Pick the file with a site from another server."
-    },
-    {
-      "label": "Start a new site",
-      "means": "Back from moving to creating the first owner."
-    },
-    {
-      "label": "Move here?",
-      "means": "Title above what is in the backup from another server."
-    },
-    {
-      "label": "Move this site here?",
-      "means": "The same title, when the site has no name."
-    },
-    {
-      "label": "Moving in. This can take some minutes",
-      "means": "The server puts the site from another server in place."
-    },
-    {
-      "label": "Move it here",
-      "means": "Put the site from another server in place of the empty one."
-    },
-    {
-      "label": "Choose another backup",
-      "means": "Drop the uploaded one and pick another file."
-    },
-    {
-      "label": "Help with",
-      "means": "Title of the page behind a link for support."
-    },
-    {
-      "label": "Access for support",
-      "means": "Somebody who helps is let in for a limited time."
-    },
-    {
-      "label": "Come in",
-      "means": "Use the link for support."
-    },
-    {
-      "label": "Forgot your password?",
-      "means": "Ask for a link to a new password by mail, or use a recovery key."
-    },
-    {
-      "label": "Move a site here from another server",
-      "means": "On the first screen: bring a whole site instead of starting a new one."
-    },
-    {
-      "label": "Look into your mail",
-      "means": "Title after a link to a new password was asked for."
-    },
-    {
-      "label": "Send me a link",
-      "means": "Ask for a link to a new password by mail."
-    },
-    {
-      "label": "Name of the Worker",
-      "means": "How the Worker is called at Cloudflare."
-    },
-    {
-      "label": "R2 bucket for large files",
-      "means": "Where files go that are too large for a Worker."
-    },
-    {
-      "label": "Access key for R2",
-      "means": "Half of the credentials for the bucket."
-    },
-    {
-      "label": "Secret key for R2",
-      "means": "The other half of the credentials for the bucket."
-    },
-    {
-      "label": "Close the site for a while",
-      "means": "Stop changes, or show visitors a notice, until an owner opens it again."
-    },
-    {
-      "label": "Let somebody in",
-      "means": "Open the form that makes a link for support."
-    },
-    {
-      "label": "Make a link",
-      "means": "Make the link for support, which is shown once."
-    },
-    {
-      "label": "What they did",
-      "means": "List what somebody from support looked at and changed."
-    },
-    {
-      "label": "End access for",
-      "means": "The same as “End now”, with the name for screen readers."
-    },
-    {
-      "label": "End now",
-      "means": "Somebody from support is signed out at once, or their link stops working."
-    },
-    {
-      "label": "Delete older entries?",
-      "means": "Question before the activity log forgets what is older."
-    },
-    {
-      "label": "Delete older entries",
-      "means": "The activity log forgets what is older than the chosen time."
-    },
-    {
-      "label": "Everything is being deleted",
-      "means": "Title after an owner deleted the site with all people and backups."
-    },
-    {
-      "label": "Open the first screen",
-      "means": "Go to the screen of an empty server."
-    },
-    {
-      "label": "Move to another server",
-      "means": "Title above the backup with the key in it."
-    },
-    {
-      "label": "Make a backup for another server",
-      "means": "Make a backup with the key to the saved passwords in it."
-    },
-    {
-      "label": "Delete everything",
-      "means": "Delete the site, all people and every backup on this server."
-    },
-    {
-      "label": "Make the backup",
-      "means": "The same, after the owner has shown who they are."
-    },
-    {
-      "label": "Forgotten passwords",
-      "means": "Whether people can ask for a link to a new password by mail."
     }
   ],
   "retired": [

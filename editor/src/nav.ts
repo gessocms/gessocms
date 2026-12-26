@@ -1,5 +1,5 @@
 import type { Saves } from './api/saves';
-import type { GessoHost } from './state';
+import type { GessoHost, Permission } from './state';
 import type { Page } from './state/types';
 import { t } from './words';
 
@@ -64,6 +64,8 @@ async function loadRaw(id: string | null): Promise<unknown> {
   return typeof first === 'string' ? read(first) : null;
 }
 
+const WRITES: Permission[] = ['edit', 'design', 'publish', 'delete'];
+
 export async function openPage(id: string | null, mode: HistoryMode = 'push'): Promise<Page | null> {
   const h = host();
   const cur = h.store.getState().page;
@@ -76,6 +78,10 @@ export async function openPage(id: string | null, mode: HistoryMode = 'push'): P
   if (id) await saves.recover(id);
   const raw = await loadRaw(id);
   if (raw == null) return null;
+  // What head office keeps the same is only there to look at.
+  h.all ??= h.permissions;
+  h.fixed = (raw as { fixed?: boolean }).fixed;
+  h.permissions = h.fixed ? h.all.filter((one) => !WRITES.includes(one)) : h.all;
   if (!h.replacePage(raw)) return null;
   const page = h.store.getState().page;
   if (!page) return null;

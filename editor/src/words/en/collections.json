@@ -204,6 +204,7 @@
   "ItemEditor.duplicate": "Duplicate",
   "ItemEditor.edited": " · edited {updated_at}",
   "ItemEditor.everything_is_saved": "Everything is saved",
+  "ItemEditor.fixed_by_head_office": "From head office. What is grey here is the same at all locations.",
   "ItemEditor.is_sent_for_review_somebody": "“{called}” is sent for review{note}. Somebody else can approve it now.",
   "ItemEditor.it_is_in_the_trash": "It is in the trash, or somebody deleted it.",
   "ItemEditor.it_was_deleted_for_good": "It was deleted for good.",

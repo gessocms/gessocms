@@ -15,7 +15,7 @@ Include what you found, how to reproduce it, the version or commit, and what an 
 
 ## What is true in the tree today
 
-Email and password accounts, optional WebAuthn passkeys, CSRF, CSP, rate limits, lockout, media re-encoding, zip import, AI suggestions, static publish, nine first-party extensions, add-ons of other people, and the public content API are in the binary. AI calls leave the machine only for an official provider host, a public HTTPS custom endpoint, or — when `--allow-local-ai` is set — a loopback/LAN OpenAI-compatible server. A loopback test origin can also be set in process config. Stored secrets are encrypted, see [Secrets at rest](#secrets-at-rest).
+Email and password accounts, optional WebAuthn passkeys, CSRF, CSP, rate limits, lockout, media re-encoding, zip import, AI suggestions, static publish, ten first-party extensions, add-ons of other people, and the public content API are in the binary. AI calls leave the machine only for an official provider host, a public HTTPS custom endpoint, or — when `--allow-local-ai` is set — a loopback/LAN OpenAI-compatible server. A loopback test origin can also be set in process config. Stored secrets are encrypted, see [Secrets at rest](#secrets-at-rest).
 
 | Fact | Why it matters |
 | --- | --- |
@@ -158,7 +158,7 @@ Use this before anyone except you can reach the editor.
 
 ### Secrets at rest
 
-Mail passwords, Resend and Turnstile keys, webhook signing secrets, the addresses of webhooks and build hooks, deploy credentials and AI keys are encrypted with ChaCha20-Poly1305. Each kind uses its own key, derived with HKDF-SHA256 from the server key, and each value is bound to the record it belongs to. The API never returns them; it only says whether one is saved. A webhook secret is shown once, when it is created or replaced. Of an address, which often contains a token, the editor and the API show only the host and the last four characters.
+Mail passwords, Resend and Turnstile keys, webhook signing secrets, the addresses of webhooks and build hooks, deploy credentials, AI keys, the signing key of a head office and the key with which a location speaks to it are encrypted with ChaCha20-Poly1305. Each kind uses its own key, derived with HKDF-SHA256 from the server key, and each value is bound to the record it belongs to. The API never returns them; it only says whether one is saved. A webhook secret is shown once, when it is created or replaced. Of an address, which often contains a token, the editor and the API show only the host and the last four characters.
 
 The server key is `GESSO_SECRET` when you set it. Otherwise Gesso creates `{data_dir}/secret.key` on first start, readable only by its own user. Backups leave that file out, so keep a copy somewhere safe. The one exception is a backup [for another server](@/operations.md#move-to-another-server), which an owner makes after showing a password or passkey. It holds a key for the saved passwords in it, never `GESSO_SECRET` itself.
 
@@ -167,6 +167,8 @@ The server key is `GESSO_SECRET` when you set it. Otherwise Gesso creates `{data
 - **Losing the key.** The site and its content are unaffected. The log reports how many secrets cannot be opened, and you enter them again.
 
 ### Data in and data out
+
+**Brand network.** Off by default. A location fetches from one address, the one in its invitation: only https to a public address, unless the process is started with `--brand-local`, and without following redirects. It takes over only a list that is signed with the Ed25519 key of its head office, names this location, answers its own question and has a higher number than the last one. What the list names has to match its SHA-256, is checked like an edit and cannot hold scripts, head tags or statistics. Invitations are for one use and seven days. See [What is checked](@/brand-network.md#what-is-checked).
 
 **Egress allowlist for AI.** In the binary. A prompt is sent only to the official host for the saved provider, or to a configured custom OpenAI-compatible URL, after DNS is resolved. Private, loopback, link-local, metadata and other special-purpose addresses are rejected, including a redirect that would land on one. `--allow-local-ai` / `GESSO_ALLOW_LOCAL_AI` opts a self-hosted process into loopback and RFC1918 LAN for custom endpoints only; metadata and link-local stay blocked. Import does not fetch remote URLs. `GESSO_AI_TEST_BASE_URL` can point tests at a loopback mock; an HTTP request cannot set it.
 

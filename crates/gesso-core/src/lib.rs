@@ -29,6 +29,7 @@ pub mod roles;
 pub mod scopes;
 pub mod sections;
 pub mod suggest;
+pub mod values;
 pub mod zone;
 
 /// Crate version, from Cargo.toml.

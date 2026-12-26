@@ -19,6 +19,7 @@ Gesso talks to the outside world in five places: a static export, a public conte
 | `llms-txt` | llms.txt | Publishes `/llms.txt` with pages and optional summaries. |
 | `json-ld-article` | JSON-LD Article | schema.org Article in the page head (not executable script). |
 | `contact-form` | Contact form | Static HTML form after the content of every page, above the footer. It posts to your HTTPS endpoint. No JavaScript. |
+| `brand` | Brand network | One head office and a website for each location, see [One brand, many websites](@/brand-network.md). |
 | `publish-stats` | Publish stats | Writes `/analytics.json` with per-page word and heading counts. |
 
 [**Locations**](@/locations.md) is installed in the same place and is more than an exporter: a page for each shop of a chain, and one change for many of them.

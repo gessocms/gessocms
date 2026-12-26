@@ -22,6 +22,7 @@
 # assets/savedTemplates.js, loaded by Layouts and by the menu of a page, and
 # assets/templateFiles.js, loaded from there to use or make a template file;
 # assets/addonFiles.js, loaded by Add-ons for those that other people made;
+# assets/brand.js, loaded by Locations or Head office: one brand with many websites;
 # assets/live.js, loaded with pages.js to say whether the live site is current;
 # assets/connect.js, loaded by AI apps: how to connect one, and the list;
 # assets/apiKeys.js, loaded by the API keys tab of the settings;
@@ -171,6 +172,7 @@ declare -A ON_DEMAND=(
   # Hears at once who else is here and what they save, says when it goes offline or with a release, and chooses reviewers with a day for them (2 KB, shared with publish.js and saves.js).
   # Asks sooner who is signed in while an edit waits for that person (0.1 KB, saves.js too).
   # Asks for what belongs to one location, which is in locationParts.js (0.3 KB).
+  # Shows at an entry of head office what cannot be changed there (0.2 KB).
   ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-69632}"
   # its history with the changed words marked, preview, comments and trash when their button is pressed,
   # with the plan that a trip to the trash ends (2.3 KB: dates in the zone of the site),
@@ -361,6 +363,9 @@ declare -A ON_DEMAND=(
   # The plan with its choices and what stays behind. Counts the styles and lists it
   # shares with the entry above (8 KB), which a browser loads once.
   ["${DIST}/assets/importReview.js"]="${IMPORT_REVIEW_BUDGET_BYTES:-13568}"
+  # One brand with many websites: locations with groups, values and a table from a file, what is shared,
+  # services with exceptions, changes with progress, requests, and the side of a location.
+  ["${DIST}/assets/brand.js"]="${BRAND_BUDGET_BYTES:-30720}"
   # The settings screens that Workspace opens one at a time.
   ["${DIST}/assets/webhooks.js"]="${WEBHOOKS_BUDGET_BYTES:-12800}"
   ["${DIST}/assets/mail.js"]="${MAIL_BUDGET_BYTES:-9344}"
@@ -387,6 +392,7 @@ declare -A ON_DEMAND=(
   # Hears at once what waits, and tells about releases (0.8 KB).
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.1 KB).
   # Leads to the screen of the locations (0.2 KB).
+  # The menu has an entry for one brand with many websites, and what waits there (0.1 KB).
   ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-36288}"
   # The roles of the site, and the choice of the parts of it that somebody works on. Loads for owners
   # who look at the roles, and when somebody gets a role that asks where.
@@ -425,7 +431,8 @@ declare -A ON_DEMAND=(
   # Opens a release, and names the reviews that are due (0.2 KB).
   # Leads to the end date of a page that is online, and tells news apart from what waits (0.3 KB).
   # Offers the starter for a chain (0.1 KB).
-  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-30016}"
+  # Shares the menu that knows one brand with many websites (0.1 KB).
+  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-30080}"
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-12032}"
   # Mostly text: seven answers of the address check, three apps, and why one stopped. The page that
   # asks for consent shares a chunk with it, for the words and the levels.
@@ -615,7 +622,8 @@ declare -A ON_DEMAND=(
   # With the entry for the languages of a page in its menu.
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.1 KB).
   # Leads to the end date and the release of a page that is online (0.3 KB).
-  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-19968}"
+  # Shares the parts that know what head office keeps the same (0.1 KB).
+  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-20096}"
   # Renaming a page, a new address, and the choice of the home page.
   # Shares how a page is made with the first site, which sends its language (0.1 KB).
   ["${DIST}/assets/pageAddress.js"]="${PAGE_ADDRESS_BUDGET_BYTES:-10112}"

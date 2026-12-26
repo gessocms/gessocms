@@ -9,7 +9,7 @@ import { Screen } from '../ui/Screen';
 import { readable } from '../ui/time';
 import { t } from '../words';
 import { ChangeForm } from './ChangeForm';
-import type { ViewProps } from './HeadOffice';
+import { PagesTitle, type ViewProps } from './HeadOffice';
 import { inWords, live, read, type Change } from './model';
 import { Places } from './Where';
 
@@ -20,7 +20,8 @@ const STATES: Record<Change['state'], [string, Tone]> = {
 const when = (local: string) => local.replace('T', ' ');
 
 /** Everything head office changed for many, with a way back for each. */
-export function Changes({ siteId, all, reload }: ViewProps) {
+export function Changes(props: ViewProps) {
+  const { siteId, all, reload, websites } = props;
   const list = useLoaded((signal) => read<{ changes: Change[] }>(siteId, '/changes', signal), [siteId]);
   const [making, make] = useState(false);
   const [trying, tryFirst] = useState(false);
@@ -50,6 +51,7 @@ export function Changes({ siteId, all, reload }: ViewProps) {
         <Button variant="primary" onClick={() => make(true)}>{t('locations.HeadOffice.change')}</Button>
       </>
     )}>
+      <PagesTitle of={props} />
       {all.trial && template && (
         <div class="loc-card">
           <p><strong>{t('locations.Changes.trial', { count: all.trial.length })}</strong> {t('locations.Changes.trial_help')}</p>
@@ -93,6 +95,7 @@ export function Changes({ siteId, all, reload }: ViewProps) {
         )}
       {making && <ChangeForm siteId={siteId} all={all} close={() => make(false)} done={() => { make(false); list.reload(); reload(); }} />}
       {trying && <Trial rows={all.rows} close={() => tryFirst(false)} start={(few) => { tryFirst(false); void run('trial', 'PUT', '/trial', { few }, t('locations.Changes.trial_begun')); }} />}
+      {websites}
     </Screen>
   );
 }

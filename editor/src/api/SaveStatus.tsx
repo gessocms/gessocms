@@ -22,6 +22,8 @@ export interface SaveView {
   /** The server did not answer the last time we asked. */
   offline: boolean;
   editable: boolean;
+  /** Head office keeps it the same at all locations. */
+  fixed?: boolean;
   /** Everyone else with it open. */
   people: Person[];
   /** Something that just happened, shown for a moment instead of "Saved". */
@@ -164,6 +166,7 @@ export function SaveStatus({ view, act }: { view: SaveView; act: SaveActions }) 
             {text}
           </span>
         ))}
+      {view.fixed && <a class="save-state" href="?tab=Head%20office">{t('api.SaveStatus.fixed_by_head_office')}</a>}
       <span class="sr-only" role="status">
         {state === 'saving' || state === 'loading' ? '' : text}
       </span>

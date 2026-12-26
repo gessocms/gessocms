@@ -8005,6 +8005,10 @@
     "Go to",
     "Ir para"
   ],
+  "menu.head_office": [
+    "Head office",
+    "Matriz"
+  ],
   "menu.menu": [
     "Menu",
     "Menu"
@@ -9698,5 +9702,9 @@
   "menu.locations": [
     "Locations",
     "Unidades"
+  ],
+  "menu.shared": [
+    "Shared",
+    "Compartilhado"
   ]
 }

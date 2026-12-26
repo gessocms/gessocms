@@ -396,7 +396,7 @@ export function Extensions({
                   >
                     {item.enabled ? t('pages.Extensions.disable') : t('pages.Extensions.enable')}
                   </Button>
-                  {item.id === 'locations' && item.enabled && <a class="g-button" href={tabUrl('Locations')} onClick={follow}>{t('locations.Changes.open')}</a>}
+                  {['locations', 'brand'].includes(item.id) && item.enabled && <a class="g-button" href={tabUrl('Locations')} onClick={follow}>{t('locations.Changes.open')}</a>}
                   <Button onClick={() => dispatch({ type: 'select', id: item.id })}>{t('pages.Extensions.settings')}</Button>
                   <Button
                     disabled={!can || busy === item.id}

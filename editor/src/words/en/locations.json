@@ -158,6 +158,7 @@
     "one": "1 own version",
     "other": "{count} own versions"
   },
+  "HeadOffice.with_a_page": "Locations with a page on this website",
   "HeadOffice.with_own": "With something of its own",
   "HeadOffice.written": {
     "one": "1 location was saved as a draft.",

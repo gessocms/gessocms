@@ -127,6 +127,11 @@ async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
     const { Forms } = import.meta.env.DEV ? await import('./Forms') : await import(/* @vite-ignore */ url);
     return () => <Forms siteId={siteId} writer={can('publish')} />;
   }
+  if (tab === 'Head office') {
+    const url = './brand.js';
+    const { Brand } = import.meta.env.DEV ? await import('../brand/Brand') : await import(/* @vite-ignore */ url);
+    return () => <Brand siteId={siteId} />;
+  }
   if (tab === 'Import') {
     const url = './imports.js';
     const { Imports } = import.meta.env.DEV ? await import('../imports/Imports') : await import(/* @vite-ignore */ url);

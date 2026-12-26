@@ -58,6 +58,14 @@ export interface Desk {
   homeWaits: boolean;
   /** The site has more than one. */
   languages?: boolean;
+  /** One brand with many websites: which side this one is. Absent while that add-on is off. */
+  brand?: {
+    side: 'office' | 'home' | '';
+    /** Questions of locations that wait for an answer. */
+    requests: number;
+    /** Those of them about what a location wrote. */
+    content: number;
+  };
 }
 
 /** How many rows the list of what waits has. New messages are one of them. */

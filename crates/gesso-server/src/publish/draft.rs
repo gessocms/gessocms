@@ -440,14 +440,14 @@ async fn is_unread(state: &AppState, target: &Target) -> Res<bool> {
         .is_some())
 }
 
-type Page = ([(HeaderName, HeaderValue); 3], Html<String>);
+type Seen = ([(HeaderName, HeaderValue); 3], Html<String>);
 
 /// The page of a location as it would be with `change`, which nobody made yet.
-pub(crate) async fn with_change(state: &AppState, item: &str, change: Change) -> Res<Page> {
+pub(crate) async fn with_change(state: &AppState, item: &str, change: Change) -> Res<Seen> {
     let of = (Of::Live, None, Some(change));
     let (reach, target) = (&Reach::Everywhere, Target::item(item));
     let draft = Draft::made(state, reach, &target, None, of, Around::Live, 1).await?;
-    respond(draft, 1, false).await
+    respond(draft, 1, false, |html| html).await
 }
 
 /// The page of a draft as visitors would see it, without anything that runs.
@@ -457,9 +457,28 @@ pub(super) async fn preview(
     _turn: Turn,
     Subject(target): Subject,
     Query(look): Query<Look>,
-) -> Res<Page> {
+) -> Res<Seen> {
+    shown_as(&state, &reach, &target, &look, |html| html).await
+}
+
+/// The same, as `say` changes it.
+pub(crate) async fn preview_as(
+    state: &AppState,
+    target: &Target,
+    say: impl FnOnce(String) -> String + Send + 'static,
+) -> Res<Seen> {
+    shown_as(state, &Reach::Everywhere, target, &Look::default(), say).await
+}
+
+async fn shown_as(
+    state: &AppState,
+    reach: &Reach,
+    target: &Target,
+    look: &Look,
+    say: impl FnOnce(String) -> String + Send + 'static,
+) -> Res<Seen> {
     let number = look.page.unwrap_or(1).max(1);
-    let draft = Draft::load(&state, &reach, &target, look.item.as_deref(), number).await?;
+    let draft = Draft::load(state, reach, target, look.item.as_deref(), number).await?;
     if draft.path.is_none() {
         let why = match (&draft.item, draft.shape()) {
             (None, Some(_)) => {
@@ -469,16 +488,21 @@ pub(super) async fn preview(
         };
         return Err(ApiError::conflict(why).into());
     }
-    let closed = !look.outside && is_unread(&state, &target).await?;
-    respond(draft, number, closed).await
+    let closed = !look.outside && is_unread(state, target).await?;
+    respond(draft, number, closed, say).await
 }
 
-async fn respond(mut draft: Draft, number: u32, closed: bool) -> Res<Page> {
+async fn respond(
+    mut draft: Draft,
+    number: u32,
+    closed: bool,
+    say: impl FnOnce(String) -> String + Send + 'static,
+) -> Res<Seen> {
     let filled = draft.filled.take();
     let filled = filled.filter(|filled| number <= filled.pages.max(1));
     let filled = filled.ok_or_else(ApiError::not_found)?;
     let shown = blocking(move || {
-        let html = draft.site.html(&filled.page)?;
+        let html = say(draft.site.html(&filled.page)?);
         draft.site.texts.check()?;
         Ok(match closed {
             true => (

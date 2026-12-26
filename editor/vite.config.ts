@@ -48,6 +48,7 @@ const ENTRIES = {
   search: 'src/search.ts',
   finder: 'src/finder.ts',
   locations: 'src/locations/HeadOffice.tsx',
+  brand: 'src/brand/Brand.tsx',
   locationRules: 'src/locations/Rules.tsx',
   locationParts: 'src/locations/Parts.tsx',
   extensions: 'src/pages/Extensions.tsx',

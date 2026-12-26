@@ -34,6 +34,8 @@ html:has(.item-screen) { scroll-padding: 112px 0 24px; }
 .item-facts small { color: var(--muted); font-size: var(--text-caption); }
 .item-title { margin-bottom: -8px; }
 .collections .item-title .title-input { padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none; color: var(--ink); font-size: clamp(1.75rem, 3vw, 2.375rem); font-weight: var(--heading); letter-spacing: -.035em; line-height: 1.2; }
+.collections:has(.item-fixed) .item-title .title-input:disabled { color: var(--muted); }
+.item-fixed { color: inherit; }
 .title-input:focus { outline: 0; }
 .title-input::placeholder { color: var(--muted); }
 .item-main .rt--field .rt-sheet { max-height: none; }

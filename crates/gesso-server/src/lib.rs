@@ -15,6 +15,7 @@ mod asked_tests;
 mod audit;
 pub mod auth;
 pub mod backup;
+mod brand;
 #[cfg(test)]
 mod busy_tests;
 pub mod cli;
@@ -94,6 +95,7 @@ pub async fn run(mut config: Config) -> Result<(), Box<dyn std::error::Error>> {
         Some(config::Command::Media(args)) => cli::media(args).await,
         Some(config::Command::Types(args)) => cli::types(args).await,
         Some(config::Command::Addon(args)) => addons::run_cli(&args),
+        Some(config::Command::Join(args)) => brand::run_cli(&mut config, args).await,
         None => serve(config).await,
     }
 }
@@ -211,6 +213,7 @@ async fn background(state: AppState) {
         mail::run(state.clone()),
         host::chores::run(state.clone()),
         addons::hooks::run(state.clone()),
+        brand::run(state.clone()),
         deploy::run(state)
     );
 }

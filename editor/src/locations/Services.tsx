@@ -11,14 +11,15 @@ import { follow } from '../ui/route';
 import { Screen } from '../ui/Screen';
 import { plainDay, readable } from '../ui/time';
 import { t } from '../words';
-import type { ViewProps } from './HeadOffice';
+import { PagesTitle, type ViewProps } from './HeadOffice';
 import { has, inWords, live, offers, read, today, type Offered, type Offers, type Question, type Where as At } from './model';
 import { isSaid, Where } from './Where';
 
 const LISTED = 100;
 
 /** Who offers what: one table, and the questions of locations above it. */
-export function Services({ siteId, all, reload }: ViewProps) {
+export function Services(props: ViewProps) {
+  const { siteId, all, reload, websites } = props;
   const got = useLoaded((signal) => read<Offers>(siteId, '/services', signal), [siteId]);
   const asked = useLoaded((signal) => read<{ requests: Question[] }>(siteId, '/requests', signal), [siteId]);
   const [query, search] = useState('');
@@ -54,6 +55,7 @@ export function Services({ siteId, all, reload }: ViewProps) {
   const set = (locations: string[], entry: string, offered: boolean | null) => void run('PUT', '/services', { locations, entries: [entry], offered });
   return (
     <Screen about={t('locations.Services.about')}>
+      <PagesTitle of={props} />
       {open.length > 0 && <Questions list={open} busy={busy} may={may} answer={(ids, yes, answer) => run('POST', '/requests', { ids, yes, answer }, yes ? t('locations.Services.approved') : t('locations.Services.declined'))} />}
       {!got.value ? got.error ? <Problem retry={got.reload}>{got.error}</Problem> : <Skeleton rows label={t('locations.Services.loading')} />
         : !entries.length || !all.rows.length ? <Empty title={t('locations.Services.none')}>{t('locations.Services.none_help')}</Empty>
@@ -113,6 +115,7 @@ export function Services({ siteId, all, reload }: ViewProps) {
         )}
       {about && got.value && <About entry={about} all={all} busy={busy} may={may} offers={got.value} close={() => look(undefined)}
         save={(where, clear) => void run('PUT', `/services/${about.id}`, { where, clear }, t('locations.Services.saved')).then((done) => done && look(undefined))} />}
+      {websites}
     </Screen>
   );
 }

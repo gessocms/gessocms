@@ -382,7 +382,9 @@ async fn resolve_url<R: Resolve>(
             }
         }
     }
-    let ip = *ips.first().ok_or(EgressError::Dns)?;
+    // `localhost` is often ::1 first, and servers there listen on 127.0.0.1.
+    let here = ips.iter().find(|ip| ip.is_ipv4() && ip.is_loopback());
+    let ip = *here.or(ips.first()).ok_or(EgressError::Dns)?;
     Ok(Dest {
         host: host
             .trim_start_matches('[')
@@ -695,6 +697,7 @@ pub struct Arriving {
     /// Read, and not given out yet.
     buf: Vec<u8>,
     total: usize,
+    max: usize,
     stream: Box<dyn AsyncRead + Send + Unpin>,
 }
 
@@ -705,12 +708,17 @@ impl Arriving {
             .map(|(_, v)| v.as_str())
     }
 
+    /// Take in this many bytes instead, for whoever writes them to a file.
+    pub(crate) fn up_to(self, max: usize) -> Self {
+        Self { max, ..self }
+    }
+
     /// The next bytes of the body. `None` at its end.
     pub async fn next(&mut self) -> Result<Option<Vec<u8>>, EgressError> {
         loop {
             if let Some(piece) = self.take()? {
                 self.total += piece.len();
-                if self.total > MAX_STREAM {
+                if self.total > self.max {
                     return Err(EgressError::TooLarge);
                 }
                 return Ok(Some(piece));
@@ -816,6 +824,7 @@ pub async fn open<R: Resolve>(
         frame: Frame::Over,
         buf: Vec::new(),
         total: 0,
+        max: MAX_STREAM,
         stream: Box::new(stream),
     };
     let end = loop {

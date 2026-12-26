@@ -1,0 +1,55 @@
+.brand-part { display: grid; gap: var(--space-4); min-width: 0; }
+.brand .g-tabs > [role=tabpanel] { min-width: 0; margin-top: var(--space-4); }
+.brand-tools, .brand-pages { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.brand-tools > .g-input[type=search] { flex: 1 1 200px; max-width: 320px; }
+.brand-tools > p { margin: 0; color: var(--muted); }
+.brand-decide > .g-input { flex: 1 1 200px; }
+.brand-count { margin: 0; color: var(--muted); font-size: var(--text-ui); }
+.brand-file { cursor: pointer; display: inline-flex; align-items: center; }
+.brand-file:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.brand-table small { display: block; color: var(--muted); font-weight: var(--regular); }
+.brand-table td, .brand-table th { vertical-align: top; }
+.brand-more { white-space: nowrap; }
+.brand-matrix td { text-align: center; }
+.brand-matrix thead th { vertical-align: bottom; min-width: 110px; }
+.brand-matrix thead .g-button { display: block; min-height: 0; padding: 0; color: var(--muted); font-weight: var(--regular); text-align: left; text-decoration: underline; white-space: normal; }
+.brand-matrix :is(th:first-child) { position: sticky; left: 0; z-index: 1; background: var(--surface); }
+.brand-matrix input { width: 20px; height: 20px; }
+.brand-matrix td[data-turned] { background: var(--plan-wash); }
+.brand-each > * { background: var(--wash); }
+.brand-save { position: sticky; bottom: var(--space-4); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); }
+.brand-save > span { margin-right: auto; }
+.brand-invited .connect-copy { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.brand-invited .connect-copy > .g-input { flex: 1 1 240px; width: auto; min-width: 0; }
+.brand .settings-card p { margin: 0; }
+.brand :is(.settings-card, td) a:not(.g-button) { color: inherit; }
+.brand .settings-card table small { display: block; }
+.brand .brand-what { max-height: 50vh; overflow: auto; }
+.brand-what > .g-button { justify-self: start; }
+.brand-choices fieldset + fieldset { margin-top: var(--space-4); }
+.brand-form form, .brand-form .g-dialog__body, .brand-send, .reach, .reach-names, .reach-list { display: grid; gap: var(--space-4); }
+.brand-form label:not(.check), .settings-card form > label { display: grid; gap: var(--space-2); }
+.brand-form :is(.g-input, textarea), .settings-card textarea { width: 100%; }
+.brand-form small { color: var(--muted); }
+.brand-form fieldset, .brand-send fieldset, .reach fieldset { display: grid; gap: var(--space-2); min-width: 0; }
+.brand fieldset, .reach { margin: 0; padding: 0; border: 0; }
+.brand :is(legend) { padding: 0; font-weight: var(--medium); }
+.brand-choices, .reach-list { max-height: 40vh; overflow: auto; }
+.reach-list { gap: var(--space-2); }
+.reach-modes, .brand-choice, .brand-views { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.brand-notes, .brand-open { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.brand-open { max-height: 50vh; overflow: auto; }
+.brand-open small, .brand-says { display: block; color: var(--muted); }
+.brand-text { white-space: pre-line; overflow-wrap: anywhere; }
+.brand-change details, .brand-send details { min-width: 0; }
+.brand summary { cursor: pointer; }
+@media (max-width: 640px) {
+  .brand-table thead { position: absolute; clip-path: inset(50%); }
+  .brand-table :is(tr, th, td) { display: block; border: 0; }
+  .brand-table tr { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
+  .brand-table :is(th, td) { padding: 2px 0; }
+  .brand-table td[data-label]::before { content: attr(data-label) ': '; color: var(--muted); }
+}
+.brand-below { margin-top: var(--space-8); padding-top: var(--space-4); border-top: 1px solid var(--line); }
+.brand-below > .loc-head { margin-bottom: var(--space-4); }
+.reach:disabled { opacity: .6; }

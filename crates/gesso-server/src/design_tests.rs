@@ -20,6 +20,10 @@ const CALLS: &[&str] = &[
     "gesso-db/src/targets.rs update_by",
     "gesso-server/src/appearance/around.rs parts::create_in",
     "gesso-server/src/appearance/overrides.rs update_by",
+    // Signed by head office. Who may take it over is in brand/tests.rs.
+    "gesso-server/src/brand/thing.rs create_in",
+    "gesso-server/src/brand/thing.rs parts::store_in",
+    "gesso-server/src/brand/thing.rs update_by",
     "gesso-server/src/content/first_pages.rs create_in",
     "gesso-server/src/content/first_pages.rs create_template_in",
     "gesso-server/src/content/languages.rs create_in",

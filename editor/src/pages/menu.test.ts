@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Collection, SubField } from '../collections/model';
 import type { Permission } from '../state/role';
-import { DESIGN, entries, entryOf, partOf, SETTINGS, sortOut, tabsOf } from './menu';
+import { DESIGN, entries, entryOf, officeTabs, partOf, SETTINGS, sortOut, tabsOf } from './menu';
 import { SETTINGS_TABS, SITE_TABS } from './settingsTabs';
 
 const refers = (...to: string[]) => to.map((collection, at) => ({ key: 'r' + at, name: collection, type: 'ref', options: { collection } })) as unknown as SubField[];
@@ -86,6 +86,42 @@ describe('what belongs to what', () => {
   });
 });
 
+describe('head office', () => {
+  const chain = [{ ...kind('locations', 'locations'), chain: 'locations' }, { ...kind('services', 'services'), chain: 'services' }] as Collection[];
+  const office = { side: 'office' as const, requests: 3, content: 1 };
+  const home = { side: 'home' as const, requests: 0, content: 0 };
+  const may = (role: string) => (permission: Permission) => ROLES[role].includes(permission);
+  const menu = (all: Collection[], brand?: Parameters<typeof entries>[4], role = 'owner') => entries(sortOut(all), may(role), false, true, brand);
+  const labels = (all: { label: string }[]) => all.map(({ label }) => label);
+
+  it('has one entry for all locations, with a page here or a website of their own', () => {
+    expect(labels(menu([]))).not.toContain('Locations');
+    expect(labels(menu(chain))).toEqual(['Home', 'Locations', 'Pages', 'Media', 'Design', 'Settings']);
+    expect(labels(menu([], office))).toEqual(['Home', 'Pages', 'Media', 'Locations', 'Design', 'Settings']);
+    const both = menu(chain, office);
+    expect(labels(both)).toEqual(labels(menu(chain)));
+    expect(both.find(({ label }) => label === 'Locations')).toMatchObject({ url: '?tab=Locations', count: 3 });
+  });
+
+  it('is where a location sees what comes from there, also when it has locations itself', () => {
+    expect(labels(menu(chain, home))).toEqual(['Home', 'Locations', 'Pages', 'Media', 'Head office', 'Design', 'Settings']);
+    expect(labels(menu([], home, 'contributor'))).not.toContain('Head office');
+    const shown = menu([], home);
+    expect(entryOf('?tab=Head%20office', shown, sortOut([]))).toBe('Head office');
+    expect(entryOf('?tab=Locations', shown, sortOut([]))).toBe('Head office');
+    expect(entryOf('?tab=Locations', menu([], office), sortOut([]))).toBe('Locations');
+    expect(entryOf('?tab=Locations', menu([]), sortOut([]))).toBe('settings');
+  });
+
+  it('has the same parts for both, each once', () => {
+    const parts = ['Changed for many', 'Who offers what', 'Added by locations'];
+    expect(labels(tabsOf(sortOut(chain), 'locations', may('editor'), office))).toEqual(['Locations', ...parts, 'Services']);
+    expect(labels(officeTabs(false, office))).toEqual(['Changed for many', 'Who offers what (2)', 'Added by locations (1)', 'Shared']);
+    expect(labels(tabsOf(sortOut(chain), 'locations', may('owner'), office))).toEqual(['Locations', ...labels(officeTabs(true, office)), 'Services']);
+    expect(officeTabs(false, home)).toEqual([]);
+  });
+});
+
 describe('where an address belongs', () => {
   const sorted = sortOut([...blog, kind('prices', null)]);
   const shown = entries(sorted, () => true, true);
@@ -117,7 +153,7 @@ describe('where an address belongs', () => {
   });
 
   it('has a place for every screen there is', () => {
-    const own = ['Overview', 'Analytics', 'Pages', 'Languages', 'Media', 'More', 'Calendar', 'Forms', 'Locations', 'Account'];
+    const own = ['Overview', 'Analytics', 'Pages', 'Languages', 'Media', 'More', 'Calendar', 'Forms', 'Locations', 'Head office', 'Account'];
     const placed = [...own, ...DESIGN.map(({ id }) => id), ...SETTINGS.flatMap(({ screens }) => screens.map(({ id }) => id))];
     expect(placed.sort()).toEqual([...Object.keys(SITE_TABS), ...Object.keys(SETTINGS_TABS)].sort());
     expect(partOf('Webhooks')?.label).toBe('Connections');

@@ -79,6 +79,7 @@ function start(host: GessoHost): Saves {
                 : status,
             offline,
             editable: canEdit(),
+            fixed: globalThis.__gesso?.fixed,
             // Oneself in another window is nobody to wait for.
             people: live?.people.filter((person) => !person.you) ?? [],
             note,

@@ -1,0 +1,1196 @@
+{
+  "Brand.a_location": [
+    "A location",
+    "Uma unidade"
+  ],
+  "Brand.connect": [
+    "Connect",
+    "Conectar"
+  ],
+  "Brand.head_office": [
+    "Head office",
+    "Matriz"
+  ],
+  "Brand.head_office_makes_one_for": [
+    "Head office makes one for each location. It counts once.",
+    "A matriz cria um para cada unidade. Vale uma vez só."
+  ],
+  "Brand.invitation_from_head_office": [
+    "Invitation from head office",
+    "Convite da matriz"
+  ],
+  "Brand.loading": [
+    "Loading",
+    "Carregando"
+  ],
+  "Brand.make_this_head_office": [
+    "Make this head office",
+    "Tornar este site a matriz"
+  ],
+  "Brand.name_of_the_brand": [
+    "Name of the brand",
+    "Nome da marca"
+  ],
+  "Brand.nobody_has_said_yet_whether": [
+    "Nobody has said yet whether this website is head office or a location. Owners do.",
+    "Ninguém disse ainda se este site é a matriz ou uma unidade. Os proprietários fazem isso."
+  ],
+  "Brand.one_head_office_and_a": [
+    "One head office, and a website for each location. Head office shares pages, services and the look, and sends a change to all of them at once. What a location writes itself stays.",
+    "Uma matriz e um site para cada unidade. A matriz compartilha páginas, serviços e a aparência, e envia uma alteração a todas de uma vez. O que cada unidade escreve fica."
+  ],
+  "Brand.this_website_is": [
+    "This website is",
+    "Este site é"
+  ],
+  "Brand.turn_it_on_under_settings": [
+    "Turn on “Brand network” under Settings, Add-ons, to connect the websites of several locations.",
+    "Ative a “Rede da marca” em Configurações, Complementos, para conectar os sites de várias unidades."
+  ],
+  "Changes.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "Changes.could_not_be_put_in": [
+    "Could not be put in place",
+    "Não foi possível aplicar"
+  ],
+  "Changes.ends": [
+    " · Ends {ends}",
+    " · Termina {ends}"
+  ],
+  "Changes.failed": [
+    {
+      "one": "{count} could not put it in place",
+      "other": "{count} could not put it in place"
+    },
+    {
+      "one": "{count} não conseguiu aplicar",
+      "other": "{count} não conseguiram aplicar"
+    }
+  ],
+  "Changes.how_far_has_come": [
+    "How far “{title}” has come",
+    "Até onde “{title}” chegou"
+  ],
+  "Changes.its_time_has_not_come": [
+    "Its time has not come there",
+    "Lá ainda não chegou a hora"
+  ],
+  "Changes.loading_changes": [
+    "Loading changes",
+    "Carregando as alterações"
+  ],
+  "Changes.next_try": [
+    "Next try {nextAt}",
+    "Próxima tentativa {nextAt}"
+  ],
+  "Changes.not_connected_yet": [
+    "Not connected yet",
+    "Ainda sem conexão"
+  ],
+  "Changes.not_reachable_will_follow": [
+    "Not reachable, will follow",
+    "Sem contato, recebe depois"
+  ],
+  "Changes.of_back": [
+    {
+      "one": "Gone from {live} of {count} location",
+      "other": "Gone from {live} of {count} locations"
+    },
+    {
+      "one": "Retirada de {live} de {count} unidade",
+      "other": "Retirada de {live} de {count} unidades"
+    }
+  ],
+  "Changes.of_live": [
+    {
+      "one": "Online at {live} of {count}",
+      "other": "Online at {live} of {count}"
+    },
+    {
+      "one": "No ar em {live} de {count}",
+      "other": "No ar em {live} de {count}"
+    }
+  ],
+  "Changes.on_its_way": [
+    "On its way",
+    "A caminho"
+  ],
+  "Changes.open": [
+    {
+      "one": "{count} location is not there yet",
+      "other": "{count} locations are not there yet"
+    },
+    {
+      "one": "{count} unidade ainda não tem",
+      "other": "{count} unidades ainda não têm"
+    }
+  ],
+  "Changes.silent": [
+    {
+      "one": "{count} not reachable, will follow",
+      "other": "{count} not reachable, will follow"
+    },
+    {
+      "one": "{count} sem contato, recebe depois",
+      "other": "{count} sem contato, recebem depois"
+    }
+  ],
+  "Changes.starts": [
+    " · Begins {starts}",
+    " · Começa {starts}"
+  ],
+  "Changes.take_back_named": [
+    "Take it back: {title}",
+    "Desfazer: {title}"
+  ],
+  "Changes.take_back_question": [
+    "Take back “{title}” everywhere?",
+    "Desfazer “{title}” em todos os lugares?"
+  ],
+  "Changes.waits_for_a_click_there": [
+    "Waits for a click there",
+    "Espera um clique lá"
+  ],
+  "Changes.what_comes_back": [
+    {
+      "one": "What was there before comes back at {count} location.",
+      "other": "What was there before comes back at all {count} locations."
+    },
+    {
+      "one": "O que havia antes volta em {count} unidade.",
+      "other": "O que havia antes volta em todas as {count} unidades."
+    }
+  ],
+  "Changes.what_you_send_to_your": [
+    "What you send to your locations is listed here, with how far it has come.",
+    "Aqui aparece o que você envia às suas unidades e até onde chegou."
+  ],
+  "Home.actions": [
+    "Actions",
+    "Ações"
+  ],
+  "Home.ask_head_office": [
+    "Ask head office",
+    "Pedir à matriz"
+  ],
+  "Home.ask_to_put_it_online": [
+    "Ask to put it online",
+    "Pedir para colocar no ar"
+  ],
+  "Home.back_to_the_version_before": [
+    "Back to the version before",
+    "Voltar à versão anterior"
+  ],
+  "Home.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "Home.changed": [
+    "Changed",
+    "Alterado"
+  ],
+  "Home.connect_again": [
+    "Connect again",
+    "Conectar de novo"
+  ],
+  "Home.edit": [
+    "Edit",
+    "Editar"
+  ],
+  "Home.every_page_stays_online_as": [
+    "Every page stays online as it is, and from then on you can change all of it. No more changes come from head office. To come back, you need a new invitation.",
+    "Todas as páginas continuam no ar como estão e, a partir daí, você pode mudar tudo. Não chegam mais alterações da matriz. Para voltar, você precisa de um novo convite."
+  ],
+  "Home.facts_about_your_location": [
+    "Facts about your location",
+    "Dados da sua unidade"
+  ],
+  "Home.filled_in_here": [
+    "Filled in here",
+    "Preenchida aqui"
+  ],
+  "Home.fixed": [
+    "Fixed",
+    "Fixo"
+  ],
+  "Home.free_to_change": [
+    "Free to change",
+    "Livre para mudar"
+  ],
+  "Home.from_head_office": [
+    {
+      "one": "{count} thing from head office",
+      "other": "{count} things from head office"
+    },
+    {
+      "one": "{count} coisa da matriz",
+      "other": "{count} coisas da matriz"
+    }
+  ],
+  "Home.from_which_day_optional": [
+    "From which day (optional)",
+    "A partir de que dia (opcional)"
+  ],
+  "Home.goes_away": [
+    "Goes away",
+    "Sai"
+  ],
+  "Home.head_office_decides_about_these": [
+    "Head office decides about these. Nothing changes until it approves.",
+    "A matriz decide sobre isto. Nada muda até ela aprovar."
+  ],
+  "Home.head_office_has_your_request": [
+    "Head office has your request.",
+    "A matriz recebeu seu pedido."
+  ],
+  "Home.head_office_keeps_a_place": [
+    "Head office keeps a place for them on its pages. What you put there stays when the pages change.",
+    "A matriz reserva um lugar para elas nas páginas dela. O que você colocar ali fica quando as páginas mudam."
+  ],
+  "Home.head_office_uses_them_in": [
+    "Head office uses them in its texts. A page that needs an empty one does not change until you fill it in.",
+    "A matriz usa esses dados nos textos dela. Uma página que precisa de um dado vazio não muda até você preencher."
+  ],
+  "Home.here": [
+    "Here",
+    "Aqui"
+  ],
+  "Home.last_contact": [
+    "Last contact {contactAt}.",
+    "Último contato: {contactAt}."
+  ],
+  "Home.leave": [
+    "Leave {name}?",
+    "Sair de {name}?"
+  ],
+  "Home.leave_2": [
+    "Leave",
+    "Sair"
+  ],
+  "Home.leave_this_brand": [
+    "Leave this brand",
+    "Sair desta marca"
+  ],
+  "Home.look_for_something_new": [
+    "Look for something new",
+    "Procurar novidades"
+  ],
+  "Home.move_the_page_in_the": [
+    "Move the page in the way to the trash",
+    "Mover para a lixeira a página que ocupa o lugar"
+  ],
+  "Home.name": [
+    "Name",
+    "Nome"
+  ],
+  "Home.needs_a_look": [
+    "Needs a look",
+    "Precisa de atenção"
+  ],
+  "Home.new": [
+    "New",
+    "Novo"
+  ],
+  "Home.new_invitation": [
+    "New invitation",
+    "Novo convite"
+  ],
+  "Home.no_contact_yet": [
+    "No contact yet.",
+    "Ainda sem contato."
+  ],
+  "Home.not_all_of_it_is": [
+    "Not all of it is online",
+    "Nem tudo está no ar"
+  ],
+  "Home.nothing_there_yet": [
+    "Nothing there yet",
+    "Ainda não há nada"
+  ],
+  "Home.off": [
+    "Off",
+    "Não"
+  ],
+  "Home.on": [
+    "On",
+    "Sim"
+  ],
+  "Home.online": [
+    "Online",
+    "No ar"
+  ],
+  "Home.reason": [
+    "Reason",
+    "Motivo"
+  ],
+  "Home.save": [
+    "Save",
+    "Salvar"
+  ],
+  "Home.something_new_from_head_office": [
+    "Something new from head office",
+    "Novidades da matriz"
+  ],
+  "Home.switch_off": [
+    "Switch off",
+    "Desativar"
+  ],
+  "Home.switch_on": [
+    "Switch on",
+    "Ativar"
+  ],
+  "Home.take_it_over": [
+    "Take it over",
+    "Aplicar"
+  ],
+  "Home.the_connection_has_ended_ask": [
+    "The connection has ended. Ask head office for a new invitation and connect again.",
+    "A conexão terminou. Peça à matriz um novo convite e conecte de novo."
+  ],
+  "Home.the_version_before_is_back": [
+    "The version before is back.",
+    "A versão anterior voltou."
+  ],
+  "Home.the_version_of_head_office": [
+    "The version of head office is back.",
+    "A versão da matriz voltou."
+  ],
+  "Home.this_website_is_a_location": [
+    "This website is a location of {name}. What is fixed comes from there. Everything else is yours.",
+    "Este site é uma unidade de {name}. O que é fixo vem de lá. Todo o resto é seu."
+  ],
+  "Home.up_to_date": [
+    "Up to date",
+    "Em dia"
+  ],
+  "Home.use_the_one_of_head": [
+    "Use the one of head office",
+    "Usar a da matriz"
+  ],
+  "Home.waiting_for_the_first_pages": [
+    "Waiting for the first pages",
+    "Esperando as primeiras páginas"
+  ],
+  "Home.what_you_offer": [
+    "What you offer",
+    "O que você oferece"
+  ],
+  "Home.working": [
+    "Working…",
+    "Trabalhando…"
+  ],
+  "Home.you_can_add_entries": [
+    " · You can add entries",
+    " · Você pode adicionar entradas"
+  ],
+  "Home.you_changed_these_they_stay": [
+    "These stay as they are here until you use the version of head office again.",
+    "Aqui isto fica como está até você usar de novo a versão da matriz."
+  ],
+  "Home.your_own_sections": [
+    "Your own sections",
+    "Suas próprias seções"
+  ],
+  "Home.your_own_versions": [
+    "What you changed",
+    "O que você mudou"
+  ],
+  "Home.your_requests": [
+    "Your requests",
+    "Seus pedidos"
+  ],
+  "Office.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "Office.changes_go_online_at_the": [
+    "Changes go online at the locations by themselves",
+    "As alterações entram no ar sozinhas nas unidades"
+  ],
+  "Office.head_office": [
+    "Head office",
+    "Matriz"
+  ],
+  "Office.head_office_of": [
+    "Head office of {name}.",
+    "Matriz de {name}."
+  ],
+  "Office.name_of_the_brand": [
+    "Name of the brand",
+    "Nome da marca"
+  ],
+  "Office.otherwise_somebody_at_each_location": [
+    "Otherwise somebody at each location reads what is new and takes it over with a click.",
+    "Senão, alguém em cada unidade lê o que há de novo e aplica com um clique."
+  ],
+  "Office.own_websites": [
+    "Locations with a website of their own",
+    "Unidades com site próprio"
+  ],
+  "Office.save": [
+    "Save",
+    "Salvar"
+  ],
+  "Office.send_a_change": [
+    "Send a change",
+    "Enviar uma alteração"
+  ],
+  "Office.settings": [
+    "Settings",
+    "Configurações"
+  ],
+  "Office.values_that_each_location_fills": [
+    "Values that each location fills in",
+    "Dados que cada unidade preenche"
+  ],
+  "Office.write_or_in_a_text": [
+    "Write {city} or {phone} in a text, and each location shows its own. Names of values have small letters, digits and _, with commas between them.",
+    "Escreva {city} ou {phone} em um texto, e cada unidade mostra o seu. Os nomes têm letras minúsculas, números e _, com vírgulas entre eles."
+  ],
+  "Requests.agree": [
+    {
+      "one": "Approve ({count})",
+      "other": "Approve ({count})"
+    },
+    {
+      "one": "Aprovar ({count})",
+      "other": "Aprovar ({count})"
+    }
+  ],
+  "Requests.agreed": [
+    "Approved",
+    "Aprovado"
+  ],
+  "Requests.agreed_2": [
+    "Approved.",
+    "Aprovado."
+  ],
+  "Requests.agreed_on_its_day": [
+    "Approved, on its day",
+    "Aprovado, no dia marcado"
+  ],
+  "Requests.all": [
+    "All",
+    "Todos"
+  ],
+  "Requests.answer_optional": [
+    "Answer (optional)",
+    "Resposta (opcional)"
+  ],
+  "Requests.answer_to_the_location": [
+    "Answer to the location",
+    "Resposta à unidade"
+  ],
+  "Requests.answered_before": [
+    "Answered before",
+    "Já respondidos"
+  ],
+  "Requests.decline": [
+    {
+      "one": "Decline ({count})",
+      "other": "Decline ({count})"
+    },
+    {
+      "one": "Recusar ({count})",
+      "other": "Recusar ({count})"
+    }
+  ],
+  "Requests.declined": [
+    "Declined",
+    "Recusado"
+  ],
+  "Requests.declined_2": [
+    "Declined.",
+    "Recusado."
+  ],
+  "Requests.from": [
+    " · From {day}",
+    " · A partir de {day}"
+  ],
+  "Requests.its_pictures_are_not_here": [
+    " Its pictures are not here yet. Add them to the part.",
+    " As imagens dela ainda não estão aqui. Adicione à parte."
+  ],
+  "Requests.loading_requests": [
+    "Loading requests",
+    "Carregando os pedidos"
+  ],
+  "Requests.over": [
+    "Over",
+    "Encerrado"
+  ],
+  "Requests.put_online": [
+    "Put online: {title}",
+    "Colocar no ar: {title}"
+  ],
+  "Requests.switch_off": [
+    "Switch off {title}",
+    "Desativar {title}"
+  ],
+  "Requests.switch_on": [
+    "Switch on {title}",
+    "Ativar {title}"
+  ],
+  "Requests.there_is_a_shared_part": [
+    "There is a shared part with it now, as a draft. Put it on a page and send it.",
+    "Agora há uma parte compartilhada com isso, como rascunho. Coloque em uma página e envie."
+  ],
+  "Requests.waits_for_an_answer": [
+    "Waits for an answer",
+    "Espera resposta"
+  ],
+  "Requests.when_a_location_asks_to": [
+    "When a location asks to put something online, you decide here. What locations wrote themselves is listed here too.",
+    "Quando uma unidade pede para colocar algo no ar, você decide aqui. O que as unidades escreveram também aparece aqui."
+  ],
+  "Send.a_place_goes_away": [
+    "A place goes away",
+    "Um lugar sai"
+  ],
+  "Send.as_it_was_sent": [
+    "As it was sent",
+    "Como foi enviado"
+  ],
+  "Send.at": [
+    {
+      "one": "{count} location",
+      "other": "{count} locations"
+    },
+    {
+      "one": "{count} unidade",
+      "other": "{count} unidades"
+    }
+  ],
+  "Send.before_it_goes_out": [
+    "Before it goes out",
+    "Antes de enviar"
+  ],
+  "Send.by_the_clock_of_each": [
+    "By the clock of each location. After the end, what was there before is back.",
+    "Pelo relógio de cada unidade. Depois do fim, volta o que havia antes."
+  ],
+  "Send.changed": [
+    "Changed",
+    "Alterado"
+  ],
+  "Send.choose_something_to_send": [
+    "Choose something to send.",
+    "Escolha algo para enviar."
+  ],
+  "Send.choose_under_shared_what_locations": [
+    "Choose under Shared what locations have, and send it then.",
+    "Escolha em Compartilhado o que as unidades têm e envie depois."
+  ],
+  "Send.goes_along_because_it_is": [
+    "Goes along, because it is needed: {along}.",
+    "Vai junto, porque é necessário: {along}."
+  ],
+  "Send.goes_away": [
+    "Goes away",
+    "Sai"
+  ],
+  "Send.is_empty_there_what_needs": [
+    "{missing}. {value} is empty there. What needs it does not change at these locations until it is filled in.",
+    "{missing}. Lá falta {value}. O que precisa disso não muda nessas unidades até ser preenchido."
+  ],
+  "Send.is_shown_as_it_is": [
+    "{unknown} is shown as it is written.",
+    "{unknown} aparece como está escrito."
+  ],
+  "Send.looking_at_each_location": [
+    "Looking at each location…",
+    "Verificando cada unidade…"
+  ],
+  "Send.looking_for_what_changed": [
+    "Looking for what changed",
+    "Procurando o que mudou"
+  ],
+  "Send.name_and_time": [
+    "Name and time",
+    "Nome e horário"
+  ],
+  "Send.new": [
+    "New",
+    "Novo"
+  ],
+  "Send.not_a_value": [
+    "Not a value",
+    "Não é um dado"
+  ],
+  "Send.not_reachable": [
+    "Not reachable",
+    "Sem contato"
+  ],
+  "Send.nothing_changed_since_the_last": [
+    "Nothing changed since the last time. You can send something again.",
+    "Nada mudou desde a última vez. Você pode enviar algo de novo."
+  ],
+  "Send.nothing_is_shared_yet": [
+    "Nothing is shared yet",
+    "Ainda não há nada compartilhado"
+  ],
+  "Send.own": [
+    {
+      "one": "{count} location has its own version:",
+      "other": "{count} locations have their own version:"
+    },
+    {
+      "one": "{count} unidade tem sua própria versão:",
+      "other": "{count} unidades têm sua própria versão:"
+    }
+  ],
+  "Send.own_version": [
+    "Own version",
+    "Versão própria"
+  ],
+  "Send.see_as_it_is_in": [
+    "See “{seen}” as it is in",
+    "Ver “{seen}” como fica em"
+  ],
+  "Send.send_a_change": [
+    "Send a change",
+    "Enviar uma alteração"
+  ],
+  "Send.sending": [
+    "Sending…",
+    "Enviando…"
+  ],
+  "Send.show_what_did_not_change": [
+    "Show what did not change",
+    "Mostrar o que não mudou"
+  ],
+  "Send.they_follow_when_they_are": [
+    "{named}. They follow when they are back.",
+    "{named}. Recebem quando voltarem."
+  ],
+  "Send.value_missing": [
+    "Value missing",
+    "Falta um dado"
+  ],
+  "Send.what": [
+    "What",
+    "O quê"
+  ],
+  "Send.what_stands_there_is_kept": [
+    "{places}: {flatMap}. What stands there is kept, but no page shows it any more.",
+    "{places}: {flatMap}. O que está ali é mantido, mas nenhuma página mostra mais."
+  ],
+  "Services.add_a_location_first": [
+    "Add a location first.",
+    "Adicione uma unidade primeiro."
+  ],
+  "Services.at_all_of_these": [
+    "{title} at all of these",
+    "{title} em todas estas"
+  ],
+  "Services.back": [
+    "Back",
+    "Voltar"
+  ],
+  "Services.by_location": [
+    "{name} by location",
+    "{name} por unidade"
+  ],
+  "Services.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "Services.change_where_it_is": [
+    "{title}: {audience}. Change where it is",
+    "{title}: {audience}. Mudar onde está"
+  ],
+  "Services.content_type": [
+    "Content type",
+    "Tipo de conteúdo"
+  ],
+  "Services.loading_services": [
+    "Loading services",
+    "Carregando os serviços"
+  ],
+  "Services.next": [
+    "Next",
+    "Próximo"
+  ],
+  "Services.no_services_yet": [
+    "No services yet",
+    "Ainda não há serviços"
+  ],
+  "Services.save": [
+    "Save",
+    "Salvar"
+  ],
+  "Services.save_and_publish": [
+    "Save and publish",
+    "Salvar e publicar"
+  ],
+  "Services.search_in": [
+    "Search in {name}",
+    "Pesquisar em {name}"
+  ],
+  "Services.share_a_content_type_under": [
+    "Share a content type under Shared, such as Services or Offers. Each of its entries can then be at all locations, at all except some, or only at some.",
+    "Compartilhe um tipo de conteúdo em Compartilhado, como Serviços ou Ofertas. Cada entrada pode estar em todas as unidades, em todas menos algumas ou só em algumas."
+  ],
+  "Services.show_more": [
+    "Show more",
+    "Mostrar mais"
+  ],
+  "Services.these": [
+    {
+      "one": "This {count}",
+      "other": "These {count}"
+    },
+    {
+      "one": "Esta {count}",
+      "other": "Estas {count}"
+    }
+  ],
+  "Services.turned": [
+    {
+      "one": "{count} box changed",
+      "other": "{count} boxes changed"
+    },
+    {
+      "one": "{count} caixa alterada",
+      "other": "{count} caixas alteradas"
+    }
+  ],
+  "Services.undo": [
+    "Undo",
+    "Desfazer"
+  ],
+  "Shared.blocks_that_can_stand_there": [
+    "Blocks that can stand there",
+    "Blocos que podem ficar ali"
+  ],
+  "Shared.button": [
+    "Button",
+    "Botão"
+  ],
+  "Shared.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "Shared.changed_since_it_was_sent": [
+    "Changed since it was sent",
+    "Mudou desde o envio"
+  ],
+  "Shared.choose_pages_shared_parts_content": [
+    "Choose pages, shared parts, content types with their entries, forms and the look. Locations get them with the next change you send.",
+    "Escolha páginas, partes compartilhadas, tipos de conteúdo com suas entradas, formulários e a aparência. As unidades recebem com a próxima alteração que você enviar."
+  ],
+  "Shared.colors_and_fonts": [
+    "Colors and fonts",
+    "Cores e fontes"
+  ],
+  "Shared.entries": [
+    {
+      "one": "{count} entry",
+      "other": "{count} entries"
+    },
+    {
+      "one": "{count} entrada",
+      "other": "{count} entradas"
+    }
+  ],
+  "Shared.everything_here_is_shared_already": [
+    "Everything here is shared already.",
+    "Tudo aqui já é compartilhado."
+  ],
+  "Shared.fields_that_each_location_can": [
+    "Fields that each location can fill in differently",
+    "Campos que cada unidade pode preencher do seu jeito"
+  ],
+  "Shared.filled_in_by_each_location": [
+    "Filled in by each location",
+    "Preenchida por cada unidade"
+  ],
+  "Shared.fixed": [
+    "Fixed",
+    "Fixo"
+  ],
+  "Shared.form": [
+    "Form",
+    "Formulário"
+  ],
+  "Shared.free_to_change": [
+    "Free to change",
+    "Livre para mudar"
+  ],
+  "Shared.gallery": [
+    "Gallery",
+    "Galeria"
+  ],
+  "Shared.head_office_reads_it_before": [
+    "Head office reads it before it goes online",
+    "A matriz lê antes de entrar no ar"
+  ],
+  "Shared.header_and_footer": [
+    "Header and footer",
+    "Cabeçalho e rodapé"
+  ],
+  "Shared.heading": [
+    "Heading",
+    "Título"
+  ],
+  "Shared.it_goes_from_the_websites": [
+    "It goes from the websites of all locations at once. Here it stays. What locations wrote themselves is not deleted.",
+    "Sai dos sites de todas as unidades de uma vez. Aqui fica. O que as unidades escreveram não é excluído."
+  ],
+  "Shared.link": [
+    "Link",
+    "Link"
+  ],
+  "Shared.list": [
+    "List",
+    "Lista"
+  ],
+  "Shared.list_of_entries": [
+    "List of entries",
+    "Lista de entradas"
+  ],
+  "Shared.loading_what_is_shared": [
+    "Loading what is shared",
+    "Carregando o que é compartilhado"
+  ],
+  "Shared.locations_can_add_entries_of": [
+    "Locations can add entries of their own",
+    "As unidades podem adicionar suas próprias entradas"
+  ],
+  "Shared.menu": [
+    "Menu",
+    "Menu"
+  ],
+  "Shared.not_sent_yet": [
+    "Not sent yet",
+    "Ainda não enviado"
+  ],
+  "Shared.nothing_is_shared_yet": [
+    "Nothing is shared yet",
+    "Ainda não há nada compartilhado"
+  ],
+  "Shared.only_some_kinds_of_blocks": [
+    "Only some kinds of blocks",
+    "Só alguns tipos de blocos"
+  ],
+  "Shared.parts_that_each_location_can": [
+    "Parts that each location can change",
+    "Partes que cada unidade pode mudar"
+  ],
+  "Shared.picture": [
+    "Picture",
+    "Imagem"
+  ],
+  "Shared.questions": [
+    "Questions",
+    "Perguntas"
+  ],
+  "Shared.quote": [
+    "Quote",
+    "Citação"
+  ],
+  "Shared.save": [
+    "Save",
+    "Salvar"
+  ],
+  "Shared.search": [
+    "Search",
+    "Pesquisar"
+  ],
+  "Shared.send_a_change": [
+    "Send a change",
+    "Enviar uma alteração"
+  ],
+  "Shared.share": [
+    "Share",
+    "Compartilhar"
+  ],
+  "Shared.share_something": [
+    "Share something",
+    "Compartilhar algo"
+  ],
+  "Shared.site_icon": [
+    "Site icon",
+    "Ícone do site"
+  ],
+  "Shared.stop_sharing": [
+    "Stop sharing {ending}?",
+    "Parar de compartilhar {ending}?"
+  ],
+  "Shared.stop_sharing_2": [
+    "Stop sharing",
+    "Parar de compartilhar"
+  ],
+  "Shared.table": [
+    "Table",
+    "Tabela"
+  ],
+  "Shared.text": [
+    "Text",
+    "Texto"
+  ],
+  "Shared.video": [
+    "Video",
+    "Vídeo"
+  ],
+  "Shared.waits": [
+    {
+      "one": "{count} thing is not at the locations yet.",
+      "other": "{count} things are not at the locations yet."
+    },
+    {
+      "one": "{count} coisa ainda não está nas unidades.",
+      "other": "{count} coisas ainda não estão nas unidades."
+    }
+  ],
+  "Shared.what_is_free": [
+    "What is free",
+    "O que é livre"
+  ],
+  "Shared.what_is_free_2": [
+    "What is free: {one}",
+    "O que é livre: {one}"
+  ],
+  "Shared.what_locations_may_do_with": [
+    "What locations may do with {one}",
+    "O que as unidades podem fazer com {one}"
+  ],
+  "Table.actions": [
+    "Actions",
+    "Ações"
+  ],
+  "Table.add_location": [
+    "Add location",
+    "Adicionar unidade"
+  ],
+  "Table.add_the_first_one_or": [
+    "Add the first one, or all of them from a table. Each gets an invitation for its website.",
+    "Adicione a primeira, ou todas a partir de uma tabela. Cada uma recebe um convite para o seu site."
+  ],
+  "Table.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "Table.columns_without_a_value_of": [
+    "Columns without a value of this name are left out: {strange}. Add them under Settings first if you need them.",
+    "Colunas sem um dado com esse nome ficam de fora: {strange}. Se precisar delas, adicione antes em Configurações."
+  ],
+  "Table.copy_it_now_it_is": [
+    "Copy it now, it is not shown again. It counts once and for 7 days. Whoever has it can connect a website as this location.",
+    "Copie agora, não aparece de novo. Vale uma vez só e por 7 dias. Quem tiver o convite pode conectar um site como esta unidade."
+  ],
+  "Table.count": [
+    {
+      "one": "{count} location",
+      "other": "{count} locations"
+    },
+    {
+      "one": "{count} unidade",
+      "other": "{count} unidades"
+    }
+  ],
+  "Table.edit": [
+    "Edit {name}",
+    "Editar {name}"
+  ],
+  "Table.edit_2": [
+    "Edit",
+    "Editar"
+  ],
+  "Table.gesso_join": [
+    "gesso join",
+    "gesso join"
+  ],
+  "Table.i_have_it": [
+    "I have it",
+    "Já copiei"
+  ],
+  "Table.in_a_website_that_is": [
+    "In a website that is there already: turn on Brand network, open Locations and paste the invitation. For a new website, on its server: {code} and the invitation.",
+    "Em um site que já existe: ative a rede da marca, abra Unidades e cole o convite. Para um site novo, no servidor dele: {code} e o convite."
+  ],
+  "Table.invitations": [
+    {
+      "one": "Invitation",
+      "other": "{count} invitations"
+    },
+    {
+      "one": "Convite",
+      "other": "{count} convites"
+    }
+  ],
+  "Table.invited": [
+    "Invited",
+    "Convidada"
+  ],
+  "Table.it_switches_services_on_and": [
+    "It switches services on and off without asking",
+    "Ativa e desativa serviços sem pedir"
+  ],
+  "Table.its_website_keeps_running_with": [
+    "Its website keeps running with everything on it, and gets no more changes. It can be invited again later.",
+    "O site continua funcionando com tudo o que tem e não recebe mais alterações. Dá para convidar de novo depois."
+  ],
+  "Table.last_contact": [
+    "Last contact",
+    "Último contato"
+  ],
+  "Table.left": [
+    "Left",
+    "Saiu"
+  ],
+  "Table.loading_locations": [
+    "Loading locations",
+    "Carregando as unidades"
+  ],
+  "Table.more_for": [
+    "More for {name}",
+    "Mais para {name}"
+  ],
+  "Table.name": [
+    "Name",
+    "Nome"
+  ],
+  "Table.new_invitation": [
+    "New invitation",
+    "Novo convite"
+  ],
+  "Table.no_locations_yet": [
+    "No locations yet",
+    "Ainda não há unidades"
+  ],
+  "Table.otherwise_it_asks_and_nothing": [
+    "Otherwise it asks, and nothing changes until you approve it.",
+    "Senão, ela pede, e nada muda até você aprovar."
+  ],
+  "Table.remove": [
+    "Remove {name}?",
+    "Remover {name}?"
+  ],
+  "Table.remove_2": [
+    "Remove",
+    "Remover"
+  ],
+  "Table.rows_known": [
+    {
+      "one": "{count} location in the table. {known} of them is here already and gets these values and groups. A new one gets an invitation.",
+      "other": "{count} locations in the table. {known} of them are here already and get these values and groups. New ones get an invitation."
+    },
+    {
+      "one": "{count} unidade na tabela. {known} delas já está aqui e recebe estes dados e grupos. Uma nova recebe um convite.",
+      "other": "{count} unidades na tabela. {known} delas já estão aqui e recebem estes dados e grupos. As novas recebem um convite."
+    }
+  ],
+  "Table.save": [
+    "Save",
+    "Salvar"
+  ],
+  "Table.save_all": [
+    "Save all",
+    "Salvar tudo"
+  ],
+  "Table.save_all_as_a_file": [
+    "Save all as a file",
+    "Salvar todos em um arquivo"
+  ],
+  "Table.show": [
+    "Show",
+    "Mostrar"
+  ],
+  "Table.show_more": [
+    "Show more",
+    "Mostrar mais"
+  ],
+  "Table.such_as_texas_with_parking": [
+    "Such as Texas, With parking. With commas between them.",
+    "Por exemplo: Texas, Com estacionamento. Com vírgulas entre eles."
+  ],
+  "Table.this_table_has_no_column": [
+    "This table has no column “name”, or no rows. The first row holds the names of the columns: name, groups and your values.",
+    "Esta tabela não tem a coluna “name” ou não tem linhas. A primeira linha tem os nomes das colunas: name, groups e os seus dados."
+  ],
+  "Table.those_that_need_a_look": [
+    "Those that need a look",
+    "As que precisam de atenção"
+  ],
+  "Table.version": [
+    "Version",
+    "Versão"
+  ],
+  "Table.website": [
+    "Website",
+    "Site"
+  ],
+  "Table.where_it_stands": [
+    "Where it stands",
+    "Como está"
+  ],
+  "Table.without": [
+    "Without: {keys}",
+    "Sem: {keys}"
+  ],
+  "names.and_more": [
+    {
+      "one": "{names} and {count} more",
+      "other": "{names} and {count} more"
+    },
+    {
+      "one": "{names} e mais {count}",
+      "other": "{names} e mais {count}"
+    }
+  ],
+  "names.entry": [
+    "Entry",
+    "Entrada"
+  ],
+  "names.form": [
+    "Form",
+    "Formulário"
+  ],
+  "names.layout": [
+    "Layout",
+    "Layout"
+  ],
+  "names.look_and_menu": [
+    "Look and menu",
+    "Aparência e menu"
+  ],
+  "names.needs_a_look": [
+    "Needs a look",
+    "Precisa de atenção"
+  ],
+  "names.not_connected": [
+    "Not connected",
+    "Sem conexão"
+  ],
+  "names.not_reachable": [
+    "Not reachable",
+    "Sem contato"
+  ],
+  "names.on_its_way": [
+    "On its way",
+    "A caminho"
+  ],
+  "names.page": [
+    "Page",
+    "Página"
+  ],
+  "names.up_to_date": [
+    "Up to date",
+    "Em dia"
+  ],
+  "names.values": [
+    "Values",
+    "Dados"
+  ],
+  "names.waits_for_a_click_there": [
+    "Waits for a click there",
+    "Espera um clique lá"
+  ],
+  "names.without": [
+    "{said}, without {names}",
+    "{said}, sem {names}"
+  ]
+}

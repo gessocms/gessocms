@@ -9,7 +9,8 @@ import { follow, go } from '../ui/route';
 import { Screen } from '../ui/Screen';
 import { t } from '../words';
 import { ChangeForm } from './ChangeForm';
-import { viewUrl, type ViewProps } from './HeadOffice';
+import { viewUrl } from '../pages/menu';
+import { PagesTitle, type ViewProps } from './HeadOffice';
 import { ALL, read, type Act, type Free, type Place, type Section } from './model';
 import { KINDS } from './SectionForm';
 
@@ -23,7 +24,8 @@ interface Found {
 }
 
 /** What locations wrote themselves. Head office can use a section for everybody, or say the same everywhere again. */
-export function Added({ siteId, all, reload }: ViewProps) {
+export function Added(props: ViewProps) {
+  const { siteId, all, reload, websites } = props;
   const got = useLoaded((signal) => read<Found>(siteId, '/added', signal), [siteId]);
   const [act, change] = useState<Act>();
   const may = can('publish');
@@ -33,6 +35,7 @@ export function Added({ siteId, all, reload }: ViewProps) {
   const here = new Set(found.places.map(({ id }) => id));
   return (
     <Screen about={t('locations.Added.about')}>
+      <PagesTitle of={props} />
       {!blocks.length && !found.sections.length && !found.pages.length && <Empty title={t('locations.Added.none')}>{t('locations.Added.none_help')}</Empty>}
       {blocks.length > 0 && <h2 class="loc-title">{t('locations.Added.own')}</h2>}
       {blocks.map((block) => {
@@ -79,6 +82,7 @@ export function Added({ siteId, all, reload }: ViewProps) {
         </>
       )}
       {act && <ChangeForm siteId={siteId} all={all} act={act} where={ALL} close={() => change(undefined)} done={() => { change(undefined); reload(); go(viewUrl('changes')); }} />}
+      {websites}
     </Screen>
   );
 }

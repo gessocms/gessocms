@@ -167,6 +167,10 @@
     "Service",
     "Serviço"
   ],
+  "ChangeForm.shown": [
+    "How it looks at",
+    "Como fica em"
+  ],
   "ChangeForm.until": [
     "Ends",
     "Termina"
@@ -559,6 +563,10 @@
       "other": "{count} versões próprias"
     }
   ],
+  "HeadOffice.with_a_page": [
+    "Locations with a page on this website",
+    "Unidades com uma página neste site"
+  ],
   "HeadOffice.with_own": [
     "With something of its own",
     "Com algo próprio"
@@ -654,6 +662,10 @@
   "Parts.from": [
     "from {day}",
     "a partir de {day}"
+  ],
+  "Parts.groups_fixed": [
+    "Head office decides which groups a location is in.",
+    "A matriz decide em quais grupos uma unidade está."
   ],
   "Parts.heading": [
     "Heading",
@@ -1044,13 +1056,5 @@
   "state.waiting": [
     "Changes not online",
     "Alterações fora do ar"
-  ],
-  "Parts.groups_fixed": [
-    "Head office decides which groups a location is in.",
-    "A matriz decide em quais grupos uma unidade está."
-  ],
-  "ChangeForm.shown": [
-    "How it looks at",
-    "Como fica em"
   ]
 }

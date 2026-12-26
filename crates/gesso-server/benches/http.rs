@@ -243,6 +243,7 @@ fn bench_config(data_dir: &std::path::Path, db_url: String) -> Config {
         setup_token: None,
         ai_test_base_url: None,
         allow_local_ai: false,
+        brand_local: false,
         allow_local_sso: false,
         webhook_test_allow_loopback: false,
         import_test_allow_loopback: false,

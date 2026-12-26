@@ -12,7 +12,7 @@ import { Around, Screen } from '../ui/Screen';
 import { go, useSearch } from '../ui/route';
 import { useDesk, waitsIn } from './desk';
 import { LeftEdits } from './LeftEdits';
-import { collectionAt, DESIGN, entries, entryOf, PAGES, partOf, SETTINGS, sortOut, tabsOf, viewTab, type Entry } from './menu';
+import { collectionAt, DESIGN, entries, entryOf, officeTabs, PAGES, partOf, SETTINGS, sortOut, tabsOf, viewTab, type Entry } from './menu';
 import { PageList } from './PageList';
 import { Parts } from './Parts';
 import { SideMenu } from './SideMenu';
@@ -137,14 +137,16 @@ export function Library({ select, name, search, ...tools }: SiteTools & {
   const { site, useLayout } = tools;
   const at = useSearch();
   const link = new URLSearchParams(at);
-  const tab = tabOf(at);
   const collections = useCollections(site.id);
   const sorted = useMemo(() => sortOut((collections ?? []).filter((c) => c.mine !== false)), [collections]);
   const state = useDesk(site.id);
+  const asked = tabOf(at);
+  // A website of one location has no list of them, and that address leads to what it has from head office.
+  const tab = asked === 'Locations' && state.desk?.brand?.side === 'home' && !collections?.some((c) => c.chain === 'locations') ? 'Head office' : asked;
   const [opened, setOpened] = useState<string>();
   useEffect(() => onOpened(setOpened), []);
   const main = useRef<HTMLElement>(null);
-  const shown = useEntries(site.id, name, entries(sorted, can, !!state.desk?.messages.forms, everywhere()), !!collections && !!state.desk);
+  const shown = useEntries(site.id, name, entries(sorted, can, !!state.desk?.messages.forms, everywhere(), state.desk?.brand), !!collections && !!state.desk);
   // The first choice of the menu moves people on into the screen it opened, and so does a link that went with the last one.
   const before = useRef(at);
   useEffect(() => {
@@ -165,7 +167,10 @@ export function Library({ select, name, search, ...tools }: SiteTools & {
   const design = DESIGN.some(({ id }) => id === tab) && !list && !inItem;
   const chain = tab === 'Locations' ? collections?.find((c) => c.chain === 'locations') : undefined;
   const kind = one ?? (tab === 'Calendar' ? sorted.main[0] : chain);
-  const lists = tabsOf(sorted, kind?.id ?? '', (permission) => everywhere() && can(permission));
+  // One brand with many websites is on the same screen as one website with many locations.
+  const brand = everywhere() && owner && state.desk?.brand?.side !== 'home' ? state.desk?.brand : undefined;
+  const lists = tab === 'Locations' && !chain && brand?.side === 'office' ? [{ id: tab, label: tabLabel(tab), url: tabUrl(tab) }, ...officeTabs(false, brand)]
+    : tabsOf(sorted, kind?.id ?? '', (permission) => everywhere() && can(permission), brand);
   const view = link.get('view');
   const title = tab === 'Overview' ? greeting(name)
     : tab === 'Collections' && list ? one?.name ?? shown.find(({ id }) => id === list)?.label ?? ''
@@ -180,7 +185,8 @@ export function Library({ select, name, search, ...tools }: SiteTools & {
       return <Fetched key={tab} load={loadHome} siteId={site.id} main={sorted.main.find((c) => c.adds !== false)} lacksPosts={!!collections && lacksPosts(collections)} collections={collections ?? []} state={state} asked={link.get('request')} newPage={newPage} />;
     }
     if (tab === 'Pages') return <PageList siteId={site.id} newPage={newPage} />;
-    if (tab === 'Locations') return <Fetched key={tab} load={loadLocations} siteId={site.id} />;
+    if (tab === 'Locations' && !state.desk && !state.failed) return <Screen><Skeleton rows label={t('pages.frame.opening')} /></Screen>;
+    if (tab === 'Locations') return <Fetched key={tab} load={loadLocations} siteId={site.id} brand={!!brand} />;
     if (tab === 'Languages') return <Fetched key={tab} load={loadLanguages} siteId={site.id} />;
     if (tab === 'Activity') return <Timeline />;
     if (tab === 'Calendar') return <Fetched key={tab} load={loadCalendar} siteId={site.id} />;
@@ -206,7 +212,7 @@ export function Library({ select, name, search, ...tools }: SiteTools & {
         {writer && site.id && <LeftEdits />}
         <Around.Provider value={{ title, tabs: !inItem && <>
           {!collections && (list || tab === 'Calendar') && <div class="parts" aria-hidden="true"><a>&nbsp;</a></div>}
-          {(one || chain || tab === 'Calendar') && <Parts label={lists[0]?.label ?? SITE_TABS.Calendar} tabs={lists} open={tab === 'Calendar' ? tab : chain && view ? viewTab(view) : kind!.id} />}
+          {(one || lists.length > 0 || tab === 'Calendar') && <Parts label={lists[0]?.label ?? SITE_TABS.Calendar} tabs={lists} open={tab === 'Calendar' ? tab : tab === 'Locations' && view ? viewTab(view) : kind?.id ?? tab} />}
           {state.desk?.languages && (tab === 'Pages' || tab === 'Languages') && <Parts label={SITE_TABS.Pages} tabs={PAGES} open={tab} />}
           {design && designer && <Parts label={t('pages.menu.design')} tabs={DESIGN} open={tab} />}
           {settings && owner && <Parts label={t('pages.menu.settings')} tabs={SETTINGS.map(({ label, screens: [first] }) => ({ ...first, label }))} open={settings.screens[0].id} />}

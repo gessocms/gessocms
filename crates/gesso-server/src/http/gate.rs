@@ -122,7 +122,7 @@ pub(super) fn decide(
     if path == "/healthz" {
         return Verdict::Free;
     }
-    if crate::manage::is_path(path) {
+    if crate::manage::is_path(path) || crate::brand::is_path(path) {
         // It knows nobody by a cookie, so the name it is called by does not
         // matter. A page of another website has no business there.
         return match source {

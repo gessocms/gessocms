@@ -240,6 +240,12 @@ pub async fn end_access(file: &Path) -> Result<(), DbError> {
         ("meta", "DELETE FROM meta WHERE key IN ('switch', 'last_backup')"),
         ("invites", "DELETE FROM invites WHERE used_at IS NULL"),
         ("challenges", "DELETE FROM challenges"),
+        // Two websites with one secret would both be the same location.
+        (
+            "brand_homes",
+            "UPDATE brand_homes SET sealed_token = '', ask_at = NULL,
+                 trouble = 'This website was put in place from a backup. Ask head office for a new invitation.'",
+        ),
         ("sso_attempts", "DELETE FROM sso_attempts"),
         ("ai_connections", "DELETE FROM ai_connections"),
         ("ai_codes", "DELETE FROM ai_codes"),

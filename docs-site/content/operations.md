@@ -151,6 +151,7 @@ A site moves whole, in either direction: from your computer to a server, from on
 | People, roles, passwords, recovery keys, two-step sign-in | Open invitations, reset links, preview links, links for support, connected AI apps and keys |
 | Saved passwords for mail, hosts and webhooks, everybody's own AI key and the one of the team, and what they used each month | `GESSO_SECRET` and every other variable or flag: set them on the new server |
 | The audit log | Backups that are on the old server, and the read-only switch |
+| The [locations](@/brand-network.md) of a head office, and its key | The connection of a location to its head office: connect again with a new invitation |
 | Planned pages whose time is still to come | Mail and webhooks that were waiting, and plans whose time has passed |
 
 - **Hosts and webhooks come along too.** The new server sends the site to the same places as the old one. Do not let both run with changes going live.

@@ -150,6 +150,8 @@ export interface ItemDoc extends Content {
   problems: Problem[];
   refs: Choice[];
   media: MediaItem[];
+  /** The fields that head office keeps the same at all locations. */
+  fixed?: string[];
 }
 
 export interface Kit {

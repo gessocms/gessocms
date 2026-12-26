@@ -819,6 +819,10 @@
     "Everything is saved",
     "Tudo está salvo"
   ],
+  "ItemEditor.fixed_by_head_office": [
+    "From head office. What is grey here is the same at all locations.",
+    "Da matriz. O que está em cinza é igual em todas as unidades."
+  ],
   "ItemEditor.is_sent_for_review_somebody": [
     "“{called}” is sent for review{note}. Somebody else can approve it now.",
     "“{called}” foi enviado para revisão{note}. Agora outra pessoa pode aprovar."

@@ -40,6 +40,19 @@ There is no release yet. This is what the first one will contain.
   scrolling, movement into view, and what changes while a button is pressed.
 - A media library for pictures, documents, audio and video.
 
+**Many locations**
+
+- **Brand network**, off by default: one head office, and a website for each
+  location on any server. Head office shares pages, parts, content types and the
+  look, and one change reaches all locations, all except some, or only some, at
+  once or by the clock of each. It shows how far a change has come, and takes it
+  back everywhere.
+- Texts with values of each location, such as `{city}`. A missing one is named
+  before anything goes out and is never shown to visitors.
+- Services that all locations have, except some. Locations ask to switch them on
+  or off, and add sections of their own in places that head office keeps.
+- `gesso join` connects a new, empty website to its head office.
+
 **Design**
 
 - Names for colors, sizes, shadows, widths, fonts, weights, line heights and
