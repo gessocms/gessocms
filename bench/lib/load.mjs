@@ -8,10 +8,13 @@
 // With a rate, requests start when they are due, whether or not earlier ones are
 // done, and the time counts from when they were due. A system that stalls cannot
 // hide it that way. Without a rate, each connection asks again as soon as it has
-// an answer, which shows the most a system can do.
+// an answer, which shows the most a system can do. "threads" shares that work.
+//
+// Only good answers count as answers per second: refusing is quick.
 import net from "node:net";
 import { performance } from "node:perf_hooks";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 
 const END = Buffer.from("\r\n\r\n");
 const LAST = Buffer.from("0\r\n\r\n");
@@ -28,19 +31,25 @@ class Connection {
     this.size = 0;
     this.need = null;
     this.busy = null;
-    this.socket = net.connect({ host: this.options.host, port: this.options.port, noDelay: true });
-    this.socket.on("data", (chunk) => this.read(chunk));
-    this.socket.on("error", () => {});
-    this.socket.on("close", () => {
+    this.answers = 0;
+    const socket = net.connect({ host: this.options.host, port: this.options.port, noDelay: true });
+    this.socket = socket;
+    socket.on("data", (chunk) => this.socket === socket && this.read(chunk));
+    socket.on("error", () => {});
+    socket.on("close", () => {
+      if (this.closed || this.socket !== socket) return;
       const lost = this.busy;
-      if (this.closed) return;
+      // A server may close a connection it has used before at any time. A browser
+      // asks again then, and so does this. The clock goes on.
+      const again = lost && this.answers > 0 && this.size === 0;
       this.open();
-      if (lost) this.done(this, { ...lost, status: 0, bytes: 0 });
+      if (again) this.send(lost.path, lost.due);
+      else if (lost) this.done(this, { ...lost, status: 0, bytes: 0 });
     });
   }
 
   send(path, due) {
-    this.busy = { due };
+    this.busy = { due, path };
     const more = this.options.ask?.[path];
     this.socket.write(`GET ${path} HTTP/1.1\r\nHost: ${this.options.name}\r\nAccept-Encoding: gzip\r\nUser-Agent: bench\r\n${more ? `${more}\r\n` : ""}\r\n`);
   }
@@ -74,7 +83,12 @@ class Connection {
     this.parts = [];
     this.size = 0;
     this.need = null;
-    if (this.closing) this.socket.end();
+    this.answers++;
+    if (this.closing) {
+      const old = this.socket;
+      this.open();
+      old.destroy();
+    }
     this.done(this, result);
   }
 
@@ -89,13 +103,17 @@ export function percentile(sorted, p) {
   return sorted[Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1)];
 }
 
-export async function load(options) {
-  const { paths, seconds, connections = 32, rate = null } = options;
+const good = (status) => status === 200 || status === 304;
+
+/** One thread of the load: every time, and what came back. */
+async function part(options) {
+  const { paths, seconds, connections, rate, first } = options;
   const times = [];
   const statuses = {};
   let bytes = 0;
-  let next = 0;
+  let next = first;
   let sent = 0;
+  let answered = 0;
   let running = true;
   const free = [];
   const waiting = [];
@@ -104,6 +122,7 @@ export async function load(options) {
     times.push(performance.now() - result.due);
     bytes += result.bytes;
     statuses[result.status] = (statuses[result.status] ?? 0) + 1;
+    if (running && good(result.status)) answered++;
     if (rate) {
       const due = waiting.shift();
       if (due !== undefined) connection.send(path(), due);
@@ -142,33 +161,51 @@ export async function load(options) {
     await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
   }
   running = false;
-  const inTime = times.length;
   const busy = performance.eventLoopUtilization(before).utilization;
   // What was asked in time may still be answered.
   const patience = performance.now() + 5000;
   while (times.length < sent && performance.now() < patience) await new Promise((r) => setTimeout(r, 20));
   for (const connection of all) connection.close();
-  const unanswered = sent - times.length;
-  times.sort((a, b) => a - b);
+  return { times: Float64Array.from(times), statuses, bytes, sent, answered, busy };
+}
+
+export async function load({ connections = 32, rate = null, threads = 1, ...options }) {
+  const { paths, seconds } = options;
+  const share = (n) => ({ ...options, connections: Math.ceil(connections / threads), rate: rate && rate / threads, first: Math.floor((n * paths.length) / threads) });
+  const parts = threads === 1 ? [await part(share(0))] : await Promise.all(Array.from({ length: threads }, (_, n) =>
+    new Promise((resolve, reject) => {
+      new Worker(fileURLToPath(import.meta.url), { workerData: { load: share(n) } }).once("message", resolve).once("error", reject);
+    })));
+  const sum = (what) => parts.reduce((total, p) => total + what(p), 0);
+  const sent = sum((p) => p.sent);
+  const count = sum((p) => p.times.length);
+  const times = new Float64Array(count);
+  parts.reduce((at, p) => (times.set(p.times, at), at + p.times.length), 0);
+  times.sort();
+  const statuses = {};
+  for (const p of parts) for (const [status, n] of Object.entries(p.statuses)) statuses[status] = (statuses[status] ?? 0) + n;
   const round = (value) => (value === null ? null : Number(value.toFixed(3)));
   return {
     rate,
     connections,
+    threads,
     seconds,
     sent,
-    perSecond: Math.round(inTime / seconds),
+    perSecond: Math.round(sum((p) => p.answered) / seconds),
     p50: round(percentile(times, 50)),
     p95: round(percentile(times, 95)),
     p99: round(percentile(times, 99)),
     max: round(times.at(-1) ?? null),
-    bytesPerAnswer: Math.round(bytes / Math.max(1, times.length)),
-    failed: unanswered + Object.entries(statuses).reduce((sum, [status, n]) => sum + (["200", "304"].includes(status) ? 0 : n), 0),
+    bytesPerAnswer: Math.round(sum((p) => p.bytes) / Math.max(1, count)),
+    failed: sent - count + Object.entries(statuses).reduce((total, [status, n]) => total + (good(Number(status)) ? 0 : n), 0),
     statuses,
     // Above 0.8 the generator is the limit, and the system could do more.
-    generatorBusy: Number(busy.toFixed(2)),
+    generatorBusy: Number(Math.max(...parts.map((p) => p.busy)).toFixed(2)),
   };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (!isMainThread && workerData?.load) {
+  parentPort.postMessage(await part(workerData.load));
+} else if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   console.log(JSON.stringify(await load(JSON.parse(process.argv[2]))));
 }
