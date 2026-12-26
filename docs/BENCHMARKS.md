@@ -255,7 +255,7 @@ another folder can differ by 0.1 MB:
 | the last step of the build is for speed | -380,000 |
 
 With site languages, the write API, teams, roles of one's own and add-ons on top,
-the program has 36,378,656 bytes.
+the program has 36,361,968 bytes.
 
 The pointer also doubles what the content API answers at most, with 1,000 posts:
 from 36,019 (32,514-36,934) lists in a second to 74,101 (48,823-74,527). Cores no
