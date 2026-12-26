@@ -79,6 +79,11 @@ test('in both positions the page says how to connect an app, what the AI never g
   }
 });
 
+test('an installer on this website is the file that it serves', () => {
+  if (site.install) assert.equal(site.install, `${site.url}/install.sh`);
+  assert.match(readFileSync(at('../install.sh'), 'utf8'), /there is no release yet\. Build from source/);
+});
+
 test('what was only tried with stand-ins and examples says so, until it was tried for real', () => {
   const now = draw({ appsTried: false, movesTried: false });
   assert.match(now, /not with Claude or ChatGPT themselves/);
@@ -200,6 +205,10 @@ test('it is served with its headers, and a wrong address gets the page for that'
     assert.equal(start.status, 200);
     assert.match(start.headers.get('content-security-policy'), /default-src 'none'/);
     assert.match((await fetch(`${base}/${/href="\/(assets\/style[^"]+)"/.exec(page)[1]}`)).headers.get('cache-control'), /immutable/);
+    // The installer of this version, as a text that a browser shows.
+    const installer = await fetch(`${base}/install.sh`);
+    assert.match(installer.headers.get('content-type'), /^text\/plain/);
+    assert.equal(await installer.text(), readFileSync(at('../install.sh'), 'utf8'));
     const wrong = await fetch(`${base}/nothing`);
     assert.equal(wrong.status, 404);
     assert.match(await wrong.text(), /There is nothing here/);
