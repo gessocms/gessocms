@@ -26,6 +26,8 @@ Production journeys on `main` (setup, workspace navigation, publish + SEO, hoste
 
 `tests/locations.e2e.ts` starts a server of its own for each test, with the starter for a chain: head office changes a price at all shops, looks at real pages before, takes it back, brings a phone number from a table and tries a layout at one shop; somebody of one shop writes a notice and asks for a service on a phone; a visitor finds a shop; and the screens have room for their texts in every language.
 
+`tests/demo.e2e.ts` starts `gesso --demo` for each of three widths: one click, a price is changed and published, a stranger does not see it, nothing is asked of another site, and nothing lies over the bar.
+
 `tests/brand-network.e2e.ts` starts two servers, a head office and a location: an invitation, what is shared, a missing value, one change in two clicks, a service that is off at one location and its request, what is fixed, taking back and leaving.
 
 `tests/host.e2e.ts` starts servers of its own too: two empty ones for a site that moves there and back, and one with a mail server on this computer for a forgotten password, a helper from support and a closed site.
