@@ -68,10 +68,12 @@ const QUESTIONS: Record<Exclude<BulkAction, 'set'>, (n: number) => string> = {
 function Before({ rows, publish }: { rows: Chosen[]; publish: boolean }) {
   const others = publish ? rows.filter((row) => row.waiting.length) : [];
   const review = publish ? rows.filter((row) => row.review) : [];
+  const samples = publish ? rows.filter((row) => row.sample) : [];
   const plans = rows.filter((row) => row.plan && !review.includes(row));
   const names = [...new Set(others.flatMap((row) => row.waiting.map(({ name }) => name ?? t('publish.others.former'))))];
   const who = names.length > 5 ? [...names.slice(0, 5), '…'].join(', ') : names.join(', ');
   const parts: [string, Chosen[]][] = [
+    [t('publish.bulk.samples', { count: samples.length }), samples],
     [t('publish.bulk.others', { count: others.length, who }), others],
     [t('publish.bulk.review', { count: review.length }), review],
     [t('publish.bulk.plans', { count: plans.length }), plans],

@@ -1,4 +1,5 @@
 import { request } from '../api/request';
+import { addonNames } from '../canvas/kinds';
 import type { Choice } from './menu';
 
 /** What somebody wrote into one field, with the name of what it is. A list has entries with fields of their own. */
@@ -47,6 +48,7 @@ export function loadAddonBlocks(site: string): Promise<AddonBlock[]> {
   if (known?.site === site) return known.blocks;
   const blocks = request<{ blocks: AddonBlock[] }>(`/sites/${encodeURIComponent(site)}/addon-blocks`).then((all) => all.blocks);
   known = { site, blocks };
+  blocks.then((all) => all.forEach(({ block, name }) => addonNames.set(block, name)), () => {});
   blocks.catch(() => (known = undefined));
   return blocks;
 }

@@ -1,9 +1,10 @@
-import type { ComponentChildren } from 'preact';
+import { Fragment, type ComponentChildren } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { request } from '../api/request';
 import { toLocal, toUtc } from '../collections/zones';
 import { Approval, isReady, type ApprovalState } from '../pages/Approval';
+import { viewUrl } from '../pages/menu';
 import { isAhead, keepTime, tomorrowIn, type Plan } from '../pages/plans';
 import { can, everywhere } from '../state/role';
 import { Button, Dialog, Input } from '../ui/controls';
@@ -351,6 +352,7 @@ function Mend({ finding, mend, leave, mended }: { finding: Finding; mend: Mendin
       ? <a key={id} href={`?${kind === 'item' ? 'item' : 'page'}=${encodeURIComponent(id)}`}>{t('publish.problems.openIt', { title })}</a>
       : can('manageAppearance') && <a key="frame" href="?tab=Navigation">{t('publish.problems.menu')}</a>)}</span>;
   }
+  if (finding.changes) return <Many finding={finding} site={mend.site} mended={mended} />;
   if (finding.code === 'sample_frame') {
     return can('publish') ? <a href="?tab=Navigation">{t('publish.problems.footer')}</a> : null;
   }
@@ -366,6 +368,25 @@ function Mend({ finding, mend, leave, mended }: { finding: Finding; mend: Mendin
     return <Button variant="ghost" onClick={after(mend.google)}>{t('publish.problems.google')}</Button>;
   }
   return mend.has(finding) ? <Button variant="ghost" onClick={after(() => mend.reveal(finding))}>{t('publish.problems.go')}</Button> : null;
+}
+
+/** Changes for many locations that a draft meets, and the way to end the one that keeps an old price. */
+function Many({ finding, site, mended }: { finding: Finding; site?: string; mended?: () => void }) {
+  const [busy, wait] = useState(false);
+  const [error, fail] = useState('');
+  const end = (id: string) => {
+    wait(true);
+    fail('');
+    request(`/sites/${encodeURIComponent(site!)}/locations/changes/${encodeURIComponent(id)}`, { method: 'DELETE' })
+      .then(mended, (cause) => fail(messageOf(cause))).finally(() => wait(false));
+  };
+  return <span class="panel-places">
+    {everywhere() && finding.changes!.map(({ id, title }) => <Fragment key={id}>
+      <a href={viewUrl('changes')}>{t('publish.problems.openIt', { title })}</a>
+      {finding.code === 'local_price' && site && mended && can('publish') && <Button variant="ghost" disabled={busy} onClick={() => end(id)}>{t('publish.problems.end_many', { title })}</Button>}
+    </Fragment>)}
+    {error && <span class="field-error" role="alert">{error}</span>}
+  </span>;
 }
 
 /** Everything that is still from the example, with the way to each. */

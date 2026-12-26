@@ -894,14 +894,11 @@ async fn own_in(
 }
 
 fn own_words(title: &str, names: &[String]) -> Fail {
-    let who = match names {
-        [one] => one.clone(),
-        [first, second] => format!("{first} and {second}"),
-        [first, second, rest @ ..] => format!("{first}, {second} and {} more", rest.len()),
-        [] => String::new(),
-    };
+    let some: Vec<&str> = names.iter().take(5).map(String::as_str).collect();
+    let rest = if names.len() > some.len() { ", …" } else { "" };
     let message = format!(
-        "{who} wrote something of their own in “{title}”. Say whether that stays until you replace it, or goes now."
+        "Some locations wrote something of their own in “{title}”: {}{rest}. Say whether that stays until you replace it, or goes now.",
+        some.join(", ")
     );
     Fail::Body(
         axum::http::StatusCode::CONFLICT,

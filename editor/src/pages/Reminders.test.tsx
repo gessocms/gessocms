@@ -111,3 +111,11 @@ it('puts the list into the menu with one button, and hides what somebody has rea
   await show();
   expect(lines().join()).not.toContain('Posts');
 });
+
+it('names a list that visitors find empty although something is written', async () => {
+  Object.assign(open, { empty: [{ id: 'shops', name: 'Shops', count: 3 }] });
+  await show();
+  expect(lines()).toContain('Visitors find nothing under “Shops”. 3 entries are not online yet.');
+  expect([...host.querySelectorAll('a')].map((one) => one.getAttribute('href'))).toContain('?collection=shops');
+  Object.assign(open, { empty: undefined });
+});

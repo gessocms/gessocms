@@ -1001,14 +1001,6 @@
     "What is your site for?",
     "¿Para qué es tu sitio?"
   ],
-  "Dashboard.several_shops": [
-    "Several shops",
-    "Varias tiendas"
-  ],
-  "Dashboard.for_a_chain": [
-    "For a chain, a franchise or a practice with branches: a page for each location, a search by town, and services with prices.",
-    "Para una cadena, una franquicia o una consulta con sucursales: una página para cada sede, una búsqueda por ciudad y servicios con precios."
-  ],
   "Dashboard.club_or_association": [
     "Club or association",
     "Club o asociación"
@@ -1048,6 +1040,10 @@
   "Dashboard.examples_in_english": [
     "The examples below are in English for now. You write your own words in their place.",
     "Los ejemplos de abajo están en inglés por ahora. Tú escribes tus palabras en su lugar."
+  ],
+  "Dashboard.for_a_chain": [
+    "For a chain, a franchise or a practice with branches: a page for each location, a search by town, and services with prices.",
+    "Para una cadena, una franquicia o una consulta con sucursales: una página para cada sede, una búsqueda por ciudad y servicios con precios."
   ],
   "Dashboard.gesso": [
     "gesso",
@@ -1152,6 +1148,10 @@
   "Dashboard.selected_work_for_one_person": [
     "Selected work for one person or a small team, with pages about you and how to reach you.",
     "Trabajos seleccionados de una persona o un equipo pequeño, con páginas sobre ti y cómo contactarte."
+  ],
+  "Dashboard.several_shops": [
+    "Several shops",
+    "Varias tiendas"
   ],
   "Dashboard.site_language": [
     "Language of your site",
@@ -5877,6 +5877,86 @@
     "Backup downloaded",
     "Copia de seguridad descargada"
   ],
+  "auditLogic.ev_brand_agreed": [
+    "Request of a location approved",
+    "Solicitud de una sede aprobada"
+  ],
+  "auditLogic.ev_brand_asked": [
+    "Head office was asked",
+    "Se preguntó a la central"
+  ],
+  "auditLogic.ev_brand_changed": [
+    "Settings of head office changed",
+    "Ajustes de la central cambiados"
+  ],
+  "auditLogic.ev_brand_home_joined": [
+    "Connected to head office",
+    "Conectado a la central"
+  ],
+  "auditLogic.ev_brand_home_left": [
+    "Left head office",
+    "Desconectado de la central"
+  ],
+  "auditLogic.ev_brand_invited": [
+    "Location invited",
+    "Sede invitada"
+  ],
+  "auditLogic.ev_brand_joined": [
+    "Location connected",
+    "Sede conectada"
+  ],
+  "auditLogic.ev_brand_left": [
+    "Location left",
+    "Una sede se fue"
+  ],
+  "auditLogic.ev_brand_locations": [
+    "Locations changed",
+    "Sedes cambiadas"
+  ],
+  "auditLogic.ev_brand_opened": [
+    "Made head office",
+    "Convertido en la central"
+  ],
+  "auditLogic.ev_brand_refused": [
+    "Request of a location declined",
+    "Solicitud de una sede rechazada"
+  ],
+  "auditLogic.ev_brand_removed": [
+    "Location removed",
+    "Sede quitada"
+  ],
+  "auditLogic.ev_brand_sent": [
+    "Change sent to locations",
+    "Cambio enviado a las sedes"
+  ],
+  "auditLogic.ev_brand_shared": [
+    "What is shared with locations changed",
+    "Cambió lo que se comparte con las sedes"
+  ],
+  "auditLogic.ev_brand_switched": [
+    "Services of locations changed",
+    "Servicios de las sedes cambiados"
+  ],
+  "auditLogic.ev_brand_taken_back": [
+    "Change taken back from locations",
+    "Cambio retirado de las sedes"
+  ],
+  "auditLogic.ev_brand_taken_over": [
+    "Change of head office put online",
+    "Cambio de la central publicado"
+  ],
+  "auditLogic.ev_brand_used": [
+    "Section of a location made a shared part",
+    "Sección de una sede convertida en parte compartida"
+  ],
+  "auditLogic.ev_brand_values": [
+    "Facts about a location changed",
+    "Datos de una sede cambiados"
+  ],
+  "auditLogic.ev_brand_widened": [
+    "Change sent to all other locations",
+    "Cambio enviado a todas las demás sedes"
+  ],
   "auditLogic.ev_collection_create": [
     "Content type created",
     "Tipo de contenido creado"
@@ -7123,6 +7203,14 @@
     "Loading…",
     "Cargando…"
   ],
+  "calendar.many_begins": [
+    "A change for many begins",
+    "Empieza un cambio para muchos"
+  ],
+  "calendar.many_ends": [
+    "A change for many ends",
+    "Termina un cambio para muchos"
+  ],
   "calendar.noQueue": [
     "What waits for review did not load.",
     "No se cargó lo que espera revisión."
@@ -7989,6 +8077,10 @@
     "Whoever has the link cannot use it any more. How they sign in does not change.",
     "Quien tenga el enlace ya no puede usarlo. Su forma de iniciar sesión no cambia."
   ],
+  "menu.added": [
+    "Added by locations",
+    "Añadido por sedes"
+  ],
   "menu.ai": [
     "AI",
     "IA"
@@ -8001,6 +8093,10 @@
     "Design",
     "Diseño"
   ],
+  "menu.for_many": [
+    "Changed for many",
+    "Cambiado para varias"
+  ],
   "menu.go_to": [
     "Go to",
     "Ir a"
@@ -8008,6 +8104,10 @@
   "menu.head_office": [
     "Head office",
     "Central"
+  ],
+  "menu.locations": [
+    "Locations",
+    "Sedes"
   ],
   "menu.menu": [
     "Menu",
@@ -8029,9 +8129,17 @@
     "Settings",
     "Ajustes"
   ],
+  "menu.shared": [
+    "Shared",
+    "Compartido"
+  ],
   "menu.site": [
     "Site",
     "Sitio"
+  ],
+  "menu.who_offers": [
+    "Who offers what",
+    "Quién ofrece qué"
   ],
   "pageName.untitled_page": [
     "Untitled page",
@@ -8060,6 +8168,16 @@
   "reminders.choose_language": [
     "Choose the language",
     "Elegir el idioma"
+  ],
+  "reminders.empty": [
+    {
+      "one": "Visitors find nothing under “{name}”. {count} entry is not online yet.",
+      "other": "Visitors find nothing under “{name}”. {count} entries are not online yet."
+    },
+    {
+      "one": "Los visitantes no encuentran nada en “{name}”. {count} entrada todavía no está en línea.",
+      "other": "Los visitantes no encuentran nada en “{name}”. {count} entradas todavía no están en línea."
+    }
   ],
   "reminders.hide": [
     "Don’t remind me",
@@ -9686,105 +9804,5 @@
   "webhooksApi.will_retry": [
     "Will retry",
     "Se volverá a intentar"
-  ],
-  "menu.for_many": [
-    "Changed for many",
-    "Cambiado para varias"
-  ],
-  "menu.who_offers": [
-    "Who offers what",
-    "Quién ofrece qué"
-  ],
-  "menu.added": [
-    "Added by locations",
-    "Añadido por sedes"
-  ],
-  "menu.locations": [
-    "Locations",
-    "Sedes"
-  ],
-  "menu.shared": [
-    "Shared",
-    "Compartido"
-  ],
-  "auditLogic.ev_brand_agreed": [
-    "Request of a location approved",
-    "Solicitud de una sede aprobada"
-  ],
-  "auditLogic.ev_brand_asked": [
-    "Head office was asked",
-    "Se preguntó a la central"
-  ],
-  "auditLogic.ev_brand_changed": [
-    "Settings of head office changed",
-    "Ajustes de la central cambiados"
-  ],
-  "auditLogic.ev_brand_home_joined": [
-    "Connected to head office",
-    "Conectado a la central"
-  ],
-  "auditLogic.ev_brand_home_left": [
-    "Left head office",
-    "Desconectado de la central"
-  ],
-  "auditLogic.ev_brand_invited": [
-    "Location invited",
-    "Sede invitada"
-  ],
-  "auditLogic.ev_brand_joined": [
-    "Location connected",
-    "Sede conectada"
-  ],
-  "auditLogic.ev_brand_left": [
-    "Location left",
-    "Una sede se fue"
-  ],
-  "auditLogic.ev_brand_locations": [
-    "Locations changed",
-    "Sedes cambiadas"
-  ],
-  "auditLogic.ev_brand_opened": [
-    "Made head office",
-    "Convertido en la central"
-  ],
-  "auditLogic.ev_brand_refused": [
-    "Request of a location declined",
-    "Solicitud de una sede rechazada"
-  ],
-  "auditLogic.ev_brand_removed": [
-    "Location removed",
-    "Sede quitada"
-  ],
-  "auditLogic.ev_brand_sent": [
-    "Change sent to locations",
-    "Cambio enviado a las sedes"
-  ],
-  "auditLogic.ev_brand_shared": [
-    "What is shared with locations changed",
-    "Cambió lo que se comparte con las sedes"
-  ],
-  "auditLogic.ev_brand_switched": [
-    "Services of locations changed",
-    "Servicios de las sedes cambiados"
-  ],
-  "auditLogic.ev_brand_taken_back": [
-    "Change taken back from locations",
-    "Cambio retirado de las sedes"
-  ],
-  "auditLogic.ev_brand_taken_over": [
-    "Change of head office put online",
-    "Cambio de la central publicado"
-  ],
-  "auditLogic.ev_brand_used": [
-    "Section of a location made a shared part",
-    "Sección de una sede convertida en parte compartida"
-  ],
-  "auditLogic.ev_brand_values": [
-    "Facts about a location changed",
-    "Datos de una sede cambiados"
-  ],
-  "auditLogic.ev_brand_widened": [
-    "Change sent to all other locations",
-    "Cambio enviado a todas las demás sedes"
   ]
 }

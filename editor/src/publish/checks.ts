@@ -23,6 +23,8 @@ export interface Finding {
   samples?: { text: string; what: string; at?: string }[];
   /** Other places that have to change as well. Without an id: above and below every page. */
   places?: { id: string | null; kind: string; title: string }[];
+  /** Changes for many locations that it is about. */
+  changes?: { id: string; title: string }[];
 }
 
 /** A draft that can go out in the same step. */

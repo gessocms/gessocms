@@ -298,6 +298,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     }
   }
   const mend: Mending = {
+    site: collection.site_id,
     has: ({ fields: at = [] }) => at.length > 0,
     reveal: ({ fields: at = [] }) => reveal(at[0]!),
     picture({ code, fields: at = [] }) {
@@ -486,7 +487,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     // Its groups decide what a location offers, so whoever works there cannot change them.
     const grouped = collection.chain === 'locations' && (f.key === 'groups' || f.key === 'region') && !everywhere();
     return (
-      <FieldControl key={f.id} field={grouped ? { ...f, help: t('locations.Parts.groups_fixed') } : f} path={f.key} value={content.data[f.key]} onChange={(value) => set(f.key, value)} form={grouped || doc.fixed?.includes(f.key) ? { ...form, readOnly: true } : form} />
+      <FieldControl key={f.id} field={grouped ? { ...f, help: t('locations.Parts.set_by_head_office') } : f} path={f.key} value={content.data[f.key]} onChange={(value) => set(f.key, value)} form={grouped || doc.fixed?.includes(f.key) ? { ...form, readOnly: true } : form} />
     );
   };
   const address = placeOfItem(collection.route, content.slug);

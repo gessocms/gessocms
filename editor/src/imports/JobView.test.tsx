@@ -68,6 +68,24 @@ it('names what stands in the way of taking an import back', async () => {
   expect(document.querySelector('dialog a, [role=dialog] a')!.getAttribute('href')).toBe('?page=p1');
 });
 
+it('says what head office said about it since', async () => {
+  await show(job({ can: { ...nothing, undo: true } }), {
+    'POST /undo': [409, {
+      error: 'undo_blocked', message: 'People have worked with this import since.', total: 3,
+      blockers: [{ reason: 'said', kind: 'change', id: 'c1', title: 'Easter hours' }, { reason: 'offered', kind: 'item', id: 'i1', title: 'Repair' }, { reason: 'rules', kind: 'collection', id: 'k1', title: 'Services' }],
+    }],
+  });
+  await act(() => button('Take this import back…')!.click());
+  await act(() => button('Take it back')!.click());
+  await settle();
+  const dialog = document.querySelector('dialog, [role=dialog]')!;
+  expect(dialog.textContent).not.toContain('undefined');
+  expect(dialog.textContent).toContain('is used by a change for many locations');
+  expect([...dialog.querySelectorAll('a')].map((one) => [one.textContent, one.getAttribute('href')])).toEqual([
+    ['Easter hours', '?tab=Locations&view=changes'], ['Repair', '?item=i1'], ['Services', '?tab=Locations'],
+  ]);
+});
+
 it('asks for the same again when somebody goes on with taking it back', async () => {
   const stopped = job({ state: 'cancelled', is_undo: true, can: { ...nothing, resume: true } });
   await show(stopped, {

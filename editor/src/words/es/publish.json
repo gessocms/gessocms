@@ -537,6 +537,16 @@
       "other": "{count} esperan una revisión y quedan como están."
     }
   ],
+  "bulk.samples": [
+    {
+      "one": "{count} still is as the example has it, and nobody has changed it.",
+      "other": "{count} still are as the example has them, and nobody has changed them."
+    },
+    {
+      "one": "{count} sigue como en el ejemplo y nadie lo ha cambiado.",
+      "other": "{count} siguen como en el ejemplo y nadie los ha cambiado."
+    }
+  ],
   "button": [
     "Publish",
     "Publicar"
@@ -772,6 +782,10 @@
   "problems.describeHint": [
     "Two people at a table by the window",
     "Dos personas en una mesa junto a la ventana"
+  ],
+  "problems.end_many": [
+    "Take “{title}” back now",
+    "Deshacer “{title}” ahora"
   ],
   "problems.example": [
     "Show what they are",

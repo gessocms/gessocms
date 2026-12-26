@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { Button, Input } from '../ui/controls';
+import { momentIn } from '../ui/time';
 import { languageName } from '../pages/siteLanguages';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { Badge, Empty, Skeleton } from '../ui/kit';
@@ -32,6 +33,9 @@ export function Send({ api, back, sent }: { api: Brand; back: () => void; sent: 
   </Screen>;
 }
 
+/** The address that goes with a text such as `Call {phone}`. */
+const addressFor = ({ text, href }: { text: string; href: string }) => href.replace(/:.*/, ':') + (/\{[^{}]+\}/.exec(text)?.[0] ?? '');
+
 function Form({ api, shared, locations, groups, sent }: { api: Brand; shared: Shared[]; locations: Location[]; groups: Group[]; sent: () => void }) {
   const changed = shared.filter(({ state }) => state !== 'same');
   const [things, setThings] = useState(changed.map(({ id }) => id));
@@ -46,18 +50,19 @@ function Form({ api, shared, locations, groups, sent }: { api: Brand; shared: Sh
   const [busy, setBusy] = useState(false);
   const errors = useFieldErrors();
   const body = { title, things, reach, starts: when.starts || null, ends: when.ends || null, replaces: replaces ? things : [] };
-  const asks = JSON.stringify([things, reach]);
+  const asks = JSON.stringify([things, reach, when.starts]);
+  const [round, again] = useState(0);
   useEffect(() => {
     if (!things.length) return setChecked(undefined);
     let live = true;
     const wait = setTimeout(() => {
-      api.post<Checked>('/changes/check', { things, reach }).then(
+      api.post<Checked>('/changes/check', { things, reach, starts: when.starts || null }).then(
         (found) => { if (live) { setChecked(found); setProblem(''); } },
         (cause) => { if (live) setProblem(messageOf(cause)); },
       );
     }, 200);
     return () => { live = false; clearTimeout(wait); };
-  }, [asks]);
+  }, [asks, round]);
 
   const present = locations.filter(({ state }) => state !== 'left');
   const count = reached(reach, present, groups).length;
@@ -67,6 +72,15 @@ function Form({ api, shared, locations, groups, sent }: { api: Brand; shared: Sh
   const own = named.filter((one) => one.own.length);
   const places = named.filter((one) => one.places.length);
   const along = checked?.things.filter((one) => one.along) ?? [];
+  const others = checked?.things.filter((one) => one.by?.length) ?? [];
+  const review = checked?.things.filter((one) => one.review) ?? [];
+  const samples = checked?.samples ?? [];
+  const links = checked?.links ?? [];
+  const clocks = checked?.clocks ?? [];
+  /** A clock that nobody set is the one of no place. */
+  const unset = clocks.filter(({ zone }) => zone === 'UTC');
+  const editor = ({ id, kind }: { id: string; kind?: string }) => (kind === 'entry' ? '?item=' : '?page=') + encodeURIComponent(id);
+  const kindIn = (id: string) => checked?.things.find((one) => one.id === id)?.kind;
   const list = (all: { name: string }[]) => (all.length > 6 ? t('brand.names.and_more', { names: all.slice(0, 5).map(({ name }) => name).join(', '), count: all.length - 5 }) : all.map(({ name }) => name).join(', '));
   // Three that differ: the first, the last and one in the middle.
   const some = named.length > 3 ? [named[0], named[named.length >> 1], named[named.length - 1]] : named;
@@ -77,11 +91,13 @@ function Form({ api, shared, locations, groups, sent }: { api: Brand; shared: Sh
     event.preventDefault();
     setBusy(true);
     try {
-      await api.post('/changes', body);
+      await api.post('/changes', { ...body, seen: Object.fromEntries((checked?.things ?? []).flatMap((one) => (one.seen ? [[one.id, one.seen]] : []))) });
       sent();
     } catch (cause) {
       errors.fail(cause);
       setBusy(false);
+      // Something moved since, so it is shown once more.
+      again((n) => n + 1);
     }
   }}>
     <div class="settings-card"><fieldset class="brand-what"><legend>{t('brand.Send.what')}</legend>
@@ -114,6 +130,12 @@ function Form({ api, shared, locations, groups, sent }: { api: Brand; shared: Sh
       {!checked && !problem && <p>{things.length ? t('brand.Send.looking_at_each_location') : t('brand.Send.choose_something_to_send')}</p>}
       {checked && <ul class="brand-notes">
         <li><Badge tone="plain">{t('brand.Send.at', { count })}</Badge></li>
+        {!!others.length && <li><Badge tone="warn">{t('brand.Send.others')}</Badge> {others.map((one, n) => <span key={one.id}>{n > 0 && '; '}<a href={editor(one)} target="_blank" rel="noopener">{titleOf(one)}</a>: {one.by!.join(', ')}</span>)}. {t('brand.Send.others_help')}</li>}
+        {!!review.length && <li><Badge tone="bad">{t('brand.Send.review')}</Badge> {review.map(titleOf).join(', ')}</li>}
+        {!!samples.length && <li><Badge tone="warn">{t('brand.Send.samples')}</Badge> {samples.slice(0, 5).map((one, n) => <span key={n}>{n > 0 && '; '}“{one.text}” (<a href={editor({ id: one.id, kind: kindIn(one.id) })} target="_blank" rel="noopener">{one.title}</a>)</span>)}{samples.length > 5 && ' …'}</li>}
+        {links.map((one, n) => <li key={n}><Badge tone="warn">{t('brand.Send.link')}</Badge> {t('brand.Send.link_help', { text: one.text, href: one.href, title: one.title, address: addressFor(one) })}</li>)}
+        {when.starts && clocks.length > 0 && <li><Badge tone="plan">{t('brand.Send.begins')}</Badge> {clocks.slice(0, 6).map((one, n) => <span key={one.zone}>{n > 0 && '; '}{one.at ? momentIn(one.zone)(one.at) : when.starts.replace('T', ' ')} {one.zone.replace(/_/g, ' ')} ({one.count > one.names.length ? t('brand.names.and_more', { names: one.names.join(', '), count: one.count - one.names.length }) : one.names.join(', ')})</span>)}{clocks.length > 6 && ' …'}
+          {unset.length > 0 && <p>{t('brand.Send.no_clock', { names: unset.flatMap(({ names }) => names).slice(0, 5).join(', ') })}</p>}</li>}
         {!!missing.length && <li><Badge tone="bad">{t('brand.Send.value_missing')}</Badge> {t('brand.Send.is_empty_there_what_needs', { missing: list(missing), value: inBraces([...new Set(missing.flatMap((one) => one.missing))]) })}</li>}
         {!!checked.unknown.length && <li><Badge tone="warn">{t('brand.Send.not_a_value')}</Badge> {t('brand.Send.is_shown_as_it_is', { unknown: inBraces(checked.unknown) })}</li>}
         {!!places.length && <li><Badge tone="warn">{t('brand.Send.a_place_goes_away')}</Badge> {t('brand.Send.what_stands_there_is_kept', { places: list(places), flatMap: places.flatMap((one) => one.places).slice(0, 5).join(', ') })}</li>}
@@ -129,7 +151,7 @@ function Form({ api, shared, locations, groups, sent }: { api: Brand; shared: Sh
     </div>
 
     <div class="settings-actions">
-      <Button variant="primary" type="submit" disabled={busy || !things.length || !count || !said || !checked}>{busy ? t('brand.Send.sending') : t('locations.ChangeForm.publish', { count })}</Button>
+      <Button variant="primary" type="submit" disabled={busy || !things.length || !count || !said || !checked || !!problem}>{busy ? t('brand.Send.sending') : t('locations.ChangeForm.publish', { count })}</Button>
       {errors.rest()}
     </div>
   </form>;

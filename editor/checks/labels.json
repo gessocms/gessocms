@@ -365,6 +365,10 @@
       "means": "Opens the choice of reviewers and of the day a review is needed by."
     },
     {
+      "label": "Clear the time",
+      "means": "Empty a field with a time of day."
+    },
+    {
       "label": "Close",
       "means": "Close this window."
     },
@@ -383,6 +387,10 @@
     {
       "label": "Columns",
       "means": "Boxes next to each other."
+    },
+    {
+      "label": "columns are understood",
+      "means": "How the columns of a spreadsheet are read."
     },
     {
       "label": "comes from the left",
@@ -801,6 +809,10 @@
       "means": "Do not use the time zone of this browser."
     },
     {
+      "label": "Keep what is there",
+      "means": "What locations wrote stays until head office replaces it."
+    },
+    {
       "label": "Keep,",
       "means": "Keeps what is on screen, and names what of it goes online at once."
     },
@@ -907,6 +919,14 @@
     {
       "label": "Load pictures",
       "means": "Shows the pictures of other sites in a draft that nobody has read."
+    },
+    {
+      "label": "Locations have words of their own here",
+      "means": "The question before head office takes away what locations wrote."
+    },
+    {
+      "label": "locations still have it",
+      "means": "How many websites have not removed a change that was taken back."
     },
     {
       "label": "Logo",
@@ -1357,6 +1377,14 @@
       "means": "Lead to the list of the posts from the menu of the site."
     },
     {
+      "label": "Put it online again",
+      "means": "A change of head office that was taken back goes to the locations once more."
+    },
+    {
+      "label": "Put it online again:",
+      "means": "The same button, with the name of the change."
+    },
+    {
       "label": "Put the old version back online",
       "means": "Undo the last publish: visitors see what they saw before."
     },
@@ -1729,6 +1757,10 @@
       "means": "None of what was planned together goes live by itself."
     },
     {
+      "label": "Take back now",
+      "means": "End a change for many locations from the panel for publishing."
+    },
+    {
       "label": "Take it back",
       "means": "Undo what was sent: a draft in review by its author, or a change of head office at every location."
     },
@@ -1739,6 +1771,10 @@
     {
       "label": "Take it off the schedule",
       "means": "It does not go live by itself any more."
+    },
+    {
+      "label": "Take it off the websites",
+      "means": "Take a change back although something disappears with it."
     },
     {
       "label": "Take it offline then",
@@ -1881,8 +1917,16 @@
       "means": "Take over what the AI suggests."
     },
     {
+      "label": "Use it again",
+      "means": "A change for many locations that is over becomes the start of a new one."
+    },
+    {
       "label": "Use template",
       "means": "Makes a page from a template that an add-on brings."
+    },
+    {
+      "label": "Use the one of head office now",
+      "means": "What locations wrote is replaced at once."
     },
     {
       "label": "Use the suggestion",
@@ -1979,6 +2023,10 @@
     {
       "label": "What it allows",
       "means": "The title above the permissions of a role."
+    },
+    {
+      "label": "What it says",
+      "means": "The content of a change for many locations."
     },
     {
       "label": "What matters to you",

@@ -105,3 +105,22 @@ it('names the plans that end before it takes anything off the site', async () =>
   await vi.waitFor(() => expect(sent.at(-1)![1]).toEqual({ action: 'unpublish', ids: ['a', 'b'], plans: { a: '2099-05-07T07:00:00Z' } }));
   vi.unstubAllGlobals();
 });
+
+it('says what is still as the example has it before all of it goes online', async () => {
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (!init?.body) return Response.json({ sites: [{ timeZone: 'UTC' }] });
+    return Response.json(url.endsWith('/drafts') ? { drafts: [], chosen: [
+      { id: 'a', title: 'Austin', seen: 'a1', waiting: [], plan: null, review: false, sample: true },
+      { id: 'b', title: 'Reno', seen: 'b1', waiting: [], plan: null, review: false, sample: false },
+    ] } : { done: 2, failed: 0, results: [] });
+  });
+  const host = document.body.appendChild(document.createElement('div'));
+  act(() => render(<BulkBar {...({
+    collection: { id: 'c', name: 'Shops', singular_name: 'Shop', fields: [] }, siteId: 's', actions: ['publish'],
+    selection: { all: false, ids: new Set(['a', 'b']) }, total: 2, source: { total: 0, row: () => undefined }, clear() {}, done() {},
+  } as unknown as Parameters<typeof BulkBar>[0])} />, host));
+  await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Publish')!.click());
+  await vi.waitFor(() => expect(host.textContent).toContain('1 still is as the example has it, and nobody has changed it.'));
+  expect(host.textContent).toContain('Austin');
+  vi.unstubAllGlobals();
+});

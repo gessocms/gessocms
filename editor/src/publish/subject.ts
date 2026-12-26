@@ -56,6 +56,8 @@ export const plannedFor = ({ standing }: Done): string | undefined =>
 
 /** Ways to mend a finding without leaving. */
 export interface Mending {
+  /** The site, for what is settled on another screen of it. */
+  site?: string;
   /** Show the place. `false`: there is none on this screen. */
   reveal(finding: Finding): void;
   /** Whether this screen has the place. */

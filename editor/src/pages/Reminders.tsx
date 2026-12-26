@@ -29,6 +29,8 @@ export interface Open {
   ours: { page: Named; facts: Left[]; texts: number; pictures: number }[];
   around: Left[];
   lists: Named[];
+  /** Content types of which visitors find an empty list, although there is something. */
+  empty?: { id: string; name: string; count: number }[];
   /** Nobody has said in which language the site is, so it tells browsers that it is in English. */
   noLanguage?: boolean;
 }
@@ -105,6 +107,8 @@ export function Reminders({ siteId, list }: { siteId: string; list?: string }) {
       open(page, prices), false)),
     ...value.menu.flatMap(({ page, prices }) => line(`waits:${page.id}`,
       <>{t('pages.reminders.not_online', { page: nameOf(page) })} {t('pages.reminders.menu_waits')}</>, open(page, prices))),
+    ...(value.empty ?? []).flatMap(({ id, name, count }) => line(`empty:${id}`, t('pages.reminders.empty', { count, name }),
+      <a class="g-button" href={'?collection=' + encodeURIComponent(id)} onClick={follow}>{t('pages.reminders.open')}</a>)),
     ...(madeUp.length ? line('made-up', t('pages.reminders.made_up', { list: listed(madeUp.map(({ page, facts }) => on(page, facts))) }),
       <a class="g-button" href={placeUrl(madeUp[0].facts[0])}>{t('pages.reminders.own')}</a>, false) : []),
     ...(maybe.length ? line('maybe', t('pages.reminders.same', { list: listed(maybe.map(({ page, facts }) => on(page, facts))) }),

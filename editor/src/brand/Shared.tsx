@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
+import { RequestError } from '../api/request';
 import { Button, Dialog, Input, Select } from '../ui/controls';
 import { Badge, Empty, Skeleton } from '../ui/kit';
 import { LoadError, Problem, useLoaded } from '../ui/loaded';
@@ -22,16 +23,19 @@ export function SharedList({ api, send }: { api: Brand; send: () => void }) {
   const [adding, setAdding] = useState(false);
   const [rules, setRules] = useState<Shared>();
   const [ending, setEnding] = useState<Shared>();
+  /** Locations wrote something of their own there, and it is asked what becomes of it. */
+  const [owned, setOwned] = useState<{ id: string; kind: string; sharing: Sharing | null; rules: Rules; names: string[]; message: string }>();
   const [problem, setProblem] = useState('');
   if (error && !value) return <LoadError retry={reload}>{error}</LoadError>;
   if (!value) return <Skeleton rows label={t('brand.Shared.loading_what_is_shared')} />;
-  const save = async (id: string, kind: string, sharing: Sharing | null, more: Rules = {}) => {
+  const save = async (id: string, kind: string, sharing: Sharing | null, more: Rules = {}, own?: 'keep' | 'replace') => {
     setProblem('');
     try {
-      await api.put(`/shared/${id}`, { kind, sharing, rules: more });
+      await api.put(`/shared/${id}`, { kind, sharing, rules: more, ...(own && { own }) });
       reload();
     } catch (cause) {
-      setProblem(messageOf(cause));
+      if (cause instanceof RequestError && cause.code === 'own_words') setOwned({ id, kind, sharing, rules: more, names: cause.body.names as string[], message: cause.message });
+      else setProblem(messageOf(cause));
     }
   };
   const all = value.shared.filter((one) => one.kind !== 'entry' && !one.original);
@@ -45,8 +49,10 @@ export function SharedList({ api, send }: { api: Brand; send: () => void }) {
       for (const { id, kind } of chosen) await save(id, kind, 'fixed');
     }} />}
     {rules && <RulesDialog one={rules} close={() => setRules(undefined)} save={(next) => { setRules(undefined); void save(rules.id, rules.kind, rules.sharing, next); }} />}
+    {owned && <OwnWords message={owned.message} names={owned.names} close={() => { setOwned(undefined); reload(); }} choose={(own) => { setOwned(undefined); void save(owned.id, owned.kind, owned.sharing, owned.rules, own); }} />}
     {ending && <Dialog title={t('brand.Shared.stop_sharing', { ending: titleOf(ending) })} onDismiss={() => setEnding(undefined)}>
       <p>{t('brand.Shared.it_goes_from_the_websites')}</p>
+      {!!ending.own?.length && <p>{t('brand.Shared.theirs_stay', { count: ending.own.length, names: ending.own.slice(0, 10).join(', ') + (ending.own.length > 10 ? ' …' : '') })}</p>}
       <div class="confirm-actions">
         <Button onClick={() => setEnding(undefined)}>{t('brand.Shared.cancel')}</Button>
         <Button variant="danger" onClick={() => { setEnding(undefined); void save(ending.id, ending.kind, null); }}>{t('brand.Shared.stop_sharing_2')}</Button>
@@ -65,7 +71,7 @@ export function SharedList({ api, send }: { api: Brand; send: () => void }) {
           <div class="settings-row">
             <div>
               <h2>{titleOf(one)}</h2>
-              <p>{kindOf(one.kind)}{!!of.length && ' · ' + t('brand.Shared.entries', { count: of.length })} {news && <Badge tone="plan">{one.state === 'new' ? t('brand.Shared.not_sent_yet') : t('brand.Shared.changed_since_it_was_sent')}</Badge>}</p>
+              <p>{kindOf(one.kind)}{!!one.own?.length && ' · ' + t('locations.HeadOffice.versions', { count: one.own.length })}{!!of.length && ' · ' + t('brand.Shared.entries', { count: of.length })} {news && <Badge tone="plan">{one.state === 'new' ? t('brand.Shared.not_sent_yet') : t('brand.Shared.changed_since_it_was_sent')}</Badge>}</p>
             </div>
             <div class="settings-actions">
               <Select aria-label={t('brand.Shared.what_locations_may_do_with', { one: titleOf(one) })} value={one.sharing} onChange={(e) => void save(one.id, one.kind, e.currentTarget.value as Sharing, one.rules)}>
@@ -83,6 +89,19 @@ export function SharedList({ api, send }: { api: Brand; send: () => void }) {
   </div>;
 }
 
+/** What becomes of what locations wrote, before a rule takes it off their websites. */
+function OwnWords({ message, names, close, choose }: { message: string; names: string[]; close: () => void; choose: (own: 'keep' | 'replace') => void }) {
+  return <Dialog title={t('brand.Shared.own_words')} onDismiss={close}>
+    <p>{message}</p>
+    {names.length > 5 && <p>{names.slice(0, 20).join(', ')}{names.length > 20 && ' …'}</p>}
+    <div class="confirm-actions">
+      <Button onClick={close}>{t('brand.Shared.cancel')}</Button>
+      <Button variant="danger" onClick={() => choose('replace')}>{t('brand.Shared.replace_own')}</Button>
+      <Button variant="primary" onClick={() => choose('keep')}>{t('brand.Shared.keep_own')}</Button>
+    </div>
+  </Dialog>;
+}
+
 function Choose({ others, close, share }: { others: SharedAnswer['others']; close: () => void; share: (chosen: SharedAnswer['others']) => void }) {
   const [chosen, setChosen] = useState<string[]>([]);
   const [text, setText] = useState('');
@@ -93,6 +112,10 @@ function Choose({ others, close, share }: { others: SharedAnswer['others']; clos
     <div class="brand-choices">{kinds.map((kind) => {
       const of = others.filter((one) => one.kind === kind && titleOf(one).toLowerCase().includes(words));
       return !!of.length && <fieldset key={kind}><legend class={kind === 'look' ? 'sr-only' : undefined}>{kindOf(kind)}</legend>
+        {of.length > 2 && <label class="check"><input type="checkbox" checked={of.every(({ id }) => chosen.includes(id))} onChange={(e) => {
+          const rest = chosen.filter((id) => !of.some((one) => one.id === id));
+          setChosen(e.currentTarget.checked ? [...rest, ...of.map(({ id }) => id)] : rest);
+        }} /> <strong>{t('brand.Shared.all_of', { count: of.length })}</strong></label>}
         {of.map((one) => <label class="check" key={one.id}>
           <input type="checkbox" checked={chosen.includes(one.id)} onChange={(e) => setChosen(e.currentTarget.checked ? [...chosen, one.id] : chosen.filter((id) => id !== one.id))} /> {titleOf(one)}
         </label>)}

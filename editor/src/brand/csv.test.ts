@@ -13,17 +13,17 @@ describe('a table of locations', () => {
   });
 
   it('comes back as it was saved', () => {
-    const saved = tableOf([one({ groups: ['Texas', 'With parking'], values: { city: '=Austin', phone: '+1 (555) 0100' } })], ['city', 'phone']);
+    const saved = tableOf([one({ groups: ['Texas', 'With parking'], zone: 'America/Chicago', values: { city: '=Austin', phone: '+1 (555) 0100' } })], ['city', 'phone']);
     // A spreadsheet must not run a cell, but a telephone number is none.
     expect(saved).toContain("'=Austin,+1 (555) 0100");
-    expect(locationsIn(readTable(saved), ['city', 'phone'])).toEqual({
-      strange: [], rows: [{ name: 'Austin', groups: ['Texas', 'With parking'], values: { city: '=Austin', phone: '+1 (555) 0100' } }],
+    expect(locationsIn(readTable(saved), ['city', 'phone'])).toMatchObject({
+      strange: [], rows: [{ name: 'Austin', groups: ['Texas', 'With parking'], zone: 'America/Chicago', values: { city: '=Austin', phone: '+1 (555) 0100' } }],
     });
   });
 
   it('says which columns mean nothing, and leaves alone what has no column', () => {
     const found = locationsIn(readTable('Name,City,Fax\nAustin,Austin,1\n,x,'), ['city', 'phone']);
-    expect(found).toEqual({ strange: ['fax'], rows: [{ name: 'Austin', groups: undefined, values: { city: 'Austin' } }] });
+    expect(found).toMatchObject({ strange: ['fax'], read: [{ column: 'Name', key: 'name', name: 'Name', example: 'Austin' }, { column: 'City', key: 'city', name: '{city}', example: 'Austin' }], rows: [{ name: 'Austin', groups: undefined, values: { city: 'Austin' } }] });
     expect(locationsIn(readTable('city\nAustin'), ['city'])).toBeUndefined();
   });
 });

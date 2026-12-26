@@ -370,7 +370,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
       {panel && page && page.id === panel.id && (
         <panel.View
           key={page.id} subject={pageSubject(page)} known={panel.known} start={panel.start}
-          mend={mending(page.root, () => setSection('Canvas'), placeless ? undefined : () => void openGoogle())}
+          mend={mending(page.siteId, page.root, () => setSection('Canvas'), placeless ? undefined : () => void openGoogle())}
           backToLive={async () => { await backToLive(); show(undefined); }}
           close={() => show(undefined)}
         />
@@ -546,10 +546,11 @@ function pageSubject({ id, name, kind, siteId }: Page): Subject {
 }
 
 /** Finds the place of a finding on the open page. */
-function mending(root: Node, reveal: () => void, google?: () => void): Mending {
+function mending(siteId: string | undefined, root: Node, reveal: () => void, google?: () => void): Mending {
   const h = host();
   const place = ({ nodes, links }: Finding) => nodes?.map((id) => findNode(root, id)).find((node) => !!node) ?? (links && findLinking(root, links));
   return {
+    site: siteId,
     has: (finding) => !!place(finding),
     reveal(finding) {
       reveal();

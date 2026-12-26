@@ -1,8 +1,9 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { Icon, MORE } from '../collections/Icon';
 import { Copyable } from '../connect/Copyable';
-import { Button, Dialog, Input, Table } from '../ui/controls';
+import { loadZone, siteZone } from '../publish/siteZone';
+import { Button, Dialog, Input, Select, Table } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { Badge, Empty, Skeleton } from '../ui/kit';
 import { LoadError, Problem, useLoaded } from '../ui/loaded';
@@ -12,6 +13,9 @@ import { differs, SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import { t } from '../words';
 import { TONES, type Brand, type Group, type Location } from './api';
 import { locationsIn, readTable, tableOf, type Row } from './csv';
+import { zones, zoneName } from '../collections/zones';
+import { Columns, type Column } from '../locations/Columns';
+import { byName } from '../locations/say';
 import { inBraces, standingOf } from './names';
 
 interface Answer { locations: Location[]; groups: Group[]; keys: string[] }
@@ -28,9 +32,10 @@ export function LocationTable({ api }: { api: Brand }) {
   const [edited, edit] = useState<Location | 'new'>();
   const [gone, setGone] = useState<Location>();
   const [invited, setInvited] = useState<Invitation[]>([]);
-  const [table, setTable] = useState<{ rows: Row[]; strange: string[] }>();
+  const [table, setTable] = useState<{ rows: Row[]; strange: string[]; read: Column[] }>();
   const [problem, setProblem] = useState('');
   useUnsaved(!!invited.length, SHOWN_ONCE);
+  useEffect(() => void loadZone(), []);
   if (error && !value) return <LoadError retry={reload}>{error}</LoadError>;
   if (!value) return <Skeleton rows label={t('brand.Table.loading_locations')} />;
   const { locations, groups } = value;
@@ -61,7 +66,7 @@ export function LocationTable({ api }: { api: Brand }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   const words = text.trim().toLowerCase();
-  const matches = locations.filter((one) => (!words || [one.name, ...one.groups, ...Object.values(one.values)].some((said) => said.toLowerCase().includes(words)))
+  const matches = byName(locations).filter((one) => (!words || [one.name, ...one.groups, ...Object.values(one.values)].some((said) => said.toLowerCase().includes(words)))
     && (!only || (only === '!' ? ['silent', 'trouble', 'waits', 'behind'].includes(one.standing) || !!without(one).length : one.groups.includes(only))));
   const add = <Button onClick={() => edit('new')}>{t('locations.HeadOffice.new')}</Button>;
   const file = <label class="g-button g-button--secondary brand-file">{t('locations.HeadOffice.table_in')}
@@ -74,6 +79,7 @@ export function LocationTable({ api }: { api: Brand }) {
       saved={(made) => { edit(undefined); setInvited(made); reload(); }} />}
     {table && <Dialog title={t('locations.HeadOffice.table_in')} onDismiss={() => setTable(undefined)}>
       <p>{t('brand.Table.rows_known', { count: table.rows.length, known: table.rows.filter((row) => locations.some((one) => one.name.toLowerCase() === row.name.toLowerCase())).length })}</p>
+      <Columns list={table.read} />
       {!!table.strange.length && <p>{t('brand.Table.columns_without_a_value_of', { strange: table.strange.join(', ') })}</p>}
       <div class="confirm-actions">
         <Button onClick={() => setTable(undefined)}>{t('brand.Table.cancel')}</Button>
@@ -156,7 +162,7 @@ function Invitations({ all, close }: { all: Invitation[]; close: () => void }) {
 function LocationForm({ api, location, keys, groups, close, saved }: {
   api: Brand; location?: Location; keys: string[]; groups: Group[]; close: () => void; saved: (made: Invitation[]) => void;
 }) {
-  const [start] = useState({ name: location?.name ?? '', groups: location?.groups.join(', ') ?? '', values: location?.values ?? {}, trusted: location?.trusted ?? false });
+  const [start] = useState({ name: location?.name ?? '', groups: location?.groups.join(', ') ?? '', values: location?.values ?? {}, trusted: location?.trusted ?? false, zone: location?.zone ?? siteZone() });
   const [draft, setDraft] = useState(start);
   const [busy, setBusy] = useState(false);
   const errors = useFieldErrors();
@@ -168,7 +174,7 @@ function LocationForm({ api, location, keys, groups, close, saved }: {
       event.preventDefault();
       setBusy(true);
       try {
-        const one = { ...draft, id: location?.id, name: draft.name.trim(), groups: draft.groups.split(/[,;]/).map((group) => group.trim()).filter(Boolean) };
+        const one = { ...draft, id: location?.id, ...(location?.state === 'joined' && { zone: undefined }), name: draft.name.trim(), groups: draft.groups.split(/[,;]/).map((group) => group.trim()).filter(Boolean) };
         const { invitations } = await api.put<{ invitations: Invitation[] }>('/locations', { locations: [one] });
         done();
         saved(invitations);
@@ -191,6 +197,13 @@ function LocationForm({ api, location, keys, groups, close, saved }: {
         <Input maxLength={2000} value={draft.values[key] ?? ''} onInput={(e) => set({ values: { ...draft.values, [key]: e.currentTarget.value } })} {...errors.at('values')} />
       </label>)}
       {errors.note('values')}
+      {location?.state === 'joined' ? <p><strong>{t('brand.Table.zone')}</strong> {location.zone.replace(/_/g, ' ')}. {t('brand.Table.zone_there')}</p> : <label>{t('brand.Table.zone')}
+        <Select value={draft.zone} onChange={(e) => set({ zone: e.currentTarget.value })} {...errors.at('zone', 'zone-help')}>
+          {zones(draft.zone).map((each) => <option key={each} value={each}>{each === draft.zone ? zoneName(each) : each.replace(/_/g, ' ')}</option>)}
+        </Select>
+        {errors.note('zone')}
+        <small id="zone-help">{t('brand.Table.zone_help')}</small>
+      </label>}
       <label class="check">
         <input type="checkbox" checked={draft.trusted} onChange={(e) => set({ trusted: e.currentTarget.checked })} />
         <span>{t('brand.Table.it_switches_services_on_and')}<small>{t('brand.Table.otherwise_it_asks_and_nothing')}</small></span>

@@ -86,6 +86,7 @@ export function Home({ api, home, manages, reload }: { api: Brand; home: HomeSta
       <h2>{t('brand.Home.needs_a_look')}</h2>
       <ul class="brand-open">{troubles.map((one) => <li key={one.id}><strong>{titleOf(one)}</strong> {one.trouble}
         {one.kind === 'page' && <Button disabled={busy} onClick={() => void run(() => api.post(`/home/things/${one.id}`, { to: 'room' }))}>{t('brand.Home.move_the_page_in_the')}</Button>}
+        <Button disabled={busy} onClick={() => void run(() => api.post(`/home/things/${one.id}`, { to: 'theirs' }), t('brand.Home.the_version_of_head_office'))}>{t('brand.Home.use_the_one_of_head')}</Button>
       </li>)}</ul>
     </section>}
 

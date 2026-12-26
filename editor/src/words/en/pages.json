@@ -1836,6 +1836,8 @@
   "calendar.failed": "Couldn’t load the calendar.",
   "calendar.hint": "What goes online or offline by itself, and what waits for a review. Days and times are in {place}.",
   "calendar.loading": "Loading…",
+  "calendar.many_begins": "A change for many begins",
+  "calendar.many_ends": "A change for many ends",
   "calendar.noQueue": "What waits for review did not load.",
   "calendar.none": "Nothing is planned for this day.",
   "calendar.noneWaiting": "Nothing waits for a review.",
@@ -2083,6 +2085,10 @@
   "readable.more": "{more} more",
   "reminders.button": "“{says}” on “{on}” leads there.",
   "reminders.choose_language": "Choose the language",
+  "reminders.empty": {
+    "one": "Visitors find nothing under “{name}”. {count} entry is not online yet.",
+    "other": "Visitors find nothing under “{name}”. {count} entries are not online yet."
+  },
   "reminders.hide": "Don’t remind me",
   "reminders.in_menu": "“{list}” is in the menu.",
   "reminders.language": "Your site tells browsers and Google that it is in English.",

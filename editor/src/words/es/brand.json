@@ -47,6 +47,14 @@
     "Turn on “Brand network” under Settings, Add-ons, to connect the websites of several locations.",
     "Activa la “Red de la marca” en Ajustes, Complementos, para conectar los sitios de varias sedes."
   ],
+  "Changes.again": [
+    "Put it online again",
+    "Volver a ponerlo en línea"
+  ],
+  "Changes.again_named": [
+    "Put it online again: {title}",
+    "Volver a ponerlo en línea: {title}"
+  ],
   "Changes.cancel": [
     "Cancel",
     "Cancelar"
@@ -69,6 +77,20 @@
       "other": "{count} no pudieron aplicarlo"
     }
   ],
+  "Changes.goes": [
+    {
+      "one": "{count} thing was not there before this change. It goes from the websites, and its address leads nowhere.",
+      "other": "{count} things were not there before this change. They go from the websites, and their addresses lead nowhere."
+    },
+    {
+      "one": "{count} elemento no existía antes de este cambio. Desaparece de los sitios y su dirección no lleva a ninguna parte.",
+      "other": "{count} elementos no existían antes de este cambio. Desaparecen de los sitios y sus direcciones no llevan a ninguna parte."
+    }
+  ],
+  "Changes.goes_help": [
+    "Everything else becomes what it was before. You can put this change online again later.",
+    "Todo lo demás vuelve a ser como era antes. Puedes volver a poner este cambio en línea más adelante."
+  ],
   "Changes.how_far_has_come": [
     "How far “{title}” has come",
     "Hasta dónde ha llegado “{title}”"
@@ -80,6 +102,10 @@
   "Changes.loading_changes": [
     "Loading changes",
     "Cargando los cambios"
+  ],
+  "Changes.looking": [
+    "Looking at what was there before",
+    "Mirando qué había antes"
   ],
   "Changes.next_try": [
     "Next try {nextAt}",
@@ -127,6 +153,16 @@
       "other": "{count} sedes todavía no lo tienen"
     }
   ],
+  "Changes.open_back": [
+    {
+      "one": "{count} location still has it",
+      "other": "{count} locations still have it"
+    },
+    {
+      "one": "{count} sede todavía lo tiene",
+      "other": "{count} sedes todavía lo tienen"
+    }
+  ],
   "Changes.silent": [
     {
       "one": "{count} not reachable, will follow",
@@ -148,6 +184,10 @@
   "Changes.take_back_question": [
     "Take back “{title}” everywhere?",
     "¿Deshacer “{title}” en todas partes?"
+  ],
+  "Changes.take_off": [
+    "Take it off the websites",
+    "Quitarlo de los sitios"
   ],
   "Changes.waits_for_a_click_there": [
     "Waits for a click there",
@@ -567,6 +607,10 @@
     "Before it goes out",
     "Antes de enviarlo"
   ],
+  "Send.begins": [
+    "Begins there",
+    "Empieza allí"
+  ],
   "Send.by_the_clock_of_each": [
     "By the clock of each location. After the end, what was there before is back.",
     "Según el reloj de cada sede. Al terminar vuelve lo que había antes."
@@ -599,6 +643,14 @@
     "{unknown} is shown as it is written.",
     "{unknown} se muestra tal como está escrito."
   ],
+  "Send.link": [
+    "Link to somebody else",
+    "Enlace a otra persona"
+  ],
+  "Send.link_help": [
+    "“{text}” in “{title}” shows a value of the location, but the link always goes to {href}. Write {address} as its address.",
+    "“{text}” en “{title}” muestra un dato de la sede, pero el enlace siempre lleva a {href}. Escribe {address} como dirección."
+  ],
   "Send.looking_at_each_location": [
     "Looking at each location…",
     "Revisando cada sede…"
@@ -614,6 +666,10 @@
   "Send.new": [
     "New",
     "Nuevo"
+  ],
+  "Send.no_clock": [
+    "Nobody has said which time zone {names} use. They go by UTC. Set the time zone of the website, or of the location while it has not joined.",
+    "Nadie ha dicho qué zona horaria usan {names}. Se rigen por UTC. Indica la zona horaria del sitio, o de la sede mientras no se haya conectado."
   ],
   "Send.not_a_value": [
     "Not a value",
@@ -631,6 +687,14 @@
     "Nothing is shared yet",
     "Todavía no se comparte nada"
   ],
+  "Send.others": [
+    "Not published by others",
+    "Sin publicar, de otras personas"
+  ],
+  "Send.others_help": [
+    "What they changed goes out with it.",
+    "Lo que cambiaron sale con esto."
+  ],
   "Send.own": [
     {
       "one": "{count} location has its own version:",
@@ -644,6 +708,14 @@
   "Send.own_version": [
     "Own version",
     "Versión propia"
+  ],
+  "Send.review": [
+    "Needs an approval",
+    "Necesita una aprobación"
+  ],
+  "Send.samples": [
+    "Still a text of the example",
+    "Sigue siendo un texto del ejemplo"
   ],
   "Send.see_as_it_is_in": [
     "See “{seen}” as it is in",
@@ -713,13 +785,17 @@
     "Next",
     "Siguiente"
   ],
+  "Services.no_entries": [
+    "{name} has no entries yet",
+    "{name} todavía no tiene entradas"
+  ],
+  "Services.no_entries_help": [
+    "Write the first one and publish it. Then you decide here where it is offered.",
+    "Escribe la primera y publícala. Después decides aquí dónde se ofrece."
+  ],
   "Services.no_services_yet": [
     "No services yet",
     "Todavía no hay servicios"
-  ],
-  "Services.save": [
-    "Save",
-    "Guardar"
   ],
   "Services.save_and_publish": [
     "Save and publish",
@@ -760,6 +836,10 @@
   "Services.undo": [
     "Undo",
     "Deshacer"
+  ],
+  "Shared.all_of": [
+    "All {count}",
+    "Todos ({count})"
   ],
   "Shared.blocks_that_can_stand_there": [
     "Blocks that can stand there",
@@ -839,6 +919,10 @@
     "It goes from the websites of all locations at once. Here it stays. What locations wrote themselves is not deleted.",
     "Desaparece de los sitios de todas las sedes a la vez. Aquí se queda. Lo que escribieron las sedes no se elimina."
   ],
+  "Shared.keep_own": [
+    "Keep what is there",
+    "Conservar lo que hay"
+  ],
   "Shared.link": [
     "Link",
     "Enlace"
@@ -875,6 +959,10 @@
     "Only some kinds of blocks",
     "Solo algunos tipos de bloques"
   ],
+  "Shared.own_words": [
+    "Locations have words of their own here",
+    "Hay sedes con textos propios aquí"
+  ],
   "Shared.parts_that_each_location_can": [
     "Parts that each location can change",
     "Partes que cada sede puede cambiar"
@@ -890,6 +978,10 @@
   "Shared.quote": [
     "Quote",
     "Cita"
+  ],
+  "Shared.replace_own": [
+    "Use the one of head office now",
+    "Usar ahora la de la central"
   ],
   "Shared.save": [
     "Save",
@@ -930,6 +1022,16 @@
   "Shared.text": [
     "Text",
     "Texto"
+  ],
+  "Shared.theirs_stay": [
+    {
+      "one": "{names} has a version of its own. It stays on that website.",
+      "other": "{names} have versions of their own. They stay on those websites."
+    },
+    {
+      "one": "{names} tiene una versión propia. Se queda en ese sitio.",
+      "other": "{names} tienen versiones propias. Se quedan en esos sitios."
+    }
   ],
   "Shared.video": [
     "Video",
@@ -1108,8 +1210,8 @@
     "Por ejemplo: Texas, Con aparcamiento. Con comas entre ellos."
   ],
   "Table.this_table_has_no_column": [
-    "This table has no column “name”, or no rows. The first row holds the names of the columns: name, groups and your values.",
-    "Esta tabla no tiene la columna “name” o no tiene filas. La primera fila lleva los nombres de las columnas: name, groups y tus datos."
+    "This table has no column “name”, or no rows. The first row holds the names of the columns: name, groups, zone and your values.",
+    "Esta tabla no tiene la columna “name” o no tiene filas. La primera fila lleva los nombres de las columnas: name, groups, zone y tus datos."
   ],
   "Table.those_that_need_a_look": [
     "Those that need a look",
@@ -1130,6 +1232,18 @@
   "Table.without": [
     "Without: {keys}",
     "Sin: {keys}"
+  ],
+  "Table.zone": [
+    "Time zone",
+    "Zona horaria"
+  ],
+  "Table.zone_help": [
+    "Changes with a time begin by this clock until its website says another one.",
+    "Los cambios con hora empiezan según este reloj hasta que su sitio indique otro."
+  ],
+  "Table.zone_there": [
+    "It is set in its website.",
+    "Se define en su sitio."
   ],
   "names.and_more": [
     {

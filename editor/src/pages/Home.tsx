@@ -17,6 +17,7 @@ import { Screen } from '../ui/Screen';
 import { editorHref } from './activity';
 import { addsPages, asksIn, waitsIn, type DeskState } from './desk';
 import type { Site } from './liveApi';
+import { viewUrl } from './menu';
 import { tabUrl } from './settingsTabs';
 import { StillOpen } from './StillOpen';
 import { OpenComments, WaitingList } from './WaitingList';
@@ -36,7 +37,10 @@ interface Work {
 interface HomeData {
   drafts: Work[];
   next: Work[];
+  many?: Planned[];
 }
+/** What head office planned for many locations. */
+export interface Planned { id: string; title: string; at: number; network?: boolean }
 interface Views {
   enabled: boolean;
   days: [number, number][];
@@ -94,17 +98,19 @@ function Drafts({ siteId, first, collections }: { siteId: string; first: Work[];
   );
 }
 
-function Next({ rows, collections }: { rows: Work[]; collections: Collection[] }) {
+function Next({ rows, many = [], collections }: { rows: Work[]; many?: Planned[]; collections: Collection[] }) {
+  const next = [...rows, ...many].sort((a, b) => a.at - b.at).slice(0, FEW);
   return (
     <section aria-labelledby="home-next">
       <header>
         <h2 id="home-next">{t('pages.home.next')}</h2>
         <a class="g-button g-button--ghost" href={tabUrl('Calendar')} onClick={follow}>{t('pages.home.calendar')}</a>
       </header>
-      {rows.length ? (
+      {next.length ? (
         <ul class="rows">
-          {rows.map((work) => (
-            <Row key={work.id} work={work} note={kindOf(work, collections)} state={<span class="state scheduled">{plannedText(work.at)}</span>} />
+          {next.map((work) => ('standing' in work
+            ? <Row key={work.id} work={work} note={kindOf(work, collections)} state={<span class="state scheduled">{plannedText(work.at)}</span>} />
+            : <li key={work.id}><div><a href={viewUrl('changes')} onClick={follow}>{work.title}</a><p>{t('pages.menu.for_many')}</p></div><span class="row-state"><span class="state scheduled">{plannedText(work.at)}</span></span></li>
           ))}
         </ul>
       ) : <p>{t('pages.home.no_next')}</p>}
@@ -214,7 +220,7 @@ export function Home({ siteId, main, lacksPosts, collections, state, asked, newP
         : (
           <div class="home-columns">
             {writer && <Drafts siteId={siteId} first={data.value.drafts} collections={collections} />}
-            <Next rows={data.value.next} collections={collections} />
+            <Next rows={data.value.next} many={data.value.many} collections={collections} />
           </div>
         )}
       {everywhere() && <Statistics siteId={siteId} />}

@@ -17,5 +17,9 @@ export function kindLabel(kind: string): string {
   return kind === 'page' ? t('canvas.kinds.page') : blockName(kind).toLowerCase();
 }
 
+/** The names of the blocks that add-ons bring, once somebody asked for them. */
+export const addonNames = new Map<string, string>();
+
 /** The same of a block, which can say more. */
-export const blockLabel = (node: Pick<Node, 'kind' | 'props'>): string => shownName(node) ?? kindLabel(node.kind);
+export const blockLabel = (node: Pick<Node, 'kind' | 'props'>): string =>
+  shownName(node) ?? addonNames.get((node.props as { block?: string }).block ?? '') ?? kindLabel(node.kind);

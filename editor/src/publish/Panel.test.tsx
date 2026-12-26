@@ -191,6 +191,16 @@ it('says what a picture shows right where it is missing, and looks again', async
   await vi.waitFor(() => expect(rows()).toEqual([]));
 });
 
+it('ends a change that keeps an old price right there, and looks again', async () => {
+  const price = finding('local_price', 'warn', { changes: [{ id: 'c1', title: 'Winter price' }] });
+  await show(checks([price]), { mend: { site: 's', has: () => false, reveal } });
+  answer = checks();
+  expect(host.querySelector('.panel-places a')!.getAttribute('href')).toBe('?tab=Locations&view=changes');
+  await click(button('Take “Winter price” back now'));
+  expect(asked.map(([call]) => call)).toContain('DELETE /api/editor/sites/s/locations/changes/c1');
+  await vi.waitFor(() => expect(rows()).toEqual([]));
+});
+
 it('says once that a list waits for its entries, and names no link that comes from it', () => {
   const list = finding('list_drafts', 'warn', { drafts: ['a', 'b'] });
   const links = ['a', 'c'].map((id) => finding('link_draft', 'warn', { drafts: [id] }));

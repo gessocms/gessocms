@@ -5,6 +5,7 @@ import { Empty, Skeleton } from '../ui/kit';
 import { LoadError, Problem, useLoaded } from '../ui/loaded';
 import { useUnsaved } from '../ui/unsaved';
 import { t } from '../words';
+import { byName } from '../locations/say';
 import { type Audience, type Brand, type Table as Answer } from './api';
 import { ruleOf } from './names';
 import { Reach } from './Reach';
@@ -31,8 +32,10 @@ export function Services({ api }: { api: Brand }) {
   if (!value) return <Skeleton rows label={t('brand.Services.loading_services')} />;
   const current = value.types.find(({ id }) => id === type) ?? value.types[0];
   if (!current) return <Empty title={t('brand.Services.no_services_yet')}>{t('brand.Services.share_a_content_type_under')}</Empty>;
+  const empty = value.types.find(({ entries }) => !entries.length) && !value.types.some(({ entries }) => entries.length);
+  if (empty) return <Empty title={t('brand.Services.no_entries', { name: current.name })} action={<a class="g-button" href={'?collection=' + encodeURIComponent(current.id)}>{t('locations.Changes.open')}</a>}>{t('brand.Services.no_entries_help')}</Empty>;
   const has = (words: string, name: string) => name.toLowerCase().includes(words.trim().toLowerCase());
-  const locations = value.locations.map((one, at) => ({ ...one, at })).filter((one) => one.state !== 'left' && has(where, one.name));
+  const locations = byName(value.locations.map((one, at) => ({ ...one, at })).filter((one) => one.state !== 'left' && has(where, one.name)));
   const all = current.entries.filter((one) => has(what, one.title));
   const entries = all.slice(from, from + COLUMNS);
   const key = (entry: string, location: string) => entry + ' ' + location;
@@ -79,7 +82,7 @@ export function Services({ api }: { api: Brand }) {
       <Reach value={rule.audience} label={t('locations.Services.who')} change={(audience, said) => setRule({ ...rule, audience, unsaid: !said })} locations={value.locations.filter((one) => one.state !== 'left')} groups={value.groups} />
       <div class="confirm-actions">
         <Button onClick={() => setRule(undefined)}>{t('brand.Services.cancel')}</Button>
-        <Button variant="primary" disabled={rule.unsaid} onClick={() => { setRule(undefined); void run(() => api.put('/services', { entries: [rule.id], audience: rule.audience })); }}>{t('brand.Services.save')}</Button>
+        <Button variant="primary" disabled={rule.unsaid} onClick={() => { setRule(undefined); void run(() => api.put('/services', { entries: [rule.id], audience: rule.audience })); }}>{t('brand.Services.save_and_publish')}</Button>
       </div>
     </Dialog>}
     <div class="brand-tools">

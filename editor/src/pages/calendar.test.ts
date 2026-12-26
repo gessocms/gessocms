@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { dayIn, onDay, startIn, weekStart } from './Calendar';
+import { dayIn, onDay, plans, startIn, weekStart } from './Calendar';
 
 it('puts a moment on the day of the site, not of this device', () => {
   const late = Date.parse('2027-03-31T23:30:00Z');
@@ -31,4 +31,13 @@ it('keeps the time on the clock when something goes to another day, over a chang
   // Late in the evening on the site is the next day in UTC.
   const late = Date.parse('2027-06-02T02:30:00Z');
   expect(Date.parse(onDay('America/New_York', late, Date.UTC(2027, 5, 9)))).toBe(Date.parse('2027-06-10T02:30:00Z'));
+});
+
+it('shows a change for many locations on the days it begins and ends', () => {
+  const [begins, ends] = [Date.parse('2027-03-01T08:00:00Z'), Date.parse('2027-03-08T08:00:00Z')];
+  const found = plans({ schedules: [], approvals: [], many: [{ id: 'c', title: 'Easter hours', what: 'end', at: ends }, { id: 'c', title: 'Easter hours', what: 'start', at: begins }] });
+  expect(found.map(({ title, at, says, waits }) => [title, at, says, waits])).toEqual([
+    ['Easter hours', begins, 'A change for many begins', false],
+    ['Easter hours', ends, 'A change for many ends', false],
+  ]);
 });

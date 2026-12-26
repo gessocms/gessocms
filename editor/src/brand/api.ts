@@ -32,6 +32,8 @@ export interface Location {
   groups: string[];
   values: Values;
   trusted: boolean;
+  /** The clock that a change begins by there. */
+  zone: string;
   version: string | null;
   contactAt: number | null;
   standing: Standing;
@@ -54,13 +56,25 @@ export interface Shared {
   state: 'new' | 'changed' | 'same' | 'gone';
   fields: { key: string; name: string }[];
   audience: Audience;
+  /** Locations with something of their own in it. */
+  own?: string[];
 }
 
 export interface Checked {
-  things: { id: string; kind: string; title: string; state: string; along: boolean }[];
+  things: {
+    id: string; kind: string; title: string; state: string; along: boolean;
+    /** Whose changes would go out with it that nobody has published, and what was shown of them. */
+    by?: string[]; review?: boolean; seen?: string;
+  }[];
   locations: { id: string; name: string; state: string; missing: string[]; own: string[]; places: string[]; silent: boolean }[];
   unknown: string[];
   count: number;
+  /** Texts that still are those of the example. */
+  samples?: { id: string; title: string; text: string }[];
+  /** Links that show a value of the location and call or write to somebody fixed. */
+  links?: { id: string; title: string; text: string; href: string }[];
+  /** When it begins on the clocks of the locations. */
+  clocks?: { zone: string; at: number | null; count: number; names: string[] }[];
 }
 
 export interface Change {
@@ -132,6 +146,9 @@ export interface Table {
   locations: { id: string; name: string; state: string; groups: string[] }[];
   groups: Group[];
 }
+
+/** What is no longer on the websites once a change is taken back. */
+export interface Gone { id: string; kind: string; title: string; count: number }
 
 /** Everything of this screen is below one address. */
 export const brand = (site: string) => {

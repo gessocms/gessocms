@@ -751,10 +751,6 @@
     "from {day}",
     "desde el {day}"
   ],
-  "Parts.groups_fixed": [
-    "Head office decides which groups a location is in.",
-    "La central decide en qué grupos está una sede."
-  ],
   "Parts.heading": [
     "Heading",
     "Título"
@@ -883,9 +879,9 @@
     "Save and publish",
     "Guardar y publicar"
   ],
-  "Parts.saved": [
-    "Saved.",
-    "Guardado."
+  "Parts.set_by_head_office": [
+    "Set by head office",
+    "Lo decide la central"
   ],
   "Parts.shared": [
     "Use the shared one again",

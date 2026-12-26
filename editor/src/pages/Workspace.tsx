@@ -86,7 +86,7 @@ function Marketplace(props: Props) {
       {Object.entries(KINDS).map(([kind, label]) =>
         <button type="button" key={kind} aria-pressed={filter === kind} onClick={() => choose(kind)}>{label}</button>)}
     </div>
-    {filter === 'plugins' ? <Workspace {...props} tab="Plugins" inside /> : <div class="catalog">
+    {filter !== 'plugins' && <div class="catalog">
       {catalog.filter(item => !filter || Boolean(item.layout) === (filter === 'layouts')).map(item =>
         <article key={item.id}>
           <div aria-hidden="true" class={'cover cover-' + item.id}>{item.layout ? item.id === 'article' ? t('pages.Workspace.aa') : '↗' : <i />}</div>
@@ -101,6 +101,8 @@ function Marketplace(props: Props) {
         </article>)}
       {failed && filter !== 'layouts' && <LoadError retry={read}>{t('pages.Workspace.couldnt_load_the_collection_kits')}</LoadError>}
     </div>}
+    {!filter && <h2>{t('pages.Workspace.plugins')}</h2>}
+    {(!filter || filter === 'plugins') && <Workspace {...props} tab="Plugins" inside />}
   </Screen>;
 }
 

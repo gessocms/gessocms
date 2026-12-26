@@ -1,3 +1,4 @@
+import { t } from '../words';
 import type { Location } from './api';
 
 /** Rows of a table from a file, with commas, semicolons or tabs between the cells. */
@@ -32,22 +33,27 @@ const quote = (cell: string) => (/[",;\r\n]/.test(cell) ? `"${cell.replaceAll('"
 export const writeTable = (rows: string[][]) => rows.map((row) => row.map((cell) => quote(safe(cell))).join(',') + '\r\n').join('');
 
 export const tableOf = (locations: Location[], keys: string[]) =>
-  writeTable([['name', 'groups', ...keys], ...locations.map((one) => [one.name, one.groups.join('; '), ...keys.map((key) => one.values[key] ?? '')])]);
+  writeTable([['name', 'groups', 'zone', ...keys], ...locations.map((one) => [one.name, one.groups.join('; '), one.zone ?? '', ...keys.map((key) => one.values[key] ?? '')])]);
 
-export interface Row { name: string; groups?: string[]; values: Record<string, string> }
+export interface Row { name: string; groups?: string[]; zone?: string; values: Record<string, string> }
 
 /** What a table says about locations. `strange` are the columns that head office has no value for. */
-export function locationsIn(rows: string[][], keys: string[]): { rows: Row[]; strange: string[] } | undefined {
+export function locationsIn(rows: string[][], keys: string[]): { rows: Row[]; strange: string[]; read: { column: string; key: string; name: string; example: string }[] } | undefined {
   const heads = rows[0]?.map((head) => head.trim().toLowerCase()) ?? [];
   const name = heads.indexOf('name');
   if (name < 0) return undefined;
   const groups = heads.findIndex((head) => head === 'groups' || head === 'group');
+  const zone = heads.findIndex((head) => head === 'zone' || head === 'time zone' || head === 'timezone');
   const known = keys.flatMap((key) => (heads.includes(key) ? [[key, heads.indexOf(key)] as const] : []));
+  const first = rows.slice(1).find((row) => row[name]?.trim()) ?? [];
+  const says = (at: number, key: string, name: string) => (at < 0 ? [] : [{ column: rows[0][at].trim(), key, name, example: (first[at] ?? '').trim() }]);
   return {
-    strange: heads.filter((head, at) => head && at !== name && at !== groups && !keys.includes(head)),
+    read: [...says(name, 'name', t('brand.Table.name')), ...says(groups, 'groups', t('locations.HeadOffice.groups')), ...says(zone, 'zone', t('brand.Table.zone')), ...known.flatMap(([key, at]) => says(at, key, `{${key}}`))],
+    strange: heads.filter((head, at) => head && at !== name && at !== groups && at !== zone && !keys.includes(head)),
     rows: rows.slice(1).filter((row) => row[name]?.trim()).map((row) => ({
       name: row[name].trim(),
       groups: groups < 0 ? undefined : (row[groups] ?? '').split(/[;|]/).map((group) => group.trim()).filter(Boolean),
+      ...(zone >= 0 && row[zone]?.trim() && { zone: row[zone].trim() }),
       // An apostrophe that keeps a cell from being a formula is not part of it.
       values: Object.fromEntries(known.map(([key, at]) => [key, (row[at] ?? '').trim().replace(/^'(?=[=+\-@])/, '')])),
     })),

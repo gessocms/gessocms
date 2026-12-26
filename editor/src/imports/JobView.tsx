@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { FunctionComponent } from 'preact';
 import { messageOf } from '../api/message';
 import { collectionsChanged } from '../collections/changed';
+import { viewUrl } from '../pages/menu';
 import { withApproval } from '../pages/approvals';
 import { can } from '../state/role';
 import { Button, Dialog } from '../ui/controls';
@@ -25,6 +26,9 @@ const WHY: Record<string, string> = {
   added: t('imports.JobView.added_to_an_imported_collection'),
   value: t('imports.JobView.has_a_value_in_an'),
   refers: t('imports.JobView.refers_to_imported_content'),
+  said: t('imports.JobView.said_for_many'),
+  offered: t('imports.JobView.offered_since'),
+  rules: t('imports.JobView.rules_since'),
 };
 
 type Props<T> = T extends FunctionComponent<infer P> ? P : never;
@@ -51,7 +55,8 @@ function Blocked({ found, close }: { found: UndoBlocked; close: () => void }) {
     <p>{t('imports.JobView.move_what_you_do_not', { message: found.message })}</p>
     <ul class="import-list">{found.blockers.map((b) => <li key={b.kind + b.id + b.reason}>
       {b.kind === 'item' || b.kind === 'page' || b.kind === 'item_template'
-        ? <a href={linkTo(b.kind, b.id)}>{b.title || t('imports.JobView.untitled')}</a> : <span>{b.title}</span>}
+        ? <a href={linkTo(b.kind, b.id)}>{b.title || t('imports.JobView.untitled')}</a>
+        : b.reason === 'said' ? <a href={viewUrl('changes')} onClick={follow}>{b.title}</a> : b.reason === 'rules' ? <a href={viewUrl('')} onClick={follow}>{b.title}</a> : <span>{b.title}</span>}
       <small>{WHY[b.reason]}{b.trashed ? t('imports.JobView.in_the_trash') : ''}</small>
     </li>)}</ul>
     {found.total > found.blockers.length && <p>{t('imports.JobView.and_more', { value: (found.total - found.blockers.length).toLocaleString() })}</p>}

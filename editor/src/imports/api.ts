@@ -235,7 +235,7 @@ export interface Entry {
   collection_id: string | null;
 }
 
-export interface Blocker { reason: 'edited' | 'published' | 'discussed' | 'added' | 'value' | 'refers'; kind: string; id: string; title: string; trashed: boolean }
+export interface Blocker { reason: 'edited' | 'published' | 'discussed' | 'added' | 'value' | 'refers' | 'said' | 'offered' | 'rules'; kind: string; id: string; title: string; trashed: boolean }
 
 export const ofSite = (site: string) => `/sites/${encodeURIComponent(site)}/imports`;
 const of = (id: string) => `/imports/${encodeURIComponent(id)}`;

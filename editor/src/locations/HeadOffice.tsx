@@ -20,6 +20,7 @@ import { LANGUAGE } from '../words/speak';
 import { Added } from './Added';
 import { ChangeForm } from './ChangeForm';
 import { Changes } from './Changes';
+import { Columns, type Column } from './Columns';
 import { byName } from './say';
 import { inWords, live, read, send, tableUrl, type Overview, type Row, type Rules, type Where } from './model';
 import { Services } from './Services';
@@ -211,18 +212,6 @@ const ownOf = ({ own, added, pages }: Row) => [
   added > 0 && t('locations.HeadOffice.sections', { count: added }),
   pages > 0 && t('locations.HeadOffice.pages', { count: pages }),
 ].filter(Boolean).join(', ');
-
-/** What was understood of the columns, each with its first value. */
-export interface Column { column: string; key: string; name: string; example: string }
-
-export function Columns({ list }: { list: Column[] }) {
-  return (
-    <details class="loc-more">
-      <summary>{t('locations.HeadOffice.columns', { count: list.length })}</summary>
-      <ul class="loc-list">{list.map(({ column, name, example }) => <li key={column}><span class="loc-name"><strong>{column}</strong> {name !== column && <small>{t('locations.HeadOffice.column_is', { name })}</small>}</span>{example && <q>{example}</q>}</li>)}</ul>
-    </details>
-  );
-}
 
 interface Read { read?: Column[]; rows: number; new: number; changed: number; problems: { row: number; field: string; message: string }[]; problem_count: number; unknown: string[]; written: string[] }
 

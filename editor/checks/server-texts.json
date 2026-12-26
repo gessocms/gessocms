@@ -30,6 +30,7 @@
     "gesso-server/src/suggest/addon.rs"
   ],
   "not": [
+    "This website belongs to {1} now. Start gesso{2} to fetch its pages.",
     "{t}.deleted_at IS NULL AND {which}",
     "{t}.slug = {1} OR substr({t}.slug, 1, {length}) = {below}",
     "A new API key for your site: {name}",

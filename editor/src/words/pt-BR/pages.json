@@ -1001,14 +1001,6 @@
     "What is your site for?",
     "Para que é o seu site?"
   ],
-  "Dashboard.several_shops": [
-    "Several shops",
-    "Várias lojas"
-  ],
-  "Dashboard.for_a_chain": [
-    "For a chain, a franchise or a practice with branches: a page for each location, a search by town, and services with prices.",
-    "Para uma rede, uma franquia ou uma clínica com filiais: uma página para cada unidade, uma busca por cidade e serviços com preços."
-  ],
   "Dashboard.club_or_association": [
     "Club or association",
     "Clube ou associação"
@@ -1048,6 +1040,10 @@
   "Dashboard.examples_in_english": [
     "The examples below are in English for now. You write your own words in their place.",
     "Os exemplos abaixo estão em inglês por enquanto. Você escreve as suas palavras no lugar deles."
+  ],
+  "Dashboard.for_a_chain": [
+    "For a chain, a franchise or a practice with branches: a page for each location, a search by town, and services with prices.",
+    "Para uma rede, uma franquia ou uma clínica com filiais: uma página para cada unidade, uma busca por cidade e serviços com preços."
   ],
   "Dashboard.gesso": [
     "gesso",
@@ -1152,6 +1148,10 @@
   "Dashboard.selected_work_for_one_person": [
     "Selected work for one person or a small team, with pages about you and how to reach you.",
     "Trabalhos selecionados de uma pessoa ou de uma equipe pequena, com páginas sobre você e como falar com você."
+  ],
+  "Dashboard.several_shops": [
+    "Several shops",
+    "Várias lojas"
   ],
   "Dashboard.site_language": [
     "Language of your site",
@@ -5877,6 +5877,86 @@
     "Backup downloaded",
     "Backup baixado"
   ],
+  "auditLogic.ev_brand_agreed": [
+    "Request of a location approved",
+    "Pedido de uma unidade aprovado"
+  ],
+  "auditLogic.ev_brand_asked": [
+    "Head office was asked",
+    "Pergunta enviada à matriz"
+  ],
+  "auditLogic.ev_brand_changed": [
+    "Settings of head office changed",
+    "Configurações da matriz alteradas"
+  ],
+  "auditLogic.ev_brand_home_joined": [
+    "Connected to head office",
+    "Conectado à matriz"
+  ],
+  "auditLogic.ev_brand_home_left": [
+    "Left head office",
+    "Desconectado da matriz"
+  ],
+  "auditLogic.ev_brand_invited": [
+    "Location invited",
+    "Unidade convidada"
+  ],
+  "auditLogic.ev_brand_joined": [
+    "Location connected",
+    "Unidade conectada"
+  ],
+  "auditLogic.ev_brand_left": [
+    "Location left",
+    "Uma unidade saiu"
+  ],
+  "auditLogic.ev_brand_locations": [
+    "Locations changed",
+    "Unidades alteradas"
+  ],
+  "auditLogic.ev_brand_opened": [
+    "Made head office",
+    "Tornou-se a matriz"
+  ],
+  "auditLogic.ev_brand_refused": [
+    "Request of a location declined",
+    "Pedido de uma unidade recusado"
+  ],
+  "auditLogic.ev_brand_removed": [
+    "Location removed",
+    "Unidade removida"
+  ],
+  "auditLogic.ev_brand_sent": [
+    "Change sent to locations",
+    "Alteração enviada às unidades"
+  ],
+  "auditLogic.ev_brand_shared": [
+    "What is shared with locations changed",
+    "Mudou o que é compartilhado com as unidades"
+  ],
+  "auditLogic.ev_brand_switched": [
+    "Services of locations changed",
+    "Serviços das unidades alterados"
+  ],
+  "auditLogic.ev_brand_taken_back": [
+    "Change taken back from locations",
+    "Alteração desfeita nas unidades"
+  ],
+  "auditLogic.ev_brand_taken_over": [
+    "Change of head office put online",
+    "Alteração da matriz publicada"
+  ],
+  "auditLogic.ev_brand_used": [
+    "Section of a location made a shared part",
+    "Seção de uma unidade virou parte compartilhada"
+  ],
+  "auditLogic.ev_brand_values": [
+    "Facts about a location changed",
+    "Dados de uma unidade alterados"
+  ],
+  "auditLogic.ev_brand_widened": [
+    "Change sent to all other locations",
+    "Alteração enviada a todas as outras unidades"
+  ],
   "auditLogic.ev_collection_create": [
     "Content type created",
     "Tipo de conteúdo criado"
@@ -7123,6 +7203,14 @@
     "Loading…",
     "Carregando…"
   ],
+  "calendar.many_begins": [
+    "A change for many begins",
+    "Começa uma alteração para muitos"
+  ],
+  "calendar.many_ends": [
+    "A change for many ends",
+    "Termina uma alteração para muitos"
+  ],
   "calendar.noQueue": [
     "What waits for review did not load.",
     "O que espera revisão não carregou."
@@ -7989,6 +8077,10 @@
     "Whoever has the link cannot use it any more. How they sign in does not change.",
     "Quem tem o link não pode mais usá-lo. A forma de entrar não muda."
   ],
+  "menu.added": [
+    "Added by locations",
+    "Adicionado por unidades"
+  ],
   "menu.ai": [
     "AI",
     "IA"
@@ -8001,6 +8093,10 @@
     "Design",
     "Design"
   ],
+  "menu.for_many": [
+    "Changed for many",
+    "Mudado para várias"
+  ],
   "menu.go_to": [
     "Go to",
     "Ir para"
@@ -8008,6 +8104,10 @@
   "menu.head_office": [
     "Head office",
     "Matriz"
+  ],
+  "menu.locations": [
+    "Locations",
+    "Unidades"
   ],
   "menu.menu": [
     "Menu",
@@ -8029,9 +8129,17 @@
     "Settings",
     "Configurações"
   ],
+  "menu.shared": [
+    "Shared",
+    "Compartilhado"
+  ],
   "menu.site": [
     "Site",
     "Site"
+  ],
+  "menu.who_offers": [
+    "Who offers what",
+    "Quem oferece o quê"
   ],
   "pageName.untitled_page": [
     "Untitled page",
@@ -8060,6 +8168,16 @@
   "reminders.choose_language": [
     "Choose the language",
     "Escolher o idioma"
+  ],
+  "reminders.empty": [
+    {
+      "one": "Visitors find nothing under “{name}”. {count} entry is not online yet.",
+      "other": "Visitors find nothing under “{name}”. {count} entries are not online yet."
+    },
+    {
+      "one": "Os visitantes não encontram nada em “{name}”. {count} item ainda não está no ar.",
+      "other": "Os visitantes não encontram nada em “{name}”. {count} itens ainda não estão no ar."
+    }
   ],
   "reminders.hide": [
     "Don’t remind me",
@@ -9686,105 +9804,5 @@
   "webhooksApi.will_retry": [
     "Will retry",
     "Vai tentar de novo"
-  ],
-  "menu.for_many": [
-    "Changed for many",
-    "Mudado para várias"
-  ],
-  "menu.who_offers": [
-    "Who offers what",
-    "Quem oferece o quê"
-  ],
-  "menu.added": [
-    "Added by locations",
-    "Adicionado por unidades"
-  ],
-  "menu.locations": [
-    "Locations",
-    "Unidades"
-  ],
-  "menu.shared": [
-    "Shared",
-    "Compartilhado"
-  ],
-  "auditLogic.ev_brand_agreed": [
-    "Request of a location approved",
-    "Pedido de uma unidade aprovado"
-  ],
-  "auditLogic.ev_brand_asked": [
-    "Head office was asked",
-    "Pergunta enviada à matriz"
-  ],
-  "auditLogic.ev_brand_changed": [
-    "Settings of head office changed",
-    "Configurações da matriz alteradas"
-  ],
-  "auditLogic.ev_brand_home_joined": [
-    "Connected to head office",
-    "Conectado à matriz"
-  ],
-  "auditLogic.ev_brand_home_left": [
-    "Left head office",
-    "Desconectado da matriz"
-  ],
-  "auditLogic.ev_brand_invited": [
-    "Location invited",
-    "Unidade convidada"
-  ],
-  "auditLogic.ev_brand_joined": [
-    "Location connected",
-    "Unidade conectada"
-  ],
-  "auditLogic.ev_brand_left": [
-    "Location left",
-    "Uma unidade saiu"
-  ],
-  "auditLogic.ev_brand_locations": [
-    "Locations changed",
-    "Unidades alteradas"
-  ],
-  "auditLogic.ev_brand_opened": [
-    "Made head office",
-    "Tornou-se a matriz"
-  ],
-  "auditLogic.ev_brand_refused": [
-    "Request of a location declined",
-    "Pedido de uma unidade recusado"
-  ],
-  "auditLogic.ev_brand_removed": [
-    "Location removed",
-    "Unidade removida"
-  ],
-  "auditLogic.ev_brand_sent": [
-    "Change sent to locations",
-    "Alteração enviada às unidades"
-  ],
-  "auditLogic.ev_brand_shared": [
-    "What is shared with locations changed",
-    "Mudou o que é compartilhado com as unidades"
-  ],
-  "auditLogic.ev_brand_switched": [
-    "Services of locations changed",
-    "Serviços das unidades alterados"
-  ],
-  "auditLogic.ev_brand_taken_back": [
-    "Change taken back from locations",
-    "Alteração desfeita nas unidades"
-  ],
-  "auditLogic.ev_brand_taken_over": [
-    "Change of head office put online",
-    "Alteração da matriz publicada"
-  ],
-  "auditLogic.ev_brand_used": [
-    "Section of a location made a shared part",
-    "Seção de uma unidade virou parte compartilhada"
-  ],
-  "auditLogic.ev_brand_values": [
-    "Facts about a location changed",
-    "Dados de uma unidade alterados"
-  ],
-  "auditLogic.ev_brand_widened": [
-    "Change sent to all other locations",
-    "Alteração enviada a todas as outras unidades"
   ]
 }

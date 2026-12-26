@@ -223,6 +223,8 @@ export interface Chosen {
   waiting: Others[];
   plan: Planned | null;
   review: boolean;
+  /** Came with the starter, and nobody has changed it. */
+  sample?: boolean;
 }
 /** The drafts that visitors would miss when these items go live, without those that are `known`. */
 export const draftsFor = (collection: string, ids: string[], known: string[] = []) =>

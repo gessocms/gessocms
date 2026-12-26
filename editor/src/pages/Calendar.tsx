@@ -16,6 +16,7 @@ import { Screen } from '../ui/Screen';
 import { plainDay } from '../ui/time';
 import { useUnsaved } from '../ui/unsaved';
 import { editorHref } from './activity';
+import { viewUrl } from './menu';
 import { t } from '../words';
 
 type Entry = { kind: string; id: string; title: string; standing: Standing };
@@ -25,11 +26,13 @@ const ENDED: Record<string, string> = { pending: t('pages.Calendar.goes_offline'
 type Schedule = Entry & { at: number; status: keyof typeof STATUS };
 type End = Entry & { at: number; status: string };
 type Due = { id: string; name: string; state: 'planned' | 'published'; at: number; count: number };
-type CalendarData = { schedules: Schedule[]; ends?: End[]; releases?: Due[]; approvals: (Entry & { dueOn?: string })[] };
+/** A change of head office for many locations. Its day is changed where it was made. */
+type Many = { id: string; title: string; what: 'start' | 'end'; at: number; network?: boolean };
+type CalendarData = { schedules: Schedule[]; ends?: End[]; releases?: Due[]; many?: Many[]; approvals: (Entry & { dueOn?: string })[] };
 
 /** One thing on a day: something goes online or offline, or a whole release does. */
 interface Planned {
-  what: 'start' | 'end' | 'release';
+  what: 'start' | 'end' | 'release' | 'many';
   key: string;
   id: string;
   title: string;
@@ -40,12 +43,14 @@ interface Planned {
   entry?: Entry;
 }
 
-function plans({ schedules, ends = [], releases = [] }: CalendarData): Planned[] {
+export function plans({ schedules, ends = [], releases = [], many = [] }: CalendarData): Planned[] {
   const all: Planned[] = [
     ...schedules.map((one): Planned => ({ what: 'start', key: 's' + one.id + one.at, id: one.id, title: one.title, at: one.at, waits: one.status === 'pending', says: STATUS[one.status], entry: one })),
     ...ends.map((one): Planned => ({ what: 'end', key: 'e' + one.id, id: one.id, title: one.title, at: one.at, waits: one.status === 'pending', says: ENDED[one.status] ?? '', entry: one })),
     ...releases.map((one): Planned => ({ what: 'release', key: 'r' + one.id, id: one.id, title: one.name, at: one.at, waits: one.state === 'planned',
       says: one.state === 'planned' ? t('pages.calendar.release', { count: one.count }) : t('pages.calendar.released', { count: one.count }) })),
+    ...many.map((one): Planned => ({ what: 'many', key: 'm' + one.id + one.what, id: one.id, title: one.title, at: one.at, waits: false,
+      says: one.what === 'start' ? t('pages.calendar.many_begins') : t('pages.calendar.many_ends') })),
   ];
   return all.sort((a, b) => a.at - b.at);
 }
@@ -264,7 +269,7 @@ export function Calendar({ siteId }: { siteId: string }) {
                 <span>{index + 1}</span>
               </button>
               {all.slice(0, 2).map(item => <small key={item.key} aria-hidden="true" draggable={mover && item.waits}
-                class={(item.waits ? (item.what === 'end' ? 'ending' : 'scheduled') : '') + (held?.key === item.key ? ' is-moving' : '')}
+                class={(item.what === 'many' && item.at > Date.now() ? 'scheduled' : item.waits ? (item.what === 'end' ? 'ending' : 'scheduled') : '') + (held?.key === item.key ? ' is-moving' : '')}
                 onDragStart={(event) => { event.dataTransfer?.setData('text/plain', item.title); hold(item); }}
                 onDragEnd={() => { hold(undefined); hover(undefined); }}>{item.title}</small>)}
               {count > 2 && <small aria-hidden="true">+{count - 2}</small>}
@@ -281,7 +286,7 @@ export function Calendar({ siteId }: { siteId: string }) {
           {!current ? <Skeleton label={t('pages.calendar.loading')} lines={2} /> : !current.data ?
             <LoadError retry={again}>{t('pages.calendar.failed')}</LoadError> :
             entries.length ? <ul>{entries.map(item => <li key={item.key}>
-              {item.entry ? <a href={href(item.entry)}>{item.title}</a> : <a href={releaseUrl(item.id)} onClick={follow}>{item.title}</a>}
+              {item.entry ? <a href={href(item.entry)}>{item.title}</a> : <a href={item.what === 'many' ? viewUrl('changes') : releaseUrl(item.id)} onClick={follow}>{item.title}</a>}
               {item.entry?.kind === 'part' && <small> {t('publish.things.part')}</small>}
               <span><time dateTime={new Date(item.at).toISOString()}>{timeLabel.format(Date.parse(toLocal(new Date(item.at).toISOString(), zone) + 'Z'))}</time>
                 {item.says && ` · ${item.says}`}

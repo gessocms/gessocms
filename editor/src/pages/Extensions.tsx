@@ -29,6 +29,7 @@ import {
 } from './marketplace';
 import { tabLabel, tabUrl } from './settingsTabs';
 import { collectionsChanged } from '../collections/changed';
+import { deskChanged } from './desk';
 import { follow } from '../ui/route';
 import './extensions.css';
 import { t } from '../words';
@@ -84,7 +85,12 @@ function Badge({ item }: { item: ExtensionItem }) {
   );
 }
 
+/** Those that have a screen of their own, where work with them begins. */
+const opens = (item: ExtensionItem) => ['locations', 'brand'].includes(item.id) && item.enabled;
+
 function Pills({ item }: { item: ExtensionItem }) {
+  // Those that come with Gesso do what they say. What they may do is of interest where somebody else wrote them.
+  if (official(item)) return null;
   return (
     <div class="ext-pills">
       {item.permissions.map((p) => (
@@ -296,7 +302,7 @@ export function Extensions({
 
   const items = catalog?.extensions ?? [];
   const shown = useMemo(() => visible(items, state), [items, state]);
-  const selected = items.find((e) => e.id === state.selectedId) ?? shown[0] ?? null;
+  const selected = items.find((e) => e.id === state.selectedId) ?? shown.find((e) => schemaFields(e.configSchema).length) ?? null;
   const can = writer && catalog?.canConfigure === true;
 
   const run = (id: string, fn: () => Promise<void>) => {
@@ -308,13 +314,15 @@ export function Extensions({
       .finally(() => setBusy(null));
   };
 
+  /** The menu shows what an add-on brings. */
+  const menuChanged = () => { collectionsChanged(); deskChanged(); };
+
   // Extensions change every published page at once.
   const change = async (send: Send<ExtensionItem>) => {
     const done = await withApproval('manageSettings', null, send);
     if (!done) return;
     setCatalog((c) => (c ? { ...c, extensions: replaceItem(c.extensions, done.value) } : c));
-    // The menu shows what an add-on brings.
-    collectionsChanged();
+    menuChanged();
   };
 
   async function test(path: string) {
@@ -359,7 +367,9 @@ export function Extensions({
               <Badge item={item} />
               <p>{item.summary}</p>
               <Pills item={item} />
-              {item.installed ? (
+              {opens(item) ? <a class="g-button" href={tabUrl('Locations')} onClick={follow}>{t('locations.Changes.open')}</a> : item.installed && !schemaFields(item.configSchema).length ? (
+                <p>{t('pages.marketplace.installed')}</p>
+              ) : item.installed ? (
                 <Button disabled={!can || busy === item.id} onClick={() => dispatch({ type: 'select', id: item.id })}>
                   {t('pages.Extensions.configure')}
                 </Button>
@@ -396,8 +406,8 @@ export function Extensions({
                   >
                     {item.enabled ? t('pages.Extensions.disable') : t('pages.Extensions.enable')}
                   </Button>
-                  {['locations', 'brand'].includes(item.id) && item.enabled && <a class="g-button" href={tabUrl('Locations')} onClick={follow}>{t('locations.Changes.open')}</a>}
-                  <Button onClick={() => dispatch({ type: 'select', id: item.id })}>{t('pages.Extensions.settings')}</Button>
+                  {opens(item) && <a class="g-button" href={tabUrl('Locations')} onClick={follow}>{t('locations.Changes.open')}</a>}
+                  {schemaFields(item.configSchema).length > 0 && <Button onClick={() => dispatch({ type: 'select', id: item.id })}>{t('pages.Extensions.settings')}</Button>}
                   <Button
                     disabled={!can || busy === item.id}
                     onClick={() =>
@@ -405,6 +415,7 @@ export function Extensions({
                         const done = await withApproval('manageSettings', null, (extra) =>
                           client.uninstall(siteId, item.id, extra),
                         );
+                        if (done) menuChanged();
                         if (done) setCatalog((c) => (c ? { ...c, extensions: markUninstalled(c.extensions, item.id) } : c));
                       })
                     }
@@ -415,7 +426,7 @@ export function Extensions({
               </article>
             ))}
           </div>
-          {selected && (
+          {selected && schemaFields(selected.configSchema).length > 0 && (
             <ConfigPanel
               key={selected.id}
               item={selected}

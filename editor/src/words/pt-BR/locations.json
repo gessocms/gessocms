@@ -751,10 +751,6 @@
     "from {day}",
     "a partir de {day}"
   ],
-  "Parts.groups_fixed": [
-    "Head office decides which groups a location is in.",
-    "A matriz decide em quais grupos uma unidade está."
-  ],
   "Parts.heading": [
     "Heading",
     "Título"
@@ -883,9 +879,9 @@
     "Save and publish",
     "Salvar e publicar"
   ],
-  "Parts.saved": [
-    "Saved.",
-    "Salvo."
+  "Parts.set_by_head_office": [
+    "Set by head office",
+    "Definido pela matriz"
   ],
   "Parts.shared": [
     "Use the shared one again",

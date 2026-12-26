@@ -138,6 +138,10 @@
     "one": "{count} waits for a review and stays as it is.",
     "other": "{count} wait for a review and stay as they are."
   },
+  "bulk.samples": {
+    "one": "{count} still is as the example has it, and nobody has changed it.",
+    "other": "{count} still are as the example has them, and nobody has changed them."
+  },
   "button": "Publish",
   "checking": "Checking…",
   "date.ahead": "Still to come. Once you schedule it, it goes online then.",
@@ -200,6 +204,7 @@
   "problems.allFine": "No new problems found",
   "problems.describe": "What does it show?",
   "problems.describeHint": "Two people at a table by the window",
+  "problems.end_many": "Take “{title}” back now",
   "problems.example": "Show what they are",
   "problems.exampleGoogle": "For Google: {text}",
   "problems.examplePicture": "Picture: {text}",

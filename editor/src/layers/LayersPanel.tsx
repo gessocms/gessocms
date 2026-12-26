@@ -1,6 +1,7 @@
 import type { ComponentType } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { blockLabel } from '../canvas/kinds';
+import { loadAddonBlocks } from '../blocks/addons';
+import { addonNames, blockLabel } from '../canvas/kinds';
 import { can } from '../state/role';
 import { store, useDoc, type Node, type Op } from '../state';
 import { extraText, nodeLabel } from './label';
@@ -68,6 +69,13 @@ export function LayersPanel() {
     walk(page.root, 1, collapsed, out);
     return out;
   }, [page?.root, collapsed]);
+
+  // Blocks of add-ons have names of their own, which the site says.
+  const [, named] = useState(0);
+  const nameless = rows.some(({ node }) => node.kind === 'addon' && !addonNames.has(node.props.block));
+  useEffect(() => {
+    if (nameless && page?.siteId) loadAddonBlocks(page.siteId).then(() => named((n) => n + 1), () => {});
+  }, [nameless, page?.siteId]);
 
   // Something selected elsewhere may be in a collapsed branch.
   useEffect(() => {
