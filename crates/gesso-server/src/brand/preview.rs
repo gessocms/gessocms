@@ -44,6 +44,7 @@ async fn preview(
     let office = office.ok_or_else(ApiError::not_found)?;
     let location = office::location_in(&mut conn, &site, &location).await?;
     drop(conn);
+    let name = location.name.clone();
     let mut values: Values = location.values(&office);
     // What is missing stands out here, where only head office reads it.
     for (key, value) in &mut values {
@@ -52,5 +53,5 @@ async fn preview(
         }
     }
     let say = move |html: String| values::fill(&html, Reads::Html, &values).unwrap_or(html);
-    crate::publish::preview_as(&state, &target, say).await
+    crate::publish::preview_as(&state, &target, name, say).await
 }

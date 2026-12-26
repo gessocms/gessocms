@@ -12,6 +12,7 @@ mod door;
 mod home;
 mod join;
 mod news;
+mod notes;
 mod office;
 mod preview;
 mod sign;
@@ -38,6 +39,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::time::Duration;
+
+pub(crate) use office::planned_in;
 
 pub(crate) const EXTENSION: &str = "brand";
 /// Where websites of a brand talk to each other.
@@ -152,8 +155,12 @@ pub(crate) struct Listed {
     pub sharing: Sharing,
     #[serde(default, skip_serializing_if = "is_plain")]
     pub rules: Rules,
+    /// Number of the last change that puts what a location wrote aside.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub replaces: i64,
+    /// The same for what is not free any more. What still is stays.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub narrows: i64,
 }
 
 fn is_fixed(sharing: &Sharing) -> bool {

@@ -42,7 +42,7 @@ mod moved;
 mod named;
 mod overrides;
 
-pub(crate) use brand::{fetch_font, take_over_in, SHARED};
+pub(crate) use brand::{fetch_font, own_parts_in, take_over_in, SHARED};
 pub(crate) use languages::Same;
 pub(crate) use menu::{add_to_menu_in, addresses, in_menu, is_menu, waits_in, MENU};
 pub(crate) use named::{Wrong, SWITCH, TO as BUTTON_TO};

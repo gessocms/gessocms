@@ -382,6 +382,24 @@ pub(super) async fn any_in(
     }
 }
 
+/// Whether a page or an entry of this site with this id is in the trash.
+pub(super) async fn is_trashed_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    id: &str,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM pages WHERE id = ?1 AND site_id = ?2
+                        AND deleted_at IS NOT NULL)
+             OR EXISTS (SELECT 1 FROM items i JOIN collections c ON c.id = i.collection_id
+                        WHERE i.id = ?1 AND c.site_id = ?2 AND i.deleted_at IS NOT NULL)",
+    )
+    .bind(id)
+    .bind(site)
+    .fetch_one(conn)
+    .await?)
+}
+
 async fn written(
     conn: &mut SqliteConnection,
     id: &str,

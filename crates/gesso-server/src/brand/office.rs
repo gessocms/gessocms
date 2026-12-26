@@ -3,16 +3,18 @@
 
 use super::sign::{self, Invitation};
 use super::thing::{self, What, Written};
-use super::{is_on, need_on, seal, Asked};
+use super::{is_on, need_on, notes, seal, Asked};
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
+use crate::policy::Bypass;
 use axum::extract::{Path, State};
 use axum::routing::{delete, get, post, put};
 use axum::{Extension, Json, Router};
 use gesso_core::content::{new_id, part_slug, Target, TargetKind};
 use gesso_core::roles::Permission;
 use gesso_core::values::{is_key, Filler, Values, MAX_KEY};
+use gesso_core::zone::Zone;
 use gesso_db::brand::office::{self, Change, Layer, Location, Network, Office, Request, Thing};
 use gesso_db::brand::{Audience, Rules, Sharing};
 use gesso_db::{audit, collections, translations, DbError};
@@ -44,7 +46,11 @@ pub(super) fn router() -> Router<AppState> {
         )
         .route("/sites/{site_id}/brand/changes/check", post(check))
         .route("/sites/{site_id}/brand/changes/{id}/reach", put(widen))
-        .route("/sites/{site_id}/brand/changes/{id}/back", post(take_back))
+        .route(
+            "/sites/{site_id}/brand/changes/{id}/back",
+            get(before_back).post(take_back),
+        )
+        .route("/sites/{site_id}/brand/changes/{id}/again", post(again))
         .route("/sites/{site_id}/brand/services", get(services).put(switch))
         .route(
             "/sites/{site_id}/brand/requests",
@@ -236,6 +242,7 @@ struct LocationOut {
     groups: Vec<String>,
     values: Values,
     trusted: bool,
+    zone: String,
     version: Option<String>,
     contact_at: Option<i64>,
     /// `live`, `waits` for a click there, `behind`, `trouble` or `silent`.
@@ -291,6 +298,7 @@ async fn list_locations(
             groups: of.map(|group| group.name.clone()).collect(),
             values,
             trusted: one.trusted,
+            zone: one.zone,
             version: one.version,
             contact_at: one.contact_at,
             trouble,
@@ -340,6 +348,8 @@ struct LocationIn {
     #[serde(default)]
     values: Map<String, Value>,
     trusted: Option<bool>,
+    /// Its time zone, for as long as it has not joined.
+    zone: Option<String>,
 }
 
 impl WireBody for LocationsBody {
@@ -352,6 +362,10 @@ impl WireBody for LocationsBody {
             name_ok("name", &one.name)?;
             for group in one.groups.iter().flatten() {
                 name_ok("groups", group)?;
+            }
+            if let Some(zone) = one.zone.as_ref().filter(|zone| Zone::named(zone).is_none()) {
+                let why = format!("“{zone}” is not a time zone. Write one like America/Chicago.");
+                return Err(Fail::field("zone", why));
             }
             if !office::values_ok(&Value::Object(one.values.clone())) {
                 let why = format!(
@@ -411,6 +425,9 @@ async fn put_locations(
             ..location.clone()
         };
         office::describe_in(&mut tx, &next, &values).await?;
+        if let Some(zone) = one.zone.as_deref().and_then(Zone::named) {
+            office::set_zone_in(&mut tx, &location.id, &zone).await?;
+        }
         if let Some(groups) = &one.groups {
             let groups: Vec<String> = groups.iter().map(|name| name.trim().to_owned()).collect();
             office::put_into_in(&mut tx, &site, &location.id, &groups).await?;
@@ -438,13 +455,11 @@ async fn invite_in(
 ) -> Res<String> {
     let code = sign::secret().ok_or_else(ApiError::internal)?;
     let until = gesso_db::now_ms() + INVITED_MS;
-    office::invite_in(
-        conn,
-        &office.site_id,
-        (id, name),
-        (&sign::hash(&code), until),
-    )
-    .await?;
+    // Until somebody says otherwise, a new location is where head office is.
+    let zone = gesso_db::sites::zone_in(conn, &office.site_id).await?;
+    let code_hash = sign::hash(&code);
+    let place = (id, name);
+    office::invite_in(conn, &office.site_id, place, (&code_hash, until), &zone).await?;
     let invitation = Invitation {
         address: state.origin.to_string(),
         brand: office.name.clone(),
@@ -636,6 +651,7 @@ async fn shared(
     office_in(&mut conn, &site).await?;
     let network = Network::load_in(&mut conn, &site).await?;
     let found = found_in(&mut conn, &site, &network, None).await?;
+    let own = own_in(&mut conn, &site, &network).await?;
     let mut out = Vec::new();
     for one in found {
         let title = match &one.written {
@@ -668,6 +684,7 @@ async fn shared(
             "original": one.thing.original, "lang": lang,
             "sharing": one.thing.sharing, "rules": one.thing.rules, "state": one.state,
             "fields": fields, "audience": network.rule(&one.thing.id),
+            "own": own.get(&one.thing.id),
         }));
     }
     let others: Vec<Value> = others_in(&mut conn, &site, &network)
@@ -687,6 +704,18 @@ struct ShareBody {
     sharing: Option<Sharing>,
     #[serde(default)]
     rules: Rules,
+    /// What becomes of the words of locations that are not free any more. Whoever
+    /// does not say it is asked.
+    own: Option<OwnWords>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum OwnWords {
+    /// They stay until a change replaces them.
+    Keep,
+    /// What head office has takes their place now.
+    Replace,
 }
 impl WireBody for ShareBody {
     const MAX_BYTES: usize = 16 * 1024;
@@ -728,7 +757,30 @@ async fn share(
                 dropped: false,
                 original: None,
             };
+            let network = Network::load_in(&mut tx, &site).await?;
+            let had = network.things.get(&id).filter(|had| !had.dropped);
+            let own = match had.is_some_and(|had| allows_less(had, &thing)) {
+                true => own_in(&mut tx, &site, &network).await?.remove(&id),
+                false => None,
+            };
+            if let (Some(names), None) = (&own, body.own) {
+                let title = title.clone().unwrap_or_default();
+                return Err(own_words(&title, names));
+            }
             office::share_in(&mut tx, &site, &thing).await?;
+            if own.is_some() && body.own == Some(OwnWords::Replace) {
+                let mut all = with_entries_in(&mut tx, &site, &thing.kind, &id).await?;
+                all.retain(|id| network.newest(id).is_some_and(|last| !last.gone));
+                let layers = all.into_iter().map(|thing| Layer {
+                    thing,
+                    replaces: true,
+                    ..Layer::default()
+                });
+                let title = title.clone().unwrap_or_default();
+                let everywhere = Audience::default();
+                let layers = layers.collect();
+                send_in(&mut tx, &network, Some(&user), title, everywhere, layers).await?;
+            }
             // What is free there changes at once; what it says does not.
             let everybody = joined_in(&mut tx, &site).await?;
             office::tell_in(&mut tx, &site, &everybody).await?;
@@ -736,18 +788,7 @@ async fn share(
         None => {
             let network = Network::load_in(&mut tx, &site).await?;
             // The entries of a content type go with it.
-            let mut all = vec![id.clone()];
-            if body.kind == "type" {
-                all.extend(
-                    entries_of_in(&mut tx, &site, &id)
-                        .await?
-                        .into_iter()
-                        .map(|(id, _)| id),
-                );
-            }
-            for id in all.clone() {
-                all.extend(translated_in(&mut tx, &id).await?);
-            }
+            let mut all = with_entries_in(&mut tx, &site, &body.kind, &id).await?;
             // Also those that are in the trash by now.
             let known = network.things.values();
             let with = known.filter(|one| one.original.as_ref().is_some_and(|of| all.contains(of)));
@@ -790,6 +831,84 @@ async fn share(
     Ok(Json(json!({})))
 }
 
+/// Something by its id, the entries of a content type, and their translations.
+async fn with_entries_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    kind: &str,
+    id: &str,
+) -> Result<Vec<String>, DbError> {
+    let mut all = vec![id.to_owned()];
+    if kind == "type" {
+        let entries = entries_of_in(conn, site, id).await?;
+        all.extend(entries.into_iter().map(|(id, _)| id));
+    }
+    for id in all.clone() {
+        all.extend(translated_in(conn, &id).await?);
+    }
+    Ok(all)
+}
+
+/// Whether locations can write less than before.
+fn allows_less(had: &Thing, now: &Thing) -> bool {
+    let fixed = had.sharing != Sharing::Fixed && now.sharing == Sharing::Fixed;
+    let fields = &now.rules.fields;
+    fixed || had.rules.fields.iter().any(|field| !fields.contains(field))
+}
+
+/// The names of the locations that wrote something of their own there, for each
+/// thing. What stands in an entry also counts for its content type.
+async fn own_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    network: &Network,
+) -> Result<BTreeMap<String, Vec<String>>, DbError> {
+    let of: BTreeMap<String, String> = sqlx::query_as::<_, (String, String)>(
+        "SELECT i.id, i.collection_id FROM items i JOIN collections c ON c.id = i.collection_id
+         WHERE c.site_id = ?1 AND i.id IN (SELECT id FROM brand_things WHERE site_id = ?1)",
+    )
+    .bind(site)
+    .fetch_all(&mut *conn)
+    .await?
+    .into_iter()
+    .collect();
+    let added = office::additions_in(conn, site).await?;
+    let mut all: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for location in network.locations.iter().filter(|one| one.state == "joined") {
+        let report = location.report();
+        let added = added.iter().filter(|add| add.location == location.id);
+        let mut things: BTreeSet<&str> = added.map(|add| add.thing.as_str()).collect();
+        things.extend(report.own.iter().map(|id| network.original(id)));
+        things.extend(
+            report
+                .own
+                .iter()
+                .filter_map(|id| Some(of.get(id)?.as_str())),
+        );
+        for thing in things {
+            let names = all.entry(thing.to_owned()).or_default();
+            names.push(location.name.clone());
+        }
+    }
+    Ok(all)
+}
+
+fn own_words(title: &str, names: &[String]) -> Fail {
+    let who = match names {
+        [one] => one.clone(),
+        [first, second] => format!("{first} and {second}"),
+        [first, second, rest @ ..] => format!("{first}, {second} and {} more", rest.len()),
+        [] => String::new(),
+    };
+    let message = format!(
+        "{who} wrote something of their own in “{title}”. Say whether that stays until you replace it, or goes now."
+    );
+    Fail::Body(
+        axum::http::StatusCode::CONFLICT,
+        Box::new(json!({ "error": "own_words", "names": names, "message": message })),
+    )
+}
+
 // ---- Changes -------------------------------------------------------------
 
 #[derive(Deserialize)]
@@ -806,6 +925,9 @@ struct ChangeBody {
     reach: Audience,
     starts: Option<String>,
     ends: Option<String>,
+    /// The tokens of the check for drafts in which others wrote something.
+    #[serde(default)]
+    seen: BTreeMap<String, String>,
 }
 impl WireBody for ChangeBody {
     const MAX_BYTES: usize = 1024 * 1024;
@@ -837,12 +959,14 @@ struct Ready {
     bodies: Vec<String>,
     /// Things that come along because others cannot be without them.
     new: Vec<Thing>,
+    /// Drafts that go out with it.
+    drafts: Vec<notes::Draft>,
     about: Value,
 }
 
 async fn ready_in(
     conn: &mut SqliteConnection,
-    site: &str,
+    (user, site): (&AuthUser, &str),
     network: &Network,
     body: &ChangeBody,
 ) -> Res<Ready> {
@@ -940,6 +1064,8 @@ async fn ready_in(
     let mut layers = Vec::new();
     let mut bodies = Vec::new();
     let mut about = Vec::new();
+    let mut drafts = Vec::new();
+    let mut notes = notes::Notes::of(conn, site).await?;
     let (keys, mut used, mut unknown) = (network.office.keys(), BTreeSet::new(), BTreeSet::new());
     let nobody: Values = keys
         .iter()
@@ -975,9 +1101,20 @@ async fn ready_in(
         if one.shared && one.thing.original.is_some() && one.state == "new" {
             new.push(one.thing.clone());
         }
-        about.push(json!({
+        let mut says = json!({
             "id": id, "kind": one.thing.kind, "title": title, "state": one.state, "along": !body.things.contains(id),
-        }));
+        });
+        if let Some(written) = one.written.as_ref().filter(|_| one.state != "same") {
+            notes.read_in(conn, written).await?;
+            let last = network.last_sent(id);
+            if let Some(draft) = notes::draft_in(conn, user, written, last).await? {
+                says["by"] = json!(draft.by);
+                says["review"] = json!(draft.review);
+                says["seen"] = json!(draft.token);
+                drafts.push(draft);
+            }
+        }
+        about.push(says);
         layers.push(Layer {
             thing: id.clone(),
             hash: one.written.is_some().then(|| office::hash(&one.body)),
@@ -1022,11 +1159,14 @@ async fn ready_in(
     }
     let about = json!({
         "things": about, "locations": locations, "unknown": unknown, "count": reached.len(),
+        "samples": notes.samples, "links": notes.links,
+        "clocks": notes::clocks(network, &reached, body.starts.as_deref()),
     });
     Ok(Ready {
         layers,
         bodies,
         new,
+        drafts,
         about,
     })
 }
@@ -1172,7 +1312,9 @@ async fn check(
     let mut conn = reading(&state, &user, &site).await?;
     let network = Network::load_in(&mut conn, &site).await?;
     Ok(Json(
-        ready_in(&mut conn, &site, &network, &body).await?.about,
+        ready_in(&mut conn, (&user, &site), &network, &body)
+            .await?
+            .about,
     ))
 }
 
@@ -1180,18 +1322,20 @@ async fn send(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
+    bypass: Bypass,
     Path(site): Path<String>,
     Wire(body): Wire<ChangeBody>,
 ) -> Res<Json<Value>> {
     let mut tx = begin(&state, &user, &site).await?;
     let network = Network::load_in(&mut tx, &site).await?;
-    let ready = ready_in(&mut tx, &site, &network, &body).await?;
+    let ready = ready_in(&mut tx, (&user, &site), &network, &body).await?;
     if ready.layers.is_empty() {
         return Err(Fail::field(
             "things",
             "Nothing of this is new. Choose something that you changed.",
         ));
     }
+    notes::admit_in(&mut tx, &user, &bypass, (&ready.drafts, &body.seen)).await?;
     for text in &ready.bodies {
         office::write_down_in(&mut tx, text).await?;
     }
@@ -1366,7 +1510,94 @@ async fn widen(
     Ok(Json(json!({ "count": who.len() })))
 }
 
+/// What disappears from the websites when a change is taken back, because
+/// nothing of it was there before.
+async fn before_back(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path((site, id)): Path<(String, String)>,
+) -> Res<Json<Value>> {
+    let mut conn = reading(&state, &user, &site).await?;
+    let network = Network::load_in(&mut conn, &site).await?;
+    let goes = goes_in(&mut conn, network, &id).await?;
+    Ok(Json(json!({ "goes": goes })))
+}
+
+async fn goes_in(conn: &mut SqliteConnection, network: Network, change: &str) -> Res<Vec<Value>> {
+    if !network.changes.iter().any(|one| one.id == change) {
+        return Err(ApiError::not_found().into());
+    }
+    let kinds: BTreeMap<String, String> = network
+        .things
+        .values()
+        .map(|thing| (thing.id.clone(), thing.kind.clone()))
+        .collect();
+    let mut goes = Vec::new();
+    for (thing, hash, count) in network.only_from(change, gesso_db::now_ms()) {
+        let title = super::door::title_in(conn, &hash).await?;
+        goes.push(json!({
+            "id": thing, "kind": kinds.get(&thing), "title": title, "count": count,
+        }));
+    }
+    Ok(goes)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BackBody {
+    /// How many things disappear, as somebody was told.
+    #[serde(default)]
+    goes: usize,
+}
+impl WireBody for BackBody {
+    const MAX_BYTES: usize = 1024;
+    fn validate(&self) -> Res<()> {
+        Ok(())
+    }
+}
+
 async fn take_back(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Path((site, id)): Path<(String, String)>,
+    Wire(body): Wire<BackBody>,
+) -> Res<Json<Value>> {
+    let mut tx = begin(&state, &user, &site).await?;
+    let network = Network::load_in(&mut tx, &site).await?;
+    let change = network.changes.iter().find(|one| one.id == id);
+    let change = change.ok_or_else(ApiError::not_found)?.clone();
+    let who = network.reached(&change.reach);
+    let goes = goes_in(&mut tx, network, &id).await?;
+    if goes.len() != body.goes {
+        let titles: Vec<&str> = goes
+            .iter()
+            .filter_map(|one| one["title"].as_str())
+            .collect();
+        let message = format!(
+            "This takes something off the websites that was not there before the change: {}. Look at it first.",
+            titles.join(", ")
+        );
+        return Err(Fail::Body(
+            axum::http::StatusCode::CONFLICT,
+            Box::new(json!({ "error": "look_first", "goes": goes, "message": message })),
+        ));
+    }
+    office::take_back_in(&mut tx, &site, &id, &who).await?;
+    note_in(
+        &mut tx,
+        Some((&user, ip)),
+        ("brand.taken_back", &id),
+        &change.title,
+    )
+    .await?;
+    commit(tx).await?;
+    Ok(Json(json!({ "count": who.len() })))
+}
+
+/// A change that was taken back counts again, in its old place: what was sent
+/// after it stays above it.
+async fn again(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
@@ -1374,14 +1605,17 @@ async fn take_back(
 ) -> Res<Json<Value>> {
     let mut tx = begin(&state, &user, &site).await?;
     let network = Network::load_in(&mut tx, &site).await?;
-    let change = network.changes.iter().find(|one| one.id == id);
+    let all = office::changes_in(&mut tx, &site, i64::MAX).await?;
+    let change = all
+        .into_iter()
+        .find(|one| one.id == id && one.taken_back_at.is_some());
     let change = change.ok_or_else(ApiError::not_found)?;
     let who = network.reached(&change.reach);
-    office::take_back_in(&mut tx, &site, &id, &who).await?;
+    office::put_again_in(&mut tx, &site, &id, &who).await?;
     note_in(
         &mut tx,
         Some((&user, ip)),
-        ("brand.taken_back", &id),
+        ("brand.sent", &id),
         &change.title,
     )
     .await?;
@@ -1769,4 +2003,38 @@ async fn use_for_all(
     .await?;
     commit(tx).await?;
     Ok(Json(json!({ "id": id, "lostFiles": lost })))
+}
+
+/// Changes that begin or end at locations between two moments, for the calendar
+/// and for Home. Each has the moment of the first location that it reaches.
+pub(crate) async fn planned_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    (from, until): (i64, i64),
+) -> Result<Vec<Value>, DbError> {
+    if !is_on(conn, site).await? || office::get_in(conn, site).await?.is_none() {
+        return Ok(Vec::new());
+    }
+    let network = Network::load_in(conn, site).await?;
+    let mut out = Vec::new();
+    for change in &network.changes {
+        let reached = network.reached(&change.reach);
+        let there = network
+            .locations
+            .iter()
+            .filter(|one| reached.contains(&one.id));
+        for (what, time) in [("start", &change.starts), ("end", &change.ends)] {
+            let Some(time) = time else { continue };
+            let first = there
+                .clone()
+                .filter_map(|one| one.zone().moment(time))
+                .min();
+            if let Some(at) = first.filter(|at| (from..until).contains(at)) {
+                out.push(json!({
+                    "id": change.id, "title": change.title, "what": what, "at": at, "network": true,
+                }));
+            }
+        }
+    }
+    Ok(out)
 }

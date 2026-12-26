@@ -100,6 +100,7 @@ async fn join(State(state): State<AppState>, Wire(body): Wire<JoinBody>) -> Res<
         "name": office.name,
         "location": location.id,
         "locationName": location.name,
+        "zone": location.zone,
         "nonce": body.nonce,
         "token": token,
     })
@@ -244,6 +245,7 @@ pub(super) async fn list_in(
             sharing: one.thing.sharing,
             rules: one.thing.rules.clone(),
             replaces: one.replaces,
+            narrows: one.narrows,
         })
         .collect();
     let have: BTreeSet<&str> = things.iter().map(|one| one.id.as_str()).collect();

@@ -370,6 +370,7 @@ async fn put_in_place(
     home::applying_in(&mut tx, site, true).await?;
     let mut work = Work {
         site,
+        had: in_place(home).map_or(1, |old| old.news.max(1)),
         list,
         font,
         kept: home::kept_in(&mut tx, site)
@@ -408,8 +409,32 @@ fn look_of(body: Option<String>) -> Option<Map<String, Value>> {
     }
 }
 
+/// What to say about something that this website has and head office sends.
+const CHANGED_SINCE: &str = "This website changed it after head office stopped sharing it. Use the version of head office, or keep yours.";
+const FROM_BEFORE: &str = "This website has another version of it from before. Use the version of head office, or keep yours.";
+
+/// Whether single parts of the look are free, and not all of it.
+fn is_partly(kept: &Kept) -> bool {
+    kept.kind == "look" && kept.sharing == Sharing::Fixed
+}
+
+/// See [`Work::stands_in`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stands {
+    /// Nothing, or what head office had put there.
+    Ours,
+    /// Nobody knows where it is from, and it says the same.
+    Adopted,
+    /// Head office had put it there, and somebody here changed it since.
+    Theirs,
+    /// Nobody knows where it is from.
+    Unknown,
+}
+
 struct Work<'a> {
     site: &'a str,
+    /// Number of the news that were in place before.
+    had: i64,
     list: &'a List,
     font: Option<Value>,
     kept: BTreeMap<String, Kept>,
@@ -511,16 +536,20 @@ impl Work<'_> {
     }
 
     /// One thing. `None` when it is as it should be.
+    ///
+    /// What somebody here wrote stays theirs when head office allows less than
+    /// before, until a change says that it replaces that.
     async fn one_in(
         &mut self,
         conn: &mut SqliteConnection,
         one: &Listed,
     ) -> Result<Option<Kept>, Trouble> {
         let site = self.site;
-        let was = self.kept.get(&one.id);
+        let was = self.kept.get(&one.id).cloned();
+        let yields = was.as_ref().is_some_and(|kept| kept.yields);
         // A row without a hash only says that it could not be stored.
         let known = was.filter(|kept| !kept.hash.is_empty());
-        let there = known.filter(|kept| !kept.off);
+        let there = known.clone().filter(|kept| !kept.off);
         let mut kept = Kept {
             id: one.id.clone(),
             kind: one.kind.clone(),
@@ -535,7 +564,18 @@ impl Work<'_> {
                 .filter(|_| one.sharing == Sharing::Own),
             ..Kept::default()
         };
-        if let Some(there) = there {
+        let held = match &there {
+            Some(there) if !yields => self.held_in(conn, one, there).await?,
+            _ => Vec::new(),
+        };
+        if let Some(there) = &there {
+            let own = self.own_of_in(conn, there).await?;
+            let theirs = !yields && own > 0 && one.replaces.max(one.narrows) <= own;
+            if theirs && one.sharing == Sharing::Fixed {
+                kept.sharing = there.sharing;
+                kept.asks = there.asks;
+                kept.blocks.clone_from(&there.blocks);
+            }
             let filled = there.filled.lines().filter_map(|line| line.split_once('='));
             let filled = filled.map(|(key, _)| (key, self.list.values.get(key)));
             let filled = filled
@@ -544,8 +584,9 @@ impl Work<'_> {
             let ruled = (there.sharing, there.adds, there.asks, &there.blocks)
                 == (kept.sharing, kept.adds, kept.asks, &kept.blocks)
                 && (one.kind != "entry" && one.kind != "look"
-                    || there.fixed == self.fixed_in(conn, one).await?);
-            let settled = one.replaces <= there.own || (there.own == 0 && one.kind != "entry");
+                    || there.fixed == self.fixed_in(conn, one, &held).await?);
+            let counts = one.kind == "entry" || is_partly(there);
+            let settled = one.replaces.max(one.narrows) <= there.own || (there.own == 0 && !counts);
             if ruled
                 && settled
                 && there.trouble.is_none()
@@ -554,13 +595,12 @@ impl Work<'_> {
             {
                 return Ok(None);
             }
-            let own = there.own > 0 && one.replaces <= there.own && one.sharing == Sharing::Free;
-            if one.sharing == Sharing::Own || (own && one.kind != "entry") {
+            if one.kind != "entry" && !yields && (one.sharing == Sharing::Own || theirs) {
                 // What is written here stays. Only what is allowed changes.
                 kept.hash.clone_from(&there.hash);
                 kept.filled.clone_from(&there.filled);
                 kept.print.clone_from(&there.print);
-                kept.own = there.own;
+                kept.own = if one.sharing == Sharing::Own { 0 } else { own };
                 return Ok(Some(kept));
             }
         }
@@ -586,26 +626,61 @@ impl Work<'_> {
             )));
         }
         kept.filled = filled.by;
-        kept.fixed = self.fixed_in(conn, one).await?;
-        let known = self.kept.get(&one.id).filter(|kept| !kept.hash.is_empty());
+        kept.fixed = self.fixed_in(conn, one, &held).await?;
         if let What::Look { document } = &written.what {
-            let theirs: Vec<String> = known
+            let before = known.as_ref();
+            let theirs: Vec<String> = before
                 .and_then(|kept| serde_json::from_str(kept.kept_json.as_deref()?).ok())
                 .unwrap_or_default();
-            let rules = (&*one.rules.fields, &*theirs);
+            let was = before.map_or(0, |kept| kept.own);
+            let mut free = one.rules.fields.clone();
+            free.extend(held);
+            if (one.replaces > was && before.is_some()) || yields {
+                free.clear();
+            }
+            let rules = (&*free, &*theirs);
             let hrefs =
                 appearance::take_over_in(conn, site, document, rules, self.font.as_ref()).await?;
             kept.kept_json = serde_json::to_string(&hrefs).ok();
+            if one.sharing == Sharing::Fixed {
+                kept.own = one.replaces.max(one.narrows).max(was);
+            } else {
+                kept.print = print_in(conn, site, &one.kind, &one.id).await?;
+            }
             return Ok(Some(kept));
         }
+        let known = match self.stands_in(conn, one, known.as_ref(), &written).await? {
+            _ if yields => true,
+            Stands::Ours => known.is_some(),
+            Stands::Adopted => true,
+            // It is on again, and what was written meanwhile stays.
+            Stands::Theirs if !matches!(&*one.kind, "type" | "entry") => {
+                kept.sharing = match one.sharing {
+                    Sharing::Fixed => Sharing::Free,
+                    other => other,
+                };
+                kept.own = match one.sharing {
+                    Sharing::Own => 0,
+                    _ => self.had,
+                };
+                return Ok(Some(kept));
+            }
+            Stands::Theirs => return Err(Trouble::Said(CHANGED_SINCE.into())),
+            Stands::Unknown => return Err(Trouble::Said(FROM_BEFORE.into())),
+        };
+        let before = self.kept.get(&one.id).filter(|kept| !kept.hash.is_empty());
         if let What::Entry { data, .. } = &mut written.what {
-            let same = known.filter(|kept| one.replaces <= kept.own || one.replaces == 0);
-            kept.own = one.replaces.max(known.map_or(0, |kept| kept.own));
-            let own = match same {
+            let was = before.map_or(0, |kept| kept.own);
+            let same = before.filter(|_| !yields && (one.replaces <= was || one.replaces == 0));
+            kept.own = one.replaces.max(one.narrows).max(was);
+            let mut own = match same {
                 Some(kept) => own_values_in(conn, kept).await?,
                 None => Map::new(),
             };
-            let free = one.rules.fields.iter();
+            if there.is_some() {
+                own.retain(|key, _| one.rules.fields.contains(key) || held.contains(key));
+            }
+            let free = one.rules.fields.iter().chain(&held);
             let theirs: Map<String, Value> = free
                 .map(|key| (key.clone(), data.get(key).cloned().unwrap_or(Value::Null)))
                 .collect();
@@ -620,7 +695,6 @@ impl Work<'_> {
             .says
             .as_ref()
             .map(|says: &Translation| says.lang.clone());
-        let known = known.is_some();
         let target = thing::store_in(conn, site, written, known)
             .await
             .map_err(|why| match (why, lang) {
@@ -664,6 +738,7 @@ impl Work<'_> {
         &self,
         conn: &mut SqliteConnection,
         one: &Listed,
+        held: &[String],
     ) -> Result<Vec<String>, Trouble> {
         let all: Vec<String> = match one.kind.as_str() {
             "look" => appearance::SHARED
@@ -681,10 +756,80 @@ impl Work<'_> {
             _ => Vec::new(),
         };
         let free = &one.rules.fields;
-        Ok(all.into_iter().filter(|key| !free.contains(key)).collect())
+        let fixed = |key: &String| !free.contains(key) && !held.contains(key);
+        Ok(all.into_iter().filter(fixed).collect())
     }
 
-    /// Something that this location does not have any more.
+    /// Fields of an entry, or parts of the look, that were free and in which
+    /// something of this website stands that no change has replaced yet.
+    async fn held_in(
+        &self,
+        conn: &mut SqliteConnection,
+        one: &Listed,
+        there: &Kept,
+    ) -> Result<Vec<String>, Trouble> {
+        if one.replaces.max(one.narrows) > there.own {
+            return Ok(Vec::new());
+        }
+        let own: Vec<String> = match one.kind.as_str() {
+            "entry" => {
+                let own = own_values_in(conn, there).await?;
+                own.into_iter().map(|(key, _)| key).collect()
+            }
+            "look" if is_partly(there) => own_parts_in(conn, self.site, there).await?,
+            _ => Vec::new(),
+        };
+        let free = &one.rules.fields;
+        Ok(own.into_iter().filter(|key| !free.contains(key)).collect())
+    }
+
+    /// The number of the news with which this website had a version of its own.
+    /// 0 when it has none.
+    async fn own_of_in(&self, conn: &mut SqliteConnection, there: &Kept) -> Result<i64, DbError> {
+        if there.kind == "entry" || is_partly(there) {
+            return Ok(0);
+        }
+        let place = there.own == 0 && there.sharing == Sharing::Own;
+        if place && print_in(conn, self.site, &there.kind, &there.id).await? != there.print {
+            return Ok(self.had);
+        }
+        Ok(there.own)
+    }
+
+    /// What is here in the place of something that this website does not have
+    /// from head office at the moment.
+    async fn stands_in(
+        &self,
+        conn: &mut SqliteConnection,
+        one: &Listed,
+        known: Option<&Kept>,
+        written: &Written,
+    ) -> Result<Stands, DbError> {
+        if known.is_some_and(|known| !known.off) {
+            return Ok(Stands::Ours);
+        }
+        let now = thing::any_in(conn, self.site, &one.kind, &one.id).await?;
+        let Some(known) = known else {
+            return Ok(match now {
+                Some(now) if print_of(now.clone())? == print_of(written.clone())? => {
+                    Stands::Adopted
+                }
+                Some(_) => Stands::Unknown,
+                None if thing::is_trashed_in(conn, self.site, &one.id).await? => Stands::Unknown,
+                None => Stands::Ours,
+            });
+        };
+        let Some(now) = now.filter(|_| one.replaces.max(one.narrows) <= self.had) else {
+            return Ok(Stands::Ours);
+        };
+        Ok(match known.own > 0 || print_of(now)? != known.print {
+            true => Stands::Theirs,
+            false => Stands::Ours,
+        })
+    }
+
+    /// Something that this location does not have any more. What it wrote
+    /// itself, and what something of it still shows, stays and is its own.
     async fn leave_in(
         &mut self,
         conn: &mut SqliteConnection,
@@ -692,9 +837,19 @@ impl Work<'_> {
     ) -> Result<(), Trouble> {
         self.done += 1;
         let id = kept.id.clone();
-        let gone = match kept.kind.as_str() {
-            "entry" => match items::get_in(conn, &id).await? {
-                Some(item) => {
+        let own = kept.sharing != Sharing::Fixed
+            && kept.kind != "entry"
+            && (kept.own > 0 || print_in(conn, self.site, &kept.kind, &id).await? != kept.print);
+        kept.own = match (own, kept.own) {
+            (true, 0) => self.had,
+            (true, had) => had,
+            (false, _) => 0,
+        };
+        kept.print = print_in(conn, self.site, &kept.kind, &id).await?;
+        match kept.kind.as_str() {
+            _ if own => {}
+            "entry" => {
+                if let Some(item) = items::get_in(conn, &id).await? {
                     let of = collections::get_in(conn, &item.collection_id).await?;
                     let own = own_values_in(conn, &kept).await?;
                     kept.kept_json = serde_json::to_string(&json!({ "own": own })).ok();
@@ -702,31 +857,22 @@ impl Work<'_> {
                     let path = of.as_ref().and_then(|of| of.path_of(&item.slug));
                     self.gone
                         .extend(path.map(|path| (path, of.map(|of| of.id))));
-                    true
                 }
-                None => false,
-            },
-            "page" => match pages::get_in(conn, &id).await? {
-                Some(page) => {
+            }
+            "page" => {
+                if let Some(page) = pages::get_in(conn, &id).await? {
                     pages::trash_in(conn, &id).await?;
                     self.gone.push((page.slug, None));
-                    true
                 }
-                None => false,
-            },
+            }
             "part" | "layout" => {
-                let written_here = kept.sharing == Sharing::Own
-                    && print_in(conn, self.site, &kept.kind, &id).await? != kept.print;
-                if !written_here {
-                    // One that something of the location still shows stays, and
-                    // belongs to the location from now on.
-                    match pages::trash_in(conn, &id).await {
-                        Ok(_) | Err(DbError::NotFound) => {}
-                        Err(error @ (DbError::Sqlx(_) | DbError::Busy)) => return Err(error.into()),
-                        Err(_) => tracing::info!(id, "a shared part is in use and stays"),
-                    }
+                // One that something of the location still shows stays, and
+                // belongs to the location from now on.
+                match pages::trash_in(conn, &id).await {
+                    Ok(_) | Err(DbError::NotFound) => {}
+                    Err(error @ (DbError::Sqlx(_) | DbError::Busy)) => return Err(error.into()),
+                    Err(_) => tracing::info!(id, "a shared part is in use and stays"),
                 }
-                false
             }
             "type" => {
                 let left: i64 = sqlx::query_scalar(
@@ -751,20 +897,18 @@ impl Work<'_> {
                         collections::delete_in(conn, &id).await?;
                     }
                 }
-                false
             }
             // Messages of a form belong to the location.
-            _ => false,
-        };
-        if gone {
-            kept.off = true;
-            kept.trouble = None;
-            home::keep_in(conn, self.site, &kept).await?;
-            self.kept.insert(id, kept);
-        } else {
-            home::drop_in(conn, &id).await?;
-            self.kept.remove(&id);
+            _ => {}
         }
+        kept.off = true;
+        // One that is switched off can be asked for. It is no thing of the
+        // location, like one that head office does not share any more.
+        kept.released = !self.list.offered.iter().any(|one| one.id == id);
+        kept.yields = false;
+        kept.trouble = None;
+        home::keep_in(conn, self.site, &kept).await?;
+        self.kept.insert(id, kept);
         Ok(())
     }
 
@@ -912,6 +1056,29 @@ async fn own_values_in(
         .collect())
 }
 
+/// Parts of the look that are not as head office has them.
+async fn own_parts_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    kept: &Kept,
+) -> Result<Vec<String>, DbError> {
+    let body = body_in(conn, &kept.hash).await?.unwrap_or_default();
+    let Ok(mut written) = serde_json::from_str::<Written>(&body) else {
+        return Ok(Vec::new());
+    };
+    let filled = kept.filled.lines().filter_map(|line| line.split_once('='));
+    let filled = filled.map(|(key, value)| (key.to_owned(), value.to_owned()));
+    thing::fill(&mut written, &filled.collect(), &[]);
+    let What::Look { document } = &written.what else {
+        return Ok(Vec::new());
+    };
+    let own = appearance::own_parts_in(conn, site, document).await?;
+    Ok(own
+        .into_iter()
+        .filter(|key| !kept.fixed.contains(key))
+        .collect())
+}
+
 /// How a thing is stored here, to see whether somebody changed it since.
 async fn print_in(
     conn: &mut SqliteConnection,
@@ -935,6 +1102,7 @@ fn print_of(mut written: Written) -> Result<String, DbError> {
 async fn note_own_in(conn: &mut SqliteConnection, site: &str, news: i64) -> Result<(), DbError> {
     for mut kept in home::kept_in(conn, site).await? {
         let free = kept.sharing == Sharing::Free && !kept.off && kept.kind != "entry";
+        let free = free && !kept.yields;
         if free && kept.own == 0 && print_in(conn, site, &kept.kind, &kept.id).await? != kept.print
         {
             kept.own = news;
@@ -959,7 +1127,11 @@ async fn report_in(
     };
     for kept in home::kept_in(conn, &home.site_id).await? {
         let own = match kept.kind.as_str() {
-            "entry" => !kept.off && !own_values_in(conn, &kept).await?.is_empty(),
+            _ if kept.off => false,
+            "entry" => !own_values_in(conn, &kept).await?.is_empty(),
+            "look" if is_partly(&kept) => {
+                !own_parts_in(conn, &home.site_id, &kept).await?.is_empty()
+            }
             _ => kept.own > 0,
         };
         if own {
@@ -1069,6 +1241,7 @@ pub(super) async fn theirs_in(
         .find(|kept| kept.id == id)
         .ok_or(DbError::NotFound)?;
     kept.own = 0;
+    kept.yields = true;
     kept.kept_json = kept.kept_json.filter(|_| kept.kind == "look");
     // Not what the list says, so it is stored anew.
     kept.trouble = Some("It is being exchanged.".into());

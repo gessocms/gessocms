@@ -127,6 +127,7 @@ async fn set(
         );
     }
     check_unused(&mut tx, &target).await?;
+    gesso_db::brand::home::check_free_in(&mut tx, &target.id).await?;
     known(&mut tx, me, &about, input.known.as_deref()).await?;
     let now = standing::of(&mut tx, &target).await?.unwrap_or_default();
     let starts = schedules::due_in(&mut tx, &target).await?;
@@ -364,6 +365,8 @@ async fn go(
     match take_down_but(conn, state, actor, target, true).await {
         Ok(()) => Ok(None),
         Err(DbError::Refused { message, .. }) => Ok(Some(message)),
+        // It will not go away by trying again.
+        Err(DbError::Brand(lock)) => Ok(Some(lock.message().to_owned())),
         Err(err) => Err(err),
     }
 }

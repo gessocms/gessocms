@@ -246,6 +246,10 @@ impl Plan<'_> {
             ..
         } = *self;
         let shown = Shown { user, about, seen };
+        // An entry of head office can hold fields that are free here.
+        if matches!(doc, Doc::Page(_)) {
+            gesso_db::brand::home::check_free_in(conn, &target.id).await?;
+        }
         published::check_ready(conn, doc).await?;
         // An item does not go online before the day it names.
         let named = match doc {

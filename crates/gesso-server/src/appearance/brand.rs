@@ -77,6 +77,33 @@ impl Appearance {
     }
 }
 
+/// Parts of the look of this site that say something else than the shared one,
+/// and that are not as every new site has them.
+pub(crate) async fn own_parts_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    shared: &Map<String, Value>,
+) -> Result<Vec<String>, DbError> {
+    let here = load_in(conn, site).await?;
+    // With no entry of the menu added to those of head office.
+    let all: Vec<String> = here.links.iter().map(|link| link.href.clone()).collect();
+    let Ok(theirs) = here.with(shared, &[], &all) else {
+        return Ok(Vec::new());
+    };
+    let (new, theirs, here) = (
+        Appearance::default().shared(),
+        theirs.shared(),
+        here.shared(),
+    );
+    let own =
+        |key: &&&str| here.get(**key) != theirs.get(**key) && here.get(**key) != new.get(**key);
+    Ok(SHARED
+        .iter()
+        .filter(own)
+        .map(|key| (*key).to_owned())
+        .collect())
+}
+
 /// Entries that this site has added itself. One that stood below an entry of
 /// head office stands alone when that one is gone.
 fn own_links(links: &[MenuEntry], theirs: &[String]) -> Vec<MenuEntry> {

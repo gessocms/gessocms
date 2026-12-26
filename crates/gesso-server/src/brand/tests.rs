@@ -8,6 +8,9 @@ use serde_json::{json, Value};
 use std::path::Path;
 use std::time::Duration;
 
+mod keeps;
+mod sends;
+
 /// One website, with its worker, reachable over the network.
 struct Web {
     app: App,
@@ -89,8 +92,9 @@ impl Web {
     }
 
     async fn root(&self, page: &str) -> String {
-        let page = gesso_db::pages::get(&self.app.pool, page).await;
-        page.unwrap().unwrap().tree.id
+        let there = gesso_db::pages::get(&self.app.pool, page).await;
+        assert!(there.unwrap().is_some());
+        page.to_owned()
     }
 
     async fn fill(&self, page: &str, blocks: Vec<Value>) {
@@ -161,6 +165,15 @@ impl Net {
     async fn send(&self, things: &[&str]) -> String {
         let done = self.head.post("/changes", json!({ "things": things }));
         done.await["id"].as_str().unwrap().to_owned()
+    }
+
+    /// After looking at what goes with it.
+    async fn take_back(&self, change: &str) -> Value {
+        let path = format!("/changes/{change}/back");
+        let goes = self.head.get(&path).await["goes"].clone();
+        let count = goes.as_array().unwrap().len();
+        self.head.post(&path, json!({ "goes": count })).await;
+        goes
     }
 
     /// Until all of them have everything that was sent.
@@ -284,9 +297,7 @@ async fn one_change_with_local_values_and_the_way_back() {
     for web in [&austin, &reno] {
         assert!(web.page("visit").unwrap().contains("Visit us in"));
     }
-    net.head
-        .post(&format!("/changes/{first}/back"), json!({}))
-        .await;
+    net.take_back(&first).await;
     net.settled().await;
     assert!(austin.page("visit").is_none());
 }
@@ -963,17 +974,17 @@ async fn an_empty_folder_becomes_a_location() {
     std::fs::create_dir_all(&dir).unwrap();
     let url = format!("sqlite://{}?mode=rwc", dir.join("gesso.db").display());
     let mut config = crate::config::test_config();
-    config.brand_local = true;
     config.database_url = Some(url.clone());
     config.data_dir = dir;
     let args = || super::join::JoinArgs {
         invitation: invitation.clone(),
-        name: "Glow Austin".into(),
+        name: None,
+        brand_local: true,
     };
     super::join::run_cli(&mut config, args()).await.unwrap();
     let pool = gesso_db::connect(&url).await.unwrap();
     let sites = gesso_db::sites::list(&pool).await.unwrap();
-    assert_eq!((sites.len(), &*sites[0].name), (1, "Glow Austin"));
+    assert_eq!((sites.len(), &*sites[0].name), (1, "Austin"));
     let mut conn = pool.acquire().await.unwrap();
     let home = gesso_db::brand::home::get_in(&mut conn, &sites[0].id).await;
     assert_eq!(home.unwrap().unwrap().name, "Glow");

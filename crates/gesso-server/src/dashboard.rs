@@ -168,7 +168,13 @@ async fn calendar(
     // What head office changes for many belongs to all of the site.
     let many = match reach.is_limited() {
         true => Vec::new(),
-        false => crate::locations::planned_in(&mut conn, at.0, (at.1, at.2)).await?,
+        false => {
+            let mut all = crate::locations::planned_in(&mut conn, at.0, (at.1, at.2)).await?;
+            let network = crate::brand::planned_in(&mut conn, at.0, (at.1, at.2)).await?;
+            all.extend(network);
+            all.sort_by_key(|one| one["at"].as_i64());
+            all
+        }
     };
     let [starts, ends] = days;
     let mut approvals = Vec::with_capacity(waiting.len());

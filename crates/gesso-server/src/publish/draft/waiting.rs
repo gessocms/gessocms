@@ -22,7 +22,7 @@ pub(crate) struct Others {
     /// An agent wrote this, and nobody has kept it.
     agent: bool,
     edits: i64,
-    at: i64,
+    pub(crate) at: i64,
     #[serde(skip_serializing_if = "String::is_empty")]
     change_id: String,
 }

@@ -271,10 +271,12 @@ pub async fn invite_in(
     site: &str,
     (id, name): (&str, &str),
     (code, until): (&str, i64),
+    zone: &Zone,
 ) -> Result<(), DbError> {
     sqlx::query(
-        "INSERT INTO brand_locations (id, site_id, name, state, code_hash, code_until, created_at)
-         VALUES (?1, ?2, ?3, 'invited', ?4, ?5, ?6)
+        "INSERT INTO brand_locations (id, site_id, name, state, code_hash, code_until, created_at,
+                                      zone)
+         VALUES (?1, ?2, ?3, 'invited', ?4, ?5, ?6, ?7)
          ON CONFLICT (id) DO UPDATE SET name = ?3, code_hash = ?4, code_until = ?5",
     )
     .bind(id)
@@ -283,8 +285,23 @@ pub async fn invite_in(
     .bind(code)
     .bind(until)
     .bind(now_ms())
+    .bind(zone.name())
     .execute(conn)
     .await?;
+    Ok(())
+}
+
+/// Where a location is. A website that has joined says so itself.
+pub async fn set_zone_in(
+    conn: &mut SqliteConnection,
+    id: &str,
+    zone: &Zone,
+) -> Result<(), DbError> {
+    sqlx::query("UPDATE brand_locations SET zone = ? WHERE id = ? AND state = 'invited'")
+        .bind(zone.name())
+        .bind(id)
+        .execute(conn)
+        .await?;
     Ok(())
 }
 
@@ -595,6 +612,7 @@ pub struct Change {
     pub starts: Option<String>,
     pub ends: Option<String>,
     pub taken_back_at: Option<i64>,
+    /// Number of the news that took it back, or that put it online again.
     pub taken_back_n: Option<i64>,
 }
 
@@ -811,6 +829,30 @@ pub async fn take_back_in(
     }
 }
 
+/// Let a change count again that was taken back. It keeps its place among the
+/// others.
+pub async fn put_again_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    id: &str,
+    who: &BTreeSet<String>,
+) -> Result<(), DbError> {
+    let n = tell_in(conn, site, who).await?;
+    let done = sqlx::query(
+        "UPDATE brand_changes SET taken_back_at = NULL, taken_back_n = ?
+         WHERE id = ? AND site_id = ? AND taken_back_at IS NOT NULL",
+    )
+    .bind(n)
+    .bind(id)
+    .bind(site)
+    .execute(conn)
+    .await?;
+    match done.rows_affected() {
+        0 => Err(DbError::NotFound),
+        _ => Ok(()),
+    }
+}
+
 /// Forget layers that nobody can see any more, because a later one of the old
 /// changes covers them everywhere.
 async fn fold_in(conn: &mut SqliteConnection, site: &str) -> Result<(), DbError> {
@@ -877,6 +919,8 @@ pub struct Listed<'a> {
     pub hash: &'a str,
     /// Number of the last change that replaces an own version.
     pub replaces: i64,
+    /// Number of the last one that replaces what is not free any more.
+    pub narrows: i64,
 }
 
 static NOWHERE: BTreeSet<String> = BTreeSet::new();
@@ -1013,6 +1057,50 @@ impl Network {
             .find(|layer| layer.gone || layer.hash.is_some())
     }
 
+    /// When the content of a thing went out last, to anybody.
+    pub fn last_sent(&self, thing: &str) -> Option<i64> {
+        let layers = self.layers.get(thing)?.iter().rev();
+        let (at, _) = layers.into_iter().find(|(_, layer)| layer.hash.is_some())?;
+        Some(self.changes[*at].created_at)
+    }
+
+    /// What locations have only because of this change: the thing, what it says,
+    /// and at how many of them.
+    pub fn only_from(mut self, change: &str, now: i64) -> Vec<(String, String, usize)> {
+        let Some(at) = self.changes.iter().position(|one| one.id == change) else {
+            return Vec::new();
+        };
+        let who = self.reached(&self.changes[at].reach);
+        let here = |all: &Self| -> Vec<BTreeMap<String, String>> {
+            let there = all.locations.iter().filter(|one| who.contains(&one.id));
+            there
+                .map(|one| {
+                    let list = all.list_for(one, now).into_iter();
+                    list.map(|one| (one.thing.id.clone(), one.hash.to_owned()))
+                        .collect()
+                })
+                .collect()
+        };
+        let before = here(&self);
+        // For nobody, which is the same as if it was not there.
+        self.changes[at].reach = Audience {
+            only: true,
+            ..Audience::default()
+        };
+        let after = here(&self);
+        let mut out: BTreeMap<String, (String, usize)> = BTreeMap::new();
+        for (before, after) in before.into_iter().zip(after) {
+            for (thing, hash) in before {
+                if !after.contains_key(&thing) {
+                    out.entry(thing).or_insert((hash, 0)).1 += 1;
+                }
+            }
+        }
+        out.into_iter()
+            .map(|(thing, (hash, count))| (thing, hash, count))
+            .collect()
+    }
+
     pub fn list_for<'a>(&'a self, location: &Location, now: i64) -> Vec<Listed<'a>> {
         let groups = self.groups_of(&location.id);
         let mut all = Vec::new();
@@ -1026,17 +1114,21 @@ impl Network {
             {
                 continue;
             }
-            let layers = self.layers.get(id).into_iter().flatten();
-            let replaces = layers
-                .filter(|(at, layer)| {
-                    layer.replaces && self.counts(&self.changes[*at], location, now)
-                })
-                .map(|(at, _)| self.changes[*at].n)
-                .max();
+            // One that says nothing new is for what is not free any more.
+            let last = |says: bool| {
+                let layers = self.layers.get(id).into_iter().flatten();
+                let layers = layers.filter(|(at, layer)| {
+                    layer.replaces
+                        && layer.hash.is_some() == says
+                        && self.counts(&self.changes[*at], location, now)
+                });
+                layers.map(|(at, _)| self.changes[*at].n).max().unwrap_or(0)
+            };
             all.push(Listed {
                 thing,
                 hash,
-                replaces: replaces.unwrap_or(0),
+                replaces: last(true),
+                narrows: last(false),
             });
         }
         all

@@ -11,8 +11,9 @@ use crate::http::{ApiError, AppState, ClientIp};
 use axum::extract::{Path, State};
 use axum::routing::{post, put};
 use axum::{Extension, Json, Router};
-use gesso_core::content::Target;
+use gesso_core::content::{Target, ZONE_KEY};
 use gesso_core::roles::Permission;
+use gesso_core::zone::Zone;
 use gesso_db::brand::home::{self, Home};
 use gesso_db::brand::office::{body_in, values_ok};
 use gesso_db::brand::Sharing;
@@ -191,6 +192,13 @@ impl WireBody for JoinBody {
     }
 }
 
+/// How head office calls a location, and where it is.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Called {
+    pub name: String,
+    pub zone: String,
+}
+
 /// Use an invitation. The code in it works once, so what head office answers is
 /// stored before anything else can go wrong.
 pub(super) async fn use_invitation(
@@ -198,7 +206,7 @@ pub(super) async fn use_invitation(
     site: &str,
     text: &str,
     by: Option<&str>,
-) -> Result<Home, Trouble> {
+) -> Result<(Home, Called), Trouble> {
     #[derive(Deserialize)]
     struct Answer {
         welcome: String,
@@ -212,6 +220,10 @@ pub(super) async fn use_invitation(
         location: String,
         nonce: String,
         token: String,
+        #[serde(default)]
+        location_name: String,
+        #[serde(default)]
+        zone: String,
     }
     let invitation = Invitation::read(text)?;
     let zone = {
@@ -243,7 +255,11 @@ pub(super) async fn use_invitation(
         return Err(strange());
     }
     let now = gesso_db::now_ms();
-    Ok(Home {
+    let called = Called {
+        name: welcome.location_name,
+        zone: welcome.zone,
+    };
+    let home = Home {
         site_id: site.to_owned(),
         brand_id: welcome.brand,
         name: welcome.name,
@@ -261,7 +277,30 @@ pub(super) async fn use_invitation(
         trouble: None,
         ask_at: Some(now),
         tries: 0,
-    })
+    };
+    Ok((home, called))
+}
+
+/// A website on whose clock nobody has looked yet is where head office says.
+/// Changes begin and end by it. `name`: it has none of its own yet either.
+pub(super) async fn settle_in_place_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    called: &Called,
+    name: bool,
+) -> Result<(), DbError> {
+    let mut site = sites::get_in(conn, site).await?.ok_or(DbError::NotFound)?;
+    if site.chosen_zone().is_none() {
+        if let Some(zone) = Zone::named(&called.zone).filter(|zone| !zone.is_utc()) {
+            let zone = json!(zone.name());
+            site.settings.insert(ZONE_KEY.to_owned(), zone);
+        }
+    }
+    if name && !called.name.trim().is_empty() {
+        site.name = called.name.trim().to_owned();
+    }
+    sites::save_in(conn, &site).await?;
+    Ok(())
 }
 
 async fn join(
@@ -292,11 +331,12 @@ async fn join(
         .into());
     }
     let by = user.0.user_id.as_str();
-    let home = use_invitation(&state, &site, &body.invitation, Some(by))
+    let (home, called) = use_invitation(&state, &site, &body.invitation, Some(by))
         .await
         .map_err(|why| Fail::field("invitation", why.text()))?;
     let mut tx = user.begin(&state.pool).await?;
     home::join_in(&mut tx, &home).await?;
+    settle_in_place_in(&mut tx, &site, &called, false).await?;
     let ip = ip.to_string();
     let event = "brand.home_joined";
     audit::record(

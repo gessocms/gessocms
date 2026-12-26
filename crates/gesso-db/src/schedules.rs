@@ -663,6 +663,7 @@ async fn run_one(
                     }
                     // The same sentence as for somebody who publishes by hand.
                     DbError::Refused { message, .. } => ("failed", message.as_str()),
+                    DbError::Brand(lock) => ("failed", lock.message()),
                     _ => ("failed", "the draft cannot be published"),
                 };
                 (status, Some(reason.to_owned()))

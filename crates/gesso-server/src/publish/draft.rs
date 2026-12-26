@@ -45,8 +45,7 @@ mod waiting;
 
 pub(crate) use guests::shown;
 pub(crate) use local::published as tree_online;
-pub(super) use waiting::others_in;
-pub(crate) use waiting::{but_me_in, held, is_translated, list_page, Others};
+pub(crate) use waiting::{but_me_in, held, is_translated, list_page, others_in, Others};
 
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -59,6 +58,9 @@ pub(super) struct Look {
     /// sites. Until then the browser may not load them.
     #[serde(default)]
     outside: bool,
+    /// The name of the website that it is shown on, when that is another one.
+    #[serde(skip)]
+    called: Option<String>,
 }
 
 /// What is around a draft, and who looks at it.
@@ -461,13 +463,18 @@ pub(super) async fn preview(
     shown_as(&state, &reach, &target, &look, |html| html).await
 }
 
-/// The same, as `say` changes it.
+/// The same on a website of this name, as `say` changes it.
 pub(crate) async fn preview_as(
     state: &AppState,
     target: &Target,
+    name: String,
     say: impl FnOnce(String) -> String + Send + 'static,
 ) -> Res<Seen> {
-    shown_as(state, &Reach::Everywhere, target, &Look::default(), say).await
+    let look = Look {
+        called: Some(name),
+        ..Look::default()
+    };
+    shown_as(state, &Reach::Everywhere, target, &look, say).await
 }
 
 async fn shown_as(
@@ -478,7 +485,7 @@ async fn shown_as(
     say: impl FnOnce(String) -> String + Send + 'static,
 ) -> Res<Seen> {
     let number = look.page.unwrap_or(1).max(1);
-    let draft = Draft::load(state, reach, target, look.item.as_deref(), number).await?;
+    let mut draft = Draft::load(state, reach, target, look.item.as_deref(), number).await?;
     if draft.path.is_none() {
         let why = match (&draft.item, draft.shape()) {
             (None, Some(_)) => {
@@ -487,6 +494,9 @@ async fn shown_as(
             _ => "This content type has no pages of its own. Give it a web address first.",
         };
         return Err(ApiError::conflict(why).into());
+    }
+    if let Some(name) = &look.called {
+        draft.site.render.name.clone_from(name);
     }
     let closed = !look.outside && is_unread(state, target).await?;
     respond(draft, number, closed, say).await

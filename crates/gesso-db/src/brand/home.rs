@@ -253,6 +253,11 @@ pub struct Kept {
     pub own: i64,
     pub kept_json: Option<String>,
     pub off: bool,
+    /// Head office does not share it with this website any more, so whatever is
+    /// left of it here belongs to the website.
+    pub released: bool,
+    /// Somebody here chose the version of head office instead of the own one.
+    pub yields: bool,
     pub trouble: Option<String>,
 }
 
@@ -271,13 +276,15 @@ struct Row {
     own: i64,
     kept_json: Option<String>,
     off: bool,
+    released: bool,
+    yields: bool,
     trouble: Option<String>,
 }
 
 pub async fn kept_in(conn: &mut SqliteConnection, site: &str) -> Result<Vec<Kept>, DbError> {
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT id, kind, hash, filled, print, sharing, fixed, adds, asks, blocks, own, kept_json, off,
-                trouble FROM brand_kept WHERE site_id = ? ORDER BY id",
+                released, yields, trouble FROM brand_kept WHERE site_id = ? ORDER BY id",
     )
     .bind(site)
     .fetch_all(conn)
@@ -302,6 +309,8 @@ pub async fn kept_in(conn: &mut SqliteConnection, site: &str) -> Result<Vec<Kept
                 own: row.own,
                 kept_json: row.kept_json,
                 off: row.off,
+                released: row.released,
+                yields: row.yields,
                 trouble: row.trouble,
             })
         })
@@ -316,6 +325,14 @@ pub async fn is_fixed_in(conn: &mut SqliteConnection, id: &str) -> Result<bool, 
     .bind(id)
     .fetch_one(conn)
     .await?)
+}
+
+/// Refuse to plan something for a thing that nobody here can change.
+pub async fn check_free_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
+    match is_fixed_in(conn, id).await? {
+        true => Err(DbError::Brand(super::Lock::Fixed)),
+        false => Ok(()),
+    }
 }
 
 /// The entries that head office keeps as they are, with the fields of them that
@@ -355,12 +372,13 @@ pub async fn keep_in(conn: &mut SqliteConnection, site: &str, kept: &Kept) -> Re
     let blocks = kept.blocks.as_ref().map(serde_json::to_string);
     sqlx::query(
         "INSERT INTO brand_kept (id, site_id, kind, hash, filled, print, sharing, fixed, adds,
-                                 asks, blocks, own, kept_json, off, trouble)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                 asks, blocks, own, kept_json, off, released, yields, trouble)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET hash = excluded.hash, filled = excluded.filled,
              print = excluded.print, sharing = excluded.sharing, fixed = excluded.fixed,
              adds = excluded.adds, asks = excluded.asks, blocks = excluded.blocks, own = excluded.own,
-             kept_json = excluded.kept_json, off = excluded.off, trouble = excluded.trouble",
+             kept_json = excluded.kept_json, off = excluded.off, released = excluded.released,
+             yields = excluded.yields, trouble = excluded.trouble",
     )
     .bind(&kept.id)
     .bind(site)
@@ -376,6 +394,8 @@ pub async fn keep_in(conn: &mut SqliteConnection, site: &str, kept: &Kept) -> Re
     .bind(kept.own)
     .bind(&kept.kept_json)
     .bind(kept.off)
+    .bind(kept.released)
+    .bind(kept.yields)
     .bind(&kept.trouble)
     .execute(conn)
     .await?;
