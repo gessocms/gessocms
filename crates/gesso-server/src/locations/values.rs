@@ -120,17 +120,6 @@ pub(super) fn refuse_unknown(desk: &Desk, act: &Act) -> Res<()> {
     Err(Fail::Body(StatusCode::CONFLICT, Box::new(body)))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_name_is_found_however_somebody_wrote_it() {
-        let found: Vec<&str> = in_braces("{phone} {Phone} {opening hours} {} {a:b} {x").collect();
-        assert_eq!(found, ["phone", "Phone", "opening hours"]);
-    }
-}
-
 /// Whether some page or part that is online shows a field of the locations: as
 /// a value, as `{field}` in a text, or with a block that reads it.
 pub(super) async fn is_shown_in(
@@ -171,4 +160,15 @@ pub(super) async fn is_shown_in(
     .bind(looks)
     .fetch_one(conn)
     .await?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_is_found_however_somebody_wrote_it() {
+        let found: Vec<&str> = in_braces("{phone} {Phone} {opening hours} {} {a:b} {x").collect();
+        assert_eq!(found, ["phone", "Phone", "opening hours"]);
+    }
 }

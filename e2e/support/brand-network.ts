@@ -195,6 +195,8 @@ export function oneBrand(browser: Browser, bin: string, shot: Shot = async () =>
     const keys = await again.evaluate((one) => one === document.activeElement);
     await office.keyboard.press('Enter');
     const last = button(office.getByRole('dialog'), 'Take it back');
+    // It says first whether something disappears with it.
+    await office.getByRole('dialog').getByText('What was there before comes back').waitFor();
     for (let i = 0; i < 5 && !(await last.evaluate((one) => one === document.activeElement)); i++) await office.keyboard.press('Tab');
     await office.keyboard.press('Enter');
     const back = await shown('/visit/', (html) => html.includes('Visit us in Austin') && html.includes('Our team in Austin'));

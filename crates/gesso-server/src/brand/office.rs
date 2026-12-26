@@ -895,7 +895,11 @@ async fn own_in(
 
 fn own_words(title: &str, names: &[String]) -> Fail {
     let some: Vec<&str> = names.iter().take(5).map(String::as_str).collect();
-    let rest = if names.len() > some.len() { ", …" } else { "" };
+    let rest = if names.len() > some.len() {
+        ", …"
+    } else {
+        ""
+    };
     let message = format!(
         "Some locations wrote something of their own in “{title}”: {}{rest}. Say whether that stays until you replace it, or goes now.",
         some.join(", ")

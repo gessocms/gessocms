@@ -849,7 +849,7 @@ async fn examine(state: &AppState, draft: Draft, drafts: Vec<Choice>) -> Res<Exa
     findings.extend(left_open(&mut conn, &draft.doc).await?);
     findings.extend(local::look(&mut conn, &draft.doc).await?);
     near.look(&mut conn, linked.paths()).await?;
-    near.add(below.into_iter());
+    near.add(below);
     let mut hidden = linked.check(&near, &mut findings);
     hidden.around.extend(draft.site.menu_drafts);
     // A sample item says nothing about where a template would be, and a shared
