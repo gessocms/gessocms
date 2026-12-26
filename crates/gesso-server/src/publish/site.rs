@@ -435,8 +435,18 @@ impl Site {
                 let zone = found.time_zone();
                 let all = items.iter_mut().map(|(item, _)| item);
                 own_srcs = locals.read(shape, all, &voices, &zone);
-                for (item, texts) in items.iter() {
-                    read.media_ids.extend(media_of(shape, item, texts));
+                for (at, items) in &mut listed {
+                    if !locals.lists(&schema[*at]) {
+                        continue;
+                    }
+                    let all = items.iter_mut().map(|(item, _)| item);
+                    locals.price_everywhere(all, &voices, &zone);
+                }
+            }
+            let place = listed.iter().find(|(at, _)| locals.has(&schema[*at]));
+            if let Some((at, items)) = place {
+                for (item, texts) in items {
+                    read.media_ids.extend(media_of(&schema[*at], item, texts));
                 }
             }
         }
@@ -847,6 +857,8 @@ impl Site {
 
     /// Everything that gets a page, pages first.
     pub(super) fn sources<'s>(&'s self, rows: &'s [Row], hashes: &Hashes<'s>) -> Vec<Source<'s>> {
+        // Keys without the list of all locations, where that is part of one.
+        let mut alone: HashMap<&'s str, String> = HashMap::new();
         let mut out: Vec<Source<'s>> = parallel(rows, |row| Source {
             path: row.row.slug.clone(),
             key: self.page_key(row),
@@ -892,25 +904,36 @@ impl Site {
                 let place = self.place_key(item);
                 parts.extend(place.as_ref().map(|key| key.as_slice()));
                 let finder = self.finder_of(shape, item);
+                let bare = finder.is_some().then(|| hash(parts.iter().copied()));
                 parts.extend(finder.as_deref().map(str::as_bytes));
                 let key = hash(parts);
-                Source {
+                let source = Source {
                     path,
                     key,
                     what: What::Item(self.subject(shape, item, seo)),
-                }
+                };
+                (source, bare)
             });
+            let items = items.into_iter().map(|(source, bare)| {
+                if let (What::Item(subject), Some(bare)) = (&source.what, bare) {
+                    alone.insert(subject.item.id.as_str(), bare);
+                }
+                source
+            });
+            let items: Vec<Source<'s>> = items.collect();
             // Publishing refuses an address that is taken, so this only
             // happens when the database was edited by hand.
             let free = |s: &Source<'_>| !self.titles.contains_key(&s.path);
             out.extend(items.into_iter().filter(free));
         }
-        self.add_below(&mut out);
+        self.add_below(&mut out, &alone);
         out
     }
 
-    /// Add the pages below those of the locations.
-    fn add_below<'s>(&'s self, out: &mut Vec<Source<'s>>) {
+    /// Add the pages below those of the locations. A finder there shows only
+    /// the location itself, so they are made again for its own values and not
+    /// for those of all the others: `alone` has the keys without them.
+    fn add_below<'s>(&'s self, out: &mut Vec<Source<'s>>, alone: &HashMap<&'s str, String>) {
         let below = self.below();
         if below.is_empty() {
             return;
@@ -929,7 +952,11 @@ impl Site {
                 self.subject(shape, item, &self.loaded[at].seo[n])
             };
             let place = subject(below.place);
-            let key_of = |id: &str| keys.get(id).copied().unwrap_or_default().as_bytes();
+            let key_of = |id: &str| {
+                let bare = alone.get(id).map(String::as_str);
+                let key = bare.or_else(|| keys.get(id).copied());
+                key.unwrap_or_default().as_bytes()
+            };
             let (what, more) = match below.is {
                 Is::Entry(at, n) => {
                     let entry = subject((at, n));

@@ -1390,10 +1390,10 @@ async fn bulk(
         )
         .await
         {
-            Ok(()) => {
+            Ok(more) => {
                 step.commit().await.map_err(DbError::from)?;
                 done += 1;
-                if is_seen {
+                if is_seen || more {
                     owed.note();
                 }
                 results.push(json!({ "id": item, "ok": true }));
@@ -1414,6 +1414,7 @@ async fn bulk(
     ))
 }
 
+/// One of them. Returns whether visitors lose something that hung on it.
 #[allow(clippy::too_many_arguments)]
 async fn one(
     conn: &mut SqliteConnection,
@@ -1425,7 +1426,7 @@ async fn one(
     fields: &[Field],
     id: &str,
     body: &Bulk,
-) -> Res<()> {
+) -> Res<bool> {
     check_id(id)?;
     let item = items::get_any_in(conn, id)
         .await?
@@ -1441,7 +1442,7 @@ async fn one(
             body.apply(fields, &mut next.data)?;
             let patch = item.patch_to(&next);
             if patch.is_empty() {
-                return Ok(());
+                return Ok(false);
             }
             let (site, before) = (&collection.site_id, gesso_db::versions::BEFORE_BULK);
             gesso_db::versions::safety_in(conn, site, &target, Some(actor.user), before).await?;
@@ -1478,9 +1479,11 @@ async fn one(
             trash::move_to_trash(conn, state, actor, &target, body.detach).await?;
         }
         BulkAction::Restore => trash::take_out(conn, actor, &target).await?,
-        BulkAction::Delete => trash::delete_for_good(conn, actor, &target).await?,
+        BulkAction::Delete => {
+            return Ok(trash::delete_for_good(conn, state, actor, &target).await?);
+        }
     }
-    Ok(())
+    Ok(false)
 }
 
 #[cfg(test)]

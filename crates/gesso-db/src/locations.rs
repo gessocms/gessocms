@@ -7,9 +7,10 @@
 
 use crate::{brand, now_ms, DbError};
 use gesso_core::content::{new_id, Item};
-use gesso_core::local::{Act, Parts, PARTS};
-use gesso_core::places::{Spot, Where};
+use gesso_core::local::{is_blank, Act, Parts, PARTS};
+use gesso_core::places::{Spot, Where, GROUP_FIELDS};
 use gesso_core::reach::Reach;
+use gesso_core::zone::Zone;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sqlx::SqliteConnection;
@@ -94,11 +95,35 @@ pub struct For {
 pub struct Offer {
     pub offered: Option<bool>,
     pub from_day: Option<String>,
+    /// What counts until `from_day`. `None` is what the entry says.
+    #[serde(rename = "before", skip_serializing_if = "Option::is_none")]
+    pub offered_before: Option<bool>,
     pub price: Option<String>,
     pub note: Option<String>,
 }
 
 impl Offer {
+    /// What the location says on `today`, its own date.
+    fn said(&self, today: &str) -> Option<bool> {
+        match self.waits(today) {
+            true => self.offered_before,
+            false => self.offered,
+        }
+    }
+
+    fn waits(&self, today: &str) -> bool {
+        self.from_day.as_deref().is_some_and(|day| day > today)
+    }
+
+    /// Offer it, or not, from a day on. Until then everything stays as it is.
+    /// Without a day it is at once.
+    pub fn switch(&mut self, offered: Option<bool>, from_day: Option<&str>, today: &str) {
+        let before = self.said(today);
+        self.offered = offered;
+        self.from_day = from_day.filter(|_| offered.is_some()).map(str::to_owned);
+        self.offered_before = before.filter(|_| self.waits(today));
+    }
+
     fn is_empty(&self) -> bool {
         self.offered.is_none() && self.price.is_none() && self.note.is_none()
     }
@@ -164,6 +189,7 @@ impl Setup {
                 if fixed.contains_key(entry) {
                     offer.offered = None;
                     offer.from_day = None;
+                    offer.offered_before = None;
                 }
                 if holds(fixed, entry, "price") {
                     offer.price = None;
@@ -193,8 +219,7 @@ impl Setup {
             return *owner == spot.id;
         }
         let own = self.offer(&spot.id, item);
-        let own = own.filter(|own| own.from_day.as_deref().is_none_or(|day| day <= today));
-        let own = own.and_then(|own| own.offered);
+        let own = own.and_then(|own| own.said(today));
         own.unwrap_or_else(|| rule.is_none_or(|rule| rule.at.has(spot)))
     }
 }
@@ -238,10 +263,15 @@ pub(crate) async fn check_own_in(
     next: &Item,
     user: &str,
 ) -> Result<(), DbError> {
-    let groups = |item: &Item| Spot::of(&item.id, &item.data).groups;
+    let blank = |item: &Item, key: &str| is_blank(item.data.get(key));
+    let differs = |key: &&&str| {
+        let same = stored.data.get(**key) == next.data.get(**key);
+        !same && !(blank(stored, key) && blank(next, key))
+    };
+    let moves = GROUP_FIELDS.iter().find(differs);
     let pages = |item: &Item| Parts::of(&item.data).pages.len();
-    let (moves, grows) = (groups(stored) != groups(next), pages(next) > pages(stored));
-    if !moves && !grows {
+    let grows = pages(next) > pages(stored);
+    if moves.is_none() && !grows {
         return Ok(());
     }
     let rules: Option<String> =
@@ -256,10 +286,14 @@ pub(crate) async fn check_own_in(
     if rights.is_none_or(|rights| rights.reach() == Reach::Everywhere) {
         return Ok(());
     }
-    if moves {
+    if let Some(field) = moves {
+        let message = match *field {
+            "region" => "Head office decides about the state or region, because it is a group too.",
+            _ => "Head office decides which groups a location is in.",
+        };
         return Err(DbError::Refused {
-            field: "groups",
-            message: "Head office decides which groups a location is in.".into(),
+            field,
+            message: message.into(),
         });
     }
     match json::<Rules>(&rules)?.own_pages {
@@ -567,9 +601,63 @@ pub async fn main_id_in(conn: &mut SqliteConnection, id: &str) -> Result<String,
     Ok(main.unwrap_or_else(|| id.to_owned()))
 }
 
+/// The date at a location now, `2027-01-31`.
+pub async fn today_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    location: &str,
+) -> Result<String, DbError> {
+    let mut today = clock_in(conn, site, location).await?;
+    today.truncate(10);
+    Ok(today)
+}
+
+/// What a clock shows at a location now, `2027-01-31T09:30:00`.
+pub async fn clock_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    location: &str,
+) -> Result<String, DbError> {
+    let named: Option<Option<String>> =
+        sqlx::query_scalar("SELECT json_extract(data_json, '$.zone') FROM items WHERE id = ?")
+            .bind(location)
+            .fetch_optional(&mut *conn)
+            .await?;
+    let named = named.flatten().unwrap_or_default();
+    let own = Zone::named(named.trim()).filter(|_| !named.trim().is_empty());
+    let zone = match own {
+        Some(own) => own,
+        None => crate::sites::zone_in(conn, site).await?,
+    };
+    Ok(zone.local_ms(now_ms()))
+}
+
 // ---------------------------------------------------------------- who an entry is for
 
-async fn fors_in(conn: &mut SqliteConnection, site: &str) -> Result<HashMap<String, For>, DbError> {
+/// What belongs to a location alone and is not in the trash.
+pub async fn owned_in(conn: &mut SqliteConnection, location: &str) -> Result<Vec<String>, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT w.item_id FROM location_where w JOIN items i ON i.id = w.item_id
+         WHERE w.owner = ? AND i.deleted_at IS NULL ORDER BY i.id",
+    )
+    .bind(location)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Nothing of a location is online without it. Its news and offers go to the
+/// trash before it is gone for good.
+pub(crate) async fn close_in(conn: &mut SqliteConnection, location: &str) -> Result<(), DbError> {
+    for id in owned_in(conn, location).await? {
+        crate::items::trash_in(conn, &id).await?;
+    }
+    Ok(())
+}
+
+pub async fn fors_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+) -> Result<HashMap<String, For>, DbError> {
     let rows: Vec<(String, Option<String>, String)> = sqlx::query_as(
         "SELECT w.item_id, w.owner, w.at FROM location_where w
          JOIN items i ON i.id = w.item_id JOIN collections c ON c.id = i.collection_id
@@ -644,7 +732,7 @@ async fn offers_in(
         offer: Offer,
     }
     let rows: Vec<Row> = sqlx::query_as(
-        "SELECT o.location_id, o.item_id, o.offered, o.from_day, o.price, o.note
+        "SELECT o.location_id, o.item_id, o.offered, o.from_day, o.offered_before, o.price, o.note
          FROM location_offers o JOIN items i ON i.id = o.location_id
          WHERE i.collection_id = ?",
     )
@@ -665,7 +753,7 @@ pub async fn offer_in(
     item: &str,
 ) -> Result<Offer, DbError> {
     let row = sqlx::query_as(
-        "SELECT offered, from_day, price, note FROM location_offers
+        "SELECT offered, from_day, offered_before, price, note FROM location_offers
          WHERE location_id = ? AND item_id = ?",
     )
     .bind(location)
@@ -694,16 +782,19 @@ pub async fn set_offer_in(
     }
     sqlx::query(
         "INSERT INTO location_offers
-             (location_id, item_id, offered, from_day, price, note, updated_by, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             (location_id, item_id, offered, from_day, offered_before, price, note, updated_by,
+              updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (location_id, item_id) DO UPDATE SET offered = excluded.offered,
-             from_day = excluded.from_day, price = excluded.price, note = excluded.note,
+             from_day = excluded.from_day, offered_before = excluded.offered_before,
+             price = excluded.price, note = excluded.note,
              updated_by = excluded.updated_by, updated_at = excluded.updated_at",
     )
     .bind(location)
     .bind(item)
     .bind(offer.offered)
     .bind(&offer.from_day)
+    .bind(offer.offered_before)
     .bind(&offer.price)
     .bind(&offer.note)
     .bind(by)
@@ -720,10 +811,13 @@ pub async fn clear_offers_in(conn: &mut SqliteConnection, item: &str) -> Result<
         .bind(item)
         .execute(&mut *conn)
         .await?;
-    sqlx::query("UPDATE location_offers SET offered = NULL, from_day = NULL WHERE item_id = ?")
-        .bind(item)
-        .execute(conn)
-        .await?;
+    sqlx::query(
+        "UPDATE location_offers SET offered = NULL, from_day = NULL, offered_before = NULL
+         WHERE item_id = ?",
+    )
+    .bind(item)
+    .execute(conn)
+    .await?;
     Ok(())
 }
 
@@ -888,6 +982,70 @@ pub async fn set_trial_in(
     }
 }
 
+/// Everybody has the new layout now, so nobody tries it any more. The locations
+/// that did would stay with the version of that day.
+pub(crate) async fn went_live_in(conn: &mut SqliteConnection, page: &str) -> Result<(), DbError> {
+    sqlx::query("DELETE FROM location_trials WHERE page_id = ?")
+        .bind(page)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// The locations that try a layout.
+pub async fn trying_in(
+    conn: &mut SqliteConnection,
+    page: &str,
+) -> Result<BTreeSet<String>, DbError> {
+    let few: Option<String> =
+        sqlx::query_scalar("SELECT few FROM location_trials WHERE page_id = ?")
+            .bind(page)
+            .fetch_optional(conn)
+            .await?;
+    Ok(few.as_deref().map(json).transpose()?.unwrap_or_default())
+}
+
+/// Refuse a page of a location at an address where something else is. Visitors
+/// would get that, and nobody would hear of it.
+pub(crate) async fn check_pages_in(
+    conn: &mut SqliteConnection,
+    stored: Option<&Item>,
+    next: &Item,
+) -> Result<(), DbError> {
+    let slugs = |item: &Item| -> BTreeSet<String> {
+        let pages = Parts::of(&item.data).pages;
+        pages.into_iter().map(|page| page.slug).collect()
+    };
+    let old = stored.filter(|stored| stored.slug == next.slug);
+    let mut new = slugs(next);
+    if let Some(old) = old {
+        let old = slugs(old);
+        new.retain(|slug| !old.contains(slug));
+    }
+    if new.is_empty() {
+        return Ok(());
+    }
+    let of = crate::collections::get_in(conn, &next.collection_id).await?;
+    let Some((of, above)) = of.and_then(|of| of.path_of(&next.slug).map(|path| (of, path))) else {
+        return Ok(());
+    };
+    for slug in new {
+        let path = format!("{above}/{slug}");
+        let taken = crate::addresses::in_the_way(conn, &of.site_id, &path, None).await?;
+        if let Some(taken) = taken.filter(|taken| !taken.trashed && taken.kind != "redirect") {
+            return Err(DbError::Refused {
+                field: PARTS,
+                message: format!(
+                    "Another page has the address {}: “{}”. Choose another one.",
+                    gesso_core::content::address::url_path(&path),
+                    taken.title
+                ),
+            });
+        }
+    }
+    Ok(())
+}
+
 /// Whether there was one.
 pub async fn end_trial_in(conn: &mut SqliteConnection, collection: &str) -> Result<bool, DbError> {
     let gone = sqlx::query("DELETE FROM location_trials WHERE collection_id = ?")
@@ -1008,9 +1166,9 @@ pub async fn answer_in(
     .fetch_one(&mut *conn)
     .await?;
     if yes {
+        let today = today_in(conn, site, &request.location_id).await?;
         let mut offer = offer_in(conn, &request.location_id, &request.item_id).await?;
-        offer.offered = Some(request.offered);
-        offer.from_day.clone_from(&request.from_day);
+        offer.switch(Some(request.offered), request.from_day.as_deref(), &today);
         set_offer_in(conn, &request.location_id, &request.item_id, &offer, by).await?;
     }
     Ok(Some(request))

@@ -1,21 +1,23 @@
 //! One change of head office for many locations: a field, a price, a section,
 //! or a layout that a few try first.
 
-use super::{head_only, Desk};
+use super::{head_only, values, Desk};
 use crate::auth::doors::Part;
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp, Turn};
 use crate::policy::Bypass;
-use crate::publish::owe;
+use crate::publish::{owe, Shown};
+use crate::subject::Facts;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::{Extension, Json};
+use gesso_core::content::address::url_path;
 use gesso_core::content::value::{check_draft, tidy};
-use gesso_core::content::{new_id, validate_id};
-use gesso_core::local::{is_blank, is_on, Act, Mode, Parts, PARTS};
-use gesso_core::places::{Spot, Where};
+use gesso_core::content::{new_id, validate_id, Target};
+use gesso_core::local::{is_blank, is_on, put, Act, Mode, Parts, PARTS};
+use gesso_core::places::{How, Spot, Where};
 use gesso_core::zone::Zone;
 use gesso_db::locations::{self, Change, Entry, Setup};
 use gesso_db::{audit, sites, DbError};
@@ -73,6 +75,9 @@ pub(super) struct New {
     starts: Option<String>,
     #[serde(default, rename = "until")]
     ends: Option<String>,
+    /// Names in braces that no location has a value of are meant like that.
+    #[serde(default)]
+    as_it_is: bool,
 }
 
 /// A time as a browser sends it, without seconds.
@@ -195,28 +200,97 @@ pub(super) async fn offered_in(
     Ok(item.collection_id)
 }
 
-/// Where a change stands: how many locations have it, and how many keep a
-/// value of their own.
+/// Where a change stands: how many locations get it, and how many have a value
+/// of their own.
 struct Stand {
+    /// Those it is for, also when they keep what they have.
+    reach: usize,
+    /// Those that get it.
     of: usize,
     live: usize,
-    /// It has not begun at any, or is over at all of them.
+    /// It has not begun there.
     before: usize,
     own: Vec<Value>,
     own_count: usize,
     names: Vec<String>,
-    /// All of them, by id.
+    /// Those that get it and show something else now, by id.
     has: HashSet<String>,
 }
 
-struct Clocks {
+/// Whether locations keep what they wrote themselves.
+fn keeps(act: &Act) -> bool {
+    match act {
+        Act::Field { mode, .. } | Act::Price { mode, .. } => *mode == Mode::Keep,
+        Act::Section { .. } => true,
+        Act::Same { .. } => false,
+    }
+}
+
+/// What visitors of a location see now where a change would put something else.
+fn shown_now(
+    act: &Act,
+    entry: &Entry,
+    spot: &Spot,
+    clock: &str,
+    setup: &Setup,
+    price: &str,
+) -> Value {
+    let counts = |change: &&Change| {
+        let few = change.few.as_ref();
+        change.at.has(spot)
+            && few.is_none_or(|few| few.contains(&entry.id))
+            && is_on(clock, change.starts.as_deref(), change.ends.as_deref())
+    };
+    let others = setup.changes.iter().filter(counts);
+    match act {
+        Act::Field { field, .. } => {
+            let mut data = serde_json::Map::new();
+            let own = entry.data.get(field).cloned();
+            data.extend(own.map(|own| (field.clone(), own)));
+            for other in others {
+                if let Act::Field {
+                    field: f,
+                    value,
+                    mode,
+                } = &other.act
+                {
+                    if f == field {
+                        put(&mut data, field, value, *mode);
+                    }
+                }
+            }
+            data.remove(field).unwrap_or(Value::Null)
+        }
+        Act::Price { entry: item, .. } => {
+            let own = setup.offer(&entry.id, item).and_then(|o| o.price.clone());
+            let mut now = own.clone().unwrap_or_else(|| price.to_owned());
+            for other in others {
+                if let Act::Price {
+                    entry: e,
+                    price,
+                    mode,
+                } = &other.act
+                {
+                    if e == item && (*mode != Mode::Keep || own.is_none()) {
+                        now.clone_from(price);
+                    }
+                }
+            }
+            now.into()
+        }
+        _ => Value::Null,
+    }
+}
+
+/// What clocks show at the locations of a site now.
+pub(crate) struct Clocks {
     site: Zone,
     now: i64,
     known: HashMap<String, String>,
 }
 
 impl Clocks {
-    async fn of(conn: &mut SqliteConnection, site: &str) -> Result<Self, DbError> {
+    pub(crate) async fn of(conn: &mut SqliteConnection, site: &str) -> Result<Self, DbError> {
         Ok(Self {
             site: sites::zone_in(conn, site).await?,
             now: gesso_db::now_ms(),
@@ -224,7 +298,7 @@ impl Clocks {
         })
     }
 
-    fn at(&mut self, entry: &Entry) -> &str {
+    pub(crate) fn at(&mut self, entry: &Entry) -> &str {
         let named = super::text(&entry.data, "zone").to_owned();
         let (site, now) = (&self.site, self.now);
         self.known.entry(named).or_insert_with_key(|name| {
@@ -234,8 +308,18 @@ impl Clocks {
     }
 }
 
-fn stand(change: &Change, desk: &Desk, all: &[Entry], setup: &Setup, clocks: &mut Clocks) -> Stand {
+/// `price` is what the entry of a [`Act::Price`] costs itself.
+fn stand(
+    change: &Change,
+    desk: &Desk,
+    all: &[Entry],
+    setup: &Setup,
+    clocks: &mut Clocks,
+    price: &str,
+) -> Stand {
+    let keeps = keeps(&change.act);
     let mut out = Stand {
+        reach: 0,
         of: 0,
         live: 0,
         before: 0,
@@ -256,18 +340,7 @@ fn stand(change: &Change, desk: &Desk, all: &[Entry], setup: &Setup, clocks: &mu
                 continue;
             }
         }
-        out.of += 1;
-        out.has.insert(entry.id.clone());
-        if out.names.len() < NAMED {
-            out.names.push(desk.title(entry));
-        }
-        let tries = change
-            .few
-            .as_ref()
-            .is_none_or(|few| few.contains(&entry.id));
-        if tries && entry.live && is_on(clock, change.starts.as_deref(), change.ends.as_deref()) {
-            out.live += 1;
-        }
+        out.reach += 1;
         if change
             .starts
             .as_deref()
@@ -292,6 +365,10 @@ fn stand(change: &Change, desk: &Desk, all: &[Entry], setup: &Setup, clocks: &mu
             }
             Act::Section { .. } => None,
         };
+        let gets = match &change.act {
+            Act::Same { .. } => own.is_some(),
+            _ => !keeps || own.is_none(),
+        };
         if let Some(value) = own {
             out.own_count += 1;
             if out.own.len() < NAMED {
@@ -299,20 +376,45 @@ fn stand(change: &Change, desk: &Desk, all: &[Entry], setup: &Setup, clocks: &mu
                     .push(json!({ "id": entry.id, "name": desk.title(entry), "value": value }));
             }
         }
+        if !gets {
+            continue;
+        }
+        out.of += 1;
+        let tries = change
+            .few
+            .as_ref()
+            .is_none_or(|few| few.contains(&entry.id));
+        if tries && entry.live && is_on(clock, change.starts.as_deref(), change.ends.as_deref()) {
+            out.live += 1;
+        }
+        let now = shown_now(&change.act, entry, &spot, clock, setup, price);
+        let same = match &change.act {
+            Act::Field { value, mode, .. } => *mode != Mode::Add && *value == now,
+            Act::Price { price, .. } => now == *price,
+            _ => false,
+        };
+        if !same {
+            out.has.insert(entry.id.clone());
+            if out.names.len() < NAMED {
+                out.names.push(desk.title(entry));
+            }
+        }
     }
     out
 }
 
-fn wire(change: &Change, stand: &Stand, by: Option<&String>) -> Value {
-    let ended = stand.of > 0 && stand.live == 0 && stand.before == 0 && change.ends.is_some();
+/// `placed` says whether the place of a section is still on the page.
+fn wire(change: &Change, stand: &Stand, placed: bool, by: Option<&String>) -> Value {
+    let ended = stand.reach > 0 && stand.live == 0 && stand.before == 0 && change.ends.is_some();
     let state = match () {
         () if change.back_at.is_some() => "back",
         () if ended => "ended",
         () if stand.live == 0 && stand.before > 0 => "planned",
+        () if !placed => "hidden",
         () if change.few.is_some() => "few",
         () => "online",
     };
-    let live = if change.back_at.is_some() {
+    let live = if change.back_at.is_some() || !placed {
         0
     } else {
         stand.live
@@ -320,7 +422,8 @@ fn wire(change: &Change, stand: &Stand, by: Option<&String>) -> Value {
     json!({
         "id": change.id, "title": change.title, "act": change.act, "where": change.at,
         "few": change.few, "from": change.starts, "until": change.ends, "state": state,
-        "live": live, "of": stand.of, "own": stand.own_count, "by": by, "at": change.created_at,
+        "live": live, "of": stand.of, "reach": stand.reach, "own": stand.own_count,
+        "keeps": keeps(&change.act), "by": by, "at": change.created_at,
         "back_at": change.back_at,
     })
 }
@@ -343,13 +446,56 @@ pub(super) async fn list(
         .filter_map(|c| c.created_by.as_deref())
         .collect();
     let names = locations::names_in(&mut conn, &by).await?;
+    let places = Places::of(&mut conn, &site, &desk).await?;
     let rows = changes.iter().rev().take(200).map(|change| {
-        let stand = stand(change, &desk, &all, &setup, &mut clocks);
+        let stand = stand(change, &desk, &all, &setup, &mut clocks, "");
         let by = change.created_by.as_ref().and_then(|by| names.get(by));
-        wire(change, &stand, by)
+        wire(change, &stand, places.has(change), by)
     });
     let rows: Vec<Value> = rows.collect();
     Ok(Json(json!({ "changes": rows })))
+}
+
+/// The places for locations that visitors have now.
+struct Places(Option<BTreeSet<String>>);
+
+impl Places {
+    async fn of(conn: &mut SqliteConnection, site: &str, desk: &Desk) -> Res<Self> {
+        let open = super::one::open_in(conn, site, desk).await?;
+        let ids = open.places.iter().filter_map(|place| place["id"].as_str());
+        // Without a layout online, there is nothing to miss a place in.
+        Ok(Self(
+            open.is_there.then(|| ids.map(str::to_owned).collect()),
+        ))
+    }
+
+    fn has(&self, change: &Change) -> bool {
+        match (&self.0, &change.act) {
+            (Some(places), Act::Section { section }) => places.contains(&section.at),
+            _ => true,
+        }
+    }
+}
+
+/// What the entry of a new price costs on its own page, and where that is.
+async fn price_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    act: &Act,
+) -> Res<Option<(String, Option<String>)>> {
+    let Act::Price { entry, .. } = act else {
+        return Ok(None);
+    };
+    let item = gesso_db::items::get_in(conn, entry).await?;
+    let item = item.ok_or_else(ApiError::not_found)?;
+    let lists = locations::lists_in(conn, site).await?;
+    let is_alone = !lists
+        .iter()
+        .any(|l| l.collection == item.collection_id && l.own_pages);
+    let target = Target::item(entry);
+    let path = gesso_db::items::live_path_in(conn, &target).await?;
+    let price = super::text(&item.data, "price").to_owned();
+    Ok(Some((price, path.filter(|_| !is_alone))))
 }
 
 /// What a change would do, before anybody makes it.
@@ -370,7 +516,19 @@ pub(super) async fn check(
         .unwrap_or_default();
     let mut clocks = Clocks::of(&mut conn, &site).await?;
     let change = body.into_change(String::new(), None, 0);
-    let stand = stand(&change, &desk, &all, &setup, &mut clocks);
+    let price = price_in(&mut conn, &site, &change.act).await?;
+    let (price, page) = price.unwrap_or_default();
+    let stand = stand(&change, &desk, &all, &setup, &mut clocks, &price);
+    let named = values::named(&change.act);
+    let unknown = values::unknown(&desk, &named);
+    let get = all
+        .iter()
+        .filter(|entry| entry.live && stand.has.contains(&entry.id));
+    let lacks = values::lacks(&desk, &named, get);
+    // Its own page, the search and the front page belong to no location.
+    let everywhere = change.at.how == How::All && change.few.is_none();
+    let page = page.map(|path| url_path(&path));
+    let page = page.map(|path| json!({ "path": path, "price": price, "changes": everywhere }));
     // One that has something of its own there, and others that do not.
     let few = change.few.as_ref();
     let tries = |entry: &&Entry| {
@@ -389,19 +547,10 @@ pub(super) async fn check(
         ..change.clone()
     };
     state.looks.keep(&user.0.user_id, &site, shown);
-    let keeps = !matches!(
-        change.act,
-        Act::Field {
-            mode: Mode::Replace | Mode::Add,
-            ..
-        } | Act::Price {
-            mode: Mode::Replace,
-            ..
-        }
-    );
     Ok(Json(json!({
-        "of": stand.of, "names": stand.names, "own": stand.own, "own_count": stand.own_count,
-        "keeps": keeps, "show": show,
+        "reach": stand.reach, "of": stand.has.len(), "names": stand.names, "own": stand.own,
+        "own_count": stand.own_count, "keeps": keeps(&change.act), "show": show,
+        "lacks": lacks, "unknown": unknown, "page": page,
     })))
 }
 
@@ -472,6 +621,9 @@ async fn write(
     let mut tx = user.begin(&state.pool).await?;
     let desk = Desk::open(&mut tx, site).await?;
     body.check_in(&mut tx, site, &desk).await?;
+    if !body.as_it_is {
+        values::refuse_unknown(&desk, &body.act)?;
+    }
     let change = match id {
         Some(id) => {
             let old = locations::change_in(&mut tx, site, id).await?;
@@ -496,12 +648,14 @@ async fn write(
         .await?
         .unwrap_or_default();
     let mut clocks = Clocks::of(&mut tx, site).await?;
+    let placed = Places::of(&mut tx, site, &desk).await?.has(&change);
     let owed = owe(state);
     tx.commit().await.map_err(DbError::from)?;
     state.looks.forget(&user.0.user_id);
     let online = owed.pay().await;
-    let stand = stand(&change, &desk, &all, &setup, &mut clocks);
-    Ok(json!({ "change": wire(&change, &stand, None), "staticExport": online }))
+    let stand = stand(&change, &desk, &all, &setup, &mut clocks, "");
+    let change = wire(&change, &stand, placed, None);
+    Ok(json!({ "change": change, "staticExport": online }))
 }
 
 /// Take a change back everywhere. The values of the locations never changed.
@@ -542,6 +696,9 @@ pub(super) async fn take_back(
 #[serde(deny_unknown_fields)]
 pub(super) struct Few {
     few: BTreeSet<String>,
+    /// What the checks of the layout said, as they name it.
+    #[serde(default)]
+    seen: Option<String>,
 }
 
 impl WireBody for Few {
@@ -574,6 +731,16 @@ pub(super) async fn try_first(
     let page = page.ok_or_else(|| ApiError::conflict("The locations have no layout yet."))?;
     let about = "location.trial";
     bypass.live(&mut tx, &user, &site, page, about).await?;
+    // Visitors of these locations get the draft, so it is asked about like one
+    // that goes online for everybody.
+    let facts = Facts::of(&mut tx, &Target::page(page)).await?;
+    let shown = Shown {
+        user: &user,
+        about: &facts,
+        seen: body.seen.as_deref(),
+    };
+    shown.not_moved(&mut tx).await?;
+    shown.clear(&mut tx, false).await?;
     let by = Some(user.0.user_id.as_str());
     locations::set_trial_in(&mut tx, &desk.collection.id, page, &body.few, by).await?;
     let ip = ip.to_string();
@@ -605,4 +772,29 @@ pub(super) async fn end_trial(
     let owed = owe(&state);
     tx.commit().await.map_err(DbError::from)?;
     Ok(Json(json!({ "staticExport": owed.pay().await })))
+}
+
+/// Changes that begin or end between two moments, on the clock of the site,
+/// for the calendar and for Home.
+pub(crate) async fn planned_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    (from, until): (i64, i64),
+) -> Result<Vec<Value>, DbError> {
+    if !locations::on_in(conn, site).await? {
+        return Ok(Vec::new());
+    }
+    let zone = sites::zone_in(conn, site).await?;
+    let mut out = Vec::new();
+    for change in locations::changes_in(conn, site, false).await? {
+        for (what, time) in [("start", &change.starts), ("end", &change.ends)] {
+            let at = time.as_ref();
+            let at = at.and_then(|time| zone.moment(&format!("{time}:00")));
+            if let Some(at) = at.filter(|at| (from..until).contains(at)) {
+                out.push(json!({ "id": change.id, "title": change.title, "what": what, "at": at }));
+            }
+        }
+    }
+    out.sort_by_key(|one| one["at"].as_i64());
+    Ok(out)
 }

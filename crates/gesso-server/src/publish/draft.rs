@@ -579,6 +579,9 @@ struct Finding {
     /// Other places that have to change as well.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     places: Vec<elsewhere::Place>,
+    /// Changes of head office for many locations that it is about.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    changes: Vec<local::Many>,
     /// Visitors see the same now, at the same place.
     known: bool,
 }
@@ -596,6 +599,7 @@ impl Finding {
             drafts: Vec::new(),
             samples: Vec::new(),
             places: Vec::new(),
+            changes: Vec::new(),
             known: false,
         }
     }
@@ -783,7 +787,7 @@ async fn examine(state: &AppState, draft: Draft, drafts: Vec<Choice>) -> Res<Exa
             findings.extend(hidden_parts(vec![part]));
         }
     }
-    let (draft, found, linked) = blocking(move || {
+    let (draft, found, linked, below) = blocking(move || {
         let mut found = Vec::new();
         let mut linked = Linked::default();
         template(&draft, &mut found);
@@ -808,7 +812,10 @@ async fn examine(state: &AppState, draft: Draft, drafts: Vec<Choice>) -> Res<Exa
             linked = Linked::on(&draft, &draft.site.html(&filled.page)?);
         }
         draft.site.texts.check()?;
-        Ok((draft, found, linked))
+        // The pages of services at a location, and those that it wrote.
+        let below = draft.site.below().into_iter().map(|below| below.path);
+        let below: Vec<String> = below.filter(|path| linked.has(path)).collect();
+        Ok((draft, found, linked, below))
     })
     .await
     .map_err(broken)?;
@@ -820,6 +827,7 @@ async fn examine(state: &AppState, draft: Draft, drafts: Vec<Choice>) -> Res<Exa
     findings.extend(left_open(&mut conn, &draft.doc).await?);
     findings.extend(local::look(&mut conn, &draft.doc).await?);
     near.look(&mut conn, linked.paths()).await?;
+    near.add(below.into_iter());
     let mut hidden = linked.check(&near, &mut findings);
     hidden.around.extend(draft.site.menu_drafts);
     // A sample item says nothing about where a template would be, and a shared
@@ -1920,6 +1928,11 @@ impl Linked {
             layout,
             around,
         }
+    }
+
+    fn has(&self, path: &str) -> bool {
+        let all = [&self.own, &self.layout, &self.around];
+        all.into_iter().any(|paths| paths.contains(path))
     }
 
     fn paths(&self) -> impl Iterator<Item = &str> {

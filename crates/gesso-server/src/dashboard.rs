@@ -165,6 +165,11 @@ async fn calendar(
             out.push(one);
         }
     }
+    // What head office changes for many belongs to all of the site.
+    let many = match reach.is_limited() {
+        true => Vec::new(),
+        false => crate::locations::planned_in(&mut conn, at.0, (at.1, at.2)).await?,
+    };
     let [starts, ends] = days;
     let mut approvals = Vec::with_capacity(waiting.len());
     for one in &waiting {
@@ -176,6 +181,7 @@ async fn calendar(
     }
     Ok(Json(json!({
         "schedules": starts, "ends": ends, "releases": releases, "approvals": approvals,
+        "many": many,
     })))
 }
 

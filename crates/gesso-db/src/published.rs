@@ -217,6 +217,9 @@ async fn went_live(
     authors: Vec<Who>,
     by: Option<&str>,
 ) -> Result<String, DbError> {
+    if target.kind == TargetKind::Page {
+        crate::locations::went_live_in(conn, &target.id).await?;
+    }
     let went = Went {
         by,
         authors,

@@ -172,6 +172,7 @@ impl Nearby {
         let live = path.is_empty()
             || self.here.as_deref() == Some(path)
             || self.page(path).is_some()
+            || self.more.contains(path)
             || there.is_some_and(|there| there.live_item);
         let draft = there.is_some_and(|there| there.draft_item || there.draft_page.is_some());
         (live || draft).then_some(live)

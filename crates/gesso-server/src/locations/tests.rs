@@ -6,6 +6,10 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
+mod many;
+mod people;
+mod shops;
+
 struct Chain {
     app: App,
     head: Person,
@@ -43,7 +47,10 @@ fn table(count: usize) -> String {
 impl Chain {
     /// Shops with a layout and `services`, all of them online.
     async fn new(count: usize, services: usize) -> Self {
-        let app = App::new().await;
+        Self::on(App::new().await, count, services).await
+    }
+
+    async fn on(app: App, count: usize, services: usize) -> Self {
         let head = app.person("olive", "owner").await;
         let on = format!("/sites/{SITE}/extensions/locations/install");
         head.post(&on, json!({})).await.expect(201);

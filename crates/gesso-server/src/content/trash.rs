@@ -186,12 +186,21 @@ pub(crate) async fn restore(
 }
 
 /// Delete something in the trash for good, with its versions, comments and
-/// reviews.
+/// reviews. What belongs to a location alone goes to the trash with it. Returns
+/// whether visitors lose something.
 pub(super) async fn delete_for_good(
     conn: &mut SqliteConnection,
+    state: &AppState,
     actor: Actor<'_>,
     target: &Target,
-) -> Result<(), DbError> {
+) -> Result<bool, DbError> {
+    let mut seen = false;
+    for own in gesso_db::locations::owned_in(conn, &target.id).await? {
+        let own = Target::item(&own);
+        let info = gesso_db::targets::info_in(conn, &own).await?;
+        seen |= info.is_some_and(|info| info.published);
+        move_to_trash(conn, state, actor, &own, true).await?;
+    }
     // Recorded first, while it can still be named.
     let about = Facts::of(conn, target).await?;
     let event = event(conn, &about, ItemAction::Deleted).await?;
@@ -208,7 +217,8 @@ pub(super) async fn delete_for_good(
         None,
     )
     .await?;
-    crate::webhooks::queue_in(conn, &event).await
+    crate::webhooks::queue_in(conn, &event).await?;
+    Ok(seen)
 }
 
 pub(crate) async fn purge(
@@ -221,8 +231,10 @@ pub(crate) async fn purge(
     let mut tx = user.begin(&state.pool).await?;
     let ip = ip.to_string();
     let actor = Actor::of(&user, &ip);
-    delete_for_good(&mut tx, actor, &target).await?;
+    let seen = delete_for_good(&mut tx, &state, actor, &target).await?;
+    let owed = crate::publish::owe_if(&state, seen);
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
+    owed.pay().await;
     Ok(StatusCode::NO_CONTENT)
 }

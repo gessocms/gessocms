@@ -9,7 +9,7 @@ use crate::forms::csv::escape_cell;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{AppState, ClientIp};
 use axum::extract::{Path, State};
-use axum::http::header;
+use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use gesso_core::content::address::slugify;
@@ -22,6 +22,7 @@ use gesso_db::revisions::Base;
 use gesso_db::{audit, items, DbError};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
+use sqlx::{Connection, SqliteConnection};
 use std::collections::{HashMap, HashSet};
 
 const DAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -358,9 +359,65 @@ fn put_row(
     Ok(())
 }
 
-enum Row {
-    New(String, Map<String, Value>),
-    Changed(String, Map<String, Value>),
+/// What becomes of a line, with its number in the file.
+enum Row<'f> {
+    New(usize, String, Map<String, Value>),
+    /// Only its cells count: the rest of the entry is read again when it is
+    /// written, so that nobody loses what they saved in between.
+    Changed(usize, String, &'f [String]),
+}
+
+fn fail_of(status: StatusCode, body: Value) -> Fail {
+    Fail::Body(status, Box::new(body))
+}
+
+/// Write one line. Returns the entry, unless it is gone or says the same.
+async fn write_row(
+    conn: &mut SqliteConnection,
+    state: &AppState,
+    actor: Actor<'_>,
+    (desk, columns): (&Desk, &[Option<String>]),
+    row: &Row<'_>,
+) -> Res<Option<String>> {
+    match row {
+        Row::Changed(_, id, cells) => {
+            let Some(before) = items::get_in(conn, id).await? else {
+                return Ok(None);
+            };
+            let mut next = before.clone();
+            put_row(desk, columns, cells, &mut next.data)
+                .map_err(|(field, message)| Fail::field(field, message))?;
+            if next.data == before.data {
+                return Ok(None);
+            }
+            let patch = before.patch_to(&next);
+            match live::save_item(conn, actor, &before, patch, Base::default()).await {
+                Ok(_) => Ok(Some(id.clone())),
+                Err(SaveError::Db(error)) => Err(error.into()),
+                Err(SaveError::Clash(_)) => Err(DbError::Conflict.into()),
+            }
+        }
+        Row::New(_, slug, data) => {
+            let item = Item {
+                id: new_id(),
+                collection_id: desk.collection.id.clone(),
+                slug: slug.clone(),
+                data: data.clone(),
+                status: ItemStatus::Draft,
+                updated_at: 0,
+                seo: Map::new(),
+                position: 0,
+                revision: 0,
+                created_at: 0,
+                created_by: None,
+                deleted_at: None,
+                first_published_at: None,
+                live: None,
+            };
+            let item = live::create_item(conn, state, actor, item).await?;
+            Ok(Some(item.id))
+        }
+    }
 }
 
 pub(super) async fn import(
@@ -376,7 +433,6 @@ pub(super) async fn import(
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     let desk = Desk::open(&mut conn, &site).await?;
     let all = desk.entries(&mut conn, &reach).await?;
-    drop(conn);
     let mut rows = read_csv(&body.csv).into_iter();
     let head = rows.next().unwrap_or_default();
     let rows: Vec<Vec<String>> = rows.collect();
@@ -401,6 +457,19 @@ pub(super) async fn import(
                 unknown.push(name.to_owned());
             }
             key.cloned()
+        })
+        .collect();
+    // The first line below the names shows whether each is read as it was meant.
+    let example = rows.first();
+    let read: Vec<Value> = head
+        .iter()
+        .zip(&columns)
+        .enumerate()
+        .filter_map(|(at, (named, key))| {
+            let cell = example.and_then(|row| row.get(at)).map_or("", |c| c.trim());
+            let key = key.as_ref()?;
+            let name = desk.fields.iter().find(|f| f.key == *key).map(|f| &f.name);
+            Some(json!({ "column": named.trim(), "key": key, "name": name, "example": cell }))
         })
         .collect();
     let title = desk.collection.title_field.clone().unwrap_or_default();
@@ -448,13 +517,26 @@ pub(super) async fn import(
         }
         match old {
             Some(old) if old.data == data => {}
-            Some(old) => out.push(Row::Changed(old.id.clone(), data)),
-            None => out.push(Row::New(slug, data)),
+            Some(old) => out.push(Row::Changed(n + 2, old.id.clone(), row)),
+            None => {
+                let taken = items::slug_in_the_way(&mut conn, &desk.collection, &slug, None);
+                // One in the trash gives way.
+                let taken = taken.await?.filter(|taken| !taken.trashed);
+                if let Some(taken) = taken {
+                    let why = format!("“{}” has this address already.", taken.title);
+                    wrong("address", &why);
+                    continue;
+                }
+                out.push(Row::New(n + 2, slug, data));
+            }
         }
     }
+    drop(conn);
     let new = out.iter().filter(|row| matches!(row, Row::New(..))).count();
     let mut changed: Vec<String> = Vec::new();
-    // All or nothing: half a table is hard to clean up.
+    // Nothing is written while a line has a problem. Others work between the
+    // pieces of a long table, so a line that cannot be written any more is
+    // named, and the rest is saved. The same file again changes only that one.
     if body.apply && problems.is_empty() {
         let ip = ip.to_string();
         let actor = Actor::of(&user, &ip);
@@ -463,43 +545,22 @@ pub(super) async fn import(
             if n > 0 && n % AT_ONCE == 0 {
                 tx = user.pass(tx, &state.pool).await?;
             }
-            match row {
-                Row::Changed(id, data) => {
-                    let Some(before) = items::get_in(&mut tx, id).await? else {
-                        continue;
-                    };
-                    let next = Item {
-                        data: data.clone(),
-                        ..before.clone()
-                    };
-                    let patch = before.patch_to(&next);
-                    let saved =
-                        live::save_item(&mut tx, actor, &before, patch, Base::default()).await;
-                    saved.map_err(|error| match error {
-                        SaveError::Db(error) => error,
-                        SaveError::Clash(_) => DbError::Conflict,
-                    })?;
-                    changed.push(id.clone());
+            let mut step = tx.begin().await.map_err(DbError::from)?;
+            match write_row(&mut step, &state, actor, (&desk, &columns), row).await {
+                Ok(id) => {
+                    step.commit().await.map_err(DbError::from)?;
+                    changed.extend(id);
                 }
-                Row::New(slug, data) => {
-                    let item = Item {
-                        id: new_id(),
-                        collection_id: desk.collection.id.clone(),
-                        slug: slug.clone(),
-                        data: data.clone(),
-                        status: ItemStatus::Draft,
-                        updated_at: 0,
-                        seo: Map::new(),
-                        position: 0,
-                        revision: 0,
-                        created_at: 0,
-                        created_by: None,
-                        deleted_at: None,
-                        first_published_at: None,
-                        live: None,
-                    };
-                    let item = live::create_item(&mut tx, &state, actor, item).await?;
-                    changed.push(item.id);
+                Err(fail) => {
+                    step.rollback().await.map_err(DbError::from)?;
+                    let (status, body) = fail.body();
+                    if status.is_server_error() {
+                        return Err(fail_of(status, body));
+                    }
+                    let (Row::New(line, ..) | Row::Changed(line, ..)) = row;
+                    problems.push(json!({
+                        "row": line, "field": body["field"], "message": body["message"],
+                    }));
                 }
             }
         }
@@ -510,7 +571,7 @@ pub(super) async fn import(
     problems.truncate(TOLD);
     Ok(Json(json!({
         "rows": rows.len(), "new": new, "changed": out.len() - new, "problems": problems,
-        "problem_count": count, "unknown": unknown, "written": changed,
+        "problem_count": count, "unknown": unknown, "read": read, "written": changed,
     })))
 }
 

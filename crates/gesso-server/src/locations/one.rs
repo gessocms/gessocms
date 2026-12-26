@@ -14,7 +14,7 @@ use axum::http::StatusCode;
 use axum::{Extension, Json};
 use gesso_core::content::address::slug_or;
 use gesso_core::content::{new_id, Collection, Item, ItemStatus, Target};
-use gesso_core::local::{Parts, PARTS};
+use gesso_core::local::{is_on, Parts, PARTS};
 use gesso_core::places::Spot;
 use gesso_core::roles::Permission;
 use gesso_db::locations;
@@ -28,6 +28,8 @@ use sqlx::SqliteConnection;
 pub(super) struct Open {
     pub free: Vec<Value>,
     pub places: Vec<Value>,
+    /// Whether there is a layout online.
+    pub is_there: bool,
     /// The heading above what comes next, which says what a text is about.
     under: Option<String>,
 }
@@ -99,6 +101,7 @@ pub(super) async fn open_in(conn: &mut SqliteConnection, site: &str, desk: &Desk
     };
     let tree = crate::publish::draft::tree_online(conn, site, page).await?;
     if let Some(tree) = tree {
+        out.is_there = true;
         out.look(&tree, false);
     }
     Ok(out)
@@ -118,9 +121,7 @@ pub(super) async fn read(
         .unwrap_or_default();
     let open = open_in(&mut conn, &site, &desk).await?;
     let spot = Spot::of(&id, &item.data);
-    let zone = gesso_db::sites::zone_in(&mut conn, &site).await?;
-    let today = zone.local_ms(gesso_db::now_ms());
-    let today = today.get(..10).unwrap_or_default();
+    let today = locations::today_in(&mut conn, &site, &id).await?;
     let requests = locations::requests_in(&mut conn, &site, Some(&id), 100).await?;
     let mut offered = Vec::new();
     let mut own = Vec::new();
@@ -153,7 +154,7 @@ pub(super) async fn read(
                 offered.push(json!({
                     "id": entry.id, "title": title, "kind": list.kind,
                     "summary": text(&entry.data, "summary"), "price": text(&entry.data, "price"),
-                    "on": setup.offers(&spot, &entry.id, today),
+                    "on": setup.offers(&spot, &entry.id, &today),
                     "own": said.filter(|said| !is_empty(said)), "asked": asked,
                 }));
             }
@@ -168,12 +169,19 @@ pub(super) async fn read(
             }));
         }
     }
+    let clock = locations::clock_in(&mut conn, &site, &id).await?;
     let changes = setup.changes.iter().filter(|change| {
         let few = change.few.as_ref();
-        change.at.has(&spot) && few.is_none_or(|few| few.contains(&id))
+        change.at.has(&spot)
+            && few.is_none_or(|few| few.contains(&id))
+            && change.ends.as_ref().is_none_or(|ends| *ends > clock)
     });
     let changes: Vec<Value> = changes
-        .map(|c| json!({ "id": c.id, "title": c.title, "act": c.act, "from": c.starts, "until": c.ends }))
+        .map(|c| {
+            let counts = is_on(&clock, c.starts.as_deref(), c.ends.as_deref());
+            json!({ "id": c.id, "title": c.title, "act": c.act, "from": c.starts, "until": c.ends,
+                "counts": counts })
+        })
         .collect();
     let live = items::live_path_in(&mut conn, &Target::item(&id)).await?;
     Ok(Json(json!({

@@ -13,9 +13,10 @@ mod one;
 mod table;
 #[cfg(test)]
 mod tests;
+mod values;
 
 pub(crate) use canvas::fill_in;
-pub(crate) use changes::Looks;
+pub(crate) use changes::{planned_in, Clocks, Looks};
 pub(crate) use offers::questions_in;
 pub(crate) use one::place_in;
 

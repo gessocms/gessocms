@@ -525,6 +525,16 @@ pub async fn delete_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbEr
     .bind(id)
     .execute(&mut *conn)
     .await?;
+    let owners: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT w.owner FROM location_where w JOIN items i ON i.id = w.owner
+         WHERE i.collection_id = ?",
+    )
+    .bind(id)
+    .fetch_all(&mut *conn)
+    .await?;
+    for location in &owners {
+        crate::locations::close_in(conn, location).await?;
+    }
     let done = sqlx::query("DELETE FROM collections WHERE id = ?")
         .bind(id)
         .execute(&mut *conn)

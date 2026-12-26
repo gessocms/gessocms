@@ -612,6 +612,7 @@ async fn checked_in(conn: &mut SqliteConnection, item: &Item) -> Result<(Item, I
         let site = &collection.site_id;
         crate::translations::check_move_in(conn, site, &stored.id, &next.slug).await?;
     }
+    crate::locations::check_pages_in(conn, Some(&stored), &next).await?;
     Ok((stored, next))
 }
 
@@ -722,6 +723,7 @@ pub async fn purge_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbErr
             .fetch_optional(&mut *conn)
             .await?;
     let old = redirects::sources_of(conn, &Target::item(id)).await?;
+    crate::locations::close_in(conn, id).await?;
     let done = sqlx::query("DELETE FROM items WHERE id = ? AND deleted_at IS NOT NULL")
         .bind(id)
         .execute(&mut *conn)
@@ -762,6 +764,7 @@ pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {
 
 /// Remove an item for good, whether or not it is in the trash.
 pub async fn delete_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
+    crate::locations::close_in(conn, id).await?;
     let done = sqlx::query("DELETE FROM items WHERE id = ?")
         .bind(id)
         .execute(conn)

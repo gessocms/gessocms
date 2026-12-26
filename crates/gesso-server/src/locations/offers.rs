@@ -170,17 +170,21 @@ pub(super) async fn set(
         return Err(Fail::field("price", "Head office decides about prices."));
     }
     let asks = !head && desk.rules.ask && body.offered.is_some();
+    if asks && body.offered == Some(None) {
+        let why = "Say whether this location offers it or not. Head office decides.";
+        return Err(Fail::field("offered", why));
+    }
     let changes = own_words || (body.offered.is_some() && !asks);
     if changes {
         let about = "location.offers";
         let subject = body.entries.first().map_or("", String::as_str);
         bypass.live(&mut tx, &user, &site, subject, about).await?;
         for location in &body.locations {
+            let today = locations::today_in(&mut tx, &site, location).await?;
             for entry in &body.entries {
                 let mut offer = locations::offer_in(&mut tx, location, entry).await?;
                 if let Some(offered) = body.offered.filter(|_| !asks) {
-                    offer.offered = offered;
-                    offer.from_day = body.from_day.clone().filter(|_| offered.is_some());
+                    offer.switch(offered, body.from_day.as_deref(), &today);
                 }
                 if let Some(price) = &body.price {
                     offer.price = blank(price.clone());

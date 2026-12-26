@@ -3,14 +3,15 @@
 
 use super::{Finding, Level};
 use crate::http::wire::Res;
+use crate::locations::Clocks;
 use gesso_core::content::value::item_title;
-use gesso_core::content::Page;
-use gesso_core::local::{is_blank, Parts, PARTS};
-use gesso_core::places::names;
-use gesso_db::locations::{self, Entry};
+use gesso_core::content::{address, Collection, Page};
+use gesso_core::local::{is_blank, is_on, Act, Parts, PARTS};
+use gesso_core::places::{names, Spot};
+use gesso_db::locations::{self, Change, Entry, Setup};
 use gesso_db::published::PublishedRow;
 use gesso_db::targets::Doc;
-use gesso_db::{collections, parts, DbError};
+use gesso_db::{addresses, collections, parts, DbError};
 use serde_json::{Map, Value};
 use sqlx::SqliteConnection;
 use std::collections::{BTreeMap, BTreeSet};
@@ -88,6 +89,7 @@ pub(super) async fn look(conn: &mut SqliteConnection, doc: &Doc) -> Res<Vec<Find
             let Some(live) = published(conn, site, layout).await? else {
                 return Ok(Vec::new());
             };
+            let mut out = taken_pages(conn, &collection, item).await?;
             let mut lacks = Look::at(&live).named;
             lacks.retain(|name, _| known(name) && is_blank(item.data.get(name)));
             let one = |name: &String| {
@@ -96,9 +98,10 @@ pub(super) async fn look(conn: &mut SqliteConnection, doc: &Doc) -> Res<Vec<Find
                 );
                 Finding::new(Level::Warn, "local_value", TITLE, message).fields(vec![name.clone()])
             };
-            Ok(lacks.keys().map(one).collect())
+            out.extend(lacks.keys().map(one));
+            Ok(out)
         }
-        Doc::Item { .. } => Ok(Vec::new()),
+        Doc::Item { item, .. } => Ok(price_of_many(conn, site, &id, item, &title_of).await?),
         Doc::Page(page) => {
             let now = tree_of(conn, page).await?;
             let now = Look::at(&now);
@@ -117,7 +120,9 @@ pub(super) async fn look(conn: &mut SqliteConnection, doc: &Doc) -> Res<Vec<Find
                     );
                     Finding::new(Level::Warn, "local_value", TITLE, message).nodes(nodes(on))
                 };
-                return Ok(named.map(one).collect());
+                let mut out: Vec<Finding> = named.map(one).collect();
+                out.extend(page_of_location(conn, &collection, page, &title_of).await?);
+                return Ok(out);
             }
             let mut all = locations::entries_in(conn, &id).await?;
             all.retain(|entry| entry.live);
@@ -136,6 +141,16 @@ pub(super) async fn look(conn: &mut SqliteConnection, doc: &Doc) -> Res<Vec<Find
                 let live = published(conn, site, &page.id).await?;
                 if let Some(live) = live {
                     out.extend(taken_away(&live, &now, &all, &title_of));
+                    let changes = running_in(conn, site).await?;
+                    out.extend(hides_changes(&live, &now, &changes));
+                }
+                let few = locations::trying_in(conn, &page.id).await?;
+                let few = all.iter().filter(|entry| few.contains(&entry.id));
+                let few: Vec<String> = few.map(title_of).collect();
+                if !few.is_empty() {
+                    let (n, some) = (few.len(), some_of(&few));
+                    let message = format!("Locations that try an earlier draft of this layout: {n} ({some}). Their trial ends, and they get this version like all the others.");
+                    out.push(Finding::new(Level::Note, "local_trial", TITLE, message));
                 }
             }
             Ok(out)
@@ -144,6 +159,177 @@ pub(super) async fn look(conn: &mut SqliteConnection, doc: &Doc) -> Res<Vec<Find
 }
 
 const TITLE: &str = "Locations";
+
+/// A change for many, for a link to it.
+#[derive(serde::Serialize)]
+pub(super) struct Many {
+    id: String,
+    title: String,
+}
+
+impl Many {
+    fn of(change: &Change) -> Self {
+        Self {
+            id: change.id.clone(),
+            title: change.title.clone(),
+        }
+    }
+}
+
+/// Changes for many that count now or begin later.
+async fn running_in(conn: &mut SqliteConnection, site: &str) -> Res<Vec<Change>> {
+    if !locations::on_in(conn, site).await? {
+        return Ok(Vec::new());
+    }
+    let zone = gesso_db::sites::zone_in(conn, site).await?;
+    // A day later it is over on every clock.
+    let clock = zone.local_ms(gesso_db::now_ms() - 26 * 3_600_000);
+    let mut all = locations::changes_in(conn, site, false).await?;
+    all.retain(|change| change.ends.as_ref().is_none_or(|ends| *ends > clock));
+    Ok(all)
+}
+
+/// Sections and words of head office for many that this version of the layout
+/// has no place for any more. They would stay in the list as if they counted.
+fn hides_changes(live: &Value, now: &Look, changes: &[Change]) -> Option<Finding> {
+    let gone: BTreeSet<String> = Look::at(live).blocks;
+    let gone: BTreeSet<&String> = gone.difference(&now.blocks).collect();
+    let hides = |change: &&Change| match &change.act {
+        Act::Section { section } => gone.contains(&section.at),
+        _ => false,
+    };
+    let hidden: Vec<&Change> = changes.iter().filter(hides).collect();
+    if hidden.is_empty() {
+        return None;
+    }
+    let titles: Vec<String> = hidden.iter().map(|change| change.title.clone()).collect();
+    let (n, some) = (titles.len(), some_of(&titles));
+    let message = format!("Changes for many that stand in a place that this version no longer has: {n} ({some}). They are kept, but visitors do not see them.");
+    let mut out = Finding::new(Level::Warn, "local_changes", TITLE, message);
+    out.changes = hidden.into_iter().map(Many::of).collect();
+    Some(out)
+}
+
+/// Whoever changes the price of a service hears where it does not count.
+async fn price_of_many(
+    conn: &mut SqliteConnection,
+    site: &str,
+    of: &str,
+    item: &gesso_core::content::Item,
+    title_of: &(dyn Fn(&Entry) -> String + Sync),
+) -> Res<Vec<Finding>> {
+    let lists = locations::lists_in(conn, site).await?;
+    if !lists
+        .iter()
+        .any(|list| list.collection == item.collection_id)
+    {
+        return Ok(Vec::new());
+    }
+    let price = |data: &Map<String, Value>| data.get("price").cloned().unwrap_or_default();
+    let online = item.live.as_ref().map(|live| price(&live.data));
+    let new = price(&item.data);
+    if online.is_none_or(|online| online == new) {
+        return Ok(Vec::new());
+    }
+    let main = locations::main_id_in(conn, &item.id).await?;
+    let mut changes = running_in(conn, site).await?;
+    changes.retain(|change| matches!(&change.act, Act::Price { entry, .. } if *entry == main));
+    if changes.is_empty() {
+        return Ok(Vec::new());
+    }
+    let setup = locations::setup_in(conn, site).await?.unwrap_or_default();
+    let all = locations::entries_in(conn, of).await?;
+    let mut clocks = Clocks::of(conn, site).await?;
+    let mut out = Vec::new();
+    for change in &changes {
+        let Act::Price { price: other, .. } = &change.act else {
+            continue;
+        };
+        if new.as_str() == Some(other) {
+            continue;
+        }
+        let mut names = Vec::new();
+        for entry in all.iter().filter(|entry| entry.live) {
+            if keeps_price(&setup, change, entry, &main, clocks.at(entry)) {
+                names.push(title_of(entry));
+            }
+        }
+        if !names.is_empty() {
+            let (n, some) = (names.len(), some_of(&names));
+            let message = format!("Locations that keep the price {other} of the change “{}”: {n} ({some}). Take that change back to use this price there.", change.title);
+            let mut found = Finding::new(Level::Warn, "local_price", TITLE, message);
+            found.fields = vec!["price".to_owned()];
+            found.changes = vec![Many::of(change)];
+            out.push(found);
+        }
+    }
+    Ok(out)
+}
+
+/// Whether the price of `item` at this location comes from `change`, now or
+/// once it has begun.
+fn keeps_price(setup: &Setup, change: &Change, entry: &Entry, item: &str, clock: &str) -> bool {
+    let spot = Spot::of(&entry.id, &entry.data);
+    let few = change.few.as_ref();
+    change.at.has(&spot)
+        && few.is_none_or(|few| few.contains(&entry.id))
+        && is_on(clock, None, change.ends.as_deref())
+        && setup.offers(&spot, item, clock.get(..10).unwrap_or_default())
+}
+
+/// Pages of this location at whose address something of head office is.
+async fn taken_pages(
+    conn: &mut SqliteConnection,
+    of: &Collection,
+    item: &gesso_core::content::Item,
+) -> Res<Vec<Finding>> {
+    let Some(above) = of.path_of(&item.slug) else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for page in Parts::of(&item.data).pages {
+        let path = format!("{above}/{}", page.slug);
+        let taken = addresses::in_the_way(conn, &of.site_id, &path, None).await?;
+        let taken = taken.filter(|taken| !taken.trashed && taken.kind != "redirect");
+        if let Some(taken) = taken {
+            let (own, path) = (&page.title, address::url_path(&path));
+            let message = format!("The page “{own}” of this location is not shown: “{}” has the address {path}. Give it another one.", taken.title);
+            out.push(Finding::new(Level::Warn, "local_address", TITLE, message));
+        }
+    }
+    Ok(out)
+}
+
+/// A page of a location that this page of head office takes the address of.
+async fn page_of_location(
+    conn: &mut SqliteConnection,
+    of: &Collection,
+    page: &Page,
+    title_of: &(dyn Fn(&Entry) -> String + Sync),
+) -> Res<Option<Finding>> {
+    let below = of.route.as_deref().and_then(|route| {
+        let rest = page.slug.strip_prefix(route)?.strip_prefix('/')?;
+        rest.rsplit_once('/')
+    });
+    let Some((place, own)) = below else {
+        return Ok(None);
+    };
+    let all = locations::entries_in(conn, &of.id).await?;
+    let owner = all
+        .iter()
+        .find(|entry| entry.slug == place)
+        .filter(|entry| {
+            let pages = Parts::of(&entry.data).pages;
+            pages.iter().any(|page| page.slug == own)
+        });
+    Ok(owner.map(|owner| {
+        let message = format!(
+            "“{}” has a page of its own at this address. Visitors get this page instead of it.",
+            title_of(owner)
+        );
+        Finding::new(Level::Warn, "local_address", TITLE, message)
+    }))
+}
 
 /// What locations have in places and free parts that visitors see now and that
 /// this version no longer has.

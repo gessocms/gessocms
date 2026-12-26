@@ -15,7 +15,7 @@ use gesso_core::content::address::url_path;
 use gesso_core::content::{FieldType, Shape};
 use gesso_core::languages::{item_path, split};
 use gesso_core::local::{is_blank, is_on, put, Act, Mode, Parts, Section};
-use gesso_core::places::Spot;
+use gesso_core::places::{How, Spot};
 use gesso_core::zone::Zone;
 use gesso_db::locations::{self, Change, List, ListKind, Setup};
 use gesso_db::published::{PublishedItem, PublishedRow};
@@ -48,6 +48,9 @@ pub(crate) struct Locals {
     choices: Vec<(String, String)>,
     /// The next moment something begins or ends.
     due: Option<i64>,
+    /// What entries cost themselves, by their id in the main language, where a
+    /// change for all locations is shown on the pages of nobody too.
+    was: HashMap<String, String>,
 }
 
 /// A location, in one language.
@@ -90,7 +93,7 @@ impl Locals {
         let on = locations::on_in(conn, site).await?;
         let mut setup = match on {
             true => locations::setup_in(conn, site).await?.unwrap_or_default(),
-            false => Setup::default(),
+            false => switched_off(conn, site).await?,
         };
         setup.collection = collection;
         setup.changes.extend(more.filter(|_| on));
@@ -125,6 +128,7 @@ impl Locals {
             lists: Vec::new(),
             choices: Vec::new(),
             due: None,
+            was: HashMap::new(),
         }))
     }
 
@@ -148,6 +152,53 @@ impl Locals {
     /// Whether the items of this collection are read as a whole.
     pub(super) fn needs(&self, collection: &str) -> bool {
         self.setup.collection == collection || self.setup.list(collection).is_some()
+    }
+
+    /// Whether locations offer from this collection.
+    pub(super) fn lists(&self, shape: &Shape) -> bool {
+        self.on && self.setup.list(&shape.collection.id).is_some()
+    }
+
+    /// A new price at all locations is the price: the page of the service and
+    /// every list of services show it, on the clock of the site, until it ends.
+    pub(super) fn price_everywhere<'i>(
+        &mut self,
+        items: impl Iterator<Item = &'i mut PublishedItem>,
+        voices: &Voices,
+        zone: &Zone,
+    ) {
+        let clock = zone.local_ms(self.now);
+        let mut prices: HashMap<&str, &str> = HashMap::new();
+        let mut edges = Vec::new();
+        for change in &self.setup.changes {
+            let Act::Price { entry, price, .. } = &change.act else {
+                continue;
+            };
+            if change.at.how != How::All || change.few.is_some() {
+                continue;
+            }
+            edges.extend([&change.starts, &change.ends].into_iter().flatten());
+            if is_on(&clock, change.starts.as_deref(), change.ends.as_deref()) {
+                prices.insert(entry, price);
+            }
+        }
+        let edges = edges
+            .iter()
+            .filter_map(|at| zone.moment(&format!("{at}:00")));
+        let edges = edges.map(|at| at + 1000).filter(|at| *at > self.now);
+        self.due = edges.chain(self.due).min();
+        if prices.is_empty() {
+            return;
+        }
+        for item in items {
+            let id = voices.main_id(&item.id);
+            let Some(price) = prices.get(id) else {
+                continue;
+            };
+            let old = item.data.insert("price".into(), (*price).into());
+            let old = old.as_ref().and_then(Value::as_str).unwrap_or_default();
+            self.was.insert(id.to_owned(), old.to_owned());
+        }
     }
 
     /// Put the changes of head office into the values of the locations, and
@@ -365,7 +416,9 @@ impl Locals {
     /// The price of an entry there, when it is another one.
     fn price(&self, place: &Place, entry: &str) -> Option<&str> {
         let own = self.setup.offer(&place.id, entry);
-        let mut price = own.and_then(|offer| offer.price.as_deref());
+        let price = own.and_then(|offer| offer.price.as_deref());
+        // Where the change has not begun yet, or where they keep theirs.
+        let mut price = price.or_else(|| self.was.get(entry).map(String::as_str));
         for change in &self.setup.changes {
             let Act::Price {
                 entry: named,
@@ -431,6 +484,21 @@ impl Locals {
         h.update(folder.unwrap_or_default().as_bytes());
         h.finalize().into()
     }
+}
+
+/// What is left while the extension is off: news of one location do not become
+/// news of everybody.
+async fn switched_off(conn: &mut SqliteConnection, site: &str) -> Result<Setup, PublishError> {
+    let mut out = Setup {
+        fors: locations::fors_in(conn, site).await?,
+        ..Setup::default()
+    };
+    out.fors.retain(|_, rule| rule.owner.is_some());
+    if !out.fors.is_empty() {
+        out.lists = locations::lists_in(conn, site).await?;
+        out.lists.iter_mut().for_each(|list| list.own_pages = false);
+    }
+    Ok(out)
 }
 
 /// Everything of an entry that the page of a location can show in a list.
@@ -544,7 +612,8 @@ impl Site {
         made: bool,
         then: impl FnOnce(&Resolver<'_>) -> R,
     ) -> R {
-        let Some(locals) = self.locals.as_ref().filter(|locals| locals.on) else {
+        let hides = |locals: &&Locals| locals.on || !locals.setup.fors.is_empty();
+        let Some(locals) = self.locals.as_ref().filter(hides) else {
             return then(base);
         };
         let belongs = self.belongs(what);
