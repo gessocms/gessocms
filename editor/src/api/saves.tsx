@@ -20,10 +20,9 @@ import { request } from './request';
 import { newId, OTHER_ACCOUNT, signedOut as noSession, type Problem } from './queue';
 import { SaveStatus, type Person } from './SaveStatus';
 import { hearDraft, hears, type Heard } from './stream';
-import { abandoned, HIDDEN_POLL_MS, hold, storage } from './tabs';
+import { abandoned, askAgain, hold, storage } from './tabs';
 import { t } from '../words';
 
-const POLL_MS = 5000;
 /** Longest a page waits to open while edits left on this device are sent. */
 const RECOVER_MS = 6000;
 const NOTE_MS = 4000;
@@ -260,10 +259,16 @@ function start(host: GessoHost): Saves {
       offline = true;
     } finally {
       polling = false;
-      const seldom = document.hidden || hears(q.target.page);
-      pollTimer = setTimeout(() => void poll(), seldom ? HIDDEN_POLL_MS : POLL_MS);
+      later();
       draw();
     }
+  };
+  let pause = 0;
+  const wait = () => (queue ? askAgain(hears(queue.target.page), !!signedOut || queue.problem?.reason === 'signin') : pause);
+  const later = () => {
+    clearTimeout(pollTimer);
+    pause = wait();
+    pollTimer = setTimeout(() => void poll(), pause);
   };
   let quiet = () => {};
   const listen = (page?: string) => {
@@ -297,7 +302,11 @@ function start(host: GessoHost): Saves {
       { site, page: page.id, name: page.name, user: user() },
       {
         storage: storage(),
-        changed: draw,
+        changed: () => {
+          // It has just stopped, and the next question is still far away.
+          if (queue && wait() < pause) later();
+          draw();
+        },
         behind: () => void (q === queue && pull()),
         saved: stands,
         kept: stands,

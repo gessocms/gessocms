@@ -4,6 +4,10 @@ import type { Journal, Target } from './queue';
 const LOCK = 'gesso:tab:';
 /** Keeps a background tab on the list of people. The server forgets it after 75 s. */
 export const HIDDEN_POLL_MS = 60_000;
+/** How soon a tab asks again while somebody looks at it. */
+export const POLL_MS = 5000;
+/** Rarely where nobody looks, or where the server tells it. What stopped because of who is signed in goes on when that person is back, and nobody tells that. */
+export const askAgain = (hears: boolean, stopped: boolean): number => (document.hidden || (hears && !stopped) ? HIDDEN_POLL_MS : POLL_MS);
 
 export const storage = (): Storage | null => {
   try {

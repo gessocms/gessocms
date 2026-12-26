@@ -169,8 +169,9 @@ declare -A ON_DEMAND=(
   # The tools of the text that have no room go behind the three dots (0.1 KB).
   # With the entry for the languages of an item in its menu.
   # Hears at once who else is here and what they save, says when it goes offline or with a release, and chooses reviewers with a day for them (2 KB, shared with publish.js and saves.js).
+  # Asks sooner who is signed in while an edit waits for that person (0.1 KB, saves.js too).
   # Asks for what belongs to one location, which is in locationParts.js (0.3 KB).
-  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-69504}"
+  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-69632}"
   # its history with the changed words marked, preview, comments and trash when their button is pressed,
   # with the plan that a trip to the trash ends (2.3 KB: dates in the zone of the site),
   # and what goes back to live with the date it goes back to (0.7 KB),
@@ -528,7 +529,7 @@ declare -A ON_DEMAND=(
   # Brings the grammar of styles, which every edit is checked against (1.1 KB). It left the first load.
   # One connection that tells what others do, instead of asking every few seconds (0.4 KB).
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.1 KB).
-  ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-22720}"
+  ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-22784}"
   # Asks what bindings show, holds the first paint until it is known, opens the menu of fields, and
   # answers what the text that is written on the canvas needs from outside its sandbox: links to
   # pages, items and files, with the styles of that list. Reads the shared parts of a page (1.3 KB).
