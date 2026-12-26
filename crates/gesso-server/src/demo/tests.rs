@@ -637,36 +637,45 @@ async fn the_folder_of_a_copy_has_a_limit() {
     assert_eq!(saved.status, StatusCode::CREATED, "{}", saved.text);
 }
 
-/// A page with 500 KB of text. Returns the address that copies it.
-async fn large_page(app: &Router, guest: &str) -> String {
-    let id = publish(app, guest, "Big", "big").await;
-    let page = get(app, &format!("/api/editor/pages/{id}"), guest)
-        .await
-        .json();
-    let text = json!({ "id": gesso_core::content::new_id(), "kind": "heading", "children": [],
-        "props": { "text": "x".repeat(1000), "level": 2 } });
-    let ops: Vec<Value> = (0..500)
-        .map(|index| {
-            let mut node = text.clone();
-            node["id"] = json!(gesso_core::content::new_id());
-            json!({ "op": "insert", "parent": page["root"]["id"], "index": index, "node": node })
+/// Make a page with 50 KB of text. Returns its ID, or why that is refused.
+async fn large_page(app: &Router, guest: &str, slug: &str) -> Result<String, Answer> {
+    let made = json!({ "title": "Big", "slug": slug });
+    let page = post(app, "/api/editor/pages", guest, made).await;
+    if page.status != StatusCode::CREATED {
+        return Err(page);
+    }
+    let page = page.json();
+    let texts: Vec<Value> = (0..50)
+        .map(|_| {
+            json!({ "id": gesso_core::content::new_id(), "kind": "heading", "children": [],
+                "props": { "text": "x".repeat(1000), "level": 2 } })
         })
         .collect();
-    let site = page["siteId"].as_str().unwrap();
-    let path = format!("/api/editor/sites/{site}/pages/{id}/changes");
+    let all = json!({ "id": gesso_core::content::new_id(), "kind": "container", "props": {},
+        "children": texts });
+    let ops = json!([{ "op": "insert", "parent": page["root"]["id"], "index": 0, "node": all }]);
+    let (site, id) = (&page["siteId"], page["id"].as_str().unwrap());
+    let path = format!(
+        "/api/editor/sites/{}/pages/{id}/changes",
+        site.as_str().unwrap()
+    );
     let made = post(app, &path, guest, json!({ "keep": true, "patch": ops })).await;
-    assert_eq!(made.status, StatusCode::CREATED, "{}", made.text);
-    format!("/api/editor/pages/{id}/duplicate")
+    match made.status {
+        StatusCode::CREATED => Ok(id.to_owned()),
+        _ => Err(made),
+    }
 }
 
-/// Copy until it is refused. Returns how many copies there are, and why.
-async fn copy_all(app: &Router, copy: &str, guest: &str) -> (usize, Answer) {
-    for n in 0..200 {
-        let answer = post(app, copy, guest, json!({})).await;
-        match answer.status {
-            StatusCode::CREATED => {}
-            StatusCode::TOO_MANY_REQUESTS => tokio::time::sleep(Duration::from_millis(50)).await,
-            _ => return (n, answer),
+/// Make large pages until it is refused. Returns one of them, and why.
+async fn fill(app: &Router, guest: &str) -> (String, Answer) {
+    let mut last = String::new();
+    for n in 0..500 {
+        match large_page(app, guest, &format!("big-{n}")).await {
+            Ok(id) => last = id,
+            Err(why) if why.status == StatusCode::TOO_MANY_REQUESTS => {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            Err(why) => return (last, why),
         }
     }
     panic!("no limit");
@@ -682,15 +691,13 @@ async fn small_requests_that_store_much_are_counted_for_who_sent_them() {
     limits.near.bytes = 6 * MIB;
     let (demo, app) = demo_with(tmp.path(), limits).await;
     let greedy = enter(&app).await;
-    let copy = large_page(&app, &greedy).await;
-    let (_, why) = copy_all(&app, &copy, &greedy).await;
+    let (page, why) = fill(&app, &greedy).await;
     assert_eq!(why.status, StatusCode::INSUFFICIENT_STORAGE, "{}", why.text);
     assert!(why.text.contains("all the room"), "{}", why.text);
     let used = demo.guests.used(&pass(&greedy));
     assert!((4 * MIB..7 * MIB).contains(&used), "{used}");
     // Making room is still possible, and so is reading.
-    let id = copy.split('/').nth(4).unwrap();
-    let request = signed(Method::DELETE, format!("/api/editor/pages/{id}"), &greedy);
+    let request = signed(Method::DELETE, format!("/api/editor/pages/{page}"), &greedy);
     assert!(send(&app, request, Body::empty()).await.status.is_success());
     assert_eq!(get(&app, "/", &greedy).await.status, StatusCode::OK);
     let bound = format!("/api/editor/pages/{}/bound", demo.mold.page);
@@ -714,8 +721,7 @@ async fn the_database_of_a_copy_has_a_limit() {
     };
     let (demo, app) = demo_with(tmp.path(), limits).await;
     let guest = enter(&app).await;
-    let copy = large_page(&app, &guest).await;
-    let (_, why) = copy_all(&app, &copy, &guest).await;
+    let (_, why) = fill(&app, &guest).await;
     assert_eq!(why.status, StatusCode::INSUFFICIENT_STORAGE, "{}", why.text);
     assert!(why.text.contains("Delete something"), "{}", why.text);
     let file = demo.copy_of(&guest).dir.join("gesso.db");
@@ -938,7 +944,7 @@ async fn every_way_out_is_closed() {
             json!({ "url": "https://example.com/", "events": ["page.published"] }),
             OWNER,
         ),
-        ("/api/editor/deploy".into(), json!({}), OWNER),
+        ("/api/editor/deploy/cloudflare/now".into(), json!({}), OWNER),
         // AI.
         (
             format!("/api/editor/sites/{site}/ai/ask"),

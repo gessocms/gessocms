@@ -117,44 +117,37 @@ fn it_connects_to_nobody_even_when_it_is_asked_to() {
     let guest = demo.enter();
     let sites = json(&demo.ask("GET", "/api/editor/sites", &guest, ""));
     let site = sites["sites"][0]["id"].as_str().unwrap();
-    // A feed is refused, and says why.
+    // A feed and a file are refused, and the answer says why.
     let path = format!("/api/editor/sites/{site}/imports");
     let feed = format!(r#"{{"url":"http://127.0.0.1:{port}/feed.xml"}}"#);
-    let refused = json(&demo.ask("POST", &format!("{path}/feed"), &guest, &feed));
-    let why = refused["message"].as_str().unwrap();
-    assert!(why.contains("contacts nobody"), "{refused}");
-
-    // A file comes in without the pictures that are elsewhere.
-    let file = format!(
-        "--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"old.xml\"\r\n\r\n\
-         <rss version=\"2.0\"><channel><title>Old</title><link>http://127.0.0.1:{port}/</link>\
-         <item><title>Oak</title><link>http://127.0.0.1:{port}/oak</link>\
-         <description>&lt;p&gt;Hello&lt;/p&gt;&lt;img src=\"http://127.0.0.1:{port}/a.png\"&gt;\
-         </description></item></channel></rss>\r\n--x--\r\n"
+    for path in [format!("{path}/feed"), path] {
+        let refused = json(&demo.ask("POST", &path, &guest, &feed));
+        let why = refused["message"].as_str().unwrap();
+        assert!(why.contains("switched off in the demo"), "{refused}");
+    }
+    // A picture from somewhere else is an address on the page, and nobody
+    // looks what is there: not when it is saved, and not when it goes online.
+    let page = r#"{"title":"Mine","slug":"mine"}"#;
+    let page = json(&demo.ask("POST", "/api/editor/pages", &guest, page));
+    let id = page["id"].as_str().unwrap();
+    let page = json(&demo.ask("GET", &format!("/api/editor/pages/{id}"), &guest, ""));
+    let root = page["root"]["id"].as_str().unwrap();
+    let change = format!(
+        r#"{{"keep":true,"patch":[{{"op":"insert","parent":"{root}","index":0,"node":{{
+            "id":"01J00000000000000000000001","kind":"image","children":[],
+            "props":{{"src":"http://127.0.0.1:{port}/a.png","alt":""}}}}}}]}}"#
     );
-    let job = json(&demo.send(
-        "POST",
-        &path,
-        &guest,
-        "multipart/form-data; boundary=x",
-        &file,
-    ));
-    let job = format!("/api/editor/imports/{}", job["id"].as_str().unwrap());
-    let started = Instant::now();
-    let reach = |state: &str| loop {
-        let job = json(&demo.ask("GET", &job, &guest, ""));
-        if job["state"] == state {
-            break job;
-        }
-        let time = started.elapsed() < Duration::from_secs(60) && job["state"] != "failed";
-        assert!(time, "{job}");
-        std::thread::sleep(Duration::from_millis(100));
-    };
-    reach("review");
-    json(&demo.ask("POST", &format!("{job}/run"), &guest, "null"));
-    let done = reach("done");
-    let entries = demo.ask("GET", &format!("{job}/entries?step=file"), &guest, "");
-    assert!(entries.contains("contacts nobody"), "{done} {entries}");
+    let path = format!("/api/editor/sites/{site}/pages/{id}/changes");
+    let made = demo.ask("POST", &path, &guest, &change);
+    assert!(made.starts_with("HTTP/1.1 201"), "{made}");
+    let path = format!("/api/editor/pages/{id}/publish");
+    let done = demo.ask("POST", &path, &guest, "{}");
+    assert!(done.starts_with("HTTP/1.1 200"), "{done}");
+    let shown = demo.ask("GET", "/mine/", &guest, "");
+    assert!(
+        shown.contains(&format!("127.0.0.1:{port}/a.png")),
+        "{shown}"
+    );
     assert_eq!(calls.load(Ordering::SeqCst), 0, "{done}");
 }
 
@@ -176,8 +169,9 @@ fn the_real_site_beside_it_is_never_opened() {
             })
             .count()
     };
-    // Killed, so it could not clean up. The next start does.
-    assert_eq!(sites(tmp.path()), 1);
+    // Killed, so it could not clean up: the copy of the visitor, and what all
+    // copies begin as. The next start does.
+    assert_eq!(sites(tmp.path()), 2);
     let _demo = Demo::start(tmp.path(), &[]);
     assert_eq!(sites(tmp.path()), 1);
 
