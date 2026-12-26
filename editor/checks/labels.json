@@ -41,6 +41,10 @@
       "means": "Give every row of a table one more cell."
     },
     {
+      "label": "Add a page",
+      "means": "Make a page that only this location has."
+    },
+    {
       "label": "Add a question",
       "means": "Puts one more thing to answer into a form."
     },
@@ -137,6 +141,10 @@
       "means": "Every draft of this person instead of the latest ones."
     },
     {
+      "label": "All facts as a table",
+      "means": "Take the facts of all locations out as a CSV file, or bring one in."
+    },
+    {
       "label": "all of them",
       "means": "A block takes every column of the grid."
     },
@@ -173,6 +181,10 @@
       "means": "Say that a draft may go online."
     },
     {
+      "label": "Approve all",
+      "means": "Say yes to every question of locations in the list."
+    },
+    {
       "label": "Approve and apply",
       "means": "Agree to a change, which is made at once."
     },
@@ -195,6 +207,10 @@
     {
       "label": "Ask for changes",
       "means": "Send a draft back to its author with a note."
+    },
+    {
+      "label": "Ask head office",
+      "means": "Send the question whether a service can start or stop here."
     },
     {
       "label": "at once",
@@ -241,6 +257,10 @@
       "means": "The way from the home page to this one, as links."
     },
     {
+      "label": "Bring a CSV file",
+      "means": "Choose a table with facts of locations and see what it changes."
+    },
+    {
       "label": "Bring it back",
       "means": "Suggests again what somebody has just discarded."
     },
@@ -281,6 +301,10 @@
       "means": "Close this and change nothing."
     },
     {
+      "label": "Change for many",
+      "means": "Change a fact, a price or a section once for as many locations as somebody chooses."
+    },
+    {
       "label": "Change the day",
       "means": "Another day on which a page or an entry goes offline."
     },
@@ -305,8 +329,16 @@
       "means": "Write the new details into every place of the site that has them, as drafts."
     },
     {
+      "label": "Change these",
+      "means": "Start a change with the ticked locations chosen."
+    },
+    {
       "label": "Change this text with AI",
       "means": "Heading of the window that asks the AI about a whole text."
+    },
+    {
+      "label": "Changed by locations",
+      "means": "The list of what locations wrote instead of the shared texts."
     },
     {
       "label": "Changes not published",
@@ -589,6 +621,10 @@
       "means": "The day on which visitors stop seeing a page or an entry."
     },
     {
+      "label": "End the trial",
+      "means": "Give the few locations the layout of all the others again."
+    },
+    {
       "label": "equal ones",
       "means": "A grid with this many equal columns."
     },
@@ -599,6 +635,10 @@
     {
       "label": "Facts in numbers",
       "means": "A ready-made section: figures in very large type."
+    },
+    {
+      "label": "Facts of the locations",
+      "means": "The choices of a change that are fields, such as opening hours."
     },
     {
       "label": "fades in",
@@ -663,6 +703,10 @@
     {
       "label": "Google and sharing",
       "means": "How a page looks in search results and when its link is shared."
+    },
+    {
+      "label": "Groups",
+      "means": "Choose locations by what they have in common, such as a region."
     },
     {
       "label": "grows a little",
@@ -905,6 +949,10 @@
       "means": "Shows the pictures of other sites in a draft that nobody has read."
     },
     {
+      "label": "Locations",
+      "means": "The screen with all locations, and the settings that a block of their layout has for them."
+    },
+    {
       "label": "Logo",
       "means": "The name or the picture of the site, which leads to the home page."
     },
@@ -1029,6 +1077,10 @@
       "means": "Make a link in the menu stand on its own again."
     },
     {
+      "label": "Move to",
+      "means": "Put such a section into a place that the layout has."
+    },
+    {
       "label": "Move to another day:",
       "means": "The name of the button that opens the form with another day, for a screen reader."
     },
@@ -1049,6 +1101,10 @@
       "means": "What the sign-in button of the identity provider says."
     },
     {
+      "label": "Name, time and a trial",
+      "means": "Open what a change can have as well: a name, a start, an end, and a few locations first."
+    },
+    {
       "label": "Names of this site",
       "means": "What the list of a field holds."
     },
@@ -1059,6 +1115,10 @@
     {
       "label": "New content type",
       "means": "Starts a new kind of content, such as posts, products or people."
+    },
+    {
+      "label": "New location",
+      "means": "Make a page for one more location."
     },
     {
       "label": "New page",
@@ -1077,12 +1137,24 @@
       "means": "Start a shared part without a section to make it from."
     },
     {
+      "label": "New:",
+      "means": "Write a post that only this location shows."
+    },
+    {
       "label": "Newest post and others",
       "means": "A ready-made section: the newest post in large type beside older ones."
     },
     {
+      "label": "News and offers of this location",
+      "means": "The list of news and offers that only this location shows."
+    },
+    {
       "label": "No description yet",
       "means": "Nobody has said yet what this picture shows."
+    },
+    {
+      "label": "No picture",
+      "means": "Take the picture out of a section."
     },
     {
       "label": "No right now",
@@ -1109,6 +1181,14 @@
       "means": "News about the own account that stands beside every screen."
     },
     {
+      "label": "of them have a value of their own.",
+      "means": "How many of the chosen locations wrote something else there themselves."
+    },
+    {
+      "label": "Off",
+      "means": "No ticked location offers the service in this column."
+    },
+    {
       "label": "Offers with pictures",
       "means": "A ready-made section: things with a picture, a name and a price."
     },
@@ -1121,8 +1201,20 @@
       "means": "Shows the next ones further down."
     },
     {
+      "label": "On",
+      "means": "Every ticked location offers the service in this column."
+    },
+    {
+      "label": "On all the others too",
+      "means": "A change that a few locations tried goes to all it is for."
+    },
+    {
       "label": "On the pages that use it",
       "means": "What pages may change in a block of a shared part."
+    },
+    {
+      "label": "On their pages",
+      "means": "The choices of a change that are a section or a price on the pages of locations."
     },
     {
       "label": "On this page",
@@ -1237,8 +1329,16 @@
       "means": "One picture with its description."
     },
     {
+      "label": "Picture and text",
+      "means": "A kind of section with a picture beside a text."
+    },
+    {
       "label": "Pictures and texts by turns",
       "means": "A ready-made section: pictures and texts that change sides."
+    },
+    {
+      "label": "Plan it",
+      "means": "Keep a change that starts on another day."
     },
     {
       "label": "Post",
@@ -1261,6 +1361,10 @@
       "means": "Every link that shows drafts to guests."
     },
     {
+      "label": "Price",
+      "means": "Open the price and the sentence that a service has at this location."
+    },
+    {
       "label": "Price list",
       "means": "A ready-made section: many names with their prices in two columns."
     },
@@ -1275,6 +1379,10 @@
     {
       "label": "Publish all of it now",
       "means": "Everything of a release goes online now, and not at a planned time."
+    },
+    {
+      "label": "Publish at locations",
+      "means": "Put a change live at the chosen locations."
     },
     {
       "label": "Publish changes",
@@ -1373,6 +1481,10 @@
       "means": "A ready-made section: questions with answers"
     },
     {
+      "label": "questions of locations",
+      "means": "How many questions about services wait for an answer."
+    },
+    {
       "label": "Read a file:",
       "means": "Choose a file whose entries the program of an add-on reads."
     },
@@ -1445,6 +1557,10 @@
       "means": "Take one look away from a shared part."
     },
     {
+      "label": "Remove this page",
+      "means": "Take away a page that only this location has."
+    },
+    {
       "label": "Remove this style",
       "means": "Take away a text or button style of this site."
     },
@@ -1459,6 +1575,10 @@
     {
       "label": "Replace",
       "means": "Put something else in its place."
+    },
+    {
+      "label": "Replace theirs",
+      "means": "A change of head office takes the place of what a location wrote itself."
     },
     {
       "label": "Reply to",
@@ -1487,6 +1607,10 @@
     {
       "label": "Save as a draft",
       "means": "Makes the copy of a page in another language. Nobody sees it until it is published."
+    },
+    {
+      "label": "Save as drafts",
+      "means": "Write what the table changes into the drafts of the locations."
     },
     {
       "label": "Save as template",
@@ -1525,6 +1649,14 @@
       "means": "A band across the page that holds other blocks."
     },
     {
+      "label": "Sections",
+      "means": "The list of sections that locations added to their pages."
+    },
+    {
+      "label": "Sections without a place",
+      "means": "What a location wrote in a place that the layout no longer has."
+    },
+    {
       "label": "See an example",
       "means": "Show a page with a block of the add-on."
     },
@@ -1541,6 +1673,10 @@
       "means": "Show what a draft changes on the live page, before and after."
     },
     {
+      "label": "See what changes",
+      "means": "Look at which locations a change reaches before it goes live."
+    },
+    {
       "label": "Select",
       "means": "a heading: choosing blocks."
     },
@@ -1551,6 +1687,10 @@
     {
       "label": "Set up a key for the team",
       "means": "Enter the AI key that an owner shares with chosen roles."
+    },
+    {
+      "label": "Set up locations",
+      "means": "Make the content types for locations, their services and their news."
     },
     {
       "label": "Setting up your site",
@@ -1623,6 +1763,10 @@
     {
       "label": "Show where",
       "means": "List the pages that use a style."
+    },
+    {
+      "label": "Shown at",
+      "means": "The locations that have a block of the layout."
     },
     {
       "label": "Shown at %. Show it in its real size",
@@ -1773,6 +1917,10 @@
       "means": "The looks for texts of the site."
     },
     {
+      "label": "Texts and pictures you can change",
+      "means": "The parts of the shared page that a location may say in its own words."
+    },
+    {
       "label": "That is right",
       "means": "What the example says is true here too. Stop asking."
     },
@@ -1825,6 +1973,10 @@
       "means": "Do once more what did not work."
     },
     {
+      "label": "Try the new layout at a few",
+      "means": "Put the draft of the layout live at a few locations only."
+    },
+    {
       "label": "Try the picture again",
       "means": "Load the sharing picture once more."
     },
@@ -1865,6 +2017,10 @@
       "means": "This place gets blocks of its own and no longer follows the shared part."
     },
     {
+      "label": "Use for all locations",
+      "means": "Give every location a section that one of them wrote."
+    },
+    {
       "label": "Use from this device",
       "means": "A file from this device goes up and stands on the page at once."
     },
@@ -1875,6 +2031,10 @@
     {
       "label": "Use template",
       "means": "Makes a page from a template that an add-on brings."
+    },
+    {
+      "label": "Use the shared one again",
+      "means": "Drop what a location wrote and show the shared text or picture."
     },
     {
       "label": "Use the suggestion",
@@ -1973,12 +2133,20 @@
       "means": "The title above the permissions of a role."
     },
     {
+      "label": "What locations may do",
+      "means": "Open the rules for people who work for one location."
+    },
+    {
       "label": "What matters to you",
       "means": "A ready-made section: promises with a drawing each."
     },
     {
       "label": "What should it be called?",
       "means": "The title of the step that names a new kind of content."
+    },
+    {
+      "label": "What this location offers",
+      "means": "The list of services with a tick for each that this location has."
     },
     {
       "label": "What to look at on this",
@@ -2049,6 +2217,10 @@
       "means": "How many parts of the site a person works on. It opens the choice."
     },
     {
+      "label": "Write it",
+      "means": "Make that post and open it."
+    },
+    {
       "label": "Write news or posts",
       "means": "Makes a place for posts on a site that has none, and opens the first one."
     },
@@ -2079,6 +2251,10 @@
     {
       "label": "Your own details",
       "means": "One's own phone number, address and hours in place of the made-up ones."
+    },
+    {
+      "label": "Your own pages",
+      "means": "The pages that only this location has."
     },
     {
       "label": "Your role needs a second step",

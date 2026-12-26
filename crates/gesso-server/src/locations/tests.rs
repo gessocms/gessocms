@@ -728,9 +728,9 @@ async fn a_place_that_head_office_takes_away_is_named_before() {
         .map(|f| (f["code"].as_str().unwrap(), f["message"].as_str().unwrap()))
         .collect();
     assert!(all.contains_key("local_value"), "{checks}");
-    assert_eq!(all["local_added"], "1 location has something in a place that this version no longer has: Shop 4. It is kept, but visitors do not see it.");
-    assert_eq!(all["local_own"], "1 location has its own words in a part that this version no longer has: Shop 4. They are kept, but visitors do not see them.");
-    assert_eq!(all["local_value"], "5 locations have no value for {email}: Shop 0, Shop 1, Shop 2 and 2 more. The line is left out there.");
+    assert_eq!(all["local_added"], "Locations with something in a place that this version no longer has: 1 (Shop 4). It is kept, but visitors do not see it.");
+    assert_eq!(all["local_own"], "Locations with their own words in a part that this version no longer has: 1 (Shop 4). They are kept, but visitors do not see them.");
+    assert_eq!(all["local_value"], "Locations without a value for {email}: 5 (Shop 0, Shop 1, Shop 2, …). The line is left out there.");
 }
 
 #[tokio::test]

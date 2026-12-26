@@ -1001,6 +1001,14 @@
     "What is your site for?",
     "¿Para qué es tu sitio?"
   ],
+  "Dashboard.several_shops": [
+    "Several shops",
+    "Varias tiendas"
+  ],
+  "Dashboard.for_a_chain": [
+    "For a chain, a franchise or a practice with branches: a page for each location, a search by town, and services with prices.",
+    "Para una cadena, una franquicia o una consulta con sucursales: una página para cada sede, una búsqueda por ciudad y servicios con precios."
+  ],
   "Dashboard.club_or_association": [
     "Club or association",
     "Club o asociación"

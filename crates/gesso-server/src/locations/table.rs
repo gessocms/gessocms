@@ -108,7 +108,7 @@ fn cell(entry: &Entry, column: &str) -> String {
                 let (from, until) = (of(row, "from"), of(row, "until"));
                 let days = match until.is_empty() || until == from {
                     true => from,
-                    false => format!("{from} to {until}"),
+                    false => [&from, " to ", &until].concat(),
                 };
                 let open = match (of(row, "opens"), of(row, "closes")) {
                     (opens, closes) if !opens.is_empty() && !closes.is_empty() => {

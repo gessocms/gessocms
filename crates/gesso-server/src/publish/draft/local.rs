@@ -49,22 +49,12 @@ impl Look {
     }
 }
 
-/// `Shop 1, Shop 2, Shop 3 and 4 more`.
+/// `Shop 1, Shop 2, Shop 3, …`. Beside it stands how many there are, so that
+/// the sentence around it is the same in every language.
 fn some_of(titles: &[String]) -> String {
-    let shown = titles.iter().take(3).map(String::as_str);
-    let shown: Vec<&str> = shown.collect();
-    match titles.len().saturating_sub(shown.len()) {
-        0 => shown.join(", "),
-        more => format!("{} and {more} more", shown.join(", ")),
-    }
-}
-
-/// `one` with one location, `many` with several.
-fn count(titles: &[String], one: &str, many: &str) -> String {
-    match titles.len() {
-        1 => format!("1 location {one}"),
-        n => format!("{n} locations {many}"),
-    }
+    let shown: Vec<&str> = titles.iter().take(3).map(String::as_str).collect();
+    let more = if titles.len() > shown.len() { ", …" } else { "" };
+    format!("{}{more}", shown.join(", "))
 }
 
 fn nodes(ids: &BTreeSet<String>) -> Vec<String> {
@@ -132,10 +122,8 @@ pub(super) async fn look(conn: &mut SqliteConnection, doc: &Doc) -> Res<Vec<Find
                 let lack = all.iter().filter(|entry| is_blank(entry.data.get(name)));
                 let lack: Vec<String> = lack.map(title_of).collect();
                 if !lack.is_empty() {
-                    let who = count(&lack, "has no value", "have no value");
-                    let some = some_of(&lack);
-                    let message =
-                        format!("{who} for {{{name}}}: {some}. The line is left out there.");
+                    let (n, some) = (lack.len(), some_of(&lack));
+                    let message = format!("Locations without a value for {{{name}}}: {n} ({some}). The line is left out there.");
                     let found = Finding::new(Level::Warn, "local_value", TITLE, message);
                     out.push(found.nodes(nodes(on)));
                 }
@@ -175,15 +163,13 @@ fn taken_away(
     }
     let mut out = Vec::new();
     if !added.is_empty() {
-        let who = count(&added, "has", "have");
-        let some = some_of(&added);
-        let message = format!("{who} something in a place that this version no longer has: {some}. It is kept, but visitors do not see it.");
+        let (n, some) = (added.len(), some_of(&added));
+        let message = format!("Locations with something in a place that this version no longer has: {n} ({some}). It is kept, but visitors do not see it.");
         out.push(Finding::new(Level::Warn, "local_added", TITLE, message));
     }
     if !own.is_empty() {
-        let who = count(&own, "has its own words", "have their own words");
-        let some = some_of(&own);
-        let message = format!("{who} in a part that this version no longer has: {some}. They are kept, but visitors do not see them.");
+        let (n, some) = (own.len(), some_of(&own));
+        let message = format!("Locations with their own words in a part that this version no longer has: {n} ({some}). They are kept, but visitors do not see them.");
         out.push(Finding::new(Level::Warn, "local_own", TITLE, message));
     }
     out

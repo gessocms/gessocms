@@ -7,6 +7,9 @@ import { tabLabel, tabOf, tabUrl } from './settingsTabs';
 /** Kinds of posts in the menu before the rest goes under "More content". */
 const IN_MENU = 5;
 
+/** Tab of one view of the screen with all locations. */
+export const viewTab = (view: string) => `Locations:${view}`;
+
 export interface Entry {
   /** A screen of tabs.ts, or the id of a collection. */
   id: string;
@@ -138,7 +141,7 @@ export function tabsOf(sorted: Sorted, id: string, may?: May): Tab[] {
   if (!root) return [];
   const list = (c: Collection): Tab => ({ id: c.id, label: c.name, url: listUrl(c) });
   if (root.chain === 'locations') {
-    const view = (name: string, label: string): Tab => ({ id: 'Locations:' + name, label, url: `${tabUrl('Locations')}&view=${name}` });
+    const view = (name: string, label: string): Tab => ({ id: viewTab(name), label, url: `${tabUrl('Locations')}&view=${name}` });
     return [
       list(root),
       ...(may?.('publish') ? [view('changes', t('pages.menu.for_many')), view('services', t('pages.menu.who_offers')), view('added', t('pages.menu.added'))] : []),
