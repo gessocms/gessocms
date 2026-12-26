@@ -109,6 +109,10 @@
     "Take back everywhere",
     "Revertir en todas partes"
   ],
+  "Changes.take_back_named": [
+    "Take back: {title}",
+    "Revertir: {title}"
+  ],
   "Changes.take_back_question": [
     "Take back “{title}”?",
     "¿Revertir “{title}”?"

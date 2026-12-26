@@ -56,7 +56,7 @@ export function Changes({ api }: { api: Brand }) {
           </div>
           <div class="settings-actions">
             {!one.all && !one.takenBackAt && <Button onClick={() => void run(() => api.put(`/changes/${one.id}/reach`, { reach: EVERYWHERE }))}>{t('locations.Changes.send_to_all_locations')}</Button>}
-            {!one.takenBackAt && <Button onClick={() => setBack(one)}>{t('locations.Changes.take_back')}</Button>}
+            {!one.takenBackAt && <Button aria-label={t('locations.Changes.take_back_named', { title: one.title })} onClick={() => setBack(one)}>{t('locations.Changes.take_back')}</Button>}
           </div>
         </div>
         {!!one.count && <>

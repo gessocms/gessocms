@@ -109,6 +109,10 @@
     "Take back everywhere",
     "Reverter em todos os lugares"
   ],
+  "Changes.take_back_named": [
+    "Take back: {title}",
+    "Reverter: {title}"
+  ],
   "Changes.take_back_question": [
     "Take back “{title}”?",
     "Reverter “{title}”?"

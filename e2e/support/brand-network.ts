@@ -174,7 +174,7 @@ export function oneBrand(browser: Browser, bin: string, shot: Shot = async () =>
 
     // Back everywhere, and away.
     await screen(head, 'changes');
-    await button(office, 'Take back').first().click();
+    await button(office, 'Take back: Visit us').click();
     await look(office, 'take back');
     await button(office, 'Take back everywhere').click();
     const back = await shown('/visit/', (html) => html.includes('Visit us in Austin') && html.includes('Our team in Austin'));

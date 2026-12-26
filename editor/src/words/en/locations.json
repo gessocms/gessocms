@@ -34,6 +34,7 @@
   "Changes.starts": " · Starts {starts}",
   "Changes.take_back": "Take back",
   "Changes.take_back_everywhere": "Take back everywhere",
+  "Changes.take_back_named": "Take back: {title}",
   "Changes.take_back_question": "Take back “{title}”?",
   "Changes.taken_back": "Taken back",
   "Changes.waits_for_a_click_there": "Waits for a click there",

@@ -22,15 +22,17 @@
 .brand-invited .connect-copy { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .brand-invited .connect-copy > .g-input { flex: 1 1 240px; width: auto; min-width: 0; }
 .brand .settings-card p { margin: 0; }
-.brand .settings-card a:not(.g-button) { color: inherit; }
-.brand-what { max-height: 50vh; overflow: auto; }
+.brand :is(.settings-card, td) a:not(.g-button) { color: inherit; }
+.brand .settings-card table small { display: block; }
+.brand .brand-what { max-height: 50vh; overflow: auto; }
+.brand-what > .g-button { justify-self: start; }
 .brand-choices fieldset + fieldset { margin-top: var(--space-4); }
 .brand-form form, .brand-form .g-dialog__body, .brand-send, .reach, .reach-names, .reach-list { display: grid; gap: var(--space-4); }
 .brand-form label:not(.check), .settings-card form > label { display: grid; gap: var(--space-2); }
 .brand-form :is(.g-input, textarea), .settings-card textarea { width: 100%; }
 .brand-form small { color: var(--muted); }
 .brand-form fieldset, .brand-send fieldset, .reach fieldset { display: grid; gap: var(--space-2); min-width: 0; }
-.brand-form fieldset:not(.settings-card), .reach { margin: 0; padding: 0; border: 0; }
+.brand fieldset, .reach { margin: 0; padding: 0; border: 0; }
 .brand :is(legend) { padding: 0; font-weight: var(--medium); }
 .brand-choices, .reach-list { max-height: 40vh; overflow: auto; }
 .reach-list { gap: var(--space-2); }
