@@ -11,7 +11,7 @@ people do. Processor time and memory belong to the server process alone, so othe
 work on the machine disturbs them less than it would a clock. Only the standard
 library, macOS or Linux, and nothing but 127.0.0.1.
 """
-import argparse, ctypes, http.client, json, os, platform, random, shutil, signal, socket, statistics
+import argparse, ctypes, http.client, json, math, os, platform, random, shutil, signal, socket, statistics
 import struct, subprocess, sys, tempfile, threading, time, zlib
 
 MB = 1024 * 1024
@@ -280,6 +280,48 @@ def photo(width, height, seed=1):
             + part(0xDA, b'\x03\x01\0\x02\0\x03\0\0\x3f\0') + scan[:-2] + b'\xff\xd9')
 
 
+def drawing(width, height, kind, seed=1):
+    """A PNG of this size, made without a library: a photo, a photo whose border can
+    be seen through (cut-out), or a screenshot with even areas."""
+    dice = random.Random(seed)
+    channels = 4 if kind == 'cut-out' else 3
+    rows = []
+    if kind == 'screenshot':
+        def line(*spans):
+            row = bytearray(b'\xf7\xf8\xfa' * width)
+            for left, right, color in spans:
+                left, right = int(left * width), int(right * width)
+                row[left * 3:right * 3] = bytes(color) * (right - left)
+            return b'\0' + bytes(row)
+        side, card, ink = (0, .2, (31, 41, 55)), (.25, .95, (255, 255, 255)), (55, 65, 81)
+        while len(rows) < height:
+            rows += [line(side)] * 16 + [line(side, card)] * 12
+            for _ in range(6):  # lines of a text, ten pixels high
+                marks = [(.27 + i * .005, .27 + i * .005 + dice.uniform(.001, .004), ink)
+                         for i in range(dice.randint(60, 130))]
+                rows += [line(side, card, *marks[i % 3::2]) for i in range(10)] + [line(side, card)] * 8
+    else:
+        # A few rows with noise, each a little lighter than the last, are quick to make.
+        wave = [96 + 50 * math.sin(x * 19 / width) + 20 * math.sin(x / 37) for x in range(width)]
+        noisy = [[bytes(int(w) + tint + dice.randint(-3, 3) for w in wave) for tint in (12, 0, -14)] for _ in range(32)]
+        lighter = [bytes(min(255, value + more) for value in range(256)) for more in range(64)]
+        clear = bytes(min(255, 4 * min(x, width - 1 - x)) for x in range(width))
+        for y in range(height):
+            row = bytearray(width * channels)
+            for part, values in enumerate(noisy[dice.randrange(32)]):
+                row[part::channels] = values.translate(lighter[y * 64 // height])
+            if channels == 4:
+                row[3::4] = clear
+            rows.append(b'\0' + bytes(row))
+
+    def part(name, data):
+        return struct.pack('>I', len(data)) + name + data + struct.pack('>I', zlib.crc32(name + data))
+
+    head = struct.pack('>IIBBBBB', width, height, 8, 6 if channels == 4 else 2, 0, 0, 0)
+    return (b'\x89PNG\r\n\x1a\n' + part(b'IHDR', head)
+            + part(b'IDAT', zlib.compress(b''.join(rows[:height]), 1)) + part(b'IEND', b''))
+
+
 # --- The steps ------------------------------------------------------------------
 
 class Run:
@@ -437,6 +479,13 @@ class Run:
                 task.join()
         self.watch('4 pictures at once', four)
 
+    def drawings(self):
+        """PNGs, which stay PNGs: each row is tried in five ways to find the one that
+        packs best. The last step, so that it changes no number of the others."""
+        for kind, width, height in (('photo', 3000, 2000), ('cut-out', 2000, 1500), ('screenshot', 1200, 800)):
+            shots = [drawing(width, height, kind, seed) for seed in range(4)]
+            self.watch(f'PNG, {kind}', lambda i: self.owner.upload(f'{API}/media', f'{kind}-{i}.png', shots[i]), 4)
+
     def full(self):
         """A start with everything there and nothing to do, then one that makes the
         whole site from nothing."""
@@ -482,7 +531,7 @@ class Run:
             self.owner.upload(f'{API}/media', f'late-{seed}.jpg', photo(3000, 2000, seed))
 
 
-STEPS = ['seed', 'start', 'quiet', 'open', 'visit', 'edit', 'editor', 'pictures', 'full', 'after']
+STEPS = ['seed', 'start', 'quiet', 'open', 'visit', 'edit', 'editor', 'pictures', 'full', 'after', 'drawings']
 
 
 # --- Report ---------------------------------------------------------------------
