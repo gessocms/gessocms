@@ -2,6 +2,7 @@ import { messageOf } from '../api/message';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { can } from '../state/role';
 import { headers } from '../api/csrf';
+import { heardLast } from '../api/stream';
 import { insertMention, matching, mentionAt } from './mentions';
 import { useUnsaved } from '../ui/unsaved';
 import './comments.css';
@@ -162,9 +163,13 @@ export function Threads({
 
   // Somebody else wrote while the list is on screen.
   useEffect(() => {
+    const isAbout = (id: string) => endpoint.includes(`/${encodeURIComponent(id)}/`);
+    // The connection may have spoken before this list was there. The next news is then a change.
+    const before = heardLast();
+    talk.current = before && isAbout(before.id) ? before.talk : undefined;
     const heard = (event: Event) => {
       const now = (event as CustomEvent<{ id: string; talk: string }>).detail;
-      if (!endpoint.includes(`/${encodeURIComponent(now.id)}/`)) return;
+      if (!isAbout(now.id)) return;
       if (talk.current !== undefined && talk.current !== now.talk) retry((n) => n + 1);
       talk.current = now.talk;
     };

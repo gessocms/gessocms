@@ -168,7 +168,7 @@ declare -A ON_DEMAND=(
   # Says in which language an entry is (0.2 KB).
   # Knows the types that belong to locations, and shares its dialog for many entries with their list (1.4 KB).
   # Says which of many entries are still those of the example (0.2 KB).
-  ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-56512}"
+  ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-56576}"
   # writing an item, with every kind of field, sorting pictures, alt text, a publication
   # date, saving, comments with names to pick, who is here, the schedule beside Publish, and
   # the way to a preview link (0.3 KB), to the review of a colleague (0.3 KB) and to the help of the AI (0.3 KB).
@@ -226,7 +226,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/home.js"]="${HOME_BUDGET_BYTES:-15488}"
   # Links its own styles (1.3 KB), which used to be in the initial CSS. For pages and items.
   # Deletes what a guest began, after asking (0.2 KB).
-  ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-5952}"
+  ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-6016}"
   # Preview links of a page or an item: making one, the address, and those that are out
   # with whom they are for and what guests wrote with them.
   ["${DIST}/assets/share.js"]="${SHARE_BUDGET_BYTES:-4992}"
@@ -686,7 +686,7 @@ declare -A ON_DEMAND=(
   # An invitation says who invites to which site, and when it is over (0.4 KB).
   # Offers the language that the browser asks for (0.3 KB).
   # Leads to arrive.js, to a link by mail and to a visit of support (0.2 KB).
-  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-13952}"
+  ["${DIST}/assets/signin.js"]="${SIGNIN_BUDGET_BYTES:-14080}"
   # The still picture of a site's brush, for the sign-in page and the first site.
   ["${DIST}/assets/brushPanel.js"]="${BRUSH_PANEL_BUDGET_BYTES:-2880}"
   # The brush in motion, 2 KB of it the shape that signin.js has already. Lifting the
