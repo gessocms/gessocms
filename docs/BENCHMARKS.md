@@ -81,7 +81,7 @@ RSS is `VmRSS` from `/proc/self/status` after warmup.
 
 A site of 100 plain pages, and one with 5,000 published posts and 50 authors that have pages from
 templates, a paged list and feeds, written to a temp dir. Each number is one update of the public
-folder, from reading the database to swapping the folders.
+folder, from reading the database to the last file in its place.
 
 | bench | update |
 | --- | --- |
@@ -205,6 +205,46 @@ nothing about what became faster or slower.
 
 Re-run with `scripts/bench.sh --mode ci` and replace this table when the
 hardware or the code changes. Do not invent numbers.
+
+## How long until a post is online
+
+`scripts/publish-speed.py` fills the blog starter with posts through the importer and
+then does what people do: a new post, a correction, taking a post offline, the publish
+right after it, and a change of the menu, which is on every page. "Online" is when a
+visitor gets the change on the page itself, the front page, the first page of the list
+and the feed. "Files" are those whose content differs, without the compressed copies:
+a deploy sends them.
+
+```bash
+scripts/publish-speed.py target/release/gesso --posts 1000,5000,20000
+scripts/publish-speed.py NEW --posts 1000,5000 --budgets scripts/publish-budgets.json  # as CI does
+```
+
+27 December 2026, Apple M5, 10 cores, macOS. "After" is commit 35ab9769, the median of
+3 rounds with nothing else being built. "Before" is commit 1a73c5af, 2 rounds with 1,000
+and 5,000 posts and 1 with 20,000, while other work was going on. The menu was not
+measured with 1,000 posts before.
+
+| | 1,000 posts | 5,000 posts | 20,000 posts | files, 20,000 posts |
+| --- | ---: | ---: | ---: | ---: |
+| a new post, before | 534 ms | 3.6 s | 12.9 s | 22,006 |
+| a new post, after | 49 ms | 143 ms | 516 ms | 7 |
+| correct it, before | 494 ms | 3.4 s | 12.6 s | 20,006 |
+| correct it, after | 48 ms | 130 ms | 519 ms | 6 |
+| take it offline, before | 478 ms | 3.4 s | 11.0 s | 22,004 |
+| take it offline, after | 46 ms | 129 ms | 529 ms | 6 |
+| the next new post, before | 472 ms | 3.5 s | 12.4 s | 22,006 |
+| the next new post, after | 45 ms | 130 ms | 517 ms | 7 |
+| another menu, before | | 3.1 s | 13.5 s | 26,005 |
+| another menu, front page and list, after | 38 ms | 119 ms | 490 ms | |
+| another menu, every page, after | 824 ms | 4.0 s | 17.2 s | 26,006 |
+| a correction while that goes on, after | 102 ms | 222 ms | 946 ms | |
+
+A change of every page takes longer until its last file than before, because the files
+are put in place in small parts and somebody else can go first. The processor time is
+the same. CI measures 1,000 and 5,000 posts on every pull request (job `footprint`);
+the ceilings in `scripts/publish-budgets.json` leave room for slower computers, and
+for four or five files more.
 
 ## Footprint: memory, processor time and size
 

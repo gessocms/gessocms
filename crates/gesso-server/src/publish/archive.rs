@@ -101,6 +101,9 @@ fn take(public_dir: &Path, origin: &str, counted: bool) -> Result<Snapshot, Publ
     }
     let root = public_dir.canonicalize()?;
     let _lock = out_dir::lock(&root)?;
+    if out_dir::is_unfinished(&root) {
+        return Err(PublishError::Busy(root.display().to_string()));
+    }
     let mut snapshot = Snapshot {
         dir: out_dir::stage_snapshot(&root)?,
         files: Vec::new(),

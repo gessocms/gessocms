@@ -515,3 +515,97 @@ async fn pictures_of_later_programs_stay_as_they_are() {
         .unwrap();
     assert_eq!(live, tree.to_string());
 }
+
+/// "More to read" of the starter shows the posts next to each one. Lists that
+/// somebody made or changed keep their meaning.
+#[tokio::test]
+async fn more_to_read_of_the_starter_shows_the_posts_next_to_each() {
+    let list = |collection: &str, list: serde_json::Value| json!({"id": "l", "kind": "collection-list", "binding": {"collection": collection, "list": list}});
+    let but_this = || json!([{"field": "$slug", "op": "ne", "value": "$current"}]);
+    let old_one = || json!({"limit": 2, "filter": but_this(), "empty": "Soon."});
+    let tree = |lists: &[serde_json::Value]| json!({"id": "r", "kind": "page", "children": lists});
+    let other = [
+        list("stories", json!({"limit": 3, "filter": but_this()})),
+        list(
+            "stories",
+            json!({"sort": [{"field": "title", "dir": "asc"}], "limit": 2, "filter": but_this()}),
+        ),
+        list("people", old_one()),
+    ];
+    let before = tree(
+        &[
+            &[list("stories", old_one()), list("stories", old_one())],
+            &other[..],
+        ]
+        .concat(),
+    );
+    let new = || {
+        list(
+            "stories",
+            json!({"limit": 2, "empty": "Soon.", "near": true}),
+        )
+    };
+    let after = tree(&[&[new(), new()], &other[..]].concat());
+
+    let db = old().await;
+    let pool = gesso_db::connect(&db.url).await.unwrap();
+    let site: String = sqlx::query_scalar("SELECT site_id FROM pages WHERE id = ?1")
+        .bind(HOME)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    for (id, slug, settings) in [
+        ("c1", "stories", json!({})),
+        (
+            "c2",
+            "works",
+            json!({"sort": [{"field": "$position", "dir": "asc"}]}),
+        ),
+    ] {
+        sqlx::query("INSERT INTO collections (id, site_id, name, singular_name, slug, settings_json) VALUES (?1, ?2, ?3, ?3, ?3, ?4)")
+            .bind(id)
+            .bind(&site)
+            .bind(slug)
+            .bind(settings.to_string())
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let by_hand = before.to_string().replace("\"stories\"", "\"works\"");
+    for (id, collection, tree) in [
+        ("t1", "c1", before.to_string()),
+        ("t2", "c2", by_hand.clone()),
+    ] {
+        sqlx::query("INSERT INTO pages (id, site_id, slug, title, tree_json, updated_at, collection_id, page_kind, published_slug, published_title, published_tree_json, published_seo_json, published_at) VALUES (?1, ?2, ?1, 'Post', ?3, 1, ?4, 'item_template', ?1, 'Post', ?3, '{}', 1)")
+            .bind(id)
+            .bind(&site)
+            .bind(tree)
+            .bind(collection)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    sqlx::query("DELETE FROM _sqlx_migrations WHERE version = 107")
+        .execute(&pool)
+        .await
+        .unwrap();
+    pool.close().await;
+
+    let pool = gesso_db::connect(&db.url).await.unwrap();
+    for (id, expect) in [("t1", after.to_string()), ("t2", by_hand)] {
+        let (draft, live, revision): (String, String, i64) = sqlx::query_as(
+            "SELECT tree_json, published_tree_json, revision FROM pages WHERE id = ?1",
+        )
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let read = |tree: &str| serde_json::from_str::<serde_json::Value>(tree).unwrap();
+        assert_eq!(
+            (read(&draft), read(&live)),
+            (read(&expect), read(&expect)),
+            "{id}"
+        );
+        assert_eq!(revision, 1);
+    }
+}

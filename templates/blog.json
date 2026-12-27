@@ -698,11 +698,9 @@
                       "binding": {
                         "collection": "posts",
                         "list": {
-                          "filter": [
-                            { "field": "$slug", "op": "ne", "value": "$current" }
-                          ],
                           "limit": 2,
-                          "empty": "This is the first post. More will follow."
+                          "empty": "This is the first post. More will follow.",
+                          "near": true
                         }
                       },
                       "style": { "width": "100%" },

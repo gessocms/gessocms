@@ -350,7 +350,10 @@ async fn a_long_list_is_shown_page_by_page_and_never_cut_in_silence() {
         .get(&format!("{preview}?page=2"))
         .await
         .expect(200);
-    assert!(second.text.contains(">Post 905<"), "{}", second.text);
+    // Behind the first page they are counted from the oldest.
+    assert!(second.text.contains(">Post 1<"), "{}", second.text);
+    let last = desk.owner.get(&format!("{preview}?page=11")).await;
+    assert!(last.expect(200).text.contains(">Post 905<"));
     desk.owner
         .get(&format!("{preview}?page=12"))
         .await

@@ -2,15 +2,17 @@
 //!
 //! Every change that visitors can see asks for a rebuild with [`owe`], also when
 //! whoever made it is cut off. Requests that arrive while one is running share
-//! the next run. The job does not belong to the
+//! the next run. Whoever asked is answered once the pages that visitors see first
+//! are online ([`super::steps`]); one that asks while the others are being made
+//! goes first. The job does not belong to the
 //! request that started it, so a closed tab or a timed-out request can neither
 //! stop it nor hide how it ended: the last result stays readable through
 //! `GET /api/editor/publish/status`.
 
+use super::build::{self, Cache};
 use super::redirects::RuleCache;
-use super::{
-    build, managed, out_dir, require_publisher, PublishError, PublishReport, PublishRequest,
-};
+use super::steps::{self, Done, Steps};
+use super::{managed, out_dir, require_publisher, PublishError, PublishReport, PublishRequest};
 use crate::auth::AuthUser;
 use crate::http::{ApiError, AppState};
 use axum::extract::State;
@@ -21,12 +23,16 @@ use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
-use tokio::sync::watch;
+use tokio::sync::{oneshot, watch};
 
 /// How long a request waits for its rebuild before it answers "building".
 const ANSWER_WITHIN: Duration = Duration::from_secs(8);
 /// How long to wait for a publish by another process (`gesso publish`).
 const LOCK_WAIT: Duration = Duration::from_secs(120);
+
+/// How often the files of the site are compared with what was written, while
+/// somebody publishes. It is done after an answer, never before one.
+const LOOK_EVERY: Duration = Duration::from_secs(60 * 60);
 
 /// How the last rebuild ended.
 #[derive(Debug, Clone, Default)]
@@ -57,6 +63,9 @@ pub struct Rebuild {
     /// When the site changes without anybody saving something: a change for
     /// locations that begins or ends. Nothing until the first rebuild.
     due: Mutex<Option<Option<i64>>>,
+    /// When the folder was last found to hold what was written there. The next
+    /// rebuild looks at every file when it is not known.
+    looked: Mutex<Option<Instant>>,
 }
 
 impl Default for Rebuild {
@@ -66,6 +75,7 @@ impl Default for Rebuild {
             ended: watch::Sender::new(0),
             rules: RuleCache::default(),
             due: Mutex::default(),
+            looked: Mutex::default(),
         }
     }
 }
@@ -82,6 +92,15 @@ impl Rebuild {
 
     pub(super) fn set_due(&self, due: Option<i64>) {
         *self.due.lock().unwrap_or_else(|e| e.into_inner()) = Some(due);
+    }
+
+    fn looked(&self) -> MutexGuard<'_, Option<Instant>> {
+        self.looked.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The next rebuild compares every file with what was written.
+    pub(super) fn look_again(&self) {
+        *self.looked() = None;
     }
 
     #[cfg(test)]
@@ -108,6 +127,12 @@ impl Rebuild {
             .await;
     }
 
+    /// Requests up to `covered` can be answered. The rebuild goes on.
+    fn online(&self, covered: u64, outcome: Outcome) {
+        self.queue().last = Some(outcome);
+        self.ended.send_replace(covered);
+    }
+
     /// Record the end of the rebuild that covered requests up to `covered`.
     /// Returns whether newer requests are waiting.
     fn end(&self, covered: u64, outcome: Outcome) -> bool {
@@ -123,15 +148,19 @@ impl Rebuild {
 
 /// If the job dies without an answer (a panic), say so instead of leaving
 /// "building" on screen forever.
-struct Running(Arc<Rebuild>);
+struct Running {
+    rebuild: Arc<Rebuild>,
+    ended: bool,
+}
 
 impl Drop for Running {
     fn drop(&mut self) {
-        if self.0.queue().running_since.is_none() {
+        // Another job may be running since this one ended.
+        if self.ended {
             return;
         }
-        let asked = self.0.queue().asked;
-        self.0.end(
+        let asked = self.rebuild.queue().asked;
+        self.rebuild.end(
             asked,
             Outcome {
                 error: Some("The update stopped unexpectedly. The server log has details.".into()),
@@ -165,56 +194,114 @@ async fn wait(state: &AppState, ticket: u64, limit: Duration) {
 }
 
 async fn run(state: AppState) {
-    let _running = Running(state.rebuild.clone());
+    let mut running = Running {
+        rebuild: state.rebuild.clone(),
+        ended: false,
+    };
+    let mut left = None;
+    // Something changed since hosts were last told.
+    let mut changed = false;
     loop {
         // Everything asked for before the database is read is covered.
         let covered = state.rebuild.queue().asked;
         let started = Instant::now();
-        let result = export(&state).await;
-        let mut outcome = Outcome {
-            finished_at: gesso_db::now_ms(),
-            took: started.elapsed(),
-            ..Outcome::default()
-        };
-        let mut changed = None;
+        let result = export(&state, covered, left.take(), started).await;
+        let mut outcome = Outcome::now(started);
+        let mut told = None;
         match result {
-            Ok(report) => {
+            Ok(done) => {
+                let report = done.report;
                 tracing::info!(
                     pages = report.pages,
                     rendered = report.rendered,
                     changed = report.changed,
+                    complete = done.left.is_none(),
                     ms = outcome.took.as_millis() as u64,
                     "published site updated"
                 );
                 outcome.pages = report.pages;
                 outcome.rendered = report.rendered;
-                changed = Some(report.changed);
+                changed |= report.changed;
+                if changed {
+                    outdated(&state).await;
+                }
+                // Not while the folder holds parts of two sites.
+                left = done.left;
+                if left.is_none() {
+                    told = Some(std::mem::take(&mut changed));
+                }
             }
             Err(PublishError::NoSite) => outcome.empty = true,
             Err(e) => {
                 tracing::error!(error = %e, "the published site could not be updated");
                 outcome.error = Some(reason(&e));
-            }
-        }
-        // Before the answer goes out, so that nobody is told that a host is
-        // up to date while it is not.
-        if changed == Some(true) {
-            if let Err(error) = gesso_db::deploy::mark_outdated(&state.pool).await {
-                tracing::error!(%error, "could not mark deploys as outdated");
+                state.rebuild.look_again();
             }
         }
         let more = state.rebuild.end(covered, outcome);
-        if let Some(changed) = changed {
+        running.ended = !more;
+        if let Some(changed) = told {
             crate::deploy::auto_deploy(&state, changed);
         }
         if !more {
-            return;
+            break;
+        }
+    }
+    look(&state).await;
+}
+
+impl Outcome {
+    fn now(started: Instant) -> Self {
+        Self {
+            finished_at: gesso_db::now_ms(),
+            took: started.elapsed(),
+            ..Self::default()
         }
     }
 }
 
+/// Before an answer goes out, so that nobody is told that a host is up to date
+/// while it is not.
+async fn outdated(state: &AppState) {
+    if let Err(error) = gesso_db::deploy::mark_outdated(&state.pool).await {
+        tracing::error!(%error, "could not mark deploys as outdated");
+    }
+}
+
+/// Now and then, see that nobody changed the files of the site, and write again
+/// what somebody did.
+async fn look(state: &AppState) {
+    let due = state
+        .rebuild
+        .looked()
+        .is_some_and(|last| last.elapsed() >= LOOK_EVERY);
+    if !due {
+        return;
+    }
+    let dir = state.public_dir.clone();
+    let same = super::blocking(move || {
+        let cache = out_dir::cache_file(&dir)?;
+        Ok(steps::intact(&dir, &cache)?)
+    });
+    match same.await {
+        Ok(true) => *state.rebuild.looked() = Some(Instant::now()),
+        Ok(false) => {
+            tracing::warn!("files of the published site were changed by hand; writing them again");
+            state.rebuild.look_again();
+            request(state);
+        }
+        Err(error) => tracing::warn!(%error, "could not look at the published site"),
+    }
+}
+
 /// Rebuild the public directory, waiting for a publish by another process.
-async fn export(state: &AppState) -> Result<PublishReport, PublishError> {
+/// Requests up to `covered` are answered when the first step is online.
+async fn export(
+    state: &AppState,
+    covered: u64,
+    mut left: Option<Cache>,
+    started: Instant,
+) -> Result<Done, PublishError> {
     // The samples of a new site wait for the first thing somebody publishes.
     let built = out_dir::read_manifest(&state.public_dir).is_some();
     if !built && !gesso_db::published::any(&state.pool).await? {
@@ -223,7 +310,17 @@ async fn export(state: &AppState) -> Result<PublishReport, PublishError> {
     let deadline = Instant::now() + LOCK_WAIT;
     let mut pause = Duration::from_millis(10);
     loop {
-        let result = build::publish_site(
+        let (online, first) = oneshot::channel();
+        let queue = state.rebuild.clone();
+        let steps = Steps {
+            trusted: state.rebuild.looked().is_some(),
+            resume: left.take(),
+            online: Some(Box::new(move |report| {
+                let _ = online.send(report);
+            })),
+            newer: Some(Box::new(move || queue.queue().asked > covered)),
+        };
+        let publishing = build::publish_in_steps(
             &state.pool,
             PublishRequest {
                 out: &state.public_dir,
@@ -236,29 +333,58 @@ async fn export(state: &AppState) -> Result<PublishReport, PublishError> {
                 incremental: true,
                 max_bytes: state.config.demo.then_some(crate::demo::MAX_PUBLIC),
             },
-        )
-        .await;
+            steps,
+        );
+        tokio::pin!(publishing);
+        let result = tokio::select! {
+            // It is sent before the end, and says what the end does not.
+            biased;
+            Ok(report) = first => {
+                tracing::info!(
+                    rendered = report.rendered,
+                    ms = started.elapsed().as_millis() as u64,
+                    "what visitors look for first is online"
+                );
+                outdated(state).await;
+                let told = settle(state, &report).await;
+                let mut outcome = Outcome::now(started);
+                outcome.pages = report.pages;
+                outcome.rendered = report.rendered;
+                state.rebuild.online(covered, outcome);
+                let result = publishing.await;
+                told?;
+                result
+            }
+            result = &mut publishing => result,
+        };
         match result {
             Err(PublishError::Busy(_)) if Instant::now() < deadline => {
                 tokio::time::sleep(pause).await;
                 pause = (pause * 2).min(Duration::from_millis(500));
             }
-            Ok(report) => {
-                state.rebuild.set_due(report.due);
-                if !report.gone.is_empty() {
-                    // Kept, so that the old address of a service leads on.
-                    let mut turn = crate::host::switch::turn(state).await?;
-                    let site = &report.site_id;
-                    gesso_db::locations::set_gone_in(&mut turn, site, &report.gone).await?;
-                    turn.commit().await.map_err(gesso_db::DbError::from)?;
-                }
-                let (site, news) = (&report.site_id, &report.news);
-                crate::addons::hooks::tell(&state.pool, &state.switch, site, news).await;
-                return Ok(report);
+            Ok(done) => {
+                settle(state, &done.report).await?;
+                let mut looked = state.rebuild.looked();
+                looked.get_or_insert_with(Instant::now);
+                drop(looked);
+                return Ok(done);
             }
             Err(error) => return Err(error),
         }
     }
+}
+
+/// What a rebuild leaves to do in the database and for other programs.
+async fn settle(state: &AppState, report: &PublishReport) -> Result<(), PublishError> {
+    state.rebuild.set_due(report.due);
+    if !report.gone.is_empty() {
+        // Kept, so that the old address of a service leads on.
+        let mut turn = crate::host::switch::turn(state).await?;
+        gesso_db::locations::set_gone_in(&mut turn, &report.site_id, &report.gone).await?;
+        turn.commit().await.map_err(gesso_db::DbError::from)?;
+    }
+    crate::addons::hooks::tell(&state.pool, &state.switch, &report.site_id, &report.news).await;
+    Ok(())
 }
 
 /// What went wrong, for someone who cannot read the server log.
@@ -424,6 +550,12 @@ pub(super) async fn update_within(
 pub(super) fn catch_up(state: &AppState) {
     let state = state.clone();
     tokio::spawn(async move {
+        let root = state.public_dir.canonicalize();
+        let removed =
+            super::blocking(move || Ok(root.map_or(Ok(()), |r| out_dir::remove_spare(&r))?));
+        if let Err(error) = removed.await {
+            tracing::warn!(%error, "could not remove the old copy of the published site");
+        }
         crate::media::marks::settle(&state).await;
         crate::media::upload::sweep(&state.media.spool_dir, &state.media.dir).await;
         let images = crate::media::webp::catch_up(&state).await;
@@ -493,6 +625,7 @@ async fn rebuild(
     user: Option<Extension<AuthUser>>,
 ) -> Result<Json<Status>, ApiError> {
     let user = require_publisher(user)?;
+    state.rebuild.look_again();
     owe(&state).pay().await;
     status(State(state), Extension(user)).await
 }

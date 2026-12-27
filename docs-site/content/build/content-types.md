@@ -85,7 +85,7 @@ Only people who may change the schema see these buttons. See [Who may do what](@
 
 A content type with an **address** gives every published item a page: a post of a content type at `blog` is at `/blog/my-first-post/`. The layout of the content type lays it out. Until you publish one, Gesso uses a plain layout with the title, the picture and all fields that hold something.
 
-A list on a page or template can be split over several pages. The first keeps the address of the page, the next are `/blog/page/2/` and so on, with links between them that work with a keyboard and a screen reader. On a template, a filter with the current item makes pages such as "all posts by this author".
+A list on a page or template can be split over several pages. The first keeps the address of the page, the next are `/blog/page/2/` and so on, with links between them that work with a keyboard and a screen reader. With the newest first, the pages behind the first are counted from the oldest item, so an item stays on its page when you add others: `/blog/page/2/` has the oldest ones. On a template, a filter with the current item makes pages such as "all posts by this author".
 
 When you publish an item, Gesso renders its page and everything that shows it: lists, pages of items that refer to it, feeds and the sitemap. Unpublishing takes all of that away again. The sample items of a new site are drafts: they stay offline until you publish them, or a page that lists them.
 

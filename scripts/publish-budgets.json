@@ -1,0 +1,18 @@
+{
+  "1000: new post": {"online_ms": 700, "files": 12},
+  "1000: correct it": {"online_ms": 700, "files": 12},
+  "1000: correct another of the newest": {"online_ms": 700, "files": 12},
+  "1000: change an old post": {"online_ms": 700, "files": 12},
+  "1000: take it offline": {"online_ms": 700, "files": 12, "gone": 3},
+  "1000: the next new post": {"online_ms": 700, "files": 12},
+  "1000: change the menu of every page": {"online_ms": 700},
+  "1000: correct a post meanwhile": {"online_ms": 1400},
+  "5000: new post": {"online_ms": 1500, "files": 12},
+  "5000: correct it": {"online_ms": 1500, "files": 12},
+  "5000: correct another of the newest": {"online_ms": 1500, "files": 12},
+  "5000: change an old post": {"online_ms": 1500, "files": 12},
+  "5000: take it offline": {"online_ms": 1500, "files": 12, "gone": 3},
+  "5000: the next new post": {"online_ms": 1500, "files": 12},
+  "5000: change the menu of every page": {"online_ms": 1500},
+  "5000: correct a post meanwhile": {"online_ms": 3000}
+}

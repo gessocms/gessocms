@@ -1199,6 +1199,10 @@
     "{source} (missing)",
     "{source} (falta)"
   ],
+  "design.ListFields.near": [
+    "Only the items next to the one on this page",
+    "Solo los elementos junto al de esta página"
+  ],
   "design.ListFields.no": [
     "No",
     "No"

@@ -9,24 +9,24 @@ use serde_json::{Map, Value};
 
 /// Posts with an author and tags at `/blog/`, people at `/people/`, tags at
 /// `/tags/`, and a front page with the newest posts.
-struct Blog {
-    env: Env,
-    posts: Collection,
-    people: Collection,
+pub(super) struct Blog {
+    pub env: Env,
+    pub posts: Collection,
+    pub people: Collection,
     tags: Collection,
     /// The page that lists all posts, three at a time.
-    index: String,
+    pub index: String,
 }
 
 fn settings(of: Value) -> Settings {
     serde_json::from_value(of).unwrap()
 }
 
-fn node(id: &str, kind: &str, binding: Value) -> Value {
+pub(super) fn node(id: &str, kind: &str, binding: Value) -> Value {
     json!({ "id": id, "kind": kind, "binding": binding })
 }
 
-fn list(id: &str, collection: &str, config: Value) -> Value {
+pub(super) fn list(id: &str, collection: &str, config: Value) -> Value {
     json!({ "id": id, "kind": "collection-list",
         "binding": { "collection": collection, "list": config },
         "children": [
@@ -36,12 +36,12 @@ fn list(id: &str, collection: &str, config: Value) -> Value {
         ] })
 }
 
-fn page_of(children: &[Value]) -> Value {
+pub(super) fn page_of(children: &[Value]) -> Value {
     json!({ "id": "root", "kind": "page", "children": children })
 }
 
 impl Blog {
-    async fn new(posts: usize) -> Self {
+    pub async fn new(posts: usize) -> Self {
         let env = Env::with(3).await;
         let site = env.f.site_id.clone();
         env.sql(
@@ -165,7 +165,7 @@ impl Blog {
         items::create(&self.env.pool, item).await.unwrap().id
     }
 
-    async fn post(&self, n: usize) -> String {
+    pub async fn post(&self, n: usize) -> String {
         let (author, tag) = if n.is_multiple_of(2) {
             ("ann", "about-ann")
         } else {
@@ -189,7 +189,7 @@ impl Blog {
         id
     }
 
-    async fn id(&self, of: &Collection, slug: &str) -> String {
+    pub async fn id(&self, of: &Collection, slug: &str) -> String {
         sqlx::query_scalar("SELECT id FROM items WHERE collection_id = ? AND slug = ?")
             .bind(&of.id)
             .bind(slug)
@@ -199,7 +199,7 @@ impl Blog {
     }
 
     /// Change the draft of an item, and publish it when `live`.
-    async fn edit(&self, id: &str, change: impl FnOnce(&mut Item), live: bool) {
+    pub async fn edit(&self, id: &str, change: impl FnOnce(&mut Item), live: bool) {
         let mut item = items::get(&self.env.pool, id).await.unwrap().unwrap();
         change(&mut item);
         let mut tx = gesso_db::begin_immediate(&self.env.pool).await.unwrap();
@@ -213,7 +213,7 @@ impl Blog {
     }
 
     /// Publish a template of `of`. The first one is used at once.
-    async fn template(&self, of: &Collection, tree: Value) -> String {
+    pub async fn template(&self, of: &Collection, tree: Value) -> String {
         let mut tx = gesso_db::begin_immediate(&self.env.pool).await.unwrap();
         let page = Page {
             id: new_id(),
@@ -239,21 +239,21 @@ impl Blog {
         page.id
     }
 
-    async fn design(&self, page: &str, tree: Value) {
+    pub async fn design(&self, page: &str, tree: Value) {
         fixture::edit_draft(&self.env.pool, page, "Page", tree).await;
         published::publish_page(&self.env.pool, page).await.unwrap();
     }
 
-    fn read(&self, file: &str) -> String {
+    pub fn read(&self, file: &str) -> String {
         fs::read_to_string(self.env.live().join(file)).unwrap_or_else(|e| panic!("{file}: {e}"))
     }
 
-    fn has(&self, file: &str) -> bool {
+    pub fn has(&self, file: &str) -> bool {
         self.env.live().join(file).is_file()
     }
 }
 
-fn post_template() -> Value {
+pub(super) fn post_template() -> Value {
     page_of(&[
         node(
             "h",
@@ -326,9 +326,10 @@ async fn an_edit_renders_only_the_pages_that_show_it() {
     assert_eq!(blog.env.check("an author").await.rendered, 1 + 4 + 3 + 1);
     assert!(blog.read("news/index.html").contains("Robert"));
 
-    // Another post moves everything one place down.
+    // Another post changes the first part of the blog and the one next to it.
+    // The parts with the older ones are counted from the oldest and stay.
     blog.post(8).await;
-    assert_eq!(blog.env.check("a new post").await.rendered, 1 + 3 + 1);
+    assert_eq!(blog.env.check("a new post").await.rendered, 1 + 2 + 1);
     assert!(!blog.has("blog/page/4/index.html"));
     blog.post(9).await;
     let grown = blog.env.check("a fourth part").await;
@@ -657,8 +658,12 @@ async fn random_edits_give_the_bytes_of_a_full_build() {
                 "an author's name"
             }
             5 => {
-                let config = json!({ "per_page": dice(4) + 1, "offset": dice(3),
-                    "sort": [{ "field": "$title", "dir": if dice(2) == 0 { "asc" } else { "desc" } }] });
+                let mut config = json!({ "per_page": dice(4) + 1, "offset": dice(3) });
+                // Without an order of its own it has the newest first.
+                if dice(2) == 0 {
+                    let dir = if dice(2) == 0 { "asc" } else { "desc" };
+                    config["sort"] = json!([{ "field": "$title", "dir": dir }]);
+                }
                 let tree = page_of(&[list("all", "articles", config)]);
                 blog.design(&blog.index, tree).await;
                 "the list"
@@ -666,6 +671,15 @@ async fn random_edits_give_the_bytes_of_a_full_build() {
             6 => {
                 let mut tree = post_template();
                 tree["children"][0]["kind"] = json!(if dice(2) == 0 { "text" } else { "heading" });
+                let mut config = json!({ "near": true, "limit": dice(3) + 1 });
+                if dice(3) == 0 {
+                    config["filter"] = json!([{ "field": "author", "op": "eq", "value": person }]);
+                }
+                if dice(3) == 0 {
+                    config["sort"] = json!([{ "field": "$published_at", "dir": "asc" }]);
+                }
+                let more = list("more", "articles", config);
+                tree["children"].as_array_mut().unwrap().push(more);
                 blog.design(&template, tree).await;
                 "the template"
             }

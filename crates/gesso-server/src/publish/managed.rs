@@ -149,6 +149,7 @@ async fn ensure_current(state: &AppState) {
     if let Some(reason) = reason {
         tracing::info!(reason, "building the public site");
     }
+    state.rebuild.look_again();
     let started = Instant::now();
     match jobs::update_within(state, READY_WITHIN).await.0 {
         "ok" => {

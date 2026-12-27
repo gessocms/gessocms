@@ -70,9 +70,20 @@ The public site in `public/` is built from the database. At startup, before it a
 
 `gesso publish` is not a migration. After content changes, export again and deploy the folder.
 
+## Pages of long lists
+
+A site made before 27 December 2026 changes once in two places, so that a new post no longer changes thousands of files:
+
+- **Lists that are split over several pages**, with the newest first. The first page still has the newest items. Behind it, the pages are now counted from the oldest item: `/blog/page/2/` has the oldest ones, and the highest number comes right after the first page. A post stays on its page when newer ones are added. Before, each new post pushed every other one down, and all pages changed. Every address that answered before still answers, with other posts on it. The links between the pages say **Newest** and **Oldest** at the ends.
+- **"More to read" in the blog starter** shows the two posts that went live before the one a visitor reads. It used to show the two newest posts, so each new post changed the page of every other. Gesso converts the list if it is as the starter made it. A list that you made or changed stays as it is. To have the same there, choose **Only the items next to the one on this page** in [its settings](@/build/layouts.md#show-a-list-on-a-page).
+
+The next deploy to another host sends these pages once. Lists in another order, lists with a limit, and lists whose entries show their number keep their pages.
+
+Gesso also no longer keeps a second copy of the site in `.public.gesso-spare`. It removes that folder after the first start.
+
 ## From the first public version
 
-This is for sites made with the code of 21 December 2026 (commit `ed2ef9e`). The first start builds every published page again, and the HTML differs from before. Sites from later code keep their files byte for byte.
+This is for sites made with the code of 21 December 2026 (commit `ed2ef9e`). The first start builds every published page again, and the HTML differs from before. Sites from later code keep their files byte for byte, but for [the pages of long lists](#pages-of-long-lists).
 
 What a visitor can see:
 

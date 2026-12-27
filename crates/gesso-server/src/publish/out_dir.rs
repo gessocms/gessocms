@@ -9,19 +9,21 @@
 //!   sibling `.{name}.gesso-lock` file (`LockFileEx` on Windows), held until
 //!   the swap is done. The OS drops it if the process dies, so there are no
 //!   stale locks.
-//! - The whole site is built in a fresh sibling folder (`create_dir`, so it
+//! - A whole site is built in a fresh sibling folder (`create_dir`, so it
 //!   cannot be a planted path), then swapped in with one atomic
 //!   `renameat2(RENAME_EXCHANGE)` (Linux; `RENAME_SWAP` on macOS): readers of
 //!   `--out` always see either the old site or the new one, never a missing
 //!   folder. `--out` stays a plain directory, so any static host can serve it.
 //!   Where the exchange is unsupported, two renames are used instead and the
 //!   old site is put back if the second one fails.
-//! - On any error the staging folder is removed and the old output is
-//!   untouched.
-//! - An incremental publish keeps the site it replaced as a spare
-//!   (`.{name}.gesso-spare`) and turns that into the next one. Its unchanged
-//!   files are hard links to the live ones, so it takes almost no space, and a
-//!   small edit of a large site touches a handful of files instead of all.
+//! - An incremental publish makes only the files that differ, in such a folder
+//!   too, and moves each to its place in `--out` ([`put`]). A page is one file,
+//!   so nobody ever gets half of one. While some are in place and others are
+//!   not, a mark beside the folder says so ([`begin`]). See [`super::steps`] for
+//!   the order they go in.
+//! - On any error the staging folder is removed. What an interrupted publish
+//!   left to do is found by the next one, which compares the folder with what
+//!   the last complete one wrote ([`survey`]).
 
 use super::PublishError;
 use std::collections::{HashMap, HashSet};
@@ -224,21 +226,45 @@ pub(crate) fn lock(root: &Path) -> Result<PublishLock, PublishError> {
     }
 }
 
-fn spare(root: &Path) -> Result<PathBuf, PublishError> {
+fn beside(root: &Path, tag: &str) -> Result<PathBuf, PublishError> {
     let name = root
         .file_name()
         .ok_or_else(|| PublishError::OutDir("no folder name".into()))?
         .to_string_lossy();
-    Ok(root.with_file_name(format!(".{name}.gesso-spare")))
+    Ok(root.with_file_name(format!(".{name}.gesso-{tag}")))
+}
+
+/// Say that `root` holds parts of two sites, until [`end`].
+pub(crate) fn begin(root: &Path) -> Result<(), PublishError> {
+    Ok(fs::write(beside(root, "unfinished")?, "")?)
+}
+
+pub(crate) fn end(root: &Path) -> Result<(), PublishError> {
+    match fs::remove_file(beside(root, "unfinished")?) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(()),
+    }
+}
+
+/// A publish began to change `root` and has not come to its end.
+pub(crate) fn is_unfinished(root: &Path) -> bool {
+    beside(root, "unfinished").is_ok_and(|mark| fs::symlink_metadata(mark).is_ok())
+}
+
+/// Remove the second copy of the site that Gesso kept until version 0.1.
+pub(crate) fn remove_spare(root: &Path) -> std::io::Result<()> {
+    let Ok(spare) = beside(root, "spare") else {
+        return Ok(());
+    };
+    match fs::remove_dir_all(spare) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
 }
 
 /// Where an incremental publish remembers what is in `root`.
 pub(crate) fn cache_file(root: &Path) -> Result<PathBuf, PublishError> {
-    let name = root
-        .file_name()
-        .ok_or_else(|| PublishError::OutDir("no folder name".into()))?
-        .to_string_lossy();
-    Ok(root.with_file_name(format!(".{name}.gesso-cache")))
+    beside(root, "cache")
 }
 
 fn sibling(root: &Path, tag: &str) -> Result<PathBuf, PublishError> {
@@ -252,99 +278,141 @@ fn sibling(root: &Path, tag: &str) -> Result<PathBuf, PublishError> {
     Ok(root.with_file_name(format!(".{name}.gesso-{tag}-{suffix}")))
 }
 
-/// Stage in the spare site next to `root`: everything in it is removed except
-/// the files listed in `reuse` that are links to that very file of the live
-/// site, and `folders`, which the new site has too. Returns the folder and the
-/// files that are still in place.
-pub(crate) fn stage_spare(
-    root: &Path,
-    reuse: &HashMap<String, Stamp>,
-    folders: &HashSet<&str>,
-) -> Result<(PathBuf, HashSet<String>), PublishError> {
-    let spare = spare(root)?;
-    match fs::symlink_metadata(&spare) {
-        Ok(m) if m.is_dir() => {}
-        Ok(_) => {
-            fs::remove_file(&spare)?;
-            fs::create_dir(&spare)?;
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => fs::create_dir(&spare)?,
-        Err(e) => return Err(e.into()),
+/// How a folder differs from what a publish wrote there.
+#[derive(Default)]
+pub(crate) struct Survey {
+    /// Files that are missing or were changed.
+    pub bad: HashSet<String>,
+    /// Files and empty folders that nobody published.
+    pub strays: Vec<String>,
+}
+
+/// Compare every file in `root` with `known`. Links are removed, never followed.
+pub(crate) fn survey(root: &Path, known: &HashMap<String, Stamp>) -> std::io::Result<Survey> {
+    let mut found = Found::default();
+    look_in(root, "", known, &mut found)?;
+    let good: HashSet<&str> = found.good.iter().map(String::as_str).collect();
+    let bad = known.keys().filter(|rel| !good.contains(rel.as_str()));
+    Ok(Survey {
+        bad: bad.cloned().collect(),
+        strays: found.strays,
+    })
+}
+
+#[derive(Default)]
+struct Found {
+    good: Vec<String>,
+    strays: Vec<String>,
+}
+
+/// The entries of one collection share a folder, so what is in one is worth
+/// several threads.
+fn look_in(
+    dir: &Path,
+    rel: &str,
+    known: &HashMap<String, Stamp>,
+    found: &mut Found,
+) -> std::io::Result<()> {
+    let entries = fs::read_dir(dir)?.collect::<Result<Vec<_>, _>>()?;
+    if entries.is_empty() && !rel.is_empty() {
+        found.strays.push(rel.to_owned());
     }
-    let (kept, _) = sweep_in(
-        &spare,
-        &Sweep {
-            spare: &spare,
-            root,
-            reuse,
-            folders,
-        },
-    )?;
-    Ok((spare, kept.into_iter().collect()))
-}
-
-struct Sweep<'a> {
-    spare: &'a Path,
-    root: &'a Path,
-    reuse: &'a HashMap<String, Stamp>,
-    folders: &'a HashSet<&'a str>,
-}
-
-/// Remove `path` unless it is, or contains, something to keep. Returns the
-/// files that stay, and whether `path` does. Links are removed, never followed.
-fn sweep(path: &Path, all: &Sweep<'_>) -> std::io::Result<(Vec<String>, bool)> {
-    let found = fs::symlink_metadata(path)?;
-    let rel = path.strip_prefix(all.spare).ok().and_then(Path::to_str);
-    if !found.is_dir() {
-        let same = |rel: &&str| {
-            let stamp = all.reuse.get(*rel);
-            stamp.is_some_and(|stamp| Stamp::in_meta(&found) == Some(*stamp))
-                && same_file(&found, &all.root.join(rel))
+    for looked in super::parallel(&entries, |entry| -> std::io::Result<Found> {
+        let mut found = Found::default();
+        let (path, name) = (entry.path(), entry.file_name());
+        let kind = entry.file_type()?;
+        let name = name.to_str().filter(|_| kind.is_dir() || kind.is_file());
+        let Some(name) = name else {
+            match kind.is_dir() {
+                true => fs::remove_dir_all(&path)?,
+                false => fs::remove_file(&path)?,
+            }
+            return Ok(found);
         };
-        if let Some(rel) = rel.filter(same) {
-            return Ok((vec![rel.to_owned()], true));
+        let rel = match rel {
+            "" => name.to_owned(),
+            rel => format!("{rel}/{name}"),
+        };
+        if kind.is_dir() {
+            look_in(&path, &rel, known, &mut found)?;
+        } else if let Some(stamp) = known.get(rel.as_str()) {
+            if Stamp::of(&path) == Some(*stamp) {
+                found.good.push(rel);
+            }
+        } else if rel != MANIFEST {
+            found.strays.push(rel);
         }
-        fs::remove_file(path)?;
-        return Ok((Vec::new(), false));
+        Ok(found)
+    }) {
+        let looked = looked?;
+        found.good.extend(looked.good);
+        found.strays.extend(looked.strays);
     }
-    let (kept, mut stays) = sweep_in(path, all)?;
-    if !stays {
-        stays = rel.is_some_and(|rel| all.folders.contains(rel));
-        if !stays {
-            fs::remove_dir(path)?;
+    Ok(())
+}
+
+/// Move the file at `rel` from `staging` to its place in `root`, with `copies`,
+/// the names its compressed copies can have. Someone who asks for it meanwhile
+/// gets either the old file or the new one.
+pub(crate) fn put(
+    staging: &Path,
+    root: &Path,
+    rel: &str,
+    copies: impl Iterator<Item = String>,
+) -> std::io::Result<()> {
+    if let Some((folder, _)) = rel.rsplit_once('/') {
+        make_way(root, folder)?;
+    }
+    let to = root.join(rel);
+    if let Err(e) = fs::rename(staging.join(rel), &to) {
+        // An address that had others below it.
+        if !fs::symlink_metadata(&to).is_ok_and(|there| there.is_dir()) {
+            return Err(e);
+        }
+        fs::remove_dir_all(&to)?;
+        fs::rename(staging.join(rel), &to)?;
+    }
+    put_copies(staging, root, copies)
+}
+
+/// [`put`] for compressed copies alone. One that was not made again goes.
+pub(crate) fn put_copies(
+    staging: &Path,
+    root: &Path,
+    copies: impl Iterator<Item = String>,
+) -> std::io::Result<()> {
+    for copy in copies {
+        let to = root.join(&copy);
+        let done = match fs::rename(staging.join(&copy), &to) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => fs::remove_file(&to),
+            done => done,
+        };
+        match done {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+            _ => {}
         }
     }
-    Ok((kept, stays))
+    Ok(())
 }
 
-/// [`sweep`] everything in a folder. The items of a collection share one, so
-/// its entries are what is worth several threads.
-fn sweep_in(dir: &Path, all: &Sweep<'_>) -> std::io::Result<(Vec<String>, bool)> {
-    let entries: Vec<PathBuf> = fs::read_dir(dir)?
-        .map(|e| e.map(|e| e.path()))
-        .collect::<Result<_, _>>()?;
-    let (mut kept, mut stays) = (Vec::new(), false);
-    for swept in super::parallel(&entries, |path| sweep(path, all)) {
-        let (files, one) = swept?;
-        kept.extend(files);
-        stays |= one;
+/// Make each folder of `rel` below `root`. Whatever else has such a name, a
+/// link among it, goes: nothing is ever written through one.
+fn make_way(root: &Path, rel: &str) -> std::io::Result<()> {
+    let mut dir = root.to_path_buf();
+    for name in rel.split('/') {
+        dir.push(name);
+        match fs::symlink_metadata(&dir) {
+            Ok(there) if there.is_dir() => continue,
+            Ok(_) => fs::remove_file(&dir)?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+        make_dir(&dir)?;
     }
-    Ok((kept, stays))
+    Ok(())
 }
 
-#[cfg(unix)]
-fn same_file(a: &fs::Metadata, b: &Path) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    fs::symlink_metadata(b).is_ok_and(|b| (a.dev(), a.ino()) == (b.dev(), b.ino()))
-}
-
-/// Without file identities nothing is kept, and unchanged files are linked.
-#[cfg(not(unix))]
-fn same_file(_a: &fs::Metadata, _b: &Path) -> bool {
-    false
-}
-
-/// Create a folder of the new site; one kept by [`stage_spare`] is fine.
+/// Create a folder of the new site; one that is there is fine.
 pub(crate) fn make_dir(path: &Path) -> std::io::Result<()> {
     match fs::create_dir(path) {
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
@@ -373,10 +441,8 @@ pub(crate) fn make_dirs(root: &Path, rel: &str) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Swap `staging` in at `root`. Call with the [`lock`] held. A spare staging
-/// folder is left holding the site that was live until now.
+/// Swap `staging` in at `root`. Call with the [`lock`] held.
 pub(crate) fn commit(root: &Path, staging: &Path) -> Result<(), PublishError> {
-    let keep = spare(root)? == staging;
     check_replaceable(root)?;
     if fs::symlink_metadata(root).is_err() {
         fs::rename(staging, root)?;
@@ -386,9 +452,7 @@ pub(crate) fn commit(root: &Path, staging: &Path) -> Result<(), PublishError> {
     if exchange(staging, root)? {
         sync_parent(root);
         // `staging` now holds the previous site.
-        if !keep {
-            discard(staging);
-        }
+        discard(staging);
         return Ok(());
     }
     let old = sibling(root, "old")?;
@@ -401,12 +465,7 @@ pub(crate) fn commit(root: &Path, staging: &Path) -> Result<(), PublishError> {
     }
     sync_parent(root);
     // remove_dir_all does not follow symlinks.
-    let done = if keep {
-        fs::rename(&old, staging)
-    } else {
-        fs::remove_dir_all(&old)
-    };
-    if let Err(e) = done {
+    if let Err(e) = fs::remove_dir_all(&old) {
         tracing::warn!(error = %e, old = %old.display(), "could not remove previous output");
     }
     Ok(())
@@ -539,37 +598,31 @@ impl Stamp {
     }
 }
 
-/// Hard-link an already published file into the new site if it is still the
-/// file `stamp` describes. `false` means the caller has to write it again.
-pub(crate) fn reuse(published: &Path, stamp: Stamp, dest: &Path) -> bool {
-    if Stamp::of(published) != Some(stamp) || fs::hard_link(published, dest).is_err() {
-        return false;
-    }
-    // Checked on the link itself: `published` may have been replaced meanwhile.
-    if Stamp::of(dest) == Some(stamp) {
-        return true;
-    }
-    let _ = fs::remove_file(dest);
-    false
-}
-
 /// What a file looks like that was written a moment ago.
 pub(crate) fn stamp_of_new(path: &Path) -> std::io::Result<Stamp> {
     let gone = || format!("{} disappeared while publishing", path.display());
     Stamp::of(path).ok_or_else(|| std::io::Error::other(gone()))
 }
 
-/// Remove a file that [`stage_spare`] kept, and the folders it leaves empty.
-pub(crate) fn take_out(staging: &Path, rel: &str) -> std::io::Result<()> {
-    match fs::remove_file(staging.join(rel)) {
-        // A copy that did not fit a changed file any more is gone already.
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
-        _ => {}
+/// Remove a file or an empty folder of `root`, and the folders it leaves empty.
+pub(crate) fn take_out(root: &Path, rel: &str) -> std::io::Result<()> {
+    let path = root.join(rel);
+    let gone = match fs::symlink_metadata(&path) {
+        Ok(there) if there.is_dir() => fs::remove_dir(&path),
+        Ok(_) => fs::remove_file(&path),
+        Err(e) => Err(e),
+    };
+    match gone {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        // Something has been put there since.
+        Err(_) if path.is_dir() => return Ok(()),
+        Err(e) => return Err(e),
     }
     let folders = Path::new(rel).ancestors().skip(1);
     for folder in folders.filter(|folder| !folder.as_os_str().is_empty()) {
         // Refused while something is in it.
-        if fs::remove_dir(staging.join(folder)).is_err() {
+        if fs::remove_dir(root.join(folder)).is_err() {
             break;
         }
     }

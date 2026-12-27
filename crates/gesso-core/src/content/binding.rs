@@ -85,6 +85,12 @@ pub struct ListConfig {
     /// the section around the list either.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hide_empty: bool,
+    /// On the page of an item: what stands next to that item in this order,
+    /// without the item itself. Those behind it come first, and where they
+    /// end, those in front of it. So a new item changes only the pages of its
+    /// neighbours, not those of all.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub near: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -338,6 +344,11 @@ impl ListConfig {
             .is_some_and(|s| s.len() > MAX_EMPTY_TEXT)
         {
             return Err(ValidationError::TooLong("empty"));
+        }
+        if self.near && (self.per_page.is_some() || self.offset.is_some()) {
+            return Err(ValidationError::Binding(
+                "a list of the items next to one has no pages and leaves none out",
+            ));
         }
         check_sort(&self.sort)?;
         if self.filter.len() > MAX_FILTERS {

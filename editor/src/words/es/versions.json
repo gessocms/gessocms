@@ -115,6 +115,14 @@
     "Links to",
     "Enlaza a"
   ],
+  "bindings.near": [
+    "Which items",
+    "Qué elementos"
+  ],
+  "bindings.next_to_this_one": [
+    "Those next to the one on the page",
+    "Los que están junto al de la página"
+  ],
   "bindings.only_items_where": [
     "Only items where",
     "Solo elementos donde"

@@ -133,7 +133,8 @@ declare -A ON_DEMAND=(
   # and each style by its name in the language of the editor.
   # Says of which entry a price is (0.1 KB).
   # Says who was asked and by when, and asks again (1.2 KB).
-  ["${DIST}/assets/reviewBar.js"]="${REVIEW_BAR_BUDGET_BYTES:-17664}"
+  # Says of a list that it shows the items next to the one on the page (0.1 KB).
+  ["${DIST}/assets/reviewBar.js"]="${REVIEW_BAR_BUDGET_BYTES:-17728}"
   # Profile, five invite roles, and the ways into e-mail choices and two-step sign-in. The language of the
   # editor (0.4 KB).
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.3 KB).
@@ -188,7 +189,8 @@ declare -A ON_DEMAND=(
   # Leads from the history to the suggestion that was kept, and says how the live version comes back (0.2 KB). Names entries in changes (0.2 KB).
   # Compares with what was approved last as well (0.2 KB).
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.1 KB).
-  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-41536}"
+  # Says of a list that it shows the items next to the one on the page (0.1 KB).
+  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-41600}"
   # and the fields and settings of a collection. The three with a form know every
   # kind of file (1 KB, shared).
   # What this browser remembers is a shared file of its own since the dashboard uses it too (0.1 KB).
@@ -665,13 +667,15 @@ declare -A ON_DEMAND=(
   # Everything that a suggestion of the built-in AI changes, each with what is there now, and the marks for
   # the page. Loads with the first suggestion. Shares all but 0.4 KB with the review and the history.
   # Knows with the review whether taking back reaches visitors (0.1 KB).
-  ["${DIST}/assets/compared.js"]="${COMPARED_BUDGET_BYTES:-27200}"
+  # Says of a list that it shows the items next to the one on the page (0.1 KB).
+  ["${DIST}/assets/compared.js"]="${COMPARED_BUDGET_BYTES:-27264}"
   # What a page's draft changes, block by block, for the people who review it.
   # With what a shared part leaves to its pages (0.2 KB, also in itemPanels).
   # Names what several kinds of blocks and block styles are called (0.1 KB).
   # Says of which entry a price is, and shows styles by their name and colors as a color (2 KB, shared with the history).
   # Compares with what was approved last as well (0.1 KB).
-  ["${DIST}/assets/changes.js"]="${CHANGES_BUDGET_BYTES:-16512}"
+  # Says of a list that it shows the items next to the one on the page (0.1 KB).
+  ["${DIST}/assets/changes.js"]="${CHANGES_BUDGET_BYTES:-16576}"
   # Settings per host, what each host shows now, and the address question.
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.1 KB).
   ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-12160}"

@@ -22,6 +22,7 @@ mod languages;
 mod linked_files;
 mod live;
 mod panel;
+mod steps;
 mod two_people;
 mod zones;
 

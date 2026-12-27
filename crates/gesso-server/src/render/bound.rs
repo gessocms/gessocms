@@ -232,6 +232,7 @@ fn pager(lang: &str, slug: &str, view: &View) -> Option<Pager> {
         node: paging.node.clone(),
         page: paging.page,
         pages: paging.pages,
+        from_oldest: paging.from_oldest,
     };
     let html = page_links(lang, slug, &links);
     (!html.is_empty()).then_some(Pager {

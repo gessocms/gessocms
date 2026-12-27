@@ -33,6 +33,7 @@ group = "The look"
 | **Only items where** | Up to five filters. An item has to match all of them. |
 | **Show**, **Skip first** | How many items, up to 1,000, and how many to leave out first. |
 | **Split over several pages** | Twelve on each page, or another number. One list on a page can do this. |
+| **Only the items next to the one on this page** | For "More to read" in the layout of a content type: with the newest first, the items that went live just before the one a visitor reads, and where there are too few, those just after it. A new item then changes no other page, which keeps publishing quick on a large site. |
 | **If empty** | What visitors read when nothing fits. Without it they see nothing. |
 | **Then hide the section around it too** | Visitors do not see the heading of an empty list either. The canvas still shows the section and says so. The starters use it. |
 

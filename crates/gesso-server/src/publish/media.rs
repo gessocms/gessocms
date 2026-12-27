@@ -7,8 +7,8 @@
 //! disk; anything missing is left out of `srcset`. Resolved files are copied
 //! to `<out>/media/<name>` so the static site works on any host.
 
-use super::build::Staging;
 use super::out_dir::{self, Stamp};
+use super::steps::Staging;
 use super::PublishError;
 use crate::http::AppState;
 use crate::media::serve::disposition;
@@ -91,6 +91,10 @@ pub(crate) struct Copied {
 pub(crate) type Copies = BTreeMap<String, Copied>;
 
 impl Copied {
+    pub(super) fn stamp(&self) -> Stamp {
+        self.to
+    }
+
     /// Size of the copy.
     pub(crate) fn len(&self) -> u64 {
         self.to.len()
@@ -274,85 +278,61 @@ impl MediaFiles {
         }
     }
 
-    /// Whether `live` already holds exactly these files, as `before` recorded.
-    pub(crate) fn unchanged(&self, live: &Path, before: &Copies) -> bool {
-        self.files.len() == before.len()
-            && super::parallel(&self.files, |f| {
-                before.get(&f.name).is_some_and(|b| {
-                    Stamp::of(&f.path) == Some(b.from)
-                        && Stamp::of(&live.join("media").join(&f.name)) == Some(b.to)
-                })
-            })
-            .into_iter()
-            .all(|same| same)
+    /// Every file once: two films can have the same captions.
+    fn each(&self) -> Vec<&Source> {
+        let mut seen = BTreeSet::new();
+        let files = self.files.iter();
+        files.filter(|file| seen.insert(&file.name)).collect()
     }
 
-    /// Files whose published copy is still current, and what that looks like.
-    pub(crate) fn reusable(&self, before: &Copies) -> Vec<(String, Stamp)> {
-        super::parallel(&self.files, |f| {
-            let copied = before.get(&f.name)?;
-            (Stamp::of(&f.path) == Some(copied.from))
-                .then(|| (format!("media/{}", f.name), copied.to))
-        })
-        .into_iter()
-        .flatten()
-        .collect()
+    /// Whether the site has a copy of each of these files, and nothing else.
+    pub(super) fn same(&self, before: &Copies) -> bool {
+        let files = self.each();
+        let same = |f: &&Source| {
+            let copied = before.get(&f.name);
+            copied.is_some_and(|b| Stamp::of(&f.path) == Some(b.from))
+        };
+        files.len() == before.len() && super::parallel(&files, same).into_iter().all(|same| same)
     }
 
-    /// Put every resolved file into `<dir>/media/`: a hard link to the copy in
-    /// `live` when `before` says it is still the same file, else a fresh copy.
-    /// Library files are never linked themselves, so nothing done to the
-    /// published folder can damage an original.
+    /// Copy every resolved file into `media/` of the staging folder, unless
+    /// `there` says that the site has it already. Returns what the site has
+    /// then, and the names of the new ones. Library files are never linked, so
+    /// nothing done to the published folder can damage an original.
     pub(super) fn place(
         &self,
-        live: &Path,
         before: &Copies,
+        there: impl Fn(&str) -> bool + Sync,
         staging: &Staging,
-    ) -> Result<(Copies, Vec<PathBuf>), PublishError> {
-        if self.files.is_empty() {
-            return Ok(Default::default());
-        }
-        let dest_dir = staging.dir.join("media");
-        out_dir::make_dir(&dest_dir)?;
-        let folders: BTreeSet<&Path> = self
-            .files
-            .iter()
-            .filter_map(|f| Path::new(&f.name).parent())
-            .filter(|folder| !folder.as_os_str().is_empty())
-            .collect();
-        for folder in folders {
-            out_dir::make_dir(&dest_dir.join(folder))?;
-        }
-        type Place = (String, Copied, Option<PathBuf>);
-        let placed = super::parallel(&self.files, |f| -> Result<Place, PublishError> {
+    ) -> Result<(Copies, Vec<String>), PublishError> {
+        type Place = (String, Copied, bool);
+        let files = self.each();
+        let placed = super::parallel(&files, |f| -> Result<Place, PublishError> {
             let Source { name, path } = f;
             let gone =
                 || std::io::Error::other(format!("media file {name} disappeared while publishing"));
-            let dest = dest_dir.join(name);
             let from = Stamp::of(path).ok_or_else(gone)?;
+            let same = before.get(name).filter(|b| b.from == from);
+            if let Some(b) = same.filter(|_| there(name)) {
+                return Ok((name.clone(), b.clone(), false));
+            }
             staging.room.take(from.len())?;
-            if let Some(b) = before.get(name).filter(|b| b.from == from) {
-                let published = live.join("media").join(name);
-                if staging.kept.contains(&format!("media/{name}"))
-                    || out_dir::reuse(&published, b.to, &dest)
-                {
-                    return Ok((name.clone(), b.clone(), None));
-                }
-            }
-            // Never copy onto a link to the live file.
-            if staging.kept.contains(&format!("media/{name}")) {
-                fs::remove_file(&dest)?;
-            }
+            let rel = format!("media/{name}");
+            let folder = rel.rsplit_once('/').map_or("", |(folder, _)| folder);
+            out_dir::make_dirs(&staging.dir, folder)?;
+            let dest = staging.dir.join(&rel);
             fs::copy(path, &dest)?;
             let to = Stamp::of(&dest).ok_or_else(gone)?;
-            Ok((name.clone(), Copied { from, to }, Some(dest)))
+            Ok((name.clone(), Copied { from, to }, true))
         });
         let mut copies = Copies::new();
         let mut written = Vec::new();
         for file in placed {
             let (name, copied, new) = file?;
+            if new {
+                written.push(name.clone());
+            }
             copies.insert(name, copied);
-            written.extend(new);
         }
         Ok((copies, written))
     }

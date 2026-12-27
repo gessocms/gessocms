@@ -514,6 +514,7 @@ A field is the key of a field, `key.other` for a field of the item a reference p
 | `filter` | Up to 5 of `{ "field", "op", "value" }`; an item has to match all. `op`: `eq`, `ne`, `contains`, `gt`, `gte`, `lt`, `lte`, `empty`, `not_empty`. The value `"$current"` stands for the item a template shows. |
 | `limit`, `offset` | 1 to 1000 items, and how many to leave out first. |
 | `per_page` | 1 to 200 items on each page. One list of a page can have it. |
+| `near` | `true`: on the page of an item, the items next to it in this order: those behind it, and where there are too few, those in front of it. The item itself is left out. For a layout of the same collection, without `offset` and `per_page`. |
 | `empty` | Text shown when nothing matches. |
 | `hide_empty` | `true`: without such a text, the section around a list with nothing in it is left out of the page. |
 
