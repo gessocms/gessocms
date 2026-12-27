@@ -7,8 +7,8 @@ use crate::rights::{Because, Right};
 use crate::standing::{self, Standing};
 use crate::translations;
 use crate::{
-    addons, addresses, clamp_limit, menus, now_ms, own_roles, parse_object, parts, redirects,
-    versions, DbError,
+    addons, addresses, clamp_limit, meant, menus, now_ms, own_roles, parse_object, parts,
+    redirects, versions, DbError,
 };
 use gesso_core::content::{template_slug, validate_path, Page, PageSummary, Target};
 use gesso_core::reach::Reach;
@@ -55,6 +55,7 @@ pub async fn create_in(
     addons::check_in(conn, &page, None).await?;
     if page.has_address() {
         addresses::check_in(conn, &page.site_id, &page.slug, None).await?;
+        meant::given_away_in(conn, &page.site_id, &page.slug, None).await?;
     }
     if page.updated_at == 0 {
         page.updated_at = now_ms();
@@ -466,6 +467,7 @@ async fn write_in(
     if page.slug != before.slug && page.has_address() {
         own_roles::may_address_in(conn, by.user, &page.slug).await?;
         addresses::check_in(conn, &page.site_id, &page.slug, Some(&target)).await?;
+        meant::given_away_in(conn, &page.site_id, &page.slug, Some(&target)).await?;
         translations::check_move_in(conn, &page.site_id, &page.id, &page.slug).await?;
     }
     let from = revisions::current_in(conn, &target).await?;
@@ -628,6 +630,7 @@ pub async fn rename_in(
         own_roles::may_address_in(conn, by.user, &after.slug).await?;
         let own = Target::page(id);
         addresses::check_in(conn, &after.site_id, &after.slug, Some(&own)).await?;
+        meant::given_away_in(conn, &after.site_id, &after.slug, Some(&own)).await?;
         translations::check_move_in(conn, &after.site_id, id, &after.slug).await?;
     }
     after.updated_at = now_ms();

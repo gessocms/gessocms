@@ -18,7 +18,7 @@ import { historyUrl } from './Timeline';
 import { PageFrame, Thumbnail } from './Thumbnail';
 import { t } from '../words';
 
-const CHOICES = ['live', 'changed', 'scheduled', 'draft'] as const;
+const CHOICES = ['live', 'changed', 'approved', 'scheduled', 'draft'] as const;
 type Card = { id: string; name: string; slug: string; standing: Standing; updatedAt: number; live: string | null };
 type PageActions = typeof import('./PageAddress');
 type Batch = { pages: Card[]; more: boolean };

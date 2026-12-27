@@ -325,3 +325,36 @@ async fn size_and_time_of_a_large_page() {
         same_hour / 1000
     );
 }
+
+/// The clock was 400 days ahead for a while. What was written then does not
+/// stop the versions of today, nor take their place.
+#[tokio::test]
+async fn a_clock_that_was_ahead_stops_no_version() {
+    let desk = Desk::new().await;
+    let target = Target::page(&desk.page("hours").await.id);
+    let mut conn = desk.pool.acquire().await.unwrap();
+    let now = 20_000 * DAY + 13 * HOUR;
+    let ahead = now + 400 * DAY;
+    let mut keep = async |edited: i64, now: i64, text: &str| {
+        versions::hourly_in(
+            &mut conn,
+            &target,
+            (edited, now),
+            || json!({ "text": text }),
+        )
+        .await
+        .unwrap();
+    };
+    keep(ahead, ahead + HOUR, "of the future").await;
+    keep(ahead + HOUR, now, "left there").await;
+    for hour in 1..=5 {
+        let edited = now + (hour - 1) * HOUR;
+        keep(edited, edited + HOUR, &format!("hour {hour}")).await;
+        keep(edited + HOUR, edited + HOUR + 1, "the same hour").await;
+    }
+    drop(conn);
+    let kept = desk.hourly(&target).await;
+    let real = kept.iter().filter(|v| v.created_at <= now + 5 * HOUR);
+    assert_eq!(real.count(), 6, "{kept:?}");
+    assert_eq!(kept.len(), 7);
+}

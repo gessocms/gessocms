@@ -500,14 +500,17 @@ pub(crate) async fn hourly_in(
     (edited, now): (i64, i64),
     snapshot: impl FnOnce() -> Value,
 ) -> Result<(), DbError> {
-    if now.div_euclid(HOUR) <= edited.div_euclid(HOUR) {
+    // What is later than now was written while the clock was ahead. It says
+    // nothing about how long ago anything was.
+    if edited <= now && now.div_euclid(HOUR) <= edited.div_euclid(HOUR) {
         return Ok(());
     }
     let last: Option<(String, i64)> = sqlx::query_as(
-        "SELECT snapshot_json, created_at FROM versions WHERE target_id = ?
+        "SELECT snapshot_json, created_at FROM versions WHERE target_id = ? AND created_at <= ?
          ORDER BY created_at DESC, id DESC LIMIT 1",
     )
     .bind(&target.id)
+    .bind(now)
     .fetch_optional(&mut *conn)
     .await?;
     let since = match &last {
@@ -521,7 +524,7 @@ pub(crate) async fn hourly_in(
                 .map_or(edited, |first: i64| first.min(edited))
         }
     };
-    if now - since < HOUR {
+    if (0..HOUR).contains(&(now - since)) {
         return Ok(());
     }
     let snapshot = snapshot();
@@ -552,7 +555,7 @@ pub(crate) async fn hourly_in(
         name: String::new(),
         snapshot,
         author_id: revisions::head_in(conn, target).await?.user,
-        created_at: edited,
+        created_at: edited.min(now),
     };
     version.validate()?;
     insert(conn, &version).await?;
@@ -565,7 +568,9 @@ pub(crate) async fn hourly_in(
     thin_out_hourly(conn, site_id, target, now).await
 }
 
-/// All of the last seven days stay, then the last of each day for ninety.
+/// All of the last seven days stay, then the last of each day for ninety. What a
+/// clock that was ahead dated later than now counts as the oldest, here and in
+/// [`thin_out_published`].
 async fn thin_out_hourly(
     conn: &mut SqliteConnection,
     site_id: &str,
@@ -576,9 +581,10 @@ async fn thin_out_hourly(
     let kept: Vec<(String, i64, i64, i64)> = sqlx::query_as(
         "SELECT id, created_at, coalesce(until, created_at), octet_length(snapshot_json)
          FROM versions WHERE target_id = ? AND kind = 'hourly'
-         ORDER BY created_at DESC, id DESC",
+         ORDER BY created_at > ?, created_at DESC, id DESC",
     )
     .bind(&target.id)
+    .bind(now)
     .fetch_all(&mut *conn)
     .await?;
     let zone = zone_in(conn, site_id).await?;
@@ -609,9 +615,10 @@ pub(crate) async fn thin_out_published(
 ) -> Result<(), DbError> {
     let kept: Vec<(String, i64)> = sqlx::query_as(
         "SELECT id, created_at FROM versions WHERE target_id = ? AND kind = 'published'
-         ORDER BY created_at DESC, id DESC",
+         ORDER BY created_at > ?, created_at DESC, id DESC",
     )
     .bind(&target.id)
+    .bind(now)
     .fetch_all(&mut *conn)
     .await?;
     if kept.len() as i64 <= MAX_PUBLISHED {

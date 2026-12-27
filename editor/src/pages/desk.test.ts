@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { isTask, nextStep, placeOf, whatHappened } from './desk';
+import { isTask, isTold, nextStep, placeOf, whatHappened } from './desk';
 
 const about = { pageId: 'p 1', itemId: null, threadId: null, reviewId: null };
 const says = (event: Parameters<typeof whatHappened>[0]) => whatHappened(event).join('');
@@ -59,6 +59,15 @@ it('tells about releases, days that end and people who suggest a text, and leads
   expect(placeOf({ ...about, id: 'ch_1', kind: 'suggested' })).toBe('?change=ch_1');
   expect(['release_review', 'release_changes', 'suggested'].every(isTask)).toBe(true);
   expect(['release_approved', 'end_done'].some(isTask)).toBe(false);
+});
+
+it('offers what is approved to whoever may publish, until it is online', () => {
+  const ready = { kind: 'ready', id: 'p1', by: 'Rea', pageId: 'p1', itemId: null, threadId: null, reviewId: null };
+  expect(whatHappened(ready).join('')).toBe('Rea approved this');
+  expect(nextStep('ready')).toBe('Publish');
+  expect(placeOf(ready)).toBe('?page=p1&review=1');
+  expect(placeOf({ ...ready, kind: 'release_ready', pageId: null, releaseId: 'r1' })).toBe('?release=r1');
+  expect(['ready', 'release_ready'].every((kind) => isTask(kind) && !isTold({ kind }))).toBe(true);
 });
 
 it('keeps a task until it is done, and news until it is read', () => {

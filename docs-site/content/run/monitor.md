@@ -50,7 +50,7 @@ curl -fsS -H "Authorization: Bearer $GESSO_METRICS_TOKEN" \
 
 `switch` is there only while the site is [closed](@/run/close.md#what-the-switches-do), which is no problem by itself. `byHost` says that it was closed with `gesso switch`, and not only by an owner.
 
-The status is 200 while Gesso can read its database, also when `ok` is false: look at `problems`. A part has a problem when less than 256 MB or twice the size of the database is free on the disk, when 95 % of the [storage limit](#limits) is used, when the last publish or deploy failed, when the last backup is older than `GESSO_BACKUP_MAX_AGE_HOURS`, or when a mail could not be sent in the last 24 hours or has waited for six hours. The same numbers are gauges in `/metrics`, with `gesso_ok{part="backup"}` and so on. Free space is not known on Windows.
+The status is 200 while Gesso can read its database, also when `ok` is false: look at `problems`. A part has a problem when less than 256 MB or twice the size of the database is free on the disk, when 95 % of the [storage limit](#limits) is used, when the last publish or deploy failed, when the last backup is older than `GESSO_BACKUP_MAX_AGE_HOURS` or dated in the future, or when a mail could not be sent in the last 24 hours or has waited for six hours. The same numbers are gauges in `/metrics`, with `gesso_ok{part="backup"}` and so on. Free space is not known on Windows.
 
 `GET /healthz` returns `ok` with status 200. It is unauthenticated, not rate-limited, and includes no version or paths. Keep it that way.
 

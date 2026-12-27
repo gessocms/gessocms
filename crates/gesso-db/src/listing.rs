@@ -6,7 +6,8 @@
 use crate::items::{self, ItemRow};
 use crate::own_roles::Within;
 use crate::standing::{
-    self, changed_items, item_changed, page_changed, standing_columns, standing_joins, Standing,
+    self, changed_items, item_changed, page_changed, ready, standing_columns, standing_joins,
+    Standing,
 };
 use crate::stop::Watch;
 use crate::targets::item_title;
@@ -48,6 +49,8 @@ pub enum State {
     /// Goes live at a time that somebody chose, whether it is live already or
     /// not.
     Scheduled,
+    /// Approved, and waiting for somebody to publish it.
+    Approved,
 }
 
 impl State {
@@ -59,6 +62,7 @@ impl State {
             Self::Changed => "changed",
             Self::Trashed => "trashed",
             Self::Scheduled => "scheduled",
+            Self::Approved => "approved",
         }
     }
 
@@ -76,7 +80,10 @@ impl State {
 
     pub fn parse(s: &str) -> Option<Self> {
         use State::*;
-        let mut all = [Draft, Live, Published, Changed, Trashed, Scheduled].into_iter();
+        let mut all = [
+            Draft, Live, Published, Changed, Trashed, Scheduled, Approved,
+        ]
+        .into_iter();
         all.find(|state| state.as_str() == s)
     }
 }
@@ -101,6 +108,7 @@ fn picks(state: State) -> &'static str {
         State::Live | State::Published => "i.deleted_at IS NULL AND i.published_at IS NOT NULL",
         State::Changed => concat!("i.id IN (", changed_items!(), ")"),
         State::Scheduled => concat!("i.deleted_at IS NULL AND ", planned!()),
+        State::Approved => concat!("i.id IN (", ready!(), ")"),
         State::Draft => concat!(
             "i.deleted_at IS NULL AND i.published_at IS NULL AND NOT ",
             planned!()
@@ -660,6 +668,8 @@ pub struct Counts {
     pub changed: i64,
     pub trashed: i64,
     pub scheduled: i64,
+    /// Approved, and waiting for somebody to publish it.
+    pub approved: i64,
     /// Everything outside the trash, once each.
     pub total: i64,
 }
@@ -683,7 +693,7 @@ pub async fn counts_in(
     // Everything here comes from an index, so no item is read for it.
     let counts = sqlx::query_as(concat!(
         "SELECT hidden - planned_draft AS draft, live, live - changed AS published, changed,
-                trashed, scheduled, hidden + live AS total
+                trashed, scheduled, approved, hidden + live AS total
          FROM (SELECT count(*) FILTER (WHERE deleted_at IS NULL AND published_at IS NULL) AS hidden,
                       count(*) FILTER (WHERE deleted_at IS NULL AND published_at IS NOT NULL) AS live,
                       count(*) FILTER (WHERE deleted_at IS NOT NULL) AS trashed
@@ -694,7 +704,10 @@ pub async fn counts_in(
               (SELECT count(*) AS scheduled,
                       count(*) FILTER (WHERE i.published_at IS NULL) AS planned_draft
                FROM schedules s CROSS JOIN items i ON i.id = s.target_id
-               WHERE s.status = 'pending' AND i.collection_id = ?1 AND i.deleted_at IS NULL)"
+               WHERE s.status = 'pending' AND i.collection_id = ?1 AND i.deleted_at IS NULL),
+              (SELECT count(*) AS approved FROM (",
+        ready!(),
+        ") r CROSS JOIN items i ON i.id = r.target_id WHERE i.collection_id = ?1)"
     ))
     .bind(collection_id)
     .fetch_one(&mut *conn)
@@ -710,17 +723,20 @@ pub(crate) fn counts_of(from: &str, t: &str, which: &str) -> String {
         _ => item_changed!(),
     };
     format!(
-        "SELECT count(*) FILTER (WHERE here AND NOT public AND NOT planned) AS draft,
+        "WITH agreed AS (SELECT target_id FROM approvals WHERE ready = 1)
+         SELECT count(*) FILTER (WHERE here AND NOT public AND NOT planned) AS draft,
                 count(*) FILTER (WHERE here AND public) AS live,
                 count(*) FILTER (WHERE here AND public AND NOT changed) AS published,
                 count(*) FILTER (WHERE here AND changed) AS changed,
                 count(*) FILTER (WHERE NOT here) AS trashed,
                 count(*) FILTER (WHERE here AND planned) AS scheduled,
+                count(*) FILTER (WHERE here AND (changed OR NOT public) AND NOT planned
+                                 AND id IN agreed) AS approved,
                 count(*) FILTER (WHERE here) AS total
-         FROM (SELECT {t}.deleted_at IS NULL AS here, {t}.published_at IS NOT NULL AS public,
+         FROM (SELECT {t}.id, {t}.deleted_at IS NULL AS here, {t}.published_at IS NOT NULL AS public,
                       {changed} AS changed,
                       {t}.id IN (SELECT target_id FROM schedules WHERE status = 'pending') AS planned
-               FROM {from} WHERE {which})"
+               FROM {from} WHERE {which})",
     )
 }
 
@@ -1209,6 +1225,7 @@ mod tests {
             changed: 1,
             trashed: 1,
             scheduled: 2,
+            approved: 0,
             total: 4,
         };
         assert_eq!(counts, wanted);

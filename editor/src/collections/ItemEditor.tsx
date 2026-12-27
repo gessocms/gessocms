@@ -151,7 +151,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
 
   const link = new URLSearchParams(location.search);
   const [panel, show] = useState<{ what: Shown; thread?: string; checks?: Checks; start?: 'day' | 'changes' } | undefined>(() =>
-    link.get('comment') ? { what: 'comments', thread: link.get('comment')! } : link.has('review') && !can('approve') ? { what: 'publish' } : undefined,
+    link.get('comment') ? { what: 'comments', thread: link.get('comment')! } : link.has('review') && !(can('approve') && item.standing.review !== 'approved') ? { what: 'publish' } : undefined,
   );
   const [Panels, load] = useState<Panels>();
   const [PublishPanel, loadPanel] = useState<PanelView>();
@@ -170,7 +170,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const [Bar, setBar] = useState<BarView>();
   const decide = () => void loadReviewBar().then((view) => setBar(() => view), () => announce(t('collections.ItemEditor.couldnt_open_this_check_your')));
   useEffect(() => {
-    if (link.has('review') && !link.get('comment') && can('approve')) decide();
+    if (link.has('review') && !link.get('comment') && can('approve') && item.standing.review !== 'approved') decide();
   }, []);
   const { standing } = item;
 

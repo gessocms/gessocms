@@ -17,6 +17,9 @@ const LEAST_FREE: u64 = 256 << 20;
 /// Mail that waits this long does not go out.
 const MAIL_LATE_MS: i64 = 6 * 3_600_000;
 const HOUR_MS: i64 = 3_600_000;
+/// Two computers, or one before and after it asked for the time, are not further
+/// apart than this.
+const CLOCKS_DIFFER_MS: i64 = 5 * 60_000;
 /// A mail that could not be sent is a problem of this server for so long. One
 /// wrong address is none for the whole month its row is kept.
 const MAIL_FAILED_MS: i64 = 24 * HOUR_MS;
@@ -133,14 +136,16 @@ pub(crate) async fn look(state: &AppState) -> Result<Health, DbError> {
             (sizes[2] > 0).then(|| sizes.iter().sum::<u64>())
         });
         let kept = crate::backup::list_stored(&backups).unwrap_or_default();
-        (bytes, disk(&folder), kept.first().map(|b| b.created_at))
+        let kept: Vec<i64> = kept.iter().map(|one| one.created_at).collect();
+        (bytes, disk(&folder), kept)
     });
     let (bytes, space, kept) = on_disk.await.unwrap_or_default();
 
     let used = state.media.space.used().await;
     let limit = state.media.space.limit();
     let (last_at, error) = crate::publish::last_build(state);
-    let backup_at = last_backup.and_then(|at| at.parse().ok()).max(kept);
+    let noted = last_backup.and_then(|at| at.parse().ok());
+    let backup_at = newest(noted.into_iter().chain(kept), now);
     let mut health = Health {
         ok: true,
         problems: Vec::new(),
@@ -187,12 +192,21 @@ pub(crate) async fn look(state: &AppState) -> Result<Health, DbError> {
     Ok(health)
 }
 
+/// The latest of these times. One from the future only when there is no other.
+fn newest(all: impl IntoIterator<Item = i64>, now: i64) -> Option<i64> {
+    let known = |at: i64| at <= now + CLOCKS_DIFFER_MS;
+    all.into_iter().max_by_key(|at| (known(*at), *at))
+}
+
 /// A server without any backup has as long as one may be old, from its start.
+/// One from the future proves nothing: the clock was wrong then or is now.
 fn judge_backup(host: &HostConfig, last: Option<i64>, started: i64, now: i64) -> Backup {
     let most = host.backup_max_age_hours;
     let since = last.unwrap_or(started);
     Backup {
-        ok: most.is_none_or(|hours| now - since <= i64::from(hours) * HOUR_MS),
+        ok: most.is_none_or(|hours| {
+            (-CLOCKS_DIFFER_MS..=i64::from(hours) * HOUR_MS).contains(&(now - since))
+        }),
         last_at: last,
         max_age_hours: most,
     }
@@ -319,5 +333,9 @@ mod tests {
         assert!(with(Some(24), Some(90 * HOUR_MS)) && !with(Some(24), Some(70 * HOUR_MS)));
         assert!(with(Some(24), None), "it started two hours ago");
         assert!(!with(Some(1), None));
+        assert!(!with(Some(24), Some(500 * HOUR_MS)), "the clock was ahead");
+        assert!(with(Some(24), Some(now + 60_000)), "clocks differ a little");
+        assert_eq!(newest([5, 500 * HOUR_MS, 7], now), Some(7));
+        assert_eq!(newest([500 * HOUR_MS], now), Some(500 * HOUR_MS));
     }
 }

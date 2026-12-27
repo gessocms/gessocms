@@ -21,7 +21,7 @@ You do not have to do anything for it. The letters beside the status show who el
 
 There is no save button. The top bar shows where your edits are:
 
-- **Saving…** and **Saved**: on their way to the server, or stored there.
+- **Saving…** and **Saved**: on their way to the server, or stored there. What says **Saved** is on the disk of the server, so a power cut does not take it away.
 - **Offline, will retry** or **Not saved, will retry**: the server cannot be reached or is busy. Keep working. Your edits are stored in this browser from the first letter you type and are sent again until they arrive, even after you close the tab or the browser stops. Select the status to try at once.
 - **Needs attention**: Gesso needs a decision from you. A panel says why and offers the choices that apply, such as **Retry**, **Discard this edit** or **Sign in**. **Copy mine** puts your unsaved wording on the clipboard. Nothing is dropped until you choose.
 

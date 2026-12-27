@@ -4,7 +4,7 @@ use crate::listing::{counts_of, Counts};
 use crate::own_roles::Within;
 use crate::sessions::Asked;
 use crate::standing::{
-    changed_items, changed_pages, page_changed, standing_columns, standing_joins, Standing,
+    changed_items, changed_pages, page_changed, ready, standing_columns, standing_joins, Standing,
 };
 use crate::targets::{item_title, targets};
 use crate::users::Audit;
@@ -44,6 +44,9 @@ pub async fn pages(
           AND CASE ?2 WHEN 'draft' THEN NOT public AND pending <> 'planned'
                       WHEN 'live' THEN public WHEN 'published' THEN public
                       WHEN 'changed' THEN changed WHEN 'scheduled' THEN pending = 'planned'
+                      WHEN 'approved' THEN id IN (",
+        ready!(),
+        ")
                       ELSE 1 END
         ORDER BY updated DESC, slug, id DESC LIMIT 13 OFFSET ?3"
     )
@@ -77,8 +80,13 @@ macro_rules! summary {
                     count(*) FILTER (WHERE changed) AS changed,
                     0 AS trashed,
                     count(*) FILTER (WHERE planned) AS scheduled,
+                    count(*) FILTER (WHERE NOT planned AND id IN (
+                        SELECT target_id FROM approvals WHERE ready = 1)
+                        AND (NOT public OR changed)) AS approved,
                     count(*) AS total
              FROM (SELECT ",
+            $t,
+            ".id, ",
             $t,
             ".published_at IS NOT NULL AS public, ",
             $t,
@@ -618,7 +626,8 @@ mod tests {
         let of = |name: &'static str| steps.iter().filter(move |step| step.1 == name);
         let tables = of("OpenRead").filter(|step| step.3 == root);
         let tables: Vec<i64> = tables.map(|step| step.2).collect();
-        assert_eq!(tables.len(), 2);
+        // Once for each count that asks what has changed.
+        assert_eq!(tables.len(), 3);
         assert!(!of("Column").any(|step| tables.contains(&step.2)));
     }
 

@@ -1,23 +1,84 @@
 //! The menu and the button of the header may lead to a draft: visitors do not
-//! see such an entry until the draft is public. So it has to go along with it.
+//! see such an entry until the draft is public. So it has to go along with it,
+//! and with a page that gets another address later.
 
-use crate::{addresses, DbError};
+use crate::{addresses, redirects, DbError};
 use gesso_core::content::address;
 use serde_json::Value;
-use sqlx::SqliteConnection;
+use sqlx::{SqliteConnection, SqlitePool};
+use std::collections::BTreeSet;
+
+/// Entries lead to the page or item they were made for, wherever it is now: one
+/// that says an address it had before gets the address of today. True when
+/// there was one.
+pub async fn refresh_in(conn: &mut SqliteConnection, site_id: &str) -> Result<bool, DbError> {
+    let stored: Option<String> =
+        sqlx::query_scalar("SELECT document FROM site_appearance WHERE site_id = ?")
+            .bind(site_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    let Some(stored) = stored else {
+        return Ok(false);
+    };
+    let paths = paths(&serde_json::from_str(&stored)?);
+    if paths.is_empty() {
+        return Ok(false);
+    }
+    let old = redirects::from_in(conn, site_id, &serde_json::to_string(&paths)?).await?;
+    let mut any = false;
+    for hop in old {
+        if let Some(to) = hop.to.filter(|to| *to != hop.source) {
+            any |= follow_in(conn, site_id, &hop.source, Some(&to)).await?;
+        }
+    }
+    Ok(any)
+}
+
+/// [`refresh_in`] for every site, for menus from before they followed.
+pub async fn refresh_all(pool: &SqlitePool) -> Result<bool, DbError> {
+    let mut tx = crate::begin_immediate(pool).await?;
+    let sites: Vec<String> = sqlx::query_scalar("SELECT site_id FROM site_appearance")
+        .fetch_all(&mut *tx)
+        .await?;
+    let mut any = false;
+    for site in sites {
+        any |= refresh_in(&mut tx, &site).await?;
+    }
+    tx.commit().await?;
+    Ok(any)
+}
+
+/// Where the menus and the buttons lead on this site.
+fn paths(doc: &Value) -> BTreeSet<String> {
+    let others = doc.get("languages").and_then(Value::as_object);
+    let others = others.into_iter().flat_map(|all| all.values());
+    let buttons = [doc.pointer("/header/button")].into_iter();
+    let buttons = buttons.chain(others.clone().map(|own| own.get("button")));
+    let links = [doc].into_iter().chain(others);
+    let links = links
+        .filter_map(|own| own.get("links")?.as_array())
+        .flatten();
+    let all = links.chain(buttons.flatten());
+    all.filter_map(|one| {
+        let path = one.get("href")?.as_str()?.strip_prefix('/')?;
+        let path = path.split(['#', '?']).next()?.trim_end_matches('/');
+        (!path.is_empty()).then(|| path.to_owned())
+    })
+    .collect()
+}
 
 /// What was a draft at `from` is at `to` now, or gone. What leads there leads to
 /// `to` from now on, or is taken out. An address that somebody else has, or
-/// that visitors still find, keeps its entries.
+/// that visitors still find, keeps its entries. True when one changed.
 pub(crate) async fn follow_in(
     conn: &mut SqliteConnection,
     site_id: &str,
     from: &str,
     to: Option<&str>,
-) -> Result<(), DbError> {
+) -> Result<bool, DbError> {
     // `/` always answers.
     if from.is_empty() || to == Some(from) {
-        return Ok(());
+        return Ok(false);
     }
     let stored: Option<String> =
         sqlx::query_scalar("SELECT document FROM site_appearance WHERE site_id = ?")
@@ -25,15 +86,15 @@ pub(crate) async fn follow_in(
             .fetch_optional(&mut *conn)
             .await?;
     let Some(stored) = stored.filter(|doc| doc.contains(from)) else {
-        return Ok(());
+        return Ok(false);
     };
     let mut doc: Value = serde_json::from_str(&stored)?;
     if !rewrite(&mut doc, from, to) {
-        return Ok(());
+        return Ok(false);
     }
     let taken = addresses::in_the_way(conn, site_id, from, None).await?;
     if taken.is_some() {
-        return Ok(());
+        return Ok(false);
     }
     // A screen with the menu from before has to load it again.
     let revision = doc["revision"].as_i64().unwrap_or_default() + 1;
@@ -44,7 +105,7 @@ pub(crate) async fn follow_in(
         .bind(site_id)
         .execute(conn)
         .await?;
-    Ok(())
+    Ok(true)
 }
 
 /// True when something led to `from`.

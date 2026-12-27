@@ -40,8 +40,9 @@ pub mod lifetimes;
 pub mod links;
 pub mod listing;
 pub mod locations;
+mod meant;
 pub mod media;
-mod menus;
+pub mod menus;
 pub mod meta;
 pub mod open;
 pub mod own_roles;
@@ -182,7 +183,8 @@ impl DbError {
             return false;
         };
         let code = e.code().and_then(|c| c.parse::<i64>().ok());
-        code.is_some_and(|c| c & 0xff == 13)
+        // The second: no room for the index that readers share (`-shm`).
+        code.is_some_and(|c| c & 0xff == 13 || c == 4874)
     }
 }
 

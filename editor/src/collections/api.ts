@@ -99,7 +99,7 @@ export function listParams({ q, state, sort, filter }: ListQuery): URLSearchPara
 }
 
 /** `live` is everything visitors see. A live item with a planned change counts as live, changed and scheduled. */
-export type Counts = Record<Row['state'] | 'live' | 'scheduled' | 'total', number>;
+export type Counts = Record<Row['state'] | 'live' | 'approved' | 'scheduled' | 'total', number>;
 export interface Rows {
   rows: Row[];
   total: number;

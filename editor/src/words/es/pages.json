@@ -9553,6 +9553,10 @@
     "Open",
     "Abrir"
   ],
+  "waiting.publish": [
+    "Publish",
+    "Publicar"
+  ],
   "waiting.read": [
     "Mark as read",
     "Marcar como leído"

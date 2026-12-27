@@ -8,7 +8,7 @@
 use super::{jobs, out_dir, PublishError};
 use crate::config::Config;
 use crate::http::AppState;
-use crate::startup::{plain, Problem};
+use crate::startup::{self, plain, Problem};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -42,16 +42,19 @@ pub(crate) fn check_folder(config: &Config) -> Result<(), Problem> {
     // A new build is made next to the folder and swapped in, so the parent
     // has to be writable and on the same filesystem.
     let parent = root.parent().unwrap_or(&root);
-    std::fs::create_dir_all(parent)
-        .and_then(|()| probe(parent))
-        .map_err(|e| {
-            bad(format!(
+    match std::fs::create_dir_all(parent).and_then(|()| probe(parent)) {
+        Ok(()) => {}
+        // What is published already can still be shown.
+        Err(e) if startup::is_full(&e) => startup::warn_full(parent),
+        Err(e) => {
+            return Err(bad(format!(
                 "cannot write to {} ({}). Gesso builds the site next to {}; give it write access there, or choose another folder with --public-dir",
                 parent.display(),
                 plain(&e),
                 shown.display()
-            ))
-        })?;
+            )));
+        }
+    }
     if is_mount_point(&root, parent) {
         return Err(bad(format!(
             "{} is a mount of its own, so Gesso cannot swap in a new build. Mount its parent folder instead, or set --public-dir to a folder inside the mount",
@@ -106,7 +109,7 @@ pub(crate) fn remove(config: &Config) -> Result<(), std::io::Error> {
     Ok(())
 }
 
-fn probe(dir: &Path) -> std::io::Result<()> {
+pub(crate) fn probe(dir: &Path) -> std::io::Result<()> {
     let name = format!(".gesso-write-test-{}", gesso_core::content::new_id());
     let path = dir.join(name);
     std::fs::create_dir(&path)?;

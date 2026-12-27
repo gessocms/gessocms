@@ -98,10 +98,17 @@ impl Same {
         let mut out = HashMap::new();
         for group in places.chunk_by(|a, b| a.group_id == b.group_id) {
             let find = |lang: &str| group.iter().find(|place| place.lang == lang);
-            let main = find(languages.main()).map(|main| &main.path);
-            let main = main.or_else(|| waiting.get(&group.first()?.group_id));
-            if let (Some(main), Some(own)) = (main, find(lang)) {
-                out.insert(main.clone(), (own.path.clone(), own.title.clone()));
+            let Some(own) = find(lang) else {
+                continue;
+            };
+            let main = find(languages.main());
+            let waits = || waiting.get(&group.first()?.group_id);
+            let path = main.map(|main| &main.path).or_else(waits);
+            // The menu says where visitors find a page, not where its draft is.
+            let live = main.and_then(|main| main.live.as_ref());
+            for path in path.into_iter().chain(live) {
+                let to = (own.path.clone(), own.title.clone());
+                out.entry(path.clone()).or_insert(to);
             }
         }
         Self(out)

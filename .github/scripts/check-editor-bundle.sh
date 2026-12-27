@@ -712,7 +712,8 @@ declare -A ON_DEMAND=(
   # Says states, dark mode, block styles and each look of a shared part (0.6 KB).
   # Leads to the suggestion that was kept, and says how the live version comes back (0.4 KB).
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.1 KB).
-  ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-24256}"
+  # Says of a list that it shows the items next to the one on the page (0.1 KB).
+  ["${DIST}/assets/versions.js"]="${VERSIONS_BUDGET_BYTES:-24320}"
   ["${DIST}/assets/bothSides.js"]="${BOTH_SIDES_BUDGET_BYTES:-13888}"
 )
 

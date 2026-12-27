@@ -41,7 +41,15 @@ async fn pages(
     _turn: Turn,
     Query(f): Query<Filter>,
 ) -> Res<Json<Value>> {
-    let states = ["", "live", "draft", "published", "changed", "scheduled"];
+    let states = [
+        "",
+        "live",
+        "draft",
+        "published",
+        "changed",
+        "scheduled",
+        "approved",
+    ];
     if f.q.len() > 512 || !states.contains(&f.status.as_str()) {
         return Err(ApiError::bad_request("invalid page filter").into());
     }

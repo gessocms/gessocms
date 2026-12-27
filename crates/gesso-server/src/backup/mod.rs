@@ -524,9 +524,16 @@ fn parse_archive_name(name: &str) -> Option<(String, i64)> {
     Some((stem.to_owned(), created_at))
 }
 
-pub fn prune_stored(dir: &Path, keep: usize) -> Result<(), BackupError> {
-    let listed = list_stored(dir)?;
-    for extra in listed.into_iter().skip(keep) {
+/// Only `new` and the newest others stay, `keep` in all. Those with a later date
+/// than `new` were made while the clock was ahead, and go first.
+pub fn prune_stored(dir: &Path, new: &str, keep: usize) -> Result<(), BackupError> {
+    let mut listed = list_stored(dir)?;
+    let Some(at) = listed.iter().position(|one| one.id == new) else {
+        return Ok(());
+    };
+    let new = listed.remove(at);
+    listed.sort_by_key(|one| one.created_at > new.created_at);
+    for extra in listed.into_iter().skip(keep.saturating_sub(1)) {
         let path = dir.join(&extra.filename);
         let _ = fs::remove_file(path);
     }

@@ -211,7 +211,7 @@ export function cellText(column: Column, row: Row, names: Names = NO_NAMES, now 
 export const statusOf = ({ state, standing }: Pick<Row, 'state' | 'standing'>): string[] =>
   state === 'trashed' ? [t('publish.states.trashed')] : [stateLine(standing), ...besideIt(standing)];
 
-export const TABS = (['', 'live', 'changed', 'scheduled', 'draft', 'trashed'] as const).map((state) => ({ state: state as string, name: FILTERS[state] }));
+export const TABS = (['', 'live', 'changed', 'approved', 'scheduled', 'draft', 'trashed'] as const).map((state) => ({ state: state as string, name: FILTERS[state] }));
 /** Links from before said `published` for what is live. */
 export const stateOf = (text: string): string => (text === 'published' ? 'live' : text);
 export const countOf = (counts: Counts | undefined, state: string): number | undefined =>

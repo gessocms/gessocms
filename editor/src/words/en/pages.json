@@ -2452,6 +2452,7 @@
   "waiting.not_read": "Couldn’t mark this as read. Try again.",
   "waiting.note": "“{note}”",
   "waiting.open": "Open",
+  "waiting.publish": "Publish",
   "waiting.read": "Mark as read",
   "waiting.read_them": {
     "one": "Read it",

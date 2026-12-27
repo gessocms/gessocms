@@ -212,7 +212,10 @@ impl Build<'_> {
                 |resolver: &Resolver<'_>| self.hashes.digest(&entry.reads, current, resolver);
             entry.key == source.key
                 && (survey.bad.is_empty() || !survey.bad.contains(&page_file(&entry.meta.slug)))
-                && entry.got == self.site.seen(&source.what, base, false, seen)
+                && entry.got == {
+                    let got = self.site.seen(&source.what, base, false, seen);
+                    self.site.with_links(got, &entry.reads.links, &source.path)
+                }
         };
         (1..=first.pages.max(1))
             .map(|n| {
@@ -385,9 +388,10 @@ impl Build<'_> {
         let path = page_path(&source.path, number);
         let rel = page_file(&path);
         let resolver = self.resolvers.at(&source.path);
-        let filled = self
+        let mut filled = self
             .site
             .page(&source.what, &source.path, number, resolver)?;
+        self.site.lead(&mut filled, &source.path);
         let html = self.site.html(&filled.page)?;
         let hash = hash([html.as_bytes()]);
         let before = now.cache.pages.get(&path);
@@ -409,6 +413,7 @@ impl Build<'_> {
         let current = source.what.current();
         let digest = |resolver: &Resolver<'_>| self.hashes.digest(&filled.reads, current, resolver);
         let got = self.site.seen(&source.what, resolver, false, digest);
+        let got = self.site.with_links(got, &filled.reads.links, &source.path);
         let entry = PageEntry {
             row: self.own(source),
             uses,

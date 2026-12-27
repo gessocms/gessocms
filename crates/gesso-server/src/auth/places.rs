@@ -133,6 +133,29 @@ mod tests {
         assert!(places.callers().is_empty(), "nobody is remembered");
     }
 
+    /// Each check of a password takes 19 MiB, so more at once could take all
+    /// the memory of a small server.
+    #[tokio::test]
+    async fn four_passwords_are_checked_at_once_and_no_more() {
+        let hashing = crate::auth::Auth::new(&crate::config::test_config()).hashing;
+        let at_once = Duration::from_millis(50);
+        let take = |who: Caller| {
+            let hashing = hashing.clone();
+            async move { tokio::time::timeout(at_once, hashing.take(&who)).await }
+        };
+        let mut held = vec![];
+        for n in 0..10 {
+            held.extend(take(at(n)).await.ok().flatten());
+        }
+        assert_eq!(held.len(), 3, "strangers");
+        for n in 0..10 {
+            held.extend(take(Caller::with_link(&[n; 32])).await.ok().flatten());
+        }
+        assert_eq!(held.len(), 4, "with those who are known");
+        held.pop();
+        assert!(take(Caller::with_link(&[9; 32])).await.is_ok());
+    }
+
     #[tokio::test]
     async fn the_line_of_one_caller_has_an_end() {
         let places = Places::new(1, 0, Duration::from_secs(5));

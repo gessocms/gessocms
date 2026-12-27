@@ -28,6 +28,8 @@ Look for the words you see. For the log of the server, run Gesso in a terminal o
 | 503 `busy` | Others kept the database busy for ten seconds. Nothing was changed: send it again. The editor does that by itself for edits, and a visitor gets the form back as it was filled in. |
 | Log says saved secrets cannot be opened | The process runs with another `GESSO_SECRET`, or `secret.key` is missing. Start with the previous key or enter the secrets again. |
 | A webhook does not arrive | Open **Settings → Connections → Webhooks → Deliveries** for the response or error of each attempt, then **Send again**. |
+| 507 `insufficient_storage` | The disk of the server is full. Nothing was saved. The published site stays online, also after a restart. Free some space: nothing has to be started again. An update waits until there is room for its copy of the database. |
+| The log says that the data is dated later than now | The clock of the server was ahead, or it is wrong now. Set it. Versions, backups and what is removed go by the time of today. |
 | 507 `no_room` | The pictures and files have reached `GESSO_STORAGE_LIMIT_MIB`. Delete some, or raise it. |
 | 503 `read_only`, or visitors see a notice | The site is [closed](@/run/close.md#what-the-switches-do), in the settings or with `gesso switch`. |
 | No email arrives | **Settings → Connections → Mail** lists failed messages with the error. Private and loopback mail servers are refused, except for the [mail of the server](@/run/mail.md#for-whoever-runs-the-server). |

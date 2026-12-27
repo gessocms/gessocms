@@ -98,6 +98,26 @@ macro_rules! standing_joins {
         )
     };
 }
+/// SQL for the ids of all drafts that somebody approved, that say something
+/// else than what visitors see and that nobody has planned: they wait for
+/// whoever may publish.
+macro_rules! ready {
+    () => {
+        concat!(
+            "SELECT o.target_id FROM approvals o WHERE o.ready = 1
+               AND o.target_id NOT IN (SELECT target_id FROM schedules WHERE status = 'pending')
+               AND (EXISTS (SELECT 1 FROM pages p WHERE p.id = o.target_id AND p.deleted_at IS NULL
+                      AND (p.published_at IS NULL OR ",
+            crate::standing::page_changed!(),
+            ")) OR EXISTS (SELECT 1 FROM items i WHERE i.id = o.target_id AND i.deleted_at IS NULL
+                      AND (i.published_at IS NULL OR ",
+            crate::standing::item_changed!(),
+            ")))"
+        )
+    };
+}
+pub const READY: &str = ready!();
+pub(crate) use ready;
 pub(crate) use {
     changed_items, changed_pages, item_changed, page_changed, standing_columns, standing_joins,
 };

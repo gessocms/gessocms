@@ -80,7 +80,7 @@ pub use ext::{
     catalog, extra_files, manifest, merge_config, Category, ConfigError, ExtensionRuntime,
     Manifest, Permission, CATEGORIES,
 };
-pub use feeds::{Feed, FeedEntry, FEED_ENTRIES};
+pub use feeds::{rfc822, Feed, FeedEntry, FEED_ENTRIES};
 pub use format::Formats;
 pub use head::{
     check_head_html, sanitize_favicon, sanitize_head_html, HeadCheck, RemovedTag, MAX_HEAD_HTML,
@@ -105,8 +105,8 @@ pub use resolve::{
     Resolver, Tongue, View, MAX_RESOLVED_BYTES, MAX_RESOLVED_NODES, MAX_VIEW_BYTES,
 };
 pub use richtext::{
-    linked_file, player_of, rich_text_embeds, rich_text_lacks_alt, rich_text_media,
-    rich_text_plain, TextMedia,
+    linked_file, player_of, relink_rich_text, rich_text_embeds, rich_text_lacks_alt,
+    rich_text_media, rich_text_plain, TextMedia,
 };
 pub use sanitize::sanitize_rich_text;
 pub use search::excerpt;

@@ -864,3 +864,107 @@ async fn the_words_of_an_add_on_and_of_an_empty_list_are_translated() {
         assert_eq!(now.collect::<Vec<_>>(), [own], "{again}");
     }
 }
+
+/// Menus, buttons and links are made for a page. They follow it to a new
+/// address, in every language, and stay with it when another page gets the old
+/// one.
+#[tokio::test]
+async fn a_page_with_a_new_address_keeps_its_menus_buttons_and_links() {
+    let paper = Paper::translated().await;
+    let owner = &paper.owner;
+    let about = format!("/pages/{}", paper.about);
+    let words = json!({ "id": "01J000000000000000000000W0", "kind": "text", "children": [],
+        "props": { "rich": true, "text": "<p>Read <a href=\"/about/?a=1\">who we are</a></p>" } });
+    let words = json!({ "patch": [{ "op": "insert", "parent": paper.home,
+        "index": 0, "node": words }], "keep": true });
+    let to = format!("/sites/s/pages/{}/changes", paper.home);
+    owner.post(&to, words).await.expect(201);
+    owner
+        .publish(&format!("/pages/{}", paper.home))
+        .await
+        .expect(200);
+    let own = || async {
+        let menu = owner.get("/sites/s/menu/pt-BR").await.expect(200).json();
+        menu["links"][0]["href"].as_str().unwrap().to_owned()
+    };
+
+    let renamed = json!({ "slug": "our-story" });
+    owner.patch(&about, renamed).await.expect(200);
+    assert_eq!(own().await, "/pt-br/sobre-nos/", "the draft has moved");
+    owner.publish(&about).await.expect(200);
+    let look = owner.get("/sites/s/appearance").await.expect(200).json();
+    assert_eq!(look["links"][0]["href"], "/our-story/");
+    assert_eq!(own().await, "/pt-br/sobre-nos/");
+    let check = |own: &str| {
+        let main = paper.read("index.html");
+        for link in ["/our-story/", "/our-story/#team", "/our-story/?a=1"] {
+            assert!(main.contains(&format!("href=\"{link}\"")), "{link} {main}");
+        }
+        assert!(!main.contains("href=\"/about"), "{main}");
+        let other = paper.read("pt-br/index.html");
+        assert!(
+            other.contains(&format!("href=\"{own}\">Sobre nós</a>")),
+            "{other}"
+        );
+        assert!(other.contains(&format!("href=\"{own}#team\"")), "{other}");
+    };
+    check("/pt-br/sobre-nos/");
+    paper.app.same_as_a_full_build().await;
+
+    let group = owner
+        .get(&format!("{about}/languages"))
+        .await
+        .expect(200)
+        .json();
+    let twin = group["languages"][1]["own"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let twin = format!("/pages/{twin}");
+    let renamed = json!({ "slug": "pt-br/historia" });
+    owner.patch(&twin, renamed).await.expect(200);
+    owner.publish(&twin).await.expect(200);
+    check("/pt-br/historia/");
+
+    // Another page at the old address does not take the links over.
+    let new = json!({ "title": "About the town", "slug": "about" });
+    let new = owner.post("/pages", new).await.expect(201).json();
+    owner
+        .publish(&format!("/pages/{}", new["id"].as_str().unwrap()))
+        .await
+        .expect(200);
+    assert!(paper.read("about/index.html").contains("About the town"));
+    check("/pt-br/historia/");
+    paper.app.same_as_a_full_build().await;
+}
+
+/// A page can be translated before the one that its button leads to.
+#[tokio::test]
+async fn a_link_leads_to_the_translation_as_soon_as_that_is_online() {
+    let paper = Paper::new().await;
+    paper.speak(json!(["pt-BR"])).await;
+    let home = json!({ "$title": "Início" });
+    paper
+        .say(&format!("/pages/{}", paper.home), "pt-BR", home)
+        .await;
+    let leads = |to: &str| {
+        let page = paper.read("pt-br/index.html");
+        assert!(page.contains(&format!("href=\"{to}\"")), "{to} {page}");
+    };
+    leads("/about#team");
+    let about = json!({ "$title": "Sobre nós" });
+    let own = paper
+        .say(&format!("/pages/{}", paper.about), "pt-BR", about)
+        .await;
+    leads("/pt-br/sobre-nos/#team");
+    paper.app.same_as_a_full_build().await;
+    let before = paper.app.state.rebuild.asked();
+    paper
+        .owner
+        .post(&format!("{own}/unpublish"), json!({}))
+        .await
+        .expect(200);
+    paper.app.rebuilt(before).await;
+    leads("/about#team");
+    paper.app.same_as_a_full_build().await;
+}

@@ -167,7 +167,7 @@ impl Mailer {
                 let mail = Envelope {
                     from: &self.from,
                     to,
-                    message: &rfc822(&self.from, to, subject, text),
+                    message: &rfc822(&self.from, to, subject, text)?,
                 };
                 send_smtp(names, (host, *port, *reach), login, &mail).await
             }
@@ -413,14 +413,26 @@ fn b64(value: &str) -> String {
     base64::engine::general_purpose::STANDARD.encode(value.as_bytes())
 }
 
-fn rfc822(from: &str, to: &str, subject: &str, text: &str) -> String {
+/// The whole message. Without its own date and number many mail servers take it
+/// for spam, and nobody can find it in their logs.
+fn rfc822(from: &str, to: &str, subject: &str, text: &str) -> Result<String, MailError> {
+    let now = gesso_db::now_ms();
+    let seconds = now.div_euclid(1000).rem_euclid(86_400);
+    let (hour, minute, second) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+    let day = crate::render::iso_date(now);
+    let date = gesso_render::rfc822(&format!("{day}T{hour:02}:{minute:02}:{second:02}Z"));
+    let date = date.ok_or(MailError::Config)?.replace("GMT", "+0000");
+    let mut number = [0u8; 16];
+    getrandom::fill(&mut number).map_err(|_| MailError::Config)?;
+    let number = u128::from_be_bytes(number);
+    let host = from.rsplit_once('@').map_or("localhost", |(_, host)| host);
     let subject = header_text(subject);
     let mut body = text.replace('\n', "\r\n");
     if !body.ends_with("\r\n") {
         body.push_str("\r\n");
     }
     body = body.replace("\r\n.", "\r\n..");
-    format!("From: {from}\r\nTo: {to}\r\nSubject: {subject}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n{body}")
+    Ok(format!("Date: {date}\r\nMessage-ID: <{number:032x}@{host}>\r\nFrom: {from}\r\nTo: {to}\r\nSubject: {subject}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n{body}"))
 }
 
 /// Header values are ASCII. Other text is sent as RFC 2047 encoded words, each
@@ -469,15 +481,15 @@ mod tests {
 
     #[test]
     fn dots_at_line_start_are_stuffed() {
-        let msg = rfc822("a@b.test", "c@d.test", "Hi", "hello\n.\nthere");
+        let msg = rfc822("a@b.test", "c@d.test", "Hi", "hello\n.\nthere").unwrap();
         assert!(msg.contains("\r\n..\r\n"));
     }
 
     #[test]
     fn subjects_cannot_add_headers_and_keep_other_languages() {
-        let msg = rfc822("a@b.test", "c@d.test", "Hi\r\nBcc: x@y.test", "t");
+        let msg = rfc822("a@b.test", "c@d.test", "Hi\r\nBcc: x@y.test", "t").unwrap();
         assert!(msg.contains("Subject: Hi  Bcc: x@y.test\r\n"));
-        let msg = rfc822("a@b.test", "c@d.test", "Revis\u{e3}o", "t");
+        let msg = rfc822("a@b.test", "c@d.test", "Revis\u{e3}o", "t").unwrap();
         assert!(msg.contains("Subject: =?UTF-8?B?UmV2aXPDo28=?=\r\n"));
     }
 
@@ -510,7 +522,7 @@ mod tests {
         let mail = Envelope {
             from: "site@studio.test",
             to: "ann@studio.test",
-            message: &rfc822("site@studio.test", "ann@studio.test", "Review", "Body"),
+            message: &rfc822("site@studio.test", "ann@studio.test", "Review", "Body").unwrap(),
         };
         smtp_session(
             client,
@@ -527,5 +539,21 @@ mod tests {
         assert_eq!(seen[4], "MAIL FROM:<site@studio.test>");
         assert_eq!(seen[5], "RCPT TO:<ann@studio.test>");
         assert!(seen.contains(&"Body".to_owned()));
+        let of = |name: &str| {
+            let mut all = seen.iter().filter_map(|line| line.strip_prefix(name));
+            let first = all.next().unwrap().to_owned();
+            assert_eq!(all.next(), None, "{name} is there once");
+            first
+        };
+        // `Sun, 27 Dec 2026 09:30:05 +0000`
+        let date = of("Date: ");
+        assert_eq!((date.len(), &date[25..]), (31, " +0000"), "{date}");
+        let year = &crate::render::iso_date(gesso_db::now_ms())[..4];
+        assert_eq!(&date[12..16], year, "{date}");
+        let number = of("Message-ID: ");
+        let number = number.strip_prefix('<').unwrap();
+        let number = number.strip_suffix("@studio.test>").unwrap();
+        assert_eq!(number.len(), 32);
+        assert_ne!(number, "0".repeat(32));
     }
 }

@@ -12,9 +12,9 @@ it('says what visitors see, and the review beside it', () => {
 });
 
 it('has a list of everything visitors see, and counts an item wherever it belongs', () => {
-  const counts = { total: 10, live: 6, draft: 3, published: 4, changed: 2, scheduled: 2, trashed: 5 };
+  const counts = { total: 10, live: 6, draft: 3, published: 4, changed: 2, approved: 1, scheduled: 2, trashed: 5 };
   expect(TABS.map((tab) => [tab.name, countOf(counts, tab.state)])).toEqual([
-    ['All', 10], ['Live', 6], ['Changes not published', 2], ['Scheduled', 2], ['Drafts', 3], ['Trash', 5],
+    ['All', 10], ['Live', 6], ['Changes not published', 2], ['Approved', 1], ['Scheduled', 2], ['Drafts', 3], ['Trash', 5],
   ]);
   // Links and saved views from before.
   expect(stateOf('published')).toBe('live');

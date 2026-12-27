@@ -84,4 +84,4 @@ Before a page goes online, Gesso checks it, and [asks when something is new](#wh
 
 Gesso compares the draft with what visitors see. Undo your edits, and the page says **Live** again. A review is a second label beside these, never in their place: a page can be live and wait for a review of its changes.
 
-The filters overlap for the same reason. A live page with a planned change is under **Live**, **Changes not published** and **Scheduled**. Under **Drafts** are only those that visitors cannot see and that nobody has planned.
+The filters overlap for the same reason. A live page with a planned change is under **Live**, **Changes not published** and **Scheduled**. Under **Drafts** are only those that visitors cannot see and that nobody has planned. **Approved** has what somebody approved and nobody has published or planned yet.

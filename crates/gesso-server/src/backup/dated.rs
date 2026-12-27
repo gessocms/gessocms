@@ -84,7 +84,9 @@ fn is_dated(name: &str) -> bool {
 }
 
 /// All archives of this command but `new`, the newest first. `new` is not looked
-/// up by its date: a computer whose clock is wrong would remove it at once.
+/// up by its date: a computer whose clock is wrong would remove it at once. Those
+/// that are later than it were written while the clock was ahead. They come last,
+/// so that they never take the place of a real one.
 fn older(dir: &Path, new: &Path) -> Result<Vec<PathBuf>, BackupError> {
     let folder = if dir.as_os_str().is_empty() {
         Path::new(".")
@@ -100,7 +102,8 @@ fn older(dir: &Path, new: &Path) -> Result<Vec<PathBuf>, BackupError> {
             found.push(dir.join(name));
         }
     }
-    found.sort_unstable_by(|a, b| b.cmp(a));
+    let ahead = |path: &PathBuf| path.file_name() > new.file_name();
+    found.sort_unstable_by(|a, b| (ahead(a), b).cmp(&(ahead(b), a)));
     Ok(found)
 }
 
@@ -159,22 +162,21 @@ mod tests {
             names
         };
 
-        let night = write(&config, &dir, Some(2), false).await.unwrap();
+        let night = write(&config, &dir, Some(3), false).await.unwrap();
         super::super::verify_archive(&night.written).unwrap();
         assert!(!killed.exists());
         assert!(night.stuck.is_empty());
         assert_eq!(
             night.removed,
-            [
-                dir.join("gesso-20200103-000000.tar.gz"),
-                dir.join("gesso-20200102-000000.tar.gz")
-            ]
+            [dir.join("gesso-20990101-000000.tar.gz")],
+            "it would have pushed a real one out"
         );
         let mut left = vec![
             running,
             dir.join("gesso-1577836800000.tar.gz"),
             night.written.clone(),
-            dir.join("gesso-20990101-000000.tar.gz"),
+            dir.join("gesso-20200103-000000.tar.gz"),
+            dir.join("gesso-20200102-000000.tar.gz"),
             dir.join("notes.txt"),
         ];
         left.sort();
@@ -183,7 +185,7 @@ mod tests {
         // Only one: the new one takes the place of all others.
         let next = write(&config, &dir, Some(1), false).await.unwrap();
         assert!(next.written.exists());
-        assert_eq!(next.removed.len(), 2);
+        assert_eq!(next.removed.len(), 3);
 
         // One that fails takes nothing away.
         fs::remove_file(data.join("gesso.db")).unwrap();

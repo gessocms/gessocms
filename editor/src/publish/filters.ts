@@ -7,5 +7,6 @@ export const FILTERS = {
   live: t('publish.states.filters.live'),
   changed: t('publish.states.filters.changed'),
   scheduled: t('publish.states.filters.scheduled'),
+  approved: t('publish.states.review.approved'),
   trashed: t('publish.states.filters.trashed'),
 };

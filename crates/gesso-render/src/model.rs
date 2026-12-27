@@ -453,6 +453,22 @@ pub struct RenderNode {
 }
 
 impl RenderNode {
+    /// Lead its links, those in its text and those of its children where `to`
+    /// says.
+    pub fn relink(&mut self, to: &mut dyn FnMut(&str) -> Option<String>) {
+        if let Some(new) = self.href.as_deref().and_then(&mut *to) {
+            self.href = Some(new);
+        }
+        if let Some(text) = self.text.as_mut().filter(|_| self.rich) {
+            if let Some(new) = crate::richtext::relink_rich_text(text, to) {
+                *text = new;
+            }
+        }
+        for child in &mut self.children {
+            child.relink(to);
+        }
+    }
+
     /// Which styles of the site it can wear.
     #[must_use]
     pub fn looks(&self) -> Option<Looks> {

@@ -111,7 +111,7 @@ Everything durable is under the data directory (`./data` or `/data`):
 
 | Path | Contents |
 | --- | --- |
-| `gesso.db` | SQLite (WAL mode, `synchronous=NORMAL`). |
+| `gesso.db` | SQLite (WAL mode, `synchronous=FULL`: what is saved is on the disk). |
 | `secret.key` | The key that encrypts saved passwords and API keys, when `GESSO_SECRET` is not set. Mode `0600`. **Not in backups.** |
 | `media/` | Content-addressed originals and variants. |
 | `uploads/` | In-flight spool files. Usually empty at rest. |

@@ -1563,6 +1563,38 @@ impl FeedText<'_> {
 
 // ---------------------------------------------------------------- asking
 
+/// `input` with its links leading where `to` says. `None` when none changes.
+#[must_use]
+pub fn relink_rich_text(input: &str, to: &mut dyn FnMut(&str) -> Option<String>) -> Option<String> {
+    fn go(pieces: &mut [Piece], to: &mut dyn FnMut(&str) -> Option<String>) -> bool {
+        let mut hit = false;
+        for piece in pieces {
+            let Piece::Element(el) = piece else { continue };
+            if el.tag == "a" {
+                let href = el.attrs.iter_mut().find(|(name, _)| *name == "href");
+                if let Some((_, href)) = href {
+                    if let Some(new) = to(&decode(href)) {
+                        href.clear();
+                        escape_attr_into(&new, href);
+                        hit = true;
+                    }
+                }
+            }
+            hit |= go(&mut el.children, to);
+        }
+        hit
+    }
+    if !input.contains("href") {
+        return None;
+    }
+    let mut pieces = parse(input);
+    go(&mut pieces, to).then(|| {
+        let mut out = String::with_capacity(input.len());
+        write_stored(&pieces, &mut out);
+        out
+    })
+}
+
 fn walk<'a>(pieces: &'a [Piece], f: &mut dyn FnMut(&'a Element)) {
     for piece in pieces {
         if let Piece::Element(el) = piece {
