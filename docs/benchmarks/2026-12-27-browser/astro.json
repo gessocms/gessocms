@@ -1,0 +1,143 @@
+{
+ "system": "Astro, static",
+ "version": "7.5.3, Node 24.24.0, nginx 1.30.9",
+ "setup": "Static generator. The same small template as for EmDash, as it comes without one. Nobody can edit in a browser.",
+ "quick": false,
+ "containers": true,
+ "commit": "36059185a75be2d4ce04c878c0d11e66bc22201d",
+ "machine": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "memoryGiB": 24,
+  "system": "Darwin 25.6.0 arm64"
+ },
+ "posts": 500,
+ "plan": {
+  "rounds": 3,
+  "starts": 0,
+  "settle": 0,
+  "idle": 10,
+  "warmup": 0,
+  "seconds": 0,
+  "rates": [],
+  "edits": 0
+ },
+ "pages": {
+  "website post": {
+   "bytes": 3630,
+   "sent": 1827,
+   "compressed": "gzip"
+  },
+  "website list": {
+   "bytes": 1949,
+   "sent": 867,
+   "compressed": "gzip"
+  }
+ },
+ "rounds": [
+  {
+   "date": "2026-12-27T02:45:09.881Z",
+   "order": 1,
+   "startMs": [],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "computerBusyPercent": 8
+   },
+   "browser": {
+    "website post": {
+     "requests": 2,
+     "bytes": 2513,
+     "cached": 0,
+     "kinds": {
+      "Document": 2093,
+      "Stylesheet": 420
+     },
+     "elsewhere": []
+    },
+    "website list": {
+     "requests": 2,
+     "bytes": 1549,
+     "cached": 0,
+     "kinds": {
+      "Document": 1129,
+      "Stylesheet": 420
+     },
+     "elsewhere": []
+    }
+   }
+  },
+  {
+   "date": "2026-12-27T02:46:54.070Z",
+   "order": 2,
+   "startMs": [],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "computerBusyPercent": 3.2
+   },
+   "browser": {
+    "website post": {
+     "requests": 2,
+     "bytes": 2513,
+     "cached": 0,
+     "kinds": {
+      "Document": 2093,
+      "Stylesheet": 420
+     },
+     "elsewhere": []
+    },
+    "website list": {
+     "requests": 2,
+     "bytes": 1549,
+     "cached": 0,
+     "kinds": {
+      "Document": 1129,
+      "Stylesheet": 420
+     },
+     "elsewhere": []
+    }
+   }
+  },
+  {
+   "date": "2026-12-27T02:49:59.763Z",
+   "order": 3,
+   "startMs": [],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "computerBusyPercent": 3.2
+   },
+   "browser": {
+    "website post": {
+     "requests": 2,
+     "bytes": 2513,
+     "cached": 0,
+     "kinds": {
+      "Document": 2093,
+      "Stylesheet": 420
+     },
+     "elsewhere": []
+    },
+    "website list": {
+     "requests": 2,
+     "bytes": 1549,
+     "cached": 0,
+     "kinds": {
+      "Document": 1129,
+      "Stylesheet": 420
+     },
+     "elsewhere": []
+    }
+   }
+  }
+ ],
+ "place": {
+  "docker": "29.2.1",
+  "engine": "Docker Desktop, Linux 6.12.68-linuxkit, 10 cores, 8217317376 bytes of memory",
+  "images": [
+   "bench/astro:local sha256:2b24cf72bd1d0bd70c38c58958fedc384860465a3c98d48f8ccf570e44678a70",
+   "nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce"
+  ]
+ }
+}

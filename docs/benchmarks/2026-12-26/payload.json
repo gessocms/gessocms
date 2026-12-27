@@ -219,22 +219,7 @@
     "computerBusyPercent": 4.9
    },
    "afterLoadMiB": 313.2,
-   "browser": {
-    "admin": {
-     "firstMs": 346,
-     "againMs": 30,
-     "requests": 17,
-     "bytes": 729093,
-     "kinds": {
-      "Document": 23932,
-      "Stylesheet": 48128,
-      "Script": 657033
-     },
-     "elsewhere": [
-      "www.gravatar.com"
-     ]
-    }
-   }
+   "browser": {}
   },
   {
    "date": "2026-12-26T18:09:28.067Z",
@@ -416,22 +401,7 @@
     "computerBusyPercent": 5.1
    },
    "afterLoadMiB": 311.8,
-   "browser": {
-    "admin": {
-     "firstMs": 342,
-     "againMs": 41,
-     "requests": 17,
-     "bytes": 729173,
-     "kinds": {
-      "Document": 24012,
-      "Stylesheet": 48128,
-      "Script": 657033
-     },
-     "elsewhere": [
-      "www.gravatar.com"
-     ]
-    }
-   }
+   "browser": {}
   },
   {
    "date": "2026-12-26T18:42:19.043Z",
@@ -613,22 +583,7 @@
     "computerBusyPercent": 4.8
    },
    "afterLoadMiB": 336.1,
-   "browser": {
-    "admin": {
-     "firstMs": 309,
-     "againMs": 38,
-     "requests": 16,
-     "bytes": 459208,
-     "kinds": {
-      "Document": 24060,
-      "Stylesheet": 48128,
-      "Script": 387020
-     },
-     "elsewhere": [
-      "www.gravatar.com"
-     ]
-    }
-   }
+   "browser": {}
   }
  ],
  "place": {

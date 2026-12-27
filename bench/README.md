@@ -31,7 +31,9 @@ computer. `--keep` leaves the systems there, to look at them. Otherwise their
 containers and volumes are removed at the end.
 
 `--browser <Chromium>` also opens a page and the screen to change a post in a real
-browser. It needs `npm ci` in `e2e/`. `--rounds 5` measures more often.
+browser. It needs `npm ci` in `e2e/`. With `--only-browser` that is all it does, and the
+results are files of their own (`node report.mjs --only-browser`). `--built` takes the
+images that are there already, and builds and loads none. `--rounds 5` measures more often.
 `--beside "<command>"` runs a command during each measurement: one that keeps other
 work on the computer away, says a line when it is ready, and ends with its input.
 
@@ -90,7 +92,7 @@ website keeps them in a table of their own for that reason.
 | While a title changes every second | The most per second again, and once a second a post gets a new title, which empties caches. |
 | A change is there after | From sending a new title to the API until a visitor sees it on the website, and measured again until the content API has it. 5 in each round. |
 | Size | HTML or JSON of one address, plain and as sent. |
-| In a browser | With an empty cache: all files of a page, and the time until the title and the text of a post are there to be changed. In Chromium on the same computer, outside of the containers. |
+| In a browser | With an empty cache: all files of a page, and the time until the title and the text of a post are there to be changed. Then that screen again, with what the browser kept. In Chromium on the same computer, outside of the containers. It finds no other host, and which ones a page asks for is counted. |
 
 Every address is asked once before it is measured, and then for five seconds, so
 that caches are full and programs are warm. The tables show the median of all
@@ -141,7 +143,7 @@ Please correct its setup, with a link to the documentation that says so. A folde
 has a `compose.yml` and a `system.mjs` with the addresses, how to fill it, and how
 to change a title. `docker compose config` and
 `bash .github/scripts/check-release.sh` try it without starting anything, and
-`node --test "lib/*.test.mjs"` tries the load generator.
+`node --test "lib/*.test.mjs"` tries the load generator, and the browser if there is one.
 
 ## Found while setting them up
 
@@ -161,4 +163,7 @@ Each of these made another system look worse than it is, or Gesso better:
 - Cache Enabler only keeps what somebody asked for as a page, so it was measured
   with an empty cache.
 - Payload and Strapi counted all posts to find one.
+- The browser had its cache switched off, as the way we kept it from other hosts does that.
+  So all systems loaded the screen to change a post anew each time, which cost those with
+  large files most. `lib/browser.test.mjs` checks it now.
 - The files of the databases in the memory of the kernel counted as theirs.

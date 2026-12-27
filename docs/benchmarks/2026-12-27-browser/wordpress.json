@@ -1,0 +1,238 @@
+{
+ "system": "WordPress",
+ "version": "7.2.0, PHP 8.4, MySQL 8.4.13, nginx 1.30.9",
+ "setup": "Theme that comes with it, no plugins, opcode cache on, 12 PHP processes.",
+ "quick": false,
+ "containers": true,
+ "commit": "36059185a75be2d4ce04c878c0d11e66bc22201d",
+ "machine": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "memoryGiB": 24,
+  "system": "Darwin 25.6.0 arm64"
+ },
+ "posts": 500,
+ "plan": {
+  "rounds": 3,
+  "starts": 0,
+  "settle": 0,
+  "idle": 10,
+  "warmup": 0,
+  "seconds": 0,
+  "rates": [],
+  "edits": 0
+ },
+ "pages": {
+  "website post": {
+   "bytes": 103017,
+   "sent": 23890,
+   "compressed": "gzip"
+  },
+  "website list": {
+   "bytes": 143995,
+   "sent": 37020,
+   "compressed": "gzip"
+  },
+  "api post": {
+   "bytes": 5435,
+   "sent": 2345,
+   "compressed": "gzip"
+  },
+  "api list": {
+   "bytes": 56189,
+   "sent": 17928,
+   "compressed": "gzip"
+  }
+ },
+ "rounds": [
+  {
+   "date": "2026-12-27T02:46:00.551Z",
+   "order": 1,
+   "startMs": [],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "computerBusyPercent": 3.7
+   },
+   "browser": {
+    "website post": {
+     "requests": 8,
+     "bytes": 455268,
+     "cached": 0,
+     "kinds": {
+      "Stylesheet": 3592,
+      "Document": 24417,
+      "Script": 23813,
+      "Font": 403446
+     },
+     "elsewhere": []
+    },
+    "website list": {
+     "requests": 7,
+     "bytes": 466510,
+     "cached": 0,
+     "kinds": {
+      "Stylesheet": 3592,
+      "Document": 37327,
+      "Script": 22145,
+      "Font": 403446
+     },
+     "elsewhere": []
+    },
+    "admin": {
+     "firstMs": 519,
+     "againMs": 472,
+     "requests": 158,
+     "bytes": 5061382,
+     "cached": 6,
+     "kinds": {
+      "Stylesheet": 314195,
+      "Document": 124498,
+      "Script": 4251551,
+      "Image": 15479,
+      "Fetch": 6055,
+      "Font": 349604
+     },
+     "elsewhere": [
+      "secure.gravatar.com",
+      "s.w.org"
+     ],
+     "again": {
+      "requests": 3,
+      "bytes": 128867,
+      "cached": 160
+     }
+    }
+   }
+  },
+  {
+   "date": "2026-12-27T02:47:51.193Z",
+   "order": 2,
+   "startMs": [],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "computerBusyPercent": 7.1
+   },
+   "browser": {
+    "website post": {
+     "requests": 8,
+     "bytes": 455268,
+     "cached": 0,
+     "kinds": {
+      "Stylesheet": 3592,
+      "Document": 24417,
+      "Script": 23813,
+      "Font": 403446
+     },
+     "elsewhere": []
+    },
+    "website list": {
+     "requests": 7,
+     "bytes": 466510,
+     "cached": 0,
+     "kinds": {
+      "Stylesheet": 3592,
+      "Document": 37327,
+      "Script": 22145,
+      "Font": 403446
+     },
+     "elsewhere": []
+    },
+    "admin": {
+     "firstMs": 500,
+     "againMs": 487,
+     "requests": 157,
+     "bytes": 5059700,
+     "cached": 6,
+     "kinds": {
+      "Stylesheet": 314195,
+      "Document": 124576,
+      "Script": 4251543,
+      "Image": 15479,
+      "Fetch": 4303,
+      "Font": 349604
+     },
+     "elsewhere": [
+      "secure.gravatar.com",
+      "s.w.org"
+     ],
+     "again": {
+      "requests": 3,
+      "bytes": 128879,
+      "cached": 160
+     }
+    }
+   }
+  },
+  {
+   "date": "2026-12-27T02:48:52.104Z",
+   "order": 3,
+   "startMs": [],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "computerBusyPercent": 3.4
+   },
+   "browser": {
+    "website post": {
+     "requests": 8,
+     "bytes": 455268,
+     "cached": 0,
+     "kinds": {
+      "Stylesheet": 3592,
+      "Document": 24417,
+      "Script": 23813,
+      "Font": 403446
+     },
+     "elsewhere": []
+    },
+    "website list": {
+     "requests": 7,
+     "bytes": 466510,
+     "cached": 0,
+     "kinds": {
+      "Stylesheet": 3592,
+      "Document": 37327,
+      "Script": 22145,
+      "Font": 403446
+     },
+     "elsewhere": []
+    },
+    "admin": {
+     "firstMs": 502,
+     "againMs": 481,
+     "requests": 157,
+     "bytes": 5059694,
+     "cached": 6,
+     "kinds": {
+      "Stylesheet": 314195,
+      "Document": 124570,
+      "Script": 4251543,
+      "Image": 15479,
+      "Fetch": 4303,
+      "Font": 349604
+     },
+     "elsewhere": [
+      "secure.gravatar.com",
+      "s.w.org"
+     ],
+     "again": {
+      "requests": 3,
+      "bytes": 128873,
+      "cached": 160
+     }
+    }
+   }
+  }
+ ],
+ "place": {
+  "docker": "29.2.1",
+  "engine": "Docker Desktop, Linux 6.12.68-linuxkit, 10 cores, 8217317376 bytes of memory",
+  "images": [
+   "mysql:8.4.13@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea",
+   "wordpress:7.2.0-php8.4-fpm-alpine@sha256:b50a834b0185d41089732edf77794280fa184201ff22aade0aa2580c8643295f sha256:b50a834b0185d41089732edf77794280fa184201ff22aade0aa2580c8643295f",
+   "nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce"
+  ]
+ }
+}

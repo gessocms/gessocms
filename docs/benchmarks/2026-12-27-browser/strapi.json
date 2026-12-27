@@ -1,0 +1,146 @@
+{
+ "system": "Strapi",
+ "version": "5.68.0, Node 24.24.0, PostgreSQL 17.12",
+ "setup": "Content API only. A new project with one content type, and compression on.",
+ "quick": false,
+ "containers": true,
+ "commit": "36059185a75be2d4ce04c878c0d11e66bc22201d",
+ "machine": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "memoryGiB": 24,
+  "system": "Darwin 25.6.0 arm64"
+ },
+ "posts": 500,
+ "plan": {
+  "rounds": 3,
+  "starts": 0,
+  "settle": 0,
+  "idle": 10,
+  "warmup": 0,
+  "seconds": 0,
+  "rates": [],
+  "edits": 0
+ },
+ "pages": {
+  "api post": {
+   "bytes": 3597,
+   "sent": 1796,
+   "compressed": "gzip"
+  },
+  "api list": {
+   "bytes": 37323,
+   "sent": 14465,
+   "compressed": "gzip"
+  }
+ },
+ "rounds": [
+  {
+   "date": "2026-12-27T02:44:55.536Z",
+   "order": 1,
+   "startMs": [],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "computerBusyPercent": 8.5
+   },
+   "browser": {
+    "admin": {
+     "firstMs": 891,
+     "againMs": 243,
+     "requests": 40,
+     "bytes": 2107493,
+     "cached": 0,
+     "kinds": {
+      "Document": 1680,
+      "Stylesheet": 18351,
+      "Script": 2059591,
+      "Fetch": 27871
+     },
+     "elsewhere": [
+      "api.github.com"
+     ],
+     "again": {
+      "requests": 18,
+      "bytes": 29551,
+      "cached": 22
+     }
+    }
+   }
+  },
+  {
+   "date": "2026-12-27T02:47:05.864Z",
+   "order": 2,
+   "startMs": [],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "computerBusyPercent": 3.1
+   },
+   "browser": {
+    "admin": {
+     "firstMs": 899,
+     "againMs": 265,
+     "requests": 40,
+     "bytes": 2107493,
+     "cached": 0,
+     "kinds": {
+      "Document": 1680,
+      "Stylesheet": 18351,
+      "Script": 2059591,
+      "Fetch": 27871
+     },
+     "elsewhere": [
+      "api.github.com"
+     ],
+     "again": {
+      "requests": 18,
+      "bytes": 29551,
+      "cached": 22
+     }
+    }
+   }
+  },
+  {
+   "date": "2026-12-27T02:49:45.817Z",
+   "order": 3,
+   "startMs": [],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "computerBusyPercent": 3.1
+   },
+   "browser": {
+    "admin": {
+     "firstMs": 877,
+     "againMs": 256,
+     "requests": 40,
+     "bytes": 2107493,
+     "cached": 0,
+     "kinds": {
+      "Document": 1680,
+      "Stylesheet": 18351,
+      "Script": 2059591,
+      "Fetch": 27871
+     },
+     "elsewhere": [
+      "api.github.com"
+     ],
+     "again": {
+      "requests": 18,
+      "bytes": 29551,
+      "cached": 22
+     }
+    }
+   }
+  }
+ ],
+ "place": {
+  "docker": "29.2.1",
+  "engine": "Docker Desktop, Linux 6.12.68-linuxkit, 10 cores, 8217317376 bytes of memory",
+  "images": [
+   "postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325 sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325",
+   "bench/strapi:local sha256:7c826ada43084189ad437b4c6754d1f6e92500fbab044ba532c40e76db576e26"
+  ]
+ }
+}

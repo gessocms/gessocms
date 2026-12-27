@@ -434,20 +434,6 @@
       "Document": 4124
      },
      "elsewhere": []
-    },
-    "admin": {
-     "firstMs": 218,
-     "againMs": 210,
-     "requests": 121,
-     "bytes": 374309,
-     "kinds": {
-      "Document": 1044,
-      "Script": 279629,
-      "Stylesheet": 37393,
-      "Font": 30134,
-      "Fetch": 26109
-     },
-     "elsewhere": []
     }
    }
   },
@@ -836,20 +822,6 @@
       "Document": 4124
      },
      "elsewhere": []
-    },
-    "admin": {
-     "firstMs": 218,
-     "againMs": 212,
-     "requests": 121,
-     "bytes": 374480,
-     "kinds": {
-      "Document": 1044,
-      "Stylesheet": 37393,
-      "Script": 279629,
-      "Font": 30134,
-      "Fetch": 26280
-     },
-     "elsewhere": []
     }
    }
   },
@@ -1236,20 +1208,6 @@
      "bytes": 4126,
      "kinds": {
       "Document": 4126
-     },
-     "elsewhere": []
-    },
-    "admin": {
-     "firstMs": 210,
-     "againMs": 208,
-     "requests": 121,
-     "bytes": 374651,
-     "kinds": {
-      "Document": 1044,
-      "Stylesheet": 37393,
-      "Script": 279629,
-      "Font": 30134,
-      "Fetch": 26451
      },
      "elsewhere": []
     }

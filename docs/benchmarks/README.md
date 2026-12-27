@@ -25,6 +25,12 @@ pages from memory and to answer with two threads, and publishing got cheaper
 ([BENCHMARKS.md](../BENCHMARKS.md#the-program-for-linux)). None of that is in the
 numbers here, and the comparison was not repeated with it.
 
+**Corrected on 27 December 2026.** For the screen to change a post, the script had
+switched the cache of the browser off, so that this page showed the other systems much
+slower at opening it a second time than they are. The script is repaired and tested, and
+Directus, Ghost, Payload, Strapi and WordPress were measured again. Gesso was not, so it is not in that table, and
+nothing here says that its editor opens faster than another one.
+
 ## Where others do better
 
 - **Most pages per second:** nginx with finished files. The site made by Astro
@@ -39,8 +45,9 @@ numbers here, and the comparison was not repeated with it.
   Strapi 8, Directus 9, Ghost 15 and WordPress 24.
 - **Size of a page:** the small templates for Astro and EmDash send less than the
   starter of Gesso. EmDash sends more files with it, so that all of a page is more.
-- **The screen to change a post, opened again:** Payload after 38 ms, Gesso after
-  210 ms.
+- **The screen to change a post, opened again:** Payload after 36 ms and Ghost after
+  146 ms. Gesso was only tried once with the cache on, in a short run that is not
+  published, and was slower than both.
 
 ## Where Gesso does better
 
@@ -54,8 +61,6 @@ numbers here, and the comparison was not repeated with it.
   smaller pages, Ghost 271 and WordPress 110. Gesso sends finished files and EmDash
   keeps pages it has made. Ghost and WordPress make each page anew, so this mostly
   shows what a cache does, and not how fast a program is.
-- **The screen to change a post, opened the first time:** 218 ms. Payload needs 342
-  ms, WordPress 591 ms, and Ghost, Strapi and Directus 848 to 926 ms.
 
 At 50 requests a second, every system answered 99 of 100 within 45 ms, in every round.
 
@@ -142,20 +147,33 @@ At 50 requests a second, every system answered 99 of 100 within 45 ms, in every 
 | WordPress | 445 KiB | 8 | none |
 | WordPress with a page cache | 441 KiB | 8 | none |
 
-|  | Screen to change a post, first time | again | Loaded the first time | requests |
-| --- | ---: | ---: | ---: | ---: |
-| Directus | 926 ms (925–954) | 877 ms (875–885) | 9,688 KiB | 77 |
-| Gesso | 218 ms (210–218) | 210 ms (208–212) | 366 KiB | 121 |
-| Ghost | 848 ms (819–885) | 808 ms (805–814) | 2,965 KiB | 126 |
-| Payload | 342 ms (309–346) | 38 ms (30–41) | 712 KiB (448–712) | 17 (16–17) |
-| Strapi | 874 ms (869–876) | 818 ms (812–818) | 2,058 KiB | 40 |
-| WordPress | 591 ms (562–615) | 520 ms (516–521) | 4,941 KiB (4,941–4,943) | 163 (163–164) |
-| WordPress with a page cache | 606 ms (560–625) | 516 ms (509–516) | 4,941 KiB (4,941–4,943) | 163 (163–164) |
-
 Other work on the computer while nobody was there: 5.4 % (4.4–9.2) of all its cores.
+
+### The screen to change a post
+
+Measured on 27 December 2026 (UTC) on the same computer with the same versions, three
+rounds, each system in another place each time. Every system was started, left alone for
+ten seconds and asked once for each post before a browser opened it. Between the two
+openings the browser kept its files. The time ends when the title and the text can be
+seen. "Loaded" counts what was there completely by then, and not what came from the cache.
+
+|  | First time | again | Loaded the first time | requests | Loaded again |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Directus | 856 ms (855–880) | 434 ms (426–438) | 9,688 KiB | 77 | 21.1 KiB |
+| Ghost | 802 ms (799–816) | 146 ms (128–149) | 2,837 KiB (2,836–2,837) | 125 | 9.91 KiB (9.91–10.4) |
+| Payload | 258 ms (248–275) | 36 ms (35–75) | 262 KiB | 14 | 23.4 KiB (23.3–402) |
+| Strapi | 891 ms (877–899) | 256 ms (243–265) | 2,058 KiB | 40 | 28.9 KiB |
+| WordPress | 502 ms (500–519) | 481 ms (472–487) | 4,941 KiB (4,941–4,943) | 157 (157–158) | 126 KiB |
+
+Other work on the computer meanwhile: 3.4 % (2.9–8.5) of all its cores. The files are in
+[2026-12-27-browser/](2026-12-27-browser/). The size, the files and the other hosts of the
+pages for visitors came out as in the table before, within 30 bytes, so that one stays.
 
 ## Not measured
 
+- The screen to change a post in Gesso, with the repaired script. WordPress with a page
+  cache was left out there too, as its setup loads a plugin from the internet. The page
+  cache does not keep that screen.
 - Lighthouse, pictures, https, a real network, more than 500 posts, several editors
   at once.
 - The editor of EmDash, which only lets people in with a passkey.
@@ -173,7 +191,10 @@ node report.mjs
 This run also had `--linux <gesso>`, with a program built from commit `e8ea6949`
 (SHA-256 `98e245a8d8c70803fe296eb0a334df6ee87d8ef2ca4050be13295225ac5c63f9`). Without
 it the image is built from the checkout. `node bench/report.mjs
-docs/benchmarks/2026-12-26` prints the tables above from the files.
+docs/benchmarks/2026-12-26` prints the tables above from the files, and
+`node bench/report.mjs --only-browser docs/benchmarks/2026-12-27-browser` the last one.
+That run was `node run.mjs strapi astro payload directus wordpress emdash ghost
+--only-browser --built --browser <Chromium>`, with Chromium 159.0.8154.6.
 
 The names belong to their owners, who had no part in this. If you know one of these
 systems better than we do, please correct its setup.

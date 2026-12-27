@@ -1,0 +1,142 @@
+{
+ "system": "EmDash",
+ "version": "1.8.0, Astro 7.5.3, Node 24.24.0, SQLite",
+ "setup": "On Node, not on Cloudflare. Small pages of our own with the same style as the static site. Its cache of finished pages is on.",
+ "quick": false,
+ "containers": true,
+ "commit": "36059185a75be2d4ce04c878c0d11e66bc22201d",
+ "machine": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "memoryGiB": 24,
+  "system": "Darwin 25.6.0 arm64"
+ },
+ "posts": 500,
+ "plan": {
+  "rounds": 3,
+  "starts": 0,
+  "settle": 0,
+  "idle": 10,
+  "warmup": 0,
+  "seconds": 0,
+  "rates": [],
+  "edits": 0
+ },
+ "pages": {
+  "website post": {
+   "bytes": 3996,
+   "sent": 3996,
+   "compressed": null
+  },
+  "website list": {
+   "bytes": 1927,
+   "sent": 1927,
+   "compressed": null
+  }
+ },
+ "rounds": [
+  {
+   "date": "2026-12-27T02:46:22.775Z",
+   "order": 1,
+   "startMs": [],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "computerBusyPercent": 3.1
+   },
+   "browser": {
+    "website post": {
+     "requests": 3,
+     "bytes": 15711,
+     "cached": 0,
+     "kinds": {
+      "Document": 4694,
+      "Stylesheet": 11017
+     },
+     "elsewhere": []
+    },
+    "website list": {
+     "requests": 2,
+     "bytes": 3088,
+     "cached": 0,
+     "kinds": {
+      "Document": 2627,
+      "Stylesheet": 461
+     },
+     "elsewhere": []
+    }
+   }
+  },
+  {
+   "date": "2026-12-27T02:47:38.939Z",
+   "order": 2,
+   "startMs": [],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "computerBusyPercent": 2.9
+   },
+   "browser": {
+    "website post": {
+     "requests": 3,
+     "bytes": 15711,
+     "cached": 0,
+     "kinds": {
+      "Document": 4694,
+      "Stylesheet": 11017
+     },
+     "elsewhere": []
+    },
+    "website list": {
+     "requests": 2,
+     "bytes": 3088,
+     "cached": 0,
+     "kinds": {
+      "Document": 2627,
+      "Stylesheet": 461
+     },
+     "elsewhere": []
+    }
+   }
+  },
+  {
+   "date": "2026-12-27T02:49:14.326Z",
+   "order": 3,
+   "startMs": [],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "computerBusyPercent": 3.4
+   },
+   "browser": {
+    "website post": {
+     "requests": 3,
+     "bytes": 15711,
+     "cached": 0,
+     "kinds": {
+      "Document": 4694,
+      "Stylesheet": 11017
+     },
+     "elsewhere": []
+    },
+    "website list": {
+     "requests": 2,
+     "bytes": 3088,
+     "cached": 0,
+     "kinds": {
+      "Document": 2627,
+      "Stylesheet": 461
+     },
+     "elsewhere": []
+    }
+   }
+  }
+ ],
+ "place": {
+  "docker": "29.2.1",
+  "engine": "Docker Desktop, Linux 6.12.68-linuxkit, 10 cores, 8217317376 bytes of memory",
+  "images": [
+   "bench/emdash:local sha256:6d2858f0d3918f951ff9bcf113583430f18a2ac69d6549605ffdce516f329dcf"
+  ]
+ }
+}

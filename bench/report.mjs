@@ -2,17 +2,19 @@
 // Print results as Markdown: the median of all rounds, and in brackets the
 // least and the most. It sorts by name and names no winner.
 //
-//   node report.mjs [folder] [--quick]
+//   node report.mjs [folder] [--quick] [--only-browser]
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-const { values: flags, positionals: [given] } = parseArgs({ allowPositionals: true, options: { quick: { type: "boolean", default: false } } });
+const { values: flags, positionals: [given] } = parseArgs({ allowPositionals: true, options: { quick: { type: "boolean", default: false }, "only-browser": { type: "boolean", default: false } } });
+// A run of only the browser has nothing for the other tables.
+const whole = !flags["only-browser"];
 const folder = given ? `${given}/` : fileURLToPath(new URL("results/", import.meta.url));
 const all = readdirSync(folder)
   .filter((name) => name.endsWith(".json"))
   .map((name) => JSON.parse(readFileSync(folder + name, "utf8")))
-  .filter((r) => r.quick === flags.quick && r.containers && r.rounds.length)
+  .filter((r) => r.quick === flags.quick && r.containers && r.rounds.length && whole === r.rounds[0].startMs.length > 0)
   .sort((a, b) => a.system.localeCompare(b.system));
 if (!all.length) {
   console.error("No full run in containers yet. Quick runs and runs without containers are left out.");
@@ -46,8 +48,8 @@ console.log(`${machine.cpu}, ${machine.cores} cores, ${machine.memoryGiB} GiB, $
 console.log(`Rounds: ${all.map((r) => `${r.system} ${r.rounds.length}`).join(", ")}.\n`);
 table(["System", "Version", "Setup"], all.map((r) => [r.system, r.version === "this checkout" ? r.commit : r.version, r.setup]), "---");
 
-console.log("### At rest, starting, and a change\n");
-table(["", "Memory, nobody there", "Memory after the load", "Processor, nobody there", "Start", "A change is on the website after", "in the API after"], all.map((r) => {
+if (whole) console.log("### At rest, starting, and a change\n");
+table(["", "Memory, nobody there", "Memory after the load", "Processor, nobody there", "Start", "A change is on the website after", "in the API after"], !whole ? [] : all.map((r) => {
   const of = (what) => r.rounds.flatMap(what);
   const change = (kind) => {
     const times = of((round) => round.editMs[kind] ?? []);
@@ -58,7 +60,7 @@ table(["", "Memory, nobody there", "Memory after the load", "Processor, nobody t
 }));
 
 for (const [title, key] of [["A post on the website", "website post"], ["The list on the website", "website list"], ["A post from the content API", "api post"], ["The list from the content API", "api list"]]) {
-  const some = all.filter((r) => r.pages[key]);
+  const some = all.filter((r) => whole && r.pages[key]);
   if (!some.length) continue;
   const runs = (r, which) => r.rounds.flatMap((round) => (round.load[key] ?? []).filter(which));
   const failed = (list) => {
@@ -84,16 +86,16 @@ for (const [title, key] of [["A post on the website", "website post"], ["The lis
 
 const seen = all.filter((r) => r.rounds.some((round) => round.browser));
 if (seen.length) {
-  const kib = (list) => spread(list.map((n) => n / 1024), " KiB");
+  const kib = (list) => spread(list.map((n) => n && n / 1024), " KiB");
   const of = (r, what) => r.rounds.map((round) => round.browser?.[what]).filter(Boolean);
   console.log("### In a browser\n");
   table(["", "A post, all files", "requests", "asks other hosts"], seen.filter((r) => of(r, "website post").length).map((r) => {
     const pages = of(r, "website post");
     return [r.system, kib(pages.map((p) => p.bytes)), spread(pages.map((p) => p.requests)), [...new Set(pages.flatMap((p) => p.elsewhere))].join(", ") || "none"];
   }));
-  table(["", "Screen to change a post, first time", "again", "Loaded the first time", "requests"], seen.filter((r) => of(r, "admin").length).map((r) => {
+  table(["", "Screen to change a post, first time", "again", "Loaded the first time", "requests", "Loaded again"], seen.filter((r) => of(r, "admin").length).map((r) => {
     const screens = of(r, "admin");
-    return [r.system, spread(screens.map((s) => s.firstMs), " ms"), spread(screens.map((s) => s.againMs), " ms"), kib(screens.map((s) => s.bytes)), spread(screens.map((s) => s.requests))];
+    return [r.system, spread(screens.map((s) => s.firstMs), " ms"), spread(screens.map((s) => s.againMs), " ms"), kib(screens.map((s) => s.bytes)), spread(screens.map((s) => s.requests)), kib(screens.map((s) => s.again?.bytes))];
   }));
 }
 const busy = all.flatMap((r) => r.rounds.map((round) => round.idle.computerBusyPercent));

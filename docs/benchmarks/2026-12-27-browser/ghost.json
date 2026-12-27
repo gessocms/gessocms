@@ -1,0 +1,252 @@
+{
+ "system": "Ghost",
+ "version": "6.85.0, MySQL 8.4.13",
+ "setup": "Theme that comes with it, no server in front. Its documentation puts Caddy in front for https, which does not cache.",
+ "quick": false,
+ "containers": true,
+ "commit": "36059185a75be2d4ce04c878c0d11e66bc22201d",
+ "machine": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "memoryGiB": 24,
+  "system": "Darwin 25.6.0 arm64"
+ },
+ "posts": 500,
+ "plan": {
+  "rounds": 3,
+  "starts": 0,
+  "settle": 0,
+  "idle": 10,
+  "warmup": 0,
+  "seconds": 0,
+  "rates": [],
+  "edits": 0
+ },
+ "pages": {
+  "website post": {
+   "bytes": 29213,
+   "sent": 8013,
+   "compressed": "gzip"
+  },
+  "website list": {
+   "bytes": 30290,
+   "sent": 6231,
+   "compressed": "gzip"
+  },
+  "api post": {
+   "bytes": 4213,
+   "sent": 2031,
+   "compressed": "gzip"
+  },
+  "api list": {
+   "bytes": 44194,
+   "sent": 15286,
+   "compressed": "gzip"
+  }
+ },
+ "rounds": [
+  {
+   "date": "2026-12-27T02:46:34.984Z",
+   "order": 1,
+   "startMs": [],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "computerBusyPercent": 3.1
+   },
+   "browser": {
+    "website post": {
+     "requests": 9,
+     "bytes": 102295,
+     "cached": 0,
+     "kinds": {
+      "Document": 8431,
+      "Stylesheet": 19406,
+      "Script": 24286,
+      "Font": 48946,
+      "Image": 1226
+     },
+     "elsewhere": [
+      "cdn.jsdelivr.net"
+     ]
+    },
+    "website list": {
+     "requests": 10,
+     "bytes": 101043,
+     "cached": 0,
+     "kinds": {
+      "Document": 6531,
+      "Stylesheet": 19406,
+      "Image": 1874,
+      "Font": 48946,
+      "Script": 24286
+     },
+     "elsewhere": [
+      "cdn.jsdelivr.net"
+     ]
+    },
+    "admin": {
+     "firstMs": 816,
+     "againMs": 146,
+     "requests": 125,
+     "bytes": 2904576,
+     "cached": 0,
+     "kinds": {
+      "Document": 1077,
+      "Media": 131328,
+      "Script": 2317188,
+      "Stylesheet": 89477,
+      "Fetch": 12942,
+      "Font": 352564
+     },
+     "elsewhere": [
+      "fonts.bunny.net"
+     ],
+     "again": {
+      "requests": 7,
+      "bytes": 10151,
+      "cached": 113
+     }
+    }
+   }
+  },
+  {
+   "date": "2026-12-27T02:47:19.801Z",
+   "order": 2,
+   "startMs": [],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "computerBusyPercent": 3
+   },
+   "browser": {
+    "website post": {
+     "requests": 9,
+     "bytes": 102295,
+     "cached": 0,
+     "kinds": {
+      "Document": 8431,
+      "Stylesheet": 19406,
+      "Font": 48946,
+      "Image": 1226,
+      "Script": 24286
+     },
+     "elsewhere": [
+      "cdn.jsdelivr.net"
+     ]
+    },
+    "website list": {
+     "requests": 10,
+     "bytes": 101043,
+     "cached": 0,
+     "kinds": {
+      "Document": 6531,
+      "Stylesheet": 19406,
+      "Script": 24286,
+      "Image": 1874,
+      "Font": 48946
+     },
+     "elsewhere": [
+      "cdn.jsdelivr.net"
+     ]
+    },
+    "admin": {
+     "firstMs": 802,
+     "againMs": 128,
+     "requests": 125,
+     "bytes": 2904587,
+     "cached": 0,
+     "kinds": {
+      "Document": 1077,
+      "Media": 131328,
+      "Script": 2317188,
+      "Stylesheet": 89477,
+      "Fetch": 12953,
+      "Font": 352564
+     },
+     "elsewhere": [
+      "fonts.bunny.net"
+     ],
+     "again": {
+      "requests": 8,
+      "bytes": 10658,
+      "cached": 113
+     }
+    }
+   }
+  },
+  {
+   "date": "2026-12-27T02:49:26.579Z",
+   "order": 3,
+   "startMs": [],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "computerBusyPercent": 4
+   },
+   "browser": {
+    "website post": {
+     "requests": 9,
+     "bytes": 102295,
+     "cached": 0,
+     "kinds": {
+      "Document": 8431,
+      "Stylesheet": 19406,
+      "Script": 24286,
+      "Font": 48946,
+      "Image": 1226
+     },
+     "elsewhere": [
+      "cdn.jsdelivr.net"
+     ]
+    },
+    "website list": {
+     "requests": 10,
+     "bytes": 101043,
+     "cached": 0,
+     "kinds": {
+      "Document": 6531,
+      "Stylesheet": 19406,
+      "Font": 48946,
+      "Image": 1874,
+      "Script": 24286
+     },
+     "elsewhere": [
+      "cdn.jsdelivr.net"
+     ]
+    },
+    "admin": {
+     "firstMs": 799,
+     "againMs": 149,
+     "requests": 125,
+     "bytes": 2904575,
+     "cached": 0,
+     "kinds": {
+      "Document": 1077,
+      "Media": 131328,
+      "Script": 2317188,
+      "Stylesheet": 89477,
+      "Fetch": 12941,
+      "Font": 352564
+     },
+     "elsewhere": [
+      "fonts.bunny.net"
+     ],
+     "again": {
+      "requests": 7,
+      "bytes": 10151,
+      "cached": 113
+     }
+    }
+   }
+  }
+ ],
+ "place": {
+  "docker": "29.2.1",
+  "engine": "Docker Desktop, Linux 6.12.68-linuxkit, 10 cores, 8217317376 bytes of memory",
+  "images": [
+   "mysql:8.4.13@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea",
+   "ghost:6.85.0-alpine@sha256:da2b390ea846189117828a85531ce9720ae25823e179815c1e2dbe6241945ceb sha256:da2b390ea846189117828a85531ce9720ae25823e179815c1e2dbe6241945ceb"
+  ]
+ }
+}

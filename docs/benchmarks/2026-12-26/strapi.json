@@ -219,23 +219,7 @@
     "computerBusyPercent": 7.2
    },
    "afterLoadMiB": 322,
-   "browser": {
-    "admin": {
-     "firstMs": 876,
-     "againMs": 818,
-     "requests": 40,
-     "bytes": 2107505,
-     "kinds": {
-      "Document": 1680,
-      "Stylesheet": 18351,
-      "Script": 2059591,
-      "Fetch": 27883
-     },
-     "elsewhere": [
-      "api.github.com"
-     ]
-    }
-   }
+   "browser": {}
   },
   {
    "date": "2026-12-26T17:22:20.789Z",
@@ -417,23 +401,7 @@
     "computerBusyPercent": 5.8
    },
    "afterLoadMiB": 326.9,
-   "browser": {
-    "admin": {
-     "firstMs": 874,
-     "againMs": 812,
-     "requests": 40,
-     "bytes": 2107505,
-     "kinds": {
-      "Document": 1680,
-      "Stylesheet": 18351,
-      "Script": 2059591,
-      "Fetch": 27883
-     },
-     "elsewhere": [
-      "api.github.com"
-     ]
-    }
-   }
+   "browser": {}
   },
   {
    "date": "2026-12-26T18:34:04.529Z",
@@ -615,23 +583,7 @@
     "computerBusyPercent": 5.6
    },
    "afterLoadMiB": 329.4,
-   "browser": {
-    "admin": {
-     "firstMs": 869,
-     "againMs": 818,
-     "requests": 40,
-     "bytes": 2107505,
-     "kinds": {
-      "Document": 1680,
-      "Stylesheet": 18351,
-      "Script": 2059591,
-      "Fetch": 27883
-     },
-     "elsewhere": [
-      "api.github.com"
-     ]
-    }
-   }
+   "browser": {}
   }
  ],
  "place": {

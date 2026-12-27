@@ -1,0 +1,150 @@
+{
+ "system": "Directus",
+ "version": "12.8.0, PostgreSQL 17.12, Redis 7.4.12",
+ "setup": "Content API only. Cache in Redis that empties itself after a change, as in its deployment guide.",
+ "quick": false,
+ "containers": true,
+ "commit": "36059185a75be2d4ce04c878c0d11e66bc22201d",
+ "machine": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "memoryGiB": 24,
+  "system": "Darwin 25.6.0 arm64"
+ },
+ "posts": 500,
+ "plan": {
+  "rounds": 3,
+  "starts": 0,
+  "settle": 0,
+  "idle": 10,
+  "warmup": 0,
+  "seconds": 0,
+  "rates": [],
+  "edits": 0
+ },
+ "pages": {
+  "api post": {
+   "bytes": 3390,
+   "sent": 3390,
+   "compressed": null
+  },
+  "api list": {
+   "bytes": 35658,
+   "sent": 35658,
+   "compressed": null
+  }
+ },
+ "rounds": [
+  {
+   "date": "2026-12-27T02:45:34.601Z",
+   "order": 1,
+   "startMs": [],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "computerBusyPercent": 6.8
+   },
+   "browser": {
+    "admin": {
+     "firstMs": 880,
+     "againMs": 426,
+     "requests": 77,
+     "bytes": 9920648,
+     "cached": 0,
+     "kinds": {
+      "Document": 5441,
+      "Script": 7839109,
+      "Stylesheet": 738677,
+      "Fetch": 7035,
+      "XHR": 472413,
+      "Image": 156330,
+      "Font": 701643
+     },
+     "elsewhere": [],
+     "again": {
+      "requests": 28,
+      "bytes": 21632,
+      "cached": 49
+     }
+    }
+   }
+  },
+  {
+   "date": "2026-12-27T02:48:13.405Z",
+   "order": 2,
+   "startMs": [],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "computerBusyPercent": 4
+   },
+   "browser": {
+    "admin": {
+     "firstMs": 856,
+     "againMs": 438,
+     "requests": 77,
+     "bytes": 9920648,
+     "cached": 0,
+     "kinds": {
+      "Document": 5441,
+      "Script": 7839109,
+      "Stylesheet": 738677,
+      "Fetch": 7035,
+      "XHR": 472413,
+      "Image": 156330,
+      "Font": 701643
+     },
+     "elsewhere": [],
+     "again": {
+      "requests": 28,
+      "bytes": 21632,
+      "cached": 49
+     }
+    }
+   }
+  },
+  {
+   "date": "2026-12-27T02:50:24.360Z",
+   "order": 3,
+   "startMs": [],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "computerBusyPercent": 4.5
+   },
+   "browser": {
+    "admin": {
+     "firstMs": 855,
+     "againMs": 434,
+     "requests": 77,
+     "bytes": 9920648,
+     "cached": 0,
+     "kinds": {
+      "Document": 5441,
+      "Script": 7839109,
+      "Stylesheet": 738677,
+      "Fetch": 7035,
+      "XHR": 472413,
+      "Image": 156330,
+      "Font": 701643
+     },
+     "elsewhere": [],
+     "again": {
+      "requests": 28,
+      "bytes": 21632,
+      "cached": 49
+     }
+    }
+   }
+  }
+ ],
+ "place": {
+  "docker": "29.2.1",
+  "engine": "Docker Desktop, Linux 6.12.68-linuxkit, 10 cores, 8217317376 bytes of memory",
+  "images": [
+   "redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe",
+   "postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325 sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325",
+   "directus/directus:12.8.0@sha256:6bb943bdbcbce928bde9e58c7c66c93e939f2178b4731eba3e6ca2d1aeae5365 sha256:6bb943bdbcbce928bde9e58c7c66c93e939f2178b4731eba3e6ca2d1aeae5365"
+  ]
+ }
+}

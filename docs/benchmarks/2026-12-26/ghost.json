@@ -362,23 +362,6 @@
      "elsewhere": [
       "cdn.jsdelivr.net"
      ]
-    },
-    "admin": {
-     "firstMs": 848,
-     "againMs": 814,
-     "requests": 126,
-     "bytes": 3035929,
-     "kinds": {
-      "Document": 1077,
-      "Script": 2317188,
-      "Stylesheet": 89477,
-      "Media": 262656,
-      "Fetch": 12967,
-      "Font": 352564
-     },
-     "elsewhere": [
-      "fonts.bunny.net"
-     ]
     }
    }
   },
@@ -695,23 +678,6 @@
      "elsewhere": [
       "cdn.jsdelivr.net"
      ]
-    },
-    "admin": {
-     "firstMs": 819,
-     "againMs": 805,
-     "requests": 126,
-     "bytes": 3035925,
-     "kinds": {
-      "Document": 1077,
-      "Script": 2317188,
-      "Stylesheet": 89477,
-      "Media": 262656,
-      "Fetch": 12963,
-      "Font": 352564
-     },
-     "elsewhere": [
-      "fonts.bunny.net"
-     ]
     }
    }
   },
@@ -1027,23 +993,6 @@
      },
      "elsewhere": [
       "cdn.jsdelivr.net"
-     ]
-    },
-    "admin": {
-     "firstMs": 885,
-     "againMs": 808,
-     "requests": 126,
-     "bytes": 3035931,
-     "kinds": {
-      "Document": 1077,
-      "Stylesheet": 89477,
-      "Media": 262656,
-      "Script": 2317188,
-      "Fetch": 12969,
-      "Font": 352564
-     },
-     "elsewhere": [
-      "fonts.bunny.net"
      ]
     }
    }

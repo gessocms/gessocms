@@ -328,24 +328,6 @@
       "Font": 403446
      },
      "elsewhere": []
-    },
-    "admin": {
-     "firstMs": 562,
-     "againMs": 520,
-     "requests": 164,
-     "bytes": 5061378,
-     "kinds": {
-      "Document": 124501,
-      "Stylesheet": 314195,
-      "Script": 4251543,
-      "Image": 15479,
-      "Fetch": 6056,
-      "Font": 349604
-     },
-     "elsewhere": [
-      "secure.gravatar.com",
-      "s.w.org"
-     ]
     }
    }
   },
@@ -628,24 +610,6 @@
       "Font": 403446
      },
      "elsewhere": []
-    },
-    "admin": {
-     "firstMs": 591,
-     "againMs": 516,
-     "requests": 163,
-     "bytes": 5059699,
-     "kinds": {
-      "Document": 124575,
-      "Stylesheet": 314195,
-      "Script": 4251543,
-      "Image": 15479,
-      "Fetch": 4303,
-      "Font": 349604
-     },
-     "elsewhere": [
-      "secure.gravatar.com",
-      "s.w.org"
-     ]
     }
    }
   },
@@ -928,24 +892,6 @@
       "Font": 403446
      },
      "elsewhere": []
-    },
-    "admin": {
-     "firstMs": 615,
-     "againMs": 521,
-     "requests": 163,
-     "bytes": 5059697,
-     "kinds": {
-      "Document": 124573,
-      "Stylesheet": 314195,
-      "Script": 4251543,
-      "Image": 15479,
-      "Fetch": 4303,
-      "Font": 349604
-     },
-     "elsewhere": [
-      "secure.gravatar.com",
-      "s.w.org"
-     ]
     }
    }
   }

@@ -205,24 +205,7 @@
     "computerBusyPercent": 6.1
    },
    "afterLoadMiB": 292.7,
-   "browser": {
-    "admin": {
-     "firstMs": 925,
-     "againMs": 885,
-     "requests": 77,
-     "bytes": 9920648,
-     "kinds": {
-      "Document": 5441,
-      "Script": 7839109,
-      "Stylesheet": 738677,
-      "Fetch": 7035,
-      "XHR": 472413,
-      "Font": 701643,
-      "Image": 156330
-     },
-     "elsewhere": []
-    }
-   }
+   "browser": {}
   },
   {
    "date": "2026-12-26T18:05:08.915Z",
@@ -390,24 +373,7 @@
     "computerBusyPercent": 7.7
    },
    "afterLoadMiB": 292.3,
-   "browser": {
-    "admin": {
-     "firstMs": 926,
-     "againMs": 877,
-     "requests": 77,
-     "bytes": 9920648,
-     "kinds": {
-      "Document": 5441,
-      "Script": 7839109,
-      "Stylesheet": 738677,
-      "Fetch": 7035,
-      "XHR": 472413,
-      "Font": 701643,
-      "Image": 156330
-     },
-     "elsewhere": []
-    }
-   }
+   "browser": {}
   },
   {
    "date": "2026-12-26T18:50:53.436Z",
@@ -575,24 +541,7 @@
     "computerBusyPercent": 5.2
    },
    "afterLoadMiB": 322,
-   "browser": {
-    "admin": {
-     "firstMs": 954,
-     "againMs": 875,
-     "requests": 77,
-     "bytes": 9920648,
-     "kinds": {
-      "Document": 5441,
-      "Stylesheet": 738677,
-      "Script": 7839109,
-      "Fetch": 7035,
-      "XHR": 472413,
-      "Font": 701643,
-      "Image": 156330
-     },
-     "elsewhere": []
-    }
-   }
+   "browser": {}
   }
  ],
  "place": {
