@@ -53,6 +53,8 @@ export interface Desk {
   url: string | null;
   /** Other pages are online, and the home page is not. */
   homeWaits: boolean;
+  /** Nobody but this computer can open the site. */
+  onlyHere?: boolean;
   /** The site has more than one. */
   languages?: boolean;
   /** One brand with many websites: which side this one is. Absent while that add-on is off. */

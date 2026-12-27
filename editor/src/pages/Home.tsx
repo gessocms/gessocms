@@ -131,13 +131,13 @@ function Statistics({ siteId }: { siteId: string }) {
 }
 
 /** The way of a new site to its first visitors. It stays to say that they can see it now. */
-function Online({ siteId, url, changed }: { siteId: string; url: string | null; changed: () => void }) {
+function Online({ siteId, url, onlyHere, changed }: { siteId: string; url: string | null; onlyHere?: boolean; changed: () => void }) {
   const { screen, failed } = useScreen<typeof import('./Start')>(() => {
     const url = './start.js';
     return import.meta.env.DEV ? import('./Start') : import(/* @vite-ignore */ url);
   });
   if (failed) return <LoadError retry={startAgain}>{t('pages.start.failed')}</LoadError>;
-  return screen ? <screen.Start siteId={siteId} url={url} changed={changed} /> : <Skeleton label={t('pages.start.loading')} lines={5} />;
+  return screen ? <screen.Start siteId={siteId} url={url} onlyHere={onlyHere} changed={changed} /> : <Skeleton label={t('pages.start.loading')} lines={5} />;
 }
 
 /** The request that a link in a mail or in the list names. */
@@ -195,7 +195,7 @@ export function Home({ siteId, main, lacksPosts, collections, state, asked, newP
   const online = desk?.homeWaits ? null : (desk?.url ?? null);
   const noAddress = !!site && !!desk?.url && site.effectiveUrl === null;
   return (
-    <Screen class="home" about={desk ? `${desk.homeWaits ? t('pages.home.home_waits') : online ? t('pages.home.online') : t('pages.home.offline')} ${asks ? t('pages.home.waits', { count: asks }) : ''}` : ' '}
+    <Screen class="home" about={desk ? `${desk.homeWaits ? t('pages.home.home_waits') : online ? desk.onlyHere ? t('pages.home.here') : t('pages.home.online') : t('pages.home.offline')} ${asks ? t('pages.home.waits', { count: asks }) : ''}` : ' '}
       actions={writer && <>
         {addsPages() && <Button variant={main || starting ? 'secondary' : 'primary'} onClick={newPage}><Icon path={PLUS} /> {t('pages.home.new_page')}</Button>}
         {main && <Button variant={starting && !online ? 'secondary' : 'primary'} onClick={() => go(newItemUrl(main.id))}><Icon path={PLUS} /> {t('pages.home.new_one', { one: lower(singular(main)) })}</Button>}
@@ -213,7 +213,7 @@ export function Home({ siteId, main, lacksPosts, collections, state, asked, newP
           <OpenComments siteId={siteId} count={desk.comments} />
         </section>
       )}
-      {starting && <Online siteId={siteId} url={online} changed={reload} />}
+      {starting && <Online siteId={siteId} url={online} onlyHere={desk?.onlyHere} changed={reload} />}
       {desk?.url && can('publish') && everywhere() && <StillOpen key={desk.url} siteId={siteId} />}
       {data.error ? <LoadError retry={data.reload}>{t('pages.home.failed')}</LoadError>
         : !data.value ? <Skeleton rows label={t('pages.home.loading')} />

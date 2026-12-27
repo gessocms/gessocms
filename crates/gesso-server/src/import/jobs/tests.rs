@@ -1629,6 +1629,41 @@ async fn the_old_feed_leads_to_the_new_one() {
     assert_eq!(count(&app, "SELECT count(*) FROM redirects").await, 0);
 }
 
+/// The numbers somebody decides by are those the report has afterwards.
+#[tokio::test]
+async fn the_plan_counts_what_the_report_counts() {
+    for domain in ["", "oak.example"] {
+        let (app, old) = (app().await, Old::start().await);
+        let owner = app.person("ada", "owner").await;
+        sqlx::query("UPDATE sites SET domain = ?")
+            .bind(domain)
+            .execute(&app.pool)
+            .await
+            .unwrap();
+        let id = upload(&app, &owner, "oak.xml", &old.export()).await;
+        let plan = plan_of(&owner, &id).await;
+        let groups = plan["collections"].as_array().unwrap();
+        let public = groups.iter().map(|c| &c["counts"]["public"]);
+        let public = public.map(|n| n.as_i64().unwrap()).sum::<i64>()
+            + plan["pages"]["counts"]["public"].as_i64().unwrap();
+        let kinds: Vec<&str> = groups.iter().filter_map(|c| c["kind"].as_str()).collect();
+        assert!(kinds.contains(&"terms") && kinds.contains(&"authors"));
+
+        let job = go(&app, &owner, &id).await;
+        let online = ["item", "page"].map(|step| progress(&job, step)["published"].as_i64());
+        assert_eq!(online.into_iter().flatten().sum::<i64>(), public);
+        let old = &plan["redirects"]["total"];
+        assert_eq!(&progress(&job, "redirect")["done"], old);
+        let feeds = plan["feeds_wait"].as_i64().unwrap();
+        assert_eq!(job["next"]["feeds_wait"], feeds);
+        let named = plan["redirects"]["list"].as_array().unwrap().iter();
+        let named = named.filter(|r| r["to"].as_str().unwrap().ends_with("/feed.xml"));
+        let named = i64::try_from(named.count()).unwrap();
+        assert!(named > 0, "{plan:#}");
+        assert_eq!(feeds, if domain.is_empty() { named } else { 0 });
+    }
+}
+
 /// A later export of the same site brings in only what is new.
 #[tokio::test]
 async fn a_later_export_brings_only_what_is_new() {

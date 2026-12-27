@@ -1005,6 +1005,16 @@
     "Example",
     "Ejemplo"
   ],
+  "Review.feeds_wait": [
+    {
+      "one": "{number} of them is for a feed. It works once your site has its web address.",
+      "other": "{number} of them are for feeds. They work once your site has its web address."
+    },
+    {
+      "one": "{number} de ellas es de un feed. Funciona en cuanto tu sitio tenga su dirección web.",
+      "other": "{number} de ellas son de feeds. Funcionan en cuanto tu sitio tenga su dirección web."
+    }
+  ],
   "Review.fetch_files_from": [
     "Fetch files from",
     "Obtener archivos de"
@@ -1216,6 +1226,16 @@
   "Review.of_them_from_the_web": [
     ", {download} of them from the web",
     ", {download} de ellos desde la web"
+  ],
+  "Review.of_them_groups": [
+    {
+      "one": "{number} of them is for categories, tags and authors.",
+      "other": "{number} of them are for categories, tags and authors."
+    },
+    {
+      "one": "{number} de ellos es para categorías, etiquetas y autores.",
+      "other": "{number} de ellos son para categorías, etiquetas y autores."
+    }
   ],
   "Review.of_this_export_came_in": [
     "{entries} of this export came in with the import of {value}.",
@@ -1680,6 +1700,10 @@
   "logic.finishing": [
     "Finishing",
     "Terminando"
+  ],
+  "logic.for_feeds": [
+    "{feeds} for feeds, once the site has its web address",
+    "{feeds} de feeds, en cuanto el sitio tenga su dirección web"
   ],
   "logic.form": [
     "Form",

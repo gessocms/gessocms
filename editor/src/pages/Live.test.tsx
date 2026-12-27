@@ -66,3 +66,10 @@ it('leaves when a menu opens on a phone, and stays beside it on a desk', async (
   }
   menu.remove();
 });
+
+it('says that a page opens only on this computer, and how others get to see it', async () => {
+  await act(() => tell({ what: 'online', subject: subject(), done: { ...done, onlyHere: true } }));
+  expect(host.textContent).toContain('So far it opens only on this computer.');
+  expect(host.textContent).not.toContain('Search engines and feeds need');
+  expect((button('Put your site on the internet') as HTMLAnchorElement).href).toBe('https://docs.gessocms.com/run/internet/');
+});

@@ -252,6 +252,10 @@
   "Review.entry_or_page_goes": "item or page goes",
   "Review.every_entry_gets_a_page": "Every item gets a page below this address.",
   "Review.example": "Example",
+  "Review.feeds_wait": {
+    "one": "{number} of them is for a feed. It works once your site has its web address.",
+    "other": "{number} of them are for feeds. They work once your site has its web address."
+  },
   "Review.fetch_files_from": "Fetch files from",
   "Review.fields": "Fields",
   "Review.fields_of": "Fields of ",
@@ -305,6 +309,10 @@
   "Review.nowhere_on_this_site_so": "{left_out} {value} nowhere on this site, so {value2} left out.",
   "Review.of_the_import_taken_already": "{total} of the import {value} taken already.",
   "Review.of_them_from_the_web": ", {download} of them from the web",
+  "Review.of_them_groups": {
+    "one": "{number} of them is for categories, tags and authors.",
+    "other": "{number} of them are for categories, tags and authors."
+  },
   "Review.of_this_export_came_in": "{entries} of this export came in with the import of {value}.",
   "Review.of_this_site_that_nobody": "{total} of this site that nobody has seen yet {value} room for what was public at the same address: {value2}. {value3} another address.",
   "Review.old_addresses": "Old addresses",
@@ -421,6 +429,7 @@
   "logic.file_2": "file",
   "logic.files_2": "files",
   "logic.finishing": "Finishing",
+  "logic.for_feeds": "{feeds} for feeds, once the site has its web address",
   "logic.form": "Form",
   "logic.form_2": "form",
   "logic.formatted_text": "Formatted text",

@@ -234,6 +234,9 @@ struct Desk {
     /// They find other pages there, and nothing at the address of the site.
     #[serde(rename = "homeWaits")]
     home_waits: bool,
+    /// Only this computer can open it.
+    #[serde(rename = "onlyHere", skip_serializing_if = "std::ops::Not::not")]
+    only_here: bool,
     /// The site has more than one language.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     languages: bool,
@@ -565,6 +568,7 @@ async fn desk(
         Some(id) => crate::publish::live_link(&state, &Target::page(&id)).await?,
         None => None,
     };
+    let only_here = url.is_some() && crate::publish::only_here(&state, &site).await?;
     Ok(Json(Desk {
         waiting,
         more,
@@ -573,6 +577,7 @@ async fn desk(
         messages,
         url,
         home_waits,
+        only_here,
         languages,
         brand,
     }))

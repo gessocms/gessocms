@@ -14,6 +14,8 @@ export interface Done {
   version?: string | null;
   /** There is an older version that can take its place. */
   canPutBack?: boolean;
+  /** Nobody but this computer can open the site. */
+  onlyHere?: boolean;
   /** When the host fetches it. Absent without one. */
   hostGetsItAt?: number | null;
 }

@@ -25,6 +25,8 @@
 .starters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: dense; gap: 18px; margin-top: 12px; }
 /* The question about the chosen one, on the row below it. */
 .dashboard .starter-kind { grid-column: 1 / -1; margin: 6px 0 14px; }
+/* Not below the bar at the bottom, which is up to 130px high on a phone. */
+.starter-kind, .starter-kind input { scroll-margin-block: 40px 150px; }
 .starter-kind .field-error { display: block; margin-top: 8px; }
 .starter {
   position: relative; padding: 8px 8px 18px; border: 1px solid var(--line); border-radius: 16px;
@@ -49,12 +51,12 @@
 .kinds label { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px 0 12px; border: 1px solid var(--line); border-radius: var(--radius-control); cursor: pointer; }
 .kinds label:has(:checked) { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
 .kinds input { width: 18px; height: 18px; margin: 0; accent-color: var(--ink); }
-.dashboard footer button {
+.dashboard footer [type=submit] {
   background: var(--ink); color: var(--on-ink); cursor: pointer; border: none; border-radius: 9px; padding: 10px 16px; white-space: nowrap;
 }
-.dashboard footer button { padding: 14px 24px; font-weight: var(--medium); font-size: 15px; }
-.dashboard footer button span { margin-left: 18px; }
-.dashboard footer button:hover { background: var(--ink-hover); }
+.dashboard footer [type=submit] { padding: 14px 24px; font-weight: var(--medium); font-size: 15px; }
+.dashboard footer [type=submit] span { margin-left: 18px; }
+.dashboard footer [type=submit]:hover { background: var(--ink-hover); }
 @media (max-width: 700px) {
   .first-site { grid-template: 132px auto / 1fr; }
   .first-site > [aria-hidden] { order: -1; }
@@ -64,7 +66,7 @@
   .sample { height: 120px; grid-row: span 2; }
   .starter strong { margin: 6px 30px 0 10px; }
   .dashboard footer { flex-direction: column; align-items: stretch; gap: 10px; }
-  .dashboard footer button { padding-block: 12px; }
+  .dashboard footer [type=submit] { padding-block: 12px; }
 }
 
 .dashboard { position: relative; min-height: 100dvh; background: var(--paper); color: var(--ink); font-size: var(--text-body); }

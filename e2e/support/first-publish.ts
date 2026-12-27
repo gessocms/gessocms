@@ -84,7 +84,7 @@ export function openRestaurant(browser: Browser, bin: string, onlyMenu: boolean)
     if (onlyMenu) await call(editor, 'POST', `/api/editor/pages/${pages.find(({ slug }) => slug === 'menu')!.id}/publish`, {});
     await editor.goto(`${base}/editor/`);
     const panel = editor.getByRole('region', { name: 'Put your site online' });
-    const about = editor.locator('main').getByText(/^(Your home page is not online yet|Nobody can see your site yet|Your site is online)\./).first();
+    const about = editor.locator('main').getByText(/^(Your home page is not online yet|Nobody can see your site yet|Your site is online, so far only on this computer)\./).first();
     await panel.getByLabel('Phone').waitFor();
     const before = await about.innerText();
     for (const [name, own] of [['Phone', '+49 221 555 0142'], ['Opening hours', 'Every day, 17:00 to 22:00'], ['Address', '7 Market Lane, Cologne']]) await panel.getByLabel(name, { exact: true }).fill(own);
@@ -92,7 +92,8 @@ export function openRestaurant(browser: Browser, bin: string, onlyMenu: boolean)
     const says = await go.innerText();
     await go.click();
     await editor.getByRole('region', { name: 'Your site is online' }).waitFor();
-    await editor.getByText('Your site is online.', { exact: true }).waitFor();
+    // Nobody else can open localhost, and it says so.
+    await editor.getByText('Your site is online, so far only on this computer.', { exact: true }).waitFor();
     const home = await visitor.goto(base);
     const main = visitor.locator('main');
     const broken = await main.locator('a[href^="/"]').evaluateAll(async (links) => {

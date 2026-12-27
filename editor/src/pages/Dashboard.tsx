@@ -111,6 +111,13 @@ function FirstSite() {
   // The button that shows more is gone then, and with it the place of the keyboard.
   const starters = useRef<HTMLDivElement>(null);
   useEffect(() => { if (all) starters.current!.querySelectorAll<HTMLElement>('.starter input')[first.length]?.focus(); }, [all]);
+  /** The question about a shop stands below the pictures, where many screens end. */
+  const asked = useRef<HTMLFieldSetElement>(null);
+  const open = selected === SHOP && !trade;
+  const choose = (id: string) => {
+    select(id);
+    if (id === SHOP) requestAnimationFrame(() => asked.current?.scrollIntoView({ block: 'nearest' }));
+  };
   return (
     <form onSubmit={create}>
       <div class="first-site">
@@ -140,13 +147,13 @@ function FirstSite() {
           {[...first, ...(all ? more : [])].map(s => (
             <Fragment key={s.id}>
               <label class={'starter ' + s.id}>
-                <input type="radio" name="starter" checked={selected === s.id} onChange={() => select(s.id)} />
+                <input type="radio" name="starter" checked={selected === s.id} onChange={() => choose(s.id)} />
                 <Sample id={kindOf(s.id)} name={shown} />
                 <strong>{s.name}</strong>
                 <small>{s.detail}</small>
               </label>
               {s.id === SHOP && selected === SHOP && (
-                <fieldset class="starter-kind">
+                <fieldset class="starter-kind" ref={asked}>
                   <legend>{t('pages.Dashboard.kind')}</legend>
                   <p id="kind-hint">{t('pages.Dashboard.kind_hint')}</p>
                   <div class="kinds">
@@ -164,7 +171,7 @@ function FirstSite() {
       </fieldset>
       {errors.rest()}
       <footer>
-        <span>{t('pages.Dashboard.nobody_sees_it_yet')}</span>
+        <span>{t('pages.Dashboard.nobody_sees_it_yet')} {open && <button type="button" class="link" onClick={() => asked.current!.querySelector('input')!.focus()}>{t('pages.Dashboard.still_open')}</button>}</span>
         <button disabled={busy} type="submit">{busy ? t('pages.Dashboard.creating') : t('pages.Dashboard.create_site')} <span aria-hidden="true">→</span></button>
       </footer>
     </form>

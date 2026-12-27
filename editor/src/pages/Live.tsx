@@ -151,7 +151,7 @@ export function Live() {
     : went.what === 'offline' ? went.subject.layout ? t('publish.said.offlineDesign') : front || t('publish.said.offline')
     : '';
   // Everything that points at a page from outside needs the address first.
-  const homeless = went?.what === 'online' && !!result?.path && !result.url && can('manageSettings');
+  const homeless = went?.what === 'online' && !!result?.path && !result.url && (!!result.onlyHere || can('manageSettings'));
   const tone = failed || (!went && deployFailed) ? 'failed' : state === 'building' || (!went && deploy) ? 'building' : 'ok';
   return <div class="live-card" ref={card} data-state={tone}
     role={failed ? 'alert' : 'status'}>
@@ -167,7 +167,9 @@ export function Live() {
           ? <p>{t('pages.Live.you_can_keep_working_this')}</p>
           : line && <p>{line}</p>}
       {!failed && !!went?.older && <p><Button variant="ghost" onClick={() => { const { look } = went; dismiss(); look?.(); }}>{went.older}</Button></p>}
-      {homeless && <p class="live-address">{t('publish.said.noAddress')} <a href="?tab=Site%20settings">{t('publish.said.addAddress')}</a></p>}
+      {homeless && <p class="live-address">{result?.onlyHere
+        ? <>{t('publish.said.onlyHere')} <a href="https://docs.gessocms.com/run/internet/" target="_blank" rel="noopener noreferrer">{t('pages.start.to_internet')}</a></>
+        : <>{t('publish.said.noAddress')} <a href="?tab=Site%20settings">{t('publish.said.addAddress')}</a></>}</p>}
       {!failed && !!went?.parts?.length && <p><PartsLeft parts={went.parts} /></p>}
       {!!went?.list && !went.menu && everywhere() && can('publish') && <p><a href="?tab=Navigation">{t('publish.said.toMenu', { list: went.list })}</a></p>}
       {deploy && <p class={status?.deploy?.state === 'running' ? '' : 'attention'}>{deploy}</p>}

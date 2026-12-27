@@ -440,6 +440,8 @@ struct Next {
     /// Without an address there are no feeds, no sitemap and no previews when
     /// somebody shares a page.
     needs_address: bool,
+    /// Old addresses of feeds that lead nowhere until then.
+    feeds_wait: i64,
     /// Were public at the old site, and are drafts here.
     drafts: i64,
     needs_approval: bool,
@@ -473,8 +475,13 @@ async fn next_steps(state: &AppState, job: &Job) -> Res<Next> {
         .ok_or_else(ApiError::not_found)?;
     let default = state.config.site_url.as_deref();
     let look = crate::appearance::load_in(&mut conn, &job.site_id).await?;
+    let needs_address = crate::publish::public_url(&site, None, default).is_empty();
     Ok(Next {
-        needs_address: crate::publish::public_url(&site, None, default).is_empty(),
+        needs_address,
+        feeds_wait: match needs_address {
+            true => imports::feeds_in(&mut conn, &job.id).await?,
+            false => 0,
+        },
         drafts,
         planned,
         needs_approval: approvals::required(&mut conn, &job.site_id).await?,
@@ -542,6 +549,7 @@ async fn plan_json(state: &AppState, job: &Job, user: &AuthUser) -> Res<Json<Val
         Some((id, _)) => pages::get_in(&mut conn, &id).await?.map(|p| p.title),
         None => None,
     };
+    let address = crate::publish::address_of_site(state, &mut conn, &job.site_id).await?;
     drop(conn);
     let view = tokio::task::spawn_blocking(move || {
         let Made {
@@ -559,6 +567,7 @@ async fn plan_json(state: &AppState, job: &Job, user: &AuthUser) -> Res<Json<Val
             &members,
             &rights,
             front.as_deref(),
+            address.is_some(),
         )
     });
     Ok(Json(view.await.map_err(|_| ApiError::internal())?))

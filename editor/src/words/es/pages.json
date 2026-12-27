@@ -1165,6 +1165,10 @@
     "Start with a draft. You decide when to publish. Coming from WordPress or another system? Give your site a name and {button}.",
     "Empieza con un borrador. Tú decides cuándo publicar. ¿Vienes de WordPress u otro sistema? Ponle nombre a tu sitio e {button}."
   ],
+  "Dashboard.still_open": [
+    "One question is still open.",
+    "Queda una pregunta sin responder."
+  ],
   "Dashboard.title": [
     "Title",
     "Título"
@@ -7723,6 +7727,10 @@
     "{hello}, {name}",
     "{hello}, {name}"
   ],
+  "home.here": [
+    "Your site is online, so far only on this computer.",
+    "Tu sitio está en línea, por ahora solo en este equipo."
+  ],
   "home.home_waits": [
     "Your home page is not online yet.",
     "Tu página de inicio aún no está en línea."
@@ -9171,6 +9179,14 @@
     "It has changes by somebody else, or waits for a review.",
     "Tiene cambios de otra persona o espera una revisión."
   ],
+  "start.here": [
+    "Your site is online on this computer",
+    "Tu sitio está en línea en este equipo"
+  ],
+  "start.here_hint": [
+    "Its address only works here. Others can open it once you put it on the internet.",
+    "Su dirección solo funciona aquí. Otras personas podrán abrirlo cuando lo pongas en internet."
+  ],
   "start.hide": [
     "Hide them",
     "Ocultarlas"
@@ -9378,6 +9394,10 @@
   "start.title": [
     "Put your site online",
     "Publica tu sitio"
+  ],
+  "start.to_internet": [
+    "Put your site on the internet",
+    "Poner tu sitio en internet"
   ],
   "start.undo": [
     "Undo",

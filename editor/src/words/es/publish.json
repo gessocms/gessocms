@@ -951,6 +951,10 @@
     "The pages that used it have the built-in layout until you publish a layout again.",
     "Las páginas que la usaban tienen la maquetación incluida hasta que publiques una de nuevo."
   ],
+  "said.onlyHere": [
+    "So far it opens only on this computer.",
+    "Por ahora solo se abre en este equipo."
+  ],
   "said.part": [
     "The pages that show it have the new version now.",
     "Las páginas que la muestran ya tienen la versión nueva."

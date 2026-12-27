@@ -15,7 +15,7 @@ for (const [width, height] of [[1440, 900], [768, 1024], [390, 844]]) {
     const browser = surfaceOf(engine)?.context().browser();
     if (!browser) throw new Error('no live browser');
     expect(await tryTheDemo(browser, BIN, width, height)).toEqual({
-      ends: true, install: true, published: 1, seen: 0,
+      ends: true, install: true, sight: true, published: 1, seen: 0,
       sent: '/demo?again', outside: [], errors: [],
     });
   });

@@ -7,7 +7,7 @@ import { button } from './screens.ts';
 /** What one visitor finds at one width, and what somebody else finds at the same address. */
 export function tryTheDemo(browser: Browser, bin: string, width: number, height: number) {
   return withServer(bin, async (base) => {
-    const mine = await browser.newContext({ viewport: { width, height } });
+    const mine = await browser.newContext({ viewport: { width, height }, hasTouch: width < 1000 });
     const theirs = await browser.newContext();
     try {
       const page = await mine.newPage();
@@ -27,7 +27,7 @@ export function tryTheDemo(browser: Browser, bin: string, width: number, height:
       await page.waitForURL(/\/editor\/\?page=/);
       const bar = page.locator('.demo-bar');
       await bar.waitFor();
-      const hint = bar.getByText('Click a price and change it.');
+      const hint = bar.getByText(width < 1000 ? 'Tap a price and change it.' : 'Click a price and change it.');
       await hint.waitFor();
       const price = canvasOf(page).getByText('€18', { exact: true });
       await price.waitFor();
@@ -37,6 +37,11 @@ export function tryTheDemo(browser: Browser, bin: string, width: number, height:
         return el.contains(document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2));
       });
       const install = await free();
+      // The first price, which the hint speaks of, is in sight above the bar.
+      const first = await canvasOf(page).getByText('€14', { exact: true }).elementHandle();
+      const above = async () => (await first!.boundingBox())!.y + (await first!.boundingBox())!.height <= (await bar.boundingBox())!.y;
+      for (let tries = 0; tries < 30 && !(await above()); tries++) await page.waitForTimeout(100);
+      const sight = await above();
 
       await price.click();
       await page.keyboard.press('ControlOrMeta+a');
@@ -62,6 +67,7 @@ export function tryTheDemo(browser: Browser, bin: string, width: number, height:
       return {
         ends,
         install,
+        sight,
         published,
         seen,
         sent: stranger.url().replace(base, ''),

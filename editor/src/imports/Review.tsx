@@ -120,12 +120,14 @@ function WhatGoesLive({ plan, choices, change }: { plan: Plan; choices: Choices;
       ? t('imports.Review.this_site_asks_for_approval')
       : t('imports.Review.you_may_not_publish_so')}</p>;
   }
-  const n = goesOnline(plan);
+  const { all: n, groups } = goesOnline(plan);
   const silent = choices.publish === 'as_before' ? plan.collections.filter((c) => c.is_silent && c.target !== 'skip') : [];
   return <><Radios name="import-publish" legend={t('imports.Review.what_goes_online')} value={choices.publish} change={(publish) => change({ ...choices, publish })} options={[
-    ['as_before', t('imports.Review.publish_what_was_public'), n || !silent.length
-      ? t('imports.Review.online_when_the_import_is', { n: count(n, t('imports.Review.entry_or_page_goes'), t('imports.Review.entries_and_pages_go')) })
-      : t('imports.Review.the_file_does_not_say')],
+    ['as_before', t('imports.Review.publish_what_was_public'), [
+      n === groups && silent.length ? t('imports.Review.the_file_does_not_say') : '',
+      n || !silent.length ? t('imports.Review.online_when_the_import_is', { n: count(n, t('imports.Review.entry_or_page_goes'), t('imports.Review.entries_and_pages_go')) }) : '',
+      groups ? t('imports.Review.of_them_groups', { count: groups, number: groups.toLocaleString() }) : '',
+    ].filter(Boolean).join(' ')],
     ['drafts', t('imports.Review.bring_everything_in_as_drafts'), t('imports.Review.nothing_changes_for_visitors_you')],
   ]} />
     {silent.map((c) => <Check key={c.source} on={choices.public.includes(c.source)}
@@ -313,8 +315,9 @@ export function Review({ job, started }: { job: Job; started: (job: Job) => void
       <Check on={choices.redirects} change={(on) => void change({ ...choices, redirects: on })}>
         {t('imports.Review.lead_visitors_from_the_old')}{redirects.total > 0 && ` (${redirects.total.toLocaleString()})`}
       </Check>
+      {plan.feeds_wait > 0 && <p>{t('imports.Review.feeds_wait', { count: plan.feeds_wait, number: plan.feeds_wait.toLocaleString() })}</p>}
       {redirects.total > 0 && <Fold title={t('imports.Review.which_ones')}>
-        <ul class="import-list">{redirects.list.map((r) => <li key={r.from}><code>{r.from}</code><small>→ /{r.to}{r.to && '/'}</small></li>)}</ul>
+        <ul class="import-list">{redirects.list.map((r) => <li key={r.from}><code>{r.from}</code><small>→ /{r.to}{r.to && !r.to.endsWith('.xml') && '/'}</small></li>)}</ul>
         <More total={redirects.total} shown={redirects.list.length} />
       </Fold>}
     </section>}

@@ -318,3 +318,15 @@ it('offers the home page and what it leads to once other pages are online', asyn
   expect(ticked()).toEqual([true, true, false]);
   expect(go().textContent).toBe('Put the home page and Contact online');
 });
+
+it('says that visitors see the site only when others can open it', async () => {
+  const done = async (onlyHere: boolean) => {
+    await act(() => render(<Start siteId="s" url="http://localhost:4747/" onlyHere={onlyHere} changed={changed} />, host));
+    return host.textContent!;
+  };
+  expect(await done(false)).toContain('Your site is onlineVisitors can see it now.');
+  const here = await done(true);
+  expect(here).toContain('Your site is online on this computer');
+  expect(here).not.toContain('Visitors can see it now');
+  expect([...host.querySelectorAll('a')].map((a) => a.href)).toContain('https://docs.gessocms.com/run/internet/');
+});

@@ -328,7 +328,7 @@ export function picturesAndDate(browser: Browser, bin: string) {
     await saved(editor);
     await button(editor, 'Publish').click();
     await button(editor, 'Put the old version back online').waitFor();
-    await editor.locator('.live-card').getByText('Search engines and feeds need the web address of the site.').waitFor();
+    await editor.locator('.live-card').getByText('So far it opens only on this computer.').waitFor();
 
     await visitor.goto(`${base}/products/`);
     const listed = visitor.getByRole('link', { name: /Oak chair|Ash bench/ });

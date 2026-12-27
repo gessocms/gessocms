@@ -895,6 +895,47 @@ async fn a_site_is_online_with_its_home_page() {
     drop(app);
 }
 
+/// On somebody's own computer a site is online for nobody else, until it has an
+/// address of its own or was sent to a host.
+#[tokio::test]
+async fn a_site_on_one_computer_does_not_say_that_visitors_see_it() {
+    let app = App::new().await;
+    let owner = app.person("ada", "owner").await;
+    let home = app.page("").await;
+    let set = |sql: &'static str| sqlx::query(sql).execute(&app.pool);
+    set("UPDATE sites SET domain = ''").await.unwrap();
+    let desk = || async { owner.get("/sites/s/desk").await.expect(200).json()["onlyHere"].take() };
+    assert_eq!(desk().await, Value::Null, "nothing is online");
+    let said = owner.publish(&format!("/pages/{home}")).await;
+    assert_eq!(said.expect(200).json()["onlyHere"], true);
+    assert_eq!(desk().await, true);
+
+    set("UPDATE sites SET domain = 'oak.example'")
+        .await
+        .unwrap();
+    assert_eq!(desk().await, Value::Null);
+    set("UPDATE sites SET domain = ''").await.unwrap();
+    assert_eq!(desk().await, true);
+    set(
+        "INSERT INTO deploy_targets (kind, config, auto_deploy, last_deployed_at, updated_at)
+         VALUES ('webhook', '{}', 0, 1, 1)",
+    )
+    .await
+    .unwrap();
+    assert_eq!(desk().await, Value::Null);
+    set("DELETE FROM deploy_targets").await.unwrap();
+    for (origin, here) in [
+        ("http://127.0.0.1:4747", true),
+        ("https://cms.example", false),
+        ("http://192.168.1.20:4747", false),
+    ] {
+        let mut state = app.state.clone();
+        state.origin = origin.into();
+        let said = crate::publish::only_here(&state, SITE).await.unwrap();
+        assert_eq!(said, here, "{origin}");
+    }
+}
+
 /// A starter for one trade needs only the details of the place: what it says
 /// on its home page is ours to suggest, and its prices stand on another page.
 #[tokio::test]

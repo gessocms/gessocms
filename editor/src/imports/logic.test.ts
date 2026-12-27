@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Choices, Job, Outcome, Plan, Progress, Step } from './api';
 import {
-  fieldTargetOf, found, linkTo, listOf, listPages, nameOf, oldAddress, overall, results, stateOf, staysBehind, targetOf, toggled, withCollection,
+  fieldTargetOf, found, goesOnline, linkTo, listOf, listPages, nameOf, oldAddress, overall, results, stateOf, staysBehind, targetOf, toggled, withCollection,
   withField, withKind,
 } from './logic';
 
@@ -41,6 +41,18 @@ describe('how far an import is', () => {
 it('tells an import that stopped from an undo that stopped', () => {
   expect(stateOf({ state: 'failed', is_undo: false })).toBe('Stopped');
   expect(stateOf({ state: 'failed', is_undo: true })).toBe('Taken back in part');
+});
+
+it('counts everything that goes online, as the report does', () => {
+  const list = (kind: string, n: number) => ({ kind, counts: { public: n } });
+  const plan = { collections: [list('posts', 3), list('terms', 2), list('authors', 1)], pages: { counts: { public: 1 } } } as unknown as Plan;
+  expect(goesOnline(plan)).toEqual({ all: 7, groups: 3 });
+});
+
+it('says of old feed addresses that they wait for the address of the site', () => {
+  const progress = [step('redirect', { done: 9 })];
+  expect(results({ progress, next: { feeds_wait: 4 } as Job['next'] })).toEqual(['9 old addresses lead to their new pages (4 for feeds, once the site has its web address)']);
+  expect(results({ progress, next: { feeds_wait: 0 } as Job['next'] })).toEqual(['9 old addresses lead to their new pages']);
 });
 
 it('says what an import came to', () => {

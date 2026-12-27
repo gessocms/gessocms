@@ -31,7 +31,7 @@ test('the first own post on a starter gives a site that visitors can use', { tim
 
 test('a new account and a site for one’s trade ask each thing once and where it is seen', { timeout: 120_000 }, async ({ app }) => {
   await app.open('/healthz');
-  expect(await firstMinutes(surfaceOf(engine)!.page().context().browser()!, BIN)).toEqual({ rules: [1, 1], near: true, seen: true, plain: true });
+  expect(await firstMinutes(surfaceOf(engine)!.page().context().browser()!, BIN)).toEqual({ rules: [1, 1], near: true, seen: true, reached: [true, true, true, true, true], plain: true });
 });
 
 test('an emptied detail puts nothing of the example online', { timeout: 120_000 }, async ({ app }) => {

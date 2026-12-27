@@ -33,6 +33,8 @@ export interface JobRow {
 /** What may still be left to do after an import. */
 export interface Next {
   needs_address: boolean;
+  /** Old addresses of feeds that lead nowhere until then. */
+  feeds_wait?: number;
   /** Were public or planned at the old site, and are drafts here. */
   drafts: number;
   needs_approval: boolean;
@@ -163,6 +165,8 @@ export interface Plan {
   site_front: string | null;
   conflicts: Listed<{ wanted: string; given: string | null; origin: { title: string } }>;
   redirects: Listed<{ from: string; to: string }>;
+  /** Those of them that are for feeds, which a site only has once it has an address. */
+  feeds_wait: number;
   lost: Listed<Lost>;
   links: { updated: number; broken: number; list: { href: string; origin: { title: string } }[] };
   files: { total: number; download: number; unused: number; hosts: { name: string; files: number }[] };

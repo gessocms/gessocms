@@ -249,6 +249,7 @@
   "said.noAddress": "Search engines and feeds need the web address of the site.",
   "said.offline": "Visitors no longer find it. The draft stays here.",
   "said.offlineDesign": "The pages that used it have the built-in layout until you publish a layout again.",
+  "said.onlyHere": "So far it opens only on this computer.",
   "said.part": "The pages that show it have the new version now.",
   "said.partUnseen": "Visitors see it once a page with it is published.",
   "said.parts": {

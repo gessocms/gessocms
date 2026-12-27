@@ -4,6 +4,7 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Job, Progress } from './api';
 import { JobView } from './JobView';
+import { DESK } from '../pages/deskChanged';
 
 const page: Progress = { step: 'page', total: 1, pending: 0, done: 1, reused: 0, skipped: 0, failed: 0, undone: 0, to_publish: 0, published: 0 };
 const nothing = { run: false, cancel: false, resume: false, skip_missing: false, fetch_again: false, publish: false, undo: false, delete: false };
@@ -225,4 +226,17 @@ it('does not offer to start an import whose file is gone', async () => {
   expect(button('Start the import')).toBeUndefined();
   expect(button('Throw this file away')).toBeDefined();
   expect(calls).not.toContain('GET /plan');
+});
+
+it('has the menu read again what there is, once an import ends', async () => {
+  const asks = vi.fn();
+  addEventListener(DESK, asks);
+  const answers: Record<string, [number, unknown]> = { 'GET ': [200, job({ state: 'running' })] };
+  await show(job({}), answers);
+  expect(box.querySelector('.import-steps')).not.toBeNull();
+  expect(asks).not.toHaveBeenCalled();
+  answers['GET '] = [200, job({})];
+  // It asks once a second how far the server is.
+  await vi.waitFor(() => expect(asks).toHaveBeenCalled(), { timeout: 3000 });
+  removeEventListener(DESK, asks);
 });

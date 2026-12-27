@@ -181,9 +181,10 @@ export function withKind(choices: Choices, collection: string, field: string, ki
   return { ...choices, kinds: { ...choices.kinds, [collection]: { ...choices.kinds[collection], [field]: kind } } };
 }
 
-/** Entries and pages visitors get. Categories, tags and writers come along with them. */
-export function goesOnline(plan: Plan): number {
-  return plan.collections.reduce((sum, c) => sum + (c.kind === 'terms' || c.kind === 'authors' ? 0 : c.counts.public), plan.pages.counts.public);
+/** Items and pages visitors get, as the report counts them, and how many of them are categories, tags and writers. */
+export function goesOnline(plan: Plan): { all: number; groups: number } {
+  const sum = (list: PlannedCollection[]) => list.reduce((n, c) => n + c.counts.public, 0);
+  return { all: sum(plan.collections) + plan.pages.counts.public, groups: sum(plan.collections.filter((c) => c.kind === 'terms' || c.kind === 'authors')) };
 }
 
 export function toggled(list: string[], value: string, on: boolean): string[] {
@@ -256,7 +257,7 @@ export function linkTo(kind: string | null, id: string | null): string {
 }
 
 /** What an import came to, in a few lines. */
-export function results(job: Pick<Job, 'progress'>, report?: Pick<Report, 'menu' | 'look'>): string[] {
+export function results(job: Pick<Job, 'progress' | 'next'>, report?: Pick<Report, 'menu' | 'look'>): string[] {
   const of = (step: Step) => job.progress.find((p) => p.step === step);
   const lines: string[] = [];
   const say = (step: Step, one: string, many: string, made = [one, many] as const) => {
@@ -271,6 +272,7 @@ export function results(job: Pick<Job, 'progress'>, report?: Pick<Report, 'menu'
       p.reused && t('imports.logic.here_already_2', { reused: p.reused.toLocaleString() }),
       p.skipped && t('imports.logic.left_out', { skipped: p.skipped.toLocaleString() }),
       p.failed && t('imports.logic.failed', { failed: p.failed.toLocaleString() }),
+      step === 'redirect' && !!job.next?.feeds_wait && t('imports.logic.for_feeds', { feeds: job.next.feeds_wait.toLocaleString() }),
     ].filter((part): part is string => !!part);
     lines.push(count(p.done, ...made) + (extra.length ? ` (${extra.join(', ')})` : ''));
   };

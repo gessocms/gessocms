@@ -40,6 +40,18 @@ export function firstMinutes(browser: Browser, bin: string) {
         const { x, y, width, height } = input.getBoundingClientRect();
         return document.elementFromPoint(x + width / 2, y + height / 2) === input;
       });
+      // Neither the question nor what the keyboard reaches lies below the bar at the bottom.
+      const free = (el: Element) => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        const top = document.elementFromPoint(x + width / 2, y + height / 2);
+        return !!top && (el.contains(top) || top.contains(el));
+      };
+      await button(page, 'One question is still open.').click();
+      const reached = [await question.evaluate(free)];
+      for (let k = 0; k < 4; k++) {
+        await page.keyboard.press('ArrowRight');
+        reached.push(await page.evaluate(() => document.activeElement!.getAttribute('name') === 'kind') && await question.locator(':focus').evaluate(free));
+      }
       const near = Math.abs(below!.y - above!.y - above!.height) < 40;
       await question.getByText('Hair', { exact: false }).first().click();
       await button(page, 'Create site').click();
@@ -51,7 +63,7 @@ export function firstMinutes(browser: Browser, bin: string) {
       await out.waitFor({ state: 'attached' });
       const color = (el: Element) => getComputedStyle(el).color;
       const plain = (await out.evaluate(color)) === (await page.locator('.action-list > .account-trigger').evaluate(color));
-      return { rules, near, seen, plain };
+      return { rules, near, seen, reached, plain };
     } finally {
       await context.close();
     }

@@ -27,7 +27,7 @@ const plan: Plan = {
   look: { can: false, reason: null, colours: [], fonts: [], sizes: 0 }, forms: { total: 0, list: [], reason: null }, decisions: { total: 0, list: [] },
   known: null, aside: { total: 0, list: [] }, scheduled: 0,
   home: null, can_start: false, front: false, site_front: null,
-  conflicts: { total: 0, list: [] }, redirects: { total: 0, list: [] }, lost: { total: 0, list: [] },
+  conflicts: { total: 0, list: [] }, redirects: { total: 0, list: [] }, feeds_wait: 0, lost: { total: 0, list: [] },
   links: { updated: 0, broken: 0, list: [] },
   files: { total: 0, download: 0, unused: 0, hosts: [] },
   people: [], members: [], menus: [], comments: { total: 0, approved: 0 }, notes: [],
@@ -215,4 +215,17 @@ it('answers one question about a location, or all of them', async () => {
   const select = box.querySelector<HTMLSelectElement>('.import-decisions select')!;
   await act(() => { select.value = 'own'; select.dispatchEvent(new Event('change', { bubbles: true })); });
   expect(sent[1]!.body.decisions).toEqual({ d1: 'own', d2: 'common' });
+});
+
+it('names the categories that go online too, and the feeds that wait', async () => {
+  const [posts] = plan.collections;
+  server({
+    ...plan, feeds_wait: 4, redirects: { total: 9, list: [{ from: '/feed', to: 'blog/feed.xml' }, { from: '/?p=4', to: 'blog/oak' }] },
+    collections: [posts, { ...posts, source: 'category', name: 'Categories', kind: 'terms', target: { new: 'categories' }, counts: totals(2) }],
+  });
+  await show();
+  expect(box.textContent).toContain('5 items and pages go online when the import is done.');
+  expect(box.textContent).toContain('2 of them are for categories, tags and authors.');
+  expect(box.textContent).toContain('4 of them are for feeds. They work once your site has its web address.');
+  expect([...box.querySelectorAll('.import-list small')].map((to) => to.textContent)).toEqual(expect.arrayContaining(['→ /blog/feed.xml', '→ /blog/oak/']));
 });

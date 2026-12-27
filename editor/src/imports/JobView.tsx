@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { FunctionComponent } from 'preact';
 import { messageOf } from '../api/message';
 import { collectionsChanged } from '../collections/changed';
+import { deskChanged } from '../pages/deskChanged';
 import { viewUrl } from '../pages/views';
 import { withApproval } from '../pages/approvals';
 import { can } from '../state/role';
@@ -110,9 +111,9 @@ export function JobView({ id, siteId }: { id: string; siteId: string }) {
     const timer = setTimeout(() => again((n) => n + 1), lost ? 5000 : 1000);
     return () => clearTimeout(timer);
   }, [job, lost]);
-  // What it made, or took away again, has its place in the menu.
+  // What it made, or took away again, has its place in the menu: collections, and messages once there is a form.
   const active = !!job && isActive(job);
-  useEffect(() => (active ? collectionsChanged : undefined), [active]);
+  useEffect(() => (active ? () => { collectionsChanged(); deskChanged(); } : undefined), [active]);
 
   async function act(action: () => Promise<Job | undefined>) {
     wait(true);

@@ -27,6 +27,7 @@ pub(super) fn view(
     members: &[Member],
     rights: &Rights,
     front: Option<&str>,
+    has_address: bool,
 ) -> Value {
     let pairs = plan.collections.iter().zip(&bundle.collections);
     let site = current.snapshot.collections.iter().map(|c| {
@@ -58,7 +59,10 @@ pub(super) fn view(
         // Title of the start page the site has.
         "site_front": front,
         "conflicts": cut(&conflicts),
-        "redirects": cut(&plan.redirects),
+        // The report counts them together too.
+        "redirects": cut(&plan.redirects.iter().chain(&plan.feeds).collect::<Vec<_>>()),
+        // Lead nowhere yet: there is no feed as long as the site has no address.
+        "feeds_wait": if has_address { 0 } else { plan.feeds.len() },
         "lost": cut(&plan.lost),
         "links": {
             "updated": plan.links.updated,

@@ -522,6 +522,7 @@ async fn publish(
     let (exported, error) = owed.pay_and_tell().await;
     let missing = media::missing_images(&state, &draft).await?;
     let (path, url) = address_of(&state, &about).await?;
+    let only_here = only_here(&state, &about.site).await?;
     let slug = Some(&about.slug).filter(|slug| is_address(slug));
     Ok(Json(json!({
         "id": target.id,
@@ -538,6 +539,8 @@ async fn publish(
         "missingImages": missing,
         "path": path,
         "url": url,
+        // Visitors cannot open that yet.
+        "onlyHere": only_here,
     })))
 }
 
@@ -821,6 +824,22 @@ pub(crate) async fn address_of_site(
         .ok_or_else(ApiError::not_found)?;
     let address = public_url(&site, None, state.config.site_url.as_deref());
     Ok((!address.is_empty()).then_some(address))
+}
+
+/// Whether nobody but this computer can open the site as far as Gesso knows: it answers at
+/// `localhost`, has no public address, and was never sent to a host.
+pub(crate) async fn only_here(state: &AppState, site: &str) -> Result<bool, ApiError> {
+    let host = crate::http::origin_host(&state.origin);
+    if !host.is_some_and(crate::http::is_loopback_host) {
+        return Ok(false);
+    }
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    if address_of_site(state, &mut conn, site).await?.is_some() {
+        return Ok(false);
+    }
+    drop(conn);
+    let hosts = gesso_db::deploy::list(&state.pool).await?;
+    Ok(hosts.iter().all(|host| host.last_deployed_at.is_none()))
 }
 
 /// The link to a page or an item as visitors see it now; `None` when it has no

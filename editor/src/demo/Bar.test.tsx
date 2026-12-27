@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GessoHost } from '../state';
 import { Bar } from './Bar';
 
@@ -9,10 +9,10 @@ let place: HTMLElement;
 beforeEach(() => vi.useFakeTimers({ now: new Date(2026, 0, 1, 13, 32) }));
 afterEach(() => { act(() => render(null, place)); place.remove(); vi.useRealTimers(); });
 
-function editorAt(page: string) {
+function editorAt(page: string, root?: object) {
   let changed = false;
   const listeners = new Set<() => void>();
-  const store = { canUndo: () => changed, subscribe: (fn: () => void) => { listeners.add(fn); return () => listeners.delete(fn); } };
+  const store = { getState: () => ({ page: { id: page, root } }), canUndo: () => changed, subscribe: (fn: () => void) => { listeners.add(fn); return () => listeners.delete(fn); } };
   const host = { store, useDoc: (pick: (state: unknown) => unknown) => pick({ page: { id: page } }) } as unknown as GessoHost;
   place = document.body.appendChild(document.createElement('div'));
   act(() => render(<Bar until={Date.now() + 3_600_000} page="prices" host={host} />, place));
@@ -40,4 +40,39 @@ it('offers a new copy when the time is over', () => {
   expect(place.textContent).toContain('Your copy of the demo is gone.');
   expect(place.querySelector<HTMLAnchorElement>('.button')!.getAttribute('href')).toBe('/demo?again');
   expect(vi.getTimerCount()).toBe(0);
+});
+
+describe('on a phone', () => {
+  const price = { id: 'n1', type: 'heading', props: { text: '€14', level: 3 }, children: [] };
+  const post = vi.fn();
+  let frame: HTMLIFrameElement;
+  const at = (y: number) => act(() => void dispatchEvent(new MessageEvent('message', { source: frame.contentWindow, data: { type: 'gesso:act', what: 'at', id: 'n1', x: 24, y, width: 40, height: 30 } })));
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    frame = document.body.appendChild(Object.assign(document.createElement('iframe'), { className: 'canvas-frame' }));
+    Object.defineProperty(frame, 'contentWindow', { value: { postMessage: post } });
+    frame.getBoundingClientRect = () => ({ top: 68 }) as DOMRect;
+  });
+  afterEach(() => { frame.remove(); post.mockClear(); vi.unstubAllGlobals(); });
+
+  it('brings the first price above the bar, once, and speaks of a finger', () => {
+    editorAt('prices', { id: 'r', type: 'page', props: {}, children: [{ id: 't', type: 'text', props: { text: 'From €9' }, children: [] }, price] });
+    expect(place.textContent).toContain('Tap a price and change it.');
+    place.querySelector<HTMLElement>('.demo-bar')!.getBoundingClientRect = () => ({ top: 700 }) as DOMRect;
+    act(() => void vi.advanceTimersByTime(250));
+    expect(post).toHaveBeenLastCalledWith({ type: 'gesso:where', id: 'n1' }, '*');
+    at(624);
+    expect(post).toHaveBeenLastCalledWith({ type: 'gesso:scroll', by: 68 + 624 + 30 + 24 - 700 }, '*');
+    const said = post.mock.calls.length;
+    act(() => void vi.advanceTimersByTime(5000));
+    at(624);
+    expect(post).toHaveBeenCalledTimes(said);
+  });
+
+  it('leaves the page where it is when the price can be seen', () => {
+    editorAt('prices', price);
+    place.querySelector<HTMLElement>('.demo-bar')!.getBoundingClientRect = () => ({ top: 700 }) as DOMRect;
+    at(300);
+    expect(post).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'gesso:scroll' }), '*');
+  });
 });

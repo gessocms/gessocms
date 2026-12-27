@@ -626,6 +626,18 @@ pub async fn planned(pool: &SqlitePool, id: &str) -> Result<i64, DbError> {
     .await?)
 }
 
+/// Old addresses of feeds that lead to a content type since an import. Nothing
+/// else that is led on has no page or item as its target.
+pub async fn feeds_in(conn: &mut SqliteConnection, id: &str) -> Result<i64, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT count(*) FROM import_entries
+         WHERE job_id = ? AND step = 'redirect' AND state = 'done' AND target_id IS NULL",
+    )
+    .bind(id)
+    .fetch_one(conn)
+    .await?)
+}
+
 /// Pages of the site that visitors look for since an import, and that are
 /// drafts: the start page, and lists of collections it put something online
 /// in. Id, title and path. Those that [`unpublished`] counts wait for the same
