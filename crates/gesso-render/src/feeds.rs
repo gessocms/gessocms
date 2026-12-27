@@ -193,8 +193,9 @@ impl FeedEntry {
     }
 }
 
-/// `2026-12-31T09:30:00Z` as `Thu, 31 Dec 2026 09:30:00 GMT`.
-fn rfc822(utc: &str) -> Option<String> {
+/// `2026-12-31T09:30:00Z` as `Thu, 31 Dec 2026 09:30:00 GMT`, for a feed or a
+/// mail.
+pub fn rfc822(utc: &str) -> Option<String> {
     const DAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
     const MONTHS: [&str; 12] = [
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",

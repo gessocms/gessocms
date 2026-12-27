@@ -80,7 +80,7 @@ pub use ext::{
     catalog, extra_files, manifest, merge_config, Category, ConfigError, ExtensionRuntime,
     Manifest, Permission, CATEGORIES,
 };
-pub use feeds::{Feed, FeedEntry, FEED_ENTRIES};
+pub use feeds::{rfc822, Feed, FeedEntry, FEED_ENTRIES};
 pub use format::Formats;
 pub use head::{
     check_head_html, sanitize_favicon, sanitize_head_html, HeadCheck, RemovedTag, MAX_HEAD_HTML,
