@@ -272,6 +272,10 @@ pub struct PageLinks {
     /// From 1.
     pub page: u32,
     pub pages: u32,
+    /// The first page has the newest, and the others are counted from the
+    /// oldest end: page 2 is the last one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub from_oldest: bool,
 }
 
 impl RenderPage {

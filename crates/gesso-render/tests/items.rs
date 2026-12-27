@@ -150,6 +150,7 @@ fn a_later_page_of_a_list_has_its_own_address_and_name() {
         node: "list".into(),
         page: 2,
         pages: 3,
+        from_oldest: false,
     });
     let site = site(page);
     let html = html(&site);
@@ -276,9 +277,9 @@ fn a_tree_says_what_it_was_filled_from() {
     // Only what is on this page counts, found or not.
     assert_eq!(second.reads.items, ["ann", "gone"]);
     assert_eq!(second.reads.lists.len(), 1);
-    let (shown, total) = resolver.shown(&second.reads.lists[0], at(1).item);
-    let ids: Vec<&str> = shown.iter().map(|i| i.id.as_str()).collect();
-    assert_eq!((ids, total), (vec!["p3"], 2));
+    let seen = resolver.shown(&second.reads.lists[0], at(1).item);
+    let ids: Vec<&str> = seen.items.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(ids, ["p3"]);
     let first = resolver.resolve(&tree, at(1)).unwrap();
     assert_eq!(first.reads.items, ["ann"]);
     assert_eq!(first.reads.lists[0].page, 1);

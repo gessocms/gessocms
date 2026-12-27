@@ -1467,6 +1467,7 @@ fn fill(mut page: RenderPage, at: At<'_>, resolver: &Resolver<'_>) -> Result<Fil
         node: p.node,
         page: p.page,
         pages: p.pages,
+        from_oldest: p.from_oldest,
     });
     Ok(Filled {
         page,
@@ -1522,10 +1523,11 @@ impl<'a> Hashes<'a> {
             }
         }
         for list in &reads.lists {
-            let (shown, total) = resolver.shown(list, current);
-            h.update(&(total as u64).to_le_bytes());
-            h.update(&(shown.len() as u64).to_le_bytes());
-            for item in shown {
+            let seen = resolver.shown(list, current);
+            for number in seen.about.into_iter().chain([seen.items.len()]) {
+                h.update(&(number as u64).to_le_bytes());
+            }
+            for item in seen.items {
                 h.update(&self.of(&item.id));
             }
         }

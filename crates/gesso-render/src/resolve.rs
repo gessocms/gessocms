@@ -139,14 +139,17 @@ pub struct ListRead {
     pub collection: String,
     pub list: ListConfig,
     pub page: u32,
+    /// It is spread over pages and its entries say their number.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub numbered: bool,
 }
 
 impl ListRead {
     /// The places among `matching` items that this page shows, and how many
-    /// the list has over all its pages.
+    /// the list has over all its pages. `sort` is the order of the collection.
     #[must_use]
-    pub fn window(&self, matching: usize) -> (std::ops::Range<usize>, usize) {
-        let (from, to) = page_of(&self.list, self.page, matching);
+    pub fn window(&self, matching: usize, sort: &[SortKey]) -> (std::ops::Range<usize>, usize) {
+        let (from, to) = page_of(&self.list, self.page, matching, is_stream(&self.list, sort));
         (from..to, total_of(&self.list, matching))
     }
 
@@ -244,6 +247,17 @@ pub struct Paging {
     pub page: u32,
     /// At least 1, also for an empty list.
     pub pages: u32,
+    /// See [`is_stream`].
+    pub from_oldest: bool,
+}
+
+/// What one page of a list depends on.
+#[derive(Debug, Clone)]
+pub struct Seen<'a> {
+    pub items: Vec<&'a CollectionItem>,
+    /// What it says about the list besides them. As long as both are the same,
+    /// so is the page.
+    pub about: [usize; 2],
 }
 
 /// A list that has more items than it can show, and does not say so itself
@@ -564,6 +578,10 @@ impl<'a> Resolver<'a> {
         let Some(&c) = self.slugs.get(collection) else {
             return Vec::new();
         };
+        if config.near {
+            let near = self.near(c, config, current);
+            return near.iter().map(|&i| self.at(c, i as usize)).collect();
+        }
         let limit = config.limit.map_or(usize::MAX, |n| n as usize);
         let order = self.order(c, config, current, usize::MAX);
         order
@@ -627,20 +645,38 @@ impl<'a> Resolver<'a> {
         out
     }
 
-    /// The entries on one page of a list, in order, and how many it has over
-    /// all its pages.
+    /// The entries on one page of a list, in order.
     #[must_use]
     pub fn shown(
         &self,
         read: &ListRead,
         current: Option<Current<'_>>,
-    ) -> (Vec<&'a CollectionItem>, usize) {
+    ) -> Seen<'a> {
         let Some(&c) = self.slugs.get(read.collection.as_str()) else {
-            return (Vec::new(), 0);
+            return Seen {
+                items: Vec::new(),
+                about: [0, 0],
+            };
         };
         let slice = self.slice(c, &read.list, current, read.page);
         let shown = slice.shown().iter().map(|&i| self.at(c, i as usize));
-        (shown.collect(), slice.total)
+        // Of a list counted from its oldest end, a page only knows the pages
+        // next to it, so that one more changes no others.
+        let about = match read.list.per_page.filter(|_| slice.from_oldest) {
+            Some(_) if read.numbered => [slice.total, slice.first],
+            Some(per_page) => {
+                let pages = pages_of(slice.total, per_page) as usize;
+                match read.page {
+                    0 | 1 => [pages, 0],
+                    page => [pages.saturating_sub(page as usize).min(2), 1],
+                }
+            }
+            None => [slice.total, 0],
+        };
+        Seen {
+            items: shown.collect(),
+            about,
+        }
     }
 
     fn slice(
@@ -655,19 +691,32 @@ impl<'a> Resolver<'a> {
         if let Some(partly) = self.partly.filter(|p| !p.whole.contains(slug)) {
             return self.answered(partly, slug, config, current, page);
         }
+        if config.near {
+            let order = self.near(c, config, current);
+            return Slice {
+                first: 1,
+                total: order.len(),
+                from: 0,
+                to: order.len(),
+                order,
+                from_oldest: false,
+            };
+        }
         // Only pages and lists without a limit have to know how many match.
         let enough = match (config.limit, config.per_page) {
             (Some(limit), None) => offset + limit as usize,
             _ => usize::MAX,
         };
         let order = self.order(c, config, current, enough);
-        let (from, to) = page_of(config, page, order.len());
+        let from_oldest = is_stream(config, &self.collections[c].sort);
+        let (from, to) = page_of(config, page, order.len(), from_oldest);
         Slice {
             first: from.saturating_sub(offset) + 1,
             total: total_of(config, order.len()),
             order,
             from,
             to,
+            from_oldest,
         }
     }
 
@@ -686,9 +735,10 @@ impl<'a> Resolver<'a> {
                 collection: slug.to_owned(),
                 list: config.clone(),
                 page: config.per_page.map_or(1, |_| page.max(1)),
+                numbered: false,
             },
             current: current
-                .filter(|_| config.filter.iter().any(compares))
+                .filter(|_| config.near || config.filter.iter().any(compares))
                 .map(|current| current.item.id.clone()),
             folder: self.tongue.as_ref().map(|tongue| tongue.folder.clone()),
         };
@@ -702,15 +752,59 @@ impl<'a> Resolver<'a> {
         });
         let places = answer.ids.iter().filter_map(|id| self.ids.get(id.as_str()));
         let order: Order = places.map(|&(_, i)| i as u32).collect();
-        let before = config.per_page.map_or(0, |per| {
-            (question.read.page as usize - 1) * per.max(1) as usize
-        });
+        let sort = self.slugs.get(slug).map(|&c| &*self.collections[c].sort);
+        let sort = sort.unwrap_or_default();
+        let offset = config.offset.unwrap_or(0) as usize;
+        let (window, _) = question.read.window(offset + answer.total, sort);
         Slice {
-            first: before + 1,
+            first: window.start.saturating_sub(offset) + 1,
             total: answer.total,
             from: 0,
             to: order.len(),
             order,
+            from_oldest: is_stream(config, sort),
+        }
+    }
+
+    /// Positions of the items next to `current`, see [`ListConfig::near`]. For
+    /// an item that is not here yet it is where the list starts.
+    fn near(&self, c: usize, config: &ListConfig, current: Option<Current<'_>>) -> Order {
+        let plain = ListConfig {
+            near: false,
+            ..config.clone()
+        };
+        let all = self.order(c, &plain, current, usize::MAX);
+        let own = current.and_then(|current| self.ids.get(current.item.id.as_str()));
+        let own = own.filter(|(of, _)| *of == c).map(|&(_, i)| i as u32);
+        // A filter may leave out the item itself, so its place among all counts.
+        let places = self.local.map_or(self, |(_, whole)| whole).places(c, &plain);
+        let place = own.map(|own| places[own as usize]);
+        let at = place.filter(|&place| place != u32::MAX).map_or(0, |place| {
+            all.partition_point(|&i| places[i as usize] <= place)
+        });
+        let most = config.limit.unwrap_or(MAX_LIST_ITEMS) as usize;
+        let (before, behind) = all.split_at(at);
+        let next = behind.iter().chain(before.iter().rev()).copied();
+        next.filter(|&i| Some(i) != own).take(most).collect()
+    }
+
+    /// The place of each item of a collection in the order of a list.
+    fn places(&self, c: usize, config: &ListConfig) -> Order {
+        let sort = self.sort_of(c, config);
+        self.cached(c, &serde_json::json!(["places", sort]), || {
+            let sorted = self.cached(c, &serde_json::json!([sort]), || self.sorted(c, sort));
+            let mut places = vec![u32::MAX; self.collections[c].items.len()];
+            for (place, &i) in (0..).zip(sorted.iter()) {
+                places[i as usize] = place;
+            }
+            places.into()
+        })
+    }
+
+    fn sort_of<'c>(&'c self, c: usize, config: &'c ListConfig) -> &'c [SortKey] {
+        match config.sort.is_empty() {
+            true => &self.collections[c].sort,
+            false => &config.sort,
         }
     }
 
@@ -733,11 +827,7 @@ impl<'a> Resolver<'a> {
             return seen.take(enough).collect();
         }
         let collection = &self.collections[c];
-        let sort = if config.sort.is_empty() {
-            &collection.sort
-        } else {
-            &config.sort
-        };
+        let sort = self.sort_of(c, config);
         let sorted = self.cached(c, &serde_json::json!([sort]), || self.sorted(c, sort));
         if config.filter.is_empty() {
             return sorted;
@@ -1123,10 +1213,11 @@ impl<'a> Pass<'_, 'a> {
             .field
             .as_ref()
             .zip(pick(scopes, &binding.collection));
+        let mut from_oldest = false;
         let (entries, total) = if let Some((field, scope)) = own {
             let mut all = self.entries(scope, field);
             let len = all.len();
-            let (from, to) = page_of(config, at.page, len);
+            let (from, to) = page_of(config, at.page, len, false);
             all.truncate(to);
             (all.split_off(from), total_of(config, len))
         } else {
@@ -1138,6 +1229,7 @@ impl<'a> Pass<'_, 'a> {
                     collection: binding.collection.clone(),
                     list: config.clone(),
                     page: config.per_page.map_or(1, |_| at.page.max(1)),
+                    numbered: config.per_page.is_some() && says_places(node),
                 });
             });
             let Some(&c) = self.slugs.get(binding.collection.as_str()) else {
@@ -1145,6 +1237,7 @@ impl<'a> Pass<'_, 'a> {
             };
             let collection = &self.collections[c];
             let slice = self.slice(c, config, at.item, at.page);
+            from_oldest = slice.from_oldest;
             let shown = slice.shown().iter().enumerate().map(|(n, &i)| {
                 vec![Scope {
                     collection: &collection.slug,
@@ -1161,9 +1254,8 @@ impl<'a> Pass<'_, 'a> {
             per_page,
             total,
             page: at.page.max(1),
-            pages: u32::try_from(total.div_ceil(per_page.max(1) as usize))
-                .unwrap_or(u32::MAX)
-                .max(1),
+            pages: pages_of(total, per_page),
+            from_oldest,
         });
         Some(Listed {
             cut: paging.is_none() && total > entries.len(),
@@ -1644,6 +1736,8 @@ struct Slice {
     first: usize,
     /// Entries of the list over all its pages.
     total: usize,
+    /// See [`is_stream`].
+    from_oldest: bool,
 }
 
 impl Slice {
@@ -1658,8 +1752,34 @@ fn total_of(config: &ListConfig, matching: usize) -> usize {
     config.limit.map_or(left, |limit| left.min(limit as usize))
 }
 
+/// How many pages `total` entries take. An empty list has one as well.
+fn pages_of(total: usize, per_page: u32) -> u32 {
+    let pages = total.div_ceil(per_page.max(1) as usize);
+    u32::try_from(pages).unwrap_or(u32::MAX).max(1)
+}
+
+/// Whether a list that is spread over pages has the newest first. The first page
+/// of such a list shows the newest, and the others are counted from the oldest
+/// end: page 2 has the oldest entries for good. A new entry then changes the
+/// first page and the one next to it, and not all of them. `sort` is the order
+/// of the collection.
+fn is_stream(config: &ListConfig, sort: &[SortKey]) -> bool {
+    let sort = match config.sort.is_empty() {
+        true => sort,
+        false => &config.sort,
+    };
+    let newest = |key: &SortKey| key.field == "$published_at" && key.dir == Dir::Desc;
+    config.per_page.is_some() && config.limit.is_none() && sort.first().is_none_or(newest)
+}
+
+/// Whether something in this list shows the number of an entry.
+fn says_places(node: &RenderNode) -> bool {
+    let own = |binding: &gesso_core::content::Binding| binding.sources().contains(&"$index");
+    node.binding.as_ref().is_some_and(own) || node.children.iter().any(says_places)
+}
+
 /// The part of `len` items that a page shows.
-fn page_of(config: &ListConfig, page: u32, len: usize) -> (usize, usize) {
+fn page_of(config: &ListConfig, page: u32, len: usize, from_oldest: bool) -> (usize, usize) {
     let limit = match (config.limit, config.per_page) {
         (Some(limit), _) => limit,
         (None, None) => MAX_LIST_ITEMS,
@@ -1670,6 +1790,14 @@ fn page_of(config: &ListConfig, page: u32, len: usize) -> (usize, usize) {
     match config.per_page {
         Some(per_page) => {
             let per_page = per_page.max(1) as usize;
+            if from_oldest && page > 1 {
+                let first = from.saturating_add(per_page).min(to);
+                let above = |pages: u32| {
+                    let entries = per_page.saturating_mul(pages as usize);
+                    to.saturating_sub(entries).max(first)
+                };
+                return (above(page - 1), above(page - 2));
+            }
             let start = from
                 .saturating_add(per_page.saturating_mul(page.max(1) as usize - 1))
                 .min(to);
@@ -2430,6 +2558,7 @@ mod tests {
                     total: 11,
                     page: page.max(1),
                     pages: 3,
+                    from_oldest: false,
                 })
             );
             assert!(done.cut.is_empty());
@@ -2443,6 +2572,118 @@ mod tests {
         assert_eq!(done.paging.unwrap().pages, 2);
         let done = resolve(&[posts(vec![])], &tree, on(1));
         assert_eq!(done.paging.map(|p| (p.total, p.pages)), Some((0, 1)));
+    }
+
+    /// Posts `1` to `n`, one a day, the newest last.
+    fn blog(n: usize) -> [Collection; 1] {
+        let item = |i: usize| CollectionItem {
+            published_at: format!("2026-01-{i:02}T08:00:00Z"),
+            ..item(&i.to_string(), &[])
+        };
+        [posts((1..=n).map(item).collect())]
+    }
+
+    #[test]
+    fn more_entries_change_only_the_pages_at_the_newest_end() {
+        let tree = list(json!({ "per_page": 3 }), label("$slug"));
+        let page = |n: usize, page: u32| {
+            let at = At { item: None, page };
+            let all = blog(n);
+            let done = resolve(&all, &tree, at);
+            let paging = done.paging.unwrap();
+            assert!(paging.from_oldest);
+            let seen = Resolver::new(&all, "en").shown(&done.reads.lists[0], None);
+            let slugs: Vec<_> = seen.items.iter().map(|i| i.slug.clone()).collect();
+            assert_eq!(slugs, shown(&done.tree));
+            (slugs.join(" "), paging.pages, seen.about)
+        };
+        let words = |n, at| page(n, at).0;
+        assert_eq!(
+            [1, 4, 3, 2].map(|at| words(11, at)),
+            ["11 10 9", "8 7", "6 5 4", "3 2 1"]
+        );
+        assert_eq!(
+            [1, 4, 3, 2].map(|at| words(12, at)),
+            ["12 11 10", "9 8 7", "6 5 4", "3 2 1"]
+        );
+        assert_eq!([1, 5, 4].map(|at| words(13, at)), ["13 12 11", "10", "9 8 7"]);
+        assert_eq!([1, 2].map(|at| words(4, at)), ["4 3 2", "1"]);
+        assert_eq!([1, 2, 5].map(|at| words(3, at)), ["3 2 1", "", ""]);
+        for n in 1..28 {
+            let pages = page(n, 1).1;
+            let all = (1..=pages).flat_map(|at| {
+                let words = words(n, if at == 1 { 1 } else { pages + 2 - at });
+                words.split(' ').map(str::to_owned).collect::<Vec<_>>()
+            });
+            let down = (1..=n).rev().map(|i| i.to_string());
+            assert!(all.eq(down), "every entry of {n} once, in order");
+            // The page beside the first one, and what its links name.
+            let changed = (2..=pages).filter(|&at| {
+                let (before, after) = (page(n, at), page(n + 1, at));
+                (before.0, before.2) != (after.0, after.2)
+            });
+            assert!(changed.count() <= 2, "{n}");
+        }
+    }
+
+    #[test]
+    fn only_lists_with_the_newest_first_are_counted_from_the_oldest_end() {
+        let back = |config: Value| {
+            let done = resolve(&blog(9), &list(config, label("$slug")), At::default());
+            done.paging.unwrap().from_oldest
+        };
+        let newest = json!([{ "field": "$published_at", "dir": "desc" }]);
+        assert!(back(json!({ "per_page": 2, "offset": 1 })));
+        assert!(back(json!({ "per_page": 2, "sort": newest })));
+        assert!(!back(json!({ "per_page": 2, "limit": 5 })));
+        for (field, dir) in [("$published_at", "asc"), ("$slug", "desc"), ("$position", "asc")] {
+            let sort = json!([{ "field": field, "dir": dir }]);
+            assert!(!back(json!({ "per_page": 2, "sort": sort })), "{field}");
+        }
+    }
+
+    #[test]
+    fn a_number_on_each_entry_makes_its_page_follow_the_whole_list() {
+        let about = |n: usize, field: &str| {
+            let at = At { item: None, page: 2 };
+            let all = blog(n);
+            let done = resolve(&all, &list(json!({ "per_page": 3 }), label(field)), at);
+            (Resolver::new(&all, "en").shown(&done.reads.lists[0], None).about, done.tree)
+        };
+        assert_eq!(about(20, "$slug"), about(23, "$slug"));
+        assert_ne!(about(20, "$index").0, about(23, "$index").0);
+        assert_eq!(shown(&about(20, "$index").1), ["18", "19", "20"]);
+    }
+
+    #[test]
+    fn the_items_next_to_one_stay_the_same_when_there_are_more() {
+        let next = |n: usize, own: usize, config: Value| {
+            let all = blog(n);
+            let item = all[0].items.iter().find(|i| i.slug == own.to_string());
+            let at = At {
+                item: item.map(|item| Current { collection: "posts", item }),
+                page: 1,
+            };
+            slugs(&all, config, at)
+        };
+        let two = || json!({ "near": true, "limit": 2 });
+        assert_eq!(next(9, 5, two()), "4 3");
+        assert_eq!(next(9, 9, two()), "8 7");
+        // Where the older ones end, the next newer ones follow.
+        assert_eq!(next(9, 2, two()), "1 3");
+        assert_eq!(next(9, 1, two()), "2 3");
+        assert_eq!(next(2, 1, two()), "2");
+        assert_eq!(next(1, 1, two()), "");
+        assert_eq!(next(9, 0, two()), "9 8", "on another page");
+        for own in 1..=9 {
+            assert_eq!(next(9, own, two()) == next(10, own, two()), own < 10);
+        }
+        let but = json!([{ "field": "$slug", "op": "ne", "value": "4" }]);
+        let but = json!({ "near": true, "limit": 2, "filter": but });
+        assert_eq!(next(9, 5, but.clone()), "3 2");
+        assert_eq!(next(9, 4, but), "3 2", "the item itself need not match");
+        let up = json!([{ "field": "$published_at", "dir": "asc" }]);
+        assert_eq!(next(9, 5, json!({ "near": true, "limit": 2, "sort": up })), "6 7");
     }
 
     #[test]
