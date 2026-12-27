@@ -6,7 +6,8 @@
 
 A blog from the starter, filled through the importer. Then what an editor does on an
 ordinary day: a new post, a correction of it, a correction of another of the newest,
-an old post, and taking one offline. "Online" is when a visitor gets the change on
+an old post, and taking one offline. At last the menu, which is on every page, and a
+correction while those pages are made again. "Online" is when a visitor gets the change on
 the page itself, the front page, the list and the feed. "Done" is when no work is
 left. Files are compared by what is in them, since a deploy sends those that differ.
 Only the standard library, macOS or Linux, and nothing but 127.0.0.1.
@@ -17,7 +18,7 @@ import footprint
 from footprint import API, Client, Run, Watch, free_port
 
 STEPS = ('new post', 'correct it', 'correct another of the newest', 'change an old post',
-         'take it offline', 'the next new post')
+         'take it offline', 'the next new post', 'change the menu of every page', 'correct a post meanwhile')
 
 
 def contents(folder):
@@ -119,6 +120,16 @@ class Speed(Run):
         self.step('take it offline', lambda: owner.call('POST', f'{API}/items/{first}/unpublish'), gone)
         next_, at = write(f'Next loaf {turn}')
         self.step('the next new post', publish(next_), {path: says(f'Next loaf {turn}') for path in (at, *lists)})
+
+        def menu(name):
+            look = owner.call('GET', f'{API}/sites/{self.site}/appearance')
+            look['links'][0]['label'] = name
+            owner.call('PUT', f'{API}/sites/{self.site}/appearance', look)
+        self.step('change the menu of every page', lambda: menu(f'Bakery {turn}'),
+                  {path: says(f'Bakery {turn}') for path in ('/', '/blog/')})
+        rename(next_, f'Last loaf {turn}')
+        menu(f'Breads {turn}')
+        self.step('correct a post meanwhile', publish(next_), {path: says(f'Last loaf {turn}') for path in (at, *lists)})
 
     def measure(self, rounds):
         import random
