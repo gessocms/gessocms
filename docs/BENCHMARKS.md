@@ -148,46 +148,60 @@ needs the bytes, and say why.
 
 ## Measured numbers
 
-Run of `scripts/bench.sh --mode ci` on 18 Dec 2026.
+Run of `scripts/bench.sh --mode ci` on 27 December 2026 with commit 2bdc1f77. Nothing
+else was built or tested meanwhile, but it is a laptop with programs open.
 
-- host: `Linux 6.12.120+ x86_64`
+- computer: Apple M5, 10 cores, 24 GiB, `Darwin 25.6.0 arm64`
 - rustc: `rustc 1.100.1 (20ddd0171 2026-11-25)`
-- generated: `2026-12-18T13:57:49Z`
+- generated: `2026-12-27T04:39:45Z`
 - gate: **pass**
 
 | name | n | p50 | p95 | p99 | mean | rps |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `render_page_small` | 40 | 0.011 ms | 0.011 ms | 0.011 ms | 0.011 ms | 93738 |
-| `render_page_medium` | 40 | 0.071 ms | 0.072 ms | 0.097 ms | 0.072 ms | 13891 |
-| `render_page_500_nodes` | 40 | 0.473 ms | 0.487 ms | 0.489 ms | 0.475 ms | 2105 |
-| `render_seo_metadata` | 40 | 0.018 ms | 0.018 ms | 0.023 ms | 0.018 ms | 55982 |
-| `render_sitemap_100_pages` | 40 | 0.027 ms | 0.030 ms | 0.030 ms | 0.028 ms | 36329 |
-| `render_robots` | 40 | 59 ns | 82 ns | 136 ns | 63 ns | — |
-| `render_redirect_rules_100` | 40 | 0.001 ms | 0.001 ms | 0.008 ms | 0.002 ms | 598802 |
-| `render_redirect_html` | 40 | 125 ns | 135 ns | 156 ns | 123 ns | — |
-| `http_public_page_get` | 40 | 0.087 ms | 0.098 ms | 0.102 ms | 0.089 ms | 11243 |
-| `http_public_page_304` | 40 | 0.093 ms | 0.142 ms | 0.152 ms | 0.098 ms | 10199 |
-| `http_public_json_items` | 40 | 0.237 ms | 0.314 ms | 0.337 ms | 0.241 ms | 4142 |
-| `http_graphql_page` | 40 | 0.323 ms | 0.416 ms | 1.247 ms | 0.359 ms | 2784 |
-| `http_editor_shell` | 40 | 0.013 ms | 0.016 ms | 0.116 ms | 0.016 ms | 60812 |
-| `http_editor_shell_304` | 40 | 0.010 ms | 0.014 ms | 0.042 ms | 0.012 ms | 84998 |
-| `http_editor_page_load` | 40 | 0.193 ms | 0.270 ms | 0.332 ms | 0.207 ms | 4838 |
-| `http_draft_save` | 40 | 0.721 ms | 0.878 ms | 0.909 ms | 0.722 ms | 1384 |
-| `http_publish` | 40 | 0.822 ms | 1.019 ms | 4.797 ms | 0.971 ms | 1029 |
-| `http_media_upload` | 10 | 0.316 ms | 0.421 ms | 0.467 ms | 0.324 ms | 3091 |
-| `http_cold_start` | 1 | 18.393 ms | — | — | 18.393 ms | — |
-| `http_app_init` | 1 | 18.362 ms | — | — | 18.362 ms | — |
-| `http_first_healthz` | 1 | 0.031 ms | — | — | 0.031 ms | — |
+| `render_page_small` | 40 | 0.014 ms | 0.015 ms | 0.016 ms | 0.014 ms | 72270 |
+| `render_page_medium` | 40 | 0.085 ms | 0.088 ms | 0.089 ms | 0.086 ms | 11690 |
+| `render_page_500_nodes` | 40 | 0.554 ms | 0.585 ms | 0.609 ms | 0.549 ms | 1821 |
+| `render_seo_metadata` | 40 | 0.018 ms | 0.019 ms | 0.019 ms | 0.018 ms | 54063 |
+| `render_sitemap_100_pages` | 40 | 0.041 ms | 0.042 ms | 0.044 ms | 0.041 ms | 24430 |
+| `render_robots` | 40 | 125 ns | 208 ns | 564 ns | 158 ns | 6329114 |
+| `render_redirect_rules_100` | 40 | 0.002 ms | 0.002 ms | 0.003 ms | 0.002 ms | 634115 |
+| `render_redirect_html` | 40 | 83 ns | 84 ns | 109 ns | 71 ns | 14084507 |
+| `render_100_pages` | 40 | 1.151 ms | 1.178 ms | 1.181 ms | 1.141 ms | 876 |
+| `http_public_page_get` | 40 | 0.049 ms | 0.055 ms | 0.064 ms | 0.050 ms | 19982 |
+| `http_public_page_304` | 40 | 0.048 ms | 0.050 ms | 0.052 ms | 0.047 ms | 21150 |
+| `http_public_json_items` | 40 | 0.124 ms | 0.135 ms | 0.148 ms | 0.124 ms | 8076 |
+| `http_graphql_page` | 40 | 0.100 ms | 0.106 ms | 0.107 ms | 0.099 ms | 10073 |
+| `http_editor_shell` | 40 | 0.013 ms | 0.014 ms | 0.017 ms | 0.013 ms | 76917 |
+| `http_editor_shell_304` | 40 | 0.006 ms | 0.006 ms | 0.006 ms | 0.006 ms | 159795 |
+| `http_editor_page_load` | 40 | 0.138 ms | 0.167 ms | 0.740 ms | 0.164 ms | 6098 |
+| `http_draft_save` | 40 | 0.720 ms | 0.764 ms | 1.964 ms | 0.772 ms | 1295 |
+| `http_publish` | 40 | 6.985 ms | 7.153 ms | 7.726 ms | 6.804 ms | 147 |
+| `http_media_upload` | 10 | 14.056 ms | 17.130 ms | 17.812 ms | 14.598 ms | 69 |
+| `http_cold_start` | 1 | 248.500 ms | — | — | 248.500 ms | — |
+| `http_app_init` | 1 | 248.459 ms | — | — | 248.459 ms | — |
+| `http_first_healthz` | 1 | 0.041 ms | — | — | 0.041 ms | — |
+| `publish_100_pages` | 10 | 39.288 ms | 41.572 ms | 42.036 ms | 39.240 ms | 25 |
+| `publish_5000_items_full` | 1 | 1247.839 ms | — | — | 1247.839 ms | — |
+| `publish_5000_items_one_edit` | 10 | 230.273 ms | 234.069 ms | 234.133 ms | 231.127 ms | 4 |
+| `publish_5000_items_author` | 10 | 380.918 ms | 399.328 ms | 409.185 ms | 381.989 ms | 3 |
+| `publish_5000_items_no_change` | 10 | 101.181 ms | 121.402 ms | 133.349 ms | 104.925 ms | 10 |
+| `search_once` | 40 | 81.483 ms | 81.749 ms | 81.821 ms | 81.510 ms | 12 |
+| `search_word` | 40 | 79.784 ms | 80.058 ms | 80.118 ms | 79.803 ms | 13 |
+| `search_everywhere` | 40 | 79.020 ms | 79.322 ms | 79.381 ms | 79.054 ms | 13 |
+| `search_two_words` | 40 | 80.394 ms | 80.885 ms | 81.593 ms | 80.454 ms | 12 |
+| `search_accents` | 40 | 80.569 ms | 81.800 ms | 82.016 ms | 80.676 ms | 12 |
+| `search_number` | 40 | 79.186 ms | 79.472 ms | 80.614 ms | 79.234 ms | 13 |
+| `search_japanese` | 40 | 80.102 ms | 80.317 ms | 81.310 ms | 80.055 ms | 12 |
+| `search_nothing` | 40 | 78.288 ms | 78.512 ms | 79.177 ms | 78.301 ms | 13 |
+| `search_all` | 320 | 79.846 ms | 81.617 ms | 81.898 ms | 79.886 ms | 13 |
 
-Process after warmup: RSS **15116 KiB** (budget 192 MiB).
+The memory of the process is only read on Linux, so this run has none. See
+[Footprint](#footprint-memory-processor-time-and-size).
 
-Editor initial gzip -9: JS **15355** / 15360 bytes; CSS **18112** / 20480 bytes.
+Editor initial gzip -9: JS **14790** / 15360 bytes; CSS **14474** / 20480 bytes.
 
-`render_100_pages` and `publish_100_pages` came later. On an Apple laptop on
-23 Dec 2026 their p50 was 0.8 ms and 58 ms. They replace `write_site_100_pages`,
-which timed a function that the server does not use. That one asks the disk to
-flush after every single file, which took 71% of its time on macOS and none of
-it in Gesso. A publish flushes once, before the folders are swapped.
+The table that was here before came from another computer with Linux, so the two say
+nothing about what became faster or slower.
 
 Re-run with `scripts/bench.sh --mode ci` and replace this table when the
 hardware or the code changes. Do not invent numbers.

@@ -52,12 +52,15 @@ mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 HOST="$(uname -srm 2>/dev/null || echo unknown)"
 RUSTC="$(rustc -V 2>/dev/null || echo rustc-unknown)"
+COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+if [[ -n "$(git status --porcelain 2>/dev/null)" ]]; then COMMIT="$COMMIT with changes"; fi
 STARTED_UNIX="$(date +%s)"
 STARTED_UTC="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 
 echo "==> GessoCMS bench ($MODE)  $STARTED_UTC"
 echo "    host  $HOST"
 echo "    rustc $RUSTC"
+echo "    code  $COMMIT"
 echo "    out   $OUT"
 
 if [[ "$RUN_EDITOR" == 1 ]]; then
@@ -98,11 +101,11 @@ if [[ "$RUN_CRITERION" == 1 ]]; then
   unset GESSO_BENCH_QUICK || true
 fi
 
-python3 - "$OUT" "$MODE" "$HOST" "$RUSTC" "$STARTED_UTC" "$STARTED_UNIX" "$BUNDLE_STATUS" "$BUNDLE_LOG" <<'PY'
+python3 - "$OUT" "$MODE" "$HOST" "$RUSTC" "$STARTED_UTC" "$STARTED_UNIX" "$BUNDLE_STATUS" "$BUNDLE_LOG" "$COMMIT" <<'PY'
 import json, os, re, sys, time
 from pathlib import Path
 
-out, mode, host, rustc, started_utc, started_unix, bundle_status, bundle_log = sys.argv[1:9]
+out, mode, host, rustc, started_utc, started_unix, bundle_status, bundle_log, commit = sys.argv[1:10]
 out = Path(out)
 measurements = []
 for name in ("render.json", "http.json", "publish.json", "search.json"):
@@ -140,6 +143,7 @@ summary = {
     "generated_at_unix": int(started_unix),
     "host": host,
     "rustc": rustc,
+    "commit": commit,
     "measurements": measurements,
     "bundle": bundle,
     "process": process,
@@ -154,7 +158,8 @@ summary["failed"] = failed
 (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
 
 def ms(ns):
-    return f"{(ns or 0) / 1_000_000:.3f} ms"
+    ns = ns or 0
+    return f"{ns:.0f} ns" if ns < 1000 else f"{ns / 1_000_000:.3f} ms"
 
 lines = [
     f"# GessoCMS performance ({mode})",
@@ -162,6 +167,7 @@ lines = [
     f"- generated: `{started_utc}`",
     f"- host: `{host}`",
     f"- rustc: `{rustc}`",
+    f"- commit: `{commit}`",
     f"- gate: **{'pass' if summary['ok'] else 'FAIL'}**",
     "",
     "## Measurements",

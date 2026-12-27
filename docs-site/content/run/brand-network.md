@@ -153,14 +153,14 @@ When an address of head office is taken by a page of yours, yours stays, and the
 
 Each location is a program of its own with a folder of its own. At rest it does nothing. [Small servers](@/run/monitor.md#small-servers) says how to make one smaller.
 
-Measured with one head office and 120 locations as 121 programs on one laptop (Apple M5, 10 cores), each website with ten pages and four services:
+Measured in one run on December 27, 2026 with Gesso 0.0.1 (commit `2bdc1f77`): one head office and 120 locations as 121 programs on one laptop (Apple M5, 10 cores, 24 GB, macOS), each website with ten pages and four services:
 
 | | |
 | --- | --- |
-| Memory of all together, at rest | 3.2 GB, 26 MB for each |
-| Processor of all together, at rest | half a percent of one core |
-| One change of one page, until visitors of all locations see it | 2 seconds, with 12 seconds of processor time in all |
+| Memory of all together, at rest | 2.8 GB, 23 MB for each |
+| Processor of all together, at rest | one percent of one core |
+| One change of one page, until visitors of all locations see it | 2 seconds, with 15 seconds of processor time in all |
 | Taking that change back everywhere | 1 second |
-| 120 new websites from their invitations, until they show the pages | 7 to 12 seconds |
+| 120 new websites from their invitations, until they show the pages | 6 seconds |
 
-On a server with fewer cores a change takes longer: count a tenth of a second of one core for each location and page. `scripts/brand-network.py` in the source of Gesso repeats this on your computer.
+On a server with fewer cores a change takes longer: count 0.13 seconds of one core for each location and page. `scripts/brand-network.py` in the source of Gesso repeats this on your computer.
