@@ -8,7 +8,8 @@ export async function browse(executablePath, { system, url, post }) {
   // Playwright could refuse them too, but it switches the cache of the browser off
   // and sends every request through this program first.
   const browser = await chromium.launch({ executablePath, args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost"] });
-  const found = {};
+  // Another browser gives other times, and loads other files.
+  const found = { chromium: browser.version() };
   try {
     /** A person who has never been here, or `state`, and what they load. */
     const person = async (storageState) => {

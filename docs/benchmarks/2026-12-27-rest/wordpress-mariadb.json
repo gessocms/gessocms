@@ -1,0 +1,151 @@
+{
+ "system": "WordPress with MariaDB",
+ "version": "7.2.0, PHP 8.4, MariaDB 10.11.18, nginx 1.30.9",
+ "setup": "As WordPress, with the other database that it names.",
+ "quick": false,
+ "containers": true,
+ "commit": "cb694fec4815d21c8eb83781f898b4b6868ed284 with changes",
+ "machine": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "memoryGiB": 24,
+  "system": "Darwin 25.6.0 arm64"
+ },
+ "posts": 500,
+ "plan": {
+  "rounds": 3,
+  "starts": 3,
+  "settle": 30,
+  "idle": 60,
+  "warmup": 0,
+  "seconds": 0,
+  "rates": [],
+  "edits": 0
+ },
+ "pages": {
+  "website post": {
+   "bytes": 103017,
+   "sent": 23890,
+   "compressed": "gzip"
+  },
+  "website list": {
+   "bytes": 143995,
+   "sent": 37020,
+   "compressed": "gzip"
+  },
+  "api post": {
+   "bytes": 5435,
+   "sent": 2340,
+   "compressed": "gzip"
+  },
+  "api list": {
+   "bytes": 56189,
+   "sent": 17920,
+   "compressed": "gzip"
+  }
+ },
+ "rounds": [
+  {
+   "date": "2026-12-27T03:54:36.771Z",
+   "order": 1,
+   "startMs": [
+    957,
+    968,
+    956
+   ],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "memoryMiB": 162.3,
+    "withFilesMiB": 163.1,
+    "cpuPercentOfOneCore": 0.059,
+    "parts": {
+     "db": {
+      "memoryMiB": 112.2,
+      "cpuPercentOfOneCore": 0.054
+     },
+     "php": {
+      "memoryMiB": 46.8,
+      "cpuPercentOfOneCore": 0.006
+     },
+     "web": {
+      "memoryMiB": 3.3,
+      "cpuPercentOfOneCore": 0
+     }
+    },
+    "computerBusyPercent": 4
+   }
+  },
+  {
+   "date": "2026-12-27T03:59:18.214Z",
+   "order": 2,
+   "startMs": [
+    953,
+    942,
+    970
+   ],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "memoryMiB": 162.3,
+    "withFilesMiB": 163.1,
+    "cpuPercentOfOneCore": 0.058,
+    "parts": {
+     "db": {
+      "memoryMiB": 112.2,
+      "cpuPercentOfOneCore": 0.052
+     },
+     "php": {
+      "memoryMiB": 46.8,
+      "cpuPercentOfOneCore": 0.006
+     },
+     "web": {
+      "memoryMiB": 3.2,
+      "cpuPercentOfOneCore": 0
+     }
+    },
+    "computerBusyPercent": 4.3
+   }
+  },
+  {
+   "date": "2026-12-27T04:12:53.177Z",
+   "order": 3,
+   "startMs": [
+    977,
+    941,
+    956
+   ],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "memoryMiB": 162.5,
+    "withFilesMiB": 163.3,
+    "cpuPercentOfOneCore": 0.059,
+    "parts": {
+     "db": {
+      "memoryMiB": 112.6,
+      "cpuPercentOfOneCore": 0.054
+     },
+     "php": {
+      "memoryMiB": 46.6,
+      "cpuPercentOfOneCore": 0.006
+     },
+     "web": {
+      "memoryMiB": 3.2,
+      "cpuPercentOfOneCore": 0
+     }
+    },
+    "computerBusyPercent": 4
+   }
+  }
+ ],
+ "place": {
+  "docker": "29.2.1",
+  "engine": "Docker Desktop, Linux 6.12.68-linuxkit, 10 cores, 8217317376 bytes of memory",
+  "images": [
+   "mariadb:10.11@sha256:de61fed4a40d3842f3ee09944ba52792156cfd9adf489b2cc670fc6ded28df8d sha256:de61fed4a40d3842f3ee09944ba52792156cfd9adf489b2cc670fc6ded28df8d",
+   "wordpress:7.2.0-php8.4-fpm-alpine@sha256:b50a834b0185d41089732edf77794280fa184201ff22aade0aa2580c8643295f sha256:b50a834b0185d41089732edf77794280fa184201ff22aade0aa2580c8643295f",
+   "nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce"
+  ]
+ }
+}

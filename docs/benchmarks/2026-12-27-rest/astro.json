@@ -1,0 +1,128 @@
+{
+ "system": "Astro, static",
+ "version": "7.5.3, Node 24.24.0, nginx 1.30.9",
+ "setup": "Static generator. The same small template as for EmDash, as it comes without one. Nobody can edit in a browser.",
+ "quick": false,
+ "containers": true,
+ "commit": "cb694fec4815d21c8eb83781f898b4b6868ed284 with changes",
+ "machine": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "memoryGiB": 24,
+  "system": "Darwin 25.6.0 arm64"
+ },
+ "posts": 500,
+ "plan": {
+  "rounds": 3,
+  "starts": 3,
+  "settle": 30,
+  "idle": 60,
+  "warmup": 0,
+  "seconds": 0,
+  "rates": [],
+  "edits": 0
+ },
+ "pages": {
+  "website post": {
+   "bytes": 3630,
+   "sent": 1827,
+   "compressed": "gzip"
+  },
+  "website list": {
+   "bytes": 1949,
+   "sent": 867,
+   "compressed": "gzip"
+  }
+ },
+ "rounds": [
+  {
+   "date": "2026-12-27T03:44:58.439Z",
+   "order": 1,
+   "startMs": [
+    139,
+    131,
+    137
+   ],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "memoryMiB": 3.8,
+    "withFilesMiB": 4,
+    "cpuPercentOfOneCore": 0.003,
+    "parts": {
+     "build": {
+      "memoryMiB": 0.6,
+      "cpuPercentOfOneCore": 0.003
+     },
+     "web": {
+      "memoryMiB": 3.2,
+      "cpuPercentOfOneCore": 0
+     }
+    },
+    "computerBusyPercent": 8
+   }
+  },
+  {
+   "date": "2026-12-27T03:56:11.613Z",
+   "order": 2,
+   "startMs": [
+    120,
+    165,
+    137
+   ],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "memoryMiB": 3.8,
+    "withFilesMiB": 4,
+    "cpuPercentOfOneCore": 0.003,
+    "parts": {
+     "build": {
+      "memoryMiB": 0.6,
+      "cpuPercentOfOneCore": 0.003
+     },
+     "web": {
+      "memoryMiB": 3.2,
+      "cpuPercentOfOneCore": 0
+     }
+    },
+    "computerBusyPercent": 3.9
+   }
+  },
+  {
+   "date": "2026-12-27T04:16:03.163Z",
+   "order": 3,
+   "startMs": [
+    138,
+    168,
+    149
+   ],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "memoryMiB": 3.8,
+    "withFilesMiB": 4,
+    "cpuPercentOfOneCore": 0.004,
+    "parts": {
+     "build": {
+      "memoryMiB": 0.6,
+      "cpuPercentOfOneCore": 0.004
+     },
+     "web": {
+      "memoryMiB": 3.2,
+      "cpuPercentOfOneCore": 0
+     }
+    },
+    "computerBusyPercent": 22.5
+   }
+  }
+ ],
+ "place": {
+  "docker": "29.2.1",
+  "engine": "Docker Desktop, Linux 6.12.68-linuxkit, 10 cores, 8217317376 bytes of memory",
+  "images": [
+   "bench/astro:local sha256:2b24cf72bd1d0bd70c38c58958fedc384860465a3c98d48f8ccf570e44678a70",
+   "nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce"
+  ]
+ }
+}

@@ -1,0 +1,115 @@
+{
+ "system": "EmDash",
+ "version": "1.8.0, Astro 7.5.3, Node 24.24.0, SQLite",
+ "setup": "On Node, not on Cloudflare. Small pages of our own with the same style as the static site. Its cache of finished pages is on.",
+ "quick": false,
+ "containers": true,
+ "commit": "cb694fec4815d21c8eb83781f898b4b6868ed284 with changes",
+ "machine": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "memoryGiB": 24,
+  "system": "Darwin 25.6.0 arm64"
+ },
+ "posts": 500,
+ "plan": {
+  "rounds": 3,
+  "starts": 3,
+  "settle": 30,
+  "idle": 60,
+  "warmup": 0,
+  "seconds": 0,
+  "rates": [],
+  "edits": 0
+ },
+ "pages": {
+  "website post": {
+   "bytes": 3996,
+   "sent": 3996,
+   "compressed": null
+  },
+  "website list": {
+   "bytes": 1927,
+   "sent": 1927,
+   "compressed": null
+  }
+ },
+ "rounds": [
+  {
+   "date": "2026-12-27T03:51:25.138Z",
+   "order": 1,
+   "startMs": [
+    291,
+    292,
+    307
+   ],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "memoryMiB": 55.2,
+    "withFilesMiB": 56.2,
+    "cpuPercentOfOneCore": 0.023,
+    "parts": {
+     "web": {
+      "memoryMiB": 55.2,
+      "cpuPercentOfOneCore": 0.023
+     }
+    },
+    "computerBusyPercent": 3.7
+   }
+  },
+  {
+   "date": "2026-12-27T04:03:14.833Z",
+   "order": 2,
+   "startMs": [
+    332,
+    305,
+    289
+   ],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "memoryMiB": 58.4,
+    "withFilesMiB": 59.4,
+    "cpuPercentOfOneCore": 0.019,
+    "parts": {
+     "web": {
+      "memoryMiB": 58.4,
+      "cpuPercentOfOneCore": 0.019
+     }
+    },
+    "computerBusyPercent": 4
+   }
+  },
+  {
+   "date": "2026-12-27T04:09:41.687Z",
+   "order": 3,
+   "startMs": [
+    286,
+    300,
+    294
+   ],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "memoryMiB": 57.5,
+    "withFilesMiB": 58.5,
+    "cpuPercentOfOneCore": 0.012,
+    "parts": {
+     "web": {
+      "memoryMiB": 57.5,
+      "cpuPercentOfOneCore": 0.012
+     }
+    },
+    "computerBusyPercent": 4.2
+   }
+  }
+ ],
+ "place": {
+  "docker": "29.2.1",
+  "engine": "Docker Desktop, Linux 6.12.68-linuxkit, 10 cores, 8217317376 bytes of memory",
+  "images": [
+   "bench/emdash:local sha256:6d2858f0d3918f951ff9bcf113583430f18a2ac69d6549605ffdce516f329dcf"
+  ]
+ }
+}

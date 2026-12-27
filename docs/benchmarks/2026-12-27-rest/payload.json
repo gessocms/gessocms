@@ -1,0 +1,128 @@
+{
+ "system": "Payload",
+ "version": "3.97.0, Next.js 16.5.3, Node 24.24.0, PostgreSQL 17.12",
+ "setup": "Content API only, with the address of the post indexed. Its websites are Next.js apps that everybody writes for themselves.",
+ "quick": false,
+ "containers": true,
+ "commit": "cb694fec4815d21c8eb83781f898b4b6868ed284 with changes",
+ "machine": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "memoryGiB": 24,
+  "system": "Darwin 25.6.0 arm64"
+ },
+ "posts": 500,
+ "plan": {
+  "rounds": 3,
+  "starts": 3,
+  "settle": 30,
+  "idle": 60,
+  "warmup": 0,
+  "seconds": 0,
+  "rates": [],
+  "edits": 0
+ },
+ "pages": {
+  "api post": {
+   "bytes": 3606,
+   "sent": 1784,
+   "compressed": "gzip"
+  },
+  "api list": {
+   "bytes": 36576,
+   "sent": 14095,
+   "compressed": "gzip"
+  }
+ },
+ "rounds": [
+  {
+   "date": "2026-12-27T03:46:29.890Z",
+   "order": 1,
+   "startMs": [
+    1514,
+    1516,
+    1536
+   ],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "memoryMiB": 83.1,
+    "withFilesMiB": 86.9,
+    "cpuPercentOfOneCore": 0.141,
+    "parts": {
+     "db": {
+      "memoryMiB": 22.3,
+      "cpuPercentOfOneCore": 0.134
+     },
+     "web": {
+      "memoryMiB": 60.7,
+      "cpuPercentOfOneCore": 0.006
+     }
+    },
+    "computerBusyPercent": 4
+   }
+  },
+  {
+   "date": "2026-12-27T04:08:05.801Z",
+   "order": 2,
+   "startMs": [
+    1517,
+    1490,
+    1523
+   ],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "memoryMiB": 76.6,
+    "withFilesMiB": 80.4,
+    "cpuPercentOfOneCore": 0.1,
+    "parts": {
+     "db": {
+      "memoryMiB": 20.2,
+      "cpuPercentOfOneCore": 0.095
+     },
+     "web": {
+      "memoryMiB": 56.4,
+      "cpuPercentOfOneCore": 0.005
+     }
+    },
+    "computerBusyPercent": 4.4
+   }
+  },
+  {
+   "date": "2026-12-27T04:17:34.665Z",
+   "order": 3,
+   "startMs": [
+    1520,
+    1507,
+    1487
+   ],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "memoryMiB": 80.5,
+    "withFilesMiB": 84.3,
+    "cpuPercentOfOneCore": 0.138,
+    "parts": {
+     "db": {
+      "memoryMiB": 20.3,
+      "cpuPercentOfOneCore": 0.126
+     },
+     "web": {
+      "memoryMiB": 60.2,
+      "cpuPercentOfOneCore": 0.012
+     }
+    },
+    "computerBusyPercent": 23.6
+   }
+  }
+ ],
+ "place": {
+  "docker": "29.2.1",
+  "engine": "Docker Desktop, Linux 6.12.68-linuxkit, 10 cores, 8217317376 bytes of memory",
+  "images": [
+   "postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325 sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325",
+   "bench/payload:local sha256:2e6fac13eba740a75569d6bf1551ca07961bec1da60b14883fa728b556ad087c"
+  ]
+ }
+}

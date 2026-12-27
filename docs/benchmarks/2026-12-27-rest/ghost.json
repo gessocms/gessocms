@@ -1,0 +1,138 @@
+{
+ "system": "Ghost",
+ "version": "6.85.0, MySQL 8.4.13",
+ "setup": "Theme that comes with it, no server in front. Its documentation puts Caddy in front for https, which does not cache.",
+ "quick": false,
+ "containers": true,
+ "commit": "cb694fec4815d21c8eb83781f898b4b6868ed284 with changes",
+ "machine": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "memoryGiB": 24,
+  "system": "Darwin 25.6.0 arm64"
+ },
+ "posts": 500,
+ "plan": {
+  "rounds": 3,
+  "starts": 3,
+  "settle": 30,
+  "idle": 60,
+  "warmup": 0,
+  "seconds": 0,
+  "rates": [],
+  "edits": 0
+ },
+ "pages": {
+  "website post": {
+   "bytes": 29213,
+   "sent": 8014,
+   "compressed": "gzip"
+  },
+  "website list": {
+   "bytes": 30290,
+   "sent": 6233,
+   "compressed": "gzip"
+  },
+  "api post": {
+   "bytes": 4213,
+   "sent": 2038,
+   "compressed": "gzip"
+  },
+  "api list": {
+   "bytes": 44194,
+   "sent": 15284,
+   "compressed": "gzip"
+  }
+ },
+ "rounds": [
+  {
+   "date": "2026-12-27T03:52:56.891Z",
+   "order": 1,
+   "startMs": [
+    2153,
+    2116,
+    2124
+   ],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "memoryMiB": 566.6,
+    "withFilesMiB": 574.7,
+    "cpuPercentOfOneCore": 0.368,
+    "parts": {
+     "db": {
+      "memoryMiB": 450.7,
+      "cpuPercentOfOneCore": 0.335
+     },
+     "web": {
+      "memoryMiB": 115.9,
+      "cpuPercentOfOneCore": 0.033
+     }
+    },
+    "computerBusyPercent": 5.4
+   }
+  },
+  {
+   "date": "2026-12-27T04:01:34.887Z",
+   "order": 2,
+   "startMs": [
+    2337,
+    2141,
+    2121
+   ],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "memoryMiB": 565.5,
+    "withFilesMiB": 573.6,
+    "cpuPercentOfOneCore": 0.365,
+    "parts": {
+     "db": {
+      "memoryMiB": 451.6,
+      "cpuPercentOfOneCore": 0.333
+     },
+     "web": {
+      "memoryMiB": 114,
+      "cpuPercentOfOneCore": 0.033
+     }
+    },
+    "computerBusyPercent": 3.9
+   }
+  },
+  {
+   "date": "2026-12-27T04:11:13.426Z",
+   "order": 3,
+   "startMs": [
+    2140,
+    2145,
+    2136
+   ],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "memoryMiB": 568.8,
+    "withFilesMiB": 576.8,
+    "cpuPercentOfOneCore": 0.393,
+    "parts": {
+     "db": {
+      "memoryMiB": 454.7,
+      "cpuPercentOfOneCore": 0.347
+     },
+     "web": {
+      "memoryMiB": 114,
+      "cpuPercentOfOneCore": 0.045
+     }
+    },
+    "computerBusyPercent": 4.3
+   }
+  }
+ ],
+ "place": {
+  "docker": "29.2.1",
+  "engine": "Docker Desktop, Linux 6.12.68-linuxkit, 10 cores, 8217317376 bytes of memory",
+  "images": [
+   "mysql:8.4.13@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea",
+   "ghost:6.85.0-alpine@sha256:da2b390ea846189117828a85531ce9720ae25823e179815c1e2dbe6241945ceb sha256:da2b390ea846189117828a85531ce9720ae25823e179815c1e2dbe6241945ceb"
+  ]
+ }
+}

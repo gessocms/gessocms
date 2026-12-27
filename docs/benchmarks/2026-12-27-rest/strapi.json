@@ -1,0 +1,128 @@
+{
+ "system": "Strapi",
+ "version": "5.68.0, Node 24.24.0, PostgreSQL 17.12",
+ "setup": "Content API only, with the address of the post indexed. A new project with one content type, and compression on.",
+ "quick": false,
+ "containers": true,
+ "commit": "cb694fec4815d21c8eb83781f898b4b6868ed284 with changes",
+ "machine": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "memoryGiB": 24,
+  "system": "Darwin 25.6.0 arm64"
+ },
+ "posts": 500,
+ "plan": {
+  "rounds": 3,
+  "starts": 3,
+  "settle": 30,
+  "idle": 60,
+  "warmup": 0,
+  "seconds": 0,
+  "rates": [],
+  "edits": 0
+ },
+ "pages": {
+  "api post": {
+   "bytes": 3597,
+   "sent": 1790,
+   "compressed": "gzip"
+  },
+  "api list": {
+   "bytes": 37323,
+   "sent": 14448,
+   "compressed": "gzip"
+  }
+ },
+ "rounds": [
+  {
+   "date": "2026-12-27T03:43:23.234Z",
+   "order": 1,
+   "startMs": [
+    1245,
+    1273,
+    1260
+   ],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "memoryMiB": 130.1,
+    "withFilesMiB": 135.6,
+    "cpuPercentOfOneCore": 0.356,
+    "parts": {
+     "db": {
+      "memoryMiB": 31.1,
+      "cpuPercentOfOneCore": 0.213
+     },
+     "web": {
+      "memoryMiB": 98.9,
+      "cpuPercentOfOneCore": 0.144
+     }
+    },
+    "computerBusyPercent": 4.6
+   }
+  },
+  {
+   "date": "2026-12-27T03:57:43.095Z",
+   "order": 2,
+   "startMs": [
+    1234,
+    1258,
+    1232
+   ],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "memoryMiB": 123.4,
+    "withFilesMiB": 128.8,
+    "cpuPercentOfOneCore": 0.232,
+    "parts": {
+     "db": {
+      "memoryMiB": 26.3,
+      "cpuPercentOfOneCore": 0.103
+     },
+     "web": {
+      "memoryMiB": 97,
+      "cpuPercentOfOneCore": 0.129
+     }
+    },
+    "computerBusyPercent": 4.1
+   }
+  },
+  {
+   "date": "2026-12-27T04:14:27.937Z",
+   "order": 3,
+   "startMs": [
+    1246,
+    1290,
+    1282
+   ],
+   "load": {},
+   "editMs": {},
+   "idle": {
+    "memoryMiB": 122.9,
+    "withFilesMiB": 128.4,
+    "cpuPercentOfOneCore": 0.252,
+    "parts": {
+     "db": {
+      "memoryMiB": 26.6,
+      "cpuPercentOfOneCore": 0.103
+     },
+     "web": {
+      "memoryMiB": 96.3,
+      "cpuPercentOfOneCore": 0.149
+     }
+    },
+    "computerBusyPercent": 16.8
+   }
+  }
+ ],
+ "place": {
+  "docker": "29.2.1",
+  "engine": "Docker Desktop, Linux 6.12.68-linuxkit, 10 cores, 8217317376 bytes of memory",
+  "images": [
+   "postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325 sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325",
+   "bench/strapi:local sha256:7c826ada43084189ad437b4c6754d1f6e92500fbab044ba532c40e76db576e26"
+  ]
+ }
+}

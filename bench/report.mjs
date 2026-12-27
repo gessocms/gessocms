@@ -101,7 +101,9 @@ const seen = all.filter((r) => r.rounds.some((round) => round.browser));
 if (seen.length) {
   const kib = (list) => spread(list.map((n) => n && n / 1024), " KiB");
   const of = (r, what) => r.rounds.map((round) => round.browser?.[what]).filter(Boolean);
-  console.log("### In a browser\n");
+  // Older results do not say it.
+  const browsers = [...new Set(seen.flatMap((r) => of(r, "chromium")))];
+  console.log(`### In a browser${browsers.length ? ` (Chromium ${browsers.join(" and ")})` : ""}\n`);
   table(["", "A post, all files", "requests", "asks other hosts"], seen.filter((r) => of(r, "website post").length).map((r) => {
     const pages = of(r, "website post");
     return [r.system, kib(pages.map((p) => p.bytes)), spread(pages.map((p) => p.requests)), [...new Set(pages.flatMap((p) => p.elsewhere))].join(", ") || "none"];

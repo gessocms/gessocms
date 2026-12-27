@@ -31,6 +31,13 @@ slower at opening it a second time than they are. The script is repaired and tes
 Directus, Ghost, Payload, Strapi and WordPress were measured again. Gesso was not, so it is not in that table, and
 nothing here says that its editor opens faster than another one.
 
+**Also corrected on that day:** the start of Directus, which stood here as 12.7 seconds.
+Ten of them were two questions for a newer version of itself to a computer that the
+containers cannot find. That now fails at once, and it is 2.5 seconds. The table of 26
+December has no number for it any more. How much each container holds, and WordPress
+with another database, were measured on the same day too: see
+[Each container at rest](#each-container-at-rest).
+
 ## Where others do better
 
 - **Most pages per second:** nginx with finished files. The site made by Astro
@@ -38,6 +45,8 @@ nothing here says that its editor opens faster than another one.
   139,000 times. Gesso answered 26,000 times. For those two, the program that asks
   was close to its own limit.
 - **Memory:** nginx with the pages of Astro holds 3.8 MiB, and Gesso 13.3 MiB.
+- **Processor time with nobody there:** nginx took none, and EmDash 0.02 % of a core.
+  Gesso took 0.04 %, and WordPress with MariaDB 0.06 % on the next day.
 - **A change is on the website:** EmDash after 13 ms, Ghost after 20 ms, WordPress
   after 36 ms, Gesso after 40 ms. The site made by Astro needs 955 ms, as it builds
   all pages again.
@@ -56,7 +65,9 @@ nothing here says that its editor opens faster than another one.
   keep answers, and the others work them out each time.
 - **Memory among the systems with an editor in the browser:** 13.3 MiB with nobody
   there and 28 MiB after the load. EmDash holds 54 and 192 MiB, and the others
-  between 83 and 566 MiB with nobody there.
+  between 83 and 566 MiB with nobody there. For WordPress and Ghost, nine and eight
+  tenths of that are MySQL, which reserves memory for larger sites if nobody tells it
+  to take less. With MariaDB, as it comes, WordPress holds 162 MiB and not 491.
 - **Pages, without nginx and a page cache:** 26,000 a second. EmDash gave 17,000, for
   smaller pages, Ghost 271 and WordPress 110. Gesso sends finished files and EmDash
   keeps pages it has made. Ghost and WordPress make each page anew, so this mostly
@@ -83,7 +94,7 @@ At 50 requests a second, every system answered 99 of 100 within 45 ms, in every 
 |  | Memory, nobody there | Memory after the load | Processor, nobody there | Start | A change is on the website after | in the API after |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Astro, static | 3.8 MiB | 3.9 MiB | 0 % | 139 ms (131–165) | 955 ms (903–1,050) |  |
-| Directus | 215 MiB (213–216) | 293 MiB (292–322) | 1.35 % (1.06–1.46) | 12,688 ms (12,621–13,597) |  | 9 ms (7–22) |
+| Directus | 215 MiB (213–216) | 293 MiB (292–322) | 1.35 % (1.06–1.46) | see below |  | 9 ms (7–22) |
 | EmDash | 54.2 MiB (53.6–56.2) | 192 MiB (189–196) | 0.02 % (0.01–0.02) | 315 ms (303–694) | 13 ms (9–25) |  |
 | Gesso | 13.3 MiB (13.2–16.4) | 28 MiB (24.9–28.8) | 0.04 % (0.04–0.05) | 158 ms (141–239) | 40 ms (37–55) | 38 ms (34–48) |
 | Ghost | 566 MiB (563–566) | 700 MiB (698–723) | 0.4 % (0.38–0.42) | 2,196 ms (2,150–3,062) | 20 ms (17–52) | 15 ms (13–39) |
@@ -91,6 +102,51 @@ At 50 requests a second, every system answered 99 of 100 within 45 ms, in every 
 | Strapi | 127 MiB (127–128) | 327 MiB (322–329) | 0.29 % (0.27–0.43) | 1,284 ms (1,262–2,106) |  | 8 ms (7–26) |
 | WordPress | 487 MiB (485–487) | 587 MiB (577–613) | 0.36 % (0.34–0.4) | 1,535 ms (1,482–1,800) | 36 ms (34–62) | 24 ms (22–34) |
 | WordPress with a page cache | 447 MiB (445–448) | 531 MiB (515–545) | 0.35 % | 1,308 ms (1,276–1,352) | 42 ms (41–62) |  |
+
+### Each container at rest
+
+Measured on 27 December 2026 (UTC) on the same computer with the same versions, three
+rounds, each system in another place each time. Gesso was not measured with them, and
+its numbers above are of one container. WordPress with a page cache was left out, as
+its setup loads a plugin from the internet. Strapi had an index for the address of a
+post this time, and in the other tables it had none.
+
+|  | Memory, nobody there | Processor, nobody there | Start |
+| --- | ---: | ---: | ---: |
+| Astro, static | 3.8 MiB | 0 % | 138 ms (120–168) |
+| Directus | 213 MiB (213–221) | 1.34 % (1.27–1.37) | 2,470 ms (2,414–2,560) |
+| EmDash | 57.5 MiB (55.2–58.4) | 0.02 % (0.01–0.02) | 294 ms (286–332) |
+| Ghost | 567 MiB (566–569) | 0.37 % (0.36–0.39) | 2,140 ms (2,116–2,337) |
+| Payload | 80.5 MiB (76.6–83.1) | 0.14 % (0.1–0.14) | 1,516 ms (1,487–1,536) |
+| Strapi | 123 MiB (123–130) | 0.25 % (0.23–0.36) | 1,258 ms (1,232–1,290) |
+| WordPress | 491 MiB | 0.34 % (0.3–0.35) | 1,492 ms (1,478–1,511) |
+| WordPress with MariaDB | 162 MiB (162–163) | 0.06 % | 956 ms (941–977) |
+
+What each container holds of that:
+
+|  | Container | Memory | Processor |
+| --- | ---: | ---: | ---: |
+| Astro, static | build | 0.6 MiB | 0 % |
+| Astro, static | web | 3.2 MiB | 0 % |
+| Directus | cache | 9.8 MiB (9.8–10.1) | 0.79 % (0.78–0.8) |
+| Directus | db | 26.7 MiB (26.6–30.4) | 0.12 % (0.11–0.19) |
+| Directus | web | 176 MiB (176–180) | 0.39 % (0.37–0.43) |
+| Ghost | db | 452 MiB (451–455) | 0.34 % (0.33–0.35) |
+| Ghost | web | 114 MiB (114–116) | 0.03 % (0.03–0.04) |
+| Payload | db | 20.3 MiB (20.2–22.3) | 0.13 % (0.1–0.13) |
+| Payload | web | 60.2 MiB (56.4–60.7) | 0.01 % |
+| Strapi | db | 26.6 MiB (26.3–31.1) | 0.1 % (0.1–0.21) |
+| Strapi | web | 97 MiB (96.3–98.9) | 0.14 % (0.13–0.15) |
+| WordPress | db | 441 MiB | 0.34 % (0.3–0.34) |
+| WordPress | php | 46.6 MiB (46.5–46.6) | 0.01 % |
+| WordPress | web | 3.3 MiB | 0 % |
+| WordPress with MariaDB | db | 112 MiB (112–113) | 0.05 % |
+| WordPress with MariaDB | php | 46.8 MiB (46.6–46.8) | 0.01 % |
+| WordPress with MariaDB | web | 3.2 MiB (3.2–3.3) | 0 % |
+
+Other work on the computer meanwhile: 4.3 % of all its cores, and in the last round up
+to 23.6 % for Astro, Directus, Payload and Strapi. The files are in
+[2026-12-27-rest/](2026-12-27-rest/).
 
 ### A post on the website
 
@@ -125,6 +181,9 @@ At 50 requests a second, every system answered 99 of 100 within 45 ms, in every 
 | Strapi | 3.51 KiB, 1.75 KiB | 2,791 (2,770–2,793) | 2,726 (2,720–2,741) | 4.33 (4.3–4.37), 6.11 (6.07–6.14), 8.33 (8.02–9.62) | 2.48 (2.28–2.51), 4.95 (4.56–5.14), 13.1 (11.9–14.4) | 2.69 (2.6–2.91), 22.6 (20.7–24.5), 32.6 (29.4–72.9) |
 | WordPress | 5.31 KiB, 2.29 KiB | 282 (281–282) | 279 (278–281) | 9.55 (9.55–9.66), 10.8 (10.6–11), 12.7 (12.3–13.5) | too many | too many |
 
+Payload had an index for the address of a post here, and Strapi had none. `bench/` gives
+it one now, and how much that changes was not measured.
+
 ### The list from the content API
 
 |  | Size, sent | Answers per second at most | 50 per second: median, 95 %, 99 % (ms) | 500 per second: median, 95 %, 99 % (ms) | 2,000 per second: median, 95 %, 99 % (ms) |
@@ -146,6 +205,9 @@ At 50 requests a second, every system answered 99 of 100 within 45 ms, in every 
 | Ghost | 99.9 KiB | 9 | cdn.jsdelivr.net |
 | WordPress | 445 KiB | 8 | none |
 | WordPress with a page cache | 441 KiB | 8 | none |
+
+Ghost looks lighter here than it is for a visitor: the files that its page takes from
+cdn.jsdelivr.net are not in the 99.9 KiB, as the browser found no other computer.
 
 Other work on the computer while nobody was there: 5.4 % (4.4–9.2) of all its cores.
 
@@ -169,8 +231,19 @@ Other work on the computer meanwhile: 3.4 % (2.9–8.5) of all its cores. The fi
 [2026-12-27-browser/](2026-12-27-browser/). The size, the files and the other hosts of the
 pages for visitors came out as in the table before, within 30 bytes, so that one stays.
 
+These screens are not alike. Payload and Directus show the text in a plain field, and
+Strapi in one for Markdown. WordPress and Ghost, as Gesso, open an editor that shows it as it
+will look, which is more to load. That favours the first three.
+
+With MariaDB, WordPress opened it in 502 ms (500–523) and again in 491 ms (490–503). With
+MySQL it took 508 and 495 ms in the same run, whose files are in
+[2026-12-27-mariadb/](2026-12-27-mariadb/).
+
 ## Not measured
 
+- The content API of EmDash. It has one that asks for a key.
+- How fast WordPress is with MariaDB. Only its memory, processor time, start and the
+  screen above were measured.
 - The screen to change a post in Gesso, with the repaired script. WordPress with a page
   cache was left out there too, as its setup loads a plugin from the internet. The page
   cache does not keep that screen.
@@ -194,7 +267,11 @@ it the image is built from the checkout. `node bench/report.mjs
 docs/benchmarks/2026-12-26` prints the tables above from the files, and
 `node bench/report.mjs --only-browser docs/benchmarks/2026-12-27-browser` the last one.
 That run was `node run.mjs strapi astro payload directus wordpress emdash ghost
---only-browser --built --browser <Chromium>`, with Chromium 159.0.8154.6.
+--only-browser --built --browser <Chromium>`, with Chromium 159.0.8154.6. The one with
+MariaDB was the same command with `wordpress wordpress-mariadb`. The start and the
+containers at rest were `node run.mjs strapi astro payload directus wordpress emdash
+ghost wordpress-mariadb --only-rest --built`, and `node bench/report.mjs --only-rest
+docs/benchmarks/2026-12-27-rest` prints their tables.
 
 The names belong to their owners, who had no part in this. If you know one of these
 systems better than we do, please correct its setup.
