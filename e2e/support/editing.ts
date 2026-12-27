@@ -150,7 +150,11 @@ export function approveDraft(browser: Browser, bin: string): Promise<Record<stri
     const left = await bar.getByRole('button').evaluateAll((all) => all.map((el) => el.getAttribute('aria-label') ?? el.textContent));
     const steps = { focused: await focused(said), seen: await inView(said), left, dialogs: await reviewer.getByRole('dialog').count() };
     await reviewer.context().close();
-    return steps;
+    // Whoever may publish finds it on Home, and Publish leads into the panel.
+    await editor.goto(`${base}/editor/?tab=Overview`);
+    await editor.getByRole('main').getByRole('link', { name: 'Publish: Studio' }).click();
+    await editor.locator('.publish-panel .panel-foot .g-button--primary').waitFor();
+    return { ...steps, bars: await editor.getByRole('region', { name: 'Review' }).count() };
   });
 }
 

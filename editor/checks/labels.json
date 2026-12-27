@@ -181,6 +181,10 @@
       "means": "Approve the draft of a colleague and put it online in one step."
     },
     {
+      "label": "Approved",
+      "means": "A colleague agreed to the draft, and it waits to be published."
+    },
+    {
       "label": "around it, outside",
       "means": "A line around a block that takes no room."
     },
