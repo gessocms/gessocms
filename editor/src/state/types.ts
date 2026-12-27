@@ -35,6 +35,8 @@ export interface ListSettings {
   offset?: number;
   /** Spreads the list over pages of this many items. */
   per_page?: number;
+  /** On the page of an item, the items next to it in this order. */
+  near?: boolean;
   /** Shown when nothing matches. */
   empty?: string;
   /** Without such a text, visitors do not see the section around a list with nothing in it. */

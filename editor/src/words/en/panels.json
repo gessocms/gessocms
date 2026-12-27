@@ -305,6 +305,7 @@
   "design.ListFields.missing": "{value} (missing)",
   "design.ListFields.missing_2": "{field} (missing)",
   "design.ListFields.missing_3": "{source} (missing)",
+  "design.ListFields.near": "Only the items next to the one on this page",
   "design.ListFields.no": "No",
   "design.ListFields.none": "None",
   "design.ListFields.number_of_items": "Number of items",

@@ -37,6 +37,7 @@ export function bindingFacts({ kind, binding }: Pick<Node, 'kind' | 'binding'>):
     [t('versions.bindings.items_left_out_at_the'), list.offset || undefined],
     [t('versions.bindings.items_shown'), listed ? (list.limit ?? t('versions.bindings.all')) : undefined],
     [t('versions.bindings.items_on_a_page'), list.per_page],
+    [t('versions.bindings.near'), list.near ? t('versions.bindings.next_to_this_one') : undefined],
     [t('versions.bindings.text_when_nothing_matches'), list.empty],
     [t('versions.bindings.section_when_nothing_matches'), list.hide_empty ? t('versions.bindings.hidden') : undefined],
   ];

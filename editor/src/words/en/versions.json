@@ -28,6 +28,8 @@
   "bindings.last_to_first": ", last to first",
   "bindings.left_out_while_this_is": "Left out while this is empty",
   "bindings.links_to": "Links to",
+  "bindings.near": "Which items",
+  "bindings.next_to_this_one": "Those next to the one on the page",
   "bindings.only_items_where": "Only items where",
   "bindings.order": "Order",
   "bindings.repeats": "Repeats",

@@ -174,6 +174,13 @@ describe('settings of a list', () => {
     expect([can('author', 'c-people'), can('author', 'c-posts'), can('$slug', 'c-posts'), can('tags', 'c-tags'), can('author')]).toEqual([true, false, true, true, false]);
   });
 
+  it('show the items next to the one on the page without pages of their own', () => {
+    const paged = node('collection-list', 'paged', [], { binding: { collection: 'posts', list: { per_page: 5, offset: 1, limit: 2 } } });
+    expect(setList(paged, { near: true, offset: undefined, per_page: undefined })).toEqual([
+      { op: 'set_binding', id: 'paged', binding: { collection: 'posts', list: { limit: 2, near: true } } },
+    ]);
+  });
+
   it('find the one list that is split over pages', () => {
     const paged = node('collection-list', 'paged', [], { binding: { collection: 'posts', list: { per_page: 5 } } });
     expect(pagedList(node('page', 'root', [list, node('section', 's', [paged])]))?.id).toBe('paged');

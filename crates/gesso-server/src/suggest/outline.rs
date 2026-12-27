@@ -554,6 +554,9 @@ fn list(binding: &Binding) -> String {
             }
         }
     }
+    if binding.list.as_ref().is_some_and(|list| list.near) {
+        line = format!("{line}, next to the entry of the page");
+    }
     format!("{line} {}", say::REPEATS)
 }
 
