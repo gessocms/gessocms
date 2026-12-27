@@ -81,7 +81,7 @@ RSS is `VmRSS` from `/proc/self/status` after warmup.
 
 A site of 100 plain pages, and one with 5,000 published posts and 50 authors that have pages from
 templates, a paged list and feeds, written to a temp dir. Each number is one update of the public
-folder, from reading the database to swapping the folders.
+folder, from reading the database to the last file in its place.
 
 | bench | update |
 | --- | --- |

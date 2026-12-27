@@ -258,3 +258,27 @@ async fn only_files_that_differ_are_written() {
     let pages = new.iter().filter(|rel| rel.starts_with("blog/p"));
     assert!(pages.eq(["blog/post-30/index.html"]), "{new:?}");
 }
+
+/// Nobody waits for it, so it is looked at after an answer.
+#[tokio::test]
+async fn files_that_somebody_changed_by_hand_are_noticed() {
+    let blog = large().await;
+    let live = blog.env.live();
+    let cache = out_dir::cache_file(&live).unwrap();
+    let intact = || crate::publish::steps::intact(&live, &cache).unwrap();
+    assert!(intact());
+    fs::write(live.join("mine.html"), "x").unwrap();
+    assert!(!intact());
+    fs::remove_file(live.join("mine.html")).unwrap();
+    assert!(intact());
+    fs::write(live.join("blog/index.html"), "x").unwrap();
+    assert!(!intact());
+    // A publish that trusts the folder does not look.
+    let trusted = Steps {
+        trusted: true,
+        ..Steps::default()
+    };
+    assert!(!publish(&blog, trusted).await.report.changed);
+    assert!(publish(&blog, Steps::default()).await.report.changed);
+    assert!(intact());
+}

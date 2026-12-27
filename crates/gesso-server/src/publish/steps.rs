@@ -285,8 +285,10 @@ impl Build<'_> {
             let pages = now.cache.pages.len();
             online(report(pages, now.rendered, true, Vec::new()));
         }
-        for part in later.chunks(PART) {
-            if steps.newer.as_ref().is_some_and(|newer| newer()) {
+        for (nth, part) in later.chunks(PART).enumerate() {
+            // One part at least, or a large change would never end while people
+            // publish all the time.
+            if nth > 0 && steps.newer.as_ref().is_some_and(|newer| newer()) {
                 let cache = std::mem::take(&mut now.cache);
                 let report = report(cache.pages.len(), now.rendered, true, Vec::new());
                 return Ok(Done {

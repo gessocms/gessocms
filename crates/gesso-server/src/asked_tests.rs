@@ -874,7 +874,7 @@ const UNASKED: &[(&str, &str, &str)] = &[
         "drop",
         "waits for its turn and writes nothing",
     ),
-    ("publish/jobs.rs", "export", "the server's own work"),
+    ("publish/jobs.rs", "settle", "the server's own work"),
     ("publish/releases/go.rs", "fire", "the server's own work"),
     ("publish/schedule.rs", "report", "the server's own work"),
     ("secretbox.rs", "count", "takes back what it wrote"),

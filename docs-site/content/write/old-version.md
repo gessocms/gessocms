@@ -55,4 +55,8 @@ When you publish one page or item at once, the messages to webhooks and to a con
 
 **Back to what is live** goes the other way: it makes the *draft* the same as what visitors see. It is in the menu of the page and beside the list of changes. **Undo** brings it back right after, and it is kept in the [history](#what-gesso-keeps).
 
-Only pages that changed are rendered again, together with the pages that show a changed content type, or colors, fonts or a menu that changed. Everything else is kept as it is. The new version replaces the old one in one step, so visitors never see half an update. Next to the public directory Gesso keeps `.public.gesso-cache` (what each page was made from) and, for sites with many files, `.public.gesso-spare` (the previous version, reused for the next update). Both are safe to delete while the server is stopped. The next publish is then a full one.
+Only pages that changed are rendered again, together with the pages that show a changed content type, or colors, fonts or a menu that changed. Everything else is kept as it is, and only files whose content differs are written.
+
+What visitors look for comes first: new pages, the pages you edited, the front page, the beginning of lists, feeds and the sitemap. A page you take offline goes then too. You get your answer when that is done. After a change that every page shows, such as another menu, the other pages follow. If somebody publishes meanwhile, that goes first. Each page is replaced in one step, so visitors never see half of one, but for that time some pages can still have the look of before. If the server stops in the middle, it finishes the update at its next start.
+
+Next to the public directory Gesso keeps `.public.gesso-cache` (what each page was made from). It is safe to delete while the server is stopped. The next publish is then a full one.

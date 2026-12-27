@@ -206,6 +206,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn pages_of_two_builds_both_get_what_they_need() {
+        let file = |csp: &str, position| {
+            serde_json::to_vec(&Info::new(csp.into(), None, position)).unwrap()
+        };
+        let old = file(
+            "default-src 'self'; script-src 'sha256-a'; connect-src 'self'; frame-src 'none'",
+            true,
+        );
+        let new = file("default-src 'self'; script-src 'sha256-b'; connect-src https://a.test; frame-src https://b.test", false);
+        let both: Info = serde_json::from_slice(&Info::for_both(&old, &new).unwrap()).unwrap();
+        // What scripts may ask of this server is never more than the new pages need.
+        assert_eq!(
+            both.csp,
+            "default-src 'self'; script-src 'sha256-b' 'sha256-a'; connect-src https://a.test; frame-src https://b.test"
+        );
+        assert!(both.position);
+        assert!(Info::for_both(&new, &new).is_none());
+        assert!(Info::for_both(b"{", &new).is_none());
+    }
+
+    #[test]
     fn the_host_is_filled_in_only_when_it_is_a_plain_name() {
         let info = Info::new(
             "default-src 'self'; connect-src {host}/metrics/s1 https://plausible.io".into(),

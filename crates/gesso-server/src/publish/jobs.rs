@@ -98,6 +98,11 @@ impl Rebuild {
         self.looked.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// The next rebuild compares every file with what was written.
+    pub(super) fn look_again(&self) {
+        *self.looked() = None;
+    }
+
     #[cfg(test)]
     pub(crate) fn next_due(&self) -> Option<i64> {
         self.due().flatten()
@@ -230,7 +235,7 @@ async fn run(state: AppState) {
             Err(e) => {
                 tracing::error!(error = %e, "the published site could not be updated");
                 outcome.error = Some(reason(&e));
-                *state.rebuild.looked() = None;
+                state.rebuild.look_again();
             }
         }
         let more = state.rebuild.end(covered, outcome);
@@ -282,7 +287,7 @@ async fn look(state: &AppState) {
         Ok(true) => *state.rebuild.looked() = Some(Instant::now()),
         Ok(false) => {
             tracing::warn!("files of the published site were changed by hand; writing them again");
-            *state.rebuild.looked() = None;
+            state.rebuild.look_again();
             request(state);
         }
         Err(error) => tracing::warn!(%error, "could not look at the published site"),
@@ -620,7 +625,7 @@ async fn rebuild(
     user: Option<Extension<AuthUser>>,
 ) -> Result<Json<Status>, ApiError> {
     let user = require_publisher(user)?;
-    *state.rebuild.looked() = None;
+    state.rebuild.look_again();
     owe(&state).pay().await;
     status(State(state), Extension(user)).await
 }
