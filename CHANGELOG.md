@@ -168,7 +168,7 @@ There is no release yet. This is what the first one will contain.
 - A day on which a page or an item goes offline by itself, also for one that is
   online and has nothing to publish. The calendar moves
   what is planned to another day, by dragging or with the keyboard, and shows
-  releases, end dates and reviews that are due.
+  releases, end dates, reviews that are due and drafts that are approved.
 - Changes and comments of others appear at once, on one connection for each tab
   that ends when nobody looks at the tab.
 - Links to a draft for people without an account, who can comment if you want
@@ -234,7 +234,10 @@ There is no release yet. This is what the first one will contain.
 - Large sites publish at once: a new post, a correction and taking a page offline
   are online in well under a second with 20,000 posts, and change about ten files.
   Of a change that every page shows, visitors get the front page and the newest
-  posts first, and somebody else's change goes before the rest.
+  posts first, and somebody else's change goes before the rest. When that fails
+  half way, Gesso tries again by itself and says that only some pages are new.
+- With a full disk visitors keep the published site, also after a restart, and
+  the editor comes back once there is space.
 - Lists on the page of an item can show the items next to it.
 - Small servers with large sites: with 10,000 posts, Home, the bell, a preview
   and the check before publishing read what they show, not every post. While a

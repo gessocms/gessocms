@@ -73,3 +73,20 @@ it('says that a page opens only on this computer, and how others get to see it',
   expect(host.textContent).not.toContain('Search engines and feeds need');
   expect((button('Put your site on the internet') as HTMLAnchorElement).href).toBe('https://docs.gessocms.com/run/internet/');
 });
+
+it('says once what visitors see while a publish that failed is tried again and again', async () => {
+  const hint = 'Your changes are saved. Some pages are new already, the others still show the previous version. Gesso tries again by itself.';
+  let finishedAt = 2;
+  vi.stubGlobal('fetch', async () => Response.json({ state: 'failed', error: 'The disk of the server is full.', failedSince: 1, finishedAt, hint, deploy: null }));
+  const again = async () => act(() => { render(null, host); render(<Live />, host); });
+  await again();
+  await vi.waitFor(() => expect(host.querySelector('[role=alert] p')?.textContent).toBe('The disk of the server is full. ' + hint));
+  await act(async () => host.querySelector<HTMLElement>('[aria-label]')!.click());
+  expect(host.querySelector('[role=alert]')).toBeNull();
+  // Another try failed. It is still the same trouble.
+  finishedAt = 3;
+  await again();
+  await act(async () => { await new Promise((next) => setTimeout(next, 20)); });
+  expect(host.querySelector('[role=alert]')).toBeNull();
+  sessionStorage.clear();
+});

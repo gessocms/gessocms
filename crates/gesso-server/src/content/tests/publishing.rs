@@ -527,8 +527,17 @@ async fn old_addresses_wait_while_something_is_in_the_trash() {
         desk.owner.delete(&path).await.expect(204);
         let gone = format!("{path}/permanent");
         desk.owner.delete(&gone).await.expect(204);
-        let left = "SELECT count(*) FROM redirects";
-        let left = sqlx::query_scalar::<_, i64>(left);
-        assert_eq!(left.fetch_one(&desk.app.pool).await.unwrap(), 0);
+        // They lead to the page that took one of its addresses, and end with it.
+        let left = async || -> Vec<String> {
+            let left = sqlx::query_scalar("SELECT DISTINCT target_id FROM redirects");
+            left.fetch_all(&desk.app.pool).await.unwrap()
+        };
+        assert_eq!(left().await, [other.as_str()]);
+        assert!(leads("one", "two") && leads("four", "two"), "{}", rules());
+        let other = format!("/pages/{other}");
+        desk.owner.delete(&other).await.expect(204);
+        let gone = format!("{other}/permanent");
+        desk.owner.delete(&gone).await.expect(204);
+        assert!(left().await.is_empty());
     }
 }

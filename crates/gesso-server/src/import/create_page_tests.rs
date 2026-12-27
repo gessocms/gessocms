@@ -604,6 +604,7 @@ async fn publishing_calendar_limits_schedules_to_a_site_and_window() {
             "ends": [],
             "many": [],
             "releases": [],
+            "ready": [],
             "approvals": [
                 {"kind": "page", "id": ids[1], "collectionId": null, "title": "Later", "standing": waits},
                 {"kind": "page", "id": ids[0], "collectionId": null, "title": "Opening", "standing": waits}
