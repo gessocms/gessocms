@@ -19,7 +19,7 @@ pub(crate) mod wire;
 pub use error::{ApiError, ErrorBody};
 pub(crate) use gate::Source;
 pub(crate) use heavy::{Download, Turn};
-pub(crate) use listen::{listen, serve};
+pub(crate) use listen::{listen, serve, shutdown_signal};
 pub(crate) use rate_limit::{ip_behind, ip_of, ClientIp};
 pub use rate_limit::{FormLimiter, RateLimiter, SiteLimits};
 pub(crate) use security::{canvas_policy, is_loopback_host, origin_host, permissions};

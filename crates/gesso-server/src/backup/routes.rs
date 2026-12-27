@@ -4,7 +4,7 @@
 
 use super::{
     archive_path, backups_dir, list_stored, new_archive_id, prune_stored, verify_archive,
-    BackupError, RemoveOnDrop,
+    BackupError, RemoveOnDrop, DAMAGED, NO_SPACE,
 };
 use crate::auth::AuthUser;
 use crate::auth::Proof;
@@ -165,34 +165,18 @@ fn map_err(err: BackupError) -> ApiError {
         BackupError::Message(m) if m.contains("already exists") => {
             ApiError::conflict("backup already exists")
         }
-        BackupError::Message(m) if m.contains("checksum") => {
-            ApiError::unprocessable("archive checksum mismatch")
-        }
-        BackupError::Message(m) if m.contains("manifest") => {
-            ApiError::unprocessable("archive manifest is not valid")
-        }
-        BackupError::Message(m) if m.contains("unsupported backup version") => {
+        BackupError::Message(m) if m.contains("does not know") => {
             ApiError::unprocessable("unsupported backup version")
         }
         BackupError::Message(m)
-            if m.contains("symlink") || m.contains("link") || m.contains("special file") =>
+            if m.contains(" is full") || m.contains("not enough disk space") =>
         {
-            ApiError::unprocessable("archive contains a symlink or special file")
+            NO_SPACE
         }
-        BackupError::Message(m)
-            if m.contains("escapes")
-                || m.contains("unexpected path")
-                || m.contains("not valid") =>
-        {
-            ApiError::unprocessable("archive path is not allowed")
+        BackupError::Damaged(why) => {
+            tracing::warn!(why, "a backup is damaged");
+            ApiError::unprocessable(DAMAGED)
         }
-        BackupError::Message(m) if m.contains("missing gesso.db") => {
-            ApiError::unprocessable("archive is missing gesso.db")
-        }
-        BackupError::Message(m) if m.starts_with("archive:") => {
-            ApiError::unprocessable("archive could not be read")
-        }
-        BackupError::Io(_) => ApiError::unprocessable("archive could not be read"),
         other => {
             tracing::warn!(error = %other, "backup failed");
             ApiError::internal()

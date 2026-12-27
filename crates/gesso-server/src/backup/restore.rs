@@ -20,7 +20,7 @@
 //! start (or restore) carries out the remaining moves. If a move fails while
 //! the process is alive, the finished moves are undone.
 
-use super::{BackupError, Room, DB_NAME, MANIFEST_NAME, MEDIA_PREFIX};
+use super::{unpack_problem, BackupError, Room, DB_NAME, MANIFEST_NAME, MEDIA_PREFIX};
 use crate::config::{Config, Secret};
 use crate::datadir::{self, LockError};
 use crate::secretbox::KEY_FILE;
@@ -145,20 +145,20 @@ pub async fn run_cli(config: &Config, args: RestoreArgs) -> Result<(), Box<dyn s
         "  people    members, roles, passwords, passkeys and two-step sign-in are as they were at"
     );
     println!(
-        "            the time of the backup. Check Team for people who were removed since then."
+        "            the time of the backup. Look at Settings, People for those removed since then."
     );
     println!(
-        "  services  webhooks, hosts and saved keys are back too. Check Settings and Integrations"
+        "  services  webhooks, hosts and saved keys are back too. Look through Settings for those"
     );
-    println!("            for what was removed since then.");
+    println!("            that were removed since then.");
     println!(
         "  schedule  what was due between the backup and now does not go live by itself. Check"
     );
-    println!("            the calendar for later dates that were called off since then.");
+    println!("            the Calendar for later dates that were called off since then.");
     println!(
         "  waiting   mails and webhook deliveries that waited in the backup are not sent. Send a"
     );
-    println!("            delivery again under Webhooks if its receiver never got it.");
+    println!("            delivery again in Settings, Connections if its receiver never got it.");
     let key = config.data_dir.join(KEY_FILE);
     if config.secret.as_ref().and_then(Secret::expose).is_none() && !key.is_file() {
         println!("  no key    this backup has no encryption key that can be read. Before you start Gesso, put your copy at");
@@ -314,8 +314,7 @@ async fn stage(
     let created_at = match kind {
         Kind::Archive => {
             let report = super::unpack(archive, &incoming, Room::on(&incoming, limit))
-                .and_then(|()| super::report_staging(&incoming))
-                .map_err(unpack_problem)?;
+                .and_then(|()| super::report_staging(&incoming))?;
             fs::remove_file(incoming.join(MANIFEST_NAME))?;
             // A backup without media means a site without media.
             fs::create_dir_all(incoming.join(MEDIA_PREFIX))?;
@@ -547,25 +546,6 @@ impl Drop for Cleanup {
             let _ = fs::remove_dir_all(path);
             let _ = fs::remove_file(path);
         }
-    }
-}
-
-fn unpack_problem(e: BackupError) -> BackupError {
-    use io::ErrorKind as Kind;
-    match e {
-        BackupError::Io(e) => match e.kind() {
-            Kind::StorageFull | Kind::QuotaExceeded => {
-                message("not enough disk space to unpack the backup. Nothing was changed")
-            }
-            // How the gzip and tar readers report bytes they cannot read.
-            Kind::UnexpectedEof | Kind::InvalidInput | Kind::InvalidData | Kind::Other => {
-                message(format!(
-                    "the backup is damaged or incomplete ({e}). Copy it again, or use another one. Nothing was changed"
-                ))
-            }
-            _ => e.into(),
-        },
-        e => e,
     }
 }
 

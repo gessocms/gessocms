@@ -32,7 +32,8 @@ containers and volumes are removed at the end.
 
 `--browser <Chromium>` also opens a page and the screen to change a post in a real
 browser. It needs `npm ci` in `e2e/`. With `--only-browser` that is all it does, and the
-results are files of their own (`node report.mjs --only-browser`). `--built` takes the
+results are files of their own (`node report.mjs --only-browser`). `--only-rest` does the
+same for the start and for memory and processor time with nobody there. `--built` takes the
 images that are there already, and builds and loads none. `--rounds 5` measures more often.
 `--beside "<command>"` runs a command during each measurement: one that keeps other
 work on the computer away, says a line when it is ready, and ends with its input.
@@ -53,6 +54,7 @@ visitors counted meanwhile.
 | `gesso` | Gesso, built from this checkout | yes | yes |
 | `wordpress` | WordPress, no page cache | yes | yes |
 | `wordpress-cache` | The same with Cache Enabler, served by nginx | yes | |
+| `wordpress-mariadb` | WordPress with MariaDB and not MySQL, both as they come | yes | yes |
 | `ghost` | Ghost | yes | yes |
 | `emdash` | EmDash on Node | yes | |
 | `astro` | Pages that Astro writes, and nginx | yes | |
@@ -86,7 +88,7 @@ website keeps them in a table of their own for that reason.
 | | How |
 | --- | --- |
 | Start | From starting the stopped containers to a post with its content. 3 in each round. Docker itself is in it: see `astro`, where only nginx starts. |
-| Nobody there | After half a minute of rest: memory, and processor time over one minute. All containers of the system together. |
+| Nobody there | After half a minute of rest: memory, and processor time over one minute. All containers of the system together, and each by itself. |
 | Most per second | 32 connections that ask again at once, for 15 seconds. Only good answers count. If the generator was busy for more than 80 % of the time, the report says "at least". |
 | 50, 500 and 2,000 requests per second | Time to the complete answer, counted from when the request was due. A system that stalls cannot hide it. All 500 posts in turn. "Too many" is more than the system answered at most in the same round. |
 | While a title changes every second | The most per second again, and once a second a post gets a new title, which empties caches. |
@@ -111,6 +113,9 @@ data also has what `docker stats` shows (`withFilesMiB`).
 - Everything is on one computer, without https and without a real network.
   A CDN in front makes most of these websites equally fast for visitors.
 - 500 posts are a small site, and one computer is one computer.
+- Most of the memory of WordPress and Ghost is that of MySQL, which reserves it for
+  larger sites. We leave each database as it comes. It can be told to take less, and
+  `wordpress-mariadb` shows what another one does.
 - EmDash is made for Cloudflare first. On Node it is only part of the story.
 - Ghost, EmDash, Strapi, Payload and Directus answer in one Node process, as they
   come. It uses one of the two cores, and their databases the other. More processes
@@ -162,7 +167,14 @@ Each of these made another system look worse than it is, or Gesso better:
 - EmDash ran without the cache of pages it is made for.
 - Cache Enabler only keeps what somebody asked for as a page, so it was measured
   with an empty cache.
-- Payload and Strapi counted all posts to find one.
+- Directus looks for a new version of itself, twice at each start. The containers find
+  no other computer, and here that took five seconds each time. Those names now fail at
+  once, for Directus and for WordPress, which looks up three in its admin and for its
+  daily work. The run stops when a container looks up a name of the internet that its
+  `compose.yml` does not have (`lib/lookups.mjs`). None of the others did. The first
+  results have the start of Directus from before this.
+- Payload and Strapi counted all posts to find one. Strapi also had no index for their
+  addresses, and Payload had one. The first results are from before that too.
 - The browser had its cache switched off, as the way we kept it from other hosts does that.
   So all systems loaded the screen to change a post anew each time, which cost those with
   large files most. `lib/browser.test.mjs` checks it now.

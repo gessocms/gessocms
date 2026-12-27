@@ -15,6 +15,7 @@ pub(crate) mod restore;
 mod routes;
 #[cfg(test)]
 mod tests;
+mod unfinished;
 
 pub use erase::EraseArgs;
 pub use restore::RestoreArgs;
@@ -22,11 +23,15 @@ pub use routes::router;
 
 use crate::config::Config;
 use crate::datadir::{create_private_file, restrict_dir, restrict_file, sync_dir};
+use crate::http::ApiError;
 use crate::secretbox::{self, KEY_FILE};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use unfinished::Unfinished;
 
 const MANIFEST_NAME: &str = "manifest.json";
 const DB_NAME: &str = "gesso.db";
@@ -67,10 +72,24 @@ pub struct BackupArgs {
 pub enum BackupError {
     #[error("{0}")]
     Message(String),
-    #[error(transparent)]
+    /// What is wrong with an archive that cannot be read as a whole.
+    #[error("the backup is damaged or incomplete ({0}). Copy it again, or use another one. Nothing was changed")]
+    Damaged(String),
+    #[error("{}", crate::startup::plain(.0))]
     Io(#[from] io::Error),
-    #[error("database: {0}")]
+    #[error("database: {}", crate::startup::reason(.0))]
     Db(#[from] gesso_db::DbError),
+}
+
+/// For somebody in the editor.
+pub(crate) const NO_SPACE: ApiError =
+    ApiError::insufficient_storage("There is not enough space on this server for this backup.");
+/// [`BackupError::Damaged`] for them.
+pub(crate) const DAMAGED: &str =
+    "This backup is damaged or incomplete. Download it again, or choose another one.";
+
+fn damaged(what: impl std::fmt::Display) -> BackupError {
+    BackupError::Damaged(what.to_string())
 }
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -89,6 +108,16 @@ struct ManifestFile {
 
 /// `gesso backup`: snapshot the database and media directory.
 pub async fn run_cli(config: &Config, args: BackupArgs) -> Result<(), Box<dyn std::error::Error>> {
+    tokio::select! {
+        done = make(config, args) => done,
+        // The time limit of a scheduler, Ctrl+C, or a computer that shuts down.
+        () = crate::http::shutdown_signal() => Err(Box::new(BackupError::Message(
+            "stopped. Nothing unfinished stays behind, and older backups are as they were".into(),
+        ))),
+    }
+}
+
+async fn make(config: &Config, args: BackupArgs) -> Result<(), Box<dyn std::error::Error>> {
     let mut stuck = Vec::new();
     if let Some(dir) = &args.dir {
         let night = dated::write(config, dir, args.keep, args.include_key).await?;
@@ -168,37 +197,129 @@ async fn write_backup(config: &Config, out: &Path, include_key: bool) -> Result<
         )));
     }
     restore::refuse_if_interrupted(&config.data_dir)?;
-    config.ensure_data_dirs().map_err(BackupError::Io)?;
+    let of_data = |e: BackupError| on_full(e, &db_file);
+    let of_out = |e: BackupError| on_full(e, out);
+    config.ensure_data_dirs().map_err(|e| of_data(e.into()))?;
     let parent = out.parent().filter(|p| !p.as_os_str().is_empty());
     if let Some(parent) = parent {
-        fs::create_dir_all(parent)?;
+        fs::create_dir_all(parent).map_err(|e| of_out(e.into()))?;
     }
-    let staging_db = sibling_temp(&db_file, "vac")?;
-    let archive_tmp = sibling_temp(out, "tar")?;
-    // Unlink staging files if the caller is cancelled mid-VACUUM or pack.
-    let _staging = RemoveOnDrop(staging_db.clone());
-    let _archive = RemoveOnDrop(archive_tmp.clone());
+    // Both go when this ends, or when whoever wanted the backup has left.
+    let mut beside_db = Unfinished::beside(&db_file).map_err(of_data)?;
+    let mut beside_out = Unfinished::beside(out).map_err(of_out)?;
+    let staging_db = beside_db.file(&db_file, "vac");
+    let archive_tmp = beside_out.file(out, "tar");
+    let own_key = beside_out.file(out, "key");
     // Copy the database as it is. Migrating here would let the backup command
     // of a new version upgrade the data it is meant to protect.
-    let pool = gesso_db::open::open(&database, false).await?;
+    let pool = gesso_db::open::open(&database, false)
+        .await
+        .map_err(|e| of_data(e.into()))?;
     let copied = gesso_db::open::copy_into(&pool, &staging_db).await;
     pool.close().await;
-    copied?;
-    let own_key = RemoveOnDrop(sibling_temp(out, "key")?);
+    copied.map_err(|e| of_data(e.into()))?;
     let key = match include_key {
-        true => Some(key_for(config, &staging_db, &own_key.0).await?),
+        true => {
+            let key = key_for(config, &staging_db, &own_key).await;
+            Some(key.map_err(of_data)?)
+        }
         false => None,
     };
 
     let out = out.to_path_buf();
     let media_dir = config.media_dir();
+    let left = Left::default();
+    let watch = Watch(Arc::clone(&left.0));
     tokio::task::spawn_blocking(move || {
-        pack_snapshot(&staging_db, &media_dir, &archive_tmp, &out, key.as_deref())
+        // They are removed here, after the last byte was written to them.
+        let _unfinished = (beside_db, beside_out);
+        pack_snapshot(
+            &staging_db,
+            &media_dir,
+            &archive_tmp,
+            &out,
+            key.as_deref(),
+            &watch,
+        )
+        .map_err(|e| on_full(e, &out))
     })
     .await
     .map_err(|_| BackupError::Message("backup worker failed".into()))??;
     note_backup(&database).await;
     Ok(())
+}
+
+/// Tells the thread that packs when nobody waits for it any more.
+#[derive(Default)]
+struct Left(Arc<AtomicBool>);
+
+impl Drop for Left {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
+struct Watch(Arc<AtomicBool>);
+
+impl Watch {
+    /// What `from` holds, for as long as somebody waits for it.
+    fn over<R: Read>(&self, from: R) -> Watched<'_, R> {
+        Watched(from, self)
+    }
+}
+
+struct Watched<'a, R>(R, &'a Watch);
+
+impl<R: Read> Read for Watched<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.1 .0.load(Ordering::Relaxed) {
+            return Err(io::Error::other("nobody waits for it any more"));
+        }
+        self.0.read(buf)
+    }
+}
+
+/// Says which disk is full, when that is what `error` is about.
+fn on_full(error: BackupError, file: &Path) -> BackupError {
+    use io::ErrorKind::{QuotaExceeded, StorageFull};
+    let full = match &error {
+        BackupError::Io(e) => matches!(e.kind(), StorageFull | QuotaExceeded),
+        BackupError::Db(e) => e.is_full(),
+        _ => false,
+    };
+    if !full {
+        return error;
+    }
+    let folder = file.parent().filter(|p| !p.as_os_str().is_empty());
+    BackupError::Message(format!(
+        "the disk that holds {} is full, so there is no new backup. Nothing was changed. Free some space and try again",
+        folder.unwrap_or(Path::new("this folder")).display()
+    ))
+}
+
+/// Remove what a program left behind that was killed. Call with the data lock held.
+/// Archives in other folders are not known here: the next backup there looks.
+pub(crate) fn clear_up(config: &Config) {
+    let backups = backups_dir(config);
+    unfinished::sweep(&backups);
+    if let Some(folder) = config.database().file().as_deref().and_then(Path::parent) {
+        unfinished::sweep(folder);
+    }
+    // Only whoever has the lock writes these.
+    for (folder, start) in [
+        (&backups, ".gesso-verify"),
+        (&backups, ".gesso-snapshot-"),
+        (&config.data_dir, ".gesso-journal-"),
+    ] {
+        for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+            if entry.file_name().to_string_lossy().starts_with(start) {
+                let _ = match entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                    true => fs::remove_dir_all(entry.path()),
+                    false => fs::remove_file(entry.path()),
+                };
+            }
+        }
+    }
 }
 
 /// The key that opens the saved passwords in `copy`: the one of this server, or
@@ -254,11 +375,12 @@ fn pack_snapshot(
     archive_tmp: &Path,
     out: &Path,
     key: Option<&Path>,
+    watch: &Watch,
 ) -> Result<(), BackupError> {
     let mut files = Vec::new();
     for (name, path) in [(DB_NAME, Some(staging_db)), (KEY_FILE, key)] {
         let Some(path) = path else { continue };
-        let hashed = hash_file(path)?;
+        let hashed = hash(watch.over(File::open(path)?))?;
         files.push(ManifestFile {
             path: name.to_owned(),
             sha256: hex(&hashed.hash),
@@ -268,7 +390,7 @@ fn pack_snapshot(
 
     let mut media = Vec::new();
     if media_dir.is_dir() {
-        collect_media(media_dir, Path::new(""), &mut media)?;
+        collect_media(media_dir, Path::new(""), &mut media, watch)?;
     }
     for (rel, path, hashed) in &media {
         files.push(ManifestFile {
@@ -291,13 +413,13 @@ fn pack_snapshot(
         let file = create_private_file(archive_tmp)?;
         let enc = flate2::write::GzEncoder::new(file, flate2::Compression::default());
         let mut tar = tar::Builder::new(enc);
-        append_file(&mut tar, staging_db, DB_NAME)?;
+        append_file(&mut tar, staging_db, DB_NAME, watch)?;
         if let Some(key) = key {
-            append_file(&mut tar, key, KEY_FILE)?;
+            append_file(&mut tar, key, KEY_FILE, watch)?;
         }
         for (rel, path, _) in &media {
             let name = format!("{MEDIA_PREFIX}/{rel}");
-            append_file(&mut tar, path, &name)?;
+            append_file(&mut tar, path, &name, watch)?;
         }
         append_bytes(&mut tar, MANIFEST_NAME, &manifest_bytes)?;
         // Dropping the encoder would write its last bytes too, and say nothing
@@ -334,10 +456,10 @@ pub fn verify_archive(archive: &Path) -> Result<VerifyReport, BackupError> {
 }
 
 fn report_staging(staging: &Path) -> Result<VerifyReport, BackupError> {
-    let raw = fs::read(staging.join(MANIFEST_NAME))
-        .map_err(|_| BackupError::Message("archive is missing manifest.json".into()))?;
-    let manifest: Manifest = serde_json::from_slice(&raw)
-        .map_err(|_| BackupError::Message("archive manifest is not valid JSON".into()))?;
+    let raw =
+        fs::read(staging.join(MANIFEST_NAME)).map_err(|_| damaged("manifest.json is missing"))?;
+    let manifest: Manifest =
+        serde_json::from_slice(&raw).map_err(|_| damaged("manifest.json is not valid JSON"))?;
     Ok(VerifyReport {
         created_at: manifest.created_at,
         files: manifest.files.len(),
@@ -459,27 +581,46 @@ impl Room {
 
 /// Unpack `archive` into the empty folder `staging`, as far as there is `room`,
 /// and check every file against the manifest.
-fn unpack(archive: &Path, staging: &Path, mut room: Room) -> Result<(), BackupError> {
+fn unpack(archive: &Path, staging: &Path, room: Room) -> Result<(), BackupError> {
+    unpack_all(archive, staging, room).map_err(unpack_problem)
+}
+
+fn unpack_problem(e: BackupError) -> BackupError {
+    use io::ErrorKind as Kind;
+    match e {
+        BackupError::Io(e) => match e.kind() {
+            Kind::StorageFull | Kind::QuotaExceeded => BackupError::Message(
+                "not enough disk space to unpack the backup. Nothing was changed".into(),
+            ),
+            // How the gzip and tar readers report bytes they cannot read.
+            Kind::UnexpectedEof | Kind::InvalidInput | Kind::InvalidData | Kind::Other => {
+                damaged(crate::startup::plain(&e))
+            }
+            _ => e.into(),
+        },
+        e => e,
+    }
+}
+
+fn unpack_all(archive: &Path, staging: &Path, mut room: Room) -> Result<(), BackupError> {
     let file = File::open(archive)?;
     let dec = flate2::read::GzDecoder::new(file);
     let mut tar = tar::Archive::new(dec);
     tar.set_preserve_permissions(false);
     tar.set_unpack_xattrs(false);
-    for entry in tar.entries().map_err(tar_err)? {
-        let mut entry = entry.map_err(tar_err)?;
+    for entry in tar.entries().map_err(damaged)? {
+        let mut entry = entry.map_err(damaged)?;
         let kind = entry.header().entry_type();
         if kind.is_dir() {
             continue;
         }
         if !kind.is_file() {
-            return Err(BackupError::Message(
-                "archive contains a symlink, hard link, or special file".into(),
-            ));
+            return Err(damaged("it contains a symlink, hard link, or special file"));
         }
         if entry.header().link_name().ok().flatten().is_some() {
-            return Err(BackupError::Message("archive contains a link".into()));
+            return Err(damaged("it contains a link"));
         }
-        let rel = entry.path().map_err(tar_err)?;
+        let rel = entry.path().map_err(damaged)?;
         let name = archive_path_ok(&rel)?;
         // The reader gives no more of an entry than this.
         room.take(Path::new(&name), entry.size())?;
@@ -499,37 +640,33 @@ fn unpack(archive: &Path, staging: &Path, mut room: Room) -> Result<(), BackupEr
 
 fn verify_staging(staging: &Path) -> Result<(), BackupError> {
     let manifest_path = staging.join(MANIFEST_NAME);
-    let raw = fs::read(&manifest_path)
-        .map_err(|_| BackupError::Message("archive is missing manifest.json".into()))?;
-    let manifest: Manifest = serde_json::from_slice(&raw)
-        .map_err(|_| BackupError::Message("archive manifest is not valid JSON".into()))?;
+    let raw = fs::read(&manifest_path).map_err(|_| damaged("manifest.json is missing"))?;
+    let manifest: Manifest =
+        serde_json::from_slice(&raw).map_err(|_| damaged("manifest.json is not valid JSON"))?;
     if manifest.version != MANIFEST_VERSION {
-        return Err(BackupError::Message("unsupported backup version".into()));
+        return Err(BackupError::Message(
+            "this backup has a format that this version of Gesso does not know. Nothing was changed".into(),
+        ));
     }
     if !manifest.files.iter().any(|f| f.path == DB_NAME) {
-        return Err(BackupError::Message("archive is missing gesso.db".into()));
+        return Err(damaged("gesso.db is missing"));
     }
     let mut seen = std::collections::HashSet::new();
     for file in &manifest.files {
         if !seen.insert(file.path.as_str()) {
-            return Err(BackupError::Message(
-                "archive manifest has duplicate paths".into(),
-            ));
+            return Err(damaged("manifest.json names a file twice"));
         }
         let rel = archive_path_ok(Path::new(&file.path))?;
         let path = staging.join(&rel);
         let meta = fs::symlink_metadata(&path)
-            .map_err(|_| BackupError::Message(format!("archive is missing {}", file.path)))?;
+            .map_err(|_| damaged(format_args!("{} is missing", file.path)))?;
         if !meta.is_file() || meta.file_type().is_symlink() {
-            return Err(BackupError::Message(format!(
-                "archive path {} is not a regular file",
-                file.path
-            )));
+            return Err(damaged(format_args!("{} is not a regular file", file.path)));
         }
-        let hashed = hash_file(&path)?;
+        let hashed = hash(File::open(&path)?)?;
         if hashed.size != file.size || hex(&hashed.hash) != file.sha256 {
-            return Err(BackupError::Message(format!(
-                "checksum mismatch for {}",
+            return Err(damaged(format_args!(
+                "the checksum of {} is wrong",
                 file.path
             )));
         }
@@ -541,17 +678,15 @@ fn verify_staging(staging: &Path) -> Result<(), BackupError> {
             return Ok(());
         }
         if !manifest.files.iter().any(|f| f.path == name) {
-            return Err(BackupError::Message(format!(
-                "archive contains an unlisted file {name}"
-            )));
+            return Err(damaged(format_args!("manifest.json does not name {name}")));
         }
         Ok(())
     })?;
     Ok(())
 }
 
-/// Deletes `path` when dropped. Used for VACUUM/tar staging and verify uploads
-/// so a cancelled request cannot leave those files behind.
+/// Deletes `path` when dropped. Used for uploads, so that a cancelled request
+/// cannot leave those files behind.
 pub(crate) struct RemoveOnDrop(pub PathBuf);
 
 impl Drop for RemoveOnDrop {
@@ -561,10 +696,13 @@ impl Drop for RemoveOnDrop {
 }
 
 pub(crate) fn child_temp(dir: &Path, tag: &str) -> Result<PathBuf, BackupError> {
+    Ok(dir.join(format!(".gesso-{tag}-{}", random_id()?)))
+}
+
+fn random_id() -> Result<String, BackupError> {
     let mut raw = [0u8; 8];
     getrandom::fill(&mut raw).map_err(|_| BackupError::Message("no entropy".into()))?;
-    let suffix: String = raw.iter().map(|b| format!("{b:02x}")).collect();
-    Ok(dir.join(format!(".gesso-{tag}-{suffix}")))
+    Ok(hex(&raw))
 }
 
 fn check_dest(dest: &Path) -> Result<(), BackupError> {
@@ -621,27 +759,21 @@ fn resolve_dest(path: &Path) -> Result<PathBuf, BackupError> {
 
 fn archive_path_ok(path: &Path) -> Result<String, BackupError> {
     if path.as_os_str().is_empty() {
-        return Err(BackupError::Message(
-            "archive entry has an empty path".into(),
-        ));
+        return Err(damaged("a file in it has no name"));
     }
     let mut parts = Vec::new();
     for c in path.components() {
         match c {
             Component::Normal(p) => {
-                let s = p.to_str().ok_or_else(|| {
-                    BackupError::Message("archive path is not valid UTF-8".into())
-                })?;
+                let s = p
+                    .to_str()
+                    .ok_or_else(|| damaged("a name in it is not valid UTF-8"))?;
                 if s.is_empty() || s.contains('\0') {
-                    return Err(BackupError::Message("archive path is not valid".into()));
+                    return Err(damaged("a name in it is not valid"));
                 }
                 parts.push(s);
             }
-            _ => {
-                return Err(BackupError::Message(
-                    "archive path escapes the restore directory".into(),
-                ))
-            }
+            _ => return Err(damaged("a name in it leads out of the folder")),
         }
     }
     let joined = parts.join("/");
@@ -650,21 +782,18 @@ fn archive_path_ok(path: &Path) -> Result<String, BackupError> {
     }
     if let Some(rest) = joined.strip_prefix("media/") {
         if rest.is_empty() || rest.split('/').any(|p| p.is_empty()) {
-            return Err(BackupError::Message(
-                "archive media path is not valid".into(),
-            ));
+            return Err(damaged("a name in it is not valid"));
         }
         return Ok(joined);
     }
-    Err(BackupError::Message(format!(
-        "archive contains an unexpected path {joined}"
-    )))
+    Err(damaged(format_args!("{joined} does not belong in it")))
 }
 
 fn collect_media(
     root: &Path,
     rel: &Path,
     out: &mut Vec<(String, PathBuf, FileHash)>,
+    watch: &Watch,
 ) -> Result<(), BackupError> {
     let dir = root.join(rel);
     let mut entries: Vec<_> = fs::read_dir(&dir)?.collect();
@@ -681,14 +810,14 @@ fn collect_media(
             continue;
         }
         if meta.is_dir() {
-            collect_media(root, &child_rel, out)?;
+            collect_media(root, &child_rel, out, watch)?;
             continue;
         }
         if !meta.is_file() {
             continue;
         }
         let path = entry.path();
-        let hashed = hash_file(&path)?;
+        let hashed = hash(watch.over(File::open(&path)?))?;
         let rel_str = child_rel
             .components()
             .map(|c| match c {
@@ -731,8 +860,7 @@ struct FileHash {
     size: u64,
 }
 
-fn hash_file(path: &Path) -> Result<FileHash, BackupError> {
-    let mut file = File::open(path)?;
+fn hash(mut file: impl Read) -> Result<FileHash, BackupError> {
     let mut hasher = Sha256::new();
     let mut buf = [0u8; 8192];
     let mut size = 0u64;
@@ -754,6 +882,7 @@ fn append_file<W: Write>(
     tar: &mut tar::Builder<W>,
     path: &Path,
     name: &str,
+    watch: &Watch,
 ) -> Result<(), BackupError> {
     let meta = fs::symlink_metadata(path)?;
     if meta.file_type().is_symlink() || !meta.is_file() {
@@ -762,14 +891,14 @@ fn append_file<W: Write>(
             path.display()
         )));
     }
-    let mut file = File::open(path)?;
+    let file = File::open(path)?;
     let mut header = tar::Header::new_gnu();
-    header.set_path(name).map_err(tar_err)?;
+    header.set_path(name)?;
     header.set_size(meta.len());
     header.set_mode(0o644);
     header.set_mtime(0);
     header.set_cksum();
-    tar.append(&header, &mut file).map_err(tar_err)?;
+    tar.append(&header, watch.over(file))?;
     Ok(())
 }
 
@@ -779,26 +908,13 @@ fn append_bytes<W: Write>(
     bytes: &[u8],
 ) -> Result<(), BackupError> {
     let mut header = tar::Header::new_gnu();
-    header.set_path(name).map_err(tar_err)?;
+    header.set_path(name)?;
     header.set_size(bytes.len() as u64);
     header.set_mode(0o644);
     header.set_mtime(0);
     header.set_cksum();
-    tar.append(&header, bytes).map_err(tar_err)?;
+    tar.append(&header, bytes)?;
     Ok(())
-}
-
-fn sibling_temp(path: &Path, tag: &str) -> Result<PathBuf, BackupError> {
-    let parent = path.parent().filter(|p| !p.as_os_str().is_empty());
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("gesso");
-    let mut raw = [0u8; 8];
-    getrandom::fill(&mut raw).map_err(|_| BackupError::Message("no entropy".into()))?;
-    let suffix: String = raw.iter().map(|b| format!("{b:02x}")).collect();
-    let file = format!(".{name}.gesso-{tag}-{suffix}");
-    Ok(match parent {
-        Some(parent) => parent.join(file),
-        None => PathBuf::from(file),
-    })
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -809,8 +925,4 @@ fn hex(bytes: &[u8]) -> String {
         s.push(HEX[(b & 0xf) as usize] as char);
     }
     s
-}
-
-fn tar_err(err: impl std::fmt::Display) -> BackupError {
-    BackupError::Message(format!("archive: {err}"))
 }

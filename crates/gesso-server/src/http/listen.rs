@@ -117,7 +117,8 @@ async fn handle(
     Ok(app.oneshot(request).await.expect("infallible"))
 }
 
-async fn shutdown_signal() {
+/// Ends when somebody wants this program to stop: Ctrl+C, or SIGTERM.
+pub(crate) async fn shutdown_signal() {
     let ctrl_c = async {
         if tokio::signal::ctrl_c().await.is_err() {
             std::future::pending::<()>().await;

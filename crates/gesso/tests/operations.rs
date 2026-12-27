@@ -409,6 +409,66 @@ async fn an_upgrade_keeps_a_copy_that_can_be_restored() {
     Server::start(tmp.path(), &["--data-dir", dir]);
 }
 
+/// As the page about updates has it. The first public version only knows that a step
+/// is missing: it names no copy, and cannot read one.
+#[tokio::test]
+async fn the_way_back_to_the_first_public_version_is_the_one_of_the_docs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    let args = ["--data-dir", data.to_str().unwrap()];
+    // What ed2ef9e has.
+    old_database(&data, tmp.path(), "0026").await;
+    let file = gesso_db::Database::File(data.join("gesso.db"));
+    let old_program = || async {
+        let steps = sqlx::migrate::Migrator::new(tmp.path().join("old-migrations"));
+        let pool = gesso_db::open::open(&file, false).await.unwrap();
+        let started = steps.await.unwrap().run(&pool).await;
+        let name = sqlx::query_scalar::<_, String>("SELECT value FROM meta WHERE key = 'note'")
+            .fetch_optional(&pool)
+            .await
+            .unwrap();
+        pool.close().await;
+        started.map(|()| name)
+    };
+    let pool = gesso_db::open::open(&file, false).await.unwrap();
+    sqlx::query("INSERT INTO meta (key, value) VALUES ('note', 'from before')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    pool.close().await;
+    drop(Server::start(tmp.path(), &args));
+    let refused = old_program().await.unwrap_err();
+    assert!(
+        matches!(refused, sqlx::migrate::MigrateError::VersionMissing(26)),
+        "{refused:?}"
+    );
+
+    // Restore first, with the program that is there, and only then the old one.
+    let page = docs("update.md");
+    let way = page
+        .split("## Go back to the version before")
+        .nth(1)
+        .unwrap();
+    let at = |text: &str| way.find(text).unwrap_or_else(|| panic!("no {text:?}"));
+    assert!(at("Stop Gesso") < at("gesso restore"));
+    assert!(at("gesso restore") < at("Put the old program back"));
+    let mut words = documented("update.md", "gesso restore ");
+    let named = words.pop().unwrap();
+    let (folder, _) = named.rsplit_once('/').unwrap();
+    let [copy] = &names(&tmp.path().join(folder))[..] else {
+        panic!("one copy");
+    };
+    assert!(copy.starts_with("pre-upgrade-") && copy.ends_with("-schema25.db"));
+    let out = gesso(&["restore", "--yes"])
+        .args(words)
+        .arg(format!("{folder}/{copy}"))
+        .current_dir(tmp.path())
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(old_program().await.unwrap().as_deref(), Some("from before"));
+}
+
 #[tokio::test]
 async fn startup_problems_are_one_line_with_advice() {
     let tmp = tempfile::tempdir().unwrap();
@@ -549,13 +609,14 @@ async fn json_logs_are_one_object_per_line() {
     assert_eq!(last["level"], "ERROR");
 }
 
-/// The command of the page about backups that begins like this, without the program.
-fn documented(start: &str) -> Vec<String> {
-    let page = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../docs-site/content/run/backup.md"
-    );
-    let page = fs::read_to_string(page).unwrap();
+fn docs(page: &str) -> String {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs-site/content/run");
+    fs::read_to_string(Path::new(folder).join(page)).unwrap()
+}
+
+/// The command of a page of the docs that begins like this, without the program.
+fn documented(page: &str, start: &str) -> Vec<String> {
+    let page = docs(page);
     let found: Vec<&str> = page
         .lines()
         .filter_map(|line| line.strip_prefix(start))
@@ -586,7 +647,7 @@ async fn the_backup_of_the_docs_works_night_after_night() {
         let home = tmp.path();
         let data = home.join("data");
         published_site(&data).await.close().await;
-        let mut args = documented(start);
+        let mut args = documented("backup.md", start);
         if !in_container {
             args.insert(0, "backup".to_owned());
         }
@@ -658,17 +719,10 @@ async fn the_backup_of_the_docs_works_night_after_night() {
     }
 }
 
-/// The disk is full in the middle: no file can grow any further.
-#[cfg(unix)]
-#[tokio::test]
-async fn a_backup_that_breaks_off_removes_nothing_and_says_so() {
-    let tmp = tempfile::tempdir().unwrap();
-    let (data, dir) = (tmp.path().join("data"), tmp.path().join("backups"));
-    published_site(&data).await.close().await;
-    let database = fs::metadata(data.join("gesso.db")).unwrap().len();
-    // More than the database, and nothing that a compressor makes smaller.
+/// A file in the media library that a compressor cannot make smaller.
+fn large_file(data: &Path, bytes: u64) {
     let mut n = 1_u64;
-    let noise: Vec<u8> = (0..database)
+    let noise: Vec<u8> = (0..bytes / 8)
         .flat_map(|_| {
             n ^= n << 13;
             n ^= n >> 7;
@@ -678,6 +732,86 @@ async fn a_backup_that_breaks_off_removes_nothing_and_says_so() {
         .collect();
     fs::create_dir_all(data.join("media")).unwrap();
     fs::write(data.join("media/large.bin"), noise).unwrap();
+}
+
+/// Ctrl+C, the time limit of a scheduler, and a program that is killed.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_backup_that_is_stopped_leaves_nothing_behind() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (data, dir) = (tmp.path().join("data"), tmp.path().join("backups"));
+    published_site(&data).await.close().await;
+    large_file(&data, 24 << 20);
+    fs::create_dir(&dir).unwrap();
+    fs::write(dir.join("gesso-20200101-030000.tar.gz"), b"good").unwrap();
+    let hidden = |dir: &Path| -> Vec<String> {
+        let names = names(dir).into_iter();
+        names.filter(|name| name.starts_with('.')).collect()
+    };
+    let begin = || {
+        let mut backup = gesso(&["backup", "--keep", "1"]);
+        backup.args([Path::new("--data-dir"), &data, Path::new("--dir"), &dir]);
+        backup.stdout(Stdio::null()).stderr(Stdio::piped());
+        backup.spawn().unwrap()
+    };
+    let stop = |signal: &str| {
+        let child = begin();
+        let from = Instant::now();
+        while !hidden(&dir).iter().any(|name| name.contains("-tar-")) {
+            assert!(from.elapsed() < Duration::from_secs(30), "no backup");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let id = child.id().to_string();
+        assert!(Command::new("kill")
+            .args([signal, &id])
+            .status()
+            .unwrap()
+            .success());
+        child.wait_with_output().unwrap()
+    };
+    for signal in ["-INT", "-TERM"] {
+        let out = stop(signal);
+        assert!(!out.status.success());
+        assert!(stderr(&out).contains("gesso: stopped"), "{}", stderr(&out));
+        assert_eq!(hidden(&data), [""; 0], "{signal}");
+        assert_eq!(names(&dir), ["gesso-20200101-030000.tar.gz"], "{signal}");
+    }
+
+    // One that is killed cannot clear up, so the next one does.
+    stop("-KILL");
+    assert_eq!(hidden(&data).len(), 2, "{:?}", hidden(&data));
+    assert_eq!(hidden(&dir).len(), 2, "{:?}", hidden(&dir));
+    let next = begin().wait_with_output().unwrap();
+    assert!(next.status.success(), "{}", stderr(&next));
+    assert_eq!(hidden(&data), [""; 0]);
+    assert_eq!(names(&dir).len(), 1);
+
+    // Gesso clears up in its own folder when it starts, but not after a backup that
+    // is still at work.
+    stop("-KILL");
+    assert_eq!(hidden(&data).len(), 2);
+    let args = ["--data-dir", data.to_str().unwrap()];
+    drop(Server::start(tmp.path(), &args));
+    let ours = |name: &String| name.contains("-vac-") || name.contains("-at-work-");
+    assert_eq!(hidden(&data).iter().filter(|name| ours(name)).count(), 0);
+    let beside = begin();
+    while !hidden(&dir).iter().any(|name| name.contains("-tar-")) {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    drop(Server::start(tmp.path(), &args));
+    let beside = beside.wait_with_output().unwrap();
+    assert!(beside.status.success(), "{}", stderr(&beside));
+}
+
+/// The disk is full in the middle: no file can grow any further.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_backup_that_breaks_off_removes_nothing_and_says_so() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (data, dir) = (tmp.path().join("data"), tmp.path().join("backups"));
+    published_site(&data).await.close().await;
+    let database = fs::metadata(data.join("gesso.db")).unwrap().len();
+    large_file(&data, database * 8);
     fs::create_dir(&dir).unwrap();
     fs::write(dir.join("gesso-20200101-030000.tar.gz"), b"good").unwrap();
 

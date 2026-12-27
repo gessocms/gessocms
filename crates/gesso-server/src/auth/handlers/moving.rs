@@ -6,7 +6,7 @@ use super::{
     ApiError, AppState, Caller, ClientIp, Deserialize, HeaderMap, IntoResponse, Json, Reply,
     Request, Requester, Res, Response, State, StatusCode, Wire, WireBody,
 };
-use crate::backup::{BackupError, RemoveOnDrop};
+use crate::backup::{BackupError, RemoveOnDrop, DAMAGED, NO_SPACE};
 use crate::host::leave::Next;
 use crate::host::moving::{self, Arrived, Stop};
 use std::sync::Arc;
@@ -99,13 +99,13 @@ pub(super) async fn bring(
     Ok(([(header::CACHE_CONTROL, "no-store")], answer).into_response())
 }
 
-const NO_SPACE: ApiError =
-    ApiError::insufficient_storage("There is not enough space on this server for this backup.");
-
 fn refused(error: &BackupError) -> ApiError {
-    let BackupError::Message(text) = error else {
-        tracing::error!(%error, "could not look through a backup");
-        return ApiError::unprocessable(DAMAGED);
+    let text = match error {
+        BackupError::Message(text) | BackupError::Damaged(text) => text,
+        _ => {
+            tracing::error!(%error, "could not look through a backup");
+            return ApiError::unprocessable(DAMAGED);
+        }
     };
     tracing::warn!(%error, "refused a backup");
     let has = |part: &str| text.contains(part);
@@ -124,9 +124,6 @@ fn refused(error: &BackupError) -> ApiError {
         DAMAGED
     })
 }
-
-const DAMAGED: &str =
-    "This backup is damaged or incomplete. Download it again, or choose another one.";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

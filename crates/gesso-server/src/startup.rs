@@ -55,6 +55,7 @@ pub fn claim_data_dir(config: &Config) -> Result<DataLock, Problem> {
     config
         .ensure_data_dirs()
         .map_err(|e| data_dir_problem(dir, &e))?;
+    backup::clear_up(config);
     Ok(lock)
 }
 
@@ -378,7 +379,7 @@ fn newer_database(config: &Config, found: i64) -> Problem {
 }
 
 /// What the driver said, without the layers around it.
-fn reason(e: &DbError) -> String {
+pub(crate) fn reason(e: &DbError) -> String {
     match e {
         DbError::Sqlx(sqlx::Error::Io(e)) => plain(e),
         DbError::Sqlx(sqlx::Error::Database(e)) => e.message().to_owned(),

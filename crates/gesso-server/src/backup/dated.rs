@@ -10,9 +10,6 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// Longer than any backup takes. What is older was left by one that was killed.
-const ABANDONED: Duration = Duration::from_secs(24 * 60 * 60);
-
 /// What one night did.
 pub(super) struct Night {
     pub written: PathBuf,
@@ -31,12 +28,6 @@ pub(super) async fn write(
 ) -> Result<Night, BackupError> {
     if !dir.as_os_str().is_empty() && !dir.exists() {
         datadir::create_private(dir)?;
-    }
-    for folder in [
-        Some(dir),
-        config.database().file().as_deref().and_then(Path::parent),
-    ] {
-        folder.into_iter().for_each(sweep);
     }
     let written = loop {
         let path = dir.join(name(gesso_db::now_ms(), include_key));
@@ -113,41 +104,10 @@ fn older(dir: &Path, new: &Path) -> Result<Vec<PathBuf>, BackupError> {
     Ok(found)
 }
 
-/// Remove what backups left that were killed, or every such night would take room
-/// for good.
-fn sweep(folder: &Path) {
-    let folder = if folder.as_os_str().is_empty() {
-        Path::new(".")
-    } else {
-        folder
-    };
-    let Ok(entries) = fs::read_dir(folder) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let ours = entry.file_name().to_str().is_some_and(is_staging);
-        let age = || entry.metadata().ok()?.modified().ok()?.elapsed().ok();
-        if ours && age().is_some_and(|age| age > ABANDONED) {
-            let _ = fs::remove_file(entry.path());
-        }
-    }
-}
-
-/// A name of [`super::sibling_temp`].
-fn is_staging(name: &str) -> bool {
-    ["vac", "tar", "key"].iter().any(|tag| {
-        let end = name.rsplit_once(&format!(".gesso-{tag}-"));
-        end.is_some_and(|(start, random)| {
-            start.starts_with('.')
-                && random.len() == 16
-                && random.bytes().all(|b| b.is_ascii_hexdigit())
-        })
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::tests::{cfg_for, seed};
+    use super::super::unfinished::ABANDONED;
     use super::*;
 
     #[test]
@@ -163,23 +123,9 @@ mod tests {
             "gesso-before-the-move.tar.gz",
             "pre-upgrade-20261227-030000-schema25.db",
             "20261227-030000.tar.gz",
+            ".gesso-20261227-030000.tar.gz.gesso-tar-0123456789abcdef",
         ] {
             assert!(!is_dated(other), "{other}");
-        }
-        for temp in [
-            super::super::sibling_temp(Path::new("gesso.db"), "vac").unwrap(),
-            super::super::sibling_temp(Path::new(&made), "tar").unwrap(),
-        ] {
-            assert!(is_staging(temp.to_str().unwrap()), "{temp:?}");
-            assert!(!is_dated(temp.to_str().unwrap()), "{temp:?}");
-        }
-        for mine in [
-            ".gesso.db",
-            "gesso.db",
-            ".gesso-tar-x",
-            "a.gesso-tar-0123456789abcdef",
-        ] {
-            assert!(!is_staging(mine), "{mine}");
         }
     }
 

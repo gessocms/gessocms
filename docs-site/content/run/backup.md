@@ -25,7 +25,7 @@ group = "Every site"
 gesso backup --data-dir ./data --dir ./backups --keep 14
 ```
 
-   Each file has its date in the name, such as `gesso-20261227-030000.tar.gz`, in UTC. When the new one is complete, the oldest go, so that 14 stay. A backup that fails removes nothing. Files that this command did not write stay as well.
+   Each file has its date in the name, such as `gesso-20261227-030000.tar.gz`, in UTC. When the new one is complete, the oldest go, so that 14 stay. A backup that fails or is stopped removes nothing. Files that this command did not write stay as well.
 
    With cron, that is this line. Name the whole path of the program, as cron does not look where you do:
 
@@ -86,7 +86,8 @@ Mails that were waiting in the backup are dropped, because most of them went out
 
 - **`already exists`** The command had `--out` with the name of a file that is there, and Gesso replaces no backup. Use `--dir` and `--keep` as above.
 - **It says that Gesso is running.** Stop it first. Two programs never use one data folder.
-- **The file is damaged.** Nothing was changed. Take the one before, or a copy from `backups` in the data folder.
+- **`the backup is damaged or incomplete`** Nothing was changed. Copy the file from the other computer again. If that does not help, take the one before, or one from `backups` in the data folder.
+- **`the disk that holds … is full`** There is no new backup, and nothing was changed. Meanwhile a backup needs room for a second copy of the database in the data folder, and for itself where it is written.
 - **You restored the wrong one.** What was there is in `pre-restore-<date>` in the data folder.
 - **Saved passwords do not work.** The key is missing or another one. See the table below.
 
@@ -122,7 +123,7 @@ Everything durable is under the data directory (`./data` or `/data`):
 
 On Linux and macOS, Gesso gives the data directory mode `0700` and the database files `0600`. If another program reads the published files directly, such as Nginx with its own user, point `--public-dir` at a folder outside the data directory. Two servers cannot use one data directory: the second one stops and says so.
 
-`gesso backup` (and **Settings → Backups → Create and download**) uses SQLite `VACUUM INTO`, so a live WAL database can be snapshotted without stopping the server. The archive is a `.tar.gz` of `gesso.db`, `media/`, and a SHA-256 manifest.
+`gesso backup` (and **Settings → Backups → Create and download**) uses SQLite `VACUUM INTO`, so a live WAL database can be snapshotted without stopping the server. The archive is a `.tar.gz` of `gesso.db`, `media/`, and a SHA-256 manifest. While it works there are hidden files with `.gesso-` in their names, in the data folder and beside the archive. They go when it ends or is stopped. If it was killed, the next backup or the next start of Gesso removes them.
 
 Stop Gesso before `gesso restore`; it refuses while a server is using the data directory. What it does:
 

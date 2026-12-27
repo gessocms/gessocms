@@ -201,7 +201,8 @@ pub async fn schema(pool: &SqlitePool) -> Result<Schema, DbError> {
 }
 
 /// Write a consistent copy of the database to `dest`, which must not exist.
-/// Works while other connections read and write.
+/// Works while other connections read and write. Ends soon when this is dropped;
+/// what is in `dest` by then is no database.
 pub async fn copy_into(pool: &SqlitePool, dest: &Path) -> Result<(), DbError> {
     let path = dest
         .to_str()
@@ -210,8 +211,12 @@ pub async fn copy_into(pool: &SqlitePool, dest: &Path) -> Result<(), DbError> {
     // SQLite does not bind `VACUUM INTO` filenames. The path is valid UTF-8
     // without NUL, and quotes are escaped.
     let sql = format!("VACUUM INTO '{}'", path.replace('\'', "''"));
-    sqlx::query(sqlx::AssertSqlSafe(sql)).execute(pool).await?;
-    Ok(())
+    let mut conn = pool.acquire().await?;
+    let watch = crate::stop::Watch::over(&mut conn).await?;
+    sqlx::query(sqlx::AssertSqlSafe(sql))
+        .execute(&mut *conn)
+        .await?;
+    watch.done(&mut conn).await
 }
 
 /// Read a database file nobody else uses and report its schema. Fails when

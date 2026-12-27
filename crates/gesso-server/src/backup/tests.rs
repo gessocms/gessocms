@@ -218,3 +218,71 @@ fn an_archive_gets_no_more_room_than_there_is() {
     let here = Room::on(&std::env::temp_dir(), Some(7));
     assert!(here.media == 7 && here.all > 0);
 }
+
+#[tokio::test]
+async fn a_full_disk_is_named_with_its_folder() {
+    let out = Path::new("/srv/backups/gesso-1.tar.gz");
+    let tmp = tempfile::tempdir().unwrap();
+    let file = gesso_db::Database::File(tmp.path().join("small.db"));
+    let pool = gesso_db::open::open(&file, true).await.unwrap();
+    sqlx::query("CREATE TABLE t (b BLOB)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    gesso_db::open::limit(&pool, 64 * 1024).await.unwrap();
+    let full = sqlx::query("INSERT INTO t VALUES (zeroblob(100000))")
+        .execute(&pool)
+        .await
+        .unwrap_err();
+    for error in [
+        BackupError::Db(full.into()),
+        BackupError::Io(io::ErrorKind::StorageFull.into()),
+    ] {
+        let said = on_full(error, out).to_string();
+        assert!(
+            said.starts_with("the disk that holds /srv/backups is full"),
+            "{said}"
+        );
+        assert!(said.contains("Nothing was changed"), "{said}");
+    }
+
+    // Any other reason is said too, without the layers around it.
+    let other = sqlx::query("SELECT 1 FROM nowhere")
+        .execute(&pool)
+        .await
+        .unwrap_err();
+    let said = on_full(BackupError::Db(other.into()), out).to_string();
+    assert_eq!(said, "database: no such table: nowhere");
+}
+
+/// Whichever byte is wrong, people read the same sentence, and it is the one that the
+/// docs explain.
+#[tokio::test]
+async fn a_damaged_backup_says_that_it_is_damaged() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    seed(&data).await;
+    let good = tmp.path().join("good.tar.gz");
+    backup(&cfg_for(&data), &good).await.unwrap();
+    let bytes = fs::read(&good).unwrap();
+    let bad = tmp.path().join("bad.tar.gz");
+    let mut found = 0;
+    for part in 1..60 {
+        let mut bytes = bytes.clone();
+        // The head of the file says what it is, and is another sentence.
+        let at = 16 + (bytes.len() - 17) * part / 60;
+        bytes[at] ^= 0x10;
+        fs::write(&bad, &bytes).unwrap();
+        let Err(error) = verify_archive(&bad) else {
+            continue;
+        };
+        found += 1;
+        let said = error.to_string();
+        assert!(
+            said.starts_with("the backup is damaged or incomplete (")
+                && said.ends_with("Nothing was changed"),
+            "byte {at}: {said}"
+        );
+    }
+    assert!(found > 50, "{found}");
+}

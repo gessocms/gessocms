@@ -39,20 +39,24 @@ Gesso never looks for updates by itself, because it contacts nobody on its own. 
 
 ## Go back to the version before
 
-1. **Stop Gesso and put the old program back**
+1. **Stop Gesso, and leave the program as it is**
+   The version that you have now can read every copy. The old one may not.
 2. **Restore the copy that was made at the update**
-   The old version names the file when you start it.
+   It is in the folder `backups` of the data folder. The name has the date and time of the update, in UTC. Take the newest one that starts with `pre-upgrade-`.
 
 <!-- not run: the name of the copy differs; crates/gesso/tests/operations.rs goes back like this -->
 ```sh
 gesso restore --data-dir ./data ./data/backups/pre-upgrade-20260301-091500-schema25.db
 ```
 
-What was written after the update is not in that copy.
+3. **Put the old program back and start it**
+
+What was written after the update is not in that copy. Everybody signs in again, and open invites have ended.
 
 ## If it went wrong
 
-- **`this data was last used by a newer Gesso`** You started an older version. Install the newer one again, or go back as above.
+- **`this data was last used by a newer Gesso`** You started an older version. Install the newer one again, or go back as above. The message names the copy.
+- **`Migrate(VersionMissing(26))`** That is the same in the [first public version](#from-the-first-public-version). It names no copy and cannot read one either: `gesso restore` says `archive: invalid gzip header` there. Your data is as it was. Put the newer program back and go back as above.
 - **It does not start, because the copy cannot be written.** The disk is full. Nothing was changed.
 - **A browser still shows the old editor.** Load the page again.
 
@@ -60,7 +64,7 @@ What was written after the update is not in that copy.
 
 Before it changes an existing database, Gesso copies it to `backups/pre-upgrade-<date>-schema<N>.db` and keeps the last three copies. If the copy cannot be written, the upgrade does not start. A copy made before secrets were encrypted holds them as plain text, see [Secrets at rest](@/run/security.md#secrets-at-rest).
 
-A copy like this replaces only the database. An older Gesso refuses to open a database that a newer one has upgraded, and says which copy to restore.
+A copy like this replaces only the database. An older Gesso refuses to open a database that a newer one has upgraded. All but the first public version say which copy to restore.
 
 The public site in `public/` is built from the database. At startup, before it accepts visitors, Gesso brings that folder up to date when it is missing, incomplete, behind the database, or built by another version. The log says why. If that takes longer than 30 seconds, Gesso starts to answer and visitors get the previous build until the new one is ready.
 
