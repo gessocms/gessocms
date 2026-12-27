@@ -2,8 +2,8 @@
 import type { Browser, CDPSession, Frame, Page } from 'playwright-core';
 import { call, withSite } from './parity.ts';
 
-/** Milliseconds until the content is on the screen, and how many answers that took. */
-export interface Opened { first: number; again: number; asked: number; askedAgain: number; twice: string[] }
+/** Milliseconds until the content is on the screen, how many answers that took, and styles that came ahead and were not put on the page. */
+export interface Opened { first: number; again: number; asked: number; askedAgain: number; twice: string[]; unused: string[] }
 
 const AHEAD = ['/api/auth/status', '/api/auth/account', '/api/editor/items/', '/api/editor/pages/'];
 const LINE = { offline: false, latency: 40, downloadThroughput: 20e6 / 8, uploadThroughput: 20e6 / 8 };
@@ -50,7 +50,7 @@ export function overSlowLine(browser: Browser, bin: string, rounds = 3, trace = 
 
     async function open(path: string, ready: (page: Page) => Promise<unknown>, name: string): Promise<Opened> {
       const found: { first: number[]; again: number[] } = { first: [], again: [] };
-      let asked = 0, askedAgain = 0;
+      let asked = 0, askedAgain = 0, unused: string[] = [];
       const twice = new Set<string>();
       for (let i = 0; i < rounds; i++) {
         const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, storageState });
@@ -83,13 +83,16 @@ export function overSlowLine(browser: Browser, bin: string, rounds = 3, trace = 
         found.first.push(await once());
         asked = count;
         await page.waitForTimeout(500);
+        unused = await page.evaluate(() =>
+          [...document.querySelectorAll('link[rel=preload][as=style]')].map((link) => link.getAttribute('href')!)
+            .filter((href) => !document.querySelector(`link[rel=stylesheet][href="${href}"]`)));
         await page.goto('about:blank');
         if (trace && i === 0) log.push(`--- ${name} again`);
         found.again.push(await once());
         askedAgain = count;
         await context.close();
       }
-      return { first: middle(found.first), again: middle(found.again), asked, askedAgain, twice: [...twice] };
+      return { first: middle(found.first), again: middle(found.again), asked, askedAgain, twice: [...twice], unused };
     }
 
     async function click(): Promise<Record<string, number>> {

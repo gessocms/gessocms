@@ -18,13 +18,13 @@ test('the editor opens and moves between its screens quickly over a slow line', 
   const slow: string[] = [];
   const atMost = (what: string, found: number, limit: number) => found > limit && slow.push(`${what}: ${found}, at most ${limit}`);
   for (const name of ['post', 'page', 'home'] as const) {
-    const { first, again, asked, askedAgain, twice } = times[name];
+    const { first, again, asked, askedAgain, twice, unused } = times[name];
     atMost(`${name}, first time, ms`, first, 800);
     atMost(`${name}, again, ms`, again, 400);
     // Files and answers, whatever the computer that measures is busy with.
     atMost(`${name}, first time, answers`, asked, 56);
     atMost(`${name}, again, answers`, askedAgain, 16);
-    expect(twice).toEqual([]);
+    expect([...twice, ...unused]).toEqual([]);
   }
   for (const [name, time] of Object.entries(times.clicks)) atMost(`${name} in the menu, ms`, time, 300);
   expect(slow).toEqual([]);
