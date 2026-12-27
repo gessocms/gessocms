@@ -80,7 +80,8 @@ computers, and one with a file from the workflow, has not been made.
 Tags, releases and images are published by the maintainer only.
 
 1. Run the **release** workflow by hand from `main`. It builds, starts and
-   checks everything, and publishes nothing. Its files can be downloaded.
+   checks everything, and publishes nothing. Its files can be downloaded. Run
+   **perf** by hand as well: only there a site with 20,000 posts is measured.
 2. In a pull request: set `version` in `Cargo.toml`, run `cargo build` so that
    `Cargo.lock` follows, and rename "Unreleased" in `CHANGELOG.md` to the
    version and date, with a new empty "Unreleased" above it. The release fails

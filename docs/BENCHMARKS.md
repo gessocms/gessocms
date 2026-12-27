@@ -218,6 +218,7 @@ a deploy sends them.
 ```bash
 scripts/publish-speed.py target/release/gesso --posts 1000,5000,20000
 scripts/publish-speed.py NEW --posts 1000,5000 --budgets scripts/publish-budgets.json  # as CI does
+scripts/publish-speed.py NEW --posts 20000 --budgets scripts/publish-budgets.json      # every week, and before a release
 ```
 
 27 December 2026, Apple M5, 10 cores, macOS. "After" is commit 35ab9769, the median of
@@ -242,9 +243,39 @@ measured with 1,000 posts before.
 
 A change of every page takes longer until its last file than before, because the files
 are put in place in small parts and somebody else can go first. The processor time is
-the same. CI measures 1,000 and 5,000 posts on every pull request (job `footprint`);
+the same. CI measures 1,000 and 5,000 posts on every pull request (job `footprint`), and
+20,000 every week and when somebody starts the workflow `perf`, as before a release;
 the ceilings in `scripts/publish-budgets.json` leave room for slower computers, and
 for four or five files more.
+
+## What it costs to have a save on the drive
+
+A save is on the drive before the answer comes, so that a power cut takes nothing
+that somebody saw as saved. On macOS that needs a flush of the drive itself
+(`fullfsync`), which Linux does with every `fsync` already and macOS does not.
+
+```bash
+scripts/save-speed.py NEW --versus OLD
+cargo test --release -p gesso-db --lib what_a_flush_costs -- --ignored --nocapture
+```
+
+27 December 2026, Apple M5, 10 cores, macOS, APFS, median of 3 rounds. "Before" is
+commit 1a73c5af, which left the last saves in the cache of the drive. "After" is
+commit c020ceca.
+
+| | before | after |
+| --- | ---: | ---: |
+| a save, median of 300 | 0.95 ms | 7.11 ms |
+| a save, 95 % | 1.10 ms | 11.42 ms |
+| an import of 1,000 posts | 1.5 s | 2.5 s |
+| the first start with an empty folder | 121 ms | 1,024 ms |
+
+The database alone, 500 writes of 20 KB, same machine and commit c020ceca: median 0.05 ms
+without a flush of the drive, 4.0 ms with it.
+
+**Linux is not measured.** There every save waits for an `fsync` that it did not wait for
+before (`synchronous` is `FULL` instead of `NORMAL`), and how long that takes depends on
+the drive: run both commands on the server you mean to use.
 
 ## Footprint: memory, processor time and size
 

@@ -181,6 +181,7 @@ def main():
     if args.budgets:
         with open(args.budgets) as file:
             budgets = json.load(file)
+        over += [f'{name} has no budget' for name in numbers if name not in budgets]
         for name, limits in budgets.items():
             if name not in numbers:
                 continue
