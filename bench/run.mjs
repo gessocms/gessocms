@@ -2,7 +2,7 @@
 // Measure systems, one at a time and in turns. See README.md.
 //
 //   node run.mjs <system>… [--rounds 3] [--quick] [--keep] [--beside <command>]
-//                [--browser <chromium>] [--linux <gesso>]
+//                [--browser <chromium> [--only-browser]] [--built] [--linux <gesso>]
 //                [--binary <gesso> [--port <port>]]
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -29,6 +29,10 @@ const { values: flags, positionals: names } = parseArgs({
     beside: { type: "string" },
     // Opens pages and the screen to change a post in this Chromium.
     browser: { type: "string" },
+    // Only that. The results are files of their own.
+    "only-browser": { type: "boolean" },
+    // Take the images that are here, build none and load none.
+    built: { type: "boolean" },
     // A program for Linux to put into the container, instead of building the image.
     linux: { type: "string" },
     binary: { type: "string" },
@@ -39,12 +43,14 @@ if (!names.length || names.some((id) => !existsSync(`${here}systems/${id}/system
   console.error("usage: node run.mjs <folder in systems/>… [--rounds <n>] [--quick] [--keep] [--binary <gesso>]");
   process.exit(2);
 }
+if (flags["only-browser"] && !flags.browser) throw new Error("--only-browser needs --browser <Chromium>");
 if (flags.binary && names.join() !== "gesso") throw new Error("--binary is for gesso");
 
 // A quick run finds mistakes in a setup. Its numbers are not worth keeping.
 const plan = flags.quick
   ? { rounds: 1, starts: 1, settle: 3, idle: 5, warmup: 1, seconds: 2, rates: [50, 500], edits: 2 }
   : { rounds: 3, starts: 3, settle: 30, idle: 60, warmup: 5, seconds: 15, rates: [50, 500, 2000], edits: 5 };
+if (flags["only-browser"]) Object.assign(plan, { starts: 0, settle: 0, idle: 10, warmup: 0, seconds: 0, rates: [], edits: 0 });
 if (flags.rounds) plan.rounds = Number(flags.rounds);
 
 if (flags.linux) {
@@ -111,7 +117,7 @@ async function fill(id) {
   const system = (await import(`./systems/${id}/system.mjs`)).default;
   // What a system remembers about a post, such as its ID, is its own.
   const own = posts.map((p) => ({ ...p }));
-  const place = flags.binary ? asProgram(flags.binary, Number(flags.port)) : inContainers(id, system);
+  const place = flags.binary ? asProgram(flags.binary, Number(flags.port)) : inContainers(id, system, { built: flags.built });
   const { url } = place;
   const kinds = ["website", "api"].filter((kind) => system[kind]);
   const result = {
@@ -161,6 +167,7 @@ async function measure({ system, posts, place, kinds, result, newest }, order) {
   const { url } = place;
   const round = { date: new Date().toISOString(), order, startMs: [], load: {}, editMs: {} };
   const seen = system[kinds[0]];
+  if (flags["only-browser"]) return inBrowser();
 
   say(`${system.name}: start ${plan.starts} times`);
   for (let i = 0; i < plan.starts; i++) {
@@ -244,16 +251,30 @@ async function measure({ system, posts, place, kinds, result, newest }, order) {
     }
   }
   result.rounds.push(round);
-  if (flags.browser) {
+  if (flags.browser) await browsing();
+
+  async function browsing() {
     say(`${system.name}: open pages in a browser`);
     // One that was not changed, so that its title is known.
     round.browser = await browse(flags.browser, { system, url, post: posts[POSTS / 2 + 1] });
+  }
+
+  async function inBrowser() {
+    await place.resume();
+    await until(url + seen.post(newest), (text) => text.includes(newest.title));
+    const others = computer();
+    await sleep(plan.idle * 1000);
+    round.idle = { computerBusyPercent: others() };
+    // Everything was asked before, as after the load of a whole run.
+    for (const kind of kinds) await each([...posts.map(system[kind].post), system[kind].list], 4, (path) => fetch(url + path, { headers: PAGE }).then((a) => a.arrayBuffer()));
+    await browsing();
+    result.rounds.push(round);
   }
 }
 
 function save({ id, result }) {
   mkdirSync(`${here}results`, { recursive: true });
-  const file = `${here}results/${id}${flags.binary ? "-program" : ""}${flags.quick ? "-quick" : ""}.json`;
+  const file = `${here}results/${id}${flags.binary ? "-program" : ""}${flags["only-browser"] ? "-browser" : ""}${flags.quick ? "-quick" : ""}.json`;
   writeFileSync(file, `${JSON.stringify(result, null, 1)}\n`);
   return file;
 }

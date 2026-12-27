@@ -13,12 +13,14 @@ const docker = (args, quiet = true) =>
 // While the load runs, this program may have something else to do.
 const later = async (args) => (await promisify(execFile)("docker", args, { maxBuffer: 1 << 26 })).stdout;
 
-export function inContainers(id, system) {
+/** `built` takes the images that are here, and builds and loads none. */
+export function inContainers(id, system, { built = false } = {}) {
+  const never = built ? ["--pull", "never"] : [];
   const compose = ["compose", "-f", fileURLToPath(new URL(`../systems/${id}/compose.yml`, import.meta.url))];
   const ids = () => docker([...compose, "ps", "-q"]).trim().split("\n");
   return {
     url: `http://localhost:${system.port}`,
-    start: () => docker([...compose, "up", "--build", "--detach", "--wait"], false),
+    start: () => docker([...compose, "up", ...(built ? ["--no-build", ...never] : ["--build"]), "--detach", "--wait"], false),
     stop: () => docker([...compose, "stop"], false),
     resume: () => docker([...compose, "start"], false),
     remove: () => docker([...compose, "down", "--volumes", "--timeout", "5"], false),
@@ -28,7 +30,7 @@ export function inContainers(id, system) {
     },
     exec: (service, ...command) => docker([...compose, "exec", "--no-TTY", service, ...command]),
     /** A command in a new container, for tools that only the setup needs. */
-    run: (service, ...command) => docker([...compose, "run", "--rm", "--no-TTY", service, ...command]),
+    run: (service, ...command) => docker([...compose, "run", ...never, "--rm", "--no-TTY", service, ...command]),
     logs: (service) => docker([...compose, "logs", "--no-log-prefix", service]),
     /**
      * Memory of the programs, which is what they hold themselves, share between
@@ -49,7 +51,7 @@ export function inContainers(id, system) {
     },
     /** From a container in the same network, on two other cores. */
     async load(options) {
-      const out = await later(["run", "--rm", "--network", `bench-${id}_default`, "--cpuset-cpus", "2,3", "--volume", `${here}:/bench:ro`,
+      const out = await later(["run", ...never, "--rm", "--network", `bench-${id}_default`, "--cpuset-cpus", "2,3", "--volume", `${here}:/bench:ro`,
         NODE, "node", "/bench/load.mjs", JSON.stringify({ ...system.service, name: `localhost:${system.port}`, ...options })]);
       return JSON.parse(out);
     },
