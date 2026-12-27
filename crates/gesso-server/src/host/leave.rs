@@ -16,6 +16,8 @@ pub(crate) enum Next {
     Install(Box<Arrived>),
     /// Delete everything. The token opens the first screen after that.
     Erase { token: Secret },
+    /// Only start: what was in the way has gone.
+    Again,
 }
 
 /// What a start gets from the one before it, in this process.
@@ -84,6 +86,7 @@ pub(crate) async fn carry_out(config: &Config, next: Next) -> (Handed, Option<In
     let mut installed = None;
     closed(config).await;
     match next {
+        Next::Again => {}
         Next::Install(arrived) => match restore::install(config, arrived.staged).await {
             Ok(done) => {
                 tracing::info!("a site moved here; starting with it");

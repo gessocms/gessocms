@@ -4,6 +4,7 @@
 
 pub(crate) mod chores;
 pub(crate) mod erase;
+pub(crate) mod full;
 pub(crate) mod health;
 pub mod leave;
 pub(crate) mod moving;

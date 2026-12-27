@@ -103,9 +103,7 @@ async fn sweep_dir(dir: &Path, prefix: &str) {
 fn spool_io(e: std::io::Error) -> ApiError {
     if crate::startup::is_full(&e) {
         tracing::error!("an upload did not fit: no space is left");
-        return ApiError::insufficient_storage(
-            "No space is left on the server. Nothing was saved.",
-        );
+        return ApiError::disk_full();
     }
     tracing::error!(error = %e, "upload spool failed");
     ApiError::internal()

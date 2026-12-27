@@ -271,6 +271,10 @@ impl ApiError {
             message,
         }
     }
+
+    pub const fn disk_full() -> Self {
+        Self::insufficient_storage("No space is left on the server. Nothing was saved.")
+    }
 }
 
 impl ApiError {
@@ -344,7 +348,7 @@ impl From<gesso_db::DbError> for ApiError {
             gesso_db::DbError::Validation(_) => Self::unprocessable("validation"),
             ref full if full.is_full() => {
                 tracing::error!("the database cannot grow: no space is left");
-                Self::insufficient_storage("No space is left on the server. Nothing was saved.")
+                Self::disk_full()
             }
             gesso_db::DbError::Sqlx(ref e) => {
                 tracing::error!(error = %e, "database error");

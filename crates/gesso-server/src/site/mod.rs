@@ -134,7 +134,7 @@ pub(crate) fn is_copy(path: &Path) -> bool {
     coded && compressible(&path.with_extension("")) && is_regular_file(&path.with_extension(""))
 }
 
-fn reserved(path: &str) -> bool {
+pub(crate) fn reserved(path: &str) -> bool {
     path == "/healthz"
         || path == "/graphql"
         || path == "/editor"

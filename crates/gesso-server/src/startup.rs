@@ -21,12 +21,23 @@ pub(crate) fn tell(text: std::fmt::Arguments<'_>) {
 /// A problem worded for the person who ran the command: what is wrong, and
 /// what to do about it, on one line.
 #[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-pub struct Problem(String);
+#[error("{text}")]
+pub struct Problem {
+    text: String,
+    /// It goes away once the disk has space.
+    is_room: bool,
+}
 
 impl Problem {
     pub fn new(message: impl Into<String>) -> Self {
-        Self(message.into())
+        Self {
+            text: message.into(),
+            is_room: false,
+        }
+    }
+
+    fn about_room(self, is_room: bool) -> Self {
+        Self { is_room, ..self }
     }
 }
 
@@ -102,6 +113,35 @@ fn data_dir_problem(dir: &Path, e: &io::Error) -> Problem {
         }
         _ => format!("cannot use the data folder {dir}: {}", plain(e)),
     })
+    .about_room(is_full(e))
+}
+
+/// Whether a start that ended with this would go on if the disk had space.
+pub(crate) fn is_about_room(config: &Config, e: &(dyn std::error::Error + 'static)) -> bool {
+    let of_database = |e: &DbError| {
+        let code = or_full(code_of(e), || lacks_room(&config.data_dir));
+        e.is_full() || code == Some(13)
+    };
+    e.downcast_ref::<Problem>().is_some_and(|e| e.is_room)
+        || e.downcast_ref::<DbError>().is_some_and(of_database)
+        || e.downcast_ref::<io::Error>().is_some_and(is_full)
+}
+
+/// A start writes less than this before it can answer.
+const ROOM: usize = 1024 * 1024;
+
+/// Write as much as a start needs, and take it away again. A small file or a
+/// folder can still fit on a disk where the database does not open.
+pub(crate) fn try_room(dir: &Path) -> io::Result<()> {
+    let path = backup::child_temp(dir, "room").map_err(|e| io::Error::other(e.to_string()))?;
+    let path = backup::RemoveOnDrop(path);
+    let mut file = fs::File::create_new(&path.0)?;
+    file.write_all(&vec![1; ROOM])?;
+    file.sync_all()
+}
+
+fn lacks_room(dir: &Path) -> bool {
+    try_room(dir).is_err_and(|e| is_full(&e))
 }
 
 pub(crate) fn is_full(e: &io::Error) -> bool {
@@ -114,8 +154,7 @@ pub(crate) fn is_full(e: &io::Error) -> bool {
 pub(crate) fn warn_full(place: &Path) {
     tracing::error!(
         place = %place.display(),
-        "the disk is full. The site stays online as it is, and nothing can be saved or published \
-         until there is space again"
+        "the disk is full. Nothing can be saved or published until there is space again"
     );
 }
 
@@ -313,7 +352,7 @@ async fn snapshot(config: &Config, pool: &SqlitePool, schema: i64) -> Result<Pat
             dir.display()
         ))
     };
-    datadir::create_private(&dir).map_err(|e| failed(plain(&e)))?;
+    datadir::create_private(&dir).map_err(|e| failed(plain(&e)).about_room(is_full(&e)))?;
     let name = format!(
         "{SNAPSHOT_PREFIX}{}-schema{schema}{SNAPSHOT_SUFFIX}",
         datadir::stamp(gesso_db::now_ms())
@@ -324,12 +363,12 @@ async fn snapshot(config: &Config, pool: &SqlitePool, schema: i64) -> Result<Pat
     );
     gesso_db::open::copy_into(pool, &partial.0)
         .await
-        .map_err(|e| failed(reason(&e)))?;
+        .map_err(|e| failed(reason(&e)).about_room(e.is_full()))?;
     datadir::restrict_file(&partial.0)
         .and_then(|()| fs::File::open(&partial.0)?.sync_all())
         .and_then(|()| fs::rename(&partial.0, &path))
         .and_then(|()| datadir::sync_dir(&dir))
-        .map_err(|e| failed(plain(&e)))?;
+        .map_err(|e| failed(plain(&e)).about_room(is_full(&e)))?;
     for old in others(snapshots(&dir), &path).skip(KEEP_SNAPSHOTS - 1) {
         let _ = fs::remove_file(old.path);
     }
@@ -475,20 +514,22 @@ fn or_full(code: Option<i64>, is_full: impl Fn() -> bool) -> Option<i64> {
     }
 }
 
+/// What SQLite says went wrong.
+fn code_of(e: &DbError) -> Option<i64> {
+    let DbError::Sqlx(sqlx::Error::Database(e)) = e else {
+        return None;
+    };
+    let code = e.code().and_then(|c| c.parse::<i64>().ok());
+    code.map(|c| c & 0xff)
+}
+
 fn database_problem(config: &Config, e: &DbError) -> Problem {
     let place = match config.database().file() {
         Some(file) => file.display().to_string(),
         None => "the database".into(),
     };
-    let code = match e {
-        DbError::Sqlx(sqlx::Error::Database(e)) => e
-            .code()
-            .and_then(|c| c.parse::<i64>().ok())
-            .map(|c| c & 0xff),
-        _ => None,
-    };
-    let probed = || crate::publish::managed::probe(&config.data_dir);
-    let code = or_full(code, || probed().is_err_and(|e| is_full(&e)));
+    let code = or_full(code_of(e), || lacks_room(&config.data_dir));
+    let is_room = code == Some(13);
     Problem::new(match (code, e) {
         (Some(5 | 6), _) => format!(
             "{place} is locked by another program. Close it, or stop the other Gesso, and start again"
@@ -509,6 +550,7 @@ fn database_problem(config: &Config, e: &DbError) -> Problem {
         }
         _ => format!("cannot open {place}: {}", reason(e)),
     })
+    .about_room(is_room)
 }
 
 #[cfg(test)]

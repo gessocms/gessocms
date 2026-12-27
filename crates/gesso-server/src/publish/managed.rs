@@ -109,7 +109,7 @@ pub(crate) fn remove(config: &Config) -> Result<(), std::io::Error> {
     Ok(())
 }
 
-pub(crate) fn probe(dir: &Path) -> std::io::Result<()> {
+fn probe(dir: &Path) -> std::io::Result<()> {
     let name = format!(".gesso-write-test-{}", gesso_core::content::new_id());
     let path = dir.join(name);
     std::fs::create_dir(&path)?;

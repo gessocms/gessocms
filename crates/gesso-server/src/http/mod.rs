@@ -28,9 +28,10 @@ pub(crate) use security::{
 pub(crate) use security::{headers as security_headers, origin_allowed};
 
 use crate::config::Config;
-use axum::extract::DefaultBodyLimit;
-use axum::http::StatusCode;
+use axum::extract::{DefaultBodyLimit, Request};
+use axum::http::{Method, StatusCode};
 use axum::middleware;
+use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
 use std::path::PathBuf;
@@ -153,6 +154,21 @@ impl AppState {
     }
 
     fn with_media(config: &Config, pool: sqlx::SqlitePool, media: crate::media::Media) -> Self {
+        let this = Self::without_work(config, pool, media);
+        // The demo has no webhooks, and what it does beside its answers starts
+        // with its first visitor.
+        if !config.demo {
+            crate::webhooks::spawn_worker(&this);
+        }
+        this
+    }
+
+    /// For answers only: nothing starts beside them.
+    pub(crate) fn without_work(
+        config: &Config,
+        pool: sqlx::SqlitePool,
+        media: crate::media::Media,
+    ) -> Self {
         let site_limiter = || {
             Arc::new(RateLimiter::new(
                 config.site_limits.site_rate_limit_burst,
@@ -160,7 +176,7 @@ impl AppState {
             ))
         };
         let switch = Arc::new(crate::host::switch::Switch::new(config));
-        let this = Self(Arc::new(Shared {
+        Self(Arc::new(Shared {
             // As cheap as a published file, and as many people can share an
             // address: one screen is some forty files, checked on every load.
             asset_limiter: site_limiter(),
@@ -210,13 +226,7 @@ impl AppState {
             connect: Arc::new(crate::connect::Connect::new()),
             stream: Arc::default(),
             looks: Arc::default(),
-        }));
-        // The demo has no webhooks, and what it does beside its answers starts
-        // with its first visitor.
-        if !config.demo {
-            crate::webhooks::spawn_worker(&this);
-        }
-        this
+        }))
     }
 }
 
@@ -341,6 +351,34 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
         .layer(middleware::from_fn(trace::layer))
         .layer(DefaultBodyLimit::max(1024 * 1024))
         .with_state(state)
+}
+
+/// The published site and its files, while the disk is too full for more. See
+/// [`crate::host::full`].
+pub(crate) fn app_while_full(state: AppState) -> Router {
+    Router::new()
+        .route("/", get(crate::site::root))
+        .route("/healthz", get(healthz))
+        .merge(crate::media::public_router())
+        .fallback(crate::site::fallback)
+        .layer(middleware::from_fn(only_the_site))
+        .layer(quick_timeout())
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            rate_limit::check,
+        ))
+        .layer(middleware::from_fn(security::headers))
+        .layer(middleware::from_fn(trace::layer))
+        .with_state(state)
+}
+
+async fn only_the_site(req: Request, next: middleware::Next) -> Response {
+    let reads = matches!(*req.method(), Method::GET | Method::HEAD);
+    let path = req.uri().path();
+    if reads && (path == "/healthz" || !crate::site::reserved(path)) {
+        return next.run(req).await;
+    }
+    ApiError::disk_full().into_response()
 }
 
 /// Authenticated editor API. Other issues merge their routes into this.

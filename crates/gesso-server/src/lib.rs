@@ -127,7 +127,13 @@ pub async fn serve(mut config: Config) -> Result<(), Box<dyn std::error::Error>>
     let listener = http::listen(config.addr).await?;
     let mut installed = None;
     loop {
-        let state = start(&mut config, installed).await?;
+        let state = match start(&mut config, installed.take()).await {
+            Ok(state) => state,
+            Err(error) => match host::full::wait(&config, &listener, error).await? {
+                true => continue,
+                false => return Ok(()),
+            },
+        };
         let Some(next) = serve_once(&config, state, &listener).await? else {
             return Ok(());
         };
