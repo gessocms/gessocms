@@ -1,4 +1,5 @@
 import { t } from '../words';
+import { alsoAccepts, photoFormat } from './photo';
 
 // The files the library takes. The server decides by what is in a file; this
 // list only helps to choose one and to say what it is.
@@ -46,11 +47,13 @@ export const accepts = (kind?: MediaKind) =>
   Object.entries(FORMATS)
     .filter(([, format]) => !kind || format[2] === kind)
     .map(([mime, [, ext]]) => `${mime},.${ext === 'jpg' ? 'jpg,.jpeg' : ext}`)
-    .join();
+    .join() + (!kind || kind === 'image' ? alsoAccepts() : '');
 
-/** What a file of the visitor's computer seems to be, or null when the library does not take it. */
+/** What a file of the visitor's computer seems to be, or null when the library does not take it. A photo that
+ *  can be made into a JPEG is an image. */
 export function kindOfFile(file: { name: string; type: string }): MediaKind | null {
   const ext = extensionOf(file.name.toLowerCase()).replace(/^jpe$|^jpeg$/, 'jpg').replace(/^og[ab]$|^opus$/, 'ogg').replace(/^m4v$/, 'mp4');
+  if (photoFormat(file)) return 'image';
   const found = FORMATS[file.type] ?? Object.values(FORMATS).find((format) => format[1] === ext);
   return found?.[2] ?? null;
 }

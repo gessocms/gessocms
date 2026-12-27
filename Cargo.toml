@@ -79,6 +79,8 @@ rustix = { version = "1", default-features = false, features = ["std", "fs", "pr
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 # In the tree through image already. Writes a file while it is compressed.
 png = "0.18"
+# In the tree through image already. Reads a large photo smaller.
+zune-jpeg = "0.5.19"
 quick-xml = "0.42"
 # In the tree through sqlx already. Reads rows one after the other.
 futures-util = { version = "0.3", default-features = false }

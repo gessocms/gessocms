@@ -21,8 +21,10 @@ use png::{ColorType, Compression, Filter};
 use std::borrow::Cow;
 use std::io::{self, Cursor, Write};
 
+mod large;
 mod shrink;
 
+pub use large::{JPEG_PIXELS, JPEG_SIDES};
 use shrink::shrink;
 
 /// Widths of the generated variants. Never upscaled.
@@ -37,7 +39,8 @@ pub enum Kind {
     Gif,
 }
 
-/// What a picture may take.
+/// What a picture may take. A JPEG can have more, see [`JPEG_PIXELS`]: it is
+/// made smaller while it is read, and takes no more memory than the others.
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {
     /// Longest allowed side, in pixels.
@@ -87,8 +90,12 @@ pub struct Processed {
 /// Header-only size check: how many pixels a decode would hold at once, so the
 /// caller can reserve memory for it. For an animated GIF that is every frame
 /// (counted by walking the block structure, without decoding anything).
-/// Applies the same limits as [`process`], before any pixel is read.
+/// Applies the same limits as [`process`], before any pixel is read. A large JPEG
+/// counts as what it takes while it is read smaller.
 pub fn pixels(kind: Kind, data: &[u8], limits: &Limits) -> Result<u64, PictureError> {
+    if let Some(large) = large_jpeg(kind, data, limits)? {
+        return Ok(large.counts);
+    }
     let cur = Cursor::new(data);
     let (w, h) = match kind {
         Kind::Jpeg => JpegDecoder::new(cur).map_err(bad)?.dimensions(),
@@ -229,7 +236,21 @@ enum Read {
     Animated(Vec<Frame>, u32, u32),
 }
 
+fn large_jpeg<'a>(
+    kind: Kind,
+    data: &'a [u8],
+    limits: &Limits,
+) -> Result<Option<large::Large<'a>>, PictureError> {
+    match kind {
+        Kind::Jpeg => large::large(data, limits),
+        _ => Ok(None),
+    }
+}
+
 fn decode(kind: Kind, data: &[u8], limits: &Limits) -> Result<Read, PictureError> {
+    if let Some(large) = large_jpeg(kind, data, limits)? {
+        return Ok(Read::Still(large.read()?));
+    }
     let cur = Cursor::new(data);
     let img = match kind {
         Kind::Jpeg => read(JpegDecoder::new(cur).map_err(bad)?, limits)?,
@@ -252,6 +273,10 @@ fn bad(e: ImageError) -> PictureError {
         ImageError::Unsupported(_) => PictureError::Invalid("unsupported image encoding"),
         _ => PictureError::Invalid("the image is corrupt"),
     }
+}
+
+fn bad_jpeg() -> PictureError {
+    PictureError::Invalid("the image is corrupt")
 }
 
 /// Reject on header dimensions before any pixel is decoded.

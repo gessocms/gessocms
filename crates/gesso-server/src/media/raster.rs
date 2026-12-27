@@ -409,6 +409,26 @@ mod tests {
         assert_eq!(err, MediaError::TooManyPixels);
     }
 
+    /// Uploads, imports and the API all come through here.
+    #[test]
+    fn photos_of_current_phones_are_taken_and_turned_the_right_way() {
+        for (width, height, kept) in [(5712, 4284, (3213, 4284)), (8064, 6048, (3024, 4032))] {
+            let photo = encode_as(Kind::Jpeg, &gradient(width, height));
+            let photo = with_exif(&photo, 6);
+            let held = pixels(Kind::Jpeg, &photo, &limits()).unwrap();
+            assert!(held <= 16_000_000, "{held}");
+            let p = process(Kind::Jpeg, &photo, &limits()).unwrap();
+            assert_eq!((p.original.width, p.original.height), kept);
+            assert!(!has(&p.original.bytes, b"GPSLatitude"));
+            let widths: Vec<u32> = p.variants.iter().map(|v| v.width).collect();
+            assert_eq!(widths, [480, 960, 1600]);
+        }
+        // Other formats cannot be read smaller, so their limit is as before.
+        let png = png_claiming(5712, 4284);
+        let refused = pixels(Kind::Png, &png, &limits());
+        assert_eq!(refused, Err(MediaError::TooManyPixels));
+    }
+
     #[test]
     fn pixel_count_limit_applies_even_within_the_dimension_limit() {
         let tight = Limits {

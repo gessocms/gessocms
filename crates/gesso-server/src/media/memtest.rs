@@ -199,6 +199,17 @@ mod tests {
             ),
         ];
         drop(big);
+        let mut cases = cases;
+        for (name, w, h) in [
+            ("JPEG 5712x4284", 5712, 4284),
+            ("JPEG 8064x6048", 8064, 6048),
+        ] {
+            cases.push((
+                name,
+                Kind::Jpeg,
+                testkit::encode_as(Kind::Jpeg, &photo(w, h)),
+            ));
+        }
         // 16-bit RGBA PNG: the widest pixel the decoder sees.
         let png16 = {
             let (w, h) = (6000u32, 4000u32);
@@ -229,7 +240,6 @@ mod tests {
             }))
         };
         let webp_rgba = testkit::encode_as(Kind::Webp, &rgba(4000, 4000));
-        let mut cases = cases;
         cases.push(("PNG 16-bit RGBA 6000x4000", Kind::Png, png16));
         cases.push(("WebP RGBA 4000x4000", Kind::Webp, webp_rgba));
         println!("| case | input KB | measured peak MB | permits (MiB) |");

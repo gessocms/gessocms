@@ -5,6 +5,7 @@
 import { RequestError } from '../api/request';
 import { sendForm, type Upload } from '../api/upload';
 import { isMediaKind, KINDS, type MediaKind } from './formats';
+import { jpegOf, photoFormat } from './photo';
 import { t } from '../words';
 
 export type { MediaKind } from './formats';
@@ -227,8 +228,10 @@ export async function uploadMedia(
   cookie: string = document.cookie,
   post: Send = send,
 ): Promise<MediaItem> {
+  const sent = photoFormat(file) ? await jpegOf(file) : file;
+  upload.signal?.throwIfAborted();
   const body = new FormData();
-  body.set('file', file, file.name);
+  body.set('file', sent, sent.name);
   if (alt) body.set('alt', alt);
   const res = await post(body, { 'x-csrf-token': csrfFromCookie(cookie) }, upload);
   if (!res.ok) throw await failure(res);

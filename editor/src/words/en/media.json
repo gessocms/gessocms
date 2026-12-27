@@ -142,6 +142,8 @@
   "formats.opendocument_text": "OpenDocument text",
   "formats.text": "Text",
   "formats.word": "Word",
+  "photo.this_browser_cannot_read_photos": "This browser cannot read {format} photos. Save the photo as JPEG and upload that file, or upload this one in Safari.",
+  "photo.this_browser_could_not_turn": "This browser could not turn the photo into a JPEG. Save it as JPEG and upload that file.",
   "uploads.checking_the_file": "Checking the file…",
   "uploads.of": "{floor}% of {size}",
   "uploads.remove": "Remove",
