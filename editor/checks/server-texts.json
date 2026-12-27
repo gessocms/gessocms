@@ -18,6 +18,7 @@
     "gesso-server/src/http/rate_limit.rs",
     "gesso-server/src/publish/out_dir.rs",
     "gesso-server/src/import/collections.rs",
+    "gesso-server/src/import/jobs/command.rs",
     "gesso-server/src/demo/stage.rs",
     "gesso-server/src/suggest/outline.rs",
     "gesso-server/src/suggest/own.rs",

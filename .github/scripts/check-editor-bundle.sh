@@ -240,7 +240,8 @@ declare -A ON_DEMAND=(
   # before a tab closes over a field that is not stored yet (0.7 KB, shared).
   # The parts it shares with the other screens (0.1 KB).
   # Offers the starter for a chain (0.1 KB).
-  ["${DIST}/assets/start.js"]="${START_BUDGET_BYTES:-18176}"
+  # Leads to a question that is still open, and says when only this computer has the site (0.1 KB).
+  ["${DIST}/assets/start.js"]="${START_BUDGET_BYTES:-18304}"
   # What is still open on a site that is online. For Home and the list of posts; 2 KB are its own.
   # An owner can say that a price which looks like the example is right.
   # Names lists that visitors find empty (0.1 KB).

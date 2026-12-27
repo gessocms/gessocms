@@ -1169,6 +1169,10 @@
       "means": "A ready-made section: a round portrait with a few words."
     },
     {
+      "label": "One question is still open.",
+      "means": "Leads to the question on the first screen that nobody has answered yet."
+    },
+    {
       "label": "Open comments ()",
       "means": "Shows every conversation of the site that nobody has resolved, with how many there are."
     },
@@ -2147,6 +2151,10 @@
     {
       "label": "Your site is online",
       "means": "Visitors can see the site from now on."
+    },
+    {
+      "label": "Your site is online on this computer",
+      "means": "Pages are published, and only this computer can open them so far."
     },
     {
       "label": "Your story",
