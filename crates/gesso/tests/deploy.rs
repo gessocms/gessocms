@@ -1,0 +1,186 @@
+//! The files in `deploy/` for a server of one's own, and what the docs say about them.
+#![cfg(unix)]
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+use std::process::{Command, Output};
+
+const REPO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+
+fn read(path: &str) -> String {
+    fs::read_to_string(format!("{REPO}/{path}")).unwrap()
+}
+
+/// The blocks of this kind on a page of the docs.
+fn shown(page: &str, kind: &str) -> Vec<String> {
+    let text = read(&format!("docs-site/content/{page}"));
+    let blocks = text.split("```").skip(1).step_by(2);
+    let of = blocks.filter_map(|block| block.strip_prefix(&format!("{kind}\n")));
+    of.map(str::to_owned).collect()
+}
+
+/// Without what a file says about itself at the top.
+fn body(path: &str) -> String {
+    let text = read(path);
+    let top = text.lines().take_while(|line| line.starts_with('#'));
+    let skip = top.count();
+    let rest: Vec<&str> = text.lines().skip(skip).collect();
+    rest.join("\n").trim().to_owned() + "\n"
+}
+
+#[test]
+fn the_docs_show_the_files_as_they_are() {
+    let page = "run/internet.md";
+    assert_eq!(shown(page, "yaml"), [body("deploy/docker-compose.yml")]);
+    assert_eq!(shown(page, "caddy"), [body("deploy/Caddyfile")]);
+}
+
+/// Until there is a release, nobody can fetch an image: what is run is what was built.
+#[test]
+fn an_image_that_the_docs_run_is_one_that_they_build() {
+    let blocks = shown("run/install.md", "sh");
+    let built = blocks
+        .iter()
+        .find_map(|block| block.strip_prefix("docker build -t "));
+    let name = built.unwrap().split_whitespace().next().unwrap();
+    let runs: Vec<&String> = blocks
+        .iter()
+        .filter(|block| block.starts_with("docker run "))
+        .collect();
+    assert!(!runs.is_empty());
+    for run in runs {
+        assert_eq!(run.split_whitespace().last(), Some(name), "{run}");
+    }
+    let compose = read("deploy/docker-compose.yml");
+    assert!(compose.contains(&format!("\n    image: {name}\n")));
+}
+
+fn make_env(dir: &Path, host: &[&str]) -> Output {
+    let mut script = Command::new(dir.join("make-env.sh"));
+    script.args(host).output().unwrap()
+}
+
+/// The key is shown once, kept in a file that only its owner reads, and never replaced.
+/// Nobody finds out by a build that is killed: whoever is told to build is told
+/// what it takes, and there is a way for less.
+#[test]
+fn a_page_that_lets_people_build_says_what_it_needs() {
+    let mut pages = vec!["README.md".to_owned(), "website/src/page.mjs".to_owned()];
+    for entry in fs::read_dir(Path::new(REPO).join("docs-site/content/run")).unwrap() {
+        let name = entry.unwrap().file_name().into_string().unwrap();
+        pages.push(format!("docs-site/content/run/{name}"));
+    }
+    let builds = [
+        "cargo build --release",
+        "docker build -t",
+        "--build -d",
+        "docker-compose.yml build",
+    ];
+    let mut found = Vec::new();
+    for page in pages {
+        let text = read(&page);
+        if builds.iter().any(|build| text.contains(build)) {
+            assert!(
+                text.contains("8 GB of memory") || text.contains("#what-building-needs"),
+                "{page}"
+            );
+            found.push(page);
+        }
+    }
+    assert!(found.len() >= 5, "{found:?}");
+
+    let lean = read("deploy/lean.toml");
+    assert!(lean.contains("lto = \"thin\""));
+    assert!(read("Dockerfile").contains("cat /lean.toml >> .cargo/config.toml"));
+    assert!(read("deploy/docker-compose.yml").contains("LEAN_BUILD: \"${LEAN_BUILD:-}\""));
+}
+
+/// What the image gives to the build of the editor holds every file that it reads.
+#[test]
+fn the_image_can_build_the_editor() {
+    let dockerfile = read("Dockerfile");
+    let stage = dockerfile.split("\nFROM ").nth(1).unwrap();
+    assert!(stage.contains(" AS editor\n"));
+    let whole = stage.contains("\nCOPY crates /src/crates\n");
+    // The languages of the editor hold the texts of the starters.
+    assert!(stage.contains("\nCOPY templates /src/templates\n"));
+    let mut folders = ["editor/src", "editor/plugins"]
+        .map(|dir| Path::new(REPO).join(dir))
+        .to_vec();
+    let mut found = 0;
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(&folder).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            if name.contains(".test.") || !(name.ends_with(".ts") || name.ends_with(".tsx")) {
+                continue;
+            }
+            let code = fs::read_to_string(&path).unwrap();
+            for part in code.split(" from '").skip(1) {
+                let file = part.split(['\'', '?']).next().unwrap();
+                if let Some((_, file)) = file.split_once("../crates/") {
+                    found += 1;
+                    assert!(
+                        whole || stage.contains(&format!("crates/{file} ")),
+                        "{file}"
+                    );
+                }
+            }
+        }
+    }
+    assert!(found > 10);
+}
+
+#[test]
+fn the_key_of_a_site_is_written_down_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = format!("{REPO}/deploy/make-env.sh");
+    fs::copy(script, dir.path().join("make-env.sh")).unwrap();
+    let file = dir.path().join(".env");
+    for wrong in [&[][..], &["https://cms.example.com"], &["cms example"]] {
+        assert_eq!(make_env(dir.path(), wrong).status.code(), Some(2));
+        assert!(!file.exists());
+    }
+
+    let made = make_env(dir.path(), &["cms.example.com"]);
+    let said = String::from_utf8(made.stdout).unwrap();
+    assert!(made.status.success(), "{said}");
+    let mode = fs::metadata(&file).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+    let env = fs::read_to_string(&file).unwrap();
+    let value = |name: &str| {
+        let line = env.lines().find_map(|line| line.strip_prefix(name));
+        line.and_then(|line| line.strip_prefix('=')).unwrap()
+    };
+    assert_eq!(value("GESSO_ORIGIN"), "https://cms.example.com");
+    assert_eq!(value("GESSO_RP_ID"), "cms.example.com");
+    let secrets = ["GESSO_SECRET", "GESSO_SETUP_TOKEN", "GESSO_METRICS_TOKEN"].map(value);
+    assert!(secrets.iter().all(|secret| secret.len() == 32));
+    assert!(secrets[0] != secrets[1] && secrets[1] != secrets[2]);
+    assert!(said.contains(&format!("GESSO_SECRET={}", secrets[0])));
+    assert!(said.contains(secrets[1]) && !said.contains(secrets[2]));
+
+    let again = make_env(dir.path(), &["cms.example.com"]);
+    assert_eq!(again.status.code(), Some(1));
+    assert!(again.stdout.is_empty());
+    assert_eq!(fs::read_to_string(&file).unwrap(), env);
+
+    // The Compose file asks for nothing that is not in it, and sends nobody to make a new key.
+    let compose = read("deploy/docker-compose.yml");
+    let used = compose
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('#'));
+    for part in used.filter_map(|line| Some(line.split_once(": \"${")?.1)) {
+        let (name, then) = part.split_once(':').unwrap();
+        assert!(env.contains(&format!("\n{name}=")), "{name}");
+        if name == "GESSO_SECRET" {
+            assert!(then.contains("use the value you saved"), "{then}");
+        }
+    }
+    assert!(!shown("run/internet.md", "sh").concat().contains("export "));
+}

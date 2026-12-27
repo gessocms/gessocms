@@ -1,0 +1,13 @@
+# Builds Gesso where 6 GB of memory are free. As it ships, one step joins the
+# whole program, and 7.6 GB were not enough for that. This program does the same
+# and is larger. scripts/build-needs.py measures both.
+#
+#   cargo build --config deploy/lean.toml --release --locked -p gesso
+#   LEAN_BUILD=1 in deploy/.env, for the image
+
+[profile.release]
+lto = "thin"
+codegen-units = 16
+
+[build]
+jobs = 2

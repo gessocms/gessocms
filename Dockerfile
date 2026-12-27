@@ -1,7 +1,8 @@
 # Multi-stage image: editor (Vite) + statically linked `gesso` on
 # distroless/static. No shell, non-root, ready for a read-only rootfs.
 #
-#   docker build -t gesso .
+#   docker build -t gesso .                              more than 8 GB of memory
+#   docker build -t gesso --build-arg LEAN_BUILD=1 .     6 GB, a larger program
 #   docker run --read-only --cap-drop ALL --security-opt no-new-privileges \
 #     --mount type=volume,src=gesso-data,dst=/data \
 #     -p 127.0.0.1:4848:4848 gesso
@@ -19,8 +20,10 @@ WORKDIR /src/editor
 COPY editor/package.json editor/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
 COPY editor/ ./
-# The canvas and the writing editor share the renderer's stylesheets and rich text allowlist.
-COPY crates/gesso-render/src/base.css crates/gesso-render/src/embed.css crates/gesso-render/src/richtext.css crates/gesso-render/src/richtext.json /src/crates/gesso-render/src/
+# The editor takes styles, blocks and sections from the crates, and its languages
+# the texts of the server and the starters. All of them, or a new file is missing.
+COPY crates /src/crates
+COPY templates /src/templates
 RUN npm run build
 
 # -----------------------------------------------------------------------------
@@ -35,7 +38,7 @@ RUN find crates -type f ! -name Cargo.toml -delete
 # Statically linked musl binary. Bundled SQLite (libsqlite3-sys + cc) is
 # compiled with musl-gcc so the result has no glibc and no libsqlite3.so.
 # -----------------------------------------------------------------------------
-FROM rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS builder
+FROM rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS tools
 WORKDIR /src
 
 RUN apt-get update \
@@ -53,6 +56,9 @@ RUN case "${TARGETARCH:-$(uname -m)}" in \
     && mkdir -p .cargo \
     && printf '[target.%s]\nlinker = "musl-gcc"\nrustflags = ["-C", "target-feature=+crt-static", "-C", "relocation-model=static"]\n' "$t" > .cargo/config.toml
 
+# Separate, so that scripts/build-needs.py measures with the same tools.
+FROM tools AS builder
+
 # Time stamps of the files inside the program. A release passes the time of the
 # commit, so that building it again gives the same program.
 ARG SOURCE_DATE_EPOCH=0
@@ -61,6 +67,11 @@ ENV CARGO_INCREMENTAL=0 \
     SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH \
     LIBSQLITE3_FLAGS=-DSQLITE_DEFAULT_MEMSTATUS=0 \
     SQLX_OFFLINE=true
+
+# 1 builds with less memory, see deploy/lean.toml.
+ARG LEAN_BUILD=
+COPY deploy/lean.toml /lean.toml
+RUN [ "$LEAN_BUILD" != 1 ] || cat /lean.toml >> .cargo/config.toml
 
 # rust-toolchain.toml is not copied: this image already is 1.100.1, and
 # copying it would make rustup install rustfmt/clippy we do not need.

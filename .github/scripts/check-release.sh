@@ -62,7 +62,7 @@ echo "== compose files"
 if docker compose version >/dev/null 2>&1; then
   # Reads the files. Starts nothing and loads nothing.
   while IFS= read -r file; do
-    env GESSO_SECRET=check-check-check-check GESSO_VERSION=v0.0.0 SERVICE_URL_GESSO=https://example.com SERVICE_FQDN_GESSO=example.com \
+    env GESSO_SECRET=check-check-check-check GESSO_ORIGIN=https://cms.example.com GESSO_RP_ID=cms.example.com GESSO_VERSION=v0.0.0 SERVICE_URL_GESSO=https://example.com SERVICE_FQDN_GESSO=example.com \
       docker compose -f "$file" config --quiet && echo "ok $file"
   done < <(git ls-files 'deploy/*compose*.y*ml' 'deploy/**/*compose*.y*ml' 'bench/*compose*.y*ml' 'bench/**/*compose*.y*ml' | sort -u)
 else

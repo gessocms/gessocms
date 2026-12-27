@@ -666,14 +666,15 @@ fn no_request_writes_on_the_word_of_the_server() {
     let found: Vec<_> = found.iter().map(|(name, _)| name.as_str()).collect();
     // The demo lets its visitors in before anybody has a session. Responses to
     // a form expire on their own. A site that moves here is not in place yet,
-    // and nobody owns this server.
+    // and nobody owns this server. `gesso import` is a command.
     assert_eq!(
         found,
         [
             "auth/guest.rs",
             "auth/reset.rs",
             "forms/mod.rs",
-            "host/moving.rs"
+            "host/moving.rs",
+            "import/jobs/command.rs"
         ]
     );
 }
@@ -833,6 +834,16 @@ const UNASKED: &[(&str, &str, &str)] = &[
     ),
     ("forms/mod.rs", "receive", "an answer of a visitor"),
     ("host/switch.rs", "turn", "the server's own work"),
+    (
+        "import/jobs/command.rs",
+        "carry_out",
+        "whoever starts the program on the server",
+    ),
+    (
+        "import/jobs/command.rs",
+        "give_up",
+        "takes away what the same command made",
+    ),
     (
         "import/jobs/mod.rs",
         "wait_for_turn",

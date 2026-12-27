@@ -40,7 +40,7 @@ In the container:
 
 <!-- not run: needs the containers of deploy/docker-compose.yml -->
 ```sh
-docker compose exec gesso /gesso reset-owner
+docker compose -f deploy/docker-compose.yml exec gesso /gesso reset-owner
 ```
 
 It prints a link that works once, for one hour. While an identity provider is required, this owner can also sign in without it from then on, even if nobody uses the link. The command says so, and it is in the audit log. Change it under **Settings → People** when it is not needed any more. Making a link, using it, and every change to two-step sign-in is in the audit log.

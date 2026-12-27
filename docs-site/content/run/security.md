@@ -8,7 +8,7 @@ group = "The server"
 
 ## Before others can reach it
 
-1. Serve the public site from `gesso publish --out`, not from the editor port. Caddy `file_server` and Nginx `root` examples are on [Deploy](@/run/internet.md).
+1. Give the website and the editor a name each, such as `www.example.com` and `cms.example.com`. Both may lead to Gesso: visitors get the finished files, and the editor answers only at its own name. [Put your site on the internet](@/run/internet.md) has the rules for the web server, which also hide the addresses of the editor from the website. If you want no program between visitors and files, [serve the finished folder](@/run/proxy.md#serve-the-finished-folder) or [send it to a host](@/run/hosts.md).
 2. Terminate TLS at Caddy or Nginx. Session cookie is `__Host-gesso_session` (`Secure`, `HttpOnly`, `SameSite=Lax`, no `Domain`).
 3. Keep `--addr` on loopback. Put a reverse proxy you control in front and set `GESSO_TRUSTED_PROXY` to the TCP peer Gesso sees (comma-separated IPs and CIDR ranges). Typical value: `127.0.0.1`.
 4. Set `GESSO_ORIGIN` to the public `https://` editor hostname. Set `GESSO_RP_ID` if anyone will register a passkey. Changing them later invalidates passkeys.
@@ -18,8 +18,8 @@ group = "The server"
 8. Rate-limit `POST /forms/{id}` and `POST /metrics/{site}` at the proxy. They are public.
 9. For hosted forms, enable the built-in honeypot and optional Turnstile in form settings. Extra bot controls on the proxy still help.
 10. Serve the public site and the editor on different hostnames if you add a third-party analytics service. On a shared hostname its script runs on the editor's origin; the policy keeps it from calling the editor API, but separate hostnames are stronger. Honor consent before you turn analytics on.
-11. Backup `gesso.db` (and WAL) plus `media/` together. Test a restore. See [Operations](@/run/backup.md).
-12. If more than one person edits, turn on **Require approval before publishing** and give people the narrowest role that works. See [Roles & review](@/run/roles.md).
+11. Backup `gesso.db` (and WAL) plus `media/` together. Test a restore. See [Back up and restore](@/run/backup.md).
+12. If more than one person edits, turn on **Require approval before publishing** and give people the narrowest role that works. See [Who may do what](@/run/roles.md).
 13. Store the recovery key offline. Turn on two-step sign-in or add a passkey, then require it for owners under **Settings → People**.
 14. Invite teammates only over the production HTTPS origin, never a localhost token.
 15. Keep `GET /metrics` off the public internet, or set `GESSO_METRICS_TOKEN` (16+ characters) and scrape with that bearer token. Direct loopback scrapes (no `X-Forwarded-For`, `Forwarded`, or `X-Real-IP`) and owner sessions also work.
@@ -34,12 +34,12 @@ Include what you found, how to reproduce it, the version or commit, and what an 
 
 ## What is true today
 
-Email and password accounts, optional WebAuthn passkeys, CSRF, CSP, rate limits, lockout, media re-encoding, zip import, AI suggestions, static publish, ten first-party extensions, add-ons of other people, and the public content API are in the binary. AI calls leave the machine only for an official provider host, a public HTTPS custom endpoint, or — when `--allow-local-ai` is set — a loopback/LAN OpenAI-compatible server. A loopback test origin can also be set in process config. Stored secrets are encrypted, see [Secrets at rest](#secrets-at-rest).
+Email and password accounts, optional WebAuthn passkeys, CSRF, CSP, rate limits, lockout, media re-encoding, zip import, AI suggestions, static publish, [first-party extensions](@/run/addons.md#the-tools-that-come-with-gesso), add-ons of other people, and the public content API are in the binary. AI calls leave the machine only for an official provider host, a public HTTPS custom endpoint, or — when `--allow-local-ai` is set — a loopback/LAN OpenAI-compatible server. A loopback test origin can also be set in process config. Stored secrets are encrypted, see [Secrets at rest](#secrets-at-rest).
 
 | Fact | Why it matters |
 | --- | --- |
 | Default listen address is `127.0.0.1:4848`. | A local `cargo run` is not reachable from other hosts unless you pass `--addr`. |
-| Docker sets `GESSO_ADDR=0.0.0.0:4848`. | Needed so `-p` works. Keep the published port on `127.0.0.1` (see [Install](@/run/install.md)) unless a proxy you control sits in front. First-run owner setup then requires `GESSO_SETUP_TOKEN` or the one-time token printed at startup. |
+| Docker sets `GESSO_ADDR=0.0.0.0:4848`. | Needed so `-p` works. Keep the published port on `127.0.0.1` (see [Install Gesso](@/run/install.md)) unless a proxy you control sits in front. First-run owner setup then requires `GESSO_SETUP_TOKEN` or the one-time token printed at startup. |
 | First-run setup is not first-come, first-served. | Only a browser on the same computer may set up without a token, and only when the bind is loopback **and** `--origin` is localhost. A request that came through a proxy or tunnel does not count as local. Everyone else needs the token from the terminal, or `GESSO_SETUP_TOKEN`. |
 | The editor and its API answer only to the host name in `--origin` and to loopback names. | A website cannot point its own DNS name at your Gesso and read it through your browser (DNS rebinding). Other names get 421, and so does everything else that is neither a read of the public site nor an answer to a form. They use up nothing of the visitor's own share of requests. The public site and the content API are not restricted. |
 | The data directory is private (`0700`, database files `0600`) on Linux and macOS. | Other accounts on the computer cannot read drafts, sessions or password hashes. |
@@ -57,7 +57,7 @@ Email and password accounts, optional WebAuthn passkeys, CSRF, CSP, rate limits,
 
 Sign-up and sign-in use email and a password (at least 15 characters). Passwords use salted Argon2id hashes. Gesso limits concurrent hashing work to four jobs per server process and applies login backoff in memory. There is no email-reset flow.
 
-Two-step sign-in adds a TOTP code to the password, with ten one-time recovery codes. The shared key is stored [encrypted](#secrets-at-rest); codes cannot be used twice. Owners can require it per role. The rule is checked on every request, so it also covers people who are signed in already. A session remembers whether it began with a second step, and the keys and app connections made in it are no stronger. See [Auth & team](@/run/sign-in.md#passwords-and-sessions).
+Two-step sign-in adds a TOTP code to the password, with ten one-time recovery codes. The shared key is stored [encrypted](#secrets-at-rest); codes cannot be used twice. Owners can require it per role. The rule is checked on every request, so it also covers people who are signed in already. A session remembers whether it began with a second step, and the keys and app connections made in it are no stronger. See [Protect your account](@/run/sign-in.md#passwords-and-sessions).
 
 A request that changes something is checked when it arrives and again when all of it is there, which can be much later for a slow connection or a large file. A long upload is checked on the way too. Changes made in somebody's name ask a last time inside the write itself. Somebody who is signed out, removed or given another role in between changes nothing any more. A new write that forgets to ask fails a test.
 
@@ -81,7 +81,7 @@ The editor, the static publish output, and the public content API are real today
 | --- | --- | --- | --- |
 | Process + SQLite file | Anyone with local filesystem or Docker volume access | They own the data | Disk permissions and the volume, not app auth, are the boundary |
 | Editor HTTP | Browser users, anyone who can reach `--addr` | Hostile if reachable | Passwords, optional passkeys, CSRF, CSP, lockout |
-| Published site | The public | Hostile | Static files. No app code in the request path |
+| Published site | The public | Hostile | Finished files, also when Gesso itself gives them out: nothing is worked out for a visitor and no draft is read |
 | Preview links (`/_preview/`) | Anyone who has the address | Passed on or guessed | 256-bit secret, stored as a hash and left out of the request log. An end date, an optional password with a limit on tries, `noindex`, no referrer to other sites. Checked again after a request has waited for its turn. Limits for each link on comments and on people waiting. One draft, or the whole draft site if somebody who may publish chose that |
 | Content API | The public | Hostile, read-only | No mutations; no private drafts. REST `/api/v1` and GraphQL `/graphql` |
 | Outbound fetch (AI) | The server, tricked by a URL | SSRF, data exfil | Official hosts or a saved custom HTTPS URL; public addresses only unless `--allow-local-ai` |
@@ -125,7 +125,7 @@ Another host of your own domain, such as `www.example.com` beside `cms.example.c
 
 Visitors get HTML, CSS, and images from the managed public directory (`/` on the process, or a zip / `gesso publish --out` you deploy elsewhere). `/editor/` and `/api/` stay on the process. Deploy adapters POST only to allowlisted hosts or SSRF-checked URLs (no private, loopback, or metadata addresses). The `gesso` process is for editors, hosted forms, and the content API. That split is the difference between "CMS RCE is a site-wide incident" and "the public site is files".
 
-Do not expose `/editor/` as the public site without a proxy you control. The published files at `/` are static.
+Do not let the internet reach the port of Gesso without a proxy you control.
 
 ## Uploaded files
 
@@ -139,11 +139,11 @@ The media library decides by what is in a file. Web pages, scripts, XML, archive
 
 **Content-Security-Policy with no inline scripts.** The editor is a static bundle. `unsafe-inline` is not used. The canvas is a separate sandboxed document with its own policy. It may load images and a web font stylesheet from other sites, as your page does, but its one script and one inline style are allowed only by hashes written when the editor is built, so a new inline script still does not run.
 
-**A policy per published site.** Gesso works it out from the published content and sends it with the pages. Only what a page shows counts: a video in a rich text item allows its player on the pages that list the item, not on others. Scripts are off unless measurements or an analytics service is on; inline scripts run only by hash, and only the fixed snippets Google and Plausible need. The same policy is in `_headers` for other hosts; see [Deploy](@/run/internet.md).
+**A policy per published site.** Gesso works it out from the published content and sends it with the pages. Only what a page shows counts: a video in a rich text item allows its player on the pages that list the item, not on others. Scripts are off unless measurements or an analytics service is on; inline scripts run only by hash, and only the fixed snippets Google and Plausible need. The same policy is in `_headers` for other hosts; see [Behind Caddy, nginx or a tunnel](@/run/proxy.md#security-headers-and-compression).
 
 **Rate limits per IP and per account, login lockout.** Visitors reading the published site do not use the budget of the editor and sign-in. Lockout counts failures by address, and separately for browsers an account signed in with before and for holders of a valid link, so strangers cannot lock people out of the browsers they use. Work that costs something, such as checking a password or an answer of the identity provider, has a few places. One caller gets two of them, and some are kept for known callers. Anonymous form posts and Web Vitals ingest use a tighter dedicated bucket, plus a per-IP per-form bucket. Hosted forms keep existing leads: a new response is refused with 507 when the form hits its cap (default 100,000, configurable). A hidden honeypot drops bot posts without storing them. Optional Cloudflare Turnstile is verified server-side when configured.
 
-**Required approval.** With the site setting on, no single person can change the live site, whichever route they use. An approval is bound to a hash of the reviewed content. Only an owner can skip it, with a reason that is logged. See [Roles & review](@/run/roles.md).
+**Required approval.** With the site setting on, no single person can change the live site, whichever route they use. An approval is bound to a hash of the reviewed content. Only an owner can skip it, with a reason that is logged. See [Who may do what](@/run/roles.md).
 
 **Waiting mail is checked again.** While a mail server is down, a notification can wait for hours. Right before it goes out, Gesso looks whether its member still has an account, may still see what it is about and still wants to hear of it. Otherwise it is dropped, and what waited for a removed member is deleted with the account.
 
@@ -151,7 +151,7 @@ The media library decides by what is in a file. Web pages, scripts, XML, archive
 
 **Rich text is cleaned by one list.** `crates/gesso-render/src/richtext.json` names every element and attribute rich text may have. The server applies it when an item is saved, again when a page is rendered, and again before the public API returns a value, so content stored by an older version is covered too. The writing editor reads the same file. Scripts, event handlers, styles, frames, `javascript:` and `data:` links, and pictures from other sites do not pass. An embed is stored as an address, and only known providers become a frame.
 
-**Connected AI apps.** An app gets its own token after a signed-in person agreed on a page of the editor, which no other site can show in a frame. Codes work once, for five minutes, and only with the PKCE secret of the app that asked. Tokens are stored as hashes and are good for `/mcp` only; cookies are ignored there. Every call checks the rights the person has at that moment. Refresh tokens change with each use, and an old one that comes back ends the connection. Opening the link of an app never sends the browser on by itself: the page shows the host to go back to, and only a button leads there. A new app or key is announced to its person, and the screens that end other sessions offer to end apps and keys as well. The document an app describes itself with is fetched with the same address checks as other outgoing requests, and only once somebody signed in has opened the page, one at a time for each person. Each connection has limits per minute and per day. Owners see every connection and can end it. See [AI apps](@/write/claude.md).
+**Connected AI apps.** An app gets its own token after a signed-in person agreed on a page of the editor, which no other site can show in a frame. Codes work once, for five minutes, and only with the PKCE secret of the app that asked. Tokens are stored as hashes and are good for `/mcp` only; cookies are ignored there. Every call checks the rights the person has at that moment. Refresh tokens change with each use, and an old one that comes back ends the connection. Opening the link of an app never sends the browser on by itself: the page shows the host to go back to, and only a button leads there. A new app or key is announced to its person, and the screens that end other sessions offer to end apps and keys as well. The document an app describes itself with is fetched with the same address checks as other outgoing requests, and only once somebody signed in has opened the page, one at a time for each person. Each connection has limits per minute and per day. Owners see every connection and can end it. See [Work with Claude or ChatGPT](@/write/claude.md).
 
 **Audit log.** Sign-ins, roles, settings, content, publishing, reviews, exports, webhooks and deploys, with the person and the client address. Owners read, filter and export it under **Settings → Activity → Audit log**. Useful after an incident; not a preventative control.
 
@@ -183,7 +183,7 @@ The server key is `GESSO_SECRET` when you set it. Otherwise Gesso creates `{data
 
 **Add-ons are checked twice.** An owner picks a file or gives an address with the SHA-256 the file has to have, sees what it brings, and installs exactly that file. Nothing is loaded without a click, private addresses are refused, and `--addon-hosts` limits where a file may come from. An SHA-256 says that the file is the one its author meant. It does not say that the author means well. What a program gives back is checked as well: it cannot add a script, a form or a frame to a page, and new or changed entries wait for a person. `--no-addon-programs` turns all programs off.
 
-**Signed releases, from the first one on.** There is no release yet. A `v*` tag builds Linux (`x86_64`, `aarch64`), macOS (`aarch64`, `x86_64`) and Windows (`x86_64`) binaries and an image for two architectures. Only a commit of `main` is released, and published files are never replaced. Every binary is started, backed up and restored on its own system before it is published. The release workflow signs `SHA256SUMS` and the image, adds attestations of where they were built, and a list of everything that is inside (`gesso.cdx.json`). `install.sh` always checks the checksum, which catches a broken download. With [cosign](https://docs.sigstore.dev) installed it also checks the signature, which catches a release somebody replaced. See [Install](@/run/install.md#check-a-download).
+**Signed releases, from the first one on.** There is no release yet. A `v*` tag builds Linux (`x86_64`, `aarch64`), macOS (`aarch64`, `x86_64`) and Windows (`x86_64`) binaries and an image for two architectures. Only a commit of `main` is released, and published files are never replaced. Every binary is started, backed up and restored on its own system before it is published. The release workflow signs `SHA256SUMS` and the image, adds attestations of where they were built, and a list of everything that is inside (`gesso.cdx.json`). `install.sh` always checks the checksum, which catches a broken download. With [cosign](https://docs.sigstore.dev) installed it also checks the signature, which catches a release somebody replaced. See [Install Gesso](@/run/install.md#check-a-download).
 
 ## Docker hardening
 
@@ -199,7 +199,7 @@ The image is built to shrink what a container break buys.
 | Binary not writable | `/gesso` owned by root, executed by nonroot | A write to the volume cannot replace the binary |
 | Health check | `gesso --healthcheck` GETs `/healthz` on loopback | Distroless has no curl; the binary probes itself |
 
-Recommended run flags are on [Install](@/run/install.md). A compose file that publishes `4848:4848` without `127.0.0.1` still exposes the editor; put a proxy in front if that is not what you want.
+Recommended run flags are on [Install Gesso](@/run/install.md). A compose file that publishes `4848:4848` without `127.0.0.1` still exposes the editor; put a proxy in front if that is not what you want.
 
 The image `HEALTHCHECK` runs `/gesso --healthcheck` (exec form, no shell). That process GETs `/healthz` on loopback and exits 0 only if the body is `ok`.
 
@@ -216,6 +216,6 @@ The image `HEALTHCHECK` runs `/gesso --healthcheck` (exec form, no shell). That 
 - Tagged releases push binaries, checksums, and `ghcr.io/gessocms/gessocms` for `linux/amd64` and `linux/arm64`.
 - The docs site is static HTML and CSS plus a small same-origin search script. CSP allows `'self'` scripts and fonts, plus Cloudflare Web Analytics.
 
-Proxy examples: [Deploy](@/run/internet.md). Operations: [Operations](@/run/backup.md).
+Proxy examples: [Behind Caddy, nginx or a tunnel](@/run/proxy.md). Operations: [Back up and restore](@/run/backup.md).
 
 If you find a hole in this story, use the private advisory form, not a public issue.

@@ -337,7 +337,8 @@ echo '{ "title": "Price list", "price": 14 }' | gesso content set posts/price-li
             .replace("https://www.example.com", &self.base)
             .replace("http://localhost:4848", &self.base)
             .replace("/var/www/gesso/", "./dist/")
-            .replace("/etc/nginx/", "./");
+            .replace("/etc/nginx/", "./")
+            .replace("/etc/caddy/", "./");
         assert!(!text.contains('…'), "something is left out of {text}");
         text
     }

@@ -27,6 +27,9 @@ docker compose -f deploy/docker-compose.yml build
 docker compose -f deploy/docker-compose.yml up -d
 ```
 
+   `deploy/.env` with your secrets stays as it is. Do not make a new one: a new `GESSO_SECRET` cannot read the passwords and keys that are stored.
+   Building needs as much memory as the first time: see [What building needs](@/run/install.md#what-building-needs). Did you build the image on another computer? Then [do that again](@/run/internet.md#a-small-server).
+
 4. **Stop the old one and start the new one**
    Gesso copies the database to `backups`, brings it to the new version and builds the website again. Visitors see the old pages until the new ones are ready.
 5. **Look at the site and at the editor**

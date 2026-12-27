@@ -2,7 +2,8 @@
 #
 # From this folder, with a name of your own instead of "my-gesso" in all places:
 #   fly apps create my-gesso
-#   fly secrets set GESSO_SECRET="$(openssl rand -base64 24)"
+#   openssl rand -base64 24    # the key of this site: save it in your password manager
+#   fly secrets set GESSO_SECRET="<that key>"
 #   fly deploy --ha=false
 #   fly logs                # shows the setup token
 # --ha=false matters: two machines would have two different sites.

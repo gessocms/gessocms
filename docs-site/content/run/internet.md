@@ -8,7 +8,7 @@ group = "Every site"
 
 This is the way we recommend. You need a server with Docker and [Caddy](https://caddyserver.com/docs/install), and two names that lead to it: one for the website, such as `www.example.com`, and one for the editor, such as `cms.example.com`.
 
-What has been tried: the way with Docker and Caddy on this page has not been carried out on a real server yet. Only its Compose file was checked for mistakes. The way with nginx was carried out on one computer on December 26, 2026, with Gesso 0.0.1, nginx 1.30.9 and a certificate made there: the editor and the published site answered on their addresses.
+What has been tried: the way with Docker and Caddy on this page has not been carried out on a real server yet. On one computer, on December 26, 2026, the script for the secrets was tried, the image was built with `LEAN_BUILD=1`, and the Compose file started it. The way with nginx was carried out on one computer on December 26, 2026, with Gesso 0.0.1, nginx 1.30.9 and a certificate made there: the editor and the published site answered on their addresses.
 
 Would you rather keep Gesso on your computer and only send the finished pages somewhere? See [Send the site to a host](@/run/hosts.md).
 
@@ -21,17 +21,21 @@ git clone https://github.com/gessocms/gessocms
 cd gessocms
 ```
 
-2. **Write your names into `deploy/docker-compose.yml`**
-   `GESSO_ORIGIN` is the exact address of the editor, `https://cms.example.com`. `GESSO_RP_ID` is `example.com`.
-3. **Choose the secrets**
-   Save the first one in your password manager. Backups are of little use without it.
+2. **Write down the address and the secrets**
+   With the name of your editor:
+
+<!-- not run: writes into the source; crates/gesso/tests/deploy.rs runs a copy -->
+```sh
+deploy/make-env.sh cms.example.com
+```
+
+   This writes `deploy/.env`, which only you can read, and shows two things. Save `GESSO_SECRET` in your password manager: without it, a backup does not give back the saved passwords and keys. Keep the setup token for step 5. The script never replaces the file, and git leaves it out.
+
+3. **Build and start it**
+   Building needs more than 8 GB of memory. With 8 GB, write `LEAN_BUILD=1` into `deploy/.env` first: that took 6 minutes on an Apple M5. Has your server less? Then build on another computer, see [A small server](#a-small-server).
 
 <!-- not run: starts containers; see "What has been tried" on this page -->
 ```sh
-export GESSO_SECRET="$(openssl rand -base64 24)"
-export GESSO_SETUP_TOKEN="$(openssl rand -base64 24)"
-export GESSO_METRICS_TOKEN="$(openssl rand -base64 24)"
-echo "$GESSO_SETUP_TOKEN"
 docker compose -f deploy/docker-compose.yml up --build -d
 ```
 
@@ -52,27 +56,57 @@ www.example.com {
 ```
 
 5. **Open `https://cms.example.com/editor/`**
-   Enter the setup token from step 3 and make your account, or choose **Move a site here from another server** to bring [the site from your computer](@/run/move.md).
+   Enter the setup token from step 2 and make your account, or choose **Move a site here from another server** to bring [the site from your computer](@/run/move.md).
 6. **Enter the address of the website**
    Under **Settings**, then **Site**: `https://www.example.com`. Publish, and look at it from a phone.
 7. **Make sure that you get your data back**
    Set up [backups](@/run/backup.md) before you do anything else.
 
+## A small server
+
+Gesso runs on a small server, but it cannot be built there. A server with 4 GB of memory or less stops in the middle, also with `LEAN_BUILD=1`. [What building needs](@/run/install.md#what-building-needs) has the numbers.
+
+Build the image on your own computer, in a copy of the source, and send it over:
+
+<!-- not run: builds the image and needs a server; the parts were tried on one computer -->
+```sh
+docker build -t gesso --build-arg LEAN_BUILD=1 .
+docker save gesso | gzip | ssh you@cms.example.com docker load
+```
+
+Then do steps 1 and 2 on the server, and in step 3 start it without building:
+
+<!-- not run: starts containers -->
+```sh
+docker compose -f deploy/docker-compose.yml up -d
+```
+
+Both computers need the same kind of processor: `uname -m` has to say the same, where `arm64` and `aarch64` are one. For another kind, add `--platform linux/amd64` or `--platform linux/arm64` to `docker build`. That takes much longer and has not been tried.
+
 ## If it went wrong
 
-- **The browser shows 421.** The address in the browser is not the one in `GESSO_ORIGIN`. Correct it and start again.
+- **The browser shows 421.** The address in the browser is not the one in `GESSO_ORIGIN`. Correct it in `deploy/.env` and start again.
+- **Compose says that `GESSO_SECRET` is missing.** `deploy/.env` is not there. If this site has run before, write the value into it that you saved. With a new one, Gesso cannot read the passwords and keys that are stored.
+- **The build ends with `signal: 9` or `Killed`.** There was not enough memory: see [A small server](#a-small-server).
 - **There is no certificate.** The name does not lead to the server yet, or ports 80 and 443 are closed.
 - **You cannot sign in: the page only comes back.** The editor is opened without https.
-- **The log says that a header was ignored.** `GESSO_TRUSTED_PROXY` does not contain the address of the proxy. Until it does, all visitors share one limit. See [Trusted addresses](@/run/proxy.md#trusted-proxy-headers).
+- **The log says that a header was ignored.** `GESSO_TRUSTED_PROXY` does not contain the address of the proxy. Until it does, all visitors share one limit. See [Behind Caddy, nginx or a tunnel](@/run/proxy.md#trusted-proxy-headers).
 - **Nothing answers.** `docker compose -f deploy/docker-compose.yml logs` shows the reason.
 
 ## What the file says
 
+This is `deploy/docker-compose.yml`. What you choose yourself is in `deploy/.env` and not here, so that `git pull` finds the file as it was.
+
 ```yaml
-# compose.yaml
 services:
   gesso:
-    image: ghcr.io/gessocms/gessocms:latest
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      args:
+        # 1 in deploy/.env builds with less memory, see lean.toml.
+        LEAN_BUILD: "${LEAN_BUILD:-}"
+    image: gesso
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -82,30 +116,47 @@ services:
     environment:
       GESSO_ADDR: "0.0.0.0:4848"
       GESSO_DATA_DIR: /data
-      GESSO_ORIGIN: "https://cms.example.com"
-      GESSO_RP_ID: example.com
-      # The proxy reaches the container through the Docker network, so Gesso
-      # sees a private address, not 127.0.0.1.
+      # The exact address of the editor, and its name for passkeys.
+      GESSO_ORIGIN: "${GESSO_ORIGIN:?is missing. It is in deploy/.env: put your file back, or for a new site run deploy/make-env.sh}"
+      GESSO_RP_ID: "${GESSO_RP_ID:?is missing. It is in deploy/.env: put your file back, or for a new site run deploy/make-env.sh}"
+      # Who may say where a request comes from: the web server in front reaches the
+      # container through the network of Docker, so it has a private address.
       GESSO_TRUSTED_PROXY: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.1"
-      GESSO_SECRET: "${GESSO_SECRET}"
-      GESSO_METRICS_TOKEN: "${GESSO_METRICS_TOKEN}"
+      # Encrypts stored keys and two-step sign-in. Keep a copy: without it they
+      # cannot be read again.
+      GESSO_SECRET: "${GESSO_SECRET:?is missing in deploy/.env. Has this site run before? Then use the value you saved, a new one cannot read what is there. For a new site run deploy/make-env.sh}"
+      # Optional. Left empty, Gesso prints a setup token in its log on first start.
+      GESSO_SETUP_TOKEN: "${GESSO_SETUP_TOKEN:-}"
+      GESSO_METRICS_TOKEN: "${GESSO_METRICS_TOKEN:-}"
+      # Optional: mail for every site here. See the guide, "Mail of the server".
+      # GESSO_MAIL_FROM: cms@example.com
+      # GESSO_SMTP_HOST: mail.example.com
+      # GESSO_SMTP_USERNAME: cms@example.com
+      # GESSO_SMTP_PASSWORD: "${GESSO_SMTP_PASSWORD}"
     volumes:
       - gesso-data:/data
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/gesso", "--healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
 
 volumes:
   gesso-data:
 ```
 
-`GESSO_SECRET` (at least 16 characters) encrypts the passwords, API keys and two-step sign-in secrets saved in the database. If you leave it out, Gesso generates a key at `/data/secret.key`. `GESSO_METRICS_TOKEN` must be at least 16 characters if you scrape `GET /metrics` from a non-loopback peer. Generate them and keep them out of git:
+`GESSO_SECRET` (at least 16 characters) encrypts the passwords, API keys and two-step sign-in secrets saved in the database. `GESSO_METRICS_TOKEN` is for a [monitor](@/run/monitor.md) that reads `GET /metrics` from another computer.
 
 The image already sets `HOME`, `TMPDIR`, and `SQLITE_TMPDIR` to `/data` so SQLite temp files work with a read-only root.
 
 ## Keep the editor away from the website
 
-The editor answers only to the name in `GESSO_ORIGIN`. With the rules above, somebody who tries `/editor/` at the address of the website gets a page that does not exist. Two more ways:
+Both names lead to Gesso here. That is on purpose: visitors get the finished files, and forms, page views and changes work without another step. The editor answers only to the name in `GESSO_ORIGIN`, and with the rules above somebody who tries `/editor/` at the address of the website gets a page that does not exist.
 
-- [Send the pages to a host](@/run/hosts.md) and let nobody but you reach the server.
-- [Serve the finished folder](@/run/proxy.md#serve-the-finished-folder) with Caddy or nginx.
+Do you want no program between your visitors and the files? Then there are two more ways:
+
+- [Send the site to a host](@/run/hosts.md) and let nobody but you reach the server.
+- [Serve the finished folder](@/run/proxy.md#serve-the-finished-folder) with Caddy or nginx, on the same server.
 
 Forms and the count of visits need Gesso itself to be reachable.

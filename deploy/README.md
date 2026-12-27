@@ -26,7 +26,7 @@ and what you had to change. Then replace "Nobody yet" with a date and a name.
 - **`GESSO_SECRET`** encrypts the passwords and keys that are saved in Gesso. Keep a
   copy outside of the host: a backup is of little use without it.
 - **Backups.** A snapshot of the disk is not a backup you control. See
-  [Operations](https://docs.gessocms.com/run/backup/).
+  [Back up and restore](https://docs.gessocms.com/run/backup/).
 - **Always on.** Scheduled publishing, webhooks and mail need a running
   program. Do not let the host put it to sleep.
 - **A version.** The files say `latest`. Put a version there once it works, so

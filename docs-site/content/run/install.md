@@ -8,7 +8,7 @@ caption = "The first account is the owner of the site."
 group = "Every site"
 +++
 
-There is no release yet. Until there is one, you build Gesso from its source, and the first build takes a while. You need [Rust](https://rustup.rs) and [Node 24](https://nodejs.org).
+There is no release yet. Until there is one, you build Gesso from its source, and the first build takes minutes and more than 8 GB of memory: see [What building needs](#what-building-needs). You need [Rust](https://rustup.rs) and [Node 24](https://nodejs.org).
 
 1. **Get the source and build it**
 
@@ -56,6 +56,33 @@ Press Ctrl+C in the terminal to stop. Start it with the same command in the same
 
 More messages and what they mean: [When something does not work](@/run/troubleshooting.md).
 
+## What building needs
+
+Building needs far more than running. The last step joins the whole program at once, so that it gets small. With less memory, `deploy/lean.toml` builds the same program in smaller steps, and it gets larger:
+
+<!-- not run: builds the whole program -->
+```sh
+cargo build --config deploy/lean.toml --release --locked -p gesso
+```
+
+For the image, that is `docker build -t gesso --build-arg LEAN_BUILD=1 .`, or `LEAN_BUILD=1` in `deploy/.env` for Docker Compose.
+
+Measured on December 26, 2026 with Gesso 0.0.1 on an Apple M5, compiling the program in a container without swap:
+
+| Build | Memory and cores it had | Most memory | |
+| --- | --- | --- | --- |
+| as it ships | 7.65 GiB, 10 cores | 7.3 GiB | stopped after 4 min 32 s, in the last step |
+| as it ships | 6 GiB, 2 cores | 5.9 GiB | stopped after 2 min 58 s |
+| `LEAN_BUILD=1` | 6 GiB, 2 cores | 5.2 GiB | done in 5 min 32 s |
+| `LEAN_BUILD=1` | 5 GiB, 2 cores | 4.9 GiB | stopped after 3 min 15 s |
+
+What the build that ships needs in a container is more than this computer could give, and was not measured. On the same Mac without a container, with 24 GB of memory, it took 4 min 45 s, and 5 min 43 s with `deploy/lean.toml`. The program has 33 MiB, and 56 MiB with `deploy/lean.toml`.
+
+The files of the build take 1.5 GiB in a container. With Rust, Node and the packages, keep 10 GB of the disk free. `scripts/build-needs.py` measures all of this on your computer.
+
+- **`signal: 9`, `SIGKILL` or `Killed`** in the output means that the memory was not enough. Docker Desktop gives containers only a part of what the computer has: raise it under **Settings → Resources**, or use the smaller build.
+- **On a server with 4 GB or less** nothing here helps. Build on another computer and send the result, see [A small server](@/run/internet.md#a-small-server).
+
 ## When there is a release
 
 `install.sh` detects Linux or macOS (`x86_64` or `aarch64`), downloads that asset, and checks its SHA-256 against `SHA256SUMS` from the same tag. It installs to `~/.local/bin/gesso` unless you set `GESSO_INSTALL_DIR`. Pin a tag with `GESSO_VERSION=v1.0.0`. The new binary must run on your computer before it replaces the old one.
@@ -85,23 +112,23 @@ Each release contains a formula, `gesso.rb`, with the checksums of its files. It
 
 ## With Docker
 
-Build the image from the source. When there is a release, `ghcr.io/gessocms/gessocms` has it ready.
+Build the image from the source, which gives it the name `gesso` on your computer. When there is a release, `ghcr.io/gessocms/gessocms` has it ready.
 
 <!-- not run: the CI job "image" builds it -->
 ```sh
 docker build -t gesso .
 ```
 
-Run it with a read-only root filesystem. Only `/data` is writable:
+Run what you built with a read-only root filesystem. Only `/data` is writable:
 
-<!-- not run: there is no image yet -->
+<!-- not run: starts a container -->
 ```sh
 docker run --read-only \
   --cap-drop ALL \
   --security-opt no-new-privileges \
   --mount type=volume,src=gesso-data,dst=/data \
   -p 127.0.0.1:4848:4848 \
-  ghcr.io/gessocms/gessocms:latest
+  gesso
 ```
 
 Then open `http://localhost:4848`. `/healthz` returns `ok`. The image HEALTHCHECK runs `gesso --healthcheck`, which probes that same route on loopback. Saved passwords and API keys are encrypted with `GESSO_SECRET`, or with a key generated in the data directory when you do not set one. Copy-paste Compose and reverse-proxy recipes live in [`deploy/`](https://github.com/gessocms/gessocms/tree/main/deploy).
@@ -119,4 +146,4 @@ For a server, use Docker Compose as in [Put your site on the internet](@/run/int
 
 The process binds `127.0.0.1`, which is the same machine as `localhost`, but browsers treat them as different sites. Use `http://localhost:4848`. If you later add a passkey, the default `--origin` is `http://localhost:4848` and `--rp-id` is `localhost`; a passkey created on `localhost` will not work on `127.0.0.1`.
 
-`--origin` is the URL you type in the browser. It must be `https://…` except on localhost. Passkeys (optional) are bound to `--rp-id`. The full flag table, including `GESSO_SETUP_TOKEN`, is on [Deploy](@/run/settings.md).
+`--origin` is the URL you type in the browser. It must be `https://…` except on localhost. Passkeys (optional) are bound to `--rp-id`. The full flag table, including `GESSO_SETUP_TOKEN`, is on [All settings of the server](@/run/settings.md).

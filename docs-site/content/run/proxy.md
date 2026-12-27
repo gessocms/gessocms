@@ -42,7 +42,7 @@ Caddy sets `X-Forwarded-For` and `X-Forwarded-Proto`. Run Gesso with:
 
 `--rp-id` must be the origin host or a parent domain of it (`example.com` is valid for `cms.example.com`). `--origin` must be `https://…` with no path. The editor answers only to that host name, so the proxy must pass `Host` on unchanged (Caddy does; the Nginx example below sets it). First-run owner setup then requires `GESSO_SETUP_TOKEN` or the one-time token printed at startup, because the origin is not localhost even though the process binds loopback.
 
-A ready file with the website beside it is [`deploy/Caddyfile`](https://github.com/gessocms/gessocms/blob/main/deploy/Caddyfile).
+A ready file with the website beside it is [`deploy/Caddyfile`](https://github.com/gessocms/gessocms/blob/main/deploy/Caddyfile). [Put your site on the internet](@/run/internet.md) goes through it step by step.
 
 ## nginx
 
@@ -71,7 +71,7 @@ server {
 }
 ```
 
-`client_max_body_size` must exceed the largest file the media library takes (`GESSO_MEDIA_MAX_AV_BYTES`, default 200 MiB) plus multipart overhead. The AI prompt route can take up to 75 seconds; keep `proxy_read_timeout` at least that high if you use the AI tab.
+`client_max_body_size` must exceed the largest file the media library takes (`GESSO_MEDIA_MAX_AV_BYTES`, default 200 MiB) plus multipart overhead. The AI prompt route can take up to 75 seconds; keep `proxy_read_timeout` at least that high if somebody uses an AI key.
 
 ## Cloudflare Tunnel
 
@@ -79,7 +79,7 @@ Run `cloudflared` on the same host as Gesso, pointing a public hostname at `http
 
 The session cookie is `__Host-gesso_session`: `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`. Browsers require HTTPS (or localhost). A tunnel that serves HTTP will not keep people signed in.
 
-Do not put the editor hostname on the same public origin as the static site unless you intend every visitor to reach the CMS process.
+Give the website a name of its own. At the name of the editor every visitor reaches the page to sign in.
 
 ## Trusted proxy headers
 
@@ -102,14 +102,16 @@ Your site may still have pages at `/mcp/` or below `/oauth/`. Gesso takes only t
 
 ## Serve the finished folder
 
-`gesso publish --out /var/www/gesso` writes the website as files. A web server can then give them out without asking Gesso.
+This is the second way. The first one, with both names leading to Gesso, is on [Put your site on the internet](@/run/internet.md), and needs none of what follows.
+
+`gesso publish --out /var/www/gesso` writes the website as files. A web server can then give them out without asking Gesso. Run it again after you publish: the folder does not follow by itself.
 
 ### With Caddy
 
-Serve the **published** site from the export folder, not from this proxy:
+Put this in place of the part for `www.example.com`:
 
 ```caddy
-example.com {
+www.example.com {
   root * /var/www/gesso
   import /etc/caddy/gesso-headers.caddy
   header /media/* Cache-Control "public, max-age=31536000, immutable"
@@ -140,7 +142,7 @@ example.com {
 
 ### With nginx
 
-Public site from the export folder:
+`deploy/nginx.conf` has this after the part for the editor:
 
 ```nginx
 server {
@@ -190,7 +192,14 @@ server {
 Each site gets its own Content-Security-Policy, worked out from what its pages use: the video and map players, the web font, the analytics services and the form address. A site that uses none of them allows nothing from outside. Gesso sends the policy itself when it serves the site at `/`. Everywhere else it comes from the `_headers` file in the published folder:
 
 - **Cloudflare Pages and Netlify** read `_headers` by themselves, from the deploy adapters and from an uploaded folder.
-- **Caddy and nginx** do not. Run the `sed` command at the top of the public-site block in `deploy/Caddyfile` or `deploy/nginx.conf` after a publish that adds an embed, a font or an analytics service, and reload. For nginx:
+- **Caddy and nginx** do not. Write the headers into a file for them after a publish that adds an embed, a font or an analytics service, and reload. For Caddy:
+
+```sh
+sed -n '/^\/\*$/,/^\/media/ s/^  \([^:]*\): \(.*\)$/header \1 "\2"/p' \
+  /var/www/gesso/_headers > /etc/caddy/gesso-headers.caddy
+```
+
+Then load it with `caddy reload --config /etc/caddy/Caddyfile`. For nginx:
 
 ```sh
 sed -n '/^\/\*$/,/^\/media/ s/^  \([^:]*\): \(.*\)$/add_header \1 "\2" always;/p' \

@@ -44,9 +44,9 @@ With Docker Compose:
 
 <!-- not run: needs the containers of deploy/docker-compose.yml -->
 ```sh
-docker compose stop gesso
-docker compose run --rm gesso restore --yes /data/backups/<file>
-docker compose start gesso
+docker compose -f deploy/docker-compose.yml stop gesso
+docker compose -f deploy/docker-compose.yml run --rm gesso restore --yes /data/backups/<file>
+docker compose -f deploy/docker-compose.yml start gesso
 ```
 
 ## After a restore

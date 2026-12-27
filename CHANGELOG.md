@@ -220,6 +220,10 @@ There is no release yet. This is what the first one will contain.
   audit log says how far it got.
 - Deploy files for Railway, Render, Fly, Coolify and CasaOS. None has been
   tried yet: see [deploy/README.md](deploy/README.md).
+- For a server of your own, `deploy/make-env.sh` writes the address and the
+  secrets into `deploy/.env` once, and shows the key to save. The docs say how
+  much memory building needs, `LEAN_BUILD=1` needs less, and an image can be
+  built on one computer and sent to another.
 - `gesso --demo`: whoever opens it gets a copy of a flower shop for themselves,
   without an account, and lands on its prices. A copy is deleted after an hour
   or when nobody uses it. The demo contacts no other computer and takes nothing

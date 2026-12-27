@@ -38,10 +38,10 @@ Visual site builders are great to design in, but you rent them. Self-hosted CMSs
 ## What it does
 
 - **Visual editor.** Click the canvas. **Edit** for writing; **Build** for layers, Design, Pages, and AI. Named versions include a visual comparison of the saved snapshot against the draft.
-- **Home and one menu.** What waits for you, your drafts and what goes live next, and the entries your role can use. Page library, activity, publishing calendar, starter templates (`local-business`, `chain`, `restaurant`, `club`, `event`, `north-studio`, `product-launch`, `blog`, `journal`, `portfolio`, `handbook`, `changelog`, `blank`), collections, appearance, forms, analytics, team, and a unified inbox.
+- **Home and one menu.** What waits for you, your drafts and what goes live next, and the entries your role can use. Page library, activity, publishing calendar, starter templates (`local-business`, `chain`, `restaurant`, `club`, `event`, `north-studio`, `product-launch`, `blog`, `journal`, `portfolio`, `handbook`, `changelog`, `blank`), collections, appearance, forms, analytics, team, and messages.
 - **Email and password accounts.** Create an owner account with your email and a password. Optional WebAuthn passkeys live under **Account → Passkeys**. Argon2id password hashes, a single-use recovery key, and multi-device session management. Owners invite teammates. Two-step sign-in with an authenticator app, which owners can require per role. First-run setup needs the token from the terminal unless your browser is on the same computer.
 - **Review before publishing.** Owner, editor, contributor, reviewer, and viewer roles, and roles of your own, for the whole site or a part of it. A site can require a second person to approve every change to the live site. Notifications in the workspace and by email, signed webhooks with retries, and an audit log with CSV export.
-- **Eleven first-party extensions.** RSS, llms.txt, JSON-LD Article, table of contents, reading time, home link, safer external links, a contact form hook, publish stats, and two for brands with many locations: a page for each, or a website for each. They ship in the binary.
+- **First-party extensions.** RSS, llms.txt, JSON-LD Article, table of contents, reading time, home link, safer external links, a contact form hook, publish stats, and two for brands with many locations: a page for each, or a website for each. They ship in the binary.
 - **Add-ons from others.** Blocks from a checked template, and small WebAssembly programs that do only what an owner allows, without files or network. One file, no store. A [guide](https://docs.gessocms.com/build/extension/) and two examples show how to make one.
 - **Publish static HTML.** Publish a snapshot in the editor (with checks for links, pictures and search, an optional review, a schedule and a way back), and Gesso updates only the pages that changed. Deploy to Cloudflare Pages, Netlify or S3/R2, download a zip, or run `gesso publish --out dist`. Visitors hit files, not the app server.
 - **Headless too.** Published pages and collections on `GET /api/v1/…` and `GET`/`POST /graphql`. Drafts stay out. With a key, programs also write and publish: over `/api/v1/manage`, from the command line, or with the TypeScript client in `packages/client`.
@@ -51,7 +51,7 @@ Visual site builders are great to design in, but you rent them. Self-hosted CMSs
 - **Media.** Searchable library, sniffed uploads, re-encoded rasters with small WebP versions in every size, sanitized SVGs, lossless PNG recompression, usage tracking, and replace-in-drafts.
 - **Forms and analytics.** Hosted forms on the running process. Opt-in page views and Core Web Vitals. Nothing is collected until an owner enables it.
 - **Connect an AI app.** Claude, ChatGPT and other MCP apps can read your site over `/mcp` and suggest changes, with a sign-in in the browser or a key. Nothing goes live until a person has kept it.
-- **Bring your own AI key.** Prompts go to the provider you configure (OpenAI, Anthropic, Google, Mistral, Groq, xAI). Save the key in the AI tab; it is encrypted on your server.
+- **Bring your own AI key.** Prompts go to the provider you configure (OpenAI, Anthropic, Google, Mistral, Groq, xAI). Save the key under **Settings → AI → AI settings**; it is encrypted on your server.
 - **One binary.** Run `gesso`, open a browser. Everything is in one SQLite file and one folder. There is no database server to run.
 
 ## Stack
@@ -61,7 +61,7 @@ Visual site builders are great to design in, but you rent them. Self-hosted CMSs
 | Server | Rust, [axum](https://github.com/tokio-rs/axum), tokio |
 | Database | SQLite via [sqlx](https://github.com/launchbadge/sqlx) with compile-checked queries |
 | Editor | [Preact](https://preactjs.com) + TypeScript + Vite, embedded in the binary |
-| Extensions | Eleven first-party extensions in the binary (RSS, llms.txt, JSON-LD, TOC, reading time, home link, and others). Add-ons from others run in [wasmi](https://github.com/wasmi-labs/wasmi). |
+| Extensions | First-party extensions in the binary (RSS, llms.txt, JSON-LD, TOC, reading time, home link, and others). Add-ons from others run in [wasmi](https://github.com/wasmi-labs/wasmi). |
 | Browser tests | [e2e](https://github.com/e2e-inc/e2e) |
 
 ## Install
@@ -80,15 +80,16 @@ Multi-arch Docker images publish to GHCR on each `v*` tag:
 docker pull ghcr.io/gessocms/gessocms:latest
 ```
 
-Until the first tag, build from source (below). Do not invent a version: `Cargo.toml` stays at `0.0.1` until that release.
+Until the first tag, build from source (below).
 
 ## Run locally
 
-Use Node 24 and the Rust toolchain pinned in this repository. Build the editor first so the server embeds it.
+Use Node 24 and the Rust toolchain pinned in this repository. Build the editor first so the server embeds it. The last step takes minutes and more than 8 GB of memory. With less, see [What building needs](https://docs.gessocms.com/run/install/#what-building-needs).
 
 ```sh
 (cd editor && npm ci && npm run build)
-cargo run -p gesso
+cargo build --release --locked -p gesso
+./target/release/gesso
 # open http://localhost:4848
 ```
 
@@ -103,8 +104,8 @@ Passkeys, if you enroll one, are bound to `localhost`, not `127.0.0.1`. Saved pa
 | | |
 | --- | --- |
 | Product docs | [docs.gessocms.com](https://docs.gessocms.com) (source: [`docs-site/`](docs-site/)) |
-| Quick start | [Quick start](https://docs.gessocms.com/run/install/) |
-| API | [API](https://docs.gessocms.com/build/content-api/) |
+| Install | [Install Gesso](https://docs.gessocms.com/run/install/) |
+| API | [Read content through the API](https://docs.gessocms.com/build/content-api/) |
 | Architecture | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | Security | [SECURITY.md](SECURITY.md) |
 

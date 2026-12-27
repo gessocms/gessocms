@@ -102,7 +102,12 @@ test('the starters it names are there', () => {
 test('the steps to build from the source are those of the README', () => {
   const steps = /<pre[^>]*><code>([^]*?)<\/code>/.exec(draw({ install: null }))[1].replaceAll('&amp;', '&').split('\n');
   const known = readFileSync(at('../README.md'), 'utf8') + readFileSync(at('../docs-site/content/run/install.md'), 'utf8');
-  for (const step of steps) assert.ok(known.includes(step.replace('cargo run --release', 'cargo run')), step);
+  for (const step of steps) assert.ok(known.includes(step), step);
+  // They say the same way, and none sends people to another one.
+  for (const file of ['../README.md', '../docs-site/content/run/install.md']) {
+    const text = readFileSync(at(file), 'utf8');
+    for (const step of steps.slice(-3)) assert.ok(text.includes(step), `${file}: ${step}`);
+  }
 });
 
 test('no page of the docs is linked at an address it had before', () => {

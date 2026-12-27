@@ -17,6 +17,9 @@ GESSO_RP_ID=${{RAILWAY_PUBLIC_DOMAIN}}
 GESSO_SECRET=<the output of: openssl rand -base64 24>
 ```
 
+Save `GESSO_SECRET` in your password manager. A backup does not contain it, and
+without it nobody can read the saved passwords and keys again.
+
 `PORT` is for the health check of Railway. Gesso does not read it. With a domain
 of your own, put it into `GESSO_ORIGIN` and `GESSO_RP_ID`. Leave serverless
 sleeping off.
