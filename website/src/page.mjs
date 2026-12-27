@@ -5,6 +5,7 @@ export const SYSTEMS = [
   ['gesso', 'Gesso'],
   ['wordpress-cache', 'WordPress with a cache'],
   ['wordpress', 'WordPress'],
+  ['wordpress-mariadb', 'WordPress with MariaDB'],
   ['ghost', 'Ghost'],
   ['emdash', 'EmDash'],
   ['astro', 'Astro with nginx'],

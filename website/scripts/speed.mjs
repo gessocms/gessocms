@@ -42,11 +42,11 @@ function version(id, { version, commit }) {
 const DAYS = 14;
 
 /** What the tables need of the results, each named after its folder in bench/systems. */
-export function table(results) {
+export function table(results, wanted = SYSTEMS) {
   const full = results.filter(({ result }) => !result.quick && result.containers);
-  const missing = SYSTEMS.map(([id]) => id).filter((id) => !full.some((one) => one.id === id));
+  const missing = wanted.map(([id]) => id).filter((id) => !full.some((one) => one.id === id));
   if (missing.length) throw new Error(`No full run in containers of: ${missing.join(', ')}. All systems or none.`);
-  const all = SYSTEMS.map(([id, , api]) => ({ ...full.find((one) => one.id === id), api }));
+  const all = wanted.map(([id, , api]) => ({ ...full.find((one) => one.id === id), api }));
   const places = new Set(all.map(({ result: { machine, place, posts } }) => JSON.stringify([machine, place?.docker, posts])));
   if (places.size > 1) throw new Error('These results come from different machines or different content and cannot stand in one table.');
   const days = all.flatMap(({ id, result: { rounds = [] } }) => rounds.map(({ date }, at) => {

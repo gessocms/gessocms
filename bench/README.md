@@ -16,7 +16,8 @@ something, four processor cores, 8 GB of memory, and Node 22 or newer.
 ```sh
 cd bench
 node run.mjs gesso --quick     # does the setup work? two minutes, after the build
-node run.mjs gesso wordpress wordpress-cache ghost emdash astro strapi payload directus
+node run.mjs gesso wordpress wordpress-cache wordpress-mariadb ghost emdash astro strapi \
+  payload directus
 node report.mjs                # tables from results/
 ```
 
