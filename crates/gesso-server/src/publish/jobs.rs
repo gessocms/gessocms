@@ -335,6 +335,11 @@ async fn export(
             // It is sent before the end, and says what the end does not.
             biased;
             Ok(report) = first => {
+                tracing::info!(
+                    rendered = report.rendered,
+                    ms = started.elapsed().as_millis() as u64,
+                    "what visitors look for first is online"
+                );
                 outdated(state).await;
                 let told = settle(state, &report).await;
                 let mut outcome = Outcome::now(started);

@@ -243,6 +243,101 @@ async fn a_current_public_folder_is_not_built_again() {
     assert_eq!(repaired.get("/robots.txt").0, 200);
 }
 
+/// Every file below `dir` and what is in it.
+fn contents(dir: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
+    let mut found = std::collections::BTreeMap::new();
+    let mut folders = vec![dir.to_owned()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            let body = fs::read(&path).unwrap();
+            found.insert(path.strip_prefix(dir).unwrap().to_owned(), body);
+        }
+    }
+    found
+}
+
+/// A change of every page of a large site is cut off by `kill -9`. Visitors get
+/// whole pages of before or of after, and the next start makes the rest.
+#[tokio::test]
+async fn a_large_change_that_is_killed_is_finished_by_the_next_start() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    let args = ["--data-dir", data.to_str().unwrap()];
+    let pool = published_site(&data).await;
+    sqlx::query(
+        "WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2500)
+         INSERT INTO pages (id, site_id, slug, title, tree_json, seo_json, updated_at, published_slug,
+                            published_title, published_tree_json, published_seo_json, published_at)
+         SELECT printf('01MAFBXSMBHPK0093D2EP%05d', i), site_id, 'page-' || i, 'Page ' || i, tree_json, '{}', 0,
+                'page-' || i, 'Page ' || i, tree_json, '{}', 1 FROM pages, n WHERE id = ?",
+    )
+    .bind(PAGE)
+    .execute(&pool)
+    .await
+    .unwrap();
+    pool.close().await;
+    let public = data.join("public");
+    let unfinished = data.join(".public.gesso-unfinished");
+    let lock = data.join(".public.gesso-lock");
+    let settle = |server: &Server| {
+        let started = Instant::now();
+        while [&unfinished, &lock].iter().any(|there| there.exists()) {
+            assert!(
+                started.elapsed() < Duration::from_secs(90),
+                "{}",
+                server.log()
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    settle(&Server::start(tmp.path(), &args));
+
+    let pool = open(&data).await;
+    sqlx::query("UPDATE sites SET domain = 'garden.test'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    pool.close().await;
+    let mut server = Server::start(tmp.path(), &args);
+    // It answers as soon as the front page is new.
+    let home = server.get("/").1;
+    assert!(home.contains("garden.test"), "{home} {}", server.log());
+    assert!(unfinished.exists(), "{}", server.log());
+    server.child.kill().unwrap();
+    server.child.wait().unwrap();
+    assert!(unfinished.exists());
+    let mut old = 0;
+    for (rel, body) in contents(&public) {
+        if rel.extension().is_some_and(|kind| kind == "html") {
+            let body = String::from_utf8(body).unwrap();
+            assert!(body.trim_end().ends_with("</html>"), "{}", rel.display());
+            old += usize::from(!body.contains("garden.test"));
+        }
+    }
+    assert!(old > 0, "nothing was left to do");
+    let copy = tmp.path().join("copy");
+    let out = ["--out", copy.to_str().unwrap()];
+
+    settle(&Server::start(tmp.path(), &args));
+    let made = run(&["publish", args[0], args[1], out[0], out[1]]);
+    assert!(made.status.success(), "{}", stderr(&made));
+    let (live, whole) = (contents(&public), contents(&copy));
+    assert!(live.keys().eq(whole.keys()));
+    for (rel, body) in &live {
+        assert!(whole[rel] == *body, "{}", rel.display());
+    }
+    let beside = names(&data);
+    assert!(
+        !beside.iter().any(|name| name.contains("gesso-new")),
+        "{beside:?}"
+    );
+}
+
 #[tokio::test]
 async fn reset_owner_prints_a_one_time_link_beside_a_running_server() {
     let tmp = tempfile::tempdir().unwrap();

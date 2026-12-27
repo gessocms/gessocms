@@ -9,24 +9,24 @@ use serde_json::{Map, Value};
 
 /// Posts with an author and tags at `/blog/`, people at `/people/`, tags at
 /// `/tags/`, and a front page with the newest posts.
-struct Blog {
-    env: Env,
-    posts: Collection,
-    people: Collection,
+pub(super) struct Blog {
+    pub env: Env,
+    pub posts: Collection,
+    pub people: Collection,
     tags: Collection,
     /// The page that lists all posts, three at a time.
-    index: String,
+    pub index: String,
 }
 
 fn settings(of: Value) -> Settings {
     serde_json::from_value(of).unwrap()
 }
 
-fn node(id: &str, kind: &str, binding: Value) -> Value {
+pub(super) fn node(id: &str, kind: &str, binding: Value) -> Value {
     json!({ "id": id, "kind": kind, "binding": binding })
 }
 
-fn list(id: &str, collection: &str, config: Value) -> Value {
+pub(super) fn list(id: &str, collection: &str, config: Value) -> Value {
     json!({ "id": id, "kind": "collection-list",
         "binding": { "collection": collection, "list": config },
         "children": [
@@ -36,12 +36,12 @@ fn list(id: &str, collection: &str, config: Value) -> Value {
         ] })
 }
 
-fn page_of(children: &[Value]) -> Value {
+pub(super) fn page_of(children: &[Value]) -> Value {
     json!({ "id": "root", "kind": "page", "children": children })
 }
 
 impl Blog {
-    async fn new(posts: usize) -> Self {
+    pub async fn new(posts: usize) -> Self {
         let env = Env::with(3).await;
         let site = env.f.site_id.clone();
         env.sql(
@@ -165,7 +165,7 @@ impl Blog {
         items::create(&self.env.pool, item).await.unwrap().id
     }
 
-    async fn post(&self, n: usize) -> String {
+    pub async fn post(&self, n: usize) -> String {
         let (author, tag) = if n.is_multiple_of(2) {
             ("ann", "about-ann")
         } else {
@@ -189,7 +189,7 @@ impl Blog {
         id
     }
 
-    async fn id(&self, of: &Collection, slug: &str) -> String {
+    pub async fn id(&self, of: &Collection, slug: &str) -> String {
         sqlx::query_scalar("SELECT id FROM items WHERE collection_id = ? AND slug = ?")
             .bind(&of.id)
             .bind(slug)
@@ -199,7 +199,7 @@ impl Blog {
     }
 
     /// Change the draft of an item, and publish it when `live`.
-    async fn edit(&self, id: &str, change: impl FnOnce(&mut Item), live: bool) {
+    pub async fn edit(&self, id: &str, change: impl FnOnce(&mut Item), live: bool) {
         let mut item = items::get(&self.env.pool, id).await.unwrap().unwrap();
         change(&mut item);
         let mut tx = gesso_db::begin_immediate(&self.env.pool).await.unwrap();
@@ -213,7 +213,7 @@ impl Blog {
     }
 
     /// Publish a template of `of`. The first one is used at once.
-    async fn template(&self, of: &Collection, tree: Value) -> String {
+    pub async fn template(&self, of: &Collection, tree: Value) -> String {
         let mut tx = gesso_db::begin_immediate(&self.env.pool).await.unwrap();
         let page = Page {
             id: new_id(),
@@ -239,21 +239,21 @@ impl Blog {
         page.id
     }
 
-    async fn design(&self, page: &str, tree: Value) {
+    pub async fn design(&self, page: &str, tree: Value) {
         fixture::edit_draft(&self.env.pool, page, "Page", tree).await;
         published::publish_page(&self.env.pool, page).await.unwrap();
     }
 
-    fn read(&self, file: &str) -> String {
+    pub fn read(&self, file: &str) -> String {
         fs::read_to_string(self.env.live().join(file)).unwrap_or_else(|e| panic!("{file}: {e}"))
     }
 
-    fn has(&self, file: &str) -> bool {
+    pub fn has(&self, file: &str) -> bool {
         self.env.live().join(file).is_file()
     }
 }
 
-fn post_template() -> Value {
+pub(super) fn post_template() -> Value {
     page_of(&[
         node(
             "h",
