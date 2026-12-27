@@ -69,7 +69,7 @@ For the image, that is `docker build -t gesso --build-arg LEAN_BUILD=1 .`, or `L
 
 Measured on December 26, 2026 with Gesso 0.0.1 on an Apple M5, compiling the program in a container without swap:
 
-| Build | Memory and cores it had | Most memory | |
+| Build | Memory and cores it had | Most memory | What happened |
 | --- | --- | --- | --- |
 | as it ships | 7.65 GiB, 10 cores | 7.3 GiB | stopped after 4 min 32 s, in the last step |
 | as it ships | 6 GiB, 2 cores | 5.9 GiB | stopped after 2 min 58 s |
