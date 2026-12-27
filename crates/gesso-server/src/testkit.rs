@@ -28,7 +28,7 @@ pub struct App {
 /// Steps of SQLite on all connections of an application, in units of [`EVERY`].
 /// They are the same on every machine, unlike time.
 #[derive(Clone, Default)]
-pub struct Steps(Arc<AtomicUsize>);
+pub struct Steps(Arc<AtomicUsize>, Arc<AtomicUsize>);
 
 const EVERY: i32 = 5;
 
@@ -45,6 +45,12 @@ impl Steps {
     /// Those since the last call.
     pub fn take(&self) -> usize {
         self.0.swap(0, Ordering::Relaxed)
+    }
+
+    /// How often somebody took a connection since the last call. Each time wakes
+    /// threads up several times.
+    pub fn visits(&self) -> usize {
+        self.1.swap(0, Ordering::Relaxed)
     }
 }
 
@@ -107,6 +113,7 @@ impl App {
             // A query that can be stopped takes the handler for itself.
             .before_acquire(move |conn, _| {
                 let steps = again.clone();
+                steps.1.fetch_add(1, Ordering::Relaxed);
                 Box::pin(async move { steps.count(conn).await.map(|()| true) })
             })
             .connect(&url)

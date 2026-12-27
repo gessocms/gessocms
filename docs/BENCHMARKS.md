@@ -217,9 +217,16 @@ times the processor time of a build for Linux on the laptop below. A budget that
 `wakeups_per_s` is the one that finds a worker that polls: at rest the server
 wakes up about four times a minute, and one look a second goes past the ceiling.
 Linux counts each time a thread waits, macOS each time a core wakes up, so the
-numbers of the two are not alike: a question of an open editor is 24 waits on Linux.
-With one every five seconds that is about 6 a second, over the ceiling of 2, which
-was set on macOS. 86f0e28e has 5.7 there.
+numbers of the two are not alike. With an editor open and 1,000 posts, 86f0e28e had 5.7
+and 53ec89a8 5.8 a second on Linux, as one question every five seconds made threads wait
+24 times. The ceiling of 2 was set on macOS, which counted 0.3 there. So Linux has one of
+its own for this step, 6, with the reason beside it.
+
+A question takes fewer steps since then: it asks the database twice and not three times,
+and a connection that comes back is only looked at when something was left on it. On
+macOS (Apple M5, 27 Dec 2026, 120 questions each, two runs in turns) the threads of the
+program changed 14 times for each question, and 25 times before. Linux was not measured
+again. The ceiling should come down once it was.
 
 Medians of 3 runs in turns on 24 Dec 2026, on a laptop (Apple silicon, 10 cores)
 that was busy with other work. "Before" is the commit before the first change.

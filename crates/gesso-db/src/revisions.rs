@@ -92,9 +92,39 @@ pub async fn current_in(conn: &mut SqliteConnection, target: &Target) -> Result<
     Ok(head_in(conn, target).await?.revision)
 }
 
-pub async fn head(pool: &SqlitePool, target: &Target) -> Result<Head, DbError> {
-    let mut conn = pool.acquire().await?;
-    head_in(&mut conn, target).await
+/// The newest draft write, and what `user`, who asks, is called: an open editor
+/// wants both every few seconds, so it is one question. Refuses as [`head_in`].
+pub async fn head_for(
+    pool: &SqlitePool,
+    target: &Target,
+    user: &str,
+) -> Result<(Head, String), DbError> {
+    let row = sqlx::query!(
+        r#"
+        SELECT d.revision AS "revision!: i64", d.updated_at AS "at!: i64", e.actor AS "user?",
+               coalesce(u.display_name, u.name) AS "name?: String", e.client AS "client?",
+               coalesce(me.display_name, me.name) AS "me!: String"
+        FROM (SELECT id, revision, updated_at FROM pages WHERE id = ?1 AND deleted_at IS NULL
+              UNION ALL
+              SELECT id, revision, updated_at FROM items WHERE id = ?1 AND deleted_at IS NULL) d
+        JOIN users me ON me.id = ?2
+        LEFT JOIN edits e ON e.target_id = d.id AND e.revision = d.revision
+        LEFT JOIN users u ON u.id = e.actor
+        "#,
+        target.id,
+        user
+    )
+    .fetch_optional(pool)
+    .await?
+    .ok_or(DbError::NotFound)?;
+    let head = Head {
+        revision: row.revision,
+        at: row.at,
+        user: row.user,
+        name: row.name,
+        client: row.client,
+    };
+    Ok((head, row.me))
 }
 
 /// [`DbError::NotFound`] also for what is in the trash.

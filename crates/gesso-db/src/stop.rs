@@ -7,11 +7,31 @@
 use crate::DbError;
 use sqlx::pool::PoolConnectionMetadata;
 use sqlx::SqliteConnection;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 
 /// Steps of SQLite between two looks at the flag, a fraction of a millisecond.
 const STEPS: i32 = 10_000;
+
+/// How many connections of this process have a flag. Mostly none, and then there
+/// is nothing to clear.
+static FLAGS: AtomicUsize = AtomicUsize::new(0);
+
+/// Counted from before the connection has it until after it has it no more.
+struct Flag(Arc<AtomicBool>);
+
+impl Flag {
+    fn new(left: &Arc<AtomicBool>) -> Self {
+        FLAGS.fetch_add(1, Ordering::Relaxed);
+        Self(Arc::clone(left))
+    }
+}
+
+impl Drop for Flag {
+    fn drop(&mut self) {
+        FLAGS.fetch_sub(1, Ordering::Relaxed);
+    }
+}
 
 /// While this is alive the statements on its connection run. Dropping it ends
 /// the one at work.
@@ -20,9 +40,9 @@ pub(crate) struct Watch(Arc<AtomicBool>);
 impl Watch {
     pub(crate) async fn over(conn: &mut SqliteConnection) -> Result<Self, DbError> {
         let left = Arc::new(AtomicBool::new(false));
-        let seen = Arc::clone(&left);
         let mut handle = conn.lock_handle().await?;
-        handle.set_progress_handler(STEPS, move || !seen.load(Ordering::Relaxed));
+        let flag = Flag::new(&left);
+        handle.set_progress_handler(STEPS, move || !flag.0.load(Ordering::Relaxed));
         Ok(Self(left))
     }
 
@@ -40,11 +60,15 @@ impl Drop for Watch {
 }
 
 /// For a pool, once a connection comes back: the next one to use it must not
-/// find a flag that is set.
+/// find a flag that is set. Every query ends here, and to look at the connection
+/// its thread has to wake up twice. So nobody looks while no connection has one.
 pub(crate) async fn clear(
     conn: &mut SqliteConnection,
     _: PoolConnectionMetadata,
 ) -> Result<bool, sqlx::Error> {
+    if FLAGS.load(Ordering::Relaxed) == 0 {
+        return Ok(true);
+    }
     conn.lock_handle().await?.remove_progress_handler();
     Ok(true)
 }

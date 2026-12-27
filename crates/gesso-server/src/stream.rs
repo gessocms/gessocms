@@ -226,16 +226,18 @@ async fn open(
         (None, None) => None,
         _ => return Err(ApiError::bad_request("Name a page or an item.").into()),
     };
-    if let Some(target) = &target {
+    let name = if let Some(target) = &target {
         validate_id(&target.id).map_err(|_| ApiError::not_found())?;
         // Refuses what is not there.
-        gesso_db::revisions::head(&state.pool, target).await?;
+        let (_, name) = gesso_db::revisions::head_for(&state.pool, target, &user.user_id).await?;
         let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
         if !own_roles::has_in(&mut conn, &user.reach(), target).await? {
             return Err(ApiError::outside().into());
         }
-    }
-    let name = gesso_db::account::display_name(&state.pool, &user.user_id).await?;
+        name
+    } else {
+        gesso_db::account::display_name(&state.pool, &user.user_id).await?
+    };
     let place = sit(&state, user, name, target, ask.client)?;
     let headers: [(HeaderName, HeaderValue); 3] = [
         (

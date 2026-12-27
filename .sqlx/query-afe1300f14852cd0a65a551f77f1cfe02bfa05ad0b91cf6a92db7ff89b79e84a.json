@@ -1,0 +1,76 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        SELECT d.revision AS \"revision!: i64\", d.updated_at AS \"at!: i64\", e.actor AS \"user?\",\n               coalesce(u.display_name, u.name) AS \"name?: String\", e.client AS \"client?\",\n               coalesce(me.display_name, me.name) AS \"me!: String\"\n        FROM (SELECT id, revision, updated_at FROM pages WHERE id = ?1 AND deleted_at IS NULL\n              UNION ALL\n              SELECT id, revision, updated_at FROM items WHERE id = ?1 AND deleted_at IS NULL) d\n        JOIN users me ON me.id = ?2\n        LEFT JOIN edits e ON e.target_id = d.id AND e.revision = d.revision\n        LEFT JOIN users u ON u.id = e.actor\n        ",
+  "describe": {
+    "columns": [
+      {
+        "name": "revision!: i64",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "name": "at!: i64",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "name": "user?",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "edits",
+            "name": "actor"
+          }
+        }
+      },
+      {
+        "name": "name?: String",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "name": "client?",
+        "ordinal": 4,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "edits",
+            "name": "client"
+          }
+        }
+      },
+      {
+        "name": "me!: String",
+        "ordinal": 5,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "afe1300f14852cd0a65a551f77f1cfe02bfa05ad0b91cf6a92db7ff89b79e84a"
+}

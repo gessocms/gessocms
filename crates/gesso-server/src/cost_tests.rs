@@ -99,6 +99,34 @@ async fn what_waits_costs_by_what_there_is_to_show() {
     assert!(slow.is_empty(), "{slow:#?}");
 }
 
+/// An editor without a live connection asks every few seconds, all day long.
+#[tokio::test]
+async fn an_open_page_asks_who_is_here_with_one_question_beside_the_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, steps) = App::counted(dir.path()).await;
+    let owner = app.person("ann", "owner").await;
+    let page = app.page("prices").await;
+    let path = format!("/pages/{page}/presence?client=e1");
+    owner.get(&path).await.expect(200);
+    steps.visits();
+    let reply = owner.get(&path).await.expect(200);
+    assert_eq!(steps.visits(), 2);
+    assert_eq!(reply.json()["user"], owner.id.as_str());
+    assert_eq!(reply.json()["people"], json!([]));
+
+    // Others read the name that somebody chose, as soon as it is chosen.
+    sqlx::query("UPDATE users SET display_name = 'Ann B.' WHERE id = ?")
+        .bind(&owner.id)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    owner.get(&path).await.expect(200);
+    let writer = app.person("will", "editor").await;
+    let path = format!("/pages/{page}/presence?client=e2");
+    let here = json!([{ "name": "Ann B.", "you": false }]);
+    assert_eq!(writer.get(&path).await.expect(200).json()["people"], here);
+}
+
 /// A site with `n` posts that all are live, and as many pages.
 async fn blog(n: usize) -> (tempfile::TempDir, App, Steps, Person, [String; 2]) {
     let dir = tempfile::tempdir().unwrap();

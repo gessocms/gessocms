@@ -566,10 +566,17 @@ def table(all_, names):
     return '\n'.join(lines)
 
 
-def check(found, budgets):
-    """Every budget is a ceiling, and one that was not measured fails too."""
+def check(found, budgets, system=sys.platform):
+    """Every budget is a ceiling, and one that was not measured fails too. A system
+    that counts in another way can have a ceiling of its own, with the reason."""
     ok = True
     for step, limits in budgets.items():
+        limits = dict(limits)
+        own = limits.pop('linux', {})
+        if own and not own.get('why'):
+            sys.exit(f'{step}: the ceiling for Linux needs a reason')
+        if system == 'linux':
+            limits.update((what, most) for what, most in own.items() if what != 'why')
         for what, most in limits.items():
             values = found.get((step, what))
             if not values:

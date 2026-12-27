@@ -159,8 +159,7 @@ async fn presence(
     if !valid_token(&visit.client) {
         return Err(ApiError::bad_request("invalid client").into());
     }
-    let head = revisions::head(&state.pool, &target).await?;
-    let name = gesso_db::account::display_name(&state.pool, &user.user_id).await?;
+    let (head, name) = revisions::head_for(&state.pool, &target, &user.user_id).await?;
     let me = (!visit.leaving).then(|| Tab::new(&user, &name));
     let presence = &state.stream.presence;
     let people = presence.visit(&target.id, &visit.client, me, &user.user_id);
