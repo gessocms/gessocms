@@ -81,9 +81,18 @@ The next deploy to another host sends these pages once. Lists in another order, 
 
 Gesso also no longer keeps a second copy of the site in `.public.gesso-spare`. It removes that folder after the first start.
 
+## Links to pages that moved, and to translations
+
+On a site made before 27 December 2026 the first start also corrects links, on two kinds of pages only:
+
+- **A page that links to the old address of another page** links to its new address. Before, visitors were sent on from the old one.
+- **A translated page that links to the original of another page** links to its translation, if that is online.
+
+Menus and the button in the header follow in the same way. If you pointed a link on a translated page at the original on purpose, it leads to the translation now.
+
 ## From the first public version
 
-This is for sites made with the code of 21 December 2026 (commit `ed2ef9e`). The first start builds every published page again, and the HTML differs from before. Sites from later code keep their files byte for byte, but for [the pages of long lists](#pages-of-long-lists).
+This is for sites made with the code of 21 December 2026 (commit `ed2ef9e`). The first start builds every published page again, and the HTML differs from before. Sites from later code keep their files byte for byte, but for [the pages of long lists](#pages-of-long-lists) and [links to pages that moved](#links-to-pages-that-moved-and-to-translations).
 
 What a visitor can see:
 
