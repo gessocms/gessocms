@@ -58,7 +58,7 @@ export async function brushJourney(browser: Browser, bin: string): Promise<Journ
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...options });
     contexts.push(context);
     await context.route((url) => url.hostname !== 'localhost', (route) => route.abort());
-    await context.route('**/assets/brush.js', (route) => route.fulfill({ contentType: 'text/javascript', body: SPY }));
+    await context.route('**/assets/brush.js*', (route) => route.fulfill({ contentType: 'text/javascript', body: SPY }));
     const page = await context.newPage();
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('console', (message) => {
@@ -169,7 +169,7 @@ export async function brushJourney(browser: Browser, bin: string): Promise<Journ
 
     // The still picture is there while the script is on its way, and then comes to life.
     const slow = await visit();
-    await slow.route('**/assets/brush.js', async (route) => {
+    await slow.route('**/assets/brush.js*', async (route) => {
       await new Promise((done) => setTimeout(done, 1500));
       await route.fallback();
     });

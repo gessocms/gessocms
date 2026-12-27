@@ -175,11 +175,13 @@ const POST: Entry[] = ['item', 'items', 'richtext'];
  * outside of it. A module goes into the first that fits, so nothing in a file needs one further down.
  */
 const SHARED: { name: string; all: Entry[][]; only?: Entry[] }[] = [
-  { name: 'door', all: [['signin'], ['dashboard']] },
+  { name: 'door', all: [['signin', 'arrivals', 'arrive'], ['dashboard']] },
   // The build runs these to write canvas.html, where there is no page.
   { name: 'drawn', all: [['frame']] },
   // These run in the canvas, a document of its own that has to load them again.
   { name: 'tools', all: [['hands']] },
+  { name: 'typing', all: [['write']] },
+  { name: 'frame', all: [['consent'], WORKSPACE] },
   { name: 'both', all: [WORKSPACE, PAGE] },
   { name: 'workspace', all: [WORKSPACE] },
   { name: 'lists', all: [['home'], ['collections', ...POST]] },
@@ -381,8 +383,8 @@ export default defineConfig({
     rollupOptions: {
       // On-demand entries are loaded by URL from the main bundle, so their bytes
       // stay out of the initial budget (a plain dynamic import() still leaves
-      // Vite's preload helper in the entry). Stable names; the server serves
-      // them with `no-cache` (see editor_assets.rs). The media picker is fetched
+      // Vite's preload helper in the entry). Stable names; the server puts
+      // their versions into the first page (see editor_assets.rs). The media picker is fetched
       // when the Media button is first clicked (see src/media/Trigger.tsx).
       // assets/pages.js loads for New page and Publish. The layer tree is part
       // of the first paint, so it stays in the initial graph.

@@ -417,7 +417,7 @@ async fn the_editor_of_a_copy_has_the_bar_and_no_other_has_it() {
     // Rust tests can run without a build of the editor.
     if editor.text.contains("assets/index-") {
         assert!(
-            editor.text.contains("/editor/assets/demo.js"),
+            editor.text.contains("src=\"/editor/assets/demo.js\""),
             "{}",
             editor.text
         );
@@ -425,7 +425,9 @@ async fn the_editor_of_a_copy_has_the_bar_and_no_other_has_it() {
         let left: i64 = left.unwrap().split('"').next().unwrap().parse().unwrap();
         assert!((LASTS_MS - 60_000..=LASTS_MS).contains(&left), "{left}");
         let other = Router::new().merge(crate::editor_assets::router());
-        assert!(!get(&other, "/editor/", "").await.text.contains("demo.js"));
+        // Among the versions of all scripts it stands for everybody.
+        let page = get(&other, "/editor/", "").await.text;
+        assert!(!page.contains("src=\"/editor/assets/demo.js\""));
     }
 }
 

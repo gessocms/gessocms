@@ -2,8 +2,10 @@
 import type { Browser, CDPSession, Frame, Page } from 'playwright-core';
 import { call, withSite } from './parity.ts';
 
-export interface Opened { first: number; again: number; asked: number; askedAgain: number }
+/** Milliseconds until the content is on the screen, and how many answers that took. */
+export interface Opened { first: number; again: number; asked: number; askedAgain: number; twice: string[] }
 
+const AHEAD = ['/api/auth/status', '/api/auth/account', '/api/editor/items/', '/api/editor/pages/'];
 const LINE = { offline: false, latency: 40, downloadThroughput: 20e6 / 8, uploadThroughput: 20e6 / 8 };
 
 async function slow(page: Page): Promise<CDPSession> {
@@ -33,7 +35,7 @@ const middle = (all: number[]) => all.sort((a, b) => a - b)[all.length >> 1];
 export interface Times { post: Opened; page: Opened; home: Opened; clicks: Record<string, number>; log: string[] }
 
 /** Opens screens as somebody who has never been here and once more, and goes through the menu. The middle of `rounds`. */
-export function overSlowLine(browser: Browser, bin: string, rounds = 5, trace = false): Promise<Times> {
+export function overSlowLine(browser: Browser, bin: string, rounds = 3, trace = false): Promise<Times> {
   return withSite(browser, bin, 'blog', async ({ base, editor, pages }) => {
     const { sites } = await call<{ sites: { id: string }[] }>(editor, 'GET', '/api/editor/sites');
     const { collections } = await call<{ collections: { id: string; slug: string }[] }>(editor, 'GET', `/api/editor/sites/${sites[0].id}/collections`);
@@ -49,6 +51,7 @@ export function overSlowLine(browser: Browser, bin: string, rounds = 5, trace = 
     async function open(path: string, ready: (page: Page) => Promise<unknown>, name: string): Promise<Opened> {
       const found: { first: number[]; again: number[] } = { first: [], again: [] };
       let asked = 0, askedAgain = 0;
+      const twice = new Set<string>();
       for (let i = 0; i < rounds; i++) {
         const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, storageState });
         const page = await context.newPage();
@@ -56,7 +59,12 @@ export function overSlowLine(browser: Browser, bin: string, rounds = 5, trace = 
         let from = 0, count = 0;
         const kept = new Set<string>();
         const urls = new Map<string, [string, number]>();
-        network.on('Network.requestWillBeSent', ({ requestId, request }) => urls.set(requestId, [request.url.replace(base, ''), performance.now() - from]));
+        network.on('Network.requestWillBeSent', ({ requestId, request }) => {
+          const url = request.url.replace(base, '');
+          // What the first page asked for ahead is what the screen reads.
+          if (AHEAD.some((path) => url.startsWith(path)) && [...urls.values()].some(([other]) => other === url)) twice.add(url);
+          urls.set(requestId, [url, performance.now() - from]);
+        });
         network.on('Network.requestServedFromCache', ({ requestId }) => kept.add(requestId));
         network.on('Network.responseReceived', ({ requestId, response }) => {
           if (response.fromDiskCache || kept.has(requestId) || !response.url.startsWith('http')) return;
@@ -66,6 +74,7 @@ export function overSlowLine(browser: Browser, bin: string, rounds = 5, trace = 
         });
         const once = async () => {
           count = 0;
+          urls.clear();
           from = performance.now();
           await page.goto(base + path, { waitUntil: 'commit' });
           await ready(page);
@@ -80,7 +89,7 @@ export function overSlowLine(browser: Browser, bin: string, rounds = 5, trace = 
         askedAgain = count;
         await context.close();
       }
-      return { first: middle(found.first), again: middle(found.again), asked, askedAgain };
+      return { first: middle(found.first), again: middle(found.again), asked, askedAgain, twice: [...twice] };
     }
 
     async function click(): Promise<Record<string, number>> {

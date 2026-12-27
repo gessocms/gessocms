@@ -26,8 +26,8 @@ export function missing(all: Screens, screens: string[], has: (url: string) => b
 }
 
 async function fetchAhead(menu: string[], here: string): Promise<void> {
-  // Beside the folder of this file, so each language has its own list.
-  const answer = await fetch(new URL('../screens.json', import.meta.url));
+  // Each language has its own list.
+  const answer = await fetch(import.meta.env.BASE_URL + 'screens.json');
   if (!answer.ok) return;
   const version = answer.headers.get('etag') ?? '';
   const last = stored(HAS) as { version: string; screens: string[] } | null;
@@ -36,8 +36,10 @@ async function fetchAhead(menu: string[], here: string): Promise<void> {
   if (!wanted.length) return;
   const loaded = new Set(performance.getEntriesByType('resource').map(({ name }) => new URL(name).pathname));
   const files = missing(await answer.json(), wanted, (url) => loaded.has(url));
+  // With the version of the first page (editor_assets.rs), as an import has it.
+  const at = (url: string) => import.meta.resolve?.(url) ?? url;
   const lane = async () => {
-    for (let url = files.shift(); url; url = files.shift()) await (await fetch(url, { priority: 'low' })).arrayBuffer();
+    for (let url = files.shift(); url; url = files.shift()) await (await fetch(at(url), { priority: 'low' })).arrayBuffer();
   };
   await Promise.all(Array.from({ length: LANES }, lane));
   store(HAS, { version, screens: [...had, ...wanted] });

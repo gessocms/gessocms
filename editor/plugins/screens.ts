@@ -21,11 +21,11 @@ const inside = (...loads: string[]): Screen => ({ loads: [...WORKSPACE, ...loads
 /** The key is what the server makes of the address: `?page=…`, `?item=…`, `?collection=…` and `?tab=…`. */
 export const SCREENS: Record<string, Screen> = {
   signin: { loads: ['signin'], asks: [WHO] },
-  page: { loads: ['pages', 'canvas', 'edit', 'move', 'saves', 'live', 'hands', 'quick', 'contentFields'], asks: [WHO, '/api/editor/pages/{id}'] },
+  page: { loads: ['pages', 'canvas', 'edit', 'move', 'saves', 'live', 'quick', 'contentFields'], asks: [WHO, '/api/editor/pages/{id}'] },
   item: { loads: [...WORKSPACE, 'collections', 'item', 'richtext'], asks: [...AROUND, '/api/editor/items/{id}'] },
   collection: inside('collections', 'items'),
   other: inside(),
-  'tab:Overview': inside('home'),
+  'tab:Overview': inside('home', 'start', 'zoneOffer'),
   'tab:Pages': inside(),
   'tab:Media': inside('media'),
   'tab:Collections': inside('collections'),
