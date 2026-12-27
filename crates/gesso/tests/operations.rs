@@ -56,13 +56,18 @@ struct Server {
 
 impl Server {
     fn start(tmp: &Path, args: &[&str]) -> Self {
+        Self::start_with(tmp, args, |log| fs::File::create(log).unwrap().into())
+    }
+
+    /// `stderr` gets the path where [`Server::log`] reads.
+    fn start_with(tmp: &Path, args: &[&str], stderr: fn(&Path) -> Stdio) -> Self {
         // Another test may take the free port first.
         (0..5)
-            .find_map(|_| Self::start_on_a_free_port(tmp, args))
+            .find_map(|_| Self::start_on_a_free_port(tmp, args, stderr))
             .expect("a free port")
     }
 
-    fn start_on_a_free_port(tmp: &Path, args: &[&str]) -> Option<Self> {
+    fn start_on_a_free_port(tmp: &Path, args: &[&str], stderr: fn(&Path) -> Stdio) -> Option<Self> {
         let addr = TcpListener::bind("127.0.0.1:0")
             .unwrap()
             .local_addr()
@@ -73,7 +78,7 @@ impl Server {
         all.extend(args);
         let child = gesso(&all)
             .stdout(Stdio::null())
-            .stderr(fs::File::create(&log).unwrap())
+            .stderr(stderr(&log))
             .spawn()
             .unwrap();
         let mut server = Self { child, addr, log };
@@ -119,7 +124,7 @@ impl Server {
     }
 
     fn log(&self) -> String {
-        fs::read_to_string(&self.log).unwrap()
+        fs::read_to_string(&self.log).unwrap_or_default()
     }
 }
 
@@ -680,6 +685,33 @@ async fn data_is_private_and_logs_are_plain() {
     assert!(log.contains("listening on"), "{log}");
     assert!(!log.contains('\u{1b}'), "{log}");
     assert!(log.contains("Setup token"), "{log}");
+}
+
+/// A log that takes nothing any more, such as a file on a full disk or a pipe
+/// that nobody reads, costs its lines and nothing else.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_log_that_cannot_be_written_does_not_stop_the_site() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    published_site(&data).await.close().await;
+    let args = ["--data-dir", data.to_str().unwrap()];
+    let owner = tmp.path().join("nobody owns this yet");
+    let greets = ["--data-dir", owner.to_str().unwrap()];
+    for (args, path) in [(args, "/"), (greets, "/editor/")] {
+        let mut server = Server::start_with(tmp.path(), &args, |_| {
+            let (reader, writer) = std::io::pipe().unwrap();
+            drop(reader);
+            writer.into()
+        });
+        for n in 0..40 {
+            assert_eq!(server.get(path).0, 200, "{path} {n}");
+        }
+        let id = server.child.id().to_string();
+        let kill = Command::new("kill").args(["-TERM", &id]).status();
+        assert!(kill.unwrap().success());
+        assert_eq!(server.child.wait().unwrap().code(), Some(0), "{path}");
+    }
 }
 
 #[tokio::test]

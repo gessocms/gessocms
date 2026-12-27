@@ -1,6 +1,7 @@
 //! The `gesso` command: flags, logs and exit codes.
 
 use crate::config::{Config, LogFormat};
+use crate::startup::tell;
 use std::io::{IsTerminal, Write};
 use std::process::ExitCode;
 
@@ -22,7 +23,7 @@ pub fn main() -> ExitCode {
                 ExitCode::SUCCESS
             }
             Err(err) => {
-                eprintln!("{err}");
+                tell(format_args!("{err}"));
                 ExitCode::FAILURE
             }
         };
@@ -30,7 +31,7 @@ pub fn main() -> ExitCode {
     match runtime() {
         Ok(runtime) => runtime.block_on(serve(config)),
         Err(err) => {
-            eprintln!("gesso: {err}");
+            tell(format_args!("gesso: {err}"));
             ExitCode::FAILURE
         }
     }
@@ -54,7 +55,7 @@ async fn serve(config: Config) -> ExitCode {
         Err(err) => {
             let line = crate::startup::one_line(err.as_ref());
             match format {
-                LogFormat::Text => eprintln!("gesso: {line}"),
+                LogFormat::Text => tell(format_args!("gesso: {line}")),
                 LogFormat::Json => tracing::error!("{line}"),
             }
             ExitCode::FAILURE
@@ -69,6 +70,9 @@ fn start_logging(config: &Config) {
     let lines = crate::logs::Lines::to(|text: &[u8]| std::io::stderr().write_all(text));
     let logs = tracing_subscriber::fmt()
         .with_env_filter(filter)
+        // A line that cannot be written would be reported with `eprintln!`,
+        // which panics when it cannot be written either.
+        .log_internal_errors(false)
         .with_writer(std::sync::Arc::new(lines));
     match config.log_format {
         LogFormat::Json => logs.json().flatten_event(true).init(),

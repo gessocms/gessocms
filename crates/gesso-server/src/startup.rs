@@ -9,8 +9,14 @@ use crate::secretbox;
 use gesso_db::DbError;
 use sqlx::SqlitePool;
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+
+/// Write to stderr, or not: it can be a file on a full disk, or a pipe whose
+/// reader has gone. `eprintln!` would end the thread then.
+pub(crate) fn tell(text: std::fmt::Arguments<'_>) {
+    let _ = writeln!(io::stderr(), "{text}");
+}
 
 /// A problem worded for the person who ran the command: what is wrong, and
 /// what to do about it, on one line.
@@ -185,13 +191,19 @@ pub async fn greet_first_owner(config: &Config, state: &AppState) {
         }
         (LogFormat::Json, None) => tracing::warn!(url, "no owner yet; create one"),
         (LogFormat::Text, announced) => {
-            eprintln!("\n  Nobody owns this Gesso yet. Create the owner account at {url}");
+            tell(format_args!(
+                "\n  Nobody owns this Gesso yet. Create the owner account at {url}"
+            ));
             match announced {
-                Some((token, true)) => eprintln!("  Setup token: {token}\n"),
+                Some((token, true)) => tell(format_args!("  Setup token: {token}\n")),
                 Some((token, false)) => {
-                    eprintln!("  Setup token, needed only from another computer: {token}\n");
+                    tell(format_args!(
+                        "  Setup token, needed only from another computer: {token}\n"
+                    ));
                 }
-                None => eprintln!("  It asks for the setup token in GESSO_SETUP_TOKEN.\n"),
+                None => tell(format_args!(
+                    "  It asks for the setup token in GESSO_SETUP_TOKEN.\n"
+                )),
             }
         }
     }
