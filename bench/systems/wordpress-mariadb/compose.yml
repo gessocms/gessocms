@@ -1,0 +1,20 @@
+# The WordPress of ../wordpress with MariaDB, the other database that WordPress names
+# as its equal: https://wordpress.org/about/requirements/. Both run with the settings
+# they come with, and those of MySQL hold far more memory.
+name: bench-wordpress-mariadb
+services:
+  web:
+    extends: { file: ../wordpress/compose.yml, service: web }
+    ports: !override ["127.0.0.1:4910:80"]
+  php:
+    extends: { file: ../wordpress/compose.yml, service: php }
+  cli:
+    extends: { file: ../wordpress/compose.yml, service: cli }
+  db:
+    extends: { file: ../wordpress/compose.yml, service: db }
+    image: mariadb:10.11@sha256:de61fed4a40d3842f3ee09944ba52792156cfd9adf489b2cc670fc6ded28df8d
+    healthcheck:
+      test: ["CMD", "mariadb-admin", "ping", "-h127.0.0.1", "-ubench", "-pbench", "--silent"]
+volumes:
+  files:
+  data:

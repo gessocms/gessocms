@@ -9,6 +9,9 @@ services:
     mem_limit: 1152m
     memswap_limit: 1152m
     dns: *alone
+    # Its two programs ask here, one after the other, for a newer version. The name has
+    # to fail at once, or each waits five seconds for it before it goes on.
+    extra_hosts: ["registry.npmjs.org:127.0.0.1"]
     environment:
       SECRET: only-for-this-benchmark-only-for-this-benchmark
       PUBLIC_URL: http://localhost:4906

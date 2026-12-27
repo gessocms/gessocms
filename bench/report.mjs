@@ -2,19 +2,21 @@
 // Print results as Markdown: the median of all rounds, and in brackets the
 // least and the most. It sorts by name and names no winner.
 //
-//   node report.mjs [folder] [--quick] [--only-browser]
+//   node report.mjs [folder] [--quick] [--only-browser | --only-rest]
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-const { values: flags, positionals: [given] } = parseArgs({ allowPositionals: true, options: { quick: { type: "boolean", default: false }, "only-browser": { type: "boolean", default: false } } });
-// A run of only the browser has nothing for the other tables.
-const whole = !flags["only-browser"];
+const { values: flags, positionals: [given] } = parseArgs({ allowPositionals: true, options: { quick: { type: "boolean", default: false }, "only-browser": { type: "boolean", default: false }, "only-rest": { type: "boolean", default: false } } });
+// A run of only one part has nothing for the other tables.
+const part = flags["only-browser"] ? "browser" : flags["only-rest"] ? "rest" : "whole";
+const partOf = ({ plan }) => (plan.seconds ? "whole" : plan.starts ? "rest" : "browser");
+const whole = part === "whole";
 const folder = given ? `${given}/` : fileURLToPath(new URL("results/", import.meta.url));
 const all = readdirSync(folder)
   .filter((name) => name.endsWith(".json"))
   .map((name) => JSON.parse(readFileSync(folder + name, "utf8")))
-  .filter((r) => r.quick === flags.quick && r.containers && r.rounds.length && whole === r.rounds[0].startMs.length > 0)
+  .filter((r) => r.quick === flags.quick && r.containers && r.rounds.length && partOf(r) === part)
   .sort((a, b) => a.system.localeCompare(b.system));
 if (!all.length) {
   console.error("No full run in containers yet. Quick runs and runs without containers are left out.");
@@ -48,6 +50,17 @@ console.log(`${machine.cpu}, ${machine.cores} cores, ${machine.memoryGiB} GiB, $
 console.log(`Rounds: ${all.map((r) => `${r.system} ${r.rounds.length}`).join(", ")}.\n`);
 table(["System", "Version", "Setup"], all.map((r) => [r.system, r.version === "this checkout" ? r.commit : r.version, r.setup]), "---");
 
+if (part === "rest") {
+  console.log("### At rest, and starting\n");
+  table(["", "Memory, nobody there", "Processor, nobody there", "Start"], all.map((r) => [r.system, spread(r.rounds.map((x) => x.idle.memoryMiB), " MiB"),
+    spread(r.rounds.map((x) => x.idle.cpuPercentOfOneCore), " %"), spread(r.rounds.flatMap((x) => x.startMs), " ms")]));
+}
+if (part !== "browser") {
+  const several = all.filter((r) => Object.keys(r.rounds[0].idle.parts ?? {}).length > 1);
+  if (several.length) console.log("### Each container at rest\n");
+  table(["", "Container", "Memory", "Processor"], several.flatMap((r) => Object.keys(r.rounds[0].idle.parts).map((name) =>
+    [r.system, name, spread(r.rounds.map((x) => x.idle.parts[name].memoryMiB), " MiB"), spread(r.rounds.map((x) => x.idle.parts[name].cpuPercentOfOneCore), " %")])));
+}
 if (whole) console.log("### At rest, starting, and a change\n");
 table(["", "Memory, nobody there", "Memory after the load", "Processor, nobody there", "Start", "A change is on the website after", "in the API after"], !whole ? [] : all.map((r) => {
   const of = (what) => r.rounds.flatMap(what);

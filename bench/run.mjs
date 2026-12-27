@@ -2,7 +2,7 @@
 // Measure systems, one at a time and in turns. See README.md.
 //
 //   node run.mjs <system>… [--rounds 3] [--quick] [--keep] [--beside <command>]
-//                [--browser <chromium> [--only-browser]] [--built] [--linux <gesso>]
+//                [--browser <chromium> [--only-browser]] [--only-rest] [--built] [--linux <gesso>]
 //                [--binary <gesso> [--port <port>]]
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -31,6 +31,8 @@ const { values: flags, positionals: names } = parseArgs({
     browser: { type: "string" },
     // Only that. The results are files of their own.
     "only-browser": { type: "boolean" },
+    // Only starting, and what it needs while nobody is there. Files of their own too.
+    "only-rest": { type: "boolean" },
     // Take the images that are here, build none and load none.
     built: { type: "boolean" },
     // A program for Linux to put into the container, instead of building the image.
@@ -44,6 +46,7 @@ if (!names.length || names.some((id) => !existsSync(`${here}systems/${id}/system
   process.exit(2);
 }
 if (flags["only-browser"] && !flags.browser) throw new Error("--only-browser needs --browser <Chromium>");
+if (flags["only-rest"] && flags.browser) throw new Error("--only-rest opens no browser");
 if (flags.binary && names.join() !== "gesso") throw new Error("--binary is for gesso");
 
 // A quick run finds mistakes in a setup. Its numbers are not worth keeping.
@@ -51,6 +54,7 @@ const plan = flags.quick
   ? { rounds: 1, starts: 1, settle: 3, idle: 5, warmup: 1, seconds: 2, rates: [50, 500], edits: 2 }
   : { rounds: 3, starts: 3, settle: 30, idle: 60, warmup: 5, seconds: 15, rates: [50, 500, 2000], edits: 5 };
 if (flags["only-browser"]) Object.assign(plan, { starts: 0, settle: 0, idle: 10, warmup: 0, seconds: 0, rates: [], edits: 0 });
+if (flags["only-rest"]) Object.assign(plan, { warmup: 0, seconds: 0, rates: [], edits: 0 });
 if (flags.rounds) plan.rounds = Number(flags.rounds);
 
 if (flags.linux) {
@@ -155,12 +159,35 @@ async function fill(id) {
       // The ten newest posts, and from an API with their whole text.
       result.pages[`${kind} list`] = await look(url, list, own.slice(-LIST).flatMap((p) => [p.title, ...(kind === "api" ? [`End of post ${p.number}.`] : [])]));
     }
+    await place.stop();
+    await lookups(it);
   } catch (error) {
     await finish(it);
     throw error;
   }
   await place.stop();
   return it;
+}
+
+/** Start it once more, use everything that is measured, and see that it waits for no name. */
+async function lookups({ system, posts, place, kinds, newest }) {
+  if (!place.watch) return;
+  const { url } = place;
+  await place.resume();
+  const heard = place.watch();
+  let names;
+  try {
+    await until(url + system[kinds[0]].post(newest), (text) => text.includes(newest.title));
+    for (const kind of kinds) {
+      for (const path of [system[kind].post(newest), system[kind].list]) await fetch(url + path, { headers: PAGE }).then((a) => a.arrayBuffer());
+    }
+    // With the title that it has already.
+    await system.retitle?.({ url, post: newest, title: newest.title, exec: place.exec });
+    if (flags.browser) await browse(flags.browser, { system, url, post: posts[POSTS / 2 + 1] });
+  } finally {
+    names = heard();
+  }
+  if (names.length) throw new Error(`looks up ${names.join(", ")}, and waits five seconds for each here: name them under extra_hosts in its compose.yml`);
 }
 
 async function measure({ system, posts, place, kinds, result, newest }, order) {
@@ -184,13 +211,20 @@ async function measure({ system, posts, place, kinds, result, newest }, order) {
   const [from, before] = [performance.now(), await place.usage()];
   await sleep(plan.idle * 1000);
   const after = await place.usage();
+  const passed = performance.now() - from;
+  const cpu = (then, now) => Number(((100 * (now.cpuMs - then.cpuMs)) / passed).toFixed(3));
   round.idle = {
     memoryMiB: mib(after.memory),
     withFilesMiB: mib(after.withFiles ?? after.memory),
-    cpuPercentOfOneCore: Number(((100 * (after.cpuMs - before.cpuMs)) / (performance.now() - from)).toFixed(3)),
+    cpuPercentOfOneCore: cpu(before, after),
+    // The same for each container.
+    parts: after.parts && Object.fromEntries(Object.entries(after.parts).map(([name, part]) =>
+      [name, { memoryMiB: mib(part.memory), cpuPercentOfOneCore: cpu(before.parts[name], part) }])),
     // Nothing of ours runs in this minute, so this is other work.
     computerBusyPercent: others(),
   };
+
+  if (flags["only-rest"]) return void result.rounds.push(round);
 
   let edits = 0;
   const retitle = async (kind) => {
@@ -274,7 +308,7 @@ async function measure({ system, posts, place, kinds, result, newest }, order) {
 
 function save({ id, result }) {
   mkdirSync(`${here}results`, { recursive: true });
-  const file = `${here}results/${id}${flags.binary ? "-program" : ""}${flags["only-browser"] ? "-browser" : ""}${flags.quick ? "-quick" : ""}.json`;
+  const file = `${here}results/${id}${flags.binary ? "-program" : ""}${flags["only-browser"] ? "-browser" : flags["only-rest"] ? "-rest" : ""}${flags.quick ? "-quick" : ""}.json`;
   writeFileSync(file, `${JSON.stringify(result, null, 1)}\n`);
   return file;
 }

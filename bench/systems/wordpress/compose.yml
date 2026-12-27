@@ -23,6 +23,9 @@ services:
     mem_limit: 1152m
     memswap_limit: 1152m
     dns: *alone
+    # It looks for news and newer versions there. The names fail at once, or a PHP
+    # process waits five seconds for each.
+    extra_hosts: ["api.wordpress.org:127.0.0.1", "planet.wordpress.org:127.0.0.1", "wordpress.org:127.0.0.1"]
     environment: &settings
       WORDPRESS_DB_HOST: db
       WORDPRESS_DB_NAME: bench

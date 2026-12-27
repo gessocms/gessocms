@@ -5,7 +5,7 @@ let headers;
 export default {
   name: "Strapi",
   version: "5.68.0, Node 24.24.0, PostgreSQL 17.12",
-  setup_notes: "Content API only. A new project with one content type, and compression on.",
+  setup_notes: "Content API only, with the address of the post indexed. A new project with one content type, and compression on.",
   port: 4904,
   service: { host: "web", port: 1337 },
   // Answers once the posts are in, as the start puts them there.
@@ -15,13 +15,15 @@ export default {
     list: "/api/posts?sort=date:desc&pagination[pageSize]=10",
   },
 
-  async setup({ url, posts, logs }) {
+  async setup({ url, posts, logs, exec }) {
     await until(`${url}/api/posts?pagination[pageSize]=1`);
     headers = { authorization: `Bearer ${/bench-token ([0-9a-f]+)/.exec(logs("web"))[1]}` };
     for (let page = 1; page <= posts.length / 100; page++) {
       const { data } = (await ask(`${url}/api/posts?sort=slug&fields[0]=slug&pagination[pageSize]=100&pagination[page]=${page}`)).json;
       for (const item of data) posts.find((p) => p.slug === item.slug).id = item.documentId;
     }
+    // Strapi makes no index for a field, and everybody who finds posts by it needs one.
+    exec("db", "psql", "-U", "bench", "-d", "bench", "-c", "CREATE INDEX IF NOT EXISTS posts_slug ON posts (slug)");
   },
 
   admin: {

@@ -31,6 +31,22 @@ export function inContainers(id, system, { built = false } = {}) {
     exec: (service, ...command) => docker([...compose, "exec", "--no-TTY", service, ...command]),
     /** A command in a new container, for tools that only the setup needs. */
     run: (service, ...command) => docker([...compose, "run", ...never, "--rm", "--no-TTY", service, ...command]),
+    /**
+     * What the system looks up from now on. Without this it waits five seconds for
+     * each name, see lookups.mjs. The function that comes back ends it and gives the names.
+     */
+    watch() {
+      const alone = ids().filter((c) => docker(["inspect", "--format", "{{.HostConfig.Dns}}", c]).trim() === "[127.0.0.1]");
+      const ears = alone.map((c) => docker(["run", ...never, "--detach", "--network", `container:${c}`, "--volume", `${here}:/bench:ro`, NODE, "node", "/bench/lookups.mjs"]).trim());
+      return () => {
+        try {
+          const heard = ears.flatMap((c) => docker(["logs", c]).trim().split("\n")).filter(Boolean).map((line) => line.split(" ")[1]);
+          return [...new Set(heard)].sort();
+        } finally {
+          docker(["rm", "--force", ...ears]);
+        }
+      };
+    },
     logs: (service) => docker([...compose, "logs", "--no-log-prefix", service]),
     /**
      * Memory of the programs, which is what they hold themselves, share between
@@ -40,13 +56,18 @@ export function inContainers(id, system, { built = false } = {}) {
      * `docker stats` shows.
      */
     async usage() {
-      const all = await Promise.all(ids().map((container) => engine(`/containers/${container}/stats?stream=false&one-shot=true`)));
+      const running = docker([...compose, "ps", "--format", "{{.Service}} {{.ID}}"]).trim().split("\n").sort().map((line) => line.split(" "));
+      const all = await Promise.all(running.map(([, container]) => engine(`/containers/${container}/stats?stream=false&one-shot=true`)));
       const own = ({ usage, stats: s }) => usage - s.file + s.shmem - s.slab_reclaimable;
       const sum = (what) => all.reduce((total, s) => total + what(s), 0);
+      const memory = (s) => own(s.memory_stats);
+      const cpuMs = (s) => s.cpu_stats.cpu_usage.total_usage / 1e6;
       return {
-        memory: sum((s) => own(s.memory_stats)),
+        memory: sum(memory),
         withFiles: sum((s) => s.memory_stats.usage - s.memory_stats.stats.inactive_file),
-        cpuMs: sum((s) => s.cpu_stats.cpu_usage.total_usage / 1e6),
+        cpuMs: sum(cpuMs),
+        // How much of it is the database is a question that everybody asks.
+        parts: Object.fromEntries(all.map((s, i) => [running[i][0], { memory: memory(s), cpuMs: cpuMs(s) }])),
       };
     },
     /** From a container in the same network, on two other cores. */
