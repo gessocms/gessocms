@@ -30,7 +30,8 @@ test('a blog goes from its starter to readers', { timeout: 120_000 }, async ({ a
     shown: 'Mending a cup',
     public: 404,
   });
-  expect(blog.second).toEqual({ current: '2', posts: 2 });
+  // Pages behind the first are counted from the oldest post, and the last one says so.
+  expect(blog.second).toEqual({ current: 'Oldest', posts: 2 });
   expect(blog.without).toBe(404);
   expect(blog.found).toEqual(['/blog/mending-a-cup/']);
 });
