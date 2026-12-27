@@ -57,8 +57,9 @@ impl Database {
 
 /// Open the database without changing its schema.
 ///
-/// WAL + `NORMAL` is the usual SQLite fast path: readers don't block the writer.
-/// A crash can lose the last transaction; `FULL` would fsync every commit.
+/// With WAL readers don't block the writer. With `FULL` a commit is on the disk
+/// when it returns, so what somebody was told is saved is still there after a
+/// power cut. `NORMAL` would lose what was written since the last checkpoint.
 pub async fn open(db: &Database, create: bool) -> Result<SqlitePool, DbError> {
     open_for(db, create, 5).await
 }
@@ -92,7 +93,10 @@ fn usual(options: SqliteConnectOptions) -> SqliteConnectOptions {
     options
         .foreign_keys(true)
         .journal_mode(SqliteJournalMode::Wal)
-        .synchronous(SqliteSynchronous::Normal)
+        .synchronous(SqliteSynchronous::Full)
+        // On a Mac the usual flush stops at the memory of the disk. Other
+        // systems do not know this.
+        .pragma("fullfsync", "ON")
         .busy_timeout(Duration::from_secs(5))
 }
 
@@ -374,6 +378,7 @@ pub(crate) fn is_busy(code: Option<&str>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sqlx::AssertSqlSafe;
 
     struct TempDir(PathBuf);
 
@@ -391,6 +396,54 @@ mod tests {
     impl Drop for TempDir {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_commit_is_on_the_disk() {
+        let dir = TempDir::new("flush");
+        let pool = open(&Database::File(dir.0.join("gesso.db")), true).await;
+        let pool = pool.unwrap();
+        for (pragma, expected) in [("synchronous", 2), ("fullfsync", 1)] {
+            let asked = AssertSqlSafe(format!("PRAGMA {pragma}"));
+            let set: i64 = sqlx::query_scalar(asked).fetch_one(&pool).await.unwrap();
+            assert_eq!(set, expected, "{pragma}");
+        }
+    }
+
+    /// What a commit costs with and without the flush: `cargo test --release
+    /// -p gesso-db --lib what_a_flush_costs -- --ignored --nocapture`.
+    #[tokio::test]
+    #[ignore = "a measurement"]
+    async fn what_a_flush_costs() {
+        use std::time::Instant;
+        let draft = "x".repeat(20_000);
+        for (name, level, whole) in [
+            ("NORMAL", "NORMAL", "OFF"),
+            ("FULL", "FULL", "OFF"),
+            ("FULL with fullfsync", "FULL", "ON"),
+        ] {
+            let dir = TempDir::new("cost");
+            let db = Database::File(dir.0.join("gesso.db"));
+            let options = usual(db.options().unwrap().create_if_missing(true))
+                .pragma("synchronous", level)
+                .pragma("fullfsync", whole);
+            let mut conn = options.connect().await.unwrap();
+            let table = "CREATE TABLE drafts (id INTEGER PRIMARY KEY, text TEXT)";
+            sqlx::query(table).execute(&mut conn).await.unwrap();
+            let mut took = Vec::new();
+            for id in 0..500 {
+                let began = Instant::now();
+                sqlx::query("INSERT OR REPLACE INTO drafts VALUES (?, ?)")
+                    .bind(id % 50)
+                    .bind(&draft)
+                    .execute(&mut conn)
+                    .await
+                    .unwrap();
+                took.push(began.elapsed());
+            }
+            took.sort_unstable();
+            println!("{name}: median {:?}, 95 % {:?}", took[250], took[475]);
         }
     }
 
