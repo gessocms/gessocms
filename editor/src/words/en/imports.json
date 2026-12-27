@@ -310,8 +310,8 @@
   "Review.of_the_import_taken_already": "{total} of the import {value} taken already.",
   "Review.of_them_from_the_web": ", {download} of them from the web",
   "Review.of_them_groups": {
-    "one": "{number} of them is for categories, tags and authors.",
-    "other": "{number} of them are for categories, tags and authors."
+    "one": "The number includes a page for a category, a tag or an author.",
+    "other": "The number includes {number} pages for categories, tags and authors."
   },
   "Review.of_this_export_came_in": "{entries} of this export came in with the import of {value}.",
   "Review.of_this_site_that_nobody": "{total} of this site that nobody has seen yet {value} room for what was public at the same address: {value2}. {value3} another address.",

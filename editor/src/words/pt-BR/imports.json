@@ -1229,12 +1229,12 @@
   ],
   "Review.of_them_groups": [
     {
-      "one": "{number} of them is for categories, tags and authors.",
-      "other": "{number} of them are for categories, tags and authors."
+      "one": "The number includes a page for a category, a tag or an author.",
+      "other": "The number includes {number} pages for categories, tags and authors."
     },
     {
-      "one": "{number} deles é para categorias, tags e autores.",
-      "other": "{number} deles são para categorias, tags e autores."
+      "one": "O número inclui uma página de categoria, tag ou autor.",
+      "other": "O número inclui {number} páginas de categorias, tags e autores."
     }
   ],
   "Review.of_this_export_came_in": [

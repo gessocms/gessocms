@@ -225,7 +225,7 @@ it('names the categories that go online too, and the feeds that wait', async () 
   });
   await show();
   expect(box.textContent).toContain('5 items and pages go online when the import is done.');
-  expect(box.textContent).toContain('2 of them are for categories, tags and authors.');
+  expect(box.textContent).toContain('The number includes 2 pages for categories, tags and authors.');
   expect(box.textContent).toContain('4 of them are for feeds. They work once your site has its web address.');
   expect([...box.querySelectorAll('.import-list small')].map((to) => to.textContent)).toEqual(expect.arrayContaining(['→ /blog/feed.xml', '→ /blog/oak/']));
 });
