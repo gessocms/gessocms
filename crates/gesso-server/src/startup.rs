@@ -454,6 +454,15 @@ pub(crate) fn reason(e: &DbError) -> String {
     }
 }
 
+/// SQLite says no more than that it cannot make or shorten its files beside the
+/// database. On a full disk that is the reason.
+fn or_full(code: Option<i64>, is_full: impl Fn() -> bool) -> Option<i64> {
+    match code {
+        Some(10 | 14) if is_full() => Some(13),
+        code => code,
+    }
+}
+
 fn database_problem(config: &Config, e: &DbError) -> Problem {
     let place = match config.database().file() {
         Some(file) => file.display().to_string(),
@@ -466,12 +475,8 @@ fn database_problem(config: &Config, e: &DbError) -> Problem {
             .map(|c| c & 0xff),
         _ => None,
     };
-    // SQLite says no more than that it cannot make its files beside it.
     let probed = || crate::publish::managed::probe(&config.data_dir);
-    let code = match code {
-        Some(14) if probed().is_err_and(|e| is_full(&e)) => Some(13),
-        code => code,
-    };
+    let code = or_full(code, || probed().is_err_and(|e| is_full(&e)));
     Problem::new(match (code, e) {
         (Some(5 | 6), _) => format!(
             "{place} is locked by another program. Close it, or stop the other Gesso, and start again"
@@ -504,6 +509,14 @@ mod tests {
         let full = |kind: io::ErrorKind| is_full(&kind.into());
         assert!(full(StorageFull) && full(QuotaExceeded) && !full(PermissionDenied));
         assert!(unless_full(Err(gesso_db::DbError::NotFound)).is_err());
+    }
+
+    #[test]
+    fn a_full_disk_is_the_reason_for_files_that_sqlite_cannot_make() {
+        assert_eq!(or_full(Some(10), || true), Some(13));
+        assert_eq!(or_full(Some(14), || true), Some(13));
+        assert_eq!(or_full(Some(10), || false), Some(10));
+        assert_eq!(or_full(Some(26), || true), Some(26));
     }
 
     /// A database that may not grow answers like one on a full disk.
