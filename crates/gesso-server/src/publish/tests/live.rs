@@ -184,6 +184,63 @@ async fn a_folder_the_server_may_not_write_to_is_named_as_the_reason() {
     assert_eq!(page, StatusCode::OK, "the previous version keeps serving");
 }
 
+/// The first pages of a large change are online and the others cannot be
+/// written. The status says so, and the rest follows without anybody asking.
+#[cfg(unix)]
+#[tokio::test]
+async fn what_failed_after_the_first_pages_is_tried_again() {
+    use std::os::unix::fs::PermissionsExt;
+    let live = Live::new().await;
+    live.page(&live.f.about_id, "publish").await;
+    for n in 0..20 {
+        let new = json!({ "title": format!("Page {n}"), "slug": format!("p-{n}") });
+        let new = live.send("POST", "/api/editor/pages", Some(new)).await;
+        live.page(new.json()["id"].as_str().unwrap(), "publish")
+            .await;
+    }
+    let mode = |m| {
+        for n in 0..20 {
+            let folder = live.public().join(format!("p-{n}"));
+            fs::set_permissions(&folder, fs::Permissions::from_mode(m)).unwrap();
+        }
+    };
+    let status = async || live.get("/api/editor/publish/status").await.json();
+    let until = async |state: &str| {
+        for _ in 0..200 {
+            let now = status().await;
+            if now["state"] == state {
+                return now;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        panic!("never {state}: {}", status().await);
+    };
+    mode(0o555);
+    if fs::write(live.public().join("p-1/probe"), "").is_ok() {
+        mode(0o755);
+        return; // root ignores the permission
+    }
+    let look = format!("/api/editor/sites/{}/appearance", live.f.site_id);
+    let mut next = live.get(&look).await.json();
+    next["links"] = json!([{ "label": "Our story", "href": "/about" }]);
+    let saved = live.send("PUT", &look, Some(next)).await;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.text);
+    let failed = until("failed").await;
+    let again = until("failed").await;
+    mode(0o755);
+    assert_eq!(failed["partly"], true, "{failed}");
+    assert_eq!(failed["again"], true, "{failed}");
+    assert!(failed["failedSince"].is_i64(), "{failed}");
+    assert_eq!(again["failedSince"], failed["failedSince"]);
+    let ok = until("ok").await;
+    assert_eq!(ok["partly"], false);
+    assert_eq!(ok["failedSince"], Value::Null);
+    for n in 0..20 {
+        let page = live.get(&format!("/p-{n}/")).await.text;
+        assert!(page.contains("Our story"), "{n}");
+    }
+}
+
 #[tokio::test]
 async fn a_host_without_the_latest_changes_is_named() {
     let live = Live::new().await;

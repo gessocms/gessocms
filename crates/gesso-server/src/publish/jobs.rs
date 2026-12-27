@@ -34,6 +34,26 @@ const LOCK_WAIT: Duration = Duration::from_secs(120);
 /// somebody publishes. It is done after an answer, never before one.
 const LOOK_EVERY: Duration = Duration::from_secs(60 * 60);
 
+/// Pauses before a rebuild that failed is tried again without anybody asking.
+/// The last one is repeated.
+const TRY_AGAIN: [Duration; 3] = match cfg!(test) {
+    true => [Duration::from_secs(1); 3],
+    false => [
+        Duration::from_secs(30),
+        Duration::from_secs(2 * 60),
+        Duration::from_secs(10 * 60),
+    ],
+};
+
+/// The site is not what it should be, since the first of these failures.
+#[derive(Debug, Clone, Copy)]
+struct Failing {
+    since: i64,
+    times: usize,
+    /// It may work without a change by a person, and is tried again.
+    again: bool,
+}
+
 /// How the last rebuild ended.
 #[derive(Debug, Clone, Default)]
 struct Outcome {
@@ -53,6 +73,7 @@ struct Queue {
     asked: u64,
     running_since: Option<i64>,
     last: Option<Outcome>,
+    failing: Option<Failing>,
 }
 
 pub struct Rebuild {
@@ -125,6 +146,20 @@ impl Rebuild {
         let _ = ended
             .wait_for(|_| self.queue().running_since.is_none())
             .await;
+    }
+
+    /// A rebuild failed. How long to wait before the next try, if there is one.
+    fn failed(&self, again: bool) -> Option<Duration> {
+        let mut queue = self.queue();
+        let failing = queue.failing.get_or_insert_with(|| Failing {
+            since: gesso_db::now_ms(),
+            times: 0,
+            again,
+        });
+        failing.times += 1;
+        failing.again = again;
+        let pause = TRY_AGAIN[failing.times.min(TRY_AGAIN.len()) - 1];
+        again.then_some(pause)
     }
 
     /// Requests up to `covered` can be answered. The rebuild goes on.
@@ -201,13 +236,16 @@ async fn run(state: AppState) {
     let mut left = None;
     // Something changed since hosts were last told.
     let mut changed = false;
+    let mut again;
+    let mut covered;
     loop {
         // Everything asked for before the database is read is covered.
-        let covered = state.rebuild.queue().asked;
+        covered = state.rebuild.queue().asked;
         let started = Instant::now();
         let result = export(&state, covered, left.take(), started).await;
         let mut outcome = Outcome::now(started);
         let mut told = None;
+        again = None;
         match result {
             Ok(done) => {
                 let report = done.report;
@@ -228,6 +266,7 @@ async fn run(state: AppState) {
                 // Not while the folder holds parts of two sites.
                 left = done.left;
                 if left.is_none() {
+                    state.rebuild.queue().failing = None;
                     told = Some(std::mem::take(&mut changed));
                 }
             }
@@ -236,6 +275,7 @@ async fn run(state: AppState) {
                 tracing::error!(error = %e, "the published site could not be updated");
                 outcome.error = Some(reason(&e));
                 state.rebuild.look_again();
+                again = state.rebuild.failed(may_pass(&e));
             }
         }
         let more = state.rebuild.end(covered, outcome);
@@ -248,6 +288,32 @@ async fn run(state: AppState) {
         }
     }
     look(&state).await;
+    if let Some(pause) = again {
+        tokio::spawn(try_again(state, covered, pause));
+    }
+}
+
+/// Whether the next try can work without a change by a person. The others are
+/// about what the site says.
+fn may_pass(error: &PublishError) -> bool {
+    matches!(
+        error,
+        PublishError::Io(_) | PublishError::Db(_) | PublishError::Busy(_)
+    )
+}
+
+/// The site may be a mix of old and new pages, so it does not wait for somebody
+/// to publish something.
+async fn try_again(state: AppState, covered: u64, pause: Duration) {
+    tokio::select! {
+        () = tokio::time::sleep(pause) => {}
+        () = state.leaving.going() => return,
+    }
+    // Whoever asked since then has a try of their own.
+    if state.rebuild.queue().asked == covered {
+        tracing::info!("trying again to bring the published site up to date");
+        request(&state);
+    }
 }
 
 impl Outcome {
@@ -585,6 +651,12 @@ struct Status {
     error: Option<String>,
     started_at: Option<i64>,
     finished_at: Option<i64>,
+    /// Since when it does not work. Stays while it is tried again.
+    failed_since: Option<i64>,
+    /// Some pages are new and others are not.
+    partly: bool,
+    /// Nobody has to do anything for the next try.
+    again: bool,
     duration_ms: Option<u64>,
     pages: usize,
     rendered: usize,
@@ -605,13 +677,18 @@ async fn status(
     // It can name any page of the site.
     let error = error.filter(|_| !user.0.reach().is_limited());
     let deploy = crate::deploy::summary(&state, user.can(Permission::ManageSettings)).await?;
+    let partly = live == Live::Failed && out_dir::is_unfinished(&state.public_dir);
     let queue = state.rebuild.queue();
     let last = queue.last.as_ref();
+    let failing = queue.failing.filter(|_| live == Live::Failed);
     Ok(Json(Status {
         state: live.as_str(),
         error,
         started_at: queue.running_since,
         finished_at: last.map(|o| o.finished_at),
+        failed_since: failing.map(|f| f.since),
+        partly,
+        again: failing.is_some_and(|f| f.again),
         duration_ms: last.map(|o| o.took.as_millis() as u64),
         pages: last.map_or(0, |o| o.pages),
         rendered: last.map_or(0, |o| o.rendered),

@@ -36,7 +36,7 @@ Look for the words you see. For the log of the server, run Gesso in a terminal o
 | AI prompt 422 about suggestions that wait | Keep or undo the AI suggestions on that page. |
 | Publish slug refused | Reserved names (`index`, `media`, `con`, …) or invalid slug. |
 | Scheduled page did not go live | Process was stopped (it publishes on restart if still due); nobody had approved it by then (schedule becomes `stale`); submitter lost publish permission. The submitter gets a notification with the reason. |
-| "The live site was not updated" | The reason is in the message and in **Settings → Live site**. Usually a full disk or a folder the process may not write to. Fix it and choose **Try again**. |
+| "The live site was not updated" | The reason is in the message and in **Settings → Live site**. Usually a full disk or a folder the process may not write to. Fix it and choose **Try again**. Gesso also tries again by itself after 30 seconds, 2 minutes and then every 10 minutes, unless only a change to the content can help. After a change of many pages, some can be new while the others are not: the message says so. |
 | No sitemap, no canonical links | The site has no public address. Set it under **Settings** or with `GESSO_SITE_URL`. |
 | Static export missing pages | Only **published** snapshots are written. Publish in the editor first. |
 | Public API 404 | No site matches `GESSO_PUBLIC_SITE` / `Host`, or several sites exist and none match. |

@@ -71,7 +71,7 @@ export function Live() {
   const deploy = said ? '' : deployLine(status?.deploy ?? (waits && waits > Date.now() ? { state: 'outdated', kind: '', dueAt: waits } : null));
   const deployFailed = !said && status?.deploy?.state === 'failed';
   const failed = state === 'failed';
-  const problem = String(failed ? status?.finishedAt : status?.deploy?.at);
+  const problem = String(failed ? status?.failedSince ?? status?.finishedAt : status?.deploy?.at);
   const news = failed || deployFailed ? seen !== problem : state === 'building' || status?.deploy?.state === 'running';
   const repaired = fixed && state === 'ok';
   const done = (!!went || repaired) && state === 'ok' && !backing && (!status?.deploy || !deploy || status?.deploy?.state === 'outdated');
@@ -162,7 +162,7 @@ export function Live() {
     <div>
       <strong>{title}</strong>
       {failed
-        ? <p>{t('pages.Live.your_changes_are_saved_visitors', { error })}</p>
+        ? <p>{status?.partly ? t('pages.Live.partly', { error }) : t('pages.Live.your_changes_are_saved_visitors', { error })}{status?.again && ' ' + t('pages.Live.again')}</p>
         : state === 'building'
           ? <p>{t('pages.Live.you_can_keep_working_this')}</p>
           : line && <p>{line}</p>}

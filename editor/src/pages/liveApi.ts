@@ -19,6 +19,12 @@ export type Status = {
   state: LiveState;
   error: string | null;
   finishedAt: number | null;
+  /** Since when it fails, while the server tries again and again. */
+  failedSince?: number | null;
+  /** Some pages are new and others are not. */
+  partly?: boolean;
+  /** The server tries again without anybody asking. */
+  again?: boolean;
   pages: number;
   deploy: DeployRun | null;
 };

@@ -2221,6 +2221,14 @@
     "Your changes are not saved yet, and are kept in this browser:",
     "Suas alterações ainda não estão salvas e ficam guardadas neste navegador:"
   ],
+  "Live.again": [
+    "Gesso tries again by itself.",
+    "O Gesso tenta de novo sozinho."
+  ],
+  "Live.partly": [
+    "{error} Your changes are saved. Some pages are new already, the others still show the previous version.",
+    "{error} Suas alterações estão salvas. Algumas páginas já são novas, as outras ainda mostram a versão anterior."
+  ],
   "Live.copied": [
     "Copied",
     "Copiado"
