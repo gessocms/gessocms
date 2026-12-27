@@ -37,6 +37,9 @@ services:
       # Optional. Left empty, Gesso prints a setup token in its log on first start.
       GESSO_SETUP_TOKEN: "${GESSO_SETUP_TOKEN:-}"
       GESSO_METRICS_TOKEN: "${GESSO_METRICS_TOKEN:-}"
+      # Optional: after how many hours without a new backup a monitor hears of it.
+      # Only the name here, so it is not there at all when deploy/.env has no line.
+      GESSO_BACKUP_MAX_AGE_HOURS:
       # Optional: mail for every site here. See the guide, "Mail of the server".
       # GESSO_MAIL_FROM: cms@example.com
       # GESSO_SMTP_HOST: mail.example.com

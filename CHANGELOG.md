@@ -204,7 +204,9 @@ There is no release yet. This is what the first one will contain.
 
 **Running it**
 
-- `gesso backup` and `gesso restore`. A whole site also moves to another server
+- `gesso backup` and `gesso restore`. For every night there is
+  `gesso backup --dir … --keep …`: files with a date, of which the newest stay.
+- A whole site also moves to another server
   and back on the first screen, with its pictures, people, passwords and saved
   keys. Passkeys do not work at another address, and AI apps are connected
   again.

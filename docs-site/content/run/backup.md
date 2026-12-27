@@ -19,13 +19,37 @@ group = "Every site"
 
 ## Every night, by itself
 
-On the server, let its scheduler run this and copy the file somewhere else:
+1. **Let the scheduler of the server run this every night**
 
 ```sh
-gesso backup --data-dir ./data --out gesso-snapshot.tar.gz
+gesso backup --data-dir ./data --dir ./backups --keep 14
 ```
 
-With `GESSO_BACKUP_MAX_AGE_HOURS=26`, your [monitor](@/run/monitor.md) tells you when a backup is missing.
+   Each file has its date in the name, such as `gesso-20261227-030000.tar.gz`, in UTC. When the new one is complete, the oldest go, so that 14 stay. A backup that fails removes nothing. Files that this command did not write stay as well.
+
+   With cron, that is this line. Name the whole path of the program, as cron does not look where you do:
+
+```txt
+0 3 * * * cd /srv/gesso && /usr/local/bin/gesso backup --data-dir ./data --dir ./backups --keep 14
+```
+
+   With Docker Compose, it is this command. The container can only write to `/data`, so the files are in `backups` there:
+
+<!-- not run: needs the containers of deploy/docker-compose.yml; crates/gesso/tests/operations.rs runs what the container is asked to do -->
+```sh
+docker compose -f deploy/docker-compose.yml exec -T gesso /gesso backup --dir /data/backups --keep 14
+```
+
+2. **Copy the files to another computer**
+   When the disk breaks, the backups beside the site are gone too. With Docker Compose, this puts them into the folder `backups` here first. It removes nothing there:
+
+<!-- not run: needs the containers of deploy/docker-compose.yml -->
+```sh
+docker compose -f deploy/docker-compose.yml cp gesso:/data/backups ./
+```
+
+3. **Make sure that somebody hears of a night without a backup**
+   Set `GESSO_BACKUP_MAX_AGE_HOURS=26`, with Docker Compose in `deploy/.env`. Your [monitor](@/run/monitor.md) then finds `backup` under `problems` when the last complete one is older. That works also when the scheduler itself has stopped. The command says what went wrong and ends with an error, which most schedulers can report too. Neither knows whether your copy on the other computer worked.
 
 ## Get everything back
 
@@ -33,8 +57,9 @@ With `GESSO_BACKUP_MAX_AGE_HOURS=26`, your [monitor](@/run/monitor.md) tells you
 2. **Restore the file**
    Gesso checks it first, shows what is in it and asks. What was there moves to a folder with the date.
 
+<!-- not run: the name of the file differs; crates/gesso/tests/operations.rs goes back like this -->
 ```sh
-gesso restore --data-dir ./data ./gesso-snapshot.tar.gz
+gesso restore --data-dir ./data ./backups/gesso-20261227-030000.tar.gz
 ```
 
 3. **Start Gesso**
@@ -59,6 +84,7 @@ Mails that were waiting in the backup are dropped, because most of them went out
 
 ## If it went wrong
 
+- **`already exists`** The command had `--out` with the name of a file that is there, and Gesso replaces no backup. Use `--dir` and `--keep` as above.
 - **It says that Gesso is running.** Stop it first. Two programs never use one data folder.
 - **The file is damaged.** Nothing was changed. Take the one before, or a copy from `backups` in the data folder.
 - **You restored the wrong one.** What was there is in `pre-restore-<date>` in the data folder.
@@ -89,7 +115,7 @@ Everything durable is under the data directory (`./data` or `/data`):
 | `media/` | Content-addressed originals and variants. |
 | `uploads/` | In-flight spool files. Usually empty at rest. |
 | `imports/` | Uploaded exports until their import is done. **Not in backups.** |
-| `backups/` | Archives created from **Settings → Backups**, and database copies from before upgrades. |
+| `backups/` | Archives created from **Settings → Backups**, those of `gesso backup --dir` if you name this folder, and database copies from before upgrades. |
 | `public/` | The published site. Not in backups: Gesso builds it again from the database. Beside it `.public.gesso-cache` and, on large sites, `.public.gesso-spare` (as large as the site without its hard-linked images). |
 | `pre-restore-<date>/` | What a restore replaced. Delete it once you are happy with the result. |
 | `gesso.lock` | Held while Gesso runs. |
@@ -110,4 +136,4 @@ Restore also reads backups made with an older version; the database is upgraded 
 
 The database is not a substitute for the media folder. Rows without files are broken images.
 
-The editor keeps its newest 20 backups on the server. `GESSO_BACKUPS_KEEP` changes that number.
+The editor keeps its newest 20 backups on the server. `GESSO_BACKUPS_KEEP` changes that number. **Settings → Backups** lists only those made there, and `gesso backup --keep` counts only those made with `--dir`, so neither removes a file of the other.

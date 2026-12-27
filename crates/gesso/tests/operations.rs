@@ -548,3 +548,154 @@ async fn json_logs_are_one_object_per_line() {
     let last: Value = serde_json::from_str(stderr(&out).lines().last().unwrap()).unwrap();
     assert_eq!(last["level"], "ERROR");
 }
+
+/// The command of the page about backups that begins like this, without the program.
+fn documented(start: &str) -> Vec<String> {
+    let page = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs-site/content/run/backup.md"
+    );
+    let page = fs::read_to_string(page).unwrap();
+    let found: Vec<&str> = page
+        .lines()
+        .filter_map(|line| line.strip_prefix(start))
+        .collect();
+    let [one] = found[..] else {
+        panic!("{start}: {found:?}");
+    };
+    one.split_whitespace().map(str::to_owned).collect()
+}
+
+fn names(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
+/// As the docs have it for every night, on a server and in the container.
+#[cfg(unix)]
+#[tokio::test]
+async fn the_backup_of_the_docs_works_night_after_night() {
+    use std::os::unix::fs::PermissionsExt;
+    let compose = "docker compose -f deploy/docker-compose.yml exec -T gesso /gesso ";
+    for (start, in_container) in [("gesso backup ", false), (compose, true)] {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path();
+        let data = home.join("data");
+        published_site(&data).await.close().await;
+        let mut args = documented(start);
+        if !in_container {
+            args.insert(0, "backup".to_owned());
+        }
+        let keep: usize = args.last().unwrap().parse().unwrap();
+        let args: Vec<String> = args
+            .iter()
+            .map(|arg| arg.replace("/data/", &format!("{}/", data.display())))
+            .collect();
+        let backups = match in_container {
+            true => data.join("backups"),
+            false => home.join("backups"),
+        };
+        // In the container only the folder with the data can be written to.
+        let elsewhere = home.join("read-only");
+        fs::create_dir(&elsewhere).unwrap();
+        fs::set_permissions(&elsewhere, fs::Permissions::from_mode(0o555)).unwrap();
+        let night = || {
+            let mut command = gesso(&args.iter().map(String::as_str).collect::<Vec<_>>());
+            if in_container {
+                command.current_dir(&elsewhere).env("GESSO_DATA_DIR", &data);
+                for name in ["HOME", "TMPDIR", "SQLITE_TMPDIR"] {
+                    command.env(name, &data);
+                }
+            } else {
+                command.current_dir(home);
+            }
+            command.output().unwrap()
+        };
+        let nightly = |names: Vec<String>| -> Vec<String> {
+            let made = |n: &String| n.starts_with("gesso-2");
+            names.into_iter().filter(made).collect()
+        };
+
+        let first = night();
+        assert!(first.status.success(), "{}", stderr(&first));
+        let oldest = nightly(names(&backups));
+        assert_eq!(oldest.len(), 1);
+        rename_page(&data, "Second night").await;
+        let second = night();
+        assert!(second.status.success(), "{}", stderr(&second));
+        let both = nightly(names(&backups));
+        assert_eq!(both.len(), 2);
+        assert_eq!(both[0], oldest[0]);
+
+        // Weeks later.
+        for day in 1..=keep {
+            let old = format!("gesso-202001{day:02}-030000.tar.gz");
+            fs::write(backups.join(old), b"old").unwrap();
+        }
+        let later = night();
+        assert!(later.status.success(), "{}", stderr(&later));
+        let left = nightly(names(&backups));
+        assert_eq!(left.len(), keep);
+        assert!(left.contains(&both[1]));
+        assert!(!left.contains(&"gesso-20200101-030000.tar.gz".to_owned()));
+
+        // Go back to the first night.
+        let archive = backups.join(&oldest[0]);
+        let mut back = gesso(&["restore", "--yes", "--data-dir"]);
+        let back = back.arg(&data).arg(&archive).output().unwrap();
+        assert!(back.status.success(), "{}", stderr(&back));
+        let pool = open(&data).await;
+        let title: String = sqlx::query_scalar("SELECT title FROM pages")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(title, "First title");
+        pool.close().await;
+    }
+}
+
+/// The disk is full in the middle: no file can grow any further.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_backup_that_breaks_off_removes_nothing_and_says_so() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (data, dir) = (tmp.path().join("data"), tmp.path().join("backups"));
+    published_site(&data).await.close().await;
+    let database = fs::metadata(data.join("gesso.db")).unwrap().len();
+    // More than the database, and nothing that a compressor makes smaller.
+    let mut n = 1_u64;
+    let noise: Vec<u8> = (0..database)
+        .flat_map(|_| {
+            n ^= n << 13;
+            n ^= n >> 7;
+            n ^= n << 17;
+            n.to_le_bytes()
+        })
+        .collect();
+    fs::create_dir_all(data.join("media")).unwrap();
+    fs::write(data.join("media/large.bin"), noise).unwrap();
+    fs::create_dir(&dir).unwrap();
+    fs::write(dir.join("gesso-20200101-030000.tar.gz"), b"good").unwrap();
+
+    // In blocks of 512 or 1024 bytes, whichever this shell has.
+    let limit = (database * 2 / 512).to_string();
+    let out = Command::new("sh")
+        .args([
+            "-c",
+            "trap '' XFSZ; ulimit -f \"$1\"; shift; exec \"$@\"",
+            "sh",
+        ])
+        .args([&limit, env!("CARGO_BIN_EXE_gesso"), "backup", "--keep", "1"])
+        .args([Path::new("--data-dir"), &data, Path::new("--dir"), &dir])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(stderr(&out).contains("gesso: "), "{}", stderr(&out));
+    assert_eq!(names(&dir), ["gesso-20200101-030000.tar.gz"]);
+    let left = names(&data).into_iter().filter(|n| n.contains("-vac-"));
+    assert_eq!(left.count(), 0);
+}

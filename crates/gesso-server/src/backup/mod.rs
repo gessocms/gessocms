@@ -7,6 +7,7 @@
 //! `--include-key`. Unpacking verifies checksums and refuses path traversal and
 //! symlinks. Installing an archive is in [`restore`].
 
+mod dated;
 pub(crate) mod erase;
 #[cfg(test)]
 mod http_tests;
@@ -20,7 +21,7 @@ pub use restore::RestoreArgs;
 pub use routes::router;
 
 use crate::config::Config;
-use crate::datadir::{create_private_file, restrict_dir, restrict_file};
+use crate::datadir::{create_private_file, restrict_dir, restrict_file, sync_dir};
 use crate::secretbox::{self, KEY_FILE};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
@@ -43,6 +44,18 @@ pub struct BackupArgs {
     /// Archive to write. Default: `gesso-<unix-ms>.tar.gz` in the current directory.
     #[arg(long, value_name = "FILE")]
     pub out: Option<PathBuf>,
+
+    /// Write into this folder instead, with the date in the name, for a scheduler
+    /// that runs the same command again and again. It is made when it is missing.
+    #[arg(long, value_name = "FOLDER", conflicts_with = "out")]
+    pub dir: Option<PathBuf>,
+
+    /// With --dir: once the new archive is complete, remove those that this
+    /// command wrote there before, except for the newest ones, so many in all.
+    /// Without it nothing is removed.
+    #[arg(long, value_name = "COUNT", requires = "dir",
+          value_parser = clap::value_parser!(u32).range(1..))]
+    pub keep: Option<u32>,
 
     /// Also pack `secret.key`, which opens the passwords and API keys saved in
     /// the database. Anyone who gets such an archive can read them.
@@ -76,18 +89,36 @@ struct ManifestFile {
 
 /// `gesso backup`: snapshot the database and media directory.
 pub async fn run_cli(config: &Config, args: BackupArgs) -> Result<(), Box<dyn std::error::Error>> {
-    let out = match args.out {
-        Some(path) => path,
-        None => PathBuf::from(format!("gesso-{}.tar.gz", gesso_db::now_ms())),
-    };
-    write_backup(config, &out, args.include_key).await?;
-    println!("wrote {}", out.display());
+    let mut stuck = Vec::new();
+    if let Some(dir) = &args.dir {
+        let night = dated::write(config, dir, args.keep, args.include_key).await?;
+        println!("wrote {}", night.written.display());
+        for old in night.removed {
+            println!("removed {}", old.display());
+        }
+        stuck = night.stuck;
+    } else {
+        let out = match args.out {
+            Some(path) => path,
+            None => PathBuf::from(format!("gesso-{}.tar.gz", gesso_db::now_ms())),
+        };
+        write_backup(config, &out, args.include_key).await?;
+        println!("wrote {}", out.display());
+    }
     if !args.include_key && config.data_dir.join(KEY_FILE).is_file() {
         println!(
             "{} is not in this archive. Keep a separate copy, or saved passwords and API keys \
              must be entered again after a restore on another machine.",
             config.data_dir.join(KEY_FILE).display()
         );
+    }
+    // The new one is good, but the folder would grow and nobody would know.
+    if let Some((path, error)) = stuck.first() {
+        return Err(Box::new(BackupError::Message(format!(
+            "the new backup is complete, but the old one {} could not be removed ({})",
+            path.display(),
+            crate::startup::plain(error)
+        ))));
     }
     Ok(())
 }
@@ -269,7 +300,9 @@ fn pack_snapshot(
             append_file(&mut tar, path, &name)?;
         }
         append_bytes(&mut tar, MANIFEST_NAME, &manifest_bytes)?;
-        tar.finish()?;
+        // Dropping the encoder would write its last bytes too, and say nothing
+        // when the disk is full. Older archives may go once this one is stored.
+        tar.into_inner()?.finish()?.sync_all()?;
     }
     if out.exists() {
         return Err(BackupError::Message(format!(
@@ -280,6 +313,8 @@ fn pack_snapshot(
     fs::rename(archive_tmp, out)
         .map_err(|e| BackupError::Message(format!("could not write {}: {e}", out.display())))?;
     restrict_file(out)?;
+    let folder = out.parent().filter(|p| !p.as_os_str().is_empty());
+    sync_dir(folder.unwrap_or(Path::new(".")))?;
     Ok(())
 }
 
