@@ -5,6 +5,7 @@ use crate::backup;
 use crate::config::{Config, LogFormat, DEFAULT_ORIGIN};
 use crate::datadir::{self, DataLock, LockError};
 use crate::http::AppState;
+use crate::secretbox;
 use gesso_db::DbError;
 use sqlx::SqlitePool;
 use std::fs;
@@ -55,6 +56,18 @@ pub fn claim_data_dir(config: &Config) -> Result<DataLock, Problem> {
         .ensure_data_dirs()
         .map_err(|e| data_dir_problem(dir, &e))?;
     Ok(lock)
+}
+
+/// The site for a command that works on it while Gesso does not run. It holds
+/// the lock of [`claim_data_dir`].
+pub(crate) async fn open_alone(
+    config: &mut Config,
+) -> Result<AppState, Box<dyn std::error::Error>> {
+    let keys = secretbox::load(config)?;
+    let pool = open_database(config).await?;
+    secretbox::migrate(&pool, &keys).await?;
+    config.secret = Some(keys.current);
+    Ok(AppState::new(config, pool))
 }
 
 fn in_use(dir: &Path) -> Problem {

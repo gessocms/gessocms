@@ -97,6 +97,7 @@ pub async fn run(mut config: Config) -> Result<(), Box<dyn std::error::Error>> {
         Some(config::Command::Types(args)) => cli::types(args).await,
         Some(config::Command::Addon(args)) => addons::run_cli(&args),
         Some(config::Command::Join(args)) => brand::run_cli(&mut config, args).await,
+        Some(config::Command::Import(args)) => import::jobs::run_cli(&mut config, args).await,
         None => serve(config).await,
     }
 }

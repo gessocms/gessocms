@@ -18,8 +18,9 @@ use axum::http::StatusCode;
 use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
 use gesso_core::content::new_id;
-use gesso_core::roles::Permission;
+use gesso_core::roles::{Access, Permission};
 use gesso_db::imports::{self, Entry, Filter, Job, Live, NewJob, Outcome, State, Step};
+use gesso_db::sessions::Asked;
 use gesso_db::{approvals, audit, pages, users, DbError};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -109,7 +110,7 @@ async fn known_site(state: &AppState, id: &str) -> Res<()> {
 }
 
 /// The address of the old site, or of a feed, as somebody types it.
-fn address(raw: &str, field: &'static str) -> Res<Option<String>> {
+pub(super) fn address(raw: &str, field: &'static str) -> Res<Option<String>> {
     let raw = raw.trim();
     if raw.is_empty() {
         return Ok(None);
@@ -205,15 +206,27 @@ fn multipart_err(e: &MultipartError) -> Fail {
     }
 }
 
-fn too_large() -> Fail {
+/// What somebody can do whose file is above the limit.
+fn larger() -> String {
     let max = max_input() / (1024 * 1024);
+    format!("This file is larger than {max} MB. Export the pictures separately, or in parts.")
+}
+
+/// Whether a file of this length can be imported.
+pub(super) fn fits(len: u64) -> Result<(), String> {
+    match len {
+        0 => Err("The file is empty.".into()),
+        len if len > Limits::default().max_input => Err(larger()),
+        _ => Ok(()),
+    }
+}
+
+fn too_large() -> Fail {
     Fail::Body(
         StatusCode::PAYLOAD_TOO_LARGE,
         Box::new(json!({
             "error": "payload_too_large", "field": "file",
-            "message": format!(
-                "This file is larger than {max} MB. Export the pictures separately, or in parts."
-            ),
+            "message": larger(),
         })),
     )
 }
@@ -364,7 +377,7 @@ fn summary(job: &Job, by: Option<&str>) -> Map<String, Value> {
 }
 
 /// A job with its progress and what can be done with it.
-async fn view(state: &AppState, job: &Job) -> Res<Value> {
+pub(super) async fn view(state: &AppState, job: &Job) -> Res<Value> {
     let by = match &job.user_id {
         Some(id) => users::get(&state.pool, id).await?.map(|u| u.name),
         None => None,
@@ -509,16 +522,16 @@ async fn show(
 }
 
 /// A plan and everything it was made from.
-struct Made {
-    bundle: Arc<ImportBundle>,
-    current: Current,
-    choices: Choices,
-    plan: ImportPlan,
-    rights: Rights,
+pub(super) struct Made {
+    pub(super) bundle: Arc<ImportBundle>,
+    pub(super) current: Current,
+    pub(super) choices: Choices,
+    pub(super) plan: ImportPlan,
+    pub(super) rights: Rights,
 }
 
 /// Plan a job for the person who asks, on the site as it is now.
-async fn make_plan(state: &AppState, job: &Job, user: &AuthUser) -> Res<Made> {
+pub(super) async fn make_plan(state: &AppState, job: &Job, may: Access) -> Res<Made> {
     if job.state != State::Review {
         return Err(ApiError::conflict("This import has no plan to look at.").into());
     }
@@ -537,12 +550,16 @@ async fn make_plan(state: &AppState, job: &Job, user: &AuthUser) -> Res<Made> {
         current,
         choices,
         plan,
-        rights: Rights::of(user.0.access(), approval),
+        rights: Rights::of(may, approval),
     })
 }
 
 async fn plan_json(state: &AppState, job: &Job, user: &AuthUser) -> Res<Json<Value>> {
-    let made = make_plan(state, job, user).await?;
+    Ok(Json(plan_value(state, job, user.0.access()).await?))
+}
+
+pub(super) async fn plan_value(state: &AppState, job: &Job, may: Access) -> Res<Value> {
+    let made = make_plan(state, job, may).await?;
     let members = imports::members(&state.pool).await?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     let front = match pages::front_in(&mut conn, &job.site_id).await? {
@@ -552,25 +569,9 @@ async fn plan_json(state: &AppState, job: &Job, user: &AuthUser) -> Res<Json<Val
     let address = crate::publish::address_of_site(state, &mut conn, &job.site_id).await?;
     drop(conn);
     let view = tokio::task::spawn_blocking(move || {
-        let Made {
-            bundle,
-            current,
-            choices,
-            plan,
-            rights,
-        } = made;
-        plan_view::view(
-            &bundle,
-            &plan,
-            &current,
-            &choices,
-            &members,
-            &rights,
-            front.as_deref(),
-            address.is_some(),
-        )
+        plan_view::view(&made, &members, front.as_deref(), address.is_some())
     });
-    Ok(Json(view.await.map_err(|_| ApiError::internal())?))
+    Ok(view.await.map_err(|_| ApiError::internal())?)
 }
 
 async fn show_plan(
@@ -644,13 +645,14 @@ async fn start(
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     alone(&mut conn, &job).await?;
     drop(conn);
-    let made = make_plan(&state, &job, &user).await?;
+    let made = make_plan(&state, &job, user.0.access()).await?;
     if let Some(problem) = run::problems(&made.plan, &made.current.snapshot).first() {
         return Err(Stop::problem(problem.as_str()).into());
     }
     let ip = ip.to_string();
     let parts = (&*made.bundle, &made.plan, &made.current, &made.choices);
-    if !run::begin(&state, &job, (&user, &ip), parts, &made.rights).await? {
+    let who = (Asked::By(&user.0), user.0.user_id.as_str(), Some(&*ip));
+    if !run::begin(&state, &job, who, parts, &made.rights).await? {
         return Err(ApiError::conflict(
             "This import has started already, or another one is at work on this site.",
         )

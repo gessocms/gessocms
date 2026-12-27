@@ -55,7 +55,11 @@ fn site_url(raw: &str) -> Result<String, &'static str> {
 
 /// Flags and env vars for the `gesso` binary.
 #[derive(Debug, Clone, Parser)]
-#[command(name = "gesso", version, about = "fast, open-source visual CMS")]
+#[command(
+    name = "gesso",
+    version,
+    about = "Open-source CMS: click your website and change it"
+)]
 pub struct Config {
     /// Address to listen on.
     #[arg(long, env = "GESSO_ADDR", default_value = "127.0.0.1:4848")]
@@ -304,6 +308,9 @@ pub enum Command {
     /// Make this website one of a head office, with the invitation from there.
     /// Gesso must not be running. The next start fetches the pages.
     Join(crate::brand::JoinArgs),
+    /// Move in from another system: show what is in its export, and bring it to
+    /// this website. Gesso must not be running.
+    Import(crate::import::jobs::ImportArgs),
 }
 
 /// One IP or CIDR that may set `X-Forwarded-For`.

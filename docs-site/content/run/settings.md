@@ -34,7 +34,7 @@ Flags and env vars are equivalent unless noted. The Docker image sets the first 
 | `--media-memory-mib` | `GESSO_MEDIA_MEMORY_MIB` | `512`, or half of the memory when that is less | Shared decode memory budget. |
 | `--secret` | `GESSO_SECRET` | `{data_dir}/secret.key` | Encrypts saved mail passwords, webhook secrets, deploy credentials, AI keys, the client secret of the identity provider and two-step sign-in secrets. At least 16 characters. Never logged. When unset, a random key is generated on first start. See [Security](@/run/security.md#secrets-at-rest). |
 | `--setup-token` | `GESSO_SETUP_TOKEN` | unset | Required to create the first owner when set. At least 16 characters. Never logged. When unset, Gesso prints one at startup. A browser on the same computer does not need it if the process binds loopback **and** `--origin` is localhost. |
-| `--mail-from` | `GESSO_MAIL_FROM` | unset | Address that mail of this server comes from. Needs one of the next two. See [Mail of the server](@/run/mail.md#for-whoever-runs-the-server). |
+| `--mail-from` | `GESSO_MAIL_FROM` | unset | Address that mail of this server comes from. Needs one of the next two. See [Let the site send mail](@/run/mail.md#for-whoever-runs-the-server). |
 | `--smtp-host` / `--smtp-port` | `GESSO_SMTP_HOST` / `GESSO_SMTP_PORT` | unset / `587` | 465 is TLS from the start, any other port STARTTLS. |
 | `--resend-api-key` | `GESSO_RESEND_API_KEY` | unset | Resend in place of SMTP. Never logged. |
 | `--smtp-username` / `--smtp-password` | `GESSO_SMTP_USERNAME` / `GESSO_SMTP_PASSWORD` | unset | Never logged. Prefer the variables: others on the machine can read a command line. |
@@ -70,18 +70,19 @@ Without a subcommand, `gesso` serves the editor and APIs. `gesso --version` prin
 
 | Command | Does |
 | --- | --- |
-| `gesso publish --out <dir>` | Writes the static site. See [Publish](@/write/publish.md). |
+| `gesso publish --out <dir>` | Writes the static site. See [Publish, and see what is online](@/write/publish.md). |
 | `gesso backup [--out <file>]` | Writes the database and media to one archive. Works while Gesso runs. |
-| `gesso restore [--yes] <file>` | Puts a backup in place and keeps what was there. See [Operations](@/run/backup.md#what-a-backup-holds). |
-| `gesso switch --read-only on --offline on` | Closes the site to changes or to visitors, and ends that again with `off`. What an owner closed in the settings stays closed, and the command tells you. Works while Gesso runs. See [Publish](@/run/close.md#what-the-switches-do). |
-| `gesso mcp [--url <address>]` | Connects a desktop AI app on this computer to the Gesso that runs. See [AI apps](@/write/claude.md). |
-| `gesso erase [--yes]` | Deletes the site, its files, all people, the key and the backups in the data directory. See [Operations](@/run/close.md#delete-everything). |
-| `gesso content <ls\|get\|set\|publish>` | Reads and writes pages and items of a site with an API key. See [Command line](@/build/command-line.md). |
-| `gesso schema <pull\|push>` | Keeps the content types of a site in a file. See [Command line](@/build/command-line.md). |
-| `gesso media upload <file>` | Sends a file to the media library. See [Command line](@/build/command-line.md). |
-| `gesso types [--out <file>]` | Writes TypeScript types of your content types. See [Command line](@/build/command-line.md#types). |
-| `gesso addon <folder or file>` | Checks an add-on, makes one file of it and prints its SHA-256. See [Add-ons](@/build/extension.md#the-folder). |
+| `gesso restore [--yes] <file>` | Puts a backup in place and keeps what was there. See [Back up and restore](@/run/backup.md#what-a-backup-holds). |
+| `gesso switch --read-only on --offline on` | Closes the site to changes or to visitors, and ends that again with `off`. What an owner closed in the settings stays closed, and the command tells you. Works while Gesso runs. See [Close or delete the site](@/run/close.md#what-the-switches-do). |
+| `gesso mcp [--url <address>]` | Connects a desktop AI app on this computer to the Gesso that runs. See [Work with Claude or ChatGPT](@/write/claude.md). |
+| `gesso erase [--yes]` | Deletes the site, its files, all people, the key and the backups in the data directory. See [Close or delete the site](@/run/close.md#delete-everything). |
+| `gesso content <ls\|get\|set\|publish>` | Reads and writes pages and items of a site with an API key. See [Work from the command line](@/build/command-line.md). |
+| `gesso schema <pull\|push>` | Keeps the content types of a site in a file. See [Work from the command line](@/build/command-line.md). |
+| `gesso media upload <file>` | Sends a file to the media library. See [Work from the command line](@/build/command-line.md). |
+| `gesso types [--out <file>]` | Writes TypeScript types of your content types. See [Work from the command line](@/build/command-line.md#types). |
+| `gesso addon <folder or file>` | Checks an add-on, makes one file of it and prints its SHA-256. See [Write an extension](@/build/extension.md#the-folder). |
+| `gesso import <file>` | Shows what is in an export of another system, and imports it after a yes. Gesso must not be running. See [All about importing](@/run/import.md#from-the-command-line). |
 | `gesso join <invitation>` | Makes this empty website one of a head office. See [One brand, many websites](@/run/brand-network.md#connect). |
-| `gesso reset-owner [--user <email>]` | Prints a one-time link for a locked-out owner. See [Lost access](@/run/lost-access.md#good-to-know). |
+| `gesso reset-owner [--user <email>]` | Prints a one-time link for a locked-out owner. See [Get back into your account](@/run/lost-access.md#good-to-know). |
 
-Every server flag except `--healthcheck` also has a `GESSO_*` environment variable. The complete table is on [Deploy](@/run/settings.md).
+Every server flag except `--healthcheck` also has a `GESSO_*` environment variable. The tables above list them all.

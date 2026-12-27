@@ -72,6 +72,8 @@ There is no release yet. This is what the first one will contain.
 - Services that all websites have, except some. Locations ask to switch them on
   or off, and add sections of their own in places that head office keeps.
 - `gesso join` connects a new, empty website to its head office.
+- `gesso import` shows what an export holds and imports it after a yes, on the
+  server and without a browser.
 
 **Design**
 

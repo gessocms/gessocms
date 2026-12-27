@@ -118,6 +118,26 @@ What needs another look afterwards:
 
 The report of the import lists what was left out on each page.
 
+## From the command line
+
+On the server, `gesso import` does the same without a browser. Stop Gesso first. The command shows how many entries, pages and pictures come in and how many of them go online, and asks before it begins:
+
+<!-- not run: it needs the export of a site -->
+```sh
+gesso import --data-dir ./data export.xml
+```
+
+`--drafts` brings everything in as drafts, `--yes` begins without the question, for scripts, and `--site-url` names the old site when the file does not. It imports in the name of the owner. If there are several, choose one with `--user`. With Docker Compose:
+
+<!-- not run: it needs the export of a site -->
+```sh
+docker compose -f deploy/docker-compose.yml stop gesso
+docker compose -f deploy/docker-compose.yml run --rm -v "$PWD/export.xml:/export.xml:ro" gesso import /export.xml
+docker compose -f deploy/docker-compose.yml start gesso
+```
+
+Everything else is a choice of the editor: which content types and fields, the menu, the look, the writers and the differences between locations. The command takes what the editor suggests. The report is in the editor too, and there you take the import back or go on with one that stopped.
+
 ## Many locations
 
 One export with a page or an entry for each location, or one website for each: both become a content type called **Locations**, with one design for the page of every location.
@@ -136,7 +156,7 @@ The import turns on the add-on **Locations** and sets it up with what it found. 
 - **Who offers what** has the services, with the exceptions and prices that you kept.
 - A sentence in other words is the **own version** of that location, in a part of the layout that is **Free to change**. **Use the shared one again** ends it.
 - A section that only one location has is under **Added by locations**, when it is made of headings, texts, pictures and buttons. Anything else stays in the field **Only at this location**.
-- **Change for many** changes a price, an opening time or a section for all of them, as [Locations](@/run/locations.md) says.
+- **Change for many** changes a price, an opening time or a section for all of them, as [Many locations in one website](@/run/locations.md) says.
 
 A picture or a link that differs is a field of each location. If your site has locations already, the new ones join them and take your layout. If those are in another content type, the import says which one to choose. Taking the import back takes this back too.
 

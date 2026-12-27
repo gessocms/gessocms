@@ -6,7 +6,7 @@ weight = 82
 group = "Programs"
 +++
 
-These paths can change with every version. For your own programs use the [API for reading](@/build/content-api.md) and the [one for writing](@/build/write-api.md): they stay as they are.
+These paths can change with every version. For your own programs use the [public API for reading](@/build/content-api.md) and the [one for writing](@/build/write-api.md): they stay as they are.
 
 ## Conventions
 
@@ -23,7 +23,7 @@ These paths can change with every version. For your own programs use the [API fo
 
 The editor sets `gesso_csrf` on `GET /editor/`. Session cookie: `__Host-gesso_session`.
 
-**Permissions.** `/api/editor/*` requires a session. Reading works for any role unless noted. Every mutation needs a named permission: `edit`, `comment`, `publish`, `approve`, `design`, `manageSchema`, `manageAppearance`, `delete`, `purge`, `manageTeam`, `manageSettings`, `messages` or `bypassApproval`. [Roles & review](@/run/roles.md#all-rights) lists which role holds which. An editor holds `design`, `manageSchema` and `manageAppearance` only when an owner [allows it](@/run/roles.md#may-change-the-design). A missing permission is **403** `forbidden`. For somebody whose [role](@/run/roles.md#roles-of-your-own) counts in a part of the site, everything outside is **403** `outside`, and lists leave it out. In the tables below, **owner** means `manageSettings` or `manageTeam`. Anyone signed in may mark their own notifications read and save their notification preferences.
+**Permissions.** `/api/editor/*` requires a session. Reading works for any role unless noted. Every mutation needs a named permission: `edit`, `comment`, `publish`, `approve`, `design`, `manageSchema`, `manageAppearance`, `delete`, `purge`, `manageTeam`, `manageSettings`, `messages` or `bypassApproval`. [Who may do what](@/run/roles.md#all-rights) lists which role holds which. An editor holds `design`, `manageSchema` and `manageAppearance` only when an owner [allows it](@/run/roles.md#may-change-the-design). A missing permission is **403** `forbidden`. For somebody whose [role](@/run/roles.md#roles-of-your-own) counts in a part of the site, everything outside is **403** `outside`, and lists leave it out. In the tables below, **owner** means `manageSettings` or `manageTeam`. Anyone signed in may mark their own notifications read and save their notification preferences.
 
 **Approval.** If the site requires approval, a change to live content without it is **409** `approval_required`. See [Approval policy](#approval-policy).
 
@@ -321,7 +321,7 @@ The older form `{ "slug"?, "status"?, "data"? }`, which replaces all of `data`, 
 | Type | Value | Options |
 | --- | --- | --- |
 | `text`, `longtext` | text | `min`, `max` (characters), `pattern` |
-| `richtext` | [HTML](#rich-text) | `min`, `max` (characters of the text) |
+| `richtext` | [the HTML of formatted text](#rich-text) | `min`, `max` (characters of the text) |
 | `number` | number | `min`, `max` |
 | `date` | `2026-12-31` | |
 | `datetime` | `2026-12-31T09:30:00Z` | |
@@ -542,7 +542,7 @@ What guests open is under `/_preview/{secret}/`. It is HTML for people, not an A
 | `POST` | `/pages/{page}/comments/{thread}` | `{ "action": "resolve" \| "reopen" }` |
 | `DELETE` | `/pages/{page}/comments/{thread}` | Needs `publish`. Deletes a thread that a guest began, with every answer. **409** for one of the team. **204** |
 | `GET` | `/sites/{site}/inbox` | Needs `comment`. `{ "comments", "reviews", "requests" }`. A review has `by` and `at`: who sent it or asked for changes, and when. |
-| `GET` | `/sites/{site}/desk` | Any signed-in user. `{ "waiting", "more", "seen", "comments", "messages", "url" }`: the list on Home and in the bell. `waiting` holds reviews and requests to decide, suggestions of AI apps, drafts of AI apps that nobody has read, and unread notifications, with `kind`, `id`, `title`, `by`, `note`, `at`, `guest` and `count`. `more` is what it leaves out, `seen` goes back when something is marked as read, `comments` counts open conversations. |
+| `GET` | `/sites/{site}/desk` | Any signed-in user. `{ "waiting", "more", "seen", "comments", "messages", "url", "onlyHere" }`: the list on Home and in the bell. `waiting` holds reviews and requests to decide, suggestions of AI apps, drafts of AI apps that nobody has read, and unread notifications, with `kind`, `id`, `title`, `by`, `note`, `at`, `guest` and `count`. `more` is what it leaves out, `seen` goes back when something is marked as read, `comments` counts open conversations. `onlyHere` is there and `true` while the site answers at an address that only this computer can open. |
 | `GET` | `/people` | Needs `comment`. `{ "people": [{ "id", "name" }] }`, for mentions. `@Name` in a comment notifies that person. |
 | `GET` | `/notifications` | Any signed-in user. `{ "unreadCount", "notifications": [{ "id", "kind", "siteId", "pageId", "itemId", "pageTitle", "threadId", "reviewId", "detail", "actorName", "guest", "count", "createdAt", "readAt" }], "seen": { "at", "guests" } }`. Up to 100 about the team and 20 with `guest`, unread ones first; `unreadCount` counts all. One with `guest` stands for all comments of guests on a draft: `count` says how many are new, and the rest is about the last one. Its `actorName` is what somebody with a preview link entered. |
 | `POST` | `/notifications/{id}/read?at=&guests=` | `at` and `guests` are the `seen` of the list that somebody read. What came later stays unread. Without them, it is read up to now. **204** (viewers allowed) |
@@ -647,7 +647,7 @@ What the review of a suggestion uses. `{change}` is its id, such as `ch_4k2p`. R
 
 ### AI apps
 
-What the screen **AI apps** uses. The interface for the apps themselves is `/mcp`; see [AI apps](@/write/claude.md).
+What the screen **AI apps** uses. The interface for the apps themselves is `/mcp`; see [Work with Claude or ChatGPT](@/write/claude.md).
 
 | Method | Path | Notes |
 | --- | --- | --- |
@@ -662,7 +662,7 @@ What the screen **AI apps** uses. The interface for the apps themselves is `/mcp
 
 ### Extensions
 
-Nine first-party exporters. Any role may `GET`; only owners install, enable, disable, and configure.
+The [tools that come with Gesso](@/run/addons.md#the-tools-that-come-with-gesso). Any role may `GET`; only owners install, enable, disable, and configure.
 
 | Method | Path | Notes |
 | --- | --- | --- |
@@ -673,7 +673,7 @@ Nine first-party exporters. Any role may `GET`; only owners install, enable, dis
 | `POST` | `/sites/{site}/extensions/{id}/disable` | **200** item |
 | `PUT` | `/sites/{site}/extensions/{id}/config` | `{ "config" }` merged against the extension schema. **200** item |
 
-Catalog ids: `reading-time`, `home-link`, `table-of-contents`, `external-links-noopener`, `rss-feed`, `llms-txt`, `json-ld-article`, `contact-form`, `publish-stats`. `locations` is there too, see [Locations](@/run/locations.md).
+Catalog ids: `reading-time`, `home-link`, `table-of-contents`, `external-links-noopener`, `rss-feed`, `llms-txt`, `json-ld-article`, `contact-form`, `publish-stats`. `locations` is there too, see [Many locations in one website](@/run/locations.md).
 
 ### Deploy
 
@@ -706,8 +706,8 @@ An import is a job. It is read, waits in `review` for a decision, runs, and can 
 | `GET` | `/sites/{site}/imports` | `{ "imports" }`, newest first, at most 50. |
 | `POST` | `/sites/{site}/imports` | `multipart/form-data`: `file` (≤ 512 MiB), optional `site_url`. **201** with the job. **413** above the limit, **409** with ten open imports. |
 | `POST` | `/sites/{site}/imports/feed` | `{ "url", "site_url"? }`. **201**. |
-| `GET` | `/imports/{id}` | `state` (`reading`, `review`, `running`, `cancelled`, `failed`, `done`, `undoing`, `undone`), `is_undo`, `problem`, `can` with what may be done now, `next` with what is left to do once it is done (`needs_address`, `drafts`, `needs_approval`, `planned`, `has_menu`, and `hidden`: `[{ "id", "title", "path" }]`, drafts of pages without which visitors do not find what is online now), and `progress`: for each step `total`, `pending`, `done`, `reused`, `skipped`, `failed`, `undone`, `to_publish`, `published`. The step `file` also says how many of `failed` another site has not given (`away`). |
-| `GET` | `/imports/{id}/plan` | What it would make, with `choices`, samples, conflicts, old addresses and `notes`. **409** unless in `review`. |
+| `GET` | `/imports/{id}` | `state` (`reading`, `review`, `running`, `cancelled`, `failed`, `done`, `undoing`, `undone`), `is_undo`, `problem`, `can` with what may be done now, `next` with what is left to do once it is done (`needs_address`, `feeds_wait` with the number of old feeds that lead nowhere until then, `drafts`, `needs_approval`, `planned`, `has_menu`, and `hidden`: `[{ "id", "title", "path" }]`, drafts of pages without which visitors do not find what is online now), and `progress`: for each step `total`, `pending`, `done`, `reused`, `skipped`, `failed`, `undone`, `to_publish`, `published`. The step `file` also says how many of `failed` another site has not given (`away`). |
+| `GET` | `/imports/{id}/plan` | What it would make, with `choices`, samples, conflicts, old addresses and `notes`. `redirects` counts the old feeds too, and `feeds_wait` those that need the address of the site first. **409** unless in `review`. |
 | `PUT` | `/imports/{id}/choices` | All `choices`, as the plan has them. Returns the new plan. |
 | `POST` | `/imports/{id}/run` | Starts it. |
 | `POST` | `/imports/{id}/cancel` | Stops it. What is made stays. |
@@ -763,7 +763,7 @@ An import is a job. It is read, waits in `review` for a decision, runs, and can 
 
 ## Webhooks and extensions
 
-Prefix: `/api/editor`. Session required. Mutations are **owner** only. Events, headers and signature checks are described in [Integrations](@/build/webhooks.md#ask-how-publishing-goes).
+Prefix: `/api/editor`. Session required. Mutations are **owner** only. Events, headers and signature checks are described in [Webhooks](@/build/webhooks.md#ask-how-publishing-goes).
 
 | Method | Path | Who | Notes |
 | --- | --- | --- | --- |
@@ -795,7 +795,7 @@ Prefix: `/api/editor`. Session required. Mutations are **owner** only. Events, h
 | Method | Path | Notes |
 | --- | --- | --- |
 | `GET` | `/healthz` | `ok`. No auth, no rate limit, no cookies. |
-| `GET` | `/healthz/details` | JSON for a monitor. Same access as `/metrics`. See [Operations](@/run/monitor.md#what-the-answer-says). |
+| `GET` | `/healthz/details` | JSON for a monitor. Same access as `/metrics`. See [Watch over the server](@/run/monitor.md#what-the-answer-says). |
 | `GET` | `/metrics` | Prometheus text. Owner session, loopback TCP peer with no `X-Forwarded-For`/`Forwarded`/`X-Real-IP`, or `GESSO_METRICS_TOKEN` (`Authorization: Bearer` or `X-Gesso-Metrics-Token`). Else 401/403. Distinct from `POST /metrics/{site}`. |
 | `GET` | `/` | Published `index.html` from `--public-dir` (default `{data_dir}/public`). 307 to `/editor/` until a site is published. |
 | `GET` | `/editor/` | Embedded UI. Sets `gesso_csrf` if missing. |

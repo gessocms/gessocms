@@ -12,7 +12,6 @@ use super::{
     Stop, SOURCE,
 };
 use crate::appearance::{Appearance, StarterLook};
-use crate::auth::AuthUser;
 use crate::content::live::Actor;
 use crate::http::AppState;
 use crate::import::migrate::{
@@ -34,6 +33,7 @@ use gesso_db::collections::{MAX_PER_COLLECTION, MAX_PER_SITE};
 use gesso_db::imports::{self, Entry, Job, Live, Outcome, State, Step};
 use gesso_db::published::{self, Approval};
 use gesso_db::revisions::Author;
+use gesso_db::sessions::Asked;
 use gesso_db::targets::Doc;
 use gesso_db::{
     addresses, approvals, audit, collections, items, pages, pending, redirects, schedules, sites,
@@ -125,7 +125,7 @@ pub(super) fn problems(plan: &ImportPlan, snapshot: &SiteSnapshot) -> Vec<String
 pub(super) async fn begin(
     state: &AppState,
     job: &Job,
-    (user, ip): (&AuthUser, &str),
+    (asked, actor, ip): (Asked<'_>, &str, Option<&str>),
     made: (&ImportBundle, &ImportPlan, &site::Current, &Choices),
     rights: &Rights,
 ) -> Result<bool, Stop> {
@@ -141,8 +141,7 @@ pub(super) async fn begin(
     };
     let list = entries::entries(bundle, plan, current, &choices.skip_hosts, allowed);
     let snapshot = to_json(&current.snapshot)?;
-    let actor = user.0.user_id.as_str();
-    let mut tx = user.begin(&state.pool).await?;
+    let mut tx = asked.begin(&state.pool).await?;
     if imports::other_at_work_in(&mut tx, &job.site_id, &job.id).await?
         || !imports::go(&mut tx, &job.id, &[State::Review], State::Running, None).await?
     {
@@ -163,7 +162,7 @@ pub(super) async fn begin(
         "import.start",
         Some(actor),
         Some(&job.id),
-        Some(ip),
+        ip,
         Some(&detail),
     )
     .await?;

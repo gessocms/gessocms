@@ -2,6 +2,7 @@
 //! chosen. Long lists are cut, their totals are not.
 
 use super::report::{menus, planned_notes};
+use super::routes::Made;
 use super::site::Current;
 use super::{clip, look, run, Rights};
 use crate::import::migrate::{
@@ -20,15 +21,18 @@ const DECIDED: usize = 2_000;
 const SAMPLE_CHARS: usize = 120;
 
 pub(super) fn view(
-    bundle: &ImportBundle,
-    plan: &ImportPlan,
-    current: &Current,
-    choices: &Choices,
+    made: &Made,
     members: &[Member],
-    rights: &Rights,
     front: Option<&str>,
     has_address: bool,
 ) -> Value {
+    let Made {
+        bundle,
+        current,
+        choices,
+        plan,
+        rights,
+    } = made;
     let pairs = plan.collections.iter().zip(&bundle.collections);
     let site = current.snapshot.collections.iter().map(|c| {
         let fields = c.fields.iter().filter(|f| f.kind.is_some());

@@ -8,6 +8,7 @@
 //! cut off by a restart goes on where it was, and one that was carried out can
 //! be taken back.
 
+mod command;
 mod compare;
 mod entries;
 mod feed;
@@ -24,6 +25,8 @@ mod tests;
 mod undo;
 mod write;
 
+pub(crate) use command::run_cli;
+pub use command::ImportArgs;
 pub(crate) use routes::{router, upload_router};
 
 use super::migrate::{self, Choices, ImportBundle, ImportPlan, ParseOptions};
@@ -267,15 +270,20 @@ pub(crate) async fn finish_all(state: &AppState) {
 /// Work on the job that waits longest in one of these states until it ends or
 /// stops. One that ended with the server last time has to wait first. False when there is none.
 async fn step(state: &AppState, states: &[State]) -> Result<bool, DbError> {
-    let Some(mut job) = imports::next(&state.pool, states).await? else {
+    let Some(job) = imports::next(&state.pool, states).await? else {
         return Ok(false);
     };
+    work_on(state, job, states).await?;
+    Ok(true)
+}
+
+async fn work_on(state: &AppState, mut job: Job, states: &[State]) -> Result<(), DbError> {
     if job.tries > 0 {
         tracing::warn!(job = %job.id, "this import was cut off when the server stopped");
         tokio::time::sleep(RETRY_AFTER).await;
         match imports::get(&state.pool, &job.id).await? {
             Some(now) if states.contains(&now.state) => job = now,
-            _ => return Ok(true),
+            _ => return Ok(()),
         }
     }
     let (id, from) = (job.id.clone(), job.state);
@@ -314,7 +322,7 @@ async fn step(state: &AppState, states: &[State]) -> Result<bool, DbError> {
         }
         state.imports.forget(&id);
     }
-    Ok(true)
+    Ok(())
 }
 
 /// Free the memory of a file nobody asks about any more, and the disk of

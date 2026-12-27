@@ -10,6 +10,8 @@ use crate::startup;
 use gesso_core::roles::Role;
 use gesso_db::two_factor::Methods;
 use gesso_db::users::User;
+use gesso_db::DbError;
+use sqlx::SqlitePool;
 
 const TTL_MS: i64 = 3_600_000;
 
@@ -30,16 +32,7 @@ pub async fn run_cli(
     args: ResetOwnerArgs,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let pool = startup::open_existing(config).await?;
-    let methods = gesso_db::two_factor::methods(&pool).await?;
-    let owners: Vec<(User, Methods)> = gesso_db::users::list(&pool)
-        .await?
-        .into_iter()
-        .filter(|u| u.role == Role::Owner)
-        .filter_map(|u| {
-            let m = methods.iter().find(|m| m.user_id == u.id)?.clone();
-            Some((u, m))
-        })
-        .collect();
+    let owners = owners(&pool).await?;
     let (user, how) = choose(&owners, args.user.as_deref())?;
 
     let token = session::new_token()?;
@@ -113,6 +106,25 @@ fn label(user: &User, how: &Methods) -> String {
     }
 }
 
+async fn owners(pool: &SqlitePool) -> Result<Vec<(User, Methods)>, DbError> {
+    let methods = gesso_db::two_factor::methods(pool).await?;
+    let all = gesso_db::users::list(pool).await?.into_iter();
+    let owners = all.filter(|u| u.role == Role::Owner).filter_map(|u| {
+        let m = methods.iter().find(|m| m.user_id == u.id)?.clone();
+        Some((u, m))
+    });
+    Ok(owners.collect())
+}
+
+/// Whom a command on the server acts for: the only owner, or the named one.
+pub(crate) async fn owner(
+    pool: &SqlitePool,
+    wanted: Option<&str>,
+) -> Result<User, Box<dyn std::error::Error>> {
+    let owners = owners(pool).await?;
+    Ok(choose(&owners, wanted)?.0.clone())
+}
+
 fn choose<'a>(
     owners: &'a [(User, Methods)],
     wanted: Option<&str>,
@@ -126,13 +138,16 @@ fn choose<'a>(
     };
     match (owners, wanted) {
         ([], _) => Err(
-            "nobody owns this Gesso yet, so there is nothing to reset. Start it and open the editor to create the owner account".into(),
+            "nobody owns this Gesso yet. Start it and open the editor to create the owner account"
+                .into(),
         ),
         (_, Some(wanted)) => owners
             .iter()
             .find(|(u, m)| {
                 u.name.eq_ignore_ascii_case(wanted)
-                    || m.email.as_deref().is_some_and(|e| e.eq_ignore_ascii_case(wanted))
+                    || m.email
+                        .as_deref()
+                        .is_some_and(|e| e.eq_ignore_ascii_case(wanted))
             })
             .ok_or_else(|| format!("no owner is called {wanted:?}. Owners: {}", list())),
         ([only], None) => Ok(only),

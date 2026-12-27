@@ -3,9 +3,8 @@
 
 use super::home::{settle_in_place_in, turn_on_in, use_invitation};
 use crate::config::Config;
-use crate::http::AppState;
 use crate::import::DEFAULT_SITE_DOMAIN;
-use crate::{secretbox, startup};
+use crate::startup;
 use gesso_core::content::{new_id, Site};
 use gesso_db::{audit, sites, DbError};
 use std::error::Error;
@@ -33,11 +32,8 @@ pub(crate) async fn run_cli(config: &mut Config, args: JoinArgs) -> Result<(), B
     }
     config.brand_local |= args.brand_local;
     let _data = startup::claim_data_dir(config)?;
-    let keys = secretbox::load(config)?;
-    let pool = startup::open_database(config).await?;
-    secretbox::migrate(&pool, &keys).await?;
-    config.secret = Some(keys.current);
-    let state = AppState::new(config, pool.clone());
+    let state = startup::open_alone(config).await?;
+    let pool = state.pool.clone();
 
     let mut all = sites::list(&pool).await?;
     let site = match (all.pop(), all.is_empty()) {
