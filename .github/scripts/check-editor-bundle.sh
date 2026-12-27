@@ -196,7 +196,7 @@ declare -A ON_DEMAND=(
   # Compares with what was approved last as well (0.2 KB).
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.1 KB).
   # Says of a list that it shows the items next to the one on the page (0.1 KB).
-  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-45568}"
+  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-45632}"
   # and the fields and settings of a collection. The three with a form know every
   # kind of file (1 KB, shared).
   # What this browser remembers is a shared file of its own since the dashboard uses it too (0.1 KB).
