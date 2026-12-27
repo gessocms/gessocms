@@ -11,7 +11,9 @@ use super::voices::Voices;
 use super::{blocking, PublishError};
 use crate::render;
 use gesso_core::content::binding::{Source, CURRENT};
-use gesso_core::content::{Dir, FieldType, FilterOp, ListConfig, Shape, SortKey};
+use gesso_core::content::{
+    Dir, FieldType, Filter, FilterOp, ListConfig, Shape, SortKey, MAX_LIST_ITEMS,
+};
 use gesso_core::zone::Zone;
 use gesso_db::glance::{self, Date, Speaks, Stretch, Version, Which};
 use gesso_db::published::PublishedItem;
@@ -121,6 +123,16 @@ impl Stock {
         let own = own.map(|(_, item)| item).filter(|item| is_shown(item));
         let mut own: Vec<&PublishedItem> = own.collect();
 
+        if read.list.near {
+            let next = Next {
+                shape,
+                oldest,
+                speaks,
+                own: &own,
+                own_ids: &own_ids,
+            };
+            return self.near(desk, question, current, next).await;
+        }
         if let Some(oldest) = oldest.filter(|_| read.list.filter.is_empty()) {
             let count = match read.enough() {
                 Some(_) => None,
@@ -138,7 +150,7 @@ impl Stock {
             };
             let last = read
                 .enough()
-                .or(count.map(|count| read.window(count).0.end));
+                .or(count.map(|count| read.window(count, sort).0.end));
             let stretch = Stretch {
                 oldest,
                 after: None,
@@ -159,7 +171,7 @@ impl Stock {
             if !oldest {
                 dates.reverse();
             }
-            let (range, total) = read.window(count.unwrap_or(dates.len()));
+            let (range, total) = read.window(count.unwrap_or(dates.len()), sort);
             let shown = dates.drain(range).map(|date| date.id);
             return Ok(Answer {
                 ids: shown.collect(),
@@ -221,12 +233,100 @@ impl Stock {
             }
             size = (size * 4).min(MOST);
         }
-        let (range, total) = read.window(ids.len());
+        let (range, total) = read.window(ids.len(), sort);
         Ok(Answer {
             ids: ids.drain(range).collect(),
             total,
         })
     }
+
+    /// What stands next to the item around the list, see `ListConfig::near`.
+    /// By date the index has it, and only that much is read.
+    async fn near(
+        &self,
+        desk: &Desk<'_>,
+        question: &Question,
+        current: Option<(&str, &CollectionItem)>,
+        next: Next<'_>,
+    ) -> Result<Answer, PublishError> {
+        let list = &question.read.list;
+        let most = list.limit.unwrap_or(MAX_LIST_ITEMS) as usize;
+        let id = &next.shape.collection.id;
+        let around = current
+            .filter(|(slug, _)| *slug == next.shape.collection.slug)
+            .map(|(_, item)| Date {
+                date: item.published_ms,
+                id: item.id.clone(),
+            });
+        let answer = |ids: Vec<String>| Answer {
+            total: ids.len(),
+            ids,
+        };
+        if let Some(oldest) = next.oldest.filter(|_| list.filter.is_empty()) {
+            let mut ids = Vec::new();
+            for (oldest, after) in [(oldest, true), (!oldest, false)] {
+                let left = most - ids.len();
+                if left == 0 || (!after && around.is_none()) {
+                    break;
+                }
+                let stretch = Stretch {
+                    oldest,
+                    after: around.as_ref(),
+                    // Those that are replaced are still among them.
+                    most: left + next.own_ids.len(),
+                };
+                let mut conn = desk.library.conn().await?;
+                let stored = glance::dates(&mut conn, id, self.version, next.speaks, stretch);
+                let mut dates = stored.await?;
+                dates.retain(|date| !next.own_ids.contains(&&*date.id));
+                let own = next.own.iter().map(|item| Date::of(item));
+                dates.extend(own.filter(|date| match &around {
+                    Some(around) if oldest => date > around,
+                    Some(around) => date < around,
+                    None => true,
+                }));
+                dates.sort();
+                if !oldest {
+                    dates.reverse();
+                }
+                ids.extend(dates.into_iter().take(left).map(|date| date.id));
+            }
+            return Ok(answer(ids));
+        }
+        // In another order its place is known only among all of them.
+        let all = async |filter: &[Filter]| -> Result<Vec<String>, PublishError> {
+            let mut whole = question.clone();
+            whole.read.list = ListConfig {
+                sort: list.sort.clone(),
+                filter: filter.to_vec(),
+                offset: Some(0),
+                per_page: Some(u32::MAX),
+                ..ListConfig::default()
+            };
+            Ok(Box::pin(self.answer(desk, &whole, current)).await?.ids)
+        };
+        let order = all(&[]).await?;
+        let fits: HashSet<String> = match list.filter.is_empty() {
+            true => order.iter().cloned().collect(),
+            false => all(&list.filter).await?.into_iter().collect(),
+        };
+        let own = around.map(|around| around.id);
+        let place = order.iter().position(|id| Some(id) == own.as_ref());
+        let (before, behind) = order.split_at(place.unwrap_or(0));
+        let ids = behind.iter().chain(before.iter().rev());
+        let ids = ids.filter(|id| Some(*id) != own.as_ref() && fits.contains(*id));
+        Ok(answer(ids.take(most).cloned().collect()))
+    }
+}
+
+/// What [`Stock::near`] has to know.
+struct Next<'a> {
+    shape: &'a Shape,
+    /// The order is by date, with the oldest first.
+    oldest: Option<bool>,
+    speaks: Option<Speaks<'a>>,
+    own: &'a [&'a PublishedItem],
+    own_ids: &'a [&'a str],
 }
 
 /// Filters items and puts them in order.

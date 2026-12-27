@@ -647,11 +647,7 @@ impl<'a> Resolver<'a> {
 
     /// The entries on one page of a list, in order.
     #[must_use]
-    pub fn shown(
-        &self,
-        read: &ListRead,
-        current: Option<Current<'_>>,
-    ) -> Seen<'a> {
+    pub fn shown(&self, read: &ListRead, current: Option<Current<'_>>) -> Seen<'a> {
         let Some(&c) = self.slugs.get(read.collection.as_str()) else {
             return Seen {
                 items: Vec::new(),
@@ -777,7 +773,10 @@ impl<'a> Resolver<'a> {
         let own = current.and_then(|current| self.ids.get(current.item.id.as_str()));
         let own = own.filter(|(of, _)| *of == c).map(|&(_, i)| i as u32);
         // A filter may leave out the item itself, so its place among all counts.
-        let places = self.local.map_or(self, |(_, whole)| whole).places(c, &plain);
+        let places = self
+            .local
+            .map_or(self, |(_, whole)| whole)
+            .places(c, &plain);
         let place = own.map(|own| places[own as usize]);
         let at = place.filter(|&place| place != u32::MAX).map_or(0, |place| {
             all.partition_point(|&i| places[i as usize] <= place)
@@ -2606,7 +2605,10 @@ mod tests {
             [1, 4, 3, 2].map(|at| words(12, at)),
             ["12 11 10", "9 8 7", "6 5 4", "3 2 1"]
         );
-        assert_eq!([1, 5, 4].map(|at| words(13, at)), ["13 12 11", "10", "9 8 7"]);
+        assert_eq!(
+            [1, 5, 4].map(|at| words(13, at)),
+            ["13 12 11", "10", "9 8 7"]
+        );
         assert_eq!([1, 2].map(|at| words(4, at)), ["4 3 2", "1"]);
         assert_eq!([1, 2, 5].map(|at| words(3, at)), ["3 2 1", "", ""]);
         for n in 1..28 {
@@ -2636,7 +2638,11 @@ mod tests {
         assert!(back(json!({ "per_page": 2, "offset": 1 })));
         assert!(back(json!({ "per_page": 2, "sort": newest })));
         assert!(!back(json!({ "per_page": 2, "limit": 5 })));
-        for (field, dir) in [("$published_at", "asc"), ("$slug", "desc"), ("$position", "asc")] {
+        for (field, dir) in [
+            ("$published_at", "asc"),
+            ("$slug", "desc"),
+            ("$position", "asc"),
+        ] {
             let sort = json!([{ "field": field, "dir": dir }]);
             assert!(!back(json!({ "per_page": 2, "sort": sort })), "{field}");
         }
@@ -2645,10 +2651,18 @@ mod tests {
     #[test]
     fn a_number_on_each_entry_makes_its_page_follow_the_whole_list() {
         let about = |n: usize, field: &str| {
-            let at = At { item: None, page: 2 };
+            let at = At {
+                item: None,
+                page: 2,
+            };
             let all = blog(n);
             let done = resolve(&all, &list(json!({ "per_page": 3 }), label(field)), at);
-            (Resolver::new(&all, "en").shown(&done.reads.lists[0], None).about, done.tree)
+            (
+                Resolver::new(&all, "en")
+                    .shown(&done.reads.lists[0], None)
+                    .about,
+                done.tree,
+            )
         };
         assert_eq!(about(20, "$slug"), about(23, "$slug"));
         assert_ne!(about(20, "$index").0, about(23, "$index").0);
@@ -2661,7 +2675,10 @@ mod tests {
             let all = blog(n);
             let item = all[0].items.iter().find(|i| i.slug == own.to_string());
             let at = At {
-                item: item.map(|item| Current { collection: "posts", item }),
+                item: item.map(|item| Current {
+                    collection: "posts",
+                    item,
+                }),
                 page: 1,
             };
             slugs(&all, config, at)
@@ -2683,7 +2700,10 @@ mod tests {
         assert_eq!(next(9, 5, but.clone()), "3 2");
         assert_eq!(next(9, 4, but), "3 2", "the item itself need not match");
         let up = json!([{ "field": "$published_at", "dir": "asc" }]);
-        assert_eq!(next(9, 5, json!({ "near": true, "limit": 2, "sort": up })), "6 7");
+        assert_eq!(
+            next(9, 5, json!({ "near": true, "limit": 2, "sort": up })),
+            "6 7"
+        );
     }
 
     #[test]
