@@ -375,13 +375,16 @@ declare -A ON_DEMAND=(
   # The report lists each old page with the new one, what differs, and the minutes of work (1.4 KB),
   # leads to the locations that it made, and tells the menu (0.4 KB).
   # Says when something since then keeps an import from being taken back: a change for many, or who offers what (0.2 KB).
-  ["${DIST}/assets/imports.js"]="${IMPORTS_BUDGET_BYTES:-33280}"
+  # Shows Messages in the menu after an import with a form, and the feeds that wait (0.1 KB).
+  ["${DIST}/assets/imports.js"]="${IMPORTS_BUDGET_BYTES:-33408}"
   # The plan with its choices and what stays behind. Counts the styles and lists it
   # shares with the entry above (8 KB), which a browser loads once.
   # Asks about the old look, forms, and what is different at one location (1.3 KB).
-  ["${DIST}/assets/importReview.js"]="${IMPORT_REVIEW_BUDGET_BYTES:-14912}"
+  # Counts groups and old feeds as the report does, and says which feeds wait (0.2 KB).
+  ["${DIST}/assets/importReview.js"]="${IMPORT_REVIEW_BUDGET_BYTES:-15104}"
   # An old page beside the new one, once somebody asks for it.
-  ["${DIST}/assets/importCompare.js"]="${IMPORT_COMPARE_BUDGET_BYTES:-10176}"
+  # What it shares with the plan counts old feeds too (0.1 KB).
+  ["${DIST}/assets/importCompare.js"]="${IMPORT_COMPARE_BUDGET_BYTES:-10240}"
   # One brand with many websites: locations with groups, values and a table from a file, what is shared,
   # services with exceptions, changes with progress, requests, and the side of a location. The rule for
   # where something is, and the words for a change, are those of locations.js (11 KB, loaded once for both).
@@ -455,8 +458,10 @@ declare -A ON_DEMAND=(
   # Offers the starter for a chain (0.1 KB).
   # Shares the menu that knows one brand with many websites (0.1 KB).
   # Its shared files grew a little (0.1 KB).
-  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-30208}"
-  ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-12032}"
+  # Says when only this computer has the site (0.1 KB).
+  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-30272}"
+  # Says when only this computer can open the site (0.1 KB).
+  ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-12096}"
   # Mostly text: seven answers of the address check, three apps, and why one stopped. The page that
   # asks for consent shares a chunk with it, for the words and the levels.
   # Names the tools of an app in the language of the editor, with what translates the answers of the server (1.2 KB).
@@ -495,7 +500,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/arrivals.js"]="${ARRIVALS_BUDGET_BYTES:-7808}"
   # The line at the bottom of the public demo: what to try, when the copy is deleted, and Install Gesso.
   # No editor of a real site loads it.
-  ["${DIST}/assets/demo.js"]="${DEMO_BUDGET_BYTES:-1536}"
+  # Shows the first price while the tip asks to change it (0.3 KB).
+  ["${DIST}/assets/demo.js"]="${DEMO_BUDGET_BYTES:-1856}"
   # How long sessions last and the settings of the identity provider, for owners,
   # with the people who were removed and what connects them with others.
   # Has the switch for links to a new password by mail (0.1 KB).
