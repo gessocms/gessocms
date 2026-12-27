@@ -358,6 +358,43 @@ smaller.
 600 changes are one every six seconds for an hour, but made in a row. An hour of
 real work was not measured.
 
+### The editor over a slow line
+
+Chromium headless shell 1255 with 40 ms more for each answer and 20 Mbit/s, on an
+Apple M5 with macOS, 27 Dec 2026, release build. The middle of 3 rounds at
+`1a73c5af` and of 5 at `91e83f04`. The time until the words of the screen are there and
+nothing grey stands for them:
+
+| ms, somebody new / once more | `1a73c5af` | `91e83f04` |
+| --- | ---: | ---: |
+| a post | 2,085 / 957 | 493 / 249 |
+| a page | 939 / 389 | 485 / 255 |
+| the first screen | 1,520 / 685 | 471 / 270 |
+| answers for a post | 123 / 39 | 46 / 11 |
+| a click on Posts / Pages / Media | 649 / 98 / 214 | 228 / 81 / 99 |
+| a click on Design / Settings / Home | 848 / 331 / 148 | 232 / 169 / 133 |
+
+`e2e/tests/slow-line.e2e.ts` fails above 800 and 400 ms for a screen and 300 ms for
+a click. `bench/lib/browser.mjs` shows more, since it looks only every half second
+after a while.
+
+### Photos of phones
+
+Memory of the whole program while one photo is uploaded, looked at every few
+milliseconds, on the same computer and day at `91e83f04`, 3 runs. It holds 52 MiB before:
+
+| a JPEG | kept as | peak | time |
+| --- | --- | ---: | ---: |
+| 4032 x 3024, 6 MB | 4032 x 3024 | 203 MiB | 1.1 s |
+| 6000 x 4000, 12 MB: the largest before (one run) | 6000 x 4000 | 406 MiB | 2.4 s |
+| 5712 x 4284, 12 MB | 4284 x 3213 | 312 MiB | 1.3 s |
+| 8064 x 6048, 23 MB | 4032 x 3024 | 304 MiB | 1.2 s |
+| 8064 x 6048 in several passes, 22 MB | 3024 x 2268 | 301 MiB | 1.2 s |
+
+At `1a73c5af` the third was refused for its pixels. Linux was not measured, and
+macOS gives freed memory back late: `memtest.rs` counts 124 and 112 MB for photos of
+these two sizes while they are worked on.
+
 ### What keeps the program small
 
 The release may have 40 MiB, or 41,943,040 bytes (`binary` in
