@@ -21,9 +21,11 @@ pub(crate) use fonts::{
     asset as font_asset, family_in_address, file as font_file, names as font_names,
     store as store_font, stylesheet_href,
 };
-pub(crate) use info::Export;
+pub(crate) use info::{Export, Info, FILE as INFO};
+#[cfg(test)]
+pub(crate) use serve::beside;
 use serve::Found;
-pub(crate) use serve::{beside, compressible, content_type, copy_of, Cache};
+pub(crate) use serve::{compressible, content_type, copy_of, Cache};
 
 use crate::http::encoding::Coding;
 use crate::http::{ApiError, AppState};

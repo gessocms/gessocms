@@ -128,6 +128,42 @@ impl Info {
         serde_json::from_slice(&fs::read(path).ok()?).ok()
     }
 
+    /// What fits the pages of two builds, for as long as a folder holds some of
+    /// both. `None` when `new` does.
+    pub(crate) fn for_both(old: &[u8], new: &[u8]) -> Option<Vec<u8>> {
+        let old: Self = serde_json::from_slice(old).ok()?;
+        let mut both: Self = serde_json::from_slice(new).ok()?;
+        let sources = |csp: &str, name: &str| -> Vec<String> {
+            let mut found = csp.split("; ").filter_map(|d| d.split_once(' '));
+            let (_, sources) = found.find(|(d, _)| *d == name).unwrap_or_default();
+            sources.split(' ').map(str::to_owned).collect()
+        };
+        let merged = both.csp.split("; ").map(|directive| {
+            let Some((name, _)) = directive.split_once(' ') else {
+                return directive.to_owned();
+            };
+            let mut all = sources(&both.csp, name);
+            // What a script may ask of this server is up to the new pages.
+            if name != "connect-src" {
+                let more = sources(&old.csp, name).into_iter();
+                let more: Vec<_> = more.filter(|s| !s.is_empty() && !all.contains(s)).collect();
+                all.extend(more);
+            }
+            if all.len() > 1 {
+                all.retain(|source| source != "'none'");
+            }
+            format!("{name} {}", all.join(" "))
+        });
+        let csp = merged.collect::<Vec<_>>().join("; ");
+        let position = both.position || old.position;
+        if csp == both.csp && position == both.position {
+            return None;
+        }
+        both.csp = csp;
+        both.position = position;
+        serde_json::to_vec(&both).ok()
+    }
+
     /// The policy header for a page asked for on `host`.
     pub(super) fn policy(info: Option<&Self>, host: Option<&str>) -> HeaderValue {
         let Some(info) = info else { return CLOSED };

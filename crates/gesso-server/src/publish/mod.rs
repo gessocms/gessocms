@@ -7,7 +7,7 @@
 //!   collection, never one per item.
 //! - Rendering is `gesso_render`: escaping, rich-text sanitizing, URL and CSS
 //!   allowlists, no JavaScript. This module maps data and guards paths.
-//! - The site is built in a staging folder and swapped in (see [`out_dir`]).
+//! - New files are made in a staging folder first (see [`out_dir`] and [`steps`]).
 //!
 //! Also the editor routes that publish and unpublish a page or an item.
 
@@ -32,6 +32,7 @@ pub(crate) mod schedule;
 mod sections;
 pub(crate) mod seen;
 mod site;
+mod steps;
 mod stock;
 #[cfg(test)]
 mod tests;
@@ -131,7 +132,7 @@ pub enum PublishError {
 }
 
 /// What a publish did.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct PublishReport {
     pub site_id: String,
     pub out: PathBuf,
@@ -148,6 +149,19 @@ pub struct PublishReport {
     pub(crate) gone: Vec<(String, String)>,
     /// When something at a location begins or ends next.
     pub(crate) due: Option<i64>,
+}
+
+impl PublishReport {
+    /// With what `done` says of the pages and files.
+    fn with(self, done: Self) -> Self {
+        Self {
+            pages: done.pages,
+            rendered: done.rendered,
+            changed: done.changed,
+            files: done.files,
+            ..self
+        }
+    }
 }
 
 /// Inputs to [`publish_site`].

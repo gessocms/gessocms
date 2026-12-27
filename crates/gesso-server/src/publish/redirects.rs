@@ -158,7 +158,7 @@ fn extension(path: &str) -> Option<&str> {
 fn stand_ins<'a>(redirects: &'a Map, live: &HashSet<&str>) -> Vec<(&'a Source, String)> {
     let mut names = Names::default();
     for slug in live {
-        names.take(&super::build::page_file(slug));
+        names.take(&super::steps::page_file(slug));
     }
     names.take("404.html");
     redirects

@@ -1504,7 +1504,7 @@ impl<'a> Hashes<'a> {
         Self(hashes.into_iter().collect())
     }
 
-    fn of(&self, id: &str) -> [u8; 32] {
+    pub(super) fn of(&self, id: &str) -> [u8; 32] {
         self.0.get(id).copied().unwrap_or_default()
     }
 
