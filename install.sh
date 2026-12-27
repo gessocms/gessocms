@@ -181,14 +181,15 @@ main() {
   [ "$actual" = "$expected" ] || err "SHA-256 mismatch for ${asset} (got ${actual}, expected ${expected}); nothing was installed"
   check_signature
 
-  # Try it before it replaces a working one.
-  chmod 755 "$tmp/$asset"
-  says=$("$tmp/$asset" --version 2>/dev/null) || err "the downloaded ${asset} does not run on this computer; nothing was installed"
+  # Try it before it replaces a working one, and where it will be: programs may not
+  # run from the folder for temporary files.
+  install -m 755 "$tmp/$asset" "$new" || err "could not write to $DEST; nothing was installed"
+  says=$("$new" --version 2>"$tmp/why") ||
+    err "the downloaded ${asset} does not run in $DEST ($(head -n 1 "$tmp/why")); nothing was installed"
   [ "$says" = "gesso ${tag#v}" ] || err "the downloaded ${asset} says it is '${says}', not ${tag}; nothing was installed"
 
   # Rename, so that a running gesso keeps its file and the swap is all or nothing.
-  { install -m 755 "$tmp/$asset" "$new" && mv -f "$new" "$DEST/gesso"; } ||
-    err "could not write $DEST/gesso; nothing was installed"
+  mv -f "$new" "$DEST/gesso" || err "could not write $DEST/gesso; nothing was installed"
   new=""
 
   printf 'Installed %s (%s) to %s/gesso\n' "$tag" "$asset" "$DEST"

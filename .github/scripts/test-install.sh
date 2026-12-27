@@ -129,6 +129,11 @@ expect fail "says it is 'gesso 1.2.2'" "an old binary under a new name"
 release
 printf '#!/bin/sh\nexit 1\n' > "$dir/$asset"; echo "$(sum "$dir/$asset")  $asset" > "$dir/SHA256SUMS"
 expect fail "does not run" "a binary that does not run"
+# As where programs may not run from the folder for temporary files.
+release
+printf '#!/bin/sh\ncase "$0" in */.local/bin/*) echo "gesso 1.2.3" ;; *) exit 126 ;; esac\n' > "$dir/$asset"
+echo "$(sum "$dir/$asset")  $asset" > "$dir/SHA256SUMS"
+expect ok "Installed v1.2.3" "tried where it will be"
 
 for old in 1.2.2 1.2.3-rc.1 0.99.99 "" "nonsense"; do
   release; installed "$old"; expect ok "Installed v1.2.3" "over '$old'"
