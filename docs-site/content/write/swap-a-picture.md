@@ -25,6 +25,6 @@ Select a file and choose **Replace in drafts**. Select another file of the same 
 
 ## If it went wrong
 
-- **The picture is refused.** It has to be a JPEG, PNG, GIF, WebP or SVG of at most 25 MB. [All formats](@/write/files.md).
+- **The picture is refused.** It has to be a JPEG, PNG, GIF, WebP or SVG of at most 25 MB. [Add a file, sound or film](@/write/files.md).
 - **It is cut off at the wrong place.** People who may change the design choose the shape of the picture in **Build**.
 - **You want the old one back.** Choose **Undo**, or see [Put an old version back](@/write/old-version.md). The old file is still in the library.

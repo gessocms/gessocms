@@ -23,7 +23,7 @@ This is the one place that says what ends when. The other pages point here.
 | Two-step sign-in is [required](@/run/sign-in.md#ask-everybody-for-it) for their role | those made without it stop, and lead to a way to add it | those made without it stop | stay | stay | stay |
 | A backup is [restored](@/run/backup.md) | end | end | end | end | end |
 
-Where people choose, disconnecting is what is selected. A link made on the server with `gesso reset-owner` was made by nobody in the team, and ends only by itself, when an owner ends it or when somebody is removed. [Preview links](@/write/show-a-draft.md#what-you-can-choose) show drafts and let nobody in. The team sees and withdraws them in the editor.
+Where people choose, disconnecting is what is selected. A link made on the server with `gesso reset-owner` was made by nobody in the team, and ends only by itself, when an owner ends it or when somebody is removed. The [links to a draft](@/write/show-a-draft.md#what-you-can-choose) show drafts and let nobody in. The team sees and withdraws them in the editor.
 
 ## What ends by itself
 

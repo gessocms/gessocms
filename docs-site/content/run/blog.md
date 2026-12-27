@@ -28,12 +28,12 @@ You need a [running Gesso](@/run/install.md) that has no site yet.
 
 ## Next
 
-- [Set the colors and the font](@/build/design.md)
-- [Publish a post on a day you choose](@/write/later.md)
-- [Put the site on the internet](@/run/internet.md)
+- [Design with sections and themes](@/build/design.md)
+- [Publish on a day you choose](@/write/later.md)
+- [Put your site on the internet](@/run/internet.md)
 
 ## If it went wrong
 
 - **The post is not on the home page.** The home page is still a draft, or the post is. Look at the label in both lists.
 - **Posts of the example are in the list.** They are drafts, and visitors do not see them. Move them to the trash.
-- **You already have another site.** Add a content type from the template **Posts** instead: [Content types](@/build/content-types.md).
+- **You already have another site.** Add a content type from the template **Posts** instead: [Content types and fields](@/build/content-types.md).

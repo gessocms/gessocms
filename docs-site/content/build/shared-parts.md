@@ -54,6 +54,6 @@ Under **Design → Menu and footer** you also set the header and footer that Ges
 
 A site made with an earlier version keeps its plain list of links. Choose **Use the site header** to change it, then remove any header your pages have of their own.
 
-Use **Design → Content types** for content that repeats, such as articles or products: see [Content types](@/build/content-types.md). Use **Design → Shared parts** for a section that stands on several pages, such as a call to action: you edit it once, and every page shows the change. See [Shared parts](#make-a-part-of-your-own).
+Use **Design → Content types** for content that repeats, such as articles or products: see [Content types and fields](@/build/content-types.md). Use **Design → Shared parts** for a section that stands on several pages, such as a call to action: you edit it once, and every page shows the change. See [Make a part of your own](#make-a-part-of-your-own).
 
 A shared part can also stand at the top or at the bottom of every page. Choose that under **Shared parts**, then **Publish changes**. Under **Design → Menu and footer**, **Add an entry** lists your pages, items and files: type part of a name and choose one, or **Type an address** for another website. Drag or use the arrows to reorder links, and choose **Put under the entry above** for a child link.

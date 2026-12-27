@@ -14,7 +14,7 @@ Look for the words you see. For the log of the server, run Gesso in a terminal o
 | `this data was last used by a newer Gesso` | The database was upgraded. Install the newer version again, or restore the `pre-upgrade` copy named in the message. |
 | Public site is not rebuilt, or `--public-dir` is refused | The folder must be writable and either empty or made by Gesso. Gesso does not write into a folder with other files. |
 | 421 on `/editor/` | The host name is not the one in `--origin`. Set `GESSO_ORIGIN` to the address in your browser. |
-| Nobody can sign in as owner | `gesso reset-owner` on the server. See [Lost access](@/run/lost-access.md#good-to-know). |
+| Nobody can sign in as owner | `gesso reset-owner` on the server. See [Get back into your account](@/run/lost-access.md#good-to-know). |
 | Two-step codes are refused | The clock of the phone or of the server is wrong. Codes from the previous and the next 30 seconds are accepted. |
 | Passkey ceremony fails | Origin is `127.0.0.1` or does not match `--origin` / `--rp-id`. Use `localhost` locally. Password sign-in does not need this. |
 | Signed in, then immediately signed out | Cookie is `__Host-` and `Secure`. Serve HTTPS, or localhost. |
@@ -22,7 +22,7 @@ Look for the words you see. For the log of the server, run Gesso in a terminal o
 | 403 `cross-site request blocked` | `Origin` does not match `Host`, or another website loads or links to something that is only for the editor. See [Other websites](@/run/security.md#other-websites). |
 | 401 on `/api/editor` | No valid session cookie, or it ended: 7 days after the sign-in or after 3 days without use, unless an owner chose other times. |
 | Nobody can sign in with the identity provider | The reason is in the audit log under **Sign-in with the identity provider failed**. An owner who was chosen for it signs in with **Other ways to sign in**. If there is none, run `gesso reset-owner`. |
-| 403 `not allowed` | The role lacks the permission. See [Roles & review](@/run/roles.md). |
+| 403 `not allowed` | The role lacks the permission. See [Who may do what](@/run/roles.md). |
 | 409 `approval_required` | The site requires approval before publishing. Send the change for review. |
 | 429 with `Retry-After` | Token bucket empty, or login lockout. `/healthz` should still work. |
 | 503 `busy` | Others kept the database busy for ten seconds. Nothing was changed: send it again. The editor does that by itself for edits, and a visitor gets the form back as it was filled in. |

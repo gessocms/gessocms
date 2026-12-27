@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
-"""Check that every link inside docs-site leads to a page and a heading that exist,
-that every address the docs ever had leads somewhere, and that every page has its picture.
+"""Check that every link inside docs-site leads to a page and a heading that exist, and
+calls it by its name, that every address the docs ever had leads somewhere, and that every
+page has its picture.
+
+A link that begins with a capital letter stands for the name of a page: its text is the title
+of that page or the heading it leads to. Names on the screens are bold, so they are left alone.
 
     python3 .github/scripts/check-docs-links.py
 
@@ -37,9 +41,13 @@ def anchors(text: str) -> set[str]:
 pages = {path.relative_to(content).as_posix(): path.read_text() for path in sorted(content.rglob("*.md"))}
 known = {name: anchors(text) for name, text in pages.items()}
 paths = {f"/{name.removesuffix('.md').removesuffix('_index').strip('/')}/".replace("//", "/"): name for name in pages}
+titles = {name: re.search(r'^title = "(.*)"$', text, re.M).group(1) for name, text in pages.items()}
 wrong, count = [], 0
 for name, text in pages.items():
-    for target in re.findall(r"\]\(([^)\s]+)\)", re.sub(r"`[^`\n]*`", "", FENCE.sub("", text))):
+    plain = re.sub(r"`[^`\n]*`", "", FENCE.sub("", text))
+    for said, target in re.findall(r"(?:\[([^\]]*)\])?\(([^)\s]+)\)", plain):
+        if not re.match(r"@/|#|/|https?:", target):
+            continue
         page, _, anchor = target.partition("#")
         if target.startswith("@/"):
             page = page[2:]
@@ -53,6 +61,15 @@ for name, text in pages.items():
         count += 1
         if not ok:
             wrong.append(f"docs-site/content/{name}: {target}")
+            continue
+        leads = page if target.startswith("@/") else name if target.startswith("#") else paths.get(page)
+        if leads == name and not anchor:
+            wrong.append(f"docs-site/content/{name}: [{said}] leads to the page it stands on")
+        elif leads and said[:1].isupper() and said != titles[leads] and slug(said) != anchor:
+            wrong.append(f"docs-site/content/{name}: [{said}] is no name of {target}, which is “{titles[leads]}”")
+    # Something was taken out below it.
+    for line in re.findall(r"^(?![#|<>`]).*:\n\n+(?=[A-Z#\[]|\Z)", FENCE.sub("```\n", text), re.M):
+        wrong.append(f"docs-site/content/{name}: nothing follows “{line.strip()[-60:]}”")
 
 # Where the pages went that were there before. A server sends the page on, and static/page.js the section.
 static = root / "docs-site/static"

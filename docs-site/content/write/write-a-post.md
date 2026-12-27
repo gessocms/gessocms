@@ -15,8 +15,8 @@ group = "Every day"
 
 <!-- picture -->
 
-3. **Choose a picture and an author at the side**
-   What has to be there before you can publish is marked.
+3. **Choose a picture at the side**
+   The author, the tags and the date are there too, if your posts have them. What has to be there before you can publish is marked.
 4. **Choose Publish**
    The post gets a page of its own and appears in every list that shows posts.
 
@@ -60,7 +60,7 @@ A site without posts, such as one that began as a shop, has **Write news or post
 
 The title and the text are in the middle. Everything else is at the side, or below on a phone.
 
-**Nothing has to be saved by hand.** A new item is stored a moment after you type its first letter, and every pause saves again. The status at the top is the same as for a page: see [Saving](@/write/together.md#is-it-saved). Without a connection your text stays in the browser and is sent later, even after you close the tab. Ctrl/Cmd+S sends it at once.
+**Nothing has to be saved by hand.** A new item is stored a moment after you type its first letter, and every pause saves again. The status at the top is the same as for a page: see [Write together](@/write/together.md#is-it-saved). Without a connection your text stays in the browser and is sent later, even after you close the tab. Ctrl/Cmd+S sends it at once.
 
 **⋯ → What changed** compares the draft with the site, field by field. **Back to what is live** drops the changes. There you can also ask for a review, or approve one, by the [same rules](@/write/review.md#the-rules) as for a page. Contributors see **Send for review** instead of **Publish**.
 

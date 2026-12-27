@@ -423,7 +423,7 @@ fn write_crumbs(out: &mut String, site: &RenderSite, around: &Around<'_>, class:
     out.push_str("</li></ol></nav>");
 }
 
-/// The only block that needs a script. A browser without one gets no box.
+/// It needs a script. A browser without one gets no box.
 fn write_search(out: &mut String, site: &RenderSite, class: &str) {
     let words = crate::words(&site.lang);
     let _ = write!(out, "<form class=\"{class}\" role=\"search\"");

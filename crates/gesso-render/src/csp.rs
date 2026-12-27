@@ -688,6 +688,57 @@ mod tests {
         assert_eq!(sources(&exported, "connect-src"), ["https://plausible.io"]);
     }
 
+    /// Everything that puts a script into a published page, by its name on the
+    /// screens. `run/hosts.md` in the docs says so to people.
+    const SCRIPTS: [&str; 5] = [
+        "Search",
+        "Find a location",
+        "Light and dark",
+        "Count visits",
+        "Count with another service",
+    ];
+
+    /// Where the code writes one, and what the docs say about it.
+    #[test]
+    fn the_docs_name_everything_that_brings_a_script() {
+        let root = env!("CARGO_MANIFEST_DIR");
+        let page = format!("{root}/../../docs-site/content/run/hosts.md");
+        let page = std::fs::read_to_string(page).unwrap();
+        let (_, list) = page.split_once("A published page has no script").unwrap();
+        let named = list.lines().filter_map(|line| line.strip_prefix("- **"));
+        let named: Vec<&str> = named
+            .filter_map(|line| Some(line.split_once("**")?.0))
+            .take(SCRIPTS.len())
+            .collect();
+        assert_eq!(named, SCRIPTS);
+
+        let mut places = Vec::new();
+        for file in std::fs::read_dir(format!("{root}/src")).unwrap() {
+            let file = file.unwrap().path();
+            let Ok(code) = std::fs::read_to_string(&file) else {
+                continue;
+            };
+            let code = code.split("#[cfg(test)]").next().unwrap();
+            let code: String = code
+                .lines()
+                .filter(|line| !line.trim_start().starts_with("//"))
+                .collect();
+            let data = code.matches("<script type=\\\"application/ld+json").count();
+            let found = code.matches("<script").count() - data;
+            if found > 0 {
+                let name = file.file_name().unwrap().to_string_lossy();
+                places.push(format!("{name} {found}"));
+            }
+        }
+        places.sort();
+        // Two services and the visits; the finder and the search; the code for the
+        // head; and light and dark. A new place needs a line in the docs.
+        assert_eq!(
+            places,
+            ["analytics.rs 3", "blocks.rs 2", "head.rs 1", "html.rs 1"]
+        );
+    }
+
     #[test]
     fn a_contact_form_opens_only_its_own_origin() {
         let rt = ExtensionRuntime::load([(

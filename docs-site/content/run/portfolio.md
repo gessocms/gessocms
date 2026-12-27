@@ -27,7 +27,7 @@ You need a [running Gesso](@/run/install.md) that has no site yet, and some pict
 
 ## A page for each project
 
-With many projects, make a content type for them: each gets a page of the same design, and the list grows by itself. See [Content types](@/build/content-types.md) and [Layouts](@/build/layouts.md).
+With many projects, make a content type for them: each gets a page of the same design, and the list grows by itself. See [Content types and fields](@/build/content-types.md) and [Layouts and lists of posts](@/build/layouts.md).
 
 ## If it went wrong
 

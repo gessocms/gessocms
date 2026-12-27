@@ -40,6 +40,4 @@ Dates that came with an [import](@/run/import.md) and were only a day at the old
 
 ## A second language
 
-Then **Pages → Languages** lists what the site says, with where each translation stands:
-
-See [Translate a page](@/write/translate.md).
+Then **Pages → Languages** lists what the site says, and where each translation stands. See [Translate a page](@/write/translate.md).

@@ -67,7 +67,7 @@ Open **Fields** in the **⋯** menu of a content type. A field has a kind, a nam
 - **Another kind.** Values are converted. When some cannot be, Gesso shows how many and which before anything happens.
 - **Delete.** Says how many items lose a value. It cannot be undone.
 
-Only people who may change the schema see these buttons. See [Roles & review](@/run/roles.md#all-rights).
+Only people who may change the schema see these buttons. See [Who may do what](@/run/roles.md#all-rights).
 
 ## Settings
 

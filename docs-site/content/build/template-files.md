@@ -25,7 +25,7 @@ The pages come as drafts, and your own pages stay as they are. An address that i
 
 ## A page to start others from
 
-People who may change the design find **Save as template** under **More** on the card of a page in **Pages**. It keeps a copy of the page as its draft is now, under a name. **New page** then offers it beside the built-in layouts, to everybody who can add pages. Later changes to the page do not change the template, and deleting the template does not change the pages made from it. **Design → Layouts** lists your templates, up to 100 for a site. To take pages to another site, make a [template file](@/build/template-files.md).
+People who may change the design find **Save as template** under **More** on the card of a page in **Pages**. It keeps a copy of the page as its draft is now, under a name. **New page** then offers it beside the built-in layouts, to everybody who can add pages. Later changes to the page do not change the template, and deleting the template does not change the pages made from it. **Design → Layouts** lists your templates, up to 100 for a site. To take pages to another site, make a template file as at the top of this page.
 
 ## If it went wrong
 

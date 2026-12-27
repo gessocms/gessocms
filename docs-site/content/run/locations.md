@@ -29,7 +29,7 @@ A chain, a franchise or a practice with branches has one website with a page for
 
 Locations are an add-on that comes with Gesso. Switched off, it shows nothing and does nothing.
 
-When each location has a website of its own, use [Brand network](@/run/brand-network.md) for that. To bring a chain that is online elsewhere, [import it](@/run/import.md#many-locations).
+When each location has a website of its own, use [One brand, many websites](@/run/brand-network.md) for that. To bring a chain that is online elsewhere, [import it](@/run/import.md#many-locations).
 
 ## Start with an example
 

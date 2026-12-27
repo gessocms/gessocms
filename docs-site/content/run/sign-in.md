@@ -26,7 +26,7 @@ Owners choose under **Settings → People → Require two-step sign-in** which r
 
 ## See where you are signed in
 
-**Account → Devices** lists sessions with their last use, how you signed in, and a coarse browser/OS label from the User-Agent at sign-in. Labels are hints, never proof of identity. **Sign out session** revokes one device. **Sign out other sessions** (and `POST /api/auth/logout/others`) keeps the current cookie. Changing or disabling a password, recovering with a key, or removing a passkey also revokes other sessions. [AI apps and keys](@/write/claude.md#disconnect-an-app) are not sessions: the same screens offer to disconnect them, and recovering with a key always does.
+**Account → Devices** lists sessions with their last use, how you signed in, and a coarse browser/OS label from the User-Agent at sign-in. Labels are hints, never proof of identity. **Sign out session** revokes one device. **Sign out other sessions** (and `POST /api/auth/logout/others`) keeps the current cookie. Changing or disabling a password, recovering with a key, or removing a passkey also revokes other sessions. AI apps and keys are not sessions, see [Work with Claude or ChatGPT](@/write/claude.md#disconnect-an-app): the same screens offer to disconnect them, and recovering with a key always does.
 
 **Sign out everywhere** ends all of them, this one included. An owner can do it for a member under **Settings → People → Reset sign-in**, which also disconnects that person's AI apps and keys and ends reset links they made. It does not change how they sign in.
 
@@ -51,7 +51,7 @@ Failed passkey sign-in always returns the same 401. The server never receives a 
 
 ## Passwords and sessions
 
-Passwords are stored as salted Argon2id hashes. The process runs at most four hash jobs at once, and two for one address or browser. See [Lost access](@/run/lost-access.md#good-to-know) for the ways back in.
+Passwords are stored as salted Argon2id hashes. The process runs at most four hash jobs at once, and two for one address or browser. See [Get back into your account](@/run/lost-access.md#good-to-know) for the ways back in.
 
 Changing a password requires either the current password (when no passkey is registered) or a fresh passkey assertion bound to the current session. You cannot disable the password unless at least one passkey remains.
 

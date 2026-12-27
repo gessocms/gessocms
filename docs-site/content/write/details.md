@@ -24,7 +24,7 @@ If you change a phone number or a mail address that people can press, and anothe
 
 ## Find every place with the old number
 
-[Search](@/write/find.md) for it. `5550100` also finds `(555) 0100` and a link that calls it.
+Look for it with the [search](@/write/find.md) of all pages and posts at once. `5550100` also finds `(555) 0100` and a link that calls it.
 
 ## If it went wrong
 

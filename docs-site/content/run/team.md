@@ -10,7 +10,7 @@ group = "Every site"
 
 1. **Open Settings, then People**
 2. **Choose a role**
-   **Editor** writes and publishes. **Contributor** writes, and somebody else publishes. [All roles](@/run/roles.md).
+   **Editor** writes and publishes. **Contributor** writes, and somebody else publishes. [Who may do what](@/run/roles.md).
 
 <!-- picture -->
 

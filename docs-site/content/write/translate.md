@@ -31,7 +31,7 @@ The site needs a second language first. An owner adds it under **Settings**, the
 
 **Translate** opens the original beside its translation, text by text. The first **Save as a draft** makes the copy: a page of its own with the blocks, pictures and design of the original, which you publish as any other. An empty text shows what the original says. The words that stand for an empty list are in it too, and those of blocks from add-ons. **Still right** is for a text whose original changed while the translation still fits. When the original gets other sections, or a new look, **Take over the layout** brings them over and keeps the texts. The same list is in the "…" menu of an open page or item.
 
-With your own [AI key](@/write/ai-help.md), **Suggest texts with AI**, with their number, fills in what is not translated or not current. The suggestions stand in the fields until you save them, and can be changed there.
+With your own [key for AI](@/write/ai-help.md), **Suggest texts with AI**, with their number, fills in what is not translated or not current. The suggestions stand in the fields until you save them, and can be changed there.
 
 ## What else to translate
 

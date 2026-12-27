@@ -25,8 +25,6 @@ npm ci
 npm run dev
 ```
 
-To build these docs (needs [Zola](https://www.getzola.org/) 0.23.6). CI's `docs` job runs `zola build` and fails on broken internal links:
-
 These docs are in `docs-site`. [Its README](https://github.com/gessocms/gessocms/blob/main/docs-site/README.md) says how to build and check them.
 
 ## Working on a change

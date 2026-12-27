@@ -82,9 +82,9 @@ The address of the contact form is printed in every page, so it must not hold a 
 
 Owners install, enable, disable, and configure them (`GET /api/editor/sites/{id}/extensions` and the install / enable / config routes). Everyone else can read the catalog.
 
-The appearance document says which **shared parts** stand around every page, and holds the **navigation** links and the **theme**. Those also take effect on the next export. See [First site](@/build/shared-parts.md#the-header-and-the-footer).
+The appearance document says which **shared parts** stand around every page, and holds the **navigation** links and the **theme**. Those also take effect on the next export. See [Header, footer and shared parts](@/build/shared-parts.md#the-header-and-the-footer).
 
-What other people made is under **From others** beside them, see [Add-ons from others](@/run/addons.md). There is no store, and nothing is downloaded without your click.
+What other people made is under **From others** beside them. There is no store, and nothing is downloaded without your click.
 
 ## For whoever runs the server
 

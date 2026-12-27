@@ -29,7 +29,7 @@ If something goes wrong while the site is put in place, or Gesso does not start 
 | Comes along | Does not |
 | --- | --- |
 | Pages, drafts, versions, also the hourly ones, posts, templates, forms and their messages | Sessions: everybody signs in again |
-| [Suggestions](@/write/claude.md) that wait, and what was decided about others | A file that an app had not sent yet: discard that part, or connect the app again and ask for a new suggestion |
+| [**Suggestions**](@/write/claude.md) that wait, and what was decided about others | A file that an app had not sent yet: discard that part, or connect the app again and ask for a new suggestion |
 | Pictures and files | Passkeys, when the host name of the editor changes. A passkey belongs to one host name. People sign in with their password and add a new one. |
 | People, roles, passwords, recovery keys, two-step sign-in | Open invitations, reset links, preview links, links for support, connected AI apps and keys |
 | Saved passwords for mail, hosts and webhooks, everybody's own AI key and the one of the team, and what they used each month | `GESSO_SECRET` and every other variable or flag: set them on the new server |

@@ -426,7 +426,7 @@ pub(crate) mod tests {
     }
 
     const HEAD: &str = "+++\ntitle = \"API reference\"\ndescription = \"Every path, parameter and answer of the public REST API, made from its OpenAPI 3.1 document.\"\nweight = 80\n[extra]\ngroup = \"Programs\"\n+++\n\n";
-    const ABOUT: &str = "This page is made from the OpenAPI 3.1 document that every Gesso serves at `/api/v1/openapi.json`. Most tools for APIs can read it, for example to make a client in your language. How to sort, filter and page is explained with examples in [API](@/build/content-api.md).";
+    const ABOUT: &str = "This page is made from the OpenAPI 3.1 document that every Gesso serves at `/api/v1/openapi.json`. Most tools for APIs can read it, for example to make a client in your language. How to sort, filter and page is explained with examples in [Read content through the API](@/build/content-api.md).";
 
     /// A small answer without a name is told by what it holds.
     fn said(schema: &Value) -> String {

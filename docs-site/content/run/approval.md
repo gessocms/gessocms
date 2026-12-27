@@ -16,7 +16,7 @@ group = "People and access"
 <!-- picture -->
 
 3. **Tell the team**
-   **Publish** becomes **Send for review**. [How to approve](@/write/review.md) says the rest.
+   **Publish** becomes **Send for review**. [Have a change approved](@/write/review.md) says the rest.
 
 ## How an approval works
 
@@ -36,9 +36,9 @@ A [release](@/write/releases.md#what-can-be-in-a-release) has one review for all
 
 ## Emergencies
 
-An owner can skip a required approval. The editor asks for a reason, and the audit log records who did it, when, from which address, what was changed and why. Nobody else can do this. Over the API, send the reason in the `X-Gesso-Approval-Bypass` header, see [API](@/build/editor-api.md#approval-policy).
+An owner can skip a required approval. The editor asks for a reason, and the audit log records who did it, when, from which address, what was changed and why. Nobody else can do this. Over the API, send the reason in the `X-Gesso-Approval-Bypass` header, see [The API of the editor](@/build/editor-api.md#approval-policy).
 
-If you work alone, leave the setting off. You can still ask for a review of a single page from the publish panel; see [Editor](@/write/review.md#the-rules).
+If you work alone, leave the setting off. You can still ask for a review of a single page from the publish panel; see [Have a change approved](@/write/review.md#the-rules).
 
 ## If it went wrong
 

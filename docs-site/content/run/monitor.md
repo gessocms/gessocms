@@ -27,7 +27,7 @@ curl -fsS -H "Authorization: Bearer $GESSO_METRICS_TOKEN" \
 ## If it went wrong
 
 - **401 or 403.** The key is missing or another one.
-- **`problems` names something.** [What each part means](#what-the-answer-says).
+- **`problems` names something.** [What the answer says](#what-the-answer-says).
 
 ## What the answer says
 

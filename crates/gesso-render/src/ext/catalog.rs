@@ -248,6 +248,17 @@ mod tests {
         assert!(catalog().len() >= 7);
     }
 
+    /// The docs list them in one place and say nowhere how many there are.
+    #[test]
+    fn the_docs_name_each_of_them() {
+        let docs = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs-site/content/run");
+        let page = std::fs::read_to_string(format!("{docs}/addons.md")).unwrap();
+        for m in catalog() {
+            let here = page.contains(&format!("\n| `{}` |", m.id));
+            assert!(here || m.id == "locations", "{} is not in the table", m.id);
+        }
+    }
+
     #[test]
     fn every_category_and_scope_is_used() {
         let mut cats = std::collections::BTreeSet::new();

@@ -8,8 +8,8 @@ caption = "Deploy now sends only the files that changed."
 group = "The server"
 +++
 
-1. **Open Settings, then Site and Deploy**
-   Choose the host.
+1. **Open Settings, then Site**
+   **Deploy** is the last part. Choose the host there.
 2. **Enter what it asks for**
    The table below says what you need from each host.
 
@@ -38,7 +38,7 @@ Files that left the site are removed from the bucket. With a folder set, that fo
 
 Private and metadata IP addresses are refused for the S3 endpoint and the webhook.
 
-Owners set up hosts under **Settings → Deploy**. Tokens are encrypted like every other [saved secret](@/run/security.md#secrets-at-rest). **Deploy now** sends the published site. **Deploy whenever the live site changes** does it by itself after each update that changed a file. When it is off, the card of the host and the message after publishing say that the host still has the previous version.
+Owners set up hosts under **Settings → Site → Deploy**. Tokens are encrypted like every other [saved secret](@/run/security.md#secrets-at-rest). **Deploy now** sends the published site. **Deploy whenever the live site changes** does it by itself after each update that changed a file. When it is off, the card of the host and the message after publishing say that the host still has the previous version.
 
 A deploy sends only files the host does not have yet, several at a time, and shows how many are left. Busy hosts and broken connections are retried. When something fails, the card says what to check. A deploy that was interrupted by a restart is reported as failed, and the next one carries on from the files that did arrive.
 
@@ -48,7 +48,7 @@ The Worker serves the site from Cloudflare's network as static files, and sends 
 
 1. In Cloudflare, make an API token with the permission *Workers Scripts: Edit* for your account.
 2. If the site has films or files over 25 MiB, make an R2 bucket for them, and an R2 API token with *Object Read & Write* for that bucket. Leave the bucket private: visitors get the files through the Worker, at the same addresses as before. They can skip around in a film.
-3. Enter it all under **Settings → Site → Deploy → Cloudflare Workers** and choose **Deploy now**.
+3. Enter it all under **Settings → Site → Deploy** at **Cloudflare Workers** and choose **Deploy now**.
 4. In Cloudflare, give the Worker an address under **Domains & Routes**. Gesso does not touch your domains. Then enter that address as the public address under **Settings → Site**.
 
 Forms and page views do not run on Cloudflare. The pages send them to the address of the editor (`GESSO_ORIGIN`), so visitors have to be able to reach that server, and Gesso accepts page views only from the public address in the settings. Search on the site is a file and needs nothing.
@@ -67,11 +67,21 @@ gesso publish --out dist
 
 `--out` is created if it is missing. If it already exists it must be empty or be a previous publish, and it must not overlap the data directory. One site in the database is enough. Several sites need `--site` (id or domain). `--base-url` (for example `https://example.com`) sets canonical URLs, `sitemap.xml`, and `robots.txt`. Without it, gesso uses the public address from **Settings**, then `GESSO_SITE_URL`, then the domain of the site. With none of these it leaves out canonical links and the sitemap. `--pretty` indents the HTML. `--data-dir` is the same flag as the server.
 
-The folder contains one `index.html` per published page, inline CSS, `sitemap.xml`, `robots.txt`, `404.html`, used media, stored web fonts, `_headers` with the site's security policy, `_redirects` plus a small redirect page per old address when there are any, and `.br` and `.gz` copies of text files. `404.html` has the colors, fonts, header and footer of the site. Content type lists expand to published items. The design (colors, fonts, menu, header and footer) and enabled first-party extensions are applied at export. The HTML has no editor scripts. It has no scripts at all unless you turn on measurements or add an analytics service. Do not reverse-proxy the editor port as the public site. Serve `dist/` from a file host or CDN.
+The folder contains one `index.html` per published page, inline CSS, `sitemap.xml`, `robots.txt`, `404.html`, used media, stored web fonts, `_headers` with the site's security policy, `_redirects` plus a small redirect page per old address when there are any, and `.br` and `.gz` copies of text files. `404.html` has the colors, fonts, header and footer of the site. Content type lists expand to published items. The design (colors, fonts, menu, header and footer) and enabled first-party extensions are applied at export. Serve `dist/` from a file host, a CDN or [your own web server](@/run/proxy.md#serve-the-finished-folder).
+
+A published page has no script, unless something on it needs one:
+
+- **Search**, on pages that have this block.
+- **Find a location**, on pages that have this block.
+- **Light and dark**, on every page, when visitors may choose.
+- **Count visits**, on every page, when you turn it on under **Statistics**.
+- **Count with another service**, on every page, when you choose one there. Its script comes from the address of the service. The code for the head of every page can also hold the script of such a service, and no other.
+
+The CSP in `_headers` allows these scripts and no others. Forms, films, maps, menus and folded texts work without one.
 
 Every page marks its own content with one `<main>` landmark for screen readers. When the site has a header, the first press of the Tab key shows a link that skips it, in the language of the site.
 
-To send the site to Cloudflare Pages, Cloudflare Workers, Netlify, S3/R2 or a webhook, use **Deploy** under **Settings**. See [Deploy](#what-each-host-needs). Hosted forms and opt-in analytics POST to the running process, not to the static files.
+To send the site to Cloudflare Pages, Cloudflare Workers, Netlify, S3/R2 or a webhook, use **Settings → Site → Deploy**. See [What each host needs](#what-each-host-needs). Hosted forms and opt-in analytics POST to the running process, not to the static files.
 
 Upload the `gesso publish` folder. `_redirects` and `_headers` in that folder are for hosts that implement the Netlify-style format (Cloudflare Pages included). Other CDNs need equivalent 301 rules and response headers.
 

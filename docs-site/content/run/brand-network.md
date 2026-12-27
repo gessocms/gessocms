@@ -27,7 +27,7 @@ group = "Many locations"
 
 A brand with many shops can have a website for each of them. Head office writes what is the same everywhere. Each location has a Gesso of its own, on the same server or on one of its own, and keeps what it writes itself. No other service is between them.
 
-This page is about a website for each location. When each location is a page in one website, [Locations](@/run/locations.md) is what you want. Both can be on: the screen **Locations** is the same one, and shows first the locations with a page and below them those with a website of their own.
+This page is about a website for each location. When each location is a page in one website, [Many locations in one website](@/run/locations.md) is what you want. Both can be on: the screen **Locations** is the same one, and shows first the locations with a page and below them those with a website of their own.
 
 It is off until an owner turns it on: **Settings → Add-ons → Tools → Brand network**, on both sides. While it is off, nothing of it shows and nothing runs.
 

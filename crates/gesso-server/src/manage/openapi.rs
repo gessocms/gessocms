@@ -131,7 +131,7 @@ fn the_lists_of_words_are_those_of_the_code() {
 }
 
 const HEAD: &str = "+++\ntitle = \"Management API reference\"\ndescription = \"Every path, parameter, body and answer of the API that writes, made from its OpenAPI 3.1 document.\"\nweight = 81\n[extra]\ngroup = \"Programs\"\n+++\n\n";
-const ABOUT: &str = "This page is made from the OpenAPI 3.1 document that every Gesso serves at `/api/v1/manage/openapi.json`. Keys, revisions and errors are explained with examples in [Management API](@/build/write-api.md).";
+const ABOUT: &str = "This page is made from the OpenAPI 3.1 document that every Gesso serves at `/api/v1/manage/openapi.json`. Keys, revisions and errors are explained with examples in [Write through the API](@/build/write-api.md).";
 
 #[test]
 fn the_reference_page_is_made_from_the_document() {

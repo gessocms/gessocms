@@ -36,7 +36,7 @@ The page is online, and the menu of every page leads to it.
 
 ## About addresses and layouts
 
-**Menu → New page** asks for a title and a path. The path is made from the title: `Über uns` becomes `/uber-uns/`. It may have up to six levels, as in `docs/setup`. Each is lowercase letters, numbers and hyphens, at most 64 characters. Leave it empty for the home page. When an address is taken, Gesso says by what. The page opens with the cursor in an empty text below its heading. A text without words is not published. Viewers cannot create pages.
+**Pages → New page** asks for a title and an address. The address is made from the title: `Über uns` becomes `/uber-uns/`. It may have up to six levels, as in `docs/setup`. Each is lowercase letters, numbers and hyphens, at most 64 characters. Leave it empty for the home page. When an address is taken, Gesso says by what. The page opens with the cursor in an empty text below its heading. A text without words is not published. Viewers cannot create pages.
 
 Choose **New page**, give it a title, then pick **Blank**, **Article**, or **Offer**. Its web address is made from the title unless you write another. In **Edit**, click text on the page, or choose **List** on a phone. **Add something here** in the panel inserts text, links or images. Switch to **Build** for layout controls. Tap outside a text field to apply the change.
 

@@ -47,7 +47,7 @@ Here the second post is left out. `data` has the fields of your content type, an
 curl -sS 'https://www.example.com/api/v1/collections/posts/items/opening-hours'
 ```
 
-Only what visitors can see is in the answers. For drafts, use the [API for writing](@/build/write-api.md).
+Only what visitors can see is in the answers. For drafts, use the [other API, which can write](@/build/write-api.md).
 
 ## Filter, sort and go on
 
