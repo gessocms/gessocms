@@ -2,12 +2,14 @@
 
 | Folder or file | For | Tried by |
 | --- | --- | --- |
-| `docker-compose.yml`, `Caddyfile`, `nginx.conf` | Your own server | Only `nginx.conf`: on one computer, December 26, 2026, nginx 1.30.9. See [the docs](https://docs.gessocms.com/run/internet/) |
+| `docker-compose.yml`, `Caddyfile`, `nginx.conf` | Your own server, see [the docs](https://docs.gessocms.com/run/internet/) | Partly, see below |
 | `railway/` | [Railway](https://railway.com) | **Untested.** Nobody yet. |
 | `render/` | [Render](https://render.com) | **Untested.** Nobody yet. |
 | `fly/` | [Fly.io](https://fly.io) | **Untested.** Nobody yet. |
 | `coolify/` | [Coolify](https://coolify.io) | **Untested.** Nobody yet. |
 | `casaos/` | [CasaOS](https://casaos.zimaspace.com) and ZimaOS | **Untested.** Nobody yet. |
+
+For your own server: on December 26, 2026, on one computer, `deploy/make-env.sh` was tried, the image was built with `LEAN_BUILD=1`, and `docker-compose.yml` started it. `nginx.conf` was tried there too, with Gesso 0.0.1, nginx 1.30.9 and a certificate made there: the editor and the published site answered on their addresses. The `Caddyfile` has not been tried, and nothing here has been carried out on a real server yet.
 
 The untested files were written from the documentation of each host in December
 2026. They need an image in the registry, and there is none before the first

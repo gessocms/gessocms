@@ -11,7 +11,7 @@ API, webhook payloads, and the data folder.
 
 | Number | Before 1.0 | From 1.0 on |
 | --- | --- | --- |
-| Patch, 0.3.**1** | Fixes only. Safe to install without reading. | the same |
+| Patch, 0.3.**1** | Fixes only. Nothing new, and none of the four above changes on purpose. The changelog names every fix. | the same |
 | Minor, 0.**4**.0 | New things. May change one of the four above, and says so under "Before you update". | New things. Changes nothing that worked. |
 | Major | | May change one of the four above. |
 

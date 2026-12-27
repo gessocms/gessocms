@@ -16,7 +16,7 @@ Security fixes land on `main` and in a new patch release of the newest minor ver
 
 ## How we think about security
 
-- The public site is static HTML, so there's very little to attack there.
+- The public site is finished files. If only those are served, from [a host](https://docs.gessocms.com/run/hosts/) or by a web server from the [published folder](https://docs.gessocms.com/run/proxy/#serve-the-finished-folder), there is very little to attack there. In the [deployment that we recommend](https://docs.gessocms.com/run/internet/), the same Gesso that gives out the files also has the editor, the forms and the API. The web server in front answers for the editor at its own name only.
 - The program of an add-on runs in a WASM sandbox, and does only what an owner allowed it.
 - The editor and API get a strict Content-Security-Policy, CSRF tokens, rate limits, login lockout, an egress allowlist against SSRF, upload validation and an audit log.
 - Passwords are hashed with Argon2id. Two-step sign-in and passkeys are built in, and owners can require them.

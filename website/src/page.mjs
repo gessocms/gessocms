@@ -214,7 +214,7 @@ function install({ site }) {
   return `<section class="wrap split" id="install">
     <div>
       <h2>One program. One folder. Yours.</h2>
-      <p>Run it on your computer or on a small server. Your pages are plain files that any web host can serve. Your content is in one folder, and one command backs it up.</p>
+      <p>Run it on your computer or on a small server. Your pages are plain files that any web host can serve. Only forms and the count of visits need a running Gesso. Your content is in one folder, and one command backs it up.</p>
       <p>Free under AGPL-3.0, also for your business.</p>
     </div>
     <div>${site.install ? '' : `

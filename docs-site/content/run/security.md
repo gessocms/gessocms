@@ -55,7 +55,9 @@ Email and password accounts, optional WebAuthn passkeys, CSRF, CSP, rate limits,
 
 ## Accounts
 
-Sign-up and sign-in use email and a password (at least 15 characters). Passwords use salted Argon2id hashes. Gesso limits concurrent hashing work to four jobs per server process and applies login backoff in memory. There is no email-reset flow.
+Sign-up and sign-in use email and a password (at least 15 characters). Passwords use salted Argon2id hashes. Gesso limits concurrent hashing work to four jobs per server process and applies login backoff in memory.
+
+**A new password by mail.** Where the site can send mail, the sign-in page offers **Forgot your password?**. The link works once, for one hour. The page gives the same answer for every address. One account gets at most one such mail a minute and five an hour. The new password signs out every browser, a second mail says that it was changed, and two-step sign-in stays on. So whoever reads the mail of somebody without two-step sign-in can get into the account. Owners can switch this off, see [Get back into your account](@/run/lost-access.md#good-to-know).
 
 Two-step sign-in adds a TOTP code to the password, with ten one-time recovery codes. The shared key is stored [encrypted](#secrets-at-rest); codes cannot be used twice. Owners can require it per role. The rule is checked on every request, so it also covers people who are signed in already. A session remembers whether it began with a second step, and the keys and app connections made in it are no stronger. See [Protect your account](@/run/sign-in.md#passwords-and-sessions).
 
@@ -63,7 +65,7 @@ A request that changes something is checked when it arrives and again when all o
 
 A recovery key contains 256 random bits. The database stores its SHA-256 digest. Resetting the password replaces the key and revokes all sessions in one transaction.
 
-Owners can make a one-time reset link for a member, and `gesso reset-owner` makes one for an owner on the server. The database stores the SHA-256 digest of the link's key. The key is in the part of the address after `#`, which browsers do not send, so it does not appear in proxy logs. Any change of the password ends a link that was not used, and so does the end of the access of the owner who made it. Owners see open links under **Team**.
+Owners can make a one-time reset link for a member, and `gesso reset-owner` makes one for an owner on the server. The database stores the SHA-256 digest of the link's key. The key is in the part of the address after `#`, which browsers do not send, so it does not appear in proxy logs. Any change of the password ends a link that was not used, and so does the end of the access of the owner who made it. Owners see open links under **Settings → People**.
 
 WebAuthn passkeys are optional under **Account → Passkeys**. The first passkey on a password account requires the current password (or a fresh assertion); a session cookie alone is not enough. Adding or removing extra keys requires a fresh passkey assertion bound to the current session. You cannot disable the password with zero passkeys remaining. Removing a key revokes other sessions. If you enroll passkeys, set `GESSO_ORIGIN` and `GESSO_RP_ID` before the first one; changing them later invalidates those credentials.
 
@@ -123,7 +125,9 @@ Another host of your own domain, such as `www.example.com` beside `cms.example.c
 
 ## Why static publish is the main control
 
-Visitors get HTML, CSS, and images from the managed public directory (`/` on the process, or a zip / `gesso publish --out` you deploy elsewhere). `/editor/` and `/api/` stay on the process. Deploy adapters POST only to allowlisted hosts or SSRF-checked URLs (no private, loopback, or metadata addresses). The `gesso` process is for editors, hosted forms, and the content API. That split is the difference between "CMS RCE is a site-wide incident" and "the public site is files".
+Visitors get HTML, CSS, and images from the managed public directory (`/` on the process, or a zip / `gesso publish --out` you deploy elsewhere). `/editor/` and `/api/` stay on the process. Deploy adapters POST only to allowlisted hosts or SSRF-checked URLs (no private, loopback, or metadata addresses). The `gesso` process is for editors, hosted forms, and the content API.
+
+How far this helps depends on who gives out the files. When a host or a web server serves only the folder, visitors never reach the program. In [the deployment that we recommend](@/run/internet.md), Gesso gives out the files itself: no page is worked out for a visitor, but a hole in the program could be reached at the address of the website too. [Keep the editor away from the website](@/run/internet.md#keep-the-editor-away-from-the-website) has the ways to separate them.
 
 Do not let the internet reach the port of Gesso without a proxy you control.
 
@@ -213,7 +217,7 @@ The image `HEALTHCHECK` runs `/gesso --healthcheck` (exec form, no shell). That 
 ## Supply chain
 
 - `Cargo.lock` and `editor/package-lock.json` are committed. CI builds `--locked`.
-- Tagged releases push binaries, checksums, and `ghcr.io/gessocms/gessocms` for `linux/amd64` and `linux/arm64`.
+- There is no release yet. A tagged one will push binaries, checksums, and `ghcr.io/gessocms/gessocms` for `linux/amd64` and `linux/arm64`.
 - The docs site is static HTML and CSS plus a small same-origin search script. CSP allows `'self'` scripts and fonts, plus Cloudflare Web Analytics.
 
 Proxy examples: [Behind Caddy, nginx or a tunnel](@/run/proxy.md). Operations: [Back up and restore](@/run/backup.md).
