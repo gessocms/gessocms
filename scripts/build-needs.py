@@ -5,7 +5,7 @@
     scripts/build-needs.py --memory 4g --cpus 2             # is a server like this enough?
     scripts/build-needs.py --memory 6g --cpus 2 --lean      # and with `--build-arg LEAN_BUILD=1`?
 
-It compiles the program in a container of the first stage of the Dockerfile, with a limit
+It compiles the program in a container with the tools of the Dockerfile, with a limit
 on memory and without swap. Needs Docker, editor/dist, and the network for the crates.
 The dependencies stay in the Docker volume gesso-build-needs, and nothing else stays.
 """
@@ -21,7 +21,6 @@ VOLUME = "gesso-build-needs"
 INSIDE = r"""
 set -eu
 tar --warning=no-unknown-keyword -xf - -C /src
-[ -z "$LEAN" ] || cat deploy/lean.toml >> .cargo/config.toml
 cargo fetch --quiet --locked
 ( while :; do awk '$1=="anon"{print $2}' /sys/fs/cgroup/memory.stat; sleep 0.5; done > /tmp/anon ) &
 watch=$!
@@ -47,17 +46,20 @@ ask.add_argument("--env", action="append", default=[], help="NAME=VALUE for carg
 said = ask.parse_args()
 
 image = "gesso-build-needs"
-subprocess.run(["docker", "build", "-q", "--target", "tools", "-t", image, "."], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+# The Dockerfile until it takes the source.
+tools, _ = (ROOT / "Dockerfile").read_text().split("\nCOPY Cargo.toml Cargo.lock", 1)
+lean = ["--build-arg", f"LEAN_BUILD={int(said.lean)}"]
+subprocess.run(["docker", "build", "-q", "--target", "builder", "-t", image, *lean, "-f", "-", "."], cwd=ROOT, check=True, input=tools, text=True, stdout=subprocess.DEVNULL)
 run = ["docker", "run", "--rm", "-i", "-v", f"{VOLUME}:/usr/local/cargo/registry"]
 if said.memory:
     run += ["--memory", said.memory, "--memory-swap", said.memory]
 if said.cpus:
     run += ["--cpus", said.cpus]
-settings = {"CARGO_INCREMENTAL": "0", "SQLX_OFFLINE": "true", "LEAN": "1" if said.lean else "", "LIBSQLITE3_FLAGS": "-DSQLITE_DEFAULT_MEMSTATUS=0"}
+settings = {"CARGO_INCREMENTAL": "0", "SQLX_OFFLINE": "true", "LIBSQLITE3_FLAGS": "-DSQLITE_DEFAULT_MEMSTATUS=0"}
 settings |= dict(one.split("=", 1) for one in said.env)
 for name, value in settings.items():
     run += ["-e", f"{name}={value}"]
-files = ["Cargo.toml", "Cargo.lock", "crates", ".sqlx", "templates", "editor/dist", "deploy/lean.toml"]
+files = ["Cargo.toml", "Cargo.lock", "crates", ".sqlx", "templates", "editor/dist"]
 # A Mac would add files of its own to the archive.
 quiet = {**os.environ, "COPYFILE_DISABLE": "1"}
 pack = subprocess.Popen(["tar", "--exclude", "target", "-cf", "-", *files], cwd=ROOT, env=quiet, stdout=subprocess.PIPE)

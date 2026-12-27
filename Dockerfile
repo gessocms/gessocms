@@ -38,7 +38,7 @@ RUN find crates -type f ! -name Cargo.toml -delete
 # Statically linked musl binary. Bundled SQLite (libsqlite3-sys + cc) is
 # compiled with musl-gcc so the result has no glibc and no libsqlite3.so.
 # -----------------------------------------------------------------------------
-FROM rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS tools
+FROM rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS builder
 WORKDIR /src
 
 RUN apt-get update \
@@ -56,9 +56,6 @@ RUN case "${TARGETARCH:-$(uname -m)}" in \
     && mkdir -p .cargo \
     && printf '[target.%s]\nlinker = "musl-gcc"\nrustflags = ["-C", "target-feature=+crt-static", "-C", "relocation-model=static"]\n' "$t" > .cargo/config.toml
 
-# Separate, so that scripts/build-needs.py measures with the same tools.
-FROM tools AS builder
-
 # Time stamps of the files inside the program. A release passes the time of the
 # commit, so that building it again gives the same program.
 ARG SOURCE_DATE_EPOCH=0
@@ -73,6 +70,8 @@ ARG LEAN_BUILD=
 COPY deploy/lean.toml /lean.toml
 RUN [ "$LEAN_BUILD" != 1 ] || cat /lean.toml >> .cargo/config.toml
 
+# scripts/build-needs.py measures with what this stage has up to here.
+#
 # rust-toolchain.toml is not copied: this image already is 1.100.1, and
 # copying it would make rustup install rustfmt/clippy we do not need.
 COPY Cargo.toml Cargo.lock ./

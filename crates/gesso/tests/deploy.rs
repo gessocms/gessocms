@@ -53,7 +53,7 @@ fn an_image_that_the_docs_run_is_one_that_they_build() {
         assert_eq!(run.split_whitespace().last(), Some(name), "{run}");
     }
     let compose = read("deploy/docker-compose.yml");
-    assert!(compose.contains(&format!("\n    image: {name}\n")));
+    assert!(compose.contains(&format!("\n    image: {name}:latest\n")));
 }
 
 fn make_env(dir: &Path, host: &[&str]) -> Output {

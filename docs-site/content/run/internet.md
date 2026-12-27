@@ -106,7 +106,7 @@ services:
       args:
         # 1 in deploy/.env builds with less memory, see lean.toml.
         LEAN_BUILD: "${LEAN_BUILD:-}"
-    image: gesso
+    image: gesso:latest
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
