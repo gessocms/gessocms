@@ -98,6 +98,33 @@ fn data_dir_problem(dir: &Path, e: &io::Error) -> Problem {
     })
 }
 
+pub(crate) fn is_full(e: &io::Error) -> bool {
+    matches!(
+        e.kind(),
+        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded
+    )
+}
+
+pub(crate) fn warn_full(place: &Path) {
+    tracing::error!(
+        place = %place.display(),
+        "the disk is full. The site stays online as it is, and nothing can be saved or published \
+         until there is space again"
+    );
+}
+
+/// What a start would write down and can do without for once: with a full disk
+/// the site is still shown.
+pub(crate) fn unless_full(done: Result<(), gesso_db::DbError>) -> Result<(), gesso_db::DbError> {
+    match done {
+        Err(e) if e.is_full() => {
+            tracing::error!("the disk is full: a step of the start was left out");
+            Ok(())
+        }
+        done => done,
+    }
+}
+
 /// The operating system's words without Rust's `(os error 13)`.
 pub fn plain(e: &io::Error) -> String {
     let text = e.to_string();
@@ -439,6 +466,12 @@ fn database_problem(config: &Config, e: &DbError) -> Problem {
             .map(|c| c & 0xff),
         _ => None,
     };
+    // SQLite says no more than that it cannot make its files beside it.
+    let probed = || crate::publish::managed::probe(&config.data_dir);
+    let code = match code {
+        Some(14) if probed().is_err_and(|e| is_full(&e)) => Some(13),
+        code => code,
+    };
     Problem::new(match (code, e) {
         (Some(5 | 6), _) => format!(
             "{place} is locked by another program. Close it, or stop the other Gesso, and start again"
@@ -464,6 +497,30 @@ fn database_problem(config: &Config, e: &DbError) -> Problem {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_full_disk_is_told_from_other_errors() {
+        use io::ErrorKind::{PermissionDenied, QuotaExceeded, StorageFull};
+        let full = |kind: io::ErrorKind| is_full(&kind.into());
+        assert!(full(StorageFull) && full(QuotaExceeded) && !full(PermissionDenied));
+        assert!(unless_full(Err(gesso_db::DbError::NotFound)).is_err());
+    }
+
+    /// A database that may not grow answers like one on a full disk.
+    #[tokio::test]
+    async fn a_start_goes_on_without_what_it_cannot_write_down() {
+        let pool = gesso_db::connect("sqlite::memory:").await.unwrap();
+        let pages: i64 = sqlx::query_scalar("PRAGMA page_count")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let most = sqlx::AssertSqlSafe(format!("PRAGMA max_page_count = {pages}"));
+        sqlx::query(most).execute(&pool).await.unwrap();
+        let long = "x".repeat(1 << 20);
+        let full = gesso_db::meta::set(&pool, "long", Some(&long)).await;
+        assert!(full.as_ref().is_err_and(gesso_db::DbError::is_full));
+        unless_full(full).unwrap();
+    }
 
     /// The clock was ahead when three of them were made.
     #[test]
