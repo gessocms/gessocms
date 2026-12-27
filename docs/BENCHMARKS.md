@@ -340,8 +340,11 @@ real work was not measured.
 ### What keeps the program small
 
 The release may have 40 MiB, or 41,943,040 bytes (`binary` in
-`scripts/footprint-budgets.json`). It had 41,669,552 and has 32,221,280 now, on
-macOS with Apple silicon; the build for Linux was not measured. A clean build took
+`scripts/footprint-budgets.json`). It had 41,669,552 and
+32,221,280 after these steps, on macOS with Apple silicon. On December 26, 2026 it
+had 34,562,448, and 58,492,560 with `deploy/lean.toml`, for computers with less
+memory. As it ships, the build for Linux was not measured. `scripts/build-needs.py`
+says how much memory a build needs. A clean build took
 7 minutes and 30 seconds, and 4:45 after all steps but the last, which adds a tenth
 of processor time. Each step, measured one after the other. The same source built in
 another folder can differ by 0.1 MB:
