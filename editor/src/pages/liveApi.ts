@@ -21,10 +21,8 @@ export type Status = {
   finishedAt: number | null;
   /** Since when it fails, while the server tries again and again. */
   failedSince?: number | null;
-  /** Some pages are new and others are not. */
-  partly?: boolean;
-  /** The server tries again without anybody asking. */
-  again?: boolean;
+  /** What visitors see meanwhile, and whether the server tries again by itself. */
+  hint?: string | null;
   pages: number;
   deploy: DeployRun | null;
 };

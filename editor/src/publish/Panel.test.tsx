@@ -413,7 +413,7 @@ it('names what it does to an approved draft, and offers no way around a review t
   await show(checks([], [], { seen: '1.0.0.9' }));
   expect(host.textContent).not.toContain('Publish without a review');
   await click(button('Withdraw the approval'));
-  expect(host.textContent).toContain('The approval is gone then.');
+  expect(host.textContent).toContain('can go online without an approval from then on');
 });
 
 it('publishes what is there after a step of the review', async () => {

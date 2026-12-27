@@ -220,7 +220,7 @@ export function Approval({
         {confirming && (
           <section>
             <p>
-              {value.required ? t('pages.review.takeBackSure', { one }) : value.status === 'approved' ? t('pages.review.withdrawSure', { one }) : t('pages.review.noLongerSure', { one })}
+              {value.required ? t('pages.review.takeBackSure', { one }) : t('pages.review.noLongerSure', { one })}
             </p>
             <Button disabled={busy} onClick={() => confirmRemoval(false)}>
               {t('pages.review.keep')}

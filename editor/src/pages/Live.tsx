@@ -162,7 +162,7 @@ export function Live() {
     <div>
       <strong>{title}</strong>
       {failed
-        ? <p>{status?.partly ? t('pages.Live.partly', { error }) : t('pages.Live.your_changes_are_saved_visitors', { error })}{status?.again && ' ' + t('pages.Live.again')}</p>
+        ? <p>{error} {status?.hint}</p>
         : state === 'building'
           ? <p>{t('pages.Live.you_can_keep_working_this')}</p>
           : line && <p>{line}</p>}

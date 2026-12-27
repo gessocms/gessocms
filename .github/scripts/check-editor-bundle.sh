@@ -206,7 +206,8 @@ declare -A ON_DEMAND=(
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.1 KB).
   # Knows the types that belong to locations (0.6 KB, shared).
   # Its shared files grew a little (0.1 KB).
-  ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-58432}"
+  # Names what the panel does to an approved draft (0.02 KB).
+  ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-58496}"
   # Head office of a chain: the list of its locations, one change for many, who offers what, what they added,
   # and the table as a file, beside the websites of a network. It has the fields of the content workspace and its dialog for many entries.
   ["${DIST}/assets/locations.js"]="${LOCATIONS_BUDGET_BYTES:-62784}"
@@ -287,7 +288,8 @@ declare -A ON_DEMAND=(
   # Moves what is planned to another day, by dragging and by a form, with a way back, and lists
   # releases, days that end and reviews that are due. Shares the time zone and the names of states with publish.js.
   # Shows when changes for many locations begin and end (0.1 KB).
-  ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-33408}"
+  # Names approved drafts beside the month (0.05 KB).
+  ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-33472}"
   # The panel that publishes a page, a design or an item: what else goes online, what is
   # wrong with the button that solves it, drafts that go too, the menu, a day in the time
   # zone of the site, the review and its history. Loaded only when there is something to decide.
@@ -611,7 +613,8 @@ declare -A ON_DEMAND=(
   # What it needs from the AI and what it needs from the design meet here for the first time (0.1 KB).
   # Keeps the lines of a table equally long, whatever is moved, copied or taken out (0.4 KB).
   # Offers the blocks of add-ons too, and asks for them when the list opens (0.3 KB).
-  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-57536}"
+  # Names what the panel does to an approved draft (0.02 KB).
+  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-57600}"
   # What Build adds in the sandbox of the canvas: a frame around several blocks, handles for spaces, columns and
   # widths with their snapping, "+" between blocks and rulers. Never loads in Edit or without the design permission.
   # 6.4 KB are its own, the rest is shared with hands.js.
@@ -674,7 +677,8 @@ declare -A ON_DEMAND=(
   # the page. Loads with the first suggestion. Shares all but 0.4 KB with the review and the history.
   # Knows with the review whether taking back reaches visitors (0.1 KB).
   # Says of a list that it shows the items next to the one on the page (0.1 KB).
-  ["${DIST}/assets/compared.js"]="${COMPARED_BUDGET_BYTES:-45312}"
+  # Names what the panel does to an approved draft (0.02 KB).
+  ["${DIST}/assets/compared.js"]="${COMPARED_BUDGET_BYTES:-45376}"
   # What a page's draft changes, block by block, for the people who review it.
   # With what a shared part leaves to its pages (0.2 KB, also in itemPanels).
   # Names what several kinds of blocks and block styles are called (0.1 KB).

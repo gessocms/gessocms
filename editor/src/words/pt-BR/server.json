@@ -1328,5 +1328,9 @@
   "“{title}” needs approval before it goes live.": "“{title}” precisa de aprovação antes de entrar no ar.",
   "“{title}” shows “{1}” already, so it cannot stand in it.": "“{title}” já mostra “{1}”, por isso não pode ficar dentro dela.",
   "“{title}” was changed in the meantime.": "“{title}” mudou enquanto isso.",
-  "“{zone}” is not a time zone. Write one like America/Chicago.": "“{zone}” não é um fuso horário. Escreva um como America/Chicago."
+  "“{zone}” is not a time zone. Write one like America/Chicago.": "“{zone}” não é um fuso horário. Escreva um como America/Chicago.",
+  "Your changes are saved. Some pages are new already, the others still show the previous version. Gesso tries again by itself.": "Suas alterações estão salvas. Algumas páginas já são novas, as outras ainda mostram a versão anterior. O Gesso tenta de novo sozinho.",
+  "Your changes are saved. Some pages are new already, the others still show the previous version.": "Suas alterações estão salvas. Algumas páginas já são novas, as outras ainda mostram a versão anterior.",
+  "Your changes are saved. Visitors still see the previous version. Gesso tries again by itself.": "Suas alterações estão salvas. Os visitantes ainda veem a versão anterior. O Gesso tenta de novo sozinho.",
+  "Your changes are saved. Visitors still see the previous version.": "Suas alterações estão salvas. Os visitantes ainda veem a versão anterior."
 }

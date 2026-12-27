@@ -643,6 +643,16 @@ pub(crate) fn last_build(state: &AppState) -> (Option<i64>, Option<String>) {
     )
 }
 
+/// What a person reads below the reason why the site is not up to date.
+fn meanwhile(partly: bool, again: bool) -> &'static str {
+    match (partly, again) {
+        (true, true) => "Your changes are saved. Some pages are new already, the others still show the previous version. Gesso tries again by itself.",
+        (true, false) => "Your changes are saved. Some pages are new already, the others still show the previous version.",
+        (false, true) => "Your changes are saved. Visitors still see the previous version. Gesso tries again by itself.",
+        (false, false) => "Your changes are saved. Visitors still see the previous version.",
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Status {
@@ -653,10 +663,8 @@ struct Status {
     finished_at: Option<i64>,
     /// Since when it does not work. Stays while it is tried again.
     failed_since: Option<i64>,
-    /// Some pages are new and others are not.
-    partly: bool,
-    /// Nobody has to do anything for the next try.
-    again: bool,
+    /// What visitors see meanwhile, and whether somebody has to do something.
+    hint: Option<&'static str>,
     duration_ms: Option<u64>,
     pages: usize,
     rendered: usize,
@@ -687,8 +695,7 @@ async fn status(
         started_at: queue.running_since,
         finished_at: last.map(|o| o.finished_at),
         failed_since: failing.map(|f| f.since),
-        partly,
-        again: failing.is_some_and(|f| f.again),
+        hint: (live == Live::Failed).then(|| meanwhile(partly, failing.is_some_and(|f| f.again))),
         duration_ms: last.map(|o| o.took.as_millis() as u64),
         pages: last.map_or(0, |o| o.pages),
         rendered: last.map_or(0, |o| o.rendered),

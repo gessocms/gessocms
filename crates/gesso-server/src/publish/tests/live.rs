@@ -228,12 +228,13 @@ async fn what_failed_after_the_first_pages_is_tried_again() {
     let failed = until("failed").await;
     let again = until("failed").await;
     mode(0o755);
-    assert_eq!(failed["partly"], true, "{failed}");
-    assert_eq!(failed["again"], true, "{failed}");
+    let hint = failed["hint"].as_str().unwrap_or_default();
+    assert!(hint.contains("Some pages are new already"), "{failed}");
+    assert!(hint.contains("tries again by itself"), "{failed}");
     assert!(failed["failedSince"].is_i64(), "{failed}");
     assert_eq!(again["failedSince"], failed["failedSince"]);
     let ok = until("ok").await;
-    assert_eq!(ok["partly"], false);
+    assert_eq!(ok["hint"], Value::Null);
     assert_eq!(ok["failedSince"], Value::Null);
     for n in 0..20 {
         let page = live.get(&format!("/p-{n}/")).await.text;

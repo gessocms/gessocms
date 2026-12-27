@@ -2221,14 +2221,6 @@
     "Your changes are not saved yet, and are kept in this browser:",
     "Suas alterações ainda não estão salvas e ficam guardadas neste navegador:"
   ],
-  "Live.again": [
-    "Gesso tries again by itself.",
-    "O Gesso tenta de novo sozinho."
-  ],
-  "Live.partly": [
-    "{error} Your changes are saved. Some pages are new already, the others still show the previous version.",
-    "{error} Suas alterações estão salvas. Algumas páginas já são novas, as outras ainda mostram a versão anterior."
-  ],
   "Live.copied": [
     "Copied",
     "Copiado"
@@ -2340,10 +2332,6 @@
   "Live.you_can_keep_working_this": [
     "You can keep working. This takes longer on a large site.",
     "Você pode continuar trabalhando. Em um site grande isto demora mais."
-  ],
-  "Live.your_changes_are_saved_visitors": [
-    "{error} Your changes are saved. Visitors still see the previous version.",
-    "{error} Suas alterações estão salvas. Os visitantes ainda veem a versão anterior."
   ],
   "Live.your_home_page": [
     "your home page",
@@ -8586,10 +8574,6 @@
   "review.withdraw": [
     "Withdraw the approval",
     "Retirar a aprovação"
-  ],
-  "review.withdrawSure": [
-    "The approval is gone then. This {one} can go online without one.",
-    "A aprovação deixa de valer. É possível publicar sem ela ({one})."
   ],
   "review.yes": [
     "Yes, do that",

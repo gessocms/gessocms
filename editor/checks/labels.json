@@ -2693,6 +2693,10 @@
       "means": "Asks before a change of head office goes away at every location."
     },
     {
+      "label": "Withdraw the approval",
+      "means": "Undo the approval of a draft that is not online yet."
+    },
+    {
       "label": "Take it back:",
       "means": "Undo a change of head office at every location that has it, with the name of the change."
     },
