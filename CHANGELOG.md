@@ -26,7 +26,7 @@ There is no release yet. This is what the first one will contain.
   [notes for upgrading](docs-site/content/run/update.md#pages-of-long-lists).
 - For the same sites: links to a page that moved lead to its new address, and
   links on a translated page to translations that are online. Only pages with such
-  links change. See the
+  links change, or all pages if one is in the menu. See the
   [notes for upgrading](docs-site/content/run/update.md#links-to-pages-that-moved-and-to-translations).
 
 ### Added

@@ -83,12 +83,14 @@ Gesso also no longer keeps a second copy of the site in `.public.gesso-spare`. I
 
 ## Links to pages that moved, and to translations
 
-On a site made before 27 December 2026 the first start also corrects links, on two kinds of pages only:
+On a site made before 27 December 2026 the first start also corrects links. That changes these pages once:
 
 - **A page that links to the old address of another page** links to its new address. Before, visitors were sent on from the old one.
 - **A translated page that links to the original of another page** links to its translation, if that is online.
 
-Menus and the button in the header follow in the same way. If you pointed a link on a translated page at the original on purpose, it leads to the translation now.
+- **Every page, if the menu or the button in the header leads to the old address of a page.** They lead to the new one, and in every language the page is in the menu again.
+
+A site where no page moved keeps its pages, but for the translated ones with such links. If you pointed a link on a translated page at the original on purpose, it leads to the translation now.
 
 ## From the first public version
 
