@@ -571,6 +571,14 @@
     "Word",
     "Word"
   ],
+  "photo.this_browser_cannot_read_photos": [
+    "This browser cannot read {format} photos. Save the photo as JPEG and upload that file, or upload this one in Safari.",
+    "Este navegador não consegue ler fotos {format}. Salve a foto como JPEG e envie esse arquivo, ou envie esta foto pelo Safari."
+  ],
+  "photo.this_browser_could_not_turn": [
+    "This browser could not turn the photo into a JPEG. Save it as JPEG and upload that file.",
+    "Este navegador não conseguiu transformar a foto em JPEG. Salve-a como JPEG e envie esse arquivo."
+  ],
   "uploads.checking_the_file": [
     "Checking the file…",
     "Verificando o arquivo…"

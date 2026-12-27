@@ -47,10 +47,15 @@ Deleting a file that something still uses asks first and names the places. After
 ## If it went wrong
 
 - **The file is refused.** Gesso goes by what is in a file, not by its name. Web pages, scripts and documents with macros are not taken.
+- **The browser cannot read HEIC photos.** Open the photo on the device it is from, save or export it as JPEG, and upload that file. Safari can read them, so there you can upload the photo as it is.
 - **It is too large.** Whoever runs the server can [raise the limit](@/run/settings.md).
 - **No room is left.** Delete files that nothing uses: **Unused only** finds them.
 
 ## How pictures are made smaller
+
+Photos of current phones often have 24 or 48 megapixels, far more than a page can show. Gesso takes a JPEG of up to 96 megapixels and keeps one of at most 16, turned the way the camera was held. One of 8064 × 6048 pixels becomes 4032 × 3024. A JPEG of up to 24 megapixels keeps its size. Other formats can have 24 megapixels, and no file more than 25 MB. These limits also hold for imports and the API, and whoever runs the server can [change them](@/run/settings.md).
+
+A photo saved as HEIC or AVIF becomes a JPEG of at most 12 megapixels in your browser before it is sent. All current browsers read AVIF, and Safari also reads HEIC. An iPhone hands over a JPEG by itself.
 
 For new PNG uploads and imports, Gesso tries a second lossless compression pass on each full-size image and responsive size up to 4 megapixels with a baseline encoding up to 4 MiB. It keeps the smaller encoding. This does not rewrite existing assets.
 

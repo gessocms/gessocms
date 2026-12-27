@@ -10,6 +10,7 @@ import { Skeleton } from '../ui/kit';
 import { LoadError, startAgain, useScreen } from '../ui/loaded';
 import { Around, Screen } from '../ui/Screen';
 import { go, useSearch } from '../ui/route';
+import { ahead } from './ahead';
 import { useDesk, waitsIn } from './desk';
 import { LeftEdits } from './LeftEdits';
 import { collectionAt, DESIGN, entries, entryOf, officeTabs, PAGES, partOf, SETTINGS, sortOut, tabsOf, viewTab, type Entry } from './menu';
@@ -57,7 +58,7 @@ const loadRelease = () => {
   return (import.meta.env.DEV ? import('../publish/Release') : (import(/* @vite-ignore */ url) as Promise<typeof import('../publish/Release')>)).then((mod) => mod.ReleaseScreen);
 };
 const loadTeam = () => {
-  const url = './team.js?v=2';
+  const url = './team.js';
   return (import.meta.env.DEV ? import('./Team') : (import(/* @vite-ignore */ url) as Promise<typeof import('./Team')>)).then((mod) => mod.Team);
 };
 const loadLanguages = () => {
@@ -154,6 +155,9 @@ export function Library({ select, name, search, ...tools }: SiteTools & {
     if (before.current !== at && (activeElement === document.body || activeElement?.closest('.site-nav'))) main.current?.focus({ preventScroll: true });
     before.current = at;
   }, [at]);
+
+  const known = !!collections && !!state.desk;
+  useEffect(() => (known ? ahead(shown.map(({ url }) => url), at) : undefined), [known, at]);
 
   const writer = can('edit');
   const designer = can('design');

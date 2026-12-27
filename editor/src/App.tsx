@@ -27,7 +27,7 @@ export function App() {
       }
       const id = pageId();
       if (!id && !(import.meta.env.DEV && (await import('./api/client')).useMockApi())) {
-        const url = './dashboard.js?v=2';
+        const url = './dashboard.js';
         const mod = import.meta.env.DEV ? await import('./pages/Dashboard') : await import(/* @vite-ignore */ url);
         setDashboard(() => mod.Dashboard);
         return;

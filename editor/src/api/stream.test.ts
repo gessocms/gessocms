@@ -70,6 +70,8 @@ it('hands on what the server says', () => {
   live()[0].say('draft', { id: 'p', revision: 4, talk: '1' });
   removeEventListener('gesso:draft', listen);
   expect(heard).toEqual([{ id: 'p', revision: 4, talk: '1' }]);
+  // A panel that opens now starts from there.
+  expect(stream.heardLast()).toEqual(heard[0]);
 });
 
 it('says so when there is no place left, and asks again after a minute', () => {

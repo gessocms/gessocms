@@ -24,3 +24,18 @@ it.each([true, false])('offers another language before everything that has to be
   expect(offer?.textContent).toBe('Continuar en español');
   expect(offer?.lang).toBe('es');
 });
+
+it('leaves no refused answer behind for the workspace that opens after the sign-in', async () => {
+  document.body.append(host);
+  const ahead = ['/api/auth/status', '/api/auth/account'].map((href) =>
+    Object.assign(document.createElement('link'), { rel: 'preload', href }));
+  for (const link of ahead) { link.setAttribute('as', 'fetch'); document.head.append(link); }
+  const asked: string[] = [];
+  vi.stubGlobal('fetch', async (url: string) => {
+    asked.push(new URL(url, location.href).pathname);
+    return Response.json({ setupRequired: false, user: null });
+  });
+  await act(() => render(<AuthGate>app</AuthGate>, host));
+  await vi.waitFor(() => expect(document.querySelector('link[as="fetch"]')).toBeNull());
+  expect(asked).toEqual(['/api/auth/status', '/api/auth/account']);
+});

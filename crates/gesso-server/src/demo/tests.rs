@@ -417,7 +417,7 @@ async fn the_editor_of_a_copy_has_the_bar_and_no_other_has_it() {
     // Rust tests can run without a build of the editor.
     if editor.text.contains("assets/index-") {
         assert!(
-            editor.text.contains("/editor/assets/demo.js"),
+            editor.text.contains("src=\"/editor/assets/demo.js\""),
             "{}",
             editor.text
         );
@@ -425,7 +425,9 @@ async fn the_editor_of_a_copy_has_the_bar_and_no_other_has_it() {
         let left: i64 = left.unwrap().split('"').next().unwrap().parse().unwrap();
         assert!((LASTS_MS - 60_000..=LASTS_MS).contains(&left), "{left}");
         let other = Router::new().merge(crate::editor_assets::router());
-        assert!(!get(&other, "/editor/", "").await.text.contains("demo.js"));
+        // Among the versions of all scripts it stands for everybody.
+        let page = get(&other, "/editor/", "").await.text;
+        assert!(!page.contains("src=\"/editor/assets/demo.js\""));
     }
 }
 
@@ -814,7 +816,12 @@ async fn only_pictures_come_in_and_a_photo_from_a_phone_fits() {
     let photo = |w, h| picture(w, h, image::ImageFormat::Jpeg);
     let taken = upload(&app, &guest, "a.jpg", &photo(4032, 3024)).await;
     assert_eq!(taken.status, StatusCode::CREATED, "{}", taken.text);
-    let large = upload(&app, &guest, "a.jpg", &photo(4400, 3000)).await;
+    // A larger one is kept smaller, and takes no more memory.
+    let larger = upload(&app, &guest, "a.jpg", &photo(4400, 3000)).await;
+    assert_eq!(larger.status, StatusCode::CREATED, "{}", larger.text);
+    assert_eq!(larger.json()["width"], 3300);
+    let large = picture(4400, 3000, image::ImageFormat::Png);
+    let large = upload(&app, &guest, "a.png", &large).await;
     assert_eq!(large.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(large.text.contains("12 megapixels"), "{}", large.text);
     let mut heavy = photo(40, 30);

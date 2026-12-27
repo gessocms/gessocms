@@ -6,14 +6,27 @@ use axum::http::header::{self, HeaderMap, HeaderName, HeaderValue};
 use axum::http::{Method, StatusCode, Uri};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+use base64::Engine;
 
 pub(super) const CSRF_COOKIE: &str = "gesso_csrf";
 const CSRF_HEADER: HeaderName = HeaderName::from_static("x-csrf-token");
 const TOKEN_LEN: usize = 64;
 
-const CSP: HeaderValue = HeaderValue::from_static(
-    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
-);
+macro_rules! policy {
+    ($scripts:literal) => {
+        concat!("default-src 'self'; script-src 'self'", $scripts, "; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
+    };
+}
+
+const CSP: HeaderValue = HeaderValue::from_static(policy!(""));
+
+/// Policy of the page of the editor, which has one thing inline: the list of its
+/// files with their versions. `hash` is the SHA-256 of exactly that.
+pub(crate) fn editor_policy(hash: &[u8; 32]) -> HeaderValue {
+    let hash = base64::engine::general_purpose::STANDARD.encode(hash);
+    HeaderValue::from_str(&format!(policy!(" 'sha256-{}'"), hash))
+        .expect("content security policy is a valid header")
+}
 
 /// Policy of `/editor/canvas.html`, which draws the page being edited. A page
 /// may use pictures and a web font from other hosts, so the document has its

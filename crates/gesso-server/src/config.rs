@@ -154,7 +154,8 @@ pub struct Config {
     pub media_max_av_bytes: usize,
 
     /// Largest accepted image, as width x height (animated GIFs: summed over
-    /// all frames). Guards against decompression bombs.
+    /// all frames). A JPEG can have four times as many and is made smaller while
+    /// it is read. Guards against decompression bombs.
     #[arg(long, env = "GESSO_MEDIA_MAX_PIXELS", default_value_t = 24_000_000)]
     pub media_max_pixels: u64,
 

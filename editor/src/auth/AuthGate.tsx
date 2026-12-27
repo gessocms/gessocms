@@ -40,6 +40,17 @@ function takeSupport(): string {
   return token;
 }
 
+/**
+ * The first page asks ahead for what the workspace reads, and with a session that ended the answers are
+ * refusals. The browser hands each of them out once, so they are taken here and not after the sign-in.
+ */
+function dropAnswers() {
+  for (const link of document.querySelectorAll<HTMLLinkElement>('link[rel="preload"][as="fetch"]')) {
+    if (!link.href.endsWith('/status')) void fetch(link.href).catch(() => {});
+    link.remove();
+  }
+}
+
 /** Whether the workspace has something to show. */
 const workspaceOpen = () => !!document.querySelector('.dashboard h1, .shell iframe');
 
@@ -91,6 +102,8 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   const page = useRef<ComponentChildren>(null);
   const [leaving, setLeaving] = useState<'' | 'fading' | 'gone'>('');
   const entered = !!status?.user && !recoveryKey && !resetKey && !support;
+  const outside = !!status && !entered;
+  useEffect(() => { if (outside) dropAnswers(); }, [outside]);
   const top = useRef<number | null>(null);
   if (entered) top.current ??= -scrollY;
   useLayoutEffect(() => {
@@ -124,7 +137,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   useEffect(() => void (invite && readInvite(invite).then(setInvitation, () => setUnread(true))), []);
   useEffect(() => {
     if (!recover) return;
-    const url = './password.js?v=2';
+    const url = './password.js';
     void (import.meta.env.DEV ? import('./Password') : import(/* @vite-ignore */ url)).then(
       (m) => setRecoverForm(() => m.Password),
       () => setError(t('auth.AuthGate.couldnt_load_recovery_reload_and')),
@@ -145,7 +158,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   useEffect(() => hide(isSecret(document.activeElement)), [code === undefined, passkey, recover, !!recoveryKey, mustEnrol, entered]);
   useEffect(() => {
     if (!mustEnrol) return;
-    const url = './twofactor.js?v=2';
+    const url = './twofactor.js';
     void (import.meta.env.DEV ? import('./TwoFactor') : import(/* @vite-ignore */ url)).then(
       (m) => setTwoStep(() => m.TwoFactor),
       () => setError(t('auth.AuthGate.couldnt_load_two_step_sign')),

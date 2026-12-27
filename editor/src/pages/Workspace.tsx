@@ -106,7 +106,18 @@ function Marketplace(props: Props) {
   </Screen>;
 }
 
+/** The screen loads this next, so it is asked for with it and not after it. The screen says itself when it does not come. */
+function nextTo(tab: string): string | undefined {
+  if (tab === 'Themes') return './look.js';
+  if (tab !== 'Collections') return;
+  const asked = new URLSearchParams(location.search);
+  if (asked.has('item') || asked.has('new')) return './item.js';
+  return asked.has('collection') && !asked.has('show') ? './items.js' : undefined;
+}
+
 async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
+  const next = nextTo(tab);
+  if (next && !import.meta.env.DEV) import(/* @vite-ignore */ next).catch(() => {});
   const { select, site, writer } = props;
   const siteId = site.id;
   if (tab === 'Analytics') {
@@ -198,7 +209,7 @@ async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
     const { Backups } = import.meta.env.DEV ? await import('./Backups') : await import(/* @vite-ignore */ url);
     return () => <Backups />;
   }
-  const url = './account.js?v=2';
+  const url = './account.js';
   const { Account } = import.meta.env.DEV ? await import('../auth/Account') : await import(/* @vite-ignore */ url);
   return () => <Account inline close={() => void signOut()} />;
 }

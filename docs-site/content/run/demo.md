@@ -38,4 +38,4 @@ gesso --demo --data-dir ./demo --origin https://demo.example.com --rp-id demo.ex
 | Published site | 32 MiB | | | |
 | Memory | | | | what a container or the computer has, without an eighth and the room for one picture |
 
-With IPv6, a /56 counts as one address. The button on `/demo` works ten times in a row for one address, then once a second. All other requests: 1,500 in a row, then 150 a second. Pictures can have 5 MiB and 12.5 megapixels, enough for a photo of 4032 × 3024, and the largest are read one after the other, for all copies together. No new copy is made while the disk has less than 256 MiB free. The memory limit works on Linux.
+With IPv6, a /56 counts as one address. The button on `/demo` works ten times in a row for one address, then once a second. All other requests: 1,500 in a row, then 150 a second. Pictures can have 5 MiB and 12.5 megapixels, enough for a photo of 4032 × 3024. A JPEG with more pixels is kept smaller, and the largest are read one after the other, for all copies together. No new copy is made while the disk has less than 256 MiB free. The memory limit works on Linux.

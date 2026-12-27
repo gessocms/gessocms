@@ -6,10 +6,15 @@
 //! Another language is a folder in there with the files that differ, such as
 //! `pt-BR/assets/home.js`. What it lacks is the same in English. A cookie that
 //! the editor sets says which one a browser gets at `/editor/`.
+//!
+//! The page at `/editor/` names everything the screen of its address needs, so a
+//! browser asks for all of it at once. The build of the editor writes down what
+//! that is (`editor/plugins/screens.ts`).
 
 use crate::http::encoding::{compress, negotiate, none_match, Coding};
 use crate::http::ApiError;
 use axum::body::Body;
+use axum::extract::RawQuery;
 use axum::http::header::{self, HeaderMap, HeaderValue};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
@@ -17,8 +22,10 @@ use axum::routing::get;
 use axum::Router;
 use rust_embed::Embed;
 use std::borrow::Cow;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write;
 use std::io::Read;
+use std::sync::LazyLock;
 
 #[derive(Embed)]
 #[folder = "$OUT_DIR/editor"]
@@ -38,29 +45,252 @@ async fn redirect_slash() -> Redirect {
     Redirect::permanent("/editor/")
 }
 
-async fn index(headers: HeaderMap) -> Response {
-    let page = language(&headers).map_or_else(
-        || "index.html".to_owned(),
-        |language| format!("{language}/index.html"),
-    );
-    let mut res = serve(&page, &headers, false);
+async fn index(RawQuery(query): RawQuery, headers: HeaderMap) -> Response {
+    page(query.as_deref().unwrap_or_default(), &headers)
+}
+
+/// The page of the editor for the address behind `?`.
+fn page(query: &str, headers: &HeaderMap) -> Response {
+    let folder = language(headers).map_or_else(String::new, |language| format!("{language}/"));
+    let path = format!("{folder}index.html");
+    let mut res = match VERSIONS.get(&folder) {
+        Some(versions) => {
+            let links = Address::of(query, headers).links(&folder);
+            with_links(&path, versions, &links, headers)
+        }
+        // A program without a build of the editor.
+        None => serve(&path, headers, None),
+    };
     res.headers_mut()
         .append(header::VARY, HeaderValue::from_static("Cookie"));
     res
 }
 
+/// What a build lists for one screen: whole addresses of files and questions.
+#[derive(serde::Deserialize)]
+struct Screen {
+    scripts: Vec<String>,
+    styles: Vec<String>,
+    font: String,
+    /// `{id}` stands for the page or the entry of the address.
+    asks: Vec<String>,
+}
+
+/// The screen that an address opens, as far as the server can tell.
+struct Address {
+    screen: String,
+    id: String,
+}
+
+impl Address {
+    /// The same order as in `App.tsx` and `tabOf` of the editor. Being wrong costs
+    /// a few files, never the right screen. A cookie is no proof that somebody is
+    /// signed in, and nothing here depends on it: what is asked for asks by itself.
+    fn of(query: &str, headers: &HeaderMap) -> Self {
+        let asked: HashMap<_, _> = url::form_urlencoded::parse(query.as_bytes()).collect();
+        let named = |key: &str| asked.get(key).filter(|value| !value.is_empty());
+        let of = |screen: &str, id: &str| Self {
+            screen: screen.to_owned(),
+            id: id.to_owned(),
+        };
+        // Links with a key, the consent of an app and the way from a page of the site.
+        let elsewhere = ["open", "connect", "reset", "support", "sso"];
+        if elsewhere.iter().any(|key| asked.contains_key(*key)) {
+            return of("", "");
+        }
+        if crate::auth::session_token(headers).is_none() {
+            return of("signin", "");
+        }
+        for key in ["page", "item"] {
+            if let Some(id) = named(key).filter(|id| is_id(id)) {
+                return of(key, id);
+            }
+        }
+        let around = [
+            "request", "change", "release", "panel", "new", "page", "item",
+        ];
+        if around.iter().any(|key| asked.contains_key(*key)) {
+            return of("other", "");
+        }
+        if named("collection").is_some() {
+            return of("collection", "");
+        }
+        of(
+            &format!("tab:{}", named("tab").map_or("Overview", |tab| tab)),
+            "",
+        )
+    }
+
+    /// Links for the head of the page.
+    fn links(&self, folder: &str) -> String {
+        let screen = SCREENS
+            .get(folder)
+            .filter(|_| !self.screen.is_empty())
+            .and_then(|all| all.get(&self.screen).or_else(|| all.get("other")));
+        let Some(screen) = screen else {
+            return String::new();
+        };
+        let versions = VERSIONS.get(folder);
+        let mut links = String::with_capacity(4096);
+        let mut link = |rest: &str, href: &str| {
+            let _ = write!(links, "<link {rest} href=\"{href}\">");
+        };
+        // In the order in which they are needed: a line carries six at a time.
+        link(
+            "rel=\"preload\" as=\"font\" type=\"font/woff2\" crossorigin",
+            &screen.font,
+        );
+        for ask in &screen.asks {
+            link(
+                "rel=\"preload\" as=\"fetch\" crossorigin",
+                &ask.replace("{id}", &self.id),
+            );
+        }
+        for script in &screen.scripts {
+            // The same address that the list of versions makes of it.
+            let script = versions
+                .and_then(|all| all.files.get(script))
+                .unwrap_or(script);
+            link("rel=\"modulepreload\" crossorigin", script);
+        }
+        for style in &screen.styles {
+            link("rel=\"preload\" as=\"style\"", style);
+        }
+        links
+    }
+}
+
+/// Ids are letters and digits, so nothing of an address gets into the page as anything else.
+fn is_id(text: &str) -> bool {
+    (1..=64).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
+/// The screens by language: the folder, or nothing for English.
+static SCREENS: LazyLock<HashMap<String, HashMap<String, Screen>>> = LazyLock::new(|| {
+    listed("screens.json")
+        .filter_map(|(folder, list)| Some((folder, serde_json::from_slice(&list).ok()?)))
+        .collect()
+});
+
+/// Files with a name that changes with what is in them.
+static KEPT: LazyLock<HashSet<String>> = LazyLock::new(|| {
+    listed("kept.json")
+        .filter_map(|(_, list)| serde_json::from_slice::<Vec<String>>(&list).ok())
+        .flatten()
+        .collect()
+});
+
+/// The scripts that keep their names, with the version of what is in them behind
+/// each. The first page has this list as an import map, so a browser keeps these
+/// scripts too, and a new version of the editor has new addresses.
+struct Versions {
+    /// `/editor/assets/item.js` leads to `/editor/assets/item.js?v=0a1b2c3d`.
+    files: BTreeMap<String, String>,
+    tag: String,
+    policy: HeaderValue,
+}
+
+/// By the folder of the language, or nothing for English.
+static VERSIONS: LazyLock<HashMap<String, Versions>> = LazyLock::new(|| {
+    let folders = listed("screens.json").map(|(folder, _)| folder);
+    folders
+        .map(|folder| {
+            let named = Assets::iter()
+                .filter_map(|path| {
+                    let path = path.strip_suffix(".br").unwrap_or(&path);
+                    let own = path.strip_prefix(&*folder).unwrap_or(path);
+                    let script = own.starts_with("assets/") && own.ends_with(".js");
+                    (script && !KEPT.contains(own)).then(|| own.to_owned())
+                })
+                .filter_map(|own| {
+                    let path = format!("{folder}{own}");
+                    let version = version(&path)?;
+                    let from = format!("/editor/{path}");
+                    let to = format!("{from}?{version}");
+                    Some((from, to))
+                });
+            let files: BTreeMap<_, _> = named.collect();
+            let map = serde_json::json!({ "imports": files }).to_string();
+            let versions = Versions {
+                files,
+                policy: crate::http::editor_policy(&crate::auth::hash_secret(&map)),
+                tag: format!("<script type=\"importmap\">{map}</script>"),
+            };
+            (folder, versions)
+        })
+        .collect()
+});
+
+/// What stands behind `?` for this file as it is now. `path` may be of a language that has it from English.
+fn version(path: &str) -> Option<String> {
+    let whole = Whole::get(path).or_else(|| Whole::get(plain(path)))?;
+    let hash = whole.hash();
+    Some(hash[..4].iter().fold("v=".to_owned(), |mut text, byte| {
+        let _ = write!(text, "{byte:02x}");
+        text
+    }))
+}
+
+/// One of the lists that each build of the editor writes, with the folder of its language.
+fn listed(name: &'static str) -> impl Iterator<Item = (String, Vec<u8>)> {
+    Assets::iter().filter_map(move |path| {
+        let path = path.strip_suffix(".br").unwrap_or(&path);
+        let folder = path.strip_suffix(name)?;
+        Some((folder.to_owned(), script(path)?))
+    })
+}
+
+/// The page with the versions of its scripts and `links` in its head.
+fn with_links(path: &str, versions: &Versions, links: &str, req_headers: &HeaderMap) -> Response {
+    let Some(page) = script(path).and_then(|page| String::from_utf8(page).ok()) else {
+        return ApiError::not_found().into_response();
+    };
+    // The versions have to be known before the first script is asked for.
+    let page = page
+        .replacen("<script", &format!("{}<script", versions.tag), 1)
+        .replacen("</head>", &format!("{links}</head>"), 1);
+    let coding = negotiate(req_headers, &Coding::ALL);
+    let etag = etag_for(&crate::auth::hash_secret(&page), coding);
+    if none_match(req_headers, etag.to_str().unwrap_or("")) {
+        return allowed(
+            not_modified_response("index.html", etag, How::PAGE),
+            versions,
+        );
+    }
+    let packed = coding.map(|coding| compress(page.as_bytes(), coding, 5));
+    match packed.transpose() {
+        Ok(packed) => {
+            let page = Cow::Owned(packed.unwrap_or_else(|| page.into_bytes()));
+            allowed(
+                answer("index.html", page, coding, etag, How::PAGE),
+                versions,
+            )
+        }
+        Err(e) => {
+            tracing::error!("could not pack {path}: {e}");
+            ApiError::internal().into_response()
+        }
+    }
+}
+
+fn allowed(mut page: Response, versions: &Versions) -> Response {
+    page.headers_mut()
+        .insert(header::CONTENT_SECURITY_POLICY, versions.policy.clone());
+    page
+}
+
 async fn file(
     axum::extract::Path(path): axum::extract::Path<String>,
-    axum::extract::RawQuery(query): axum::extract::RawQuery,
+    RawQuery(query): RawQuery,
     headers: HeaderMap,
 ) -> Response {
     let Some(path) = safe_path(&path) else {
         return ApiError::not_found().into_response();
     };
     if path.is_empty() || path.ends_with('/') {
-        return index(headers).await;
+        return page(query.as_deref().unwrap_or_default(), &headers);
     }
-    serve(path, &headers, query.as_deref() == Some(CLOSED))
+    serve(path, &headers, query.as_deref())
 }
 
 /// The language this browser asked for, when the editor has it.
@@ -120,16 +350,34 @@ fn safe_path(path: &str) -> Option<&str> {
 /// address is another entry in the cache of a browser.
 const CLOSED: &str = "closed";
 
-fn serve(asked: &str, req_headers: &HeaderMap, closed: bool) -> Response {
+/// How long a browser keeps an answer, and whether it is a closed canvas.
+#[derive(Clone, Copy)]
+struct How {
+    cache: &'static str,
+    closed: bool,
+}
+
+impl How {
+    const PAGE: Self = Self {
+        cache: "no-cache",
+        closed: false,
+    };
+}
+
+fn serve(asked: &str, req_headers: &HeaderMap, query: Option<&str>) -> Response {
     let path = plain(asked);
     let file = if stored(asked) { asked } else { path };
     let Some(whole) = Whole::get(file) else {
         return ApiError::not_found().into_response();
     };
+    let how = How {
+        cache: cache_control(file, query),
+        closed: query == Some(CLOSED),
+    };
     let coding = whole.coding(req_headers);
     let etag = etag_for(&whole.hash(), coding);
     if none_match(req_headers, etag.to_str().unwrap_or("")) {
-        return not_modified_response(path, etag, closed);
+        return not_modified_response(path, etag, how);
     }
     let data = match whole.data(coding) {
         Ok(data) => data,
@@ -138,6 +386,16 @@ fn serve(asked: &str, req_headers: &HeaderMap, closed: bool) -> Response {
             return ApiError::internal().into_response();
         }
     };
+    answer(path, data, coding, etag, how)
+}
+
+fn answer(
+    path: &str,
+    data: Cow<'static, [u8]>,
+    coding: Option<Coding>,
+    etag: HeaderValue,
+    how: How,
+) -> Response {
     let body = match data {
         Cow::Borrowed(bytes) => Body::from(bytes),
         Cow::Owned(bytes) => Body::from(bytes),
@@ -149,17 +407,14 @@ fn serve(asked: &str, req_headers: &HeaderMap, closed: bool) -> Response {
         header::CONTENT_TYPE,
         HeaderValue::from_static(content_type(path)),
     );
-    headers.insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static(cache_control(path)),
-    );
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(how.cache));
     headers.insert(header::ETAG, etag);
     headers.insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
     if let Some(coding) = coding {
         let coding = HeaderValue::from_static(coding.token());
         headers.insert(header::CONTENT_ENCODING, coding);
     }
-    frame_headers(path, headers, closed);
+    frame_headers(path, headers, how.closed);
     res
 }
 
@@ -185,17 +440,14 @@ fn frame_headers(path: &str, headers: &mut HeaderMap, closed: bool) {
     }
 }
 
-fn not_modified_response(path: &str, etag: HeaderValue, closed: bool) -> Response {
+fn not_modified_response(path: &str, etag: HeaderValue, how: How) -> Response {
     let mut res = Response::new(Body::empty());
     *res.status_mut() = StatusCode::NOT_MODIFIED;
     let headers = res.headers_mut();
-    headers.insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static(cache_control(path)),
-    );
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(how.cache));
     headers.insert(header::ETAG, etag);
     headers.insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
-    frame_headers(path, headers, closed);
+    frame_headers(path, headers, how.closed);
     res
 }
 
@@ -319,20 +571,12 @@ fn content_type(path: &str) -> &'static str {
     }
 }
 
-// Vite emits simple names for lazy entries and name-hash for shared chunks.
-// New entries must revalidate by default, including after an editor upgrade.
-fn cache_control(path: &str) -> &'static str {
-    let fingerprinted = path
-        .strip_prefix("assets/")
-        .and_then(|file| {
-            file.strip_suffix(".js")
-                .or_else(|| file.strip_suffix(".css"))
-        })
-        .and_then(|stem| stem.rsplit_once('-'))
-        .is_some_and(|(_, hash)| {
-            hash.len() == 8 && hash.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-        });
-    if fingerprinted {
+/// What the build gave a name of its own for these bytes is kept for good, and so
+/// is a script asked for by the version it has. The rest is asked for again, also
+/// after an upgrade of the editor.
+fn cache_control(path: &str, query: Option<&str>) -> &'static str {
+    let own = query.is_some_and(|query| query.starts_with("v="));
+    if KEPT.contains(plain(path)) || (own && version(path).as_deref() == query) {
         "public, max-age=31536000, immutable"
     } else {
         "no-cache"
@@ -370,39 +614,88 @@ mod tests {
         }
     }
 
+    /// Every file, by what the build says and not by what a name looks like.
     #[test]
-    fn only_hashed_assets_are_immutable() {
-        assert_eq!(
-            cache_control("assets/index-AbC12345.js"),
-            "public, max-age=31536000, immutable"
-        );
-        for name in [
-            "dashboard",
-            "library",
-            "team",
-            "account",
-            "devices",
-            "password",
-            "deploy",
-            "future",
-        ] {
-            assert_eq!(cache_control(&format!("assets/{name}.js")), "no-cache");
+    fn a_browser_keeps_each_file_whose_name_changes_with_it_and_no_other() {
+        assert_eq!(cache_control("assets/future-AbC12345.js", None), "no-cache");
+        let mut kept = 0;
+        for name in Assets::iter() {
+            let name = name.strip_suffix(".br").unwrap_or(&name);
+            let path = plain(name);
+            let forever = cache_control(name, None) == "public, max-age=31536000, immutable";
+            let stem = path.rsplit_once('.').map_or(path, |(stem, _)| stem);
+            // Eight characters after a dash. No entry has such a name.
+            let hashed = path.starts_with("assets/")
+                && stem.len() > 9
+                && stem.as_bytes()[stem.len() - 9] == b'-';
+            assert_eq!(forever, hashed, "{name}");
+            // The others by the version they have, and by no other.
+            let version = version(name).unwrap();
+            assert!(cache_control(name, Some(&version)).ends_with("immutable"));
+            if !forever {
+                assert_eq!(cache_control(name, Some("v=00000000")), "no-cache");
+            }
+            kept += usize::from(forever);
         }
-        // Stable names => must revalidate, or an upgrade would be shadowed.
-        assert_eq!(cache_control("assets/ai.js"), "no-cache");
-        assert_eq!(cache_control("assets/design.js"), "no-cache");
-        assert_eq!(cache_control("assets/edit.js"), "no-cache");
-        assert_eq!(cache_control("canvas.html"), "no-cache");
-        assert_eq!(cache_control("assets/media.js"), "no-cache");
-        assert_eq!(cache_control("assets/pages.js"), "no-cache");
-        assert_eq!(cache_control("assets/signin.js"), "no-cache");
-        assert_eq!(cache_control("assets/content.js"), "no-cache");
-        assert_eq!(cache_control("assets/versions.js"), "no-cache");
-        assert_eq!(cache_control("index.html"), "no-cache");
-        assert_eq!(
-            content_type("assets/signin.js"),
-            "text/javascript; charset=utf-8"
+        // The placeholder of a build without the editor has no files.
+        assert!(kept > 100 || !stored("screens.json"), "{kept}");
+    }
+
+    fn links(address: &str, cookie: &str) -> Vec<String> {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::COOKIE, cookie.parse().unwrap());
+        let links = Address::of(address, &headers).links("");
+        links
+            .split("href=\"")
+            .skip(1)
+            .map(|link| link.split('"').next().unwrap().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn the_first_page_names_what_the_screen_of_its_address_needs() {
+        if !stored("screens.json") {
+            return;
+        }
+        let token = format!(
+            "{}={}",
+            "__Host-gesso_session",
+            crate::auth::new_secret().unwrap()
         );
+        let has = |links: &[String], what: &str| {
+            let versions = |link: &String| link.split('?').next() == Some(what);
+            links.iter().any(versions)
+        };
+        let post = links("item=01ABC", &token);
+        for file in ["dashboard", "library", "collections", "item", "richtext"] {
+            assert!(has(&post, &format!("/editor/assets/{file}.js")), "{file}");
+        }
+        assert!(has(&post, "/api/editor/items/01ABC"));
+        assert!(!has(&post, "/editor/assets/signin.js"));
+        let page = links("page=01ABC&x=1", &token);
+        assert!(has(&page, "/editor/assets/canvas.js"));
+        assert!(!has(&page, "/editor/assets/dashboard.js"));
+        assert!(has(&links("tab=Media", &token), "/editor/assets/media.js"));
+        assert!(has(&links("", &token), "/editor/assets/home.js"));
+        // Nobody is signed in: neither files of the workspace nor questions about it.
+        let out = links("item=01ABC", "");
+        assert!(has(&out, "/editor/assets/signin.js"));
+        assert!(!out.iter().any(|link| link.starts_with("/api/editor/")));
+        // What comes with an address stays out of the page.
+        for odd in ["item=%22%3E%3Cscript%3E", "item=..%2Fsites", "tab=%22%3E"] {
+            let all = links(odd, &token).concat();
+            assert!(!all.contains("script>") && !all.contains(".."), "{all}");
+        }
+        assert!(links("reset=1", &token).is_empty());
+        // Every file is there, in every language.
+        for (folder, screens) in SCREENS.iter() {
+            for screen in screens.values() {
+                for file in screen.scripts.iter().chain(&screen.styles) {
+                    let file = file.strip_prefix("/editor/").unwrap();
+                    assert!(stored(file) || stored(plain(file)), "{folder}: {file}");
+                }
+            }
+        }
     }
 
     #[tokio::test]
@@ -428,6 +721,40 @@ mod tests {
         assert!(html.contains("gesso"));
         assert!(!html.contains("<script>"));
         assert!(!html.contains("<style"));
+    }
+
+    /// Nothing else runs inline: the policy has the hash of exactly this list.
+    #[tokio::test]
+    async fn the_versions_of_the_scripts_stand_before_the_first_one() {
+        let app = test_app().await;
+        let res = app
+            .oneshot(Request::get("/editor/").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let csp = res.headers()[header::CONTENT_SECURITY_POLICY].clone();
+        let body = axum::body::to_bytes(res.into_body(), 64 * 1024).await;
+        let html = String::from_utf8(body.unwrap().to_vec()).unwrap();
+        let Some((_, map)) = html.split_once("<script type=\"importmap\">") else {
+            assert!(!stored("screens.json"), "{html}");
+            return;
+        };
+        let (map, rest) = map.split_once("</script>").unwrap();
+        assert!(rest.contains("<script type=\"module\""));
+        let hash = crate::auth::hash_secret(map);
+        assert_eq!(csp, crate::http::editor_policy(&hash));
+        let map: serde_json::Value = serde_json::from_str(map).unwrap();
+        let map = map["imports"].as_object().unwrap();
+        assert!(map.len() > 100);
+        for (from, to) in map {
+            let to = to.as_str().unwrap();
+            let (path, version) = to.split_once('?').unwrap();
+            assert_eq!(path, from);
+            let file = path.strip_prefix("/editor/").unwrap();
+            assert!(cache_control(file, Some(version)).ends_with("immutable"));
+        }
+        // It comes with every screen, so it has a limit too: as much as a small script.
+        let packed = compress(html.as_bytes(), Coding::Br, 5).unwrap();
+        assert!(packed.len() < 5 * 1024, "{}", packed.len());
     }
 
     #[tokio::test]
@@ -475,7 +802,10 @@ mod tests {
         let csp = editor.headers()[header::CONTENT_SECURITY_POLICY]
             .to_str()
             .unwrap();
-        assert!(!csp.contains("https:") && !csp.contains("sha256-"), "{csp}");
+        assert!(!csp.contains("https:") && !csp.contains("unsafe"), "{csp}");
+        // Only the versions of its scripts, when there is a build of the editor.
+        let inline = usize::from(stored("screens.json"));
+        assert_eq!(csp.matches("'sha256-").count(), inline, "{csp}");
         assert!(csp.contains("frame-ancestors 'none'"), "{csp}");
         assert_eq!(editor.headers()[header::X_FRAME_OPTIONS], "DENY");
     }

@@ -334,7 +334,9 @@ impl Limits {
     pub(crate) fn refuse(&self, e: MediaError) -> Fail {
         if e == MediaError::TooManyPixels {
             let message = format!(
-                "The picture has too many pixels. It can have {} megapixels, and no side can be longer than {} pixels.",
+                "The picture has too many pixels. A JPEG can have {} megapixels and sides of {} pixels, any other picture {} megapixels and sides of {} pixels.",
+                self.max_pixels * gesso_pictures::JPEG_PIXELS / 1_000_000,
+                self.max_dimension * gesso_pictures::JPEG_SIDES,
                 self.max_pixels / 1_000_000,
                 self.max_dimension,
             );

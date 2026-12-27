@@ -46,6 +46,7 @@ pub use handlers::{callback_router, moving_router, router};
 pub(crate) use handlers::{hash_for_link, opens_link, prove, reset_letter, Proof};
 pub(crate) use reset::owner;
 pub use reset::{run_cli as reset_owner, ResetOwnerArgs};
+pub(crate) use session::token_from_headers as session_token;
 pub(crate) use still_in::StillIn;
 pub(crate) use webauthn::ct_eq;
 

@@ -51,7 +51,10 @@ There is no release yet. This is what the first one will contain.
   for every action. All of it works with the keyboard; `?` shows the keys.
 - **All settings** of a block: gradients, filters, layers, places that stay while
   scrolling, movement into view, and what changes while a button is pressed.
-- A media library for pictures, documents, audio and video.
+- A media library for pictures, documents, audio and video. Photos of current
+  phones with 24 or 48 megapixels are taken as JPEG, turned the right way and
+  kept in a smaller size. HEIC becomes a JPEG in browsers that can read it, such
+  as Safari, and others say what to do.
 
 **Many locations**
 
@@ -210,6 +213,8 @@ There is no release yet. This is what the first one will contain.
 
 **Running it**
 
+- The editor opens in few round trips, and the browser keeps every one of its
+  files until it changes.
 - `gesso backup` and `gesso restore`. For every night there is
   `gesso backup --dir … --keep …`: files with a date, of which the newest stay.
 - A whole site also moves to another server

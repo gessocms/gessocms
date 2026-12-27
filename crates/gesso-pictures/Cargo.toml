@@ -12,3 +12,4 @@ publish = false
 image.workspace = true
 png.workspace = true
 webp-lossy.workspace = true
+zune-jpeg.workspace = true

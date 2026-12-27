@@ -57,7 +57,7 @@ export function Account({ close, inline }: { close: () => void; inline?: boolean
   }, []);
 
   const open = (tab: typeof view) => run(async () => {
-    const url = './devices.js?v=2';
+    const url = './devices.js';
     const [mod] = await Promise.all([
       import.meta.env.DEV ? import('./Devices') : import(/* @vite-ignore */ url),
       refresh(),
@@ -123,7 +123,7 @@ export function Account({ close, inline }: { close: () => void; inline?: boolean
             {!user.demo && user.sso && <button class="security-link" disabled={busy} onClick={openSso}>{user.sso.label} <span>{user.sso.connected ? t('auth.Account.connected') : t('auth.Account.connect')} ›</span></button>}
             {!user.demo && <button class="security-link" onClick={() => setSettings(true)}>{t('auth.Account.password_and_recovery')} <span aria-hidden="true">›</span></button>}
             {!user.demo && <button class="security-link" disabled={busy} onClick={() => run(async () => {
-              const url = './twofactor.js?v=2';
+              const url = './twofactor.js';
               const mod = await (import.meta.env.DEV ? import('./TwoFactor') : import(/* @vite-ignore */ url));
               setTwoStep(() => mod.TwoFactor);
             }, t('auth.Account.couldnt_open_settings_try_again'))}>{t('auth.Account.two_step_sign_in')} <span aria-hidden="true">›</span></button>}

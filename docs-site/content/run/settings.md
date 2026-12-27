@@ -29,7 +29,7 @@ Flags and env vars are equivalent unless noted. The Docker image sets the first 
 | `--media-max-bytes` | `GESSO_MEDIA_MAX_BYTES` | `26214400` | Largest image, in bytes. All three limits hold while a file is still arriving. |
 | `--media-max-document-bytes` | `GESSO_MEDIA_MAX_DOCUMENT_BYTES` | `52428800` | Largest document. |
 | `--media-max-av-bytes` | `GESSO_MEDIA_MAX_AV_BYTES` | `209715200` | Largest audio or video file. Raise the body limit of a proxy with it. |
-| `--media-max-pixels` | `GESSO_MEDIA_MAX_PIXELS` | `24000000` | Width × height (GIF frames summed). |
+| `--media-max-pixels` | `GESSO_MEDIA_MAX_PIXELS` | `24000000` | Width × height (GIF frames summed). A JPEG can have four times as many and is made smaller while it is read. |
 | `--media-max-uploads` | `GESSO_MEDIA_MAX_UPLOADS` | `4` | Concurrent uploads. Others get 503 + `Retry-After`. |
 | `--media-memory-mib` | `GESSO_MEDIA_MEMORY_MIB` | `512`, or half of the memory when that is less | Shared decode memory budget. |
 | `--secret` | `GESSO_SECRET` | `{data_dir}/secret.key` | Encrypts saved mail passwords, webhook secrets, deploy credentials, AI keys, the client secret of the identity provider and two-step sign-in secrets. At least 16 characters. Never logged. When unset, a random key is generated on first start. See [Security](@/run/security.md#secrets-at-rest). |

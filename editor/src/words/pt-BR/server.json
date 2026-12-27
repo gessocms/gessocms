@@ -752,7 +752,7 @@
   "The person who takes this import back may no longer delete content.": "Quem está revertendo esta importação não pode mais excluir conteúdo.",
   "The person who works on this import may no longer change content types and content.": "Quem trabalha nesta importação não pode mais mudar tipos de conteúdo e conteúdo.",
   "The picture has too many pixels.": "A imagem tem pixels demais.",
-  "The picture has too many pixels. It can have {1} megapixels, and no side can be longer than {2} pixels.": "A imagem tem pixels demais. Ela pode ter {1} megapixels, e nenhum lado pode passar de {2} pixels.",
+  "The picture has too many pixels. A JPEG can have {1} megapixels and sides of {2} pixels, any other picture {3} megapixels and sides of {4} pixels.": "A imagem tem pixels demais. Um JPEG pode ter {1} megapixels e lados de {2} pixels; qualquer outra imagem, {3} megapixels e lados de {4} pixels.",
   "The picture written into the page is not one Gesso can read, or is over 5 MB.": "A imagem embutida na página não é uma que o Gesso consiga ler, ou tem mais de 5 MB.",
   "The pictures and files in this backup are larger than the storage limit of this server.": "As imagens e os arquivos deste backup passam do limite de armazenamento deste servidor.",
   "The plan of this import does not fit its file any more.": "O plano desta importação não corresponde mais ao arquivo.",

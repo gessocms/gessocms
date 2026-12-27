@@ -20,10 +20,14 @@ let desks = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let failed = 0;
 let own = '';
+let last: Heard | undefined;
 let started = false;
 
 /** Whether this draft is heard about right now, so that asking for it can wait. */
 export const hears = (id: string): boolean => source?.readyState === 1 && about?.id === id;
+
+/** What was heard last, for a panel that opens after it. */
+export const heardLast = (): Heard | undefined => last;
 
 function close(): void {
   clearTimeout(timer);
@@ -42,7 +46,8 @@ function connect(): void {
     failed = 0;
   });
   mine.addEventListener('draft', (event) => {
-    dispatchEvent(new CustomEvent('gesso:draft', { detail: JSON.parse((event as MessageEvent<string>).data) as Heard }));
+    last = JSON.parse((event as MessageEvent<string>).data) as Heard;
+    dispatchEvent(new CustomEvent('gesso:draft', { detail: last }));
   });
   mine.addEventListener('desk', () => void dispatchEvent(new Event('gesso:desk')));
   mine.addEventListener('error', () => {

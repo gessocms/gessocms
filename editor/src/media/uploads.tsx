@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { uploadMedia, type MediaItem, type MediaLimits } from './api';
 import { kindOfFile, sizeOf } from './formats';
+import { photoFormat } from './photo';
 import { t } from '../words';
 
 export interface UploadJob {
@@ -19,7 +20,8 @@ export function refusal(file: File, limits?: MediaLimits): string {
   const kind = kindOfFile(file);
   if (!kind) return t('media.uploads.the_library_does_not_take');
   if (!file.size) return t('media.uploads.this_file_is_empty');
-  if (limits && file.size > limits[kind]) return t('media.uploads.this_file_has_the_limit', { size: sizeOf(file.size), limits: sizeOf(limits[kind]) });
+  // A photo that is made into a JPEG gets another size.
+  if (limits && !photoFormat(file) && file.size > limits[kind]) return t('media.uploads.this_file_has_the_limit', { size: sizeOf(file.size), limits: sizeOf(limits[kind]) });
   return '';
 }
 
