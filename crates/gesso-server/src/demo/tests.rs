@@ -816,7 +816,12 @@ async fn only_pictures_come_in_and_a_photo_from_a_phone_fits() {
     let photo = |w, h| picture(w, h, image::ImageFormat::Jpeg);
     let taken = upload(&app, &guest, "a.jpg", &photo(4032, 3024)).await;
     assert_eq!(taken.status, StatusCode::CREATED, "{}", taken.text);
-    let large = upload(&app, &guest, "a.jpg", &photo(4400, 3000)).await;
+    // A larger one is kept smaller, and takes no more memory.
+    let larger = upload(&app, &guest, "a.jpg", &photo(4400, 3000)).await;
+    assert_eq!(larger.status, StatusCode::CREATED, "{}", larger.text);
+    assert_eq!(larger.json()["width"], 3300);
+    let large = picture(4400, 3000, image::ImageFormat::Png);
+    let large = upload(&app, &guest, "a.png", &large).await;
     assert_eq!(large.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(large.text.contains("12 megapixels"), "{}", large.text);
     let mut heavy = photo(40, 30);
