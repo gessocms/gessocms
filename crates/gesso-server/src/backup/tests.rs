@@ -104,10 +104,27 @@ fn list_stored_skips_foreign_names_and_sorts_newest_first() {
     assert_eq!(listed.len(), 2);
     assert_eq!(listed[0].id, "gesso-20");
     assert_eq!(listed[1].bytes, 2);
-    prune_stored(dir, 1).unwrap();
+    prune_stored(dir, "gesso-20", 1).unwrap();
     let kept = list_stored(dir).unwrap();
     assert_eq!(kept.len(), 1);
     assert_eq!(kept[0].id, "gesso-20");
+}
+
+/// The clock was ahead when some of them were made.
+#[test]
+fn an_archive_from_the_future_pushes_no_real_one_out() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    for at in [10, 20, 30, 900, 901, 902] {
+        fs::write(dir.join(format!("gesso-{at}.tar.gz")), b"a").unwrap();
+    }
+    prune_stored(dir, "gesso-30", 4).unwrap();
+    let kept = list_stored(dir).unwrap();
+    let kept: Vec<i64> = kept.iter().map(|one| one.created_at).collect();
+    assert_eq!(kept, [902, 30, 20, 10]);
+    prune_stored(dir, "gesso-30", 3).unwrap();
+    assert_eq!(list_stored(dir).unwrap()[0].id, "gesso-30");
+    assert_eq!(list_stored(dir).unwrap().len(), 3);
 }
 
 pub(super) fn write_tar(path: &Path, files: &[(&str, &[u8])]) {

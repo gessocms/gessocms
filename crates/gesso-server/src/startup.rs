@@ -291,10 +291,48 @@ async fn snapshot(config: &Config, pool: &SqlitePool, schema: i64) -> Result<Pat
         .and_then(|()| fs::rename(&partial.0, &path))
         .and_then(|()| datadir::sync_dir(&dir))
         .map_err(|e| failed(plain(&e)))?;
-    for old in snapshots(&dir).into_iter().skip(KEEP_SNAPSHOTS) {
+    for old in others(snapshots(&dir), &path).skip(KEEP_SNAPSHOTS - 1) {
         let _ = fs::remove_file(old.path);
     }
     Ok(path)
+}
+
+/// All but `new`, the newest first. Those with a later date than it were made
+/// while the clock was ahead: they come last, so that none takes the place of a
+/// real one.
+fn others(mut all: Vec<Snapshot>, new: &Path) -> impl Iterator<Item = Snapshot> {
+    all.retain(|one| one.path != new);
+    all.sort_by_key(|one| one.path.as_path() > new);
+    all.into_iter()
+}
+
+/// How far a date may be ahead of the clock before somebody has to look: two
+/// computers are not further apart than this.
+const AHEAD_MS: i64 = 10 * 60_000;
+
+/// Say so when something here is dated later than now: the clock was wrong
+/// then, or is wrong now. Nothing is changed.
+pub async fn warn_about_the_clock(config: &Config, pool: &SqlitePool) {
+    let now = gesso_db::now_ms();
+    let newest = gesso_db::meta::newest_entry(pool).await;
+    let files = fs::read_dir(backup::backups_dir(config));
+    let files = files.into_iter().flatten().filter_map(|entry| {
+        let changed = entry.ok()?.metadata().ok()?.modified().ok()?;
+        let since = changed.duration_since(std::time::UNIX_EPOCH).ok()?;
+        i64::try_from(since.as_millis()).ok()
+    });
+    let Some(newest) = newest.unwrap_or_default().into_iter().chain(files).max() else {
+        return;
+    };
+    if newest > now + AHEAD_MS {
+        tracing::warn!(
+            newest = %datadir::readable_time(newest),
+            now = %datadir::readable_time(now),
+            "the data holds entries or copies dated later than now. The clock of this computer was \
+             ahead, or it is wrong now: check it. Versions, backups and their clean-up go by the \
+             time of today"
+        );
+    }
 }
 
 /// Saved secrets were plain text until this start, and they still are in the
@@ -421,4 +459,30 @@ fn database_problem(config: &Config, e: &DbError) -> Problem {
         }
         _ => format!("cannot open {place}: {}", reason(e)),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The clock was ahead when three of them were made.
+    #[test]
+    fn the_copy_just_made_stays_whatever_the_others_are_called() {
+        let new = Path::new("/b/pre-upgrade-20261227-101500-schema25.db");
+        let at = |stamp: &str| Snapshot {
+            path: format!("/b/pre-upgrade-{stamp}-schema25.db").into(),
+            schema: 25,
+        };
+        let all = [
+            "20290103", "20290102", "20290101", "20261227", "20261103", "20261001",
+        ];
+        let all = all.map(|day| at(&format!("{day}-101500")));
+        let left: Vec<PathBuf> = others(all.into(), new).map(|one| one.path).collect();
+        let days = left
+            .iter()
+            .map(|path| path.to_str().unwrap()[15..23].to_owned());
+        let days: Vec<String> = days.collect();
+        let first = ["20261103", "20261001", "20290103", "20290102", "20290101"];
+        assert_eq!(days, first);
+    }
 }

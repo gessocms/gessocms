@@ -260,7 +260,7 @@ fn snapshot(
     let id = unique_id(&dir, with_key);
     let path = dir.join(format!("{id}.tar.gz"));
     handle.block_on(super::write_backup(config, &path, with_key))?;
-    prune_stored(&dir, config.host.backups_keep as usize)?;
+    prune_stored(&dir, &id, config.host.backups_keep as usize)?;
     let meta = std::fs::metadata(&path)?;
     let name = format!("{id}{}", super::ARCHIVE_SUFFIX);
     let created_at = super::parse_archive_name(&name).map_or_else(gesso_db::now_ms, |(_, at)| at);

@@ -36,6 +36,14 @@ where
     Ok(())
 }
 
+/// When a draft was last written, as the clock said then.
+pub async fn newest_entry(pool: &SqlitePool) -> Result<Option<i64>, DbError> {
+    // Both have an index on it.
+    let sql = "SELECT max(at) FROM (SELECT max(updated_at) AS at FROM pages
+               UNION ALL SELECT max(updated_at) FROM items)";
+    Ok(sqlx::query_scalar(sql).fetch_one(pool).await?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
