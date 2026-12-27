@@ -79,12 +79,20 @@ jobs:
           python3 scripts/footprint.py target/release/gesso --sizes 3,1000 --idle 20 \
             --browser "$(command -v google-chrome)" --budgets scripts/footprint-budgets.json \
             --out target/footprint.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: How long until a post is online, and how many files that changes
+        shell: bash
+        run: |
+          python3 scripts/publish-speed.py target/release/gesso --posts 1000,5000 \
+            --budgets scripts/publish-budgets.json --out target/publish-speed.json \
+            | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Upload numbers
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: footprint
-          path: target/footprint.json
+          path: |
+            target/footprint.json
+            target/publish-speed.json
           if-no-files-found: warn
           retention-days: 30
 
