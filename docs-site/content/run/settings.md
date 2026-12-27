@@ -71,8 +71,7 @@ Without a subcommand, `gesso` serves the editor and APIs. `gesso --version` prin
 | Command | Does |
 | --- | --- |
 | `gesso publish --out <dir>` | Writes the static site. See [Publish, and see what is online](@/write/publish.md). |
-| `gesso backup [--out <file>]` | Writes the database and media to one archive. Works while Gesso runs. A file that is there is not replaced. |
-| `gesso backup --dir <folder> [--keep <count>]` | The same for [every night](@/run/backup.md#every-night-by-itself): a file with the date in its name, and only the newest stay. |
+| `gesso backup [--out <file>]` | Writes the database and media to one archive. Works while Gesso runs. A file that is there is not replaced. For [every night](@/run/backup.md#every-night-by-itself) there is `--dir <folder> --keep <count>`: each file has the date in its name, and only the newest stay. |
 | `gesso restore [--yes] <file>` | Puts a backup in place and keeps what was there. See [Back up and restore](@/run/backup.md#what-a-backup-holds). |
 | `gesso switch --read-only on --offline on` | Closes the site to changes or to visitors, and ends that again with `off`. What an owner closed in the settings stays closed, and the command tells you. Works while Gesso runs. See [Close or delete the site](@/run/close.md#what-the-switches-do). |
 | `gesso mcp [--url <address>]` | Connects a desktop AI app on this computer to the Gesso that runs. See [Work with Claude or ChatGPT](@/write/claude.md). |
