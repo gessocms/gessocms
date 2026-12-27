@@ -653,3 +653,32 @@ fn a_plan_names_its_downloads() {
     let hosts: BTreeSet<&str> = plan.media.hosts.iter().map(|h| h.name.as_str()).collect();
     assert_eq!(hosts, ["cdn.prod.website-files.com"].into());
 }
+
+/// Whoever sits on the way could read and change what comes over an open
+/// connection.
+#[test]
+fn a_redirect_never_leaves_a_safe_connection() {
+    use super::super::fetch::redirected;
+    use axum::http::{header, HeaderMap};
+    let leads = |from: &str, to: &str| {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::LOCATION, to.parse().unwrap());
+        redirected(&from.parse().unwrap(), &headers).map(String::from)
+    };
+    let safe = "https://old.example/a.png";
+    for to in ["http://old.example/a.png", "http://cdn.example/b.png"] {
+        assert_eq!(leads(safe, to), Err(FetchError::Redirect), "{to}");
+    }
+    for (from, to, there) in [
+        (safe, "/b.png", "https://old.example/b.png"),
+        (safe, "//cdn.example/b.png", "https://cdn.example/b.png"),
+        (
+            "http://old.example/",
+            "https://old.example/",
+            "https://old.example/",
+        ),
+        ("http://old.example/", "/b.png", "http://old.example/b.png"),
+    ] {
+        assert_eq!(leads(from, to).as_deref(), Ok(there));
+    }
+}

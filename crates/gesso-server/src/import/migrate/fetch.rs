@@ -816,7 +816,7 @@ fn text(headers: &HeaderMap, name: HeaderName) -> Option<&str> {
 }
 
 /// Where a redirect leads. Never from a safe connection to an open one.
-fn redirected(from: &Url, headers: &HeaderMap) -> Result<Url, FetchError> {
+pub(super) fn redirected(from: &Url, headers: &HeaderMap) -> Result<Url, FetchError> {
     let location = text(headers, header::LOCATION).ok_or(FetchError::Redirect)?;
     let mut to = from.join(location).map_err(|_| FetchError::Redirect)?;
     to.set_fragment(None);
