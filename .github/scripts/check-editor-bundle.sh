@@ -126,10 +126,11 @@ INDEX="${DIST}/index.html"
 # Every screen asks the same line for that, and names six more events and the role itself (0.1 KB in
 # 22 of them). The screens that give a role choose among those of the site too (1.5 KB, see team.js).
 # A dialog that is a form starts in its first field and not on the button that closes it (0.1 KB in all that share it).
-# Since the shared code comes in a few files instead of one for each pair of screens (a post opened in
-# 101 files, now in 31), all of these are measured anew. Some got less, and some more, because a file
-# holds more than the one screen needs. The first load did not change, the workspace lost 10 KB of
-# 74, the page editor 1 of 76, and a post opens with 236 KB as before.
+# Since the shared code comes in a few files instead of one for each pair of screens, all of these are
+# measured anew. Some got less, and some more, because a file holds more than the one screen needs.
+# Files and bytes with their styles, at 1a73c5af and now: the workspace 61 with 63.6 KB and 14 with
+# 63.3, a post 97 with 232.5 and 28 with 233.0, and the page editor 65 with 65.5 and 24 with 74.0.
+# The page editor carries 8.5 KB more, which is 3 ms at 20 Mbit/s, and saves the waiting for 41 files.
 declare -A ON_DEMAND=(
   # Who asks, what changes in one line, where it leads, the note and the buttons, below the text.
   # About 2.5 KB of its own; the rest is shared with the panel that publishes and the history,
