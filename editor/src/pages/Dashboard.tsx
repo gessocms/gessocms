@@ -208,7 +208,7 @@ export function Dashboard() {
   const [layout, setLayout] = useState('');
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    const url = './library.js?v=6';
+    const url = './library.js';
     const frame = async () => {
       const mod = import.meta.env.DEV ? await import('./Library') : await import(/* @vite-ignore */ url);
       setLibrary(() => mod.Library);

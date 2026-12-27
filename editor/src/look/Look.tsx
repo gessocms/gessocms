@@ -45,9 +45,13 @@ type Tried = { design?: Names; canvas?: Record<string, unknown>; problem: string
 /** What a draft comes to, worked out by the server without storing it. */
 function useTrial(siteId: string, draft: Data, page: string | undefined, may: boolean): Tried {
   const [tried, set] = useState<Tried>({ problem: '' });
+  const last = useRef(draft);
   useEffect(() => {
     if (!may || !draft.links) return;
     const c = new AbortController();
+    // Only somebody who types is waited for.
+    const typing = !page || last.current !== draft;
+    last.current = draft;
     const wait = setTimeout(() => {
       tryLook(siteId, draft, page, c.signal).then(
         (found) => set({ ...found, problem: '' }),
@@ -58,7 +62,7 @@ function useTrial(siteId: string, draft: Data, page: string | undefined, may: bo
           set((old) => ({ ...old, problem: quiet ? '' : messageOf(cause) }));
         },
       );
-    }, TRY_MS);
+    }, typing ? TRY_MS : 0);
     return () => (clearTimeout(wait), c.abort());
   }, [siteId, draft, page, may]);
   return tried;

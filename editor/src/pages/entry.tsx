@@ -174,7 +174,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   const [Account, setAccount] = useState<typeof import('../auth/Account').Account | null>(null);
   const [failed, setFailed] = useState(false);
   const openAccount = async () => {
-    const url = './account.js?v=2';
+    const url = './account.js';
     try {
       const mod = import.meta.env.DEV ? await import('../auth/Account') : await import(/* @vite-ignore */ url);
       setAccount(() => mod.Account);

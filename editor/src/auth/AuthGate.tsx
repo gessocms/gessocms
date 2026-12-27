@@ -124,7 +124,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   useEffect(() => void (invite && readInvite(invite).then(setInvitation, () => setUnread(true))), []);
   useEffect(() => {
     if (!recover) return;
-    const url = './password.js?v=2';
+    const url = './password.js';
     void (import.meta.env.DEV ? import('./Password') : import(/* @vite-ignore */ url)).then(
       (m) => setRecoverForm(() => m.Password),
       () => setError(t('auth.AuthGate.couldnt_load_recovery_reload_and')),
@@ -145,7 +145,7 @@ export function AuthGate({ children }: { children: ComponentChildren }) {
   useEffect(() => hide(isSecret(document.activeElement)), [code === undefined, passkey, recover, !!recoveryKey, mustEnrol, entered]);
   useEffect(() => {
     if (!mustEnrol) return;
-    const url = './twofactor.js?v=2';
+    const url = './twofactor.js';
     void (import.meta.env.DEV ? import('./TwoFactor') : import(/* @vite-ignore */ url)).then(
       (m) => setTwoStep(() => m.TwoFactor),
       () => setError(t('auth.AuthGate.couldnt_load_two_step_sign')),

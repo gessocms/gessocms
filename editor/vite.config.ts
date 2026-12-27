@@ -1,6 +1,7 @@
 import preact from '@preact/preset-vite';
 import { defineConfig, type Plugin } from 'vite';
 import { blockRegistry } from './plugins/blocks.ts';
+import { SCREENS } from './plugins/screens.ts';
 import { sectionCatalogue } from './plugins/sections.ts';
 import { styleGrammar } from './plugins/styles.ts';
 import { readNames, wordCatalogue } from './plugins/words.ts';
@@ -158,21 +159,63 @@ function leaveRuntimeChunks(): Plugin {
 
 type Graph = { getModuleInfo(id: string): { importedIds: readonly string[]; importers: readonly string[] } | null };
 
-const MAIN = decodeURIComponent(new URL('./src/main.tsx', import.meta.url).pathname);
-let shared: Set<string> | undefined;
+const source = (path: string) => decodeURIComponent(new URL('./' + path, import.meta.url).pathname);
+const MAIN = source('src/main.tsx');
 
-/** The chunk of a module that index.html loads up front and another entry uses too. */
-function ofFirstLoad(id: string, graph: Graph): string | null {
+// A line carries six files at a time, and each round costs the time to the server and back.
+// So what screens share comes in a few files and not in one for every pair of screens: who
+// signs in or opens a page loads no more than before, because each file holds only what all
+// the entries of its row load anyway.
+type Entry = keyof typeof ENTRIES;
+const WORKSPACE: Entry[] = ['dashboard', 'library', 'live'];
+const PAGE: Entry[] = ['pages', 'canvas', 'edit', 'move', 'saves', 'live'];
+const POST: Entry[] = ['item', 'items', 'richtext'];
+/**
+ * A file for what somebody loads with one of the entries in each list, and if there is an `only`, with no entry
+ * outside of it. A module goes into the first that fits, so nothing in a file needs one further down.
+ */
+const SHARED: { name: string; all: Entry[][]; only?: Entry[] }[] = [
+  { name: 'door', all: [['signin'], ['dashboard']] },
+  // The build runs these to write canvas.html, where there is no page.
+  { name: 'drawn', all: [['frame']] },
+  // These run in the canvas, a document of its own that has to load them again.
+  { name: 'tools', all: [['hands']] },
+  { name: 'both', all: [WORKSPACE, PAGE] },
+  { name: 'workspace', all: [WORKSPACE] },
+  { name: 'lists', all: [['home'], ['collections', ...POST]] },
+  { name: 'writing', all: [PAGE, POST] },
+  { name: 'page', all: [[...PAGE, 'quick', 'contentFields']], only: [...PAGE, 'quick', 'contentFields', 'act', 'actions', 'design', 'designMore', 'inspector', 'craft', 'bench', 'bind', 'templateBar', 'partFields', 'partLooks', 'ownFields', 'addonFields', 'listFields', 'sections', 'sectionTrees', 'ai', 'look'] },
+  { name: 'post', all: [POST], only: [...POST, 'itemPanels', 'schema', 'write', 'locations', 'locationParts', 'languages'] },
+  { name: 'pieces', all: [POST] },
+];
+/** The editor for text weighs more than all of these. It stays by itself. */
+const TEXT: Entry[] = ['richtext', 'write'];
+const NAMES = ['first', ...SHARED.map(({ name }) => name)];
+let groups: Map<string, string> | undefined;
+
+/** The chunk of a module that more than one entry uses: what index.html loads up front, then by the rows above. */
+function chunkOf(id: string, graph: Graph): string | null {
   const below = (from: string[]) => {
     const all = new Set<string>(from);
     for (const at of all) for (const next of graph.getModuleInfo(at)?.importedIds ?? []) all.add(next);
     return all;
   };
-  if (!shared) {
+  if (!groups) {
+    groups = new Map();
     const first = below([MAIN]);
-    shared = below([...first].filter((at) => at !== MAIN && graph.getModuleInfo(at)?.importers.some((by) => !first.has(by))));
+    for (const at of below([...first].filter((at) => at !== MAIN && graph.getModuleInfo(at)?.importers.some((by) => !first.has(by))))) groups.set(at, 'first');
+    const loads = Object.fromEntries(Object.entries(ENTRIES).map(([name, path]) => [name, below([source(path)])]));
+    const entries = new Set(Object.values(ENTRIES).map(source));
+    const users = (at: string) => (Object.keys(loads) as Entry[]).filter((entry) => loads[entry].has(at));
+    for (const { name, all, only } of SHARED) {
+      for (const at of all[0].flatMap((entry) => [...loads[entry]])) {
+        if (groups.has(at) || first.has(at) || entries.has(at)) continue;
+        const by = users(at);
+        if (by.length > 1 && !by.every((entry) => TEXT.includes(entry)) && all.every((some) => some.some((entry) => by.includes(entry))) && (!only || by.every((entry) => only.includes(entry)))) groups.set(at, name);
+      }
+    }
   }
-  return shared.has(id) ? 'first' : null;
+  return groups.get(id) ?? null;
 }
 
 type Chunk = {
@@ -213,6 +256,47 @@ function linkOwnStyles(): Plugin {
               `{rel:"stylesheet",href:${JSON.stringify('/editor/' + file)},onload:r,onerror:r})));`;
           }
         }
+      },
+    },
+  };
+}
+
+// Two lists for the server (editor_assets.rs), which has no other way to know what a build made:
+// `kept.json`, the files whose names change with what is in them, so a browser may keep them for
+// good, and `screens.json`, all files of each screen (plugins/screens.ts).
+function listFiles(base: string): Plugin {
+  return {
+    name: 'list-files',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle: {
+      order: 'post',
+      handler(_, bundle) {
+        const files = Object.values(bundle) as unknown as (Chunk | { type: 'asset'; fileName: string })[];
+        const kept = files.filter(({ fileName }) => fileName.startsWith('assets/') && !Object.keys(entries).some((name) => fileName === `assets/${name}.js`));
+        const chunks = new Map(files.flatMap((file) => (file.type === 'chunk' ? [[file.fileName, file]] : [])));
+        const first = new Set<string>();
+        const visit = (name: string, seen: Set<string>) => {
+          const chunk = chunks.get(name);
+          if (!chunk || seen.has(name) || first.has(name)) return;
+          seen.add(name);
+          chunk.imports.forEach((next) => visit(next, seen));
+        };
+        for (const [name, chunk] of chunks) if (chunk.facadeModuleId?.endsWith('/index.html')) visit(name, first);
+        const letters = files.find(({ fileName }) => /geist-latin-wght.*\.woff2$/.test(fileName));
+        if (!letters) this.error('the font of the editor is not in the build');
+        const screens = Object.fromEntries(Object.entries(SCREENS).map(([screen, { loads, asks }]) => {
+          const scripts = new Set<string>();
+          for (const entry of loads) {
+            if (!chunks.has(`assets/${entry}.js`)) this.error(`${screen} loads ${entry}, which is no entry`);
+            visit(`assets/${entry}.js`, scripts);
+          }
+          // They stand in the code as it asks for them, those that a script links itself among them.
+          const styles = new Set([...scripts].flatMap((name) => chunks.get(name)!.code.match(/\/editor\/[\w/-]*assets\/[\w.-]+\.css/g) ?? []));
+          return [screen, { scripts: [...scripts].map((name) => base + name), styles: [...styles], font: '/editor/' + letters!.fileName, asks }];
+        }));
+        this.emitFile({ type: 'asset', fileName: 'kept.json', source: JSON.stringify(kept.map(({ fileName }) => fileName).sort()) });
+        this.emitFile({ type: 'asset', fileName: 'screens.json', source: JSON.stringify(screens) });
       },
     },
   };
@@ -276,11 +360,12 @@ const { GESSO_LANGUAGE: language = 'en' } = (await load<{ env: Record<string, st
 // What the server says is English, so only the other languages have words for it.
 const entries = language === 'en' ? ENTRIES : { ...ENTRIES, answers: 'src/api/answers.ts' };
 const names = language === 'en' ? undefined : readNames(files, WORDS, language);
+const base = language === 'en' ? '/editor/' : `/editor/${language}/`;
 
 export default defineConfig({
-  plugins: [wordCatalogue(files, WORDS, language), preact(), blockRegistry(names), styleGrammar(), sectionCatalogue(names), leaveRuntimeChunks(), refuseSourceFiles(), linkOwnStyles(), canvasDocument()],
+  plugins: [wordCatalogue(files, WORDS, language), preact(), blockRegistry(names), styleGrammar(), sectionCatalogue(names), leaveRuntimeChunks(), refuseSourceFiles(), linkOwnStyles(), listFiles(base), canvasDocument()],
   // Embedded under /editor/ in the gesso binary (see crates/gesso-server/build.rs).
-  base: language === 'en' ? '/editor/' : `/editor/${language}/`,
+  base,
   define: { 'import.meta.env.LANGUAGE': JSON.stringify(language) },
   // A style finds its fonts beside it, so it is the same file in every language.
   experimental: { renderBuiltUrl: (_, { hostType }) => (hostType === 'css' ? { relative: true } : undefined) },
@@ -305,10 +390,11 @@ export default defineConfig({
       output: {
         entryFileNames: (chunk) =>
           Object.hasOwn(entries, chunk.name) ? `assets/${chunk.name}.js` : 'assets/[name]-[hash].js',
+        assetFileNames: 'assets/[name]-[hash][extname]',
         // What the first load shares with the rest: one file instead of seventeen small ones, which weigh more.
-        codeSplitting: { groups: [{ name: ofFirstLoad, debugName: 'first' }] },
+        codeSplitting: { groups: NAMES.map((name, i) => ({ name: (id: string, graph: Graph) => (chunkOf(id, graph) === name ? name : null), debugName: name, priority: NAMES.length - i, includeDependenciesRecursively: false })) },
       },
-      preserveEntrySignatures: 'exports-only',
+      preserveEntrySignatures: 'allow-extension',
     },
   },
   // Texts, blocks and sections are put into the code from other files. Vitest does not know those, and would test yesterday's.
