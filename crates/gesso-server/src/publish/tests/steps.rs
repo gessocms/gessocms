@@ -133,6 +133,51 @@ async fn what_visitors_look_for_is_online_before_the_rest() {
     assert_eq!((same.changed, same.rendered), (false, 0));
 }
 
+/// Links follow a post to its new address in the second step. Until then they
+/// lead to the old one, which sends visitors on.
+#[tokio::test]
+async fn links_to_a_post_that_moved_follow_after_it() {
+    let mut blog = large().await;
+    for n in 0..30 {
+        let body = |item: &mut Item| {
+            let text = r#"<p><a href="/blog/post-3/?a=1">Read this</a></p>"#;
+            item.data.insert("body".into(), json!(text));
+        };
+        let id = blog.id(&blog.posts, &format!("post-{n}")).await;
+        blog.edit(&id, body, true).await;
+    }
+    let mut tree = template("text");
+    tree["children"][2]["props"]["rich"] = json!(true);
+    blog.design(&template_of(&blog).await, tree).await;
+    blog.env.check("with links").await;
+
+    let moved = blog.id(&blog.posts, "post-3").await;
+    blog.edit(&moved, |item| item.slug = "moved".into(), true)
+        .await;
+    let (tell, told) = mpsc::channel();
+    let root = blog.env.live();
+    let steps = Steps {
+        online: Some(Box::new(move |_| tell.send(texts(&root)).unwrap())),
+        ..Steps::default()
+    };
+    publish(&blog, steps).await;
+    let leads = |files: &Files, to: &str| {
+        let link = format!(r#"href="/blog/{to}/?a=1""#);
+        files.values().filter(|body| body.contains(&link)).count()
+    };
+    let first = told.recv().unwrap();
+    assert!(first.contains_key("blog/moved/index.html"));
+    assert!(leads(&first, "post-3") > 0, "no second step");
+    let done = texts(&blog.env.live());
+    assert_eq!((leads(&done, "post-3"), leads(&done, "moved")), (0, 30));
+    let never = broken_links(&done);
+    assert!(!never.contains("blog/moved"));
+    let sent_on = |path: &String| path == "blog/post-3";
+    assert!(broken_links(&first).difference(&never).all(sent_on));
+    let same = blog.env.check("after all of it").await;
+    assert_eq!((same.changed, same.rendered), (false, 0));
+}
+
 #[tokio::test]
 async fn a_change_of_somebody_else_goes_before_the_rest_of_a_large_one() {
     let mut blog = large().await;
