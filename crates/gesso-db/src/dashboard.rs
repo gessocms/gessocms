@@ -478,6 +478,29 @@ pub async fn in_review(
     .await?)
 }
 
+/// Approved drafts that nobody has published or planned, by title. An
+/// index knows them, and few wait at a time: the lists of pages and items have
+/// the rest.
+pub async fn ready(
+    pool: &SqlitePool,
+    site_id: &str,
+    reach: &Reach,
+) -> Result<Vec<Entered>, DbError> {
+    Ok(sqlx::query_as(AssertSqlSafe(format!(
+        "WITH targets AS ({targets})
+         SELECT {kind}, t.id, t.collection_id, t.title
+         FROM approvals a JOIN targets t ON t.kind = a.target_kind AND t.id = a.target_id
+         WHERE t.site_id = ? AND t.deleted_at IS NULL AND {within}
+         ORDER BY t.title COLLATE NOCASE, t.id LIMIT 50",
+        targets = targets(crate::standing::READY),
+        kind = kind!(),
+        within = reach.targets("t.id")
+    )))
+    .bind(site_id)
+    .fetch_all(pool)
+    .await?)
+}
+
 pub struct Invitation {
     pub id: String,
     pub role: String,

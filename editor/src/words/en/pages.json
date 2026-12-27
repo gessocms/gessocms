@@ -2190,6 +2190,8 @@
   "review.wait.edited": "You changed it since it was last approved, so somebody else has to approve it.",
   "review.wait.others": "Whoever can approve it finds it on Home and in the calendar.",
   "review.wait.submitted": "You sent it, so somebody else has to approve it.",
+  "review.withdraw": "Withdraw the approval",
+  "review.withdrawSure": "The approval is gone then. This {one} can go online without one.",
   "review.yes": "Yes, do that",
   "roleChoice.a_part": "A part of the site",
   "roleChoice.and_more": "{all} and {count} more",

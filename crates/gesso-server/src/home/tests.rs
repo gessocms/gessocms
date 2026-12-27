@@ -303,7 +303,7 @@ async fn messages_come_in_batches() {
 async fn an_approval_is_told_to_everybody_who_may_publish() {
     let app = App::new().await;
     let owner = app.person("ann", "owner").await;
-    app.person("ed", "editor").await;
+    let editor = app.person("ed", "editor").await;
     app.person("ray", "reviewer").await;
     app.person("vera", "viewer").await;
     let writer = app.person("will", "contributor").await;
@@ -328,4 +328,23 @@ async fn an_approval_is_told_to_everybody_who_may_publish() {
     let ready = "It is not online yet. It is ready to publish.";
     let expected = [("ed", ready), ("will", "")].map(|(a, b)| (a.to_owned(), b.to_owned()));
     assert_eq!(told().await, expected);
+
+    // Somebody who may publish and sent it reads that it waits for them too.
+    editor.patch(&own, title("New prices")).await.expect(200);
+    review(&editor, &page, "submit", "").await;
+    told().await;
+    review(&owner, &page, "approve", "").await;
+    assert_eq!(told().await, [("ed".to_owned(), ready.to_owned())]);
+    let now = gesso_db::now_ms();
+    let window = format!(
+        "/dashboard/calendar?site={}&start={now}&end={}",
+        crate::testkit::SITE,
+        now + 86_400_000
+    );
+    let calendar = editor.get(&window).await.expect(200).json();
+    assert_eq!(calendar["ready"][0]["id"], json!(page), "{calendar}");
+    assert_eq!(calendar["approvals"], json!([]));
+    editor.publish(&own).await.expect(200);
+    let calendar = editor.get(&window).await.expect(200).json();
+    assert_eq!(calendar["ready"], json!([]));
 }

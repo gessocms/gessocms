@@ -406,6 +406,16 @@ it('says who planned it, what goes online then, and that publishing now ends it'
   expect(host.querySelector('.panel-when')!.textContent).toContain('Publishing now ends that plan.');
 });
 
+it('names what it does to an approved draft, and offers no way around a review that is over', async () => {
+  const real = fetch;
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => url.endsWith('/approval')
+    ? Response.json({ ...approval, status: 'approved', submitted_by: 'Ana', reviewed_by: 'Bo', can_submit: false, can_withdraw: true }) : real(url, init));
+  await show(checks([], [], { seen: '1.0.0.9' }));
+  expect(host.textContent).not.toContain('Publish without a review');
+  await click(button('Withdraw the approval'));
+  expect(host.textContent).toContain('The approval is gone then.');
+});
+
 it('publishes what is there after a step of the review', async () => {
   const waiting = { ...approval, status: 'in_review', submitted_by: 'Ana', can_submit: false, can_withdraw: true };
   let now: object = waiting;

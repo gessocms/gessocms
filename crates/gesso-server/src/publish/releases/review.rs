@@ -2,7 +2,7 @@
 //! through the same steps as if somebody had sent it alone, so its approval
 //! holds for what was read and ends with the next edit.
 
-use super::super::approval::{step_in, Action, Ask, One, READY};
+use super::super::approval::{step_in, tell_ready, Action, Ask, One};
 use super::super::{named, Shown};
 use super::go::{same, Seen};
 use super::{open_one, reader, release_of, view, View};
@@ -215,20 +215,11 @@ impl Step<'_> {
         match (self.input.action, &release.submitted_by) {
             (Action::Submit, _) => notify::send(conn, self.state, &notice, ask.to()).await?,
             (_, Some(by)) => {
-                notify::send(
-                    conn,
-                    self.state,
-                    &notice,
-                    To::People(std::slice::from_ref(by)),
-                )
-                .await?;
+                let by = std::slice::from_ref(by);
                 if self.input.action == Action::Approve && release.state == "open" {
-                    let ready = Notice {
-                        detail: READY,
-                        ..notice
-                    };
-                    let others = To::Holding(Permission::Publish, std::slice::from_ref(by));
-                    notify::send(conn, self.state, &ready, others).await?;
+                    tell_ready(conn, self.state, notice, by).await?;
+                } else {
+                    notify::send(conn, self.state, &notice, To::People(by)).await?;
                 }
             }
             _ => {}

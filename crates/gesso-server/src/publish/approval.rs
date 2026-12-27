@@ -429,7 +429,24 @@ async fn change(
 }
 
 /// What whoever may publish reads below the news that something is approved.
-pub(super) const READY: &str = "It is not online yet. It is ready to publish.";
+const READY: &str = "It is not online yet. It is ready to publish.";
+
+/// Something was approved. Whoever sent it hears that, and so does everybody
+/// who may publish it, with the words that it waits for them.
+pub(super) async fn tell_ready(
+    conn: &mut SqliteConnection,
+    state: &AppState,
+    notice: Notice<'_>,
+    submitter: &[String],
+) -> Result<(), DbError> {
+    let plain = To::Lacking(Permission::Publish, submitter);
+    notify::send(conn, state, &notice, plain).await?;
+    let ready = Notice {
+        detail: READY,
+        ..notice
+    };
+    notify::send(conn, state, &ready, To::Holding(Permission::Publish, &[])).await
+}
 
 /// One step of the review of one draft.
 pub(super) struct One<'a> {
@@ -581,17 +598,13 @@ pub(super) async fn step_in(
         notify::send(conn, state, &notice, ask.to()).await?;
     } else {
         let submitter: Vec<String> = current.submitter_id.into_iter().collect();
-        notify::send(conn, state, &notice, To::People(&submitter)).await?;
         // Approved is not online yet, unless somebody has planned it.
         let standing = gesso_db::standing::of(conn, target).await?;
         let planned = standing.is_some_and(|now| now.pending == Pending::Planned);
         if matches!(input.action, Action::Approve) && !planned {
-            let ready = Notice {
-                detail: READY,
-                ..notice
-            };
-            let others = To::Holding(Permission::Publish, &submitter);
-            notify::send(conn, state, &ready, others).await?;
+            tell_ready(conn, state, notice, &submitter).await?;
+        } else {
+            notify::send(conn, state, &notice, To::People(&submitter)).await?;
         }
     }
     Ok(())

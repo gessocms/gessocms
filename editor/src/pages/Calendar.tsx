@@ -28,7 +28,7 @@ type End = Entry & { at: number; status: string };
 type Due = { id: string; name: string; state: 'planned' | 'published'; at: number; count: number };
 /** A change of head office for many locations. Its day is changed where it was made. */
 type Many = { id: string; title: string; what: 'start' | 'end'; at: number; network?: boolean };
-type CalendarData = { schedules: Schedule[]; ends?: End[]; releases?: Due[]; many?: Many[]; approvals: (Entry & { dueOn?: string })[] };
+type CalendarData = { schedules: Schedule[]; ends?: End[]; releases?: Due[]; many?: Many[]; approvals: (Entry & { dueOn?: string })[]; ready?: Entry[] };
 
 /** One thing on a day: something goes online or offline, or a whole release does. */
 interface Planned {
@@ -309,6 +309,12 @@ export function Calendar({ siteId }: { siteId: string }) {
             <li key={entry.id}><a href={href(entry) + '&review=1'}>{entry.title}</a> <small>{entry.kind === 'part' && t('publish.things.part') + ', '}{stateLine(entry.standing)}{entry.dueOn && <>, <b>{t('pages.waiting.by_day', { day: plainDay(entry.dueOn) })}</b></>}</small></li>
           )}</ul> : <p>{t('pages.calendar.noneWaiting')}</p>}
       </section>
+      {!!current?.data?.ready?.length && <section class="publishing-review">
+        <h2>{t('pages.Calendar.approved')}</h2>
+        <ul>{current.data.ready.map(entry =>
+          <li key={entry.id}><a href={href(entry) + '&review=1'}>{entry.title}</a> <small>{entry.kind === 'part' && t('publish.things.part') + ', '}{stateLine(entry.standing)}</small></li>
+        )}</ul>
+      </section>}
       </div>
     </div>
   </Screen>;

@@ -250,6 +250,8 @@ pub(crate) struct Notice<'a> {
 pub(crate) enum To<'a> {
     /// Everyone who holds this permission, except the listed people.
     Holding(Permission, &'a [String]),
+    /// Those of the listed people who do not hold it.
+    Lacking(Permission, &'a [String]),
     People(&'a [String]),
 }
 
@@ -262,21 +264,20 @@ pub(crate) async fn send(
 ) -> Result<(), DbError> {
     let (permission, only, skip) = match to {
         To::Holding(permission, skip) => (Some(permission), None, skip),
-        To::People(ids) => (None, Some(ids), &[][..]),
+        To::People(ids) | To::Lacking(_, ids) => (None, Some(ids), &[][..]),
     };
     // Nobody hears about what is outside the part of the site they work on.
-    let mut recipients = match notice.about {
-        About::Draft { target, .. } => {
-            own_roles::holding_in(conn, permission, own_roles::About::Target(target)).await?
-        }
-        About::Request(id) => {
-            own_roles::holding_in(conn, permission, own_roles::About::Request(id)).await?
-        }
+    let about = || match notice.about {
+        About::Draft { target, .. } => own_roles::About::Target(target),
+        About::Request(id) => own_roles::About::Request(id),
         // Everything of it goes online together, wherever on the site it is.
-        About::Release(_) => {
-            own_roles::holding_in(conn, permission, own_roles::About::Site).await?
-        }
+        About::Release(_) => own_roles::About::Site,
     };
+    let mut recipients = own_roles::holding_in(conn, permission, about()).await?;
+    if let To::Lacking(permission, _) = to {
+        let hold = own_roles::holding_in(conn, Some(permission), about()).await?;
+        recipients.retain(|id| !hold.contains(id));
+    }
     recipients.retain(|id| {
         only.is_none_or(|only| only.contains(id))
             && !skip.contains(id)

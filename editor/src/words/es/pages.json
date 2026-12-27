@@ -8583,6 +8583,14 @@
     "You sent it, so somebody else has to approve it.",
     "Lo enviaste tú, así que tiene que aprobarlo otra persona."
   ],
+  "review.withdraw": [
+    "Withdraw the approval",
+    "Retirar la aprobación"
+  ],
+  "review.withdrawSure": [
+    "The approval is gone then. This {one} can go online without one.",
+    "La aprobación deja de valer. Se puede publicar sin ella ({one})."
+  ],
   "review.yes": [
     "Yes, do that",
     "Sí, hacerlo"

@@ -159,6 +159,7 @@ async fn calendar(
         false => dashboard::releases_due(&state.pool, at.0, at.1, at.2).await?,
     };
     let waiting = dashboard::in_review(&state.pool, at.0, &reach).await?;
+    let approved = dashboard::ready(&state.pool, at.0, &reach).await?;
     let mut conn = state
         .pool
         .acquire()
@@ -193,9 +194,13 @@ async fn calendar(
         }
         approvals.push(out);
     }
+    let mut ready = Vec::with_capacity(approved.len());
+    for about in &approved {
+        ready.push(entry(&mut conn, about).await?);
+    }
     Ok(Json(json!({
         "schedules": starts, "ends": ends, "releases": releases, "approvals": approvals,
-        "many": many,
+        "ready": ready, "many": many,
     })))
 }
 

@@ -213,14 +213,14 @@ export function Approval({
           )}
           {value.can_withdraw && (
             <Button variant="ghost" disabled={busy} onClick={() => confirmRemoval(true)}>
-              {value.required ? t('pages.review.takeBack') : t('pages.review.noLonger')}
+              {value.required ? t('pages.review.takeBack') : value.status === 'approved' ? t('pages.review.withdraw') : t('pages.review.noLonger')}
             </Button>
           )}
         </div>
         {confirming && (
           <section>
             <p>
-              {value.required ? t('pages.review.takeBackSure', { one }) : t('pages.review.noLongerSure', { one })}
+              {value.required ? t('pages.review.takeBackSure', { one }) : value.status === 'approved' ? t('pages.review.withdrawSure', { one }) : t('pages.review.noLongerSure', { one })}
             </p>
             <Button disabled={busy} onClick={() => confirmRemoval(false)}>
               {t('pages.review.keep')}
