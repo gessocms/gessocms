@@ -15,7 +15,7 @@ use gesso_core::reach::Reach;
 use gesso_core::roles::Permission;
 use gesso_db::dashboard::Entered;
 use gesso_db::own_roles::{self, About, Within};
-use gesso_db::standing::{self, Pending, Standing};
+use gesso_db::standing::{self, Pending, Standing, READY};
 use gesso_db::targets::targets;
 use gesso_db::{change_sets, connections, translations, DbError};
 use serde::{Deserialize, Serialize};
@@ -182,7 +182,8 @@ fn work(about: Entered, at: i64, standing: Standing) -> Work {
 #[derive(Default, Serialize, sqlx::FromRow)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Waiting {
-    /// `review`, `changes`, `request`, `unread`, `suggestion` of an app,
+    /// `review`, `changes`, `ready` for what is approved and nobody has
+    /// published, `request`, `unread`, `suggestion` of an app,
     /// `suggested` by a person, `location_request` of somebody who works for a
     /// location, or the kind of a notification.
     pub kind: String,
@@ -264,6 +265,10 @@ const TASKS: &str =
     "'review_submitted', 'review_withdrawn', 'changes_requested', 'request_submitted',
      'release_submitted', 'release_changes_requested', 'suggested'";
 
+/// They go online with their release.
+const WITH_A_RELEASE: &str = "SELECT e.target_id FROM release_entries e JOIN releases r
+     ON r.id = e.release_id WHERE r.state IN ('open', 'planned')";
+
 /// What apps suggest and nobody has decided about, one row each. Their drafts
 /// are in there, and not a second time by themselves.
 macro_rules! suggested {
@@ -301,16 +306,24 @@ async fn waiting(
     let approve = own_roles::holding_in(conn, Some(Permission::Approve), About::Any).await?;
     let news = format!(
         "SELECT *, rowid AS made FROM editorial_notifications
-         WHERE recipient_id = ?3 AND read_at IS NULL AND kind NOT IN ({TASKS})"
+         WHERE recipient_id = ?3 AND read_at IS NULL AND kind NOT IN ({TASKS})
+           AND NOT (?8 AND (kind = 'release_approved' OR (kind = 'review_approved'
+               AND target_id NOT IN (SELECT target_id FROM schedules WHERE status = 'pending')
+               AND target_id NOT IN ({WITH_A_RELEASE}))))"
     );
-    let open = "SELECT * FROM approvals WHERE status IN ('in_review', 'changes_requested')";
+    let open = format!(
+        "SELECT * FROM approvals WHERE status IN ('in_review', 'changes_requested')
+         UNION ALL SELECT * FROM approvals WHERE ?8 AND target_id IN ({READY})
+           AND target_id NOT IN ({WITH_A_RELEASE})"
+    );
     let targets = targets(
         "SELECT target_id FROM open UNION ALL SELECT target_id FROM unread_drafts
          UNION ALL SELECT target_id FROM news",
     );
     let mut out: Vec<Waiting> = sqlx::query_as(AssertSqlSafe(format!(
         "WITH open AS ({open}), news AS ({news}), targets AS ({targets})
-         SELECT iif(a.status = 'in_review', 'review', 'changes') AS kind, a.target_id AS id,
+         SELECT CASE a.status WHEN 'in_review' THEN 'review' WHEN 'approved' THEN 'ready' ELSE 'changes' END AS kind,
+          a.target_id AS id,
           iif(t.kind = 'page', t.id, NULL) AS page_id, iif(t.kind = 'item', t.id, NULL) AS item_id,
           t.collection_id, NULL AS thread_id, NULL AS review_id, t.title,
           coalesce(u.display_name, u.name) AS by, a.note, coalesce(h.at, t.updated_at) AS at, 0 AS made,
@@ -326,15 +339,17 @@ async fn waiting(
                JOIN releases r ON r.id = e.release_id
                WHERE r.review IN ('in_review', 'changes_requested') AND r.state IN ('open', 'planned'))
            AND ((a.status = 'in_review' AND ?2 AND a.submitted_by IS NOT ?3 AND {me_asked})
+             OR a.status = 'approved'
              OR (a.status = 'changes_requested' AND a.submitted_by = ?3))
          UNION ALL
-         SELECT iif(a.review = 'in_review', 'release_review', 'release_changes'), a.id, NULL, NULL,
+         SELECT CASE a.review WHEN 'in_review' THEN 'release_review' WHEN 'approved' THEN 'release_ready' ELSE 'release_changes' END, a.id, NULL, NULL,
           NULL, NULL, NULL, a.name, coalesce(u.display_name, u.name), a.review_note, a.updated_at, 0,
           a.id, a.due_on
          FROM releases a LEFT JOIN users u
           ON u.id = iif(a.review = 'in_review', a.submitted_by, a.reviewed_by)
          WHERE a.site_id = ?1 AND a.state IN ('open', 'planned') AND {all}
            AND ((a.review = 'in_review' AND ?2 AND a.submitted_by IS NOT ?3 AND {release_asks_me})
+             OR (a.review = 'approved' AND a.state = 'open' AND ?8)
              OR (a.review = 'changes_requested' AND a.submitted_by = ?3))
          UNION ALL
          SELECT 'unread', t.id, iif(t.kind = 'page', t.id, NULL), iif(t.kind = 'item', t.id, NULL),
@@ -378,6 +393,7 @@ async fn waiting(
     .bind(user.can(Permission::Comment))
     .bind(gesso_db::now_ms())
     .bind(json!(approve).to_string())
+    .bind(user.can(Permission::Publish))
     .fetch_all(&mut *conn)
     .await?;
     for row in out

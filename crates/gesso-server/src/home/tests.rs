@@ -72,6 +72,20 @@ async fn a_review_waits_for_those_who_decide_and_its_answer_for_the_writer() {
     writer.post(&read, json!({})).await.expect(204);
     assert_eq!(waiting(&writer).await, [""; 0]);
 
+    // Until it is online, everybody hears of it who may bring it there.
+    let editor = app.person("ed", "editor").await;
+    assert_eq!(waiting(&owner).await, ["ready Prices"]);
+    assert_eq!(waiting(&editor).await, ["ready Prices"]);
+    assert_eq!(waiting(&reviewer).await, [""; 0]);
+    let list = "/dashboard/pages?status=approved";
+    let found = owner.get(list).await.expect(200).json();
+    assert_eq!(found["pages"].as_array().unwrap().len(), 1, "{found}");
+    owner.publish(&format!("/pages/{page}")).await.expect(200);
+    assert_eq!(waiting(&owner).await, [""; 0]);
+    assert_eq!(waiting(&editor).await, [""; 0]);
+    let found = owner.get(list).await.expect(200).json();
+    assert_eq!(found["pages"], json!([]));
+
     app.person("vera", "viewer")
         .await
         .get("/sites/s/desk")
@@ -281,4 +295,37 @@ async fn messages_come_in_batches() {
     let rest = owner.get(&rest).await.expect(200).json();
     assert_eq!(rest["messages"].as_array().unwrap().len(), 5);
     assert_eq!(rest["nextBefore"], Value::Null);
+}
+
+/// The writer is told that it was approved, everybody who may publish that it
+/// is ready, and nobody twice.
+#[tokio::test]
+async fn an_approval_is_told_to_everybody_who_may_publish() {
+    let app = App::new().await;
+    let owner = app.person("ann", "owner").await;
+    app.person("ed", "editor").await;
+    app.person("ray", "reviewer").await;
+    app.person("vera", "viewer").await;
+    let writer = app.person("will", "contributor").await;
+    let page = app.page("prices").await;
+    let own = format!("/pages/{page}");
+    let told = async || -> Vec<(String, String)> {
+        let sql = "SELECT u.name, n.detail FROM editorial_notifications n
+             JOIN users u ON u.id = n.recipient_id WHERE n.kind = 'review_approved'
+             ORDER BY u.name, n.rowid";
+        let all = sqlx::query_as(sql).fetch_all(&app.pool).await.unwrap();
+        sqlx::query("DELETE FROM editorial_notifications")
+            .execute(&app.pool)
+            .await
+            .unwrap();
+        all
+    };
+    let title = |to: &str| json!({ "title": to });
+    writer.patch(&own, title("Prices")).await.expect(200);
+    review(&writer, &page, "submit", "").await;
+    told().await;
+    review(&owner, &page, "approve", "").await;
+    let ready = "It is not online yet. It is ready to publish.";
+    let expected = [("ed", ready), ("will", "")].map(|(a, b)| (a.to_owned(), b.to_owned()));
+    assert_eq!(told().await, expected);
 }

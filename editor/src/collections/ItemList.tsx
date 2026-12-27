@@ -168,6 +168,8 @@ function List({ siteId, collection }: { siteId: string; collection: Collection }
       <div class="view-toggle" role="group" aria-label={t('collections.ItemList.status')}>
         {TABS.map(({ state, name }) => {
           const n = countOf(source.counts, state);
+          // Few teams have reviews, and most of the time nothing waits.
+          if (state === 'approved' && !n && query.state !== state) return null;
           return (
             <button type="button" key={state} aria-pressed={query.state === state} onClick={() => show({ state }, { view: null })}>
               {name}{n !== undefined && <> <span>{n.toLocaleString()}</span></>}

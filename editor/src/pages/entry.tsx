@@ -152,7 +152,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
     if (url.searchParams.get('review') !== '1' || url.searchParams.get('page') !== page.id) return;
     url.searchParams.delete('review');
     history.replaceState(history.state, '', url);
-    void decide();
+    void (standing.review === 'approved' ? look() : decide());
   }, [page?.id, dashboard, writer]);
   // The search, and the list of what is left to do, lead to the block that has
   // the words, or to what search engines read.

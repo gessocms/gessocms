@@ -136,6 +136,8 @@ const DID: Record<string, string> = {
   reopened: t('pages.waiting.reopened'),
   review_submitted: t('pages.waiting.review'),
   review_approved: t('pages.waiting.review_approved'),
+  ready: t('pages.waiting.review_approved'),
+  release_ready: t('pages.waiting.review_approved'),
   changes_requested: t('pages.waiting.changes'),
   review_withdrawn: t('pages.waiting.review_withdrawn'),
   request_submitted: t('pages.waiting.request'),
@@ -178,14 +180,14 @@ export function whatHappened({ kind, by, guest, count = 0 }: Event): [string, st
 }
 
 /** Tasks go when they are done. Everything else goes when somebody has read it. */
-export const isTask = (kind: string): boolean => ['review', 'changes', 'request', 'location_request', 'suggestion', 'suggested', 'unread', 'release_review', 'release_changes'].includes(kind);
+export const isTask = (kind: string): boolean => ['review', 'changes', 'request', 'location_request', 'suggestion', 'suggested', 'unread', 'release_review', 'release_changes', 'ready', 'release_ready'].includes(kind);
 
 /** Whether the note is what a person wrote, and no sentence of ours. */
 export const isSaid = (kind: string): boolean => !/^(schedule|end)_|^release_(failed|cancelled|published)$/.test(kind) && !['app_connected', 'key_made', 'api_key_made'].includes(kind);
 
 /** The word on the button. */
 export const nextStep = (kind: string): string =>
-  ['review', 'request', 'location_request', 'suggestion', 'suggested', 'release_review'].includes(kind) ? t('pages.waiting.look') : kind === 'comment' || kind === 'reply' || kind === 'mention' ? t('pages.waiting.answer') : t('pages.waiting.open');
+  kind.endsWith('ready') ? t('pages.waiting.publish') : ['review', 'request', 'location_request', 'suggestion', 'suggested', 'release_review'].includes(kind) ? t('pages.waiting.look') : kind === 'comment' || kind === 'reply' || kind === 'mention' ? t('pages.waiting.answer') : t('pages.waiting.open');
 
 type Place = Pick<Waiting, 'kind' | 'pageId' | 'itemId' | 'threadId' | 'reviewId'> & Partial<Pick<Waiting, 'id' | 'releaseId'>>;
 

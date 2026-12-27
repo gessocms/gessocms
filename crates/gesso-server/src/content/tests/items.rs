@@ -372,7 +372,7 @@ async fn the_table_searches_sorts_filters_and_pages() {
     assert_eq!(
         found["counts"],
         json!({
-            "draft": 4, "live": 3, "published": 3, "changed": 0, "trashed": 0, "scheduled": 0,
+            "draft": 4, "live": 3, "published": 3, "changed": 0, "trashed": 0, "scheduled": 0, "approved": 0,
             "total": 7,
         })
     );

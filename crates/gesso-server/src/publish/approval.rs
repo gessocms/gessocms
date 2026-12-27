@@ -13,6 +13,7 @@ use axum::{Extension, Json, Router};
 use gesso_core::content::Target;
 use gesso_core::roles::Permission;
 use gesso_db::approvals::{Approved, Reviewer};
+use gesso_db::standing::Pending;
 use gesso_db::targets::Doc;
 use gesso_db::{approvals, own_roles, DbError};
 use serde::{Deserialize, Serialize};
@@ -427,6 +428,9 @@ async fn change(
     Ok(Json(result))
 }
 
+/// What whoever may publish reads below the news that something is approved.
+pub(super) const READY: &str = "It is not online yet. It is ready to publish.";
+
 /// One step of the review of one draft.
 pub(super) struct One<'a> {
     pub action: Action,
@@ -575,8 +579,20 @@ pub(super) async fn step_in(
     };
     if matches!(input.action, Action::Submit) {
         notify::send(conn, state, &notice, ask.to()).await?;
-    } else if let Some(submitter) = current.submitter_id.clone() {
-        notify::send(conn, state, &notice, To::People(&[submitter])).await?;
+    } else {
+        let submitter: Vec<String> = current.submitter_id.into_iter().collect();
+        notify::send(conn, state, &notice, To::People(&submitter)).await?;
+        // Approved is not online yet, unless somebody has planned it.
+        let standing = gesso_db::standing::of(conn, target).await?;
+        let planned = standing.is_some_and(|now| now.pending == Pending::Planned);
+        if matches!(input.action, Action::Approve) && !planned {
+            let ready = Notice {
+                detail: READY,
+                ..notice
+            };
+            let others = To::Holding(Permission::Publish, &submitter);
+            notify::send(conn, state, &ready, others).await?;
+        }
     }
     Ok(())
 }

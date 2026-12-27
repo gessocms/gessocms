@@ -4,7 +4,7 @@ use crate::listing::{counts_of, Counts};
 use crate::own_roles::Within;
 use crate::sessions::Asked;
 use crate::standing::{
-    changed_items, changed_pages, page_changed, standing_columns, standing_joins, Standing,
+    changed_items, changed_pages, page_changed, ready, standing_columns, standing_joins, Standing,
 };
 use crate::targets::{item_title, targets};
 use crate::users::Audit;
@@ -44,6 +44,9 @@ pub async fn pages(
           AND CASE ?2 WHEN 'draft' THEN NOT public AND pending <> 'planned'
                       WHEN 'live' THEN public WHEN 'published' THEN public
                       WHEN 'changed' THEN changed WHEN 'scheduled' THEN pending = 'planned'
+                      WHEN 'approved' THEN id IN (",
+        ready!(),
+        ")
                       ELSE 1 END
         ORDER BY updated DESC, slug, id DESC LIMIT 13 OFFSET ?3"
     )
@@ -77,8 +80,13 @@ macro_rules! summary {
                     count(*) FILTER (WHERE changed) AS changed,
                     0 AS trashed,
                     count(*) FILTER (WHERE planned) AS scheduled,
+                    count(*) FILTER (WHERE id IN (",
+            ready!(),
+            ")) AS approved,
                     count(*) AS total
              FROM (SELECT ",
+            $t,
+            ".id, ",
             $t,
             ".published_at IS NOT NULL AS public, ",
             $t,
