@@ -1,0 +1,4 @@
+# Two false alarms in old commits, each named by its fingerprint: the words of a
+# button, and a made-up address in a test. Everything else is still found.
+26b9e46aaf04197860f159a0c609e60d07c6e137:editor/src/words/en/auth.json:generic-api-key:48
+1a47e3f8f89ac7f8be1ec462ccf5bf98b1695841:crates/gesso-server/src/webhooks/address.rs:generic-api-key:127
