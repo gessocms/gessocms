@@ -938,6 +938,92 @@ async fn a_page_with_a_new_address_keeps_its_menus_buttons_and_links() {
     paper.app.same_as_a_full_build().await;
 }
 
+/// Prices of this year at the address of last year's: once the old page is
+/// offline, everything that led there leads to the new one, year after year,
+/// and to the old one again when it is back.
+#[tokio::test]
+async fn a_page_that_took_the_place_of_another_gets_its_links_when_that_goes() {
+    let paper = Paper::new().await;
+    let owner = &paper.owner;
+    let old = format!("/pages/{}", paper.about);
+    let next = async |old: &str, moved: &str, title: &str| {
+        let renamed = json!({ "slug": moved });
+        owner.patch(old, renamed).await.expect(200);
+        owner.publish(old).await.expect(200);
+        let new = json!({ "title": title, "slug": "about" });
+        let new = owner.post("/pages", new).await.expect(201).json();
+        let new = format!("/pages/{}", new["id"].as_str().unwrap());
+        owner.publish(&new).await.expect(200);
+        new
+    };
+    let leads_to = |path: &str| {
+        let home = paper.read("index.html");
+        let menu = format!("href=\"{path}\">About</a>");
+        assert!(home.contains(&menu), "{path} {home}");
+        assert!(home.contains(&format!("href=\"{path}#team\"")), "{home}");
+    };
+    let new = next(&old, "about-1", "Second").await;
+    leads_to("/about-1/");
+    owner
+        .post(&format!("{old}/unpublish"), json!({}))
+        .await
+        .expect(200);
+    leads_to("/about/");
+    paper.app.same_as_a_full_build().await;
+    owner.publish(&old).await.expect(200);
+    leads_to("/about-1/");
+    owner.delete(&old).await.expect(204);
+    leads_to("/about/");
+
+    let third = next(&new, "about-2", "Third").await;
+    leads_to("/about-2/");
+    owner
+        .post(&format!("{new}/unpublish"), json!({}))
+        .await
+        .expect(200);
+    leads_to("/about/");
+    paper.app.same_as_a_full_build().await;
+
+    // Gone for good, and the menu has the address itself.
+    owner.delete(&format!("{old}/permanent")).await.expect(204);
+    leads_to("/about/");
+    owner
+        .post(&format!("{third}/unpublish"), json!({}))
+        .await
+        .expect(200);
+    owner.publish(&new).await.expect(200);
+    leads_to("/about-2/");
+    paper.app.same_as_a_full_build().await;
+}
+
+/// The translation of a page that is offline still has its own links.
+#[tokio::test]
+async fn a_translation_keeps_its_links_when_another_page_took_the_place_of_its_original() {
+    let paper = Paper::translated().await;
+    let owner = &paper.owner;
+    let old = format!("/pages/{}", paper.about);
+    owner
+        .patch(&old, json!({ "slug": "our-story" }))
+        .await
+        .expect(200);
+    owner.publish(&old).await.expect(200);
+    let new = json!({ "title": "About the town", "slug": "about" });
+    let new = owner.post("/pages", new).await.expect(201).json();
+    let new = format!("/pages/{}", new["id"].as_str().unwrap());
+    owner.publish(&new).await.expect(200);
+    owner
+        .post(&format!("{old}/unpublish"), json!({}))
+        .await
+        .expect(200);
+    let main = paper.read("index.html");
+    assert!(main.contains("href=\"/about/\">About</a>"), "{main}");
+    let other = paper.read("pt-br/index.html");
+    let own = "href=\"/pt-br/sobre-nos/\">Sobre nós</a>";
+    assert!(other.contains(own), "{other}");
+    assert!(other.contains("href=\"/pt-br/sobre-nos/#team\""), "{other}");
+    paper.app.same_as_a_full_build().await;
+}
+
 /// A page can be translated before the one that its button leads to.
 #[tokio::test]
 async fn a_link_leads_to_the_translation_as_soon_as_that_is_online() {

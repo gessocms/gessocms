@@ -16,6 +16,7 @@ use axum::{
 };
 use gesso_core::blocks;
 use gesso_core::changes::{apply_mut, looks_like_href, Node, Op, MAX_NODES};
+use gesso_core::content::address;
 use gesso_core::design::Design;
 use gesso_core::roles::Permission;
 use gesso_db::{approvals, parts::Version, DbError};
@@ -29,7 +30,8 @@ pub(crate) use moved::Worn;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::{SqliteConnection, SqlitePool};
-use std::collections::{BTreeMap, HashSet};
+use std::borrow::Cow;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::net::IpAddr;
 
 mod around;
@@ -73,7 +75,7 @@ const CURRENT_LOOK: u8 = BUTTONS_LOOK;
 /// Buttons that lead nowhere yet have the type of the site.
 const BUTTONS_LOOK: u8 = 2;
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Appearance {
     revision: u32,
@@ -155,7 +157,7 @@ struct Webfont {
     reason: Option<String>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Component {
     name: String,
@@ -639,6 +641,36 @@ impl Appearance {
         hrefs
             .chain(button.map(|b| b.href.as_str()))
             .filter_map(page_slug)
+    }
+
+    /// Its menus and buttons lead on from `led`, addresses where visitors find
+    /// nothing any more, to what took their place. Not where `stays` knows
+    /// something else for them.
+    pub(crate) fn follow(
+        &self,
+        led: &HashMap<String, String>,
+        stays: impl Fn(&str) -> bool,
+    ) -> Cow<'_, Self> {
+        if led.is_empty() {
+            return Cow::Borrowed(self);
+        }
+        let mut next = self.clone();
+        let links = next.links.iter_mut().map(|link| &mut link.href);
+        let button = next.header.as_mut().and_then(|h| h.button.as_mut());
+        let others = next.languages.iter_mut().flat_map(|all| all.values_mut());
+        let others = others.flat_map(|own| {
+            let links = own.links.iter_mut().flatten().map(|link| &mut link.href);
+            links.chain(own.button.as_mut().map(|button| &mut button.href))
+        });
+        let all = links.chain(button.map(|button| &mut button.href));
+        for href in all.chain(others) {
+            let to = page_slug(href).filter(|path| !stays(path));
+            if let Some(to) = to.and_then(|path| led.get(path)) {
+                let behind = href.find(['#', '?']).map_or("", |at| &href[at..]);
+                *href = address::url_path(to) + behind;
+            }
+        }
+        Cow::Owned(next)
     }
 
     /// The picture in place of the site name, while the header is there.

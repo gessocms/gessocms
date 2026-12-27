@@ -21,8 +21,8 @@ use crate::translations::Spoken;
 use crate::versions::{self, Went};
 use crate::{
     approvals, begin_immediate, brand, collections, drafts, field_indexes, items, map_db_err,
-    menus, now_ms, pages, parse_object, parse_some, parts, pending, redirects, schedules, standing,
-    DbError, MAX_PAGE_BYTES,
+    meant, menus, now_ms, pages, parse_object, parse_some, parts, pending, redirects, schedules,
+    standing, DbError, MAX_PAGE_BYTES,
 };
 use futures_util::stream::BoxStream;
 use futures_util::TryStreamExt;
@@ -486,11 +486,12 @@ async fn moved(
     was: Option<String>,
     path: String,
 ) -> Result<(), DbError> {
+    let is_back = was.is_none();
     if let Some(from) = was.filter(|from| *from != path) {
         redirects::add_in(conn, site_id, &from, target).await?;
         menus::follow_in(conn, site_id, &from, Some(&path)).await?;
     }
-    redirects::claim_in(conn, site_id, &path).await
+    meant::arrives_in(conn, site_id, target, &path, is_back).await
 }
 
 /// Copy slug, title, tree and seo of the draft in one `UPDATE`. Fails with
@@ -551,11 +552,7 @@ pub async fn publish_page_in(
     .await?;
     let page = to_published(row.ok_or(DbError::NotFound)?)?;
     if is_page {
-        if let Some(from) = was.filter(|from| *from != page.slug) {
-            redirects::add_in(conn, &site_id, &from, &target).await?;
-            menus::follow_in(conn, &site_id, &from, Some(&page.slug)).await?;
-        }
-        redirects::claim_in(conn, &site_id, &page.slug).await?;
+        moved(conn, &site_id, &target, was, page.slug.clone()).await?;
     }
     let approved = approval == Approval::Required;
     approvals::published(conn, &target, &site_id, approved).await?;
@@ -697,14 +694,10 @@ pub(crate) async fn put_item_live(
     .bind(item.chosen_date())
     .execute(&mut *conn)
     .await?;
-    let old = item.live.as_ref().filter(|live| live.slug != item.slug);
-    if let Some(from) = old.and_then(|live| collection.path_of(&live.slug)) {
-        redirects::add_in(conn, &collection.site_id, &from, &target).await?;
-        let to = collection.path_of(&item.slug);
-        menus::follow_in(conn, &collection.site_id, &from, to.as_deref()).await?;
-    }
     if let Some(path) = collection.path_of(&item.slug) {
-        redirects::claim_in(conn, &collection.site_id, &path).await?;
+        let was = item.live.as_ref();
+        let was = was.and_then(|live| collection.path_of(&live.slug));
+        moved(conn, &collection.site_id, &target, was, path).await?;
     }
     Ok(collection.site_id)
 }
@@ -719,7 +712,8 @@ pub async fn unpublish_page(pool: &SqlitePool, page_id: &str) -> Result<(), DbEr
 
 /// Remember what visitors see of a page or an item and where, before it leaves
 /// the site.
-/// It has no effect until it is back: at another address, the old one leads there.
+/// It has no effect until it is back: at another address, the old one leads
+/// there. Unless something took its place, see [`crate::meant`].
 pub(crate) async fn keep_address_in(
     conn: &mut SqliteConnection,
     target: &Target,
@@ -736,7 +730,10 @@ pub(crate) async fn keep_address_in(
     versions::keep_live_in(conn, &site, target, Went::default()).await?;
     let path = items::live_path_in(conn, target).await?;
     match path.filter(|path| !path.is_empty()) {
-        Some(path) => redirects::add_in(conn, &site, &path, target).await,
+        Some(path) => {
+            redirects::add_in(conn, &site, &path, target).await?;
+            meant::leaves_in(conn, &site, target).await
+        }
         None => Ok(()),
     }
 }

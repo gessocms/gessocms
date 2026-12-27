@@ -5,12 +5,16 @@
 //! finds where it is now. Only when something else gets the address is the link
 //! itself changed, in drafts and in what is online: visitors keep the page that
 //! the link was made for.
+//!
+//! When that page goes offline, whoever has one of its former addresses took
+//! its place: its old addresses lead there until it is back.
 
+use crate::addresses::{self, Look};
 use crate::pending::Text;
 use crate::revisions::{self, Author};
-use crate::{approvals, items, menus, pages, redirects, DbError};
+use crate::{approvals, collections, items, menus, pages, redirects, DbError};
 use gesso_core::content::address::url_path;
-use gesso_core::content::Target;
+use gesso_core::content::{Target, TargetKind};
 use sqlx::SqliteConnection;
 
 /// `path` goes to `new`, or to something that is not stored yet. Links that led
@@ -35,6 +39,110 @@ pub(crate) async fn given_away_in(
     menus::follow_in(conn, site_id, path, Some(&to)).await?;
     lead_in(conn, site_id, "pages", path, &to).await?;
     lead_in(conn, site_id, "items", path, &to).await
+}
+
+/// `target` is about to go offline. Something public may have an address that it
+/// had before: what leads to `target` leads there meanwhile.
+pub(crate) async fn leaves_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    target: &Target,
+) -> Result<(), DbError> {
+    for path in had_in(conn, target).await? {
+        let there = addresses::look(conn, site_id, &path, Some(target), Look::Live).await?;
+        let Some((kind, id)) = there.and_then(|there| Some((there.kind, there.id?))) else {
+            continue;
+        };
+        // Only a page can say itself that an old address leads to it.
+        let there = match kind {
+            "item" => Target::item(id),
+            _ => Target::page(id),
+        };
+        return hand_over_in(conn, site_id, target, &there).await;
+    }
+    Ok(())
+}
+
+/// Visitors find `target` at `path` now, and nothing leads away from there.
+/// What had the address before and is offline is followed by `target`. With
+/// `is_back` it was offline itself, and gets back what led to it.
+pub(crate) async fn arrives_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    target: &Target,
+    path: &str,
+    is_back: bool,
+) -> Result<(), DbError> {
+    let asked = serde_json::to_string(&[path])?;
+    let led = redirects::from_in(conn, site_id, &asked).await?;
+    let before = led.into_iter().find_map(|led| led.target);
+    if let Some(before) = before.filter(|before| before != target && !path.is_empty()) {
+        if items::live_path_in(conn, &before).await?.is_none() {
+            hand_over_in(conn, site_id, &before, target).await?;
+        }
+    }
+    redirects::claim_in(conn, site_id, path).await?;
+    if !is_back {
+        return Ok(());
+    }
+    let had = had_in(conn, target).await?;
+    if had.is_empty() {
+        return Ok(());
+    }
+    let led = redirects::from_in(conn, site_id, &serde_json::to_string(&had)?).await?;
+    for led in led {
+        let Some(other) = led.target.filter(|other| other != target) else {
+            continue;
+        };
+        if !had_in(conn, &other).await?.contains(&led.source) {
+            redirects::add_in(conn, site_id, &led.source, target).await?;
+        }
+    }
+    Ok(())
+}
+
+/// What leads to `from` leads to `to`. The addresses that `to` had itself were
+/// given to it already.
+async fn hand_over_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    from: &Target,
+    to: &Target,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE redirects SET target_kind = ?, target_id = ? WHERE site_id = ? AND target_id = ?",
+    )
+    .bind(to.kind.as_str())
+    .bind(&to.id)
+    .bind(site_id)
+    .bind(&from.id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Addresses where visitors found this page or item, latest first. Never the
+/// front page: whatever is there took no page's place.
+async fn had_in(conn: &mut SqliteConnection, target: &Target) -> Result<Vec<String>, DbError> {
+    let slugs: Vec<String> = sqlx::query_scalar(
+        "SELECT snapshot_json ->> '$.slug' AS slug FROM versions
+         WHERE target_id = ? AND kind = 'published' AND snapshot_json ->> '$.slug' <> ''
+         GROUP BY slug ORDER BY max(created_at) DESC",
+    )
+    .bind(&target.id)
+    .fetch_all(&mut *conn)
+    .await?;
+    if slugs.is_empty() || target.kind == TargetKind::Page {
+        return Ok(slugs);
+    }
+    let Some(item) = items::get_in(conn, &target.id).await? else {
+        return Ok(Vec::new());
+    };
+    let Some(collection) = collections::get_in(conn, &item.collection_id).await? else {
+        return Ok(Vec::new());
+    };
+    let paths = slugs.iter().filter_map(|slug| collection.path_of(slug));
+    Ok(paths.collect())
 }
 
 #[derive(sqlx::FromRow)]
@@ -130,10 +238,10 @@ async fn text_of(
     target: &Target,
 ) -> Result<Option<(i64, Text)>, DbError> {
     let text = match target.kind {
-        gesso_core::content::TargetKind::Page => {
+        TargetKind::Page => {
             (pages::get_in(conn, &target.id).await?).map(|page| Text::of_page(&page))
         }
-        gesso_core::content::TargetKind::Item => {
+        TargetKind::Item => {
             (items::get_in(conn, &target.id).await?).map(|item| Text::of_item(&item))
         }
     };

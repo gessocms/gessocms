@@ -68,8 +68,9 @@ fn paths(doc: &Value) -> BTreeSet<String> {
 }
 
 /// What was a draft at `from` is at `to` now, or gone. What leads there leads to
-/// `to` from now on, or is taken out. An address that somebody else has, or
-/// that visitors still find, keeps its entries. True when one changed.
+/// `to` from now on, or is taken out. What visitors are sent to from there goes
+/// before both. An address that somebody else has, or that visitors still find,
+/// keeps its entries. True when one changed.
 pub(crate) async fn follow_in(
     conn: &mut SqliteConnection,
     site_id: &str,
@@ -89,6 +90,10 @@ pub(crate) async fn follow_in(
         return Ok(false);
     };
     let mut doc: Value = serde_json::from_str(&stored)?;
+    let asked = serde_json::to_string(&[from])?;
+    let led = redirects::from_in(conn, site_id, &asked).await?;
+    let led = led.into_iter().find_map(|led| led.to);
+    let to = led.as_deref().filter(|led| *led != from).or(to);
     if !rewrite(&mut doc, from, to) {
         return Ok(false);
     }

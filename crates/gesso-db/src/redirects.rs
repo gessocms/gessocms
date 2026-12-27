@@ -466,6 +466,54 @@ mod tests {
         assert!(get(&pool, &site.id, "about").await.unwrap().is_none());
     }
 
+    /// Publish as the server does, which keeps what is live as a version.
+    async fn kept(pool: &SqlitePool, site: &Site, target: &Target) {
+        let mut tx = crate::begin_immediate(pool).await.unwrap();
+        let went = crate::versions::Went::default;
+        crate::versions::keep_live_in(&mut tx, &site.id, target, went())
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    /// Whoever has the address of a page that is offline is followed until that
+    /// page is back, and only what led to it before goes back to it.
+    #[tokio::test]
+    async fn a_page_that_took_an_address_stands_in_for_the_one_that_left() {
+        let pool = test_pool().await;
+        let site = site(&pool).await;
+        let to = |source: &'static str| resolve(&pool, &site.id, source);
+        let old = page(&pool, &site, "first").await;
+        for slug in ["prices", "prices-old"] {
+            rename(&pool, &old, slug).await;
+            kept(&pool, &site, &Target::page(&old.id)).await;
+        }
+        let new = page(&pool, &site, "prices").await;
+        kept(&pool, &site, &Target::page(&new.id)).await;
+        assert_eq!(to("first").await.unwrap().as_deref(), Some("prices-old"));
+        published::unpublish_page(&pool, &old.id).await.unwrap();
+        for source in ["first", "prices-old"] {
+            assert_eq!(to(source).await.unwrap().as_deref(), Some("prices"));
+        }
+        // Another address of the new page is its own.
+        rename(&pool, &new, "costs").await;
+        published::publish_page(&pool, &old.id).await.unwrap();
+        assert_eq!(to("prices-old").await.unwrap(), None);
+        assert_eq!(to("prices").await.unwrap().as_deref(), Some("costs"));
+
+        // The other way round: offline first, then somebody takes the address.
+        published::unpublish_page(&pool, &new.id).await.unwrap();
+        let by = Default::default();
+        pages::rename(&pool, &new.id, None, Some("later"), &by)
+            .await
+            .unwrap();
+        assert_eq!(to("prices").await.unwrap(), None);
+        let last = page(&pool, &site, "costs").await;
+        assert_eq!(to("prices").await.unwrap().as_deref(), Some("costs"));
+        pages::trash(&pool, &last.id).await.unwrap();
+        assert_eq!(to("prices").await.unwrap(), None);
+    }
+
     #[tokio::test]
     async fn redirects_go_with_the_page_and_stay_on_their_site() {
         let pool = test_pool().await;

@@ -183,19 +183,22 @@ impl Voices {
             .collect()
     }
 
-    /// Finish each language, now that the main one is there.
+    /// Finish each language, now that the main one is there. `offline` and `led`
+    /// are addresses of the menus: what visitors cannot open, and where they are
+    /// sent on to.
     pub(crate) fn dress(
         &mut self,
         main: &RenderSite,
         appearance: &Appearance,
-        offline: &HashSet<String>,
+        (offline, led): (&HashSet<String>, &HashMap<String, String>),
         feeds: &dyn Fn(&str) -> Vec<FeedLink>,
     ) {
         let turned = is_rtl(self.languages.main());
         for voice in &mut self.all {
             let same = Same::of(&self.languages, &voice.lang, &self.places, &self.waiting);
             let mut render = main.emptied();
-            render.shell = appearance.shell_in(&voice.lang, &same, offline);
+            let shown = appearance.follow(led, |path| same.find(path).is_some());
+            render.shell = shown.shell_in(&voice.lang, &same, offline);
             let logo = render.shell.header.as_mut().map(|header| &mut header.logo);
             let found = main.shell.header.as_ref().and_then(|h| h.logo.as_ref());
             if let Some(logo) = logo {

@@ -26,7 +26,7 @@ use gesso_render::{
 };
 use serde::Serialize;
 use serde_json::Value;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub(crate) fn router() -> Router<AppState> {
     Router::new().route("/pages/{id}/canvas", get(read))
@@ -216,7 +216,8 @@ async fn dressed(
         }
         site.languages = voices.listed(&|folder| homes.contains(folder));
     }
-    voices.dress(&site, appearance, &HashSet::new(), &|_| Vec::new());
+    let (offline, led) = (HashSet::new(), HashMap::new());
+    voices.dress(&site, appearance, (&offline, &led), &|_| Vec::new());
     Ok((site, voices))
 }
 

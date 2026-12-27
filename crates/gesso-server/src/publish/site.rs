@@ -513,28 +513,39 @@ impl Site {
                 .leads_to()
                 .chain(others.iter().map(String::as_str))
         };
-        let (redirects, titles, offline): (_, HashMap<String, String>, HashSet<String>) =
-            match &mut ask.near {
-                Some(near) => {
-                    near.add(new_paths.into_iter().chain(feed_files));
-                    let mut conn = pool.acquire().await.map_err(DbError::from)?;
-                    near.look(&mut conn, leads_to()).await?;
-                    let offline = leads_to().filter(|path| near.offline(path));
-                    let offline = offline.map(str::to_owned).collect();
-                    (redirects::Map::new(), HashMap::new(), offline)
-                }
-                None => {
-                    let paths = [new_paths, feed_files].concat();
-                    let found =
-                        Addresses::load(pool, &site_id, rows, &paths, ask.all_drafts).await?;
-                    let titles = rows
-                        .iter()
-                        .map(|r| (r.row.slug.clone(), r.row.title.clone()));
-                    (found.redirects, titles.collect(), found.offline)
-                }
-            };
+        type Words = HashMap<String, String>;
+        let (redirects, titles, offline, led): (_, Words, HashSet<String>, Words) = match &mut ask
+            .near
+        {
+            Some(near) => {
+                near.add(new_paths.into_iter().chain(feed_files));
+                let mut conn = pool.acquire().await.map_err(DbError::from)?;
+                near.look(&mut conn, leads_to()).await?;
+                let offline = leads_to().filter(|path| near.offline(path));
+                let offline = offline.map(str::to_owned).collect();
+                let led = leads_to().filter_map(|path| Some((path, near.led(path)?)));
+                let led = led.map(|(path, to)| (path.to_owned(), to.to_owned()));
+                (
+                    redirects::Map::new(),
+                    HashMap::new(),
+                    offline,
+                    led.collect(),
+                )
+            }
+            None => {
+                let paths = [new_paths, feed_files].concat();
+                let menu = leads_to().collect();
+                let found =
+                    Addresses::load(pool, &site_id, rows, &paths, &menu, ask.all_drafts).await?;
+                let titles = rows
+                    .iter()
+                    .map(|r| (r.row.slug.clone(), r.row.title.clone()));
+                (found.redirects, titles.collect(), found.offline, found.led)
+            }
+        };
+        let shown = appearance.follow(&led, |_| false);
         let voice_feeds = more;
-        let hidden = appearance.leads_to().filter(|path| offline.contains(*path));
+        let hidden = shown.leads_to().filter(|path| offline.contains(*path));
         let menu_drafts = hidden.map(str::to_owned).collect();
         let extensions = crate::extensions::runtime_for_site(pool, &site_id).await?;
         let changers = Arc::new(Changers::load(pool, &site_id).await?);
@@ -556,7 +567,7 @@ impl Site {
         let finds = |uses: &Uses| uses.addons.iter().any(|name| name == local::FINDER);
         let finders = templates.iter().filter(|(_, row)| finds(&row.uses));
         let finders = finders.map(|(key, _)| key.clone()).collect();
-        let mut shell = appearance.shell(&offline);
+        let mut shell = shown.shell(&offline);
         let logo = shell.header.as_mut().and_then(|h| h.logo.as_mut());
         if let Some((logo, found)) =
             logo.and_then(|logo| media.resolve(&logo.src).map(|f| (logo, f)))
@@ -621,13 +632,17 @@ impl Site {
             titles,
             shared: String::new(),
         };
-        site.voices
-            .dress(&site.render, &site.appearance, &offline, &|folder| {
+        site.voices.dress(
+            &site.render,
+            &site.appearance,
+            (&offline, &led),
+            &|folder| {
                 let own = voice_feeds
                     .iter()
                     .filter(|link| link.route.split('/').next() == Some(folder));
                 own.cloned().collect()
-            });
+            },
+        );
         if site.stock.is_none() {
             site.fingerprint(&shared_uses)?;
         }
@@ -1273,8 +1288,8 @@ impl Site {
                 source.and_then(|source| self.redirects.get(&source).map(String::as_str))
             }
         };
-        let there = moved.unwrap_or(path);
-        let same = voice.and_then(|voice| Some(voice.same.find(there)?.0));
+        let same = |path| Some(voice?.same.find(path)?.0);
+        let same = same(path).or_else(|| same(moved?));
         same.or(moved).filter(|to| *to != path)
     }
 
@@ -1721,6 +1736,9 @@ struct Addresses {
     /// addresses of what is not public any more. `/` always answers, with a list
     /// of the pages when there is no home page.
     offline: HashSet<String>,
+    /// Where an entry of the menu leads that says the former address of a page
+    /// or item.
+    led: HashMap<String, String>,
 }
 
 impl Addresses {
@@ -1731,6 +1749,7 @@ impl Addresses {
         site_id: &str,
         rows: &[Row],
         more: &[String],
+        menu: &HashSet<&str>,
         all_drafts: bool,
     ) -> Result<Self, PublishError> {
         let items = gesso_db::addresses::item_paths(pool, site_id).await?;
@@ -1750,8 +1769,17 @@ impl Addresses {
         let offline = pages
             .chain(others)
             .filter(|path| !path.is_empty() && !forwards.contains(path) && !live.contains(&**path));
+        let led = moved.iter().filter(|hop| {
+            let from = hop.source.as_str();
+            menu.contains(from) && !live.contains(from)
+        });
+        let led = led.filter_map(|hop| {
+            let to = hop.to.as_deref().filter(|to| live.contains(to))?;
+            Some((hop.source.clone(), to.to_owned()))
+        });
         Ok(Self {
             offline: offline.collect(),
+            led: led.collect(),
             redirects,
         })
     }
