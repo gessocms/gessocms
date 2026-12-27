@@ -7,7 +7,7 @@ use super::media::MediaFiles;
 use super::nearby::Nearby;
 use super::stock::{Desk, Library, Stock};
 use super::texts::Texts;
-use super::voices::{In, Resolvers, Voices};
+use super::voices::{In, Resolvers, Voice, Voices};
 use super::{origin, parallel, redirects, PublishError};
 use crate::addons::hooks::{About, Changers};
 use crate::forms::page::{file as form_page, Frame};
@@ -720,9 +720,36 @@ impl Site {
                 missing.items.retain(|id| !stock.asked.contains(id));
             }
             if missing.items.is_empty() && missing.lists.is_empty() {
+                let mut filled = filled;
+                self.lead_near(&shown, &mut filled).await?;
                 return Ok((self, filled));
             }
         }
+    }
+
+    /// [`Self::lead`] for single pages: looks up where their links lead.
+    async fn lead_near(
+        &mut self,
+        shown: &[Shown],
+        filled: &mut [Option<Filled>],
+    ) -> Result<(), PublishError> {
+        let Some(mut near) = self.near.take() else {
+            return Ok(());
+        };
+        let pages = filled.iter_mut().flatten();
+        let paths: Vec<String> = pages
+            .flat_map(|filled| Self::paths_in(&mut filled.page))
+            .collect();
+        let mut conn = self.library.pool.acquire().await.map_err(DbError::from)?;
+        near.look(&mut conn, paths.iter().map(String::as_str))
+            .await?;
+        self.near = Some(near);
+        for (shown, filled) in shown.iter().zip(filled) {
+            if let Some(filled) = filled {
+                self.lead(filled, &shown.path);
+            }
+        }
+        Ok(())
     }
 
     /// Read items by id, and those that lists ask for.
@@ -1235,6 +1262,63 @@ impl Site {
         Ok(filled)
     }
 
+    /// Where a link to `path` leads on a page of `voice`: links are made for a
+    /// page or an item, so they follow it to its address of today and, on a
+    /// page in another language, to its translation once that is online.
+    fn led<'s>(&'s self, path: &str, voice: Option<&'s Voice>) -> Option<&'s str> {
+        let moved = match &self.near {
+            Some(near) => near.led(path),
+            None => {
+                let source = Address::parse(path).ok();
+                source.and_then(|source| self.redirects.get(&source).map(String::as_str))
+            }
+        };
+        let there = moved.unwrap_or(path);
+        let same = voice.and_then(|voice| Some(voice.same.find(there)?.0));
+        same.or(moved).filter(|to| *to != path)
+    }
+
+    /// Paths of this site that `page` links to, sorted.
+    fn paths_in(page: &mut RenderPage) -> Vec<String> {
+        let mut paths = BTreeSet::new();
+        page.tree.relink(&mut |href| {
+            paths.extend(on_site(href).map(|(path, _)| path.to_owned()));
+            None
+        });
+        paths.into_iter().collect()
+    }
+
+    /// Lead the links of a page to where the pages are now. `path` says in
+    /// which language it is.
+    pub(super) fn lead(&self, filled: &mut Filled, path: &str) {
+        filled.reads.links = Self::paths_in(&mut filled.page);
+        let voice = self.voices.at(path);
+        let led = |path: &String| self.led(path, voice).is_some();
+        if !filled.reads.links.iter().any(led) {
+            return;
+        }
+        filled.page.tree.relink(&mut |href| {
+            let (path, behind) = on_site(href)?;
+            let to = self.led(path, voice)?;
+            Some(gesso_core::content::address::url_path(to) + behind)
+        });
+    }
+
+    /// `got`, and where `links` lead on the page at `path`. The same as `got`
+    /// while each leads where it says.
+    pub(super) fn with_links(&self, got: String, links: &[String], path: &str) -> String {
+        let voice = self.voices.at(path);
+        let led = links.iter().filter_map(|link| {
+            let to = self.led(link, voice)?;
+            Some(format!("{link} {to}"))
+        });
+        let led: Vec<String> = led.collect();
+        match led.is_empty() {
+            true => got,
+            false => hash([got.as_bytes(), led.join("\n").as_bytes()]),
+        }
+    }
+
     /// `path` says in which language it is.
     fn decorate(&self, page: &mut RenderPage, path: &str) {
         let shell = &self.voices.render(path, &self.render).shell;
@@ -1264,7 +1348,9 @@ impl Site {
         self.fit(&mut page, Belongs::default(), path);
         let font = page.tree.style.props.entry("font-family".into());
         font.or_insert_with(|| "system-ui".into());
-        let mut page = fill(page, At::default(), resolver)?.page;
+        let mut filled = fill(page, At::default(), resolver)?;
+        self.lead(&mut filled, path);
+        let mut page = filled.page;
         self.fill_values(&mut page, Belongs::default());
         Ok(page)
     }
@@ -1403,6 +1489,14 @@ impl Site {
 }
 
 /// The paths above `path`, from the shortest on.
+/// The path of a link to this site, and what stands behind it.
+fn on_site(href: &str) -> Option<(&str, &str)> {
+    let path = crate::appearance::page_slug(href)?;
+    let at = href.find(['#', '?']).unwrap_or(href.len());
+    let is_file = path.starts_with('/') || path.starts_with("media/");
+    (!is_file).then_some((path, &href[at..]))
+}
+
 fn above(path: &str) -> impl Iterator<Item = &str> {
     path.match_indices('/').map(|(at, _)| &path[..at])
 }

@@ -152,6 +152,16 @@ impl Nearby {
         pages.iter().any(|id| !self.is_own(id)) || to.is_some_and(|to| self.live(to))
     }
 
+    /// Where the page or item is now that was at `path` before.
+    pub(super) fn led(&self, path: &str) -> Option<&str> {
+        let source = Source::parse(path).ok()?;
+        if source.hides().is_some_and(|path| self.live(path)) {
+            return None;
+        }
+        let hop = self.found.get(&source.text())?.redirect.as_ref()?;
+        hop.to.as_deref().filter(|to| self.live(to))
+    }
+
     /// Whether something is here that visitors cannot open, so that the menu
     /// leaves it out. `/` always answers, with a list of the pages when there is
     /// no home page.

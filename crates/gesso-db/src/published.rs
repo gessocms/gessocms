@@ -21,7 +21,7 @@ use crate::translations::Spoken;
 use crate::versions::{self, Went};
 use crate::{
     approvals, begin_immediate, brand, collections, drafts, field_indexes, items, map_db_err,
-    now_ms, pages, parse_object, parse_some, parts, pending, redirects, schedules, standing,
+    menus, now_ms, pages, parse_object, parse_some, parts, pending, redirects, schedules, standing,
     DbError, MAX_PAGE_BYTES,
 };
 use futures_util::stream::BoxStream;
@@ -488,6 +488,7 @@ async fn moved(
 ) -> Result<(), DbError> {
     if let Some(from) = was.filter(|from| *from != path) {
         redirects::add_in(conn, site_id, &from, target).await?;
+        menus::follow_in(conn, site_id, &from, Some(&path)).await?;
     }
     redirects::claim_in(conn, site_id, &path).await
 }
@@ -552,6 +553,7 @@ pub async fn publish_page_in(
     if is_page {
         if let Some(from) = was.filter(|from| *from != page.slug) {
             redirects::add_in(conn, &site_id, &from, &target).await?;
+            menus::follow_in(conn, &site_id, &from, Some(&page.slug)).await?;
         }
         redirects::claim_in(conn, &site_id, &page.slug).await?;
     }
@@ -698,6 +700,8 @@ pub(crate) async fn put_item_live(
     let old = item.live.as_ref().filter(|live| live.slug != item.slug);
     if let Some(from) = old.and_then(|live| collection.path_of(&live.slug)) {
         redirects::add_in(conn, &collection.site_id, &from, &target).await?;
+        let to = collection.path_of(&item.slug);
+        menus::follow_in(conn, &collection.site_id, &from, to.as_deref()).await?;
     }
     if let Some(path) = collection.path_of(&item.slug) {
         redirects::claim_in(conn, &collection.site_id, &path).await?;

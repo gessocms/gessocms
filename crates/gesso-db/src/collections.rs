@@ -9,7 +9,7 @@ use crate::own_roles::Within;
 use crate::pending::{self, Text};
 use crate::revisions::Author;
 use crate::targets::Doc;
-use crate::{approvals, begin_immediate, bindings, items, redirects, DbError};
+use crate::{approvals, begin_immediate, bindings, items, menus, redirects, DbError};
 use gesso_core::changes::Op;
 use gesso_core::content::address;
 use gesso_core::content::value::{self, Data};
@@ -400,6 +400,9 @@ pub async fn update_in(
     .bind(&next.id)
     .execute(&mut *conn)
     .await?;
+    if next.route != stored.route {
+        menus::refresh_in(conn, &next.site_id).await?;
+    }
     Ok(next)
 }
 

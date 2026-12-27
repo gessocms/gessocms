@@ -301,7 +301,8 @@ impl<'a> Build<'a> {
         let digest = |entry: &PageEntry| {
             let seen =
                 |resolver: &Resolver<'_>| self.hashes.digest(&entry.reads, current, resolver);
-            self.site.seen(&source.what, base, false, seen)
+            let got = self.site.seen(&source.what, base, false, seen);
+            self.site.with_links(got, &entry.reads.links, &source.path)
         };
         let still = |entry: &&PageEntry| entry.key == source.key && entry.got == digest(entry);
         (1..=first.pages.max(1))
@@ -554,9 +555,10 @@ impl<'a> Build<'a> {
             }
         }
         let resolver = self.resolvers.at(&source.path);
-        let filled = self
+        let mut filled = self
             .site
             .page(&source.what, &source.path, number, resolver)?;
+        self.site.lead(&mut filled, &source.path);
         let html = self.site.html(&filled.page)?;
         staging.room.take(html.len() as u64)?;
         // Something else had this address before, such as a redirect.
@@ -572,6 +574,7 @@ impl<'a> Build<'a> {
         let current = source.what.current();
         let digest = |resolver: &Resolver<'_>| self.hashes.digest(&filled.reads, current, resolver);
         let got = self.site.seen(&source.what, resolver, false, digest);
+        let got = self.site.with_links(got, &filled.reads.links, &source.path);
         Ok(Placed {
             entry: PageEntry {
                 row,

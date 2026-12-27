@@ -10,8 +10,8 @@ use crate::pending::{self, Text};
 use crate::revisions::{self, Author};
 use crate::stop::Watch;
 use crate::{
-    begin_immediate, clamp_limit, menus, now_ms, parse_object, published, redirects, versions,
-    DbError, MAX_PAGE_BYTES,
+    begin_immediate, clamp_limit, meant, menus, now_ms, parse_object, published, redirects,
+    versions, DbError, MAX_PAGE_BYTES,
 };
 use futures_util::TryStreamExt;
 use gesso_core::content::address::Numbers;
@@ -338,6 +338,9 @@ pub(crate) async fn check_slug(
     but: Option<&Target>,
 ) -> Result<(), DbError> {
     let Some(found) = slug_in_the_way(conn, collection, slug, but).await? else {
+        if let Some(path) = collection.path_of(slug) {
+            meant::given_away_in(conn, &collection.site_id, &path, but).await?;
+        }
         return Ok(());
     };
     if found.kind == "item" && found.trashed {
@@ -754,7 +757,8 @@ async fn follow_in(
         return Ok(());
     };
     let to = to.and_then(|to| collection.path_of(to));
-    menus::follow_in(conn, &collection.site_id, &from, to.as_deref()).await
+    menus::follow_in(conn, &collection.site_id, &from, to.as_deref()).await?;
+    Ok(())
 }
 
 pub async fn delete(pool: &SqlitePool, id: &str) -> Result<(), DbError> {

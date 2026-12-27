@@ -457,6 +457,8 @@ pub struct Place {
     pub lang: String,
     pub path: String,
     pub title: String,
+    /// Of a draft: where visitors find it, if they do.
+    pub live: Option<String>,
 }
 
 /// Paths of what has translations: of what visitors can open, or of the drafts.
@@ -478,20 +480,23 @@ pub async fn places_in(
     let sql = format!(
         "SELECT t.target_id AS id, t.group_id, t.lang,
                 iif(?2, p.slug, p.published_slug) AS path,
-                iif(?2, p.title, p.published_title) AS title
+                iif(?2, p.title, p.published_title) AS title,
+                iif(?2 AND p.published_at IS NOT NULL, p.published_slug, NULL) AS live
          FROM {of} t CROSS JOIN pages p ON p.id = t.target_id
          WHERE t.site_id = ?1 AND p.page_kind = 'page' AND p.deleted_at IS NULL
            AND (?2 OR p.published_at IS NOT NULL)
          UNION ALL
          SELECT t.target_id, t.group_id, t.lang, iif(?2, {}, {}),
                 coalesce(nullif(trim(json_extract(
-                    iif(?2, i.data_json, i.published_data_json), '$.' || c.title_field)), ''), '')
+                    iif(?2, i.data_json, i.published_data_json), '$.' || c.title_field)), ''), ''),
+                iif(?2 AND i.published_at IS NOT NULL, {}, NULL)
          FROM {of} t CROSS JOIN items i ON i.id = t.target_id
          JOIN collections c ON c.id = i.collection_id
          WHERE t.site_id = ?1 AND c.route IS NOT NULL AND i.deleted_at IS NULL
            AND (?2 OR i.published_at IS NOT NULL)
          ORDER BY 2, 3",
         item_path!("c.route", "i.slug"),
+        item_path!("c.route", "i.published_slug"),
         item_path!("c.route", "i.published_slug"),
     );
     let ids = only.map(serde_json::to_string).transpose()?;

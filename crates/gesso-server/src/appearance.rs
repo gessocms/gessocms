@@ -1145,6 +1145,13 @@ pub(crate) async fn write_in(
     .execute(&mut *conn)
     .await
     .map_err(DbError::from)?;
+    if gesso_db::menus::refresh_in(conn, id).await? {
+        let now = load_in(conn, id).await?;
+        doc.links = now.links;
+        doc.header = now.header;
+        doc.languages = now.languages;
+        doc.revision = now.revision;
+    }
     let changed = previous.changed(&doc);
     if let Some(around) = &doc.around {
         doc.placed = around::blocks(conn, id, None, around, Version::Live).await?;

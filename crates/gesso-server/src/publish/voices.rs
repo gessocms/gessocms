@@ -30,6 +30,8 @@ pub(crate) struct Voice {
     pub render: RenderSite,
     /// Hash of what every page in it shares.
     pub shared: String,
+    /// Where the pages of the main language are in this one.
+    pub same: Same,
 }
 
 #[derive(Default)]
@@ -72,6 +74,7 @@ impl Voices {
                 forms: HashMap::new(),
                 render: RenderSite::default(),
                 shared: String::new(),
+                same: Same::default(),
             });
         }
         let drafts = version == Version::Draft;
@@ -205,6 +208,7 @@ impl Voices {
             let search = &mut render.head.search;
             *search = search.take().and(crate::site::search_src(&voice.folder));
             voice.render = render;
+            voice.same = same;
         }
     }
 

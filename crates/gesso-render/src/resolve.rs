@@ -131,6 +131,9 @@ pub struct Reads {
     pub items: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lists: Vec<ListRead>,
+    /// Paths of this site that its links are written for, sorted.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<String>,
 }
 
 /// One page of a list. [`Resolver::shown`] says what is on it.
@@ -612,6 +615,7 @@ impl<'a> Resolver<'a> {
             reads: Reads {
                 items: noted.items.into_iter().collect(),
                 lists: noted.lists,
+                links: Vec::new(),
             },
         })
     }

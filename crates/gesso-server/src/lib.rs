@@ -166,6 +166,9 @@ async fn make_ready(mut config: Config) -> Result<AppState, Box<dyn std::error::
         }
         config.secret = Some(keys.current);
         appearance::make_parts(&pool).await?;
+        if let Err(error) = gesso_db::menus::refresh_all(&pool).await {
+            tracing::warn!(%error, "could not lead the menus to the addresses of today");
+        }
         startup::remember_origin(&config, &pool).await;
         mail::note_server(&config, &pool).await?;
         let state = AppState::new(&config, pool.clone());
