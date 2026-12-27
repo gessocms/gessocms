@@ -196,7 +196,10 @@ jobs:
       - name: e2e (editor)
         working-directory: e2e
         run: npx e2e run --config e2e.editor.config.ts --strict-cache --reporter list,junit --output .e2e/editor
-      # Here, because the browser is here.
+      # These two are here, because the browser is here.
+      - name: The browser of the comparison keeps files, and finds no other host
+        working-directory: e2e
+        run: BROWSER="$(node -p 'require("playwright-core").chromium.executablePath()')" node --test ../bench/lib/browser.test.mjs
       - name: Website, at every size and in both looks
         run: npm ci --prefix website && node website/scripts/build.mjs && node website/scripts/look.mjs
       - name: Upload e2e reports
