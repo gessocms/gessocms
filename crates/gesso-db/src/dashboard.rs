@@ -80,9 +80,9 @@ macro_rules! summary {
                     count(*) FILTER (WHERE changed) AS changed,
                     0 AS trashed,
                     count(*) FILTER (WHERE planned) AS scheduled,
-                    count(*) FILTER (WHERE id IN (",
-            ready!(),
-            ")) AS approved,
+                    count(*) FILTER (WHERE NOT planned AND id IN (
+                        SELECT target_id FROM approvals WHERE ready = 1)
+                        AND (NOT public OR changed)) AS approved,
                     count(*) AS total
              FROM (SELECT ",
             $t,
@@ -626,7 +626,8 @@ mod tests {
         let of = |name: &'static str| steps.iter().filter(move |step| step.1 == name);
         let tables = of("OpenRead").filter(|step| step.3 == root);
         let tables: Vec<i64> = tables.map(|step| step.2).collect();
-        assert_eq!(tables.len(), 2);
+        // Once for each count that asks what has changed.
+        assert_eq!(tables.len(), 3);
         assert!(!of("Column").any(|step| tables.contains(&step.2)));
     }
 

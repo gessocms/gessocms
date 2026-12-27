@@ -723,20 +723,20 @@ pub(crate) fn counts_of(from: &str, t: &str, which: &str) -> String {
         _ => item_changed!(),
     };
     format!(
-        "WITH ready AS ({ready})
+        "WITH agreed AS (SELECT target_id FROM approvals WHERE ready = 1)
          SELECT count(*) FILTER (WHERE here AND NOT public AND NOT planned) AS draft,
                 count(*) FILTER (WHERE here AND public) AS live,
                 count(*) FILTER (WHERE here AND public AND NOT changed) AS published,
                 count(*) FILTER (WHERE here AND changed) AS changed,
                 count(*) FILTER (WHERE NOT here) AS trashed,
                 count(*) FILTER (WHERE here AND planned) AS scheduled,
-                count(*) FILTER (WHERE id IN ready) AS approved,
+                count(*) FILTER (WHERE here AND (changed OR NOT public) AND NOT planned
+                                 AND id IN agreed) AS approved,
                 count(*) FILTER (WHERE here) AS total
          FROM (SELECT {t}.id, {t}.deleted_at IS NULL AS here, {t}.published_at IS NOT NULL AS public,
                       {changed} AS changed,
                       {t}.id IN (SELECT target_id FROM schedules WHERE status = 'pending') AS planned
                FROM {from} WHERE {which})",
-        ready = ready!()
     )
 }
 

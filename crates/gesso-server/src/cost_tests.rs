@@ -30,7 +30,7 @@ async fn site(n: usize) -> (tempfile::TempDir, App, Steps, Person) {
         ),
         format!(
             "{count} INSERT INTO pages (id, site_id, slug, title, tree_json, updated_at)
-             SELECT printf('page%022d', i), '{SITE}', 'page' || i, 'P', p.tree_json, i
+             SELECT printf('page%022d', i), '{SITE}', iif(i = 3, '', 'page' || i), 'P', p.tree_json, i
              FROM n, pages p WHERE p.id = '{page}'"
         ),
         format!(
@@ -51,6 +51,10 @@ async fn site(n: usize) -> (tempfile::TempDir, App, Steps, Person) {
              SELECT 'page', printf('page%022d', i), iif({few}, 'in_review', 'approved'), '1', '{other}', ''
              FROM n"
         ),
+        "UPDATE pages SET published_at = updated_at + 1, published_slug = slug, published_title = title,
+             published_tree_json = tree_json, published_seo_json = seo_json
+         WHERE id IN (SELECT target_id FROM approvals WHERE status = 'approved')"
+            .into(),
         format!(
             "{count} INSERT INTO schedules (target_kind, target_id, actor, publish_at, due_at, status, revision)
              SELECT 'page', printf('page%022d', i), '{me}', '2099-01-01T00:00:00.000Z',
