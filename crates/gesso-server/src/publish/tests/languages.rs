@@ -1301,5 +1301,10 @@ async fn whoever_publishes_a_translated_page_hears_of_a_new_block() {
     paper.owner.post(&path, body).await.expect(201);
     let after = paper.owner.get(&own).await.expect(200).json();
     let said = json!("Sections and blocks that only the original has: 1.");
-    assert_eq!(codes(after), [said]);
+    assert_eq!(codes(after.clone()), [said]);
+    // Visitors do not see the block now either, and that is no reason to be
+    // silent.
+    let known = |f: &Value| f["code"] == "translation_lacks" && f["known"] == true;
+    assert!(!after["findings"].as_array().unwrap().iter().any(known));
+    assert_eq!(after["atOnce"], false);
 }

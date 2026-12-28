@@ -632,7 +632,12 @@ impl Finding {
     }
 
     /// Whether `live`, the findings of what visitors see now, say this too.
+    /// What a translation lacks is said each time: the original can have got it
+    /// after the translation went online.
     fn is_in(&self, live: &[Finding]) -> bool {
+        if self.code == translated::LACKS {
+            return false;
+        }
         // A field can name one draft that visitors missed before, and a new one.
         let named = |f: &Self| f.code == "reference_draft";
         let places = |f: &Self| -> BTreeSet<String> {

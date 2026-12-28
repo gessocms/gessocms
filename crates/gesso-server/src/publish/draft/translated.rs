@@ -9,6 +9,9 @@ use gesso_db::DbError;
 use serde::Serialize;
 use sqlx::SqliteConnection;
 
+/// Code of the finding.
+pub(super) const LACKS: &str = "translation_lacks";
+
 /// Where a translation stands beside its original: the language, and the
 /// original.
 #[derive(Clone, Serialize)]
@@ -45,7 +48,7 @@ pub(super) async fn lacks(conn: &mut SqliteConnection, doc: &Doc) -> Result<Vec<
             _ => format!("Sections and blocks that only the original has: {count}."),
         };
         let title = "Missing from the translation";
-        let mut found = Finding::new(Level::Warn, "translation_lacks", title, message);
+        let mut found = Finding::new(Level::Warn, LACKS, title, message);
         found.translation = Some(beside.clone());
         found
     };
