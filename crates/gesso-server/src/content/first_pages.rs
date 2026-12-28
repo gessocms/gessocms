@@ -39,12 +39,15 @@ pub(super) fn page_of(collection: &Collection, title: String, tree: &EditorNode)
     }
 }
 
-fn layout_of<'a>(schema: &'a [Shape], id: &str) -> Res<Layout<'a>> {
+/// `aligned`: for a collection that is new. One that exists already may have
+/// items online, and a design made for them changes nothing by itself.
+fn layout_of<'a>(schema: &'a [Shape], id: &str, aligned: bool) -> Res<Layout<'a>> {
     let shape = schema.iter().find(|s| s.collection.id == id);
     Ok(Layout {
         schema,
         shape: shape.ok_or_else(ApiError::not_found)?,
         item: None,
+        aligned,
     })
 }
 
@@ -52,7 +55,7 @@ fn layout_of<'a>(schema: &'a [Shape], id: &str) -> Res<Layout<'a>> {
 /// its items have without one.
 pub(super) async fn from_fields(conn: &mut SqliteConnection, of: &Collection) -> Res<Page> {
     let schema = published::site_schema_in(conn, &of.site_id).await?;
-    let tree = layout_of(&schema, &of.id)?.tree(&mut new_id);
+    let tree = layout_of(&schema, &of.id, false)?.tree(&mut new_id);
     Ok(page_of(of, template_title(of, Language::default()), &tree))
 }
 
@@ -75,9 +78,9 @@ pub(super) async fn create_in(
         return Err(ApiError::not_found().into());
     };
     let schema = published::site_schema_in(conn, &site.site_id).await?;
-    let main = layout_of(&schema, collection)?;
+    let main = layout_of(&schema, collection, true)?;
     for id in groups.iter().map(String::as_str).chain([collection]) {
-        let of = layout_of(&schema, id)?;
+        let of = layout_of(&schema, id, true)?;
         let about = &of.shape.collection;
         if about.route.is_none() {
             continue;

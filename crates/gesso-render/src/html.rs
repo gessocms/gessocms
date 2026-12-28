@@ -13,6 +13,7 @@ use crate::modes::modes_script;
 use crate::paths::{metadata_url, page_url, site_href, validate_base_url};
 use crate::room::Room;
 use crate::sanitize::{sanitize_url, UrlKind};
+use crate::sides::Sides;
 use crate::{data, pager, richtext, shell, theme};
 use gesso_core::blocks::Looks;
 use gesso_core::design::{Design, Look};
@@ -245,6 +246,7 @@ fn write_document(
     out.push_str("</head>");
     nl(out, opts);
     out.push_str("<body>");
+    let body = out.len();
     let mut first_image = true;
     let depth = usize::from(opts.pretty);
     if opts.pretty {
@@ -284,6 +286,10 @@ fn write_document(
         ext::write_end(out, &site.lang, ext, opts, words, timed);
         nl(out, opts);
         out.push_str(shell::MAIN_END);
+    }
+    if let Some(sides) = Sides::of(site).filter(|_| page.tells) {
+        let written = out.split_off(body);
+        sides.write(&written, out);
     }
     if opts.pretty {
         out.push('\n');

@@ -25,7 +25,7 @@ use gesso_db::{audit, sites, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::SqliteConnection;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// A site that an import made can hold thousands of pages. The first ones are
 /// enough to begin with, and the list of pages has them all.
@@ -321,6 +321,45 @@ async fn last_fill(
         return Ok(None);
     };
     Ok(Some((id, serde_json::from_str(&places)?)))
+}
+
+/// One's own details, each once, as long as the site still says them: a ready-made
+/// section that asks for one gets it. The hours of several places are one line.
+pub(crate) async fn known(
+    conn: &mut SqliteConnection,
+    site: &str,
+) -> Result<BTreeMap<Fact, String>, DbError> {
+    let mut known: BTreeMap<Fact, Vec<String>> = BTreeMap::new();
+    let Some((_, last)) = last_fill(conn, site).await? else {
+        return Ok(BTreeMap::new());
+    };
+    let frame = serde_json::to_string(&appearance::load_in(conn, site).await?)?;
+    for Put { sample, now } in last.own {
+        let of = known.entry(sample.what).or_default();
+        if !sample.what.is_one() || now == sample.text || of.contains(&now) {
+            continue;
+        }
+        let stored = serde_json::to_string(&now)?;
+        let stored = &stored[1..stored.len() - 1];
+        let on_a_page: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pages WHERE site_id = ? AND deleted_at IS NULL
+               AND instr(tree_json, ?) > 0)",
+        )
+        .bind(site)
+        .bind(stored)
+        .fetch_one(&mut *conn)
+        .await?;
+        if on_a_page || frame.contains(stored) {
+            of.push(now);
+        }
+    }
+    let line = |(what, mut said): (Fact, Vec<String>)| {
+        if what != Fact::Hours {
+            said.truncate(1);
+        }
+        (!said.is_empty()).then(|| (what, said.join("; ")))
+    };
+    Ok(known.into_iter().filter_map(line).collect())
 }
 
 /// How many changes of the details are looked through for the one that visitors

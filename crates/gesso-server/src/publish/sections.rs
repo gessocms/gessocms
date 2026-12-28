@@ -14,9 +14,10 @@ use axum::response::Html;
 use axum::routing::get;
 use axum::{Json, Router};
 use gesso_core::changes::{to_stored, Node};
-use gesso_core::content::Shape;
+use gesso_core::content::{new_id, Shape};
 use gesso_core::design::Dark;
-use gesso_core::sections::{self, Said, Section, Texts};
+use gesso_core::hours;
+use gesso_core::sections::{self, Fact, Said, Section, Texts};
 use gesso_db::published::{self, PublishedRow};
 use gesso_db::DbError;
 use serde::{Deserialize, Serialize};
@@ -41,13 +42,24 @@ struct Own {
     missing: Vec<&'static str>,
 }
 
-/// What the site has for a section that shows posts or a form.
+/// Where a section asks for a detail that the owner may have given already.
+const ASKS: [(&str, Fact); 5] = [
+    ("Your telephone number", Fact::Phone),
+    ("Your mail address", Fact::Mail),
+    ("Your street and town", Fact::Address),
+    ("Street and number, town", Fact::Address),
+    ("Your opening hours", Fact::Hours),
+];
+
+/// What the site has for a section that shows posts, a form or a detail.
 #[derive(Default)]
 struct Has {
     /// Slug of the list of posts.
     posts: Option<String>,
     /// Id of a form that takes messages.
     form: Option<String>,
+    /// One's own details.
+    known: BTreeMap<Fact, String>,
 }
 
 impl Has {
@@ -58,7 +70,8 @@ impl Has {
         let form = sqlx::query_scalar(form).bind(site);
         Ok(Self {
             posts: posts(&schema),
-            form: form.fetch_optional(conn).await?,
+            form: form.fetch_optional(&mut *conn).await?,
+            known: crate::start::known(conn, site).await?,
         })
     }
 
@@ -67,9 +80,129 @@ impl Has {
         let own = own
             .into_iter()
             .filter(|(name, _)| section.texts.contains_key(*name));
-        own.filter_map(|(name, value)| Some((name.to_owned(), Said::Words(value.clone()?))))
-            .collect()
+        let mut out: Texts = own
+            .filter_map(|(name, value)| Some((name.to_owned(), Said::Words(value.clone()?))))
+            .collect();
+        for (name, text) in &section.texts {
+            match &text.default {
+                Said::Words(words) => {
+                    let Some((what, own)) = self.known(words) else {
+                        continue;
+                    };
+                    out.insert(name.clone(), Said::Words(own.to_owned()));
+                    let link = format!("{name}_link");
+                    if let Some(to) = opens(what, own).filter(|_| section.texts.contains_key(&link))
+                    {
+                        out.insert(link, Said::Words(to));
+                    }
+                }
+                Said::Entries(entries) => {
+                    let week = |entry: &BTreeMap<String, String>| {
+                        entry.contains_key("day") && entry.contains_key("time")
+                    };
+                    let own = self.known.get(&Fact::Hours);
+                    if let Some(own) = own.filter(|_| entries.iter().all(week)) {
+                        out.insert(name.clone(), Said::Entries(days(own)));
+                        continue;
+                    }
+                    // The first place is the one that is known.
+                    let mut entries = entries.clone();
+                    let mut found = false;
+                    for said in entries.iter_mut().take(1).flat_map(|e| e.values_mut()) {
+                        if let Some((_, own)) = self.known(said) {
+                            *said = own.to_owned();
+                            found = true;
+                        }
+                    }
+                    if found {
+                        out.insert(name.clone(), Said::Entries(entries));
+                    }
+                }
+            }
+        }
+        out
     }
+
+    /// The detail that a text of a section asks for.
+    fn known(&self, text: &str) -> Option<(Fact, &str)> {
+        let (_, what) = ASKS.iter().find(|(asks, _)| *asks == text)?;
+        Some((*what, self.known.get(what)?))
+    }
+}
+
+/// A page made of these sections, with what the site has for them. The heading
+/// of the first one becomes the title of the page.
+pub(crate) async fn page_of(
+    conn: &mut sqlx::SqliteConnection,
+    site: &str,
+    title: &str,
+    names: &[&str],
+) -> Res<Node> {
+    let has = Has::of(conn, site).await?;
+    let mut children = Vec::with_capacity(names.len());
+    for name in names {
+        let section = sections::section(name).ok_or_else(ApiError::internal)?;
+        let built = section.build(&has.texts(section), std::iter::empty());
+        children.push(built.map_err(|_| ApiError::internal())?);
+    }
+    if let Some(heading) = children.first_mut().and_then(first_heading) {
+        heading.props.insert("text".into(), json!(title));
+        heading.props.insert("level".into(), json!(1));
+        heading.props.insert("look".into(), json!("title"));
+    }
+    Ok(Node {
+        id: new_id(),
+        kind: "page".into(),
+        props: Default::default(),
+        style: Default::default(),
+        content: None,
+        binding: None,
+        children,
+    })
+}
+
+fn first_heading(node: &mut Node) -> Option<&mut Node> {
+    if node.kind == "heading" {
+        return Some(node);
+    }
+    node.children.iter_mut().find_map(first_heading)
+}
+
+/// The address of a link with this detail.
+fn opens(what: Fact, own: &str) -> Option<String> {
+    match what {
+        Fact::Phone => {
+            let number = own.chars().filter(|c| c.is_ascii_digit() || *c == '+');
+            let number: String = number.collect();
+            (!number.is_empty()).then(|| format!("tel:{number}"))
+        }
+        Fact::Mail => Some(format!("mailto:{own}")),
+        _ => None,
+    }
+}
+
+/// Opening hours as a list of days. What cannot be read is one line, and no
+/// time is made up beside it.
+fn days(line: &str) -> Vec<BTreeMap<String, String>> {
+    let entry = |day: &str, time: &str| {
+        BTreeMap::from([
+            ("day".to_owned(), begin(day)),
+            ("time".to_owned(), begin(time)),
+        ])
+    };
+    match hours::read(line) {
+        Some(spans) => (spans.iter())
+            .map(|span| entry(&span.said.0, &span.said.1))
+            .collect(),
+        None => vec![entry(line, "")],
+    }
+}
+
+/// With a capital letter, as the days and "Closed" stand alone.
+fn begin(text: &str) -> String {
+    let mut rest = text.chars();
+    let first = rest.next().map(char::to_uppercase);
+    first.into_iter().flatten().chain(rest).collect()
 }
 
 /// The list that is most likely the blog: one called so, or else the first
@@ -329,5 +462,60 @@ mod tests {
         assert_eq!(own, json!({ "texts": texts, "missing": [] }));
         let shown = owner.get("/sites/s/sections/contact/preview").await;
         assert!(shown.text.contains("Which cake"));
+    }
+
+    #[test]
+    fn a_section_that_asks_for_a_detail_gets_the_one_that_is_known() {
+        let asked: Vec<&str> = (sections::all().values())
+            .flat_map(|section| section.samples.iter().map(|sample| &*sample.text))
+            .collect();
+        for (text, _) in ASKS {
+            assert!(asked.contains(&text), "no section says {text}");
+        }
+        let has = |hours: &str| Has {
+            known: BTreeMap::from([
+                (Fact::Phone, "+49 30 1234567".into()),
+                (Fact::Mail, "rosa@flowers.test".into()),
+                (Fact::Address, "Oak Street 5, Bath".into()),
+                (Fact::Hours, hours.into()),
+            ]),
+            ..Has::default()
+        };
+        let texts = |hours: &str, name: &str| {
+            let texts = has(hours).texts(sections::section(name).unwrap());
+            serde_json::to_value(texts).unwrap()
+        };
+        let line = "Monday to Friday, 8:00 to 17:00; Saturday closed";
+        assert_eq!(
+            texts(line, "hours"),
+            json!({ "days": [
+                { "day": "Monday to Friday", "time": "8:00 to 17:00" },
+                { "day": "Saturday", "time": "Closed" },
+            ] })
+        );
+        // Nothing of the example stays beside what nobody can read.
+        assert_eq!(
+            texts("By appointment", "hours"),
+            json!({ "days": [{ "day": "By appointment", "time": "" }] })
+        );
+        assert_eq!(
+            texts(line, "contact"),
+            json!({
+                "phone": "+49 30 1234567", "phone_link": "tel:+49301234567",
+                "mail": "rosa@flowers.test", "mail_link": "mailto:rosa@flowers.test",
+            })
+        );
+        assert_eq!(texts(line, "address")["address"], "Oak Street 5, Bath");
+        let places = texts(line, "places");
+        assert_eq!(places["places"][0]["hours"], line);
+        assert_eq!(places["places"][1]["hours"], "Your opening hours");
+        for (name, section) in sections::all() {
+            let built = section.build(&has(line).texts(section), std::iter::empty());
+            assert!(built.is_ok(), "{name}");
+        }
+        assert_eq!(
+            Has::default().texts(sections::section("hours").unwrap()),
+            Texts::new()
+        );
     }
 }

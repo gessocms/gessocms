@@ -30,7 +30,7 @@ mod precompress;
 mod redirects;
 mod releases;
 pub(crate) mod schedule;
-mod sections;
+pub(crate) mod sections;
 pub(crate) mod seen;
 mod site;
 mod steps;

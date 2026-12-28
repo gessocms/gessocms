@@ -52,6 +52,26 @@ enum Layout {
     Blank,
     Article,
     Landing,
+    About,
+    Contact,
+    Prices,
+    Gallery,
+    Team,
+}
+
+impl Layout {
+    /// The ready-made sections that a page of this kind begins with. All that
+    /// it says is in `sections.json`.
+    fn sections(&self) -> &'static [&'static str] {
+        match self {
+            Self::Blank | Self::Article | Self::Landing => &[],
+            Self::About => &["text-picture", "values", "call"],
+            Self::Contact => &["contact", "hours", "address"],
+            Self::Prices => &["price-list", "questions", "call"],
+            Self::Gallery => &["pictures", "call"],
+            Self::Team => &["team", "action"],
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -322,6 +342,7 @@ async fn write(
             }
         },
     };
+    let sections = layout.as_ref().map_or(&[][..], Layout::sections);
     let article = matches!(layout, Some(Layout::Article));
     let blank = matches!(layout, None | Some(Layout::Blank));
     let template = starter.as_deref().unwrap_or(match layout {
@@ -373,7 +394,17 @@ async fn write(
         return home.ok_or_else(|| Fail::field("starter", "expected a home page"));
     }
     let mut page = instance.pages.swap_remove(home_i);
-    if let Some(heading) = page.tree.children.iter_mut().find(|n| n.kind == "heading") {
+    if !sections.is_empty() {
+        let tree = crate::publish::sections::page_of(&mut tx, &site_id, &title, sections).await?;
+        let (mut tree, extras) = crate::render::layout::stored(&tree);
+        if !themed {
+            tree.style
+                .insert("font-family".into(), "system-ui, sans-serif".into());
+        }
+        page.tree = tree;
+        page.seo = Map::new();
+        extras_into_seo(&mut page.seo, &extras);
+    } else if let Some(heading) = page.tree.children.iter_mut().find(|n| n.kind == "heading") {
         heading.text = Some(title.clone());
     }
     if article {

@@ -721,6 +721,42 @@ async fn article_and_landing_layouts_create_editor_pages() {
     assert!(anchors.contains(&"faq".to_string()), "{anchors:?}");
 }
 
+/// Every kind has one title, which is the one of the page, in the text style of
+/// the site, and begins and ends where the header does.
+#[tokio::test]
+async fn pages_for_common_purposes_begin_with_ready_made_sections() {
+    fn walk<'a>(node: &'a Value, out: &mut Vec<&'a Value>) {
+        out.push(node);
+        let children = node["children"].as_array().into_iter().flatten();
+        children.for_each(|child| walk(child, out));
+    }
+    let env = env().await;
+    for (kind, has) in [
+        ("about", "image"),
+        ("contact", "form"),
+        ("prices", "text"),
+        ("gallery", "gallery"),
+        ("team", "image"),
+    ] {
+        let body = json!({ "title": "What we call it", "slug": kind, "layout": kind });
+        let made = send(&env.app, post(Some(&env.owner), true, body)).await;
+        assert_eq!(made.status, StatusCode::CREATED, "{:?}", made.body);
+        let mut all = Vec::new();
+        walk(&made.body["root"], &mut all);
+        let titles = all.iter().filter(|n| n["props"]["level"] == 1);
+        let titles: Vec<_> = titles.map(|n| &n["props"]).collect();
+        let title = json!({ "text": "What we call it", "level": 1, "look": "title" });
+        assert_eq!(titles, [&title], "{kind}");
+        assert!(all.iter().any(|n| n["kind"] == has), "{kind}");
+        let sections: Vec<_> = all.iter().filter(|n| n["kind"] == "section").collect();
+        assert!(sections.len() > 1, "{kind}");
+        for section in sections {
+            let padding = section["style"]["padding"].as_str().unwrap();
+            assert!(padding.contains("var(--site-gutter)"), "{kind}: {padding}");
+        }
+    }
+}
+
 /// The cursor can stand in the text at once, and publishing now shows a heading.
 #[tokio::test]
 async fn a_new_page_has_an_empty_text_below_its_heading() {

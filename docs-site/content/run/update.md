@@ -99,6 +99,7 @@ On a site made before 28 December 2026 nothing changes by itself. Each page, pos
 - **Its name, first text, address and first picture for chat apps and social networks**, where you left the fields under **Google and sharing** empty. If a page should not share its first picture, [choose another one](@/write/google.md) first.
 - **On the front page, the address, phone number and opening hours for search engines**, from [your own details](@/write/details.md).
 - **Smaller pictures in columns.** Browsers load the size that fits the column. Before, they loaded one as wide as the window.
+- **Phone numbers, mail addresses and the name of the site in their own order** on pages that are read from right to left.
 - **No summary above a post that only repeats its beginning.** Imports made such summaries for posts that had none. Lists still show them.
 
 ## The search file

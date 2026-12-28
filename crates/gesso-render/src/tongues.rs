@@ -163,4 +163,26 @@ mod tests {
         assert!(html.contains("<html lang=\"ar\" dir=\"rtl\">"));
         assert!(html.contains("padding:1px 4px 3px 2px") && html.contains("text-align:right"));
     }
+
+    #[test]
+    fn a_number_keeps_its_order_on_a_page_that_is_read_from_the_right() {
+        for lang in ["ar", "he"] {
+            let number = "+49 30 1234567";
+            let node = RenderNode::new("n", RenderNodeKind::Text).with_text(number);
+            let mut site = site(node, lang, lang);
+            let draw = |site: &RenderSite| {
+                let page = render_page(site, &site.pages[0], &RenderOptions::default());
+                page.unwrap().html
+            };
+            // A page that is online already stays as it is until it is published again.
+            assert!(!draw(&site).contains("<bdi"));
+            site.pages[0].tells = true;
+            let html = draw(&site);
+            let held = format!("<bdi dir=\"ltr\">{number}</bdi>");
+            assert_eq!(html.matches(&held).count(), 1, "{html}");
+            assert!(crate::draw_shell(&site, "", &[], &Default::default())
+                .css
+                .contains("unicode-bidi:plaintext"));
+        }
+    }
 }

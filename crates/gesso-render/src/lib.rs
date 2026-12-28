@@ -64,6 +64,7 @@ mod sanitize;
 mod search;
 mod shelf;
 mod shell;
+mod sides;
 mod sitemap;
 mod theme;
 mod tongues;

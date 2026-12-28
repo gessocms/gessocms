@@ -97,6 +97,7 @@ impl<'a> Subject<'a> {
             schema: self.schema,
             shape: self.shape,
             item: Some(self.item),
+            aligned: false,
         };
         let mut n = 0;
         let tree = layout.tree(&mut || {
