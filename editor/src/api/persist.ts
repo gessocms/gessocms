@@ -4,6 +4,7 @@ import { isRecord } from '../state/guards';
 import { squash } from '../state/history';
 import type { Node, Op, Page, Patch } from '../state/types';
 import { bytes, Queue, readJournals as read, type Batch, type Env, type Journal as Kept, type Target, type Wire } from './queue';
+import { joinWas, type Was } from './was';
 import { t } from '../words';
 
 /** Below the server's 256 ops and 64 KiB per patch. */
@@ -74,8 +75,37 @@ export function split(patch: Patch): Patch[] {
   return out;
 }
 
+type SetOp = Extract<Op, { op: 'set' }>;
+/** An edit of a rich text knows what the text said before it, so that two people can write in one. */
+export type Written = SetOp & { was?: Was };
+const written = (patch: Patch): Written[] => patch.filter((op): op is Written => 'was' in op);
+const textOf = (op: SetOp) => (typeof op.value === 'string' ? op.value : '');
+
+/** The last edit of a text stands for the ones before it, and knows what was there before them all. */
+function squashed(patch: Patch): Patch {
+  const first = new Map<string, Written>();
+  for (const op of written(patch)) if (!first.has(op.id)) first.set(op.id, op);
+  return squash(patch).map((op) => {
+    const before = op.op === 'set' && 'was' in op ? first.get(op.id) : undefined;
+    if (!before || before === op) return op;
+    const was = joinWas(before.was, textOf(before), textOf(op as SetOp));
+    return Object.assign({}, op, { was });
+  });
+}
+
+/** What the rich texts among these edits said before, by block. One that changes twice in here is compared as a whole. */
+function wasThere(patch: Patch) {
+  const all = written(patch);
+  const texts = all.filter((op) => op.was && all.filter(({ id }) => id === op.id).length === 1).map((op) => [op.id, op.was] as const);
+  return texts.length ? { was: Object.fromEntries(texts) } : {};
+}
+
 /** A ready-made section goes by its name, and the server builds the same blocks. */
 function sent(op: Op): object {
+  if ('was' in op) {
+    const { was: _, ...plain } = op;
+    return plain;
+  }
   if (op.op !== 'insert' || !op.section) return op;
   const { parent, index, node, section } = op;
   return { op: 'insert_section', parent, index, section: section.name, ids: subtree(node), texts: section.texts };
@@ -84,14 +114,14 @@ function sent(op: Op): object {
 const wire: Wire<Op, Page, Target> = {
   noun: t('api.persist.page'),
   journal: JOURNAL,
-  request: ({ base, client, batch, accept, patch }, target) => ({
+  request: ({ base, client, batch, accept, yields, patch }, target) => ({
     url: changesUrl(target),
     method: 'POST',
-    body: JSON.stringify({ patch: patch.map(sent), keep: true, base, client, batch, accept, user: target.user || undefined }),
+    body: JSON.stringify({ patch: patch.map(sent), keep: true, base, client, batch, accept, yields, user: target.user || undefined, ...wasThere(patch) }),
   }),
   nodeOf,
   fieldOf,
-  squash,
+  squash: squashed,
   fits,
   split,
   theirs: ({ page }) => (isRecord(page) ? (page as unknown as Page) : null),

@@ -1,5 +1,6 @@
 /** How the edits of an item are saved. See api/queue.ts for the queue. */
 import { bytes, Queue, readJournals, type Batch, type Env, type Journal, type Target, type Wire } from '../api/queue';
+import { joinWas, type Was } from '../api/was';
 import { isRecord } from '../state/guards';
 import type { Content, Data, ItemDoc, Value } from './model';
 import { t } from '../words';
@@ -9,6 +10,8 @@ export interface ItemOp {
   id: string;
   prop: string;
   value?: Value;
+  /** Of a text of several paragraphs: what it said on the screen before this edit. */
+  was?: Was;
 }
 export type ItemBatch = Batch<ItemOp>;
 
@@ -43,6 +46,24 @@ export function writeOf(patch: readonly ItemOp[]) {
   return out;
 }
 
+/** What the texts among these edits said before. Two people can write in one. */
+function wasThere(patch: readonly ItemOp[]) {
+  const texts = patch.filter(({ was }) => was).map(({ prop, was }) => [prop, was!] as const);
+  return texts.length ? { was: Object.fromEntries(texts) } : {};
+}
+
+const said = (value: Value | undefined) => (typeof value === 'string' ? value : '');
+
+/** Only the last edit of each field, which stands for the ones before it. */
+function squash(patch: readonly ItemOp[]): ItemOp[] {
+  const out = new Map<string, ItemOp>();
+  for (const op of patch) {
+    const before = out.get(op.prop);
+    out.set(op.prop, before ? { ...op, was: joinWas(before.was, said(before.value), said(op.value)) } : op);
+  }
+  return [...out.values()];
+}
+
 /** Whether the server's name for an input, such as `slug` or `rows[2].label`, means `prop`. */
 export const isAt = (prop: string, field: string) =>
   prop === field || prop === '$' + field || prop === field.split(/[[.]/)[0];
@@ -61,7 +82,7 @@ const fits = (patch: readonly ItemOp[]) => patch.length < 2 || weight(patch) <= 
 const wire: Wire<ItemOp, ItemDoc, ItemTarget> = {
   noun: t('collections.model.item'),
   journal: JOURNAL,
-  request({ base, client, batch, accept, patch }, target) {
+  request({ base, client, batch, accept, yields, patch }, target) {
     const user = target.user || undefined;
     if (target.fresh) {
       const { set, unset = [], slug, seo } = writeOf(patch);
@@ -76,12 +97,15 @@ const wire: Wire<ItemOp, ItemDoc, ItemTarget> = {
     return {
       url: '/api/editor/items/' + encodeURIComponent(target.page),
       method: 'PATCH',
-      body: JSON.stringify({ base, client, batch, accept, user, ...writeOf(patch) }),
+      body: JSON.stringify({ base, client, batch, accept, yields, user, ...writeOf(patch), ...wasThere(patch) }),
     };
   },
   nodeOf: (op) => op.id,
   fieldOf: (op) => op.prop,
-  squash: (patch) => [...new Map(patch.map((op) => [op.prop, op])).values()],
+  squash,
+  replaces(op, refused) {
+    op.was = joinWas(refused.was, said(refused.value), said(op.value));
+  },
   fits,
   split(patch) {
     const out: ItemOp[][] = [];

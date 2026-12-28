@@ -1,4 +1,5 @@
 import { messageOf } from '../api/message';
+import { writingHere } from '../api/whereabouts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { MediaItem } from '../media/api';
 import { followLinks } from '../layers/target';
@@ -26,6 +27,10 @@ export interface FormContext {
   /** What is wrong with a value, by its place: `title`, `steps[2].name`. */
   problem: (path: string) => string | undefined;
   readOnly: boolean;
+  /** Who else writes in a field right now, and in which paragraph of it. */
+  writers?: (path: string) => { name: string; paragraph?: number }[];
+  /** The cursor went to another paragraph of a text. */
+  writes?: (path: string, paragraph: number) => void;
   /** Pictures inside a text that are still being sent. */
   uploading?: (path: string, count: number) => void;
 }
@@ -35,7 +40,8 @@ interface Props {
   /** Where the value is in the item. */
   path: string;
   value: Value | undefined;
-  onChange: (value: Value | undefined) => void;
+  /** `before` is what an article showed until now. */
+  onChange: (value: Value | undefined, before?: string) => void;
   form: FormContext;
 }
 
@@ -49,12 +55,18 @@ function Article({ value, onChange, ...props }: Parameters<typeof RichTextField>
   const said = useRef(new Map<string, string>());
   const last = useRef({ written: '', stored: '' });
   return (
-    <RichTextField {...props} value={value === last.current.stored ? last.current.written : value} onChange={(written) => {
+    <RichTextField {...props} value={value === last.current.stored ? last.current.written : value} onChange={(written, before) => {
+      const stood = before === last.current.written ? last.current.stored : before;
       const stored = followLinks(said.current, value, written);
       last.current = { written, stored };
-      onChange(stored);
+      onChange(stored, stood);
     }} />
   );
+}
+
+/** Said before anybody else types there, so that two people do not start on the same words. */
+export function WritingHere({ writers = [] }: { writers?: { name: string }[] }) {
+  return writers.length ? <span class="field-writers" role="status">{writingHere(writers.map(({ name }) => name))}</span> : null;
 }
 
 /** A field with its name, its help and what is wrong with it. */
@@ -69,7 +81,9 @@ export function FieldControl(props: Props) {
         <Article
           label={field.name}
           value={typeof value === 'string' ? value : ''}
-          onChange={(html) => onChange(html || undefined)}
+          onChange={(html, before) => onChange(html || undefined, before)}
+          writers={form.writers?.(path)}
+          onPlace={(paragraph) => form.writes?.(path, paragraph)}
           onUploading={(count) => form.uploading?.(path, count)}
           placeholder={form.readOnly ? t('collections.FieldControl.nothing_here_yet') : field.options?.placeholder}
           required={field.required}
@@ -86,6 +100,7 @@ export function FieldControl(props: Props) {
   const body = <Control {...props} id={id} describedBy={said} invalid={!!problem} />;
   const notes = (
     <>
+      <WritingHere writers={form.writers?.(path)} />
       {field.help && <small id={`${id}-help`} class="field-help">{field.help}</small>}
       {problem && <span id={`${id}-problem`} class="field-error">{problem}</span>}
     </>

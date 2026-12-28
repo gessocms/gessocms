@@ -2333,6 +2333,10 @@
     "{name}’s changes loaded",
     "Cambios de {name} cargados"
   ],
+  "desk.taken_out": [
+    "Taken out",
+    "Quitado"
+  ],
   "desk.youre_signed_out_sign_in": [
     "You’re signed out. Sign in again to keep editing.",
     "Tu sesión está cerrada. Vuelve a iniciar sesión para seguir editando."

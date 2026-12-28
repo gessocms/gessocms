@@ -387,6 +387,7 @@
   "Nobody has sent this for a review.": "Nadie ha enviado esto a revisión.",
   "Nobody owns the site in this backup, so nobody could sign in.": "El sitio de esta copia no tiene propietario, así que nadie podría iniciar sesión.",
   "Nobody waits for a review of this release.": "Nadie espera una revisión de este lanzamiento.",
+  "Not chosen when two people changed the same": "No elegida cuando dos personas cambiaron lo mismo",
   "Not everybody can become an owner. Choose another role, or give it to a group.": "No todos pueden convertirse en propietario. Elige otro rol o asígnaselo a un grupo.",
   "Not everything could be read.": "No se pudo leer todo.",
   "Not yours yet": "Aún no es tuyo",
@@ -1183,6 +1184,10 @@
   "Your access changed just now. Reload and try again.": "Tu acceso acaba de cambiar. Recarga e inténtalo de nuevo.",
   "Your account has no email address.": "Tu cuenta no tiene dirección de correo.",
   "Your account with the provider has no credit left, or reached its spending limit. Top it up there and try again.": "Tu cuenta con el proveedor se quedó sin crédito o llegó a su límite de gasto. Recárgala allí e inténtalo de nuevo.",
+  "Your changes are saved. Some pages are new already, the others still show the previous version.": "Tus cambios están guardados. Algunas páginas ya son nuevas, las demás aún muestran la versión anterior.",
+  "Your changes are saved. Some pages are new already, the others still show the previous version. Gesso tries again by itself.": "Tus cambios están guardados. Algunas páginas ya son nuevas, las demás aún muestran la versión anterior. Gesso lo intenta de nuevo por sí solo.",
+  "Your changes are saved. Visitors still see the previous version.": "Tus cambios están guardados. Los visitantes aún ven la versión anterior.",
+  "Your changes are saved. Visitors still see the previous version. Gesso tries again by itself.": "Tus cambios están guardados. Los visitantes aún ven la versión anterior. Gesso lo intenta de nuevo por sí solo.",
   "Your copy of the demo is full. Delete something to go on.": "Tu copia de la demostración está llena. Borra algo para seguir.",
   "Your copy of the demo is gone. Open the demo again to get a new one.": "Tu copia de la demostración ya no existe. Abre la demostración otra vez para recibir una nueva.",
   "Your last download of the site is still running. Wait until it is finished.": "Tu última descarga del sitio sigue en marcha. Espera a que termine.",
@@ -1328,9 +1333,5 @@
   "“{title}” needs approval before it goes live.": "“{title}” necesita aprobación antes de publicarse.",
   "“{title}” shows “{1}” already, so it cannot stand in it.": "“{title}” ya muestra “{1}”, así que no puede estar dentro de ella.",
   "“{title}” was changed in the meantime.": "“{title}” cambió mientras tanto.",
-  "“{zone}” is not a time zone. Write one like America/Chicago.": "“{zone}” no es una zona horaria. Escribe una como America/Chicago.",
-  "Your changes are saved. Some pages are new already, the others still show the previous version. Gesso tries again by itself.": "Tus cambios están guardados. Algunas páginas ya son nuevas, las demás aún muestran la versión anterior. Gesso lo intenta de nuevo por sí solo.",
-  "Your changes are saved. Some pages are new already, the others still show the previous version.": "Tus cambios están guardados. Algunas páginas ya son nuevas, las demás aún muestran la versión anterior.",
-  "Your changes are saved. Visitors still see the previous version. Gesso tries again by itself.": "Tus cambios están guardados. Los visitantes aún ven la versión anterior. Gesso lo intenta de nuevo por sí solo.",
-  "Your changes are saved. Visitors still see the previous version.": "Tus cambios están guardados. Los visitantes aún ven la versión anterior."
+  "“{zone}” is not a time zone. Write one like America/Chicago.": "“{zone}” no es una zona horaria. Escribe una como America/Chicago."
 }

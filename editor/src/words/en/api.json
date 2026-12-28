@@ -17,6 +17,7 @@
   "SaveStatus.offline": "Offline",
   "SaveStatus.offline_will_retry": "Offline, will retry",
   "SaveStatus.open_the_demo": "Open the demo",
+  "SaveStatus.other_stays_in_history": "The version you do not choose stays in the history.",
   "SaveStatus.other_version": "Other version",
   "SaveStatus.retry": "Retry",
   "SaveStatus.saved": "Saved",
@@ -25,7 +26,7 @@
   "SaveStatus.this_edit_is_kept_on": "This edit is kept on this device until you change or discard it. The others are saved.",
   "SaveStatus.untitled": "Untitled {noun}",
   "SaveStatus.use_theirs": "Use theirs",
-  "SaveStatus.you_both_edited_the_same": "You both edited the same thing, so nothing was overwritten.",
+  "SaveStatus.you_both_edited_the_same": "You both changed the same place, so nothing was overwritten.",
   "SaveStatus.your_edits_are_kept_on": "Your edits are kept on this device until you decide.",
   "SaveStatus.your_edits_are_kept_on_2": "Your edits are kept on this device. Select to try again now.",
   "SaveStatus.your_edits_are_older_than": "Your edits are older than the changes Gesso can compare them with, so nothing was overwritten.",
@@ -95,5 +96,7 @@
   "saves.this_block_is_full_move": "This block is full. Move part of the text to another block.",
   "saves.youre_signed_out_sign_in": "You’re signed out. Sign in again to keep editing.",
   "upload.cancelled": "Cancelled",
-  "upload.the_connection_was_lost_check": "The connection was lost. Check it and try again."
+  "upload.the_connection_was_lost_check": "The connection was lost. Check it and try again.",
+  "whereabouts.are_writing_here": "{names} are writing here",
+  "whereabouts.is_writing_here": "{name} is writing here"
 }

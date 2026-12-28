@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../state';
 import { HIDDEN_POLL_MS, POLL_MS } from '../api/tabs';
+import { beforeOf } from '../api/was';
 
 // The server tells this tab what happens to the item.
 vi.mock('../api/stream', () => ({ hears: () => true, hearDraft: () => () => {} }));
@@ -57,4 +58,57 @@ it('sends what waits soon after the person who wrote it is back', async () => {
   const before = asked;
   await vi.advanceTimersByTimeAsync(HIDDEN_POLL_MS - POLL_MS - 1000);
   expect(asked - before).toBeLessThanOrEqual(1);
+});
+
+describe('two people in one article', () => {
+  const doc = (body: string, revision: number) => ({ id: 'i2', title: 'A', revision, collection_id: 'c1', slug: 'a', data: { title: 'A', body }, seo: {}, standing: {} });
+  let stored = doc('<p>One</p><p>Two</p>', 1);
+  const open = async () => {
+    const { OpenItem } = await import('./desk');
+    const fields = [{ key: 'title', name: 'Title', type: 'text' }, { key: 'body', name: 'Text', type: 'richtext' }];
+    return new OpenItem({ id: 'c1', site_id: 's', title_field: 'title', fields } as never, stored as never, {});
+  };
+  beforeEach(() => {
+    stored = doc('<p>One</p><p>Two</p>', 1);
+  });
+
+  it('takes in the paragraph of the other one while the cursor is in the text', async () => {
+    const item = await open();
+    item.focus('body');
+    // The server puts both together and says that there is more than this screen shows.
+    vi.stubGlobal('fetch', vi.fn(async () => answer(200, { ...doc('<p>One by Ana</p><p>Two, mine</p>', 3), behind: true })));
+    item.set('body', '<p>One</p><p>Two, mine</p>');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(item.content.data.body).toBe('<p>One by Ana</p><p>Two, mine</p>');
+    expect(item.queue.base).toBe(3);
+  });
+
+  it('keeps a word that was typed meanwhile, and sends it as made on the older text', async () => {
+    const item = await open();
+    item.focus('body');
+    const bodies: { set: { body: string }; was: Record<string, never>; base: number }[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)));
+      if (bodies.length === 1) item.set('body', '<p>One</p><p>Two, mine again</p>');
+      return answer(200, { ...doc(bodies.length === 1 ? '<p>One by Ana</p><p>Two, mine</p>' : '<p>One by Ana</p><p>Two, mine again</p>', 2 + bodies.length), behind: true });
+    }));
+    item.set('body', '<p>One</p><p>Two, mine</p>');
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]!.base).toBe(1);
+    expect(beforeOf(bodies[1]!.was.body as never, bodies[1]!.set.body)).toBe('<p>One</p><p>Two, mine</p>');
+    expect(item.content.data.body).toBe('<p>One by Ana</p><p>Two, mine again</p>');
+  });
+
+  it('asks only about the paragraph that both changed', async () => {
+    const item = await open();
+    const clash = {
+      error: 'conflict', message: 'Ana changed this item.', by: { name: 'Ana', you: false }, revision: 4, overlaps: [{ node: 'i2', field: 'body', gone: false }],
+      meetings: [{ node: 'i2', field: 'body', places: [{ ours: '<p>Mine</p>', theirs: '' }] }], item: doc('<p>Two</p>', 4),
+    };
+    vi.stubGlobal('fetch', vi.fn(async () => answer(409, clash)));
+    item.set('body', '<p>Mine</p><p>Two</p>');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(item.sides()).toEqual([{ what: 'Text', mine: 'Mine', theirs: 'Taken out' }]);
+  });
 });

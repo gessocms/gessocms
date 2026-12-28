@@ -71,6 +71,10 @@
     "Open the demo",
     "Abrir la demostración"
   ],
+  "SaveStatus.other_stays_in_history": [
+    "The version you do not choose stays in the history.",
+    "La versión que no elijas queda en el historial."
+  ],
   "SaveStatus.other_version": [
     "Other version",
     "Otra versión"
@@ -104,8 +108,8 @@
     "Usar la de la otra persona"
   ],
   "SaveStatus.you_both_edited_the_same": [
-    "You both edited the same thing, so nothing was overwritten.",
-    "Los dos editaron lo mismo, así que no se sobrescribió nada."
+    "You both changed the same place, so nothing was overwritten.",
+    "Los dos cambiaron el mismo lugar, así que no se reemplazó nada."
   ],
   "SaveStatus.your_edits_are_kept_on": [
     "Your edits are kept on this device until you decide.",
@@ -344,5 +348,13 @@
   "upload.the_connection_was_lost_check": [
     "The connection was lost. Check it and try again.",
     "Se perdió la conexión. Revísala e inténtalo de nuevo."
+  ],
+  "whereabouts.are_writing_here": [
+    "{names} are writing here",
+    "{names} están escribiendo aquí"
+  ],
+  "whereabouts.is_writing_here": [
+    "{name} is writing here",
+    "{name} está escribiendo aquí"
   ]
 }

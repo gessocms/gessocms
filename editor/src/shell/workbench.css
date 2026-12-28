@@ -235,6 +235,7 @@ button.save-state { padding: 5px 8px; border: 1px solid var(--line); border-radi
 .people { display: inline-flex; }
 .people i { width: 24px; height: 24px; margin-left: -6px; border: 2px solid var(--paper); border-radius: 50%; background: var(--good-wash); font: 600 11px/20px var(--sans); text-align: center; }
 .save-panel { position: fixed; z-index: 9; top: 68px; left: 14px; width: min(400px, calc(100vw - 28px)); max-height: calc(100vh - 140px); overflow: auto; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); box-shadow: 0 16px 48px var(--shade-2); white-space: normal; font-size: var(--text-body); }
+.people-here { position: fixed; z-index: 8; top: 64px; left: 14px; padding: 4px 10px; border-radius: 12px; color: var(--accent); background: var(--surface); box-shadow: 0 2px 10px var(--shade-2); font-size: var(--text-caption); white-space: nowrap; }
 .save-panel h2 { margin: 0 0 6px; font-size: var(--text-lead); }
 .save-panel p { margin: 0 0 12px; }
 .save-panel ul { margin: 0 0 12px; padding: 0; list-style: none; }

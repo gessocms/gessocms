@@ -179,7 +179,7 @@ describe('RichText', () => {
     void click('Done');
     expect(host.querySelector('dialog')).toBeNull();
     void click('Undo');
-    expect(onChange).toHaveBeenLastCalledWith('<p>a</p>');
+    expect(onChange).toHaveBeenLastCalledWith('<p>a</p>', expect.any(String));
   });
 
   it('puts an answer in the place of the selected words, or of everything, as one step', async () => {
@@ -199,7 +199,7 @@ describe('RichText', () => {
     void choose(3, 13);
     await ask();
     expect(asked).toEqual([['<p>very large</p>', true]]);
-    expect(onChange).toHaveBeenLastCalledWith('<p>A big cake</p>');
+    expect(onChange).toHaveBeenLastCalledWith('<p>A big cake</p>', expect.any(String));
     void click('Undo');
     expect(text().textContent).toBe('A very large cake');
     void choose(3);
@@ -262,7 +262,7 @@ describe('RichText', () => {
     await act(async () => done({ src: `/media/${'a'.repeat(64)}.png`, alt: '', width: 1, height: 1 }));
     await vi.waitFor(() => expect(onUploading).toHaveBeenLastCalledWith(0));
     // The finished picture is part of the value without another keystroke.
-    expect(onChange).toHaveBeenLastCalledWith(`<figure><img src="/media/${'a'.repeat(64)}.png" alt="" width="1" height="1"></figure>`);
+    expect(onChange).toHaveBeenLastCalledWith(`<figure><img src="/media/${'a'.repeat(64)}.png" alt="" width="1" height="1"></figure>`, expect.any(String));
   });
 });
 
@@ -307,4 +307,35 @@ it('looks for a page when words are typed instead of an address', async () => {
   type('hello');
   await send();
   expect(onChange.mock.lastCall![0]).toContain('<a href="/hello">Hello</a>');
+});
+
+describe('others in the same text', () => {
+  it('takes in what others wrote around the cursor, and says what it showed before the next letter', () => {
+    let view!: EditorView;
+    const onReady = (ready: EditorView) => void (view = ready);
+    const value = '<p>One</p><p>Two</p><p>Three</p><p>Four</p>';
+    show({ value, onReady });
+    // After "Tw" in the second paragraph.
+    void act(() => view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 8))));
+    const theirs = '<p>New</p><p>One by Ana</p><p>Two</p><p>Four</p><p>Five</p>';
+    const onChange = show({ value: theirs, onReady });
+    expect(text().textContent).toBe('NewOne by AnaTwoFourFive');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(view.state.selection.$from.parent.textContent).toBe('Two');
+    expect(view.state.selection.$from.parentOffset).toBe(2);
+    void act(() => view.dispatch(view.state.tr.insertText('!')));
+    expect(onChange).toHaveBeenLastCalledWith(theirs.replace('Two', 'Tw!o'), theirs);
+  });
+
+  it('marks the paragraph that somebody else writes in, and says where its own cursor goes', () => {
+    const onPlace = vi.fn();
+    let view!: EditorView;
+    show({ value: '<p>One</p><p>Two</p>', writers: [{ name: 'Ana', paragraph: 1 }], onPlace, onReady: (ready) => void (view = ready) });
+    expect([...text().children].map((block) => block.getAttribute('data-writer'))).toEqual([null, 'Ana']);
+    void act(() => view.focus());
+    void act(() => view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 7))));
+    expect(onPlace).toHaveBeenLastCalledWith(1);
+    show({ value: '<p>One</p><p>Two</p>', writers: [] });
+    expect(host.querySelector('[data-writer]')).toBeNull();
+  });
 });

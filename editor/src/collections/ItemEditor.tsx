@@ -3,6 +3,7 @@ import { messageOf } from '../api/message';
 import { request, RequestError } from '../api/request';
 import type { Status } from '../api/queue';
 import { SaveStatus } from '../api/SaveStatus';
+import { whoIsAt } from '../api/whereabouts';
 import { isReady, lookAgain, type ApprovalState } from '../pages/Approval';
 import { begin } from '../publish/begin';
 import { checksOf, type Checks } from '../publish/checks';
@@ -28,7 +29,7 @@ import { useUnsaved } from '../ui/unsaved';
 import { AddressField, followsTitle, placeOfItem, useAddress } from './AddressField';
 import { checkAddress, duplicateItem, getCollection, itemBackToLive, placeOf, publishItem, restoreItem, sendForReview, undoItemChange, type Place } from './api';
 import { forget, openFresh, openItem, stuck, sweepItems, useItem, type OpenItem } from './desk';
-import { FieldControl, TextArea, type FormContext } from './FieldControl';
+import { FieldControl, TextArea, WritingHere, type FormContext } from './FieldControl';
 import { AWAY, CALENDAR, COMMENT, EXPAND, EYE, Icon, LEFT, MORE, RIGHT } from './Icon';
 import { newItemId } from './ids';
 import { lastQuery, listUrl } from './lastList';
@@ -238,9 +239,9 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     // While somebody writes, only what is wrong shows. What is missing waits until they want to publish.
     return problems.find((p) => p.field === path && (strict || p.code !== 'required'))?.message;
   };
-  const set = (prop: string, value: Value | undefined) => {
+  const set = (prop: string, value: Value | undefined, before?: string) => {
     if (refused.length) setRefused([]);
-    item.set(prop, value);
+    item.set(prop, value, before);
   };
   const form: FormContext = {
     siteId,
@@ -249,6 +250,8 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     learn: (found) => item.learn(found),
     problem,
     readOnly,
+    writers: (path) => whoIsAt(item.people, path).map(({ name, place = '' }) => ({ name, paragraph: Number(place.split('/')[1] ?? NaN) })),
+    writes: (path, paragraph) => item.writes(path, paragraph),
     uploading: (path, count) => setSending((old) => ({ ...old, [path]: count })),
   };
 
@@ -487,7 +490,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     // Its groups decide what a location offers, so whoever works there cannot change them.
     const grouped = collection.chain === 'locations' && (f.key === 'groups' || f.key === 'region') && !everywhere();
     return (
-      <FieldControl key={f.id} field={grouped ? { ...f, help: t('locations.Parts.set_by_head_office') } : f} path={f.key} value={content.data[f.key]} onChange={(value) => set(f.key, value)} form={grouped || doc.fixed?.includes(f.key) ? { ...form, readOnly: true } : form} />
+      <FieldControl key={f.id} field={grouped ? { ...f, help: t('locations.Parts.set_by_head_office') } : f} path={f.key} value={content.data[f.key]} onChange={(value, before) => set(f.key, value, before)} form={grouped || doc.fixed?.includes(f.key) ? { ...form, readOnly: true } : form} />
     );
   };
   const address = placeOfItem(collection.route, content.slug);
@@ -640,7 +643,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
             <TitleField
               id={bigTitle.key} label={bigTitle.name} value={title} fresh={item.untouched} readOnly={readOnly || !!doc.fixed?.includes(bigTitle.key)}
               problem={problem(bigTitle.key)} placeholder={bigTitle.options.placeholder || bigTitle.name}
-              set={(value) => set(bigTitle.key, value)}
+              set={(value) => set(bigTitle.key, value)} writers={form.writers?.(bigTitle.key)}
             />
           )}
           {middle.map(control)}
@@ -737,9 +740,9 @@ function keepOpen(name: string, on: boolean) {
   else folds.delete(name);
 }
 
-function TitleField({ id, label, value, set, fresh, readOnly, problem, placeholder }: {
+function TitleField({ id, label, value, set, fresh, readOnly, problem, placeholder, writers }: {
   id: string; label: string; value: string; set: (value: string | undefined) => void;
-  fresh: boolean; readOnly: boolean; problem?: string; placeholder: string;
+  fresh: boolean; readOnly: boolean; problem?: string; placeholder: string; writers?: { name: string }[];
 }) {
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -759,6 +762,7 @@ function TitleField({ id, label, value, set, fresh, readOnly, problem, placehold
           (next?.querySelector<HTMLElement>('[contenteditable=true]') ?? next?.querySelector<HTMLElement>('input, textarea, select, .rt-opening'))?.focus();
         }}
       />
+      <WritingHere writers={writers} />
       {problem && <span id="title-problem" class="field-error">{problem}</span>}
     </div>
   );

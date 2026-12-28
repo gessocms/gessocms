@@ -9,6 +9,10 @@
 .collections .item-field > input[role=switch]:checked { background: var(--ink); }
 .collections .item-field > input[role=switch]:checked::after { transform: translateX(14px); }
 .collections .item-field > input[role=switch][aria-invalid] { outline: 2px solid var(--bad); outline-offset: 2px; }
+/* On the line of the name, so that nothing moves when somebody comes or goes. */
+.item-field:has(.field-writers) { position: relative; }
+.field-writers { position: absolute; z-index: 1; top: 0; right: 0; padding: 1px 8px; border-radius: 10px; color: var(--accent); background: var(--wash); font-size: var(--text-caption); }
+.item-title .field-writers { top: -14px; }
 .item-field .required { color: var(--accent); }
 .item-field textarea.g-input { display: block; width: 100%; resize: none; overflow: hidden; line-height: 1.5; }
 .address-input { display: flex; align-items: center; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); box-shadow: var(--shadow-control); }

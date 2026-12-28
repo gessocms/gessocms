@@ -14,7 +14,7 @@ import { Float } from './Float';
 import { slash } from './slash';
 import { Tool, Toolbar } from './Toolbar';
 import { Uploads, type Picture } from './uploads';
-import { createView, hold, putIn, retype, showValue } from './view';
+import { createView, hold, putIn, retype, showValue, showWriters, type Writer } from './view';
 import { selectedFigure } from './views';
 import { minutesToRead, wordsIn } from './words';
 import type { Answer } from '../assist/offer';
@@ -24,8 +24,12 @@ export type RichTextProps = {
   /** The name of the field, for people who cannot see where it stands. */
   label: string;
   value: string;
-  /** Called with every change. Wait before saving it. */
-  onChange: (html: string) => void;
+  /** Called with every change, and what this showed before it. Wait before saving it. */
+  onChange: (html: string, before: string) => void;
+  /** Who else writes in here, and in which paragraph. */
+  writers?: Writer[];
+  /** The cursor went into another paragraph. */
+  onPlace?: (paragraph: number) => void;
   /**
    * `field` has its tools above the text, `page` shows them beside the
    * selection, `full` fills the window until `onDone`.
@@ -95,6 +99,9 @@ export function RichText(props: RichTextProps) {
   const view = useRef<EditorView | null>(null);
   const uploads = useRef<Uploads | null>(null);
   const shown = useRef(value);
+  /** The value on screen as it was given or passed on, which is not always spelled as this would write it. */
+  const given = useRef(value);
+  const paragraph = useRef(-1);
   const busy = useRef(0);
 
   const library = async (pos: number | null, kind: MediaKind) => {
@@ -172,6 +179,7 @@ export function RichText(props: RichTextProps) {
   const root = useRef<HTMLElement | null>(null);
   /** The focus went from the text or its tools to `relatedTarget`. */
   const left = (e: FocusEvent) => {
+    paragraph.current = -1;
     const to = e.relatedTarget;
     const mine = (at: Node) => root.current?.contains(at) || place?.contains(at) || at === (root.current?.getRootNode() as ShadowRoot | undefined)?.host;
     if (to instanceof Node ? !mine(to) : document.hasFocus()) setNear(to === null && !!latestPanel.current);
@@ -213,9 +221,13 @@ export function RichText(props: RichTextProps) {
           const html = serialize(now.state.doc);
           if (html !== shown.current && tr.getMeta('fromOutside') !== true) {
             shown.current = html;
-            latest.current.onChange(html);
+            const before = given.current;
+            given.current = html;
+            latest.current.onChange(html, before);
           }
         }
+        const at = now.state.selection.$from.index(0);
+        if (at !== paragraph.current && now.hasFocus()) latest.current.onPlace?.((paragraph.current = at));
         const count = uploads.current?.busy(now.state) ?? 0;
         if (count !== busy.current) {
           busy.current = count;
@@ -261,6 +273,7 @@ export function RichText(props: RichTextProps) {
     retype(v, typed);
   }, []);
 
+  const latestNames = useRef('[]');
   const first = useRef(true);
   // Before anything else can be typed, so an older value never replaces a newer text.
   useLayoutEffect(() => {
@@ -269,10 +282,23 @@ export function RichText(props: RichTextProps) {
       first.current = false;
       return;
     }
-    if (!v || value === shown.current) return;
-    showValue(v, value);
-    shown.current = value;
+    if (!v || value === given.current) return;
+    const show = () => {
+      if (v.isDestroyed || latest.current.value !== value) return;
+      shown.current = given.current = value;
+      if (value !== serialize(v.state.doc)) showValue(v, value);
+    };
+    // A letter that is being put together would be lost. Until then this goes on from what it shows.
+    if (!v.composing) return show();
+    const later = () => setTimeout(show);
+    v.dom.addEventListener('compositionend', later, { once: true });
+    return () => v.dom.removeEventListener('compositionend', later);
   }, [value]);
+  const names = JSON.stringify(props.writers ?? []);
+  useEffect(() => {
+    if (view.current && (names !== '[]' || latestNames.current !== '[]')) showWriters(view.current, latest.current.writers ?? []);
+    latestNames.current = names;
+  }, [names]);
   // Attributes and whether it can be edited come from the props.
   useEffect(() => view.current?.setProps({}), [label, readOnly, props.required, props.invalid, props.describedBy, props.placeholder]);
 

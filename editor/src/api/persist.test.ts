@@ -399,8 +399,11 @@ describe('SaveQueue', () => {
       const q = await conflicted([{ node: 'h1', field: 'text', gone: false }]);
       q.useTheirs();
       await vi.advanceTimersByTimeAsync(0);
-      expect(sent[1].patch).toEqual([text('Other', 'p1')]);
-      expect(sent[1].batch).not.toBe(sent[0].batch);
+      await vi.advanceTimersByTimeAsync(0);
+      // The server keeps what was given up in the history, and does not store it in the page.
+      expect(sent.slice(1)).toMatchObject([{ patch: [text('Mine')], yields: 5 }, { patch: [text('Other', 'p1')] }]);
+      expect(sent[2]).not.toHaveProperty('yields');
+      expect(new Set(sent.map(({ batch }) => batch)).size).toBe(3);
       expect(behind).toHaveBeenCalled();
     });
 

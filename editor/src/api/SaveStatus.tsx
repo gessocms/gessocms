@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Button } from '../ui/controls';
 import type { Problem, Status } from './queue';
+import { writingHere } from './whereabouts';
 import { t } from '../words';
 
 export interface Person {
   name: string;
   you: boolean;
+  /** Where this person writes: a block, or a field with the number of a paragraph. */
+  place?: string;
 }
 
 /** Something that two people changed, as each of them left it. */
@@ -26,6 +29,8 @@ export interface SaveView {
   fixed?: boolean;
   /** Everyone else with it open. */
   people: Person[];
+  /** Names of those who write in the very thing that is selected here. */
+  here?: string[];
   /** Something that just happened, shown for a moment instead of "Saved". */
   note: string;
   /** Batches that the server does not have yet. */
@@ -46,6 +51,7 @@ export interface SaveActions {
 }
 
 const SHOWN = 4;
+
 
 function Attention({ problem, view, act }: { problem: Problem<unknown>; view: SaveView; act: SaveActions }) {
   const [copied, setCopied] = useState('');
@@ -83,6 +89,7 @@ function Attention({ problem, view, act }: { problem: Problem<unknown>; view: Sa
             ))}
           </ul>
           {sides.length > SHOWN && <p>{t('api.SaveStatus.and_more', { value: sides.length - SHOWN })}</p>}
+          {!gone && <p>{t('api.SaveStatus.other_stays_in_history')}</p>}
         </>
       ) : (
         waiting > 0 && (
@@ -180,6 +187,7 @@ export function SaveStatus({ view, act }: { view: SaveView; act: SaveActions }) 
           {people.length > 3 && <i aria-hidden="true">+{people.length - 3}</i>}
         </span>
       )}
+      {!!view.here?.length && !(problem && open) && <span class="people-here" role="status">{writingHere(view.here)}</span>}
       {problem && open && <Attention key={problem.message} problem={problem} view={view} act={act} />}
       {!problem && elsewhere.length > 0 && (
         <section class="save-panel" role="alert" aria-label={t('api.SaveStatus.edits_not_saved')}>
