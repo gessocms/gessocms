@@ -283,7 +283,7 @@ export function Calendar({ siteId }: { siteId: string }) {
                 <span>{index + 1}</span>
               </button>
               {all.slice(0, 2).map(item => <small key={item.key} aria-hidden="true" draggable={mover && item.waits}
-                class={(item.what === 'wanted' ? 'wanted' : item.what === 'many' && item.at > Date.now() ? 'scheduled' : item.waits ? (item.what === 'end' ? 'ending' : 'scheduled') : '') + (held?.key === item.key ? ' is-moving' : '')}
+                class={(item.what === 'wanted' ? 'wanted' : item.what === 'many' && item.at > Date.now() ? 'scheduled' : item.waits ? (item.what === 'end' ? 'ending' : 'scheduled') : 'past') + (held?.key === item.key ? ' is-moving' : '')}
                 onDragStart={(event) => { event.dataTransfer?.setData('text/plain', item.title); hold(item); }}
                 onDragEnd={() => { hold(undefined); hover(undefined); }}>{item.title}</small>)}
               {count > 2 && <small aria-hidden="true">+{count - 2}</small>}

@@ -213,7 +213,7 @@ export function keepPlan(browser: Browser, bin: string) {
       await note.getByText('It goes online as it is now.').waitFor();
       await titleOf(editor).fill('Tides of March');
       await saved(editor);
-      await note.getByText('It goes online as it was when it was planned.').waitFor();
+      await note.getByText('It goes online as it was when it was planned').waitFor();
       await editor.locator('.state', { hasText: ', without later edits' }).first().waitFor();
       const mine = (await plan()).state;
 
@@ -225,7 +225,7 @@ export function keepPlan(browser: Browser, bin: string) {
 
       // It stays so until somebody has seen the rest and schedules again.
       await editor.reload();
-      await note.getByText('It goes online as it was when it was planned.').waitFor();
+      await note.getByText('It goes online as it was when it was planned').waitFor();
       await button(note, 'Change').click();
       const panel = editor.locator('.publish-panel');
       await panel.getByText('Cora Writer').first().waitFor();

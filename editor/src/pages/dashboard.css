@@ -185,11 +185,11 @@
 .publishing-calendar a { color: var(--ink); font-weight: var(--medium); text-underline-offset: 3px; }
 @media (max-width: 750px) {
   .publishing-calendar-layout { grid-template-columns: minmax(0, 1fr); }
-  .publishing-grid small { width: 6px; height: 6px; padding: 0; color: transparent; pointer-events: none; }
+  .publishing-grid small { width: 6px; height: 6px; padding: 0; color: transparent; background: var(--muted); pointer-events: none; }
   .publishing-cell { justify-content: center; grid-auto-flow: column; }
   .publishing-grid small.scheduled { background: var(--plan); color: transparent; }
   .publishing-grid small.ending { background: var(--warn); color: transparent; }
-  .publishing-grid small.wanted { color: transparent; }
+  .publishing-grid small.wanted { color: transparent; background: none; }
 }
 .dashboard .inbox-list li p { margin: 4px 0 0; font-size: var(--text-body); white-space: pre-wrap; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .inbox-list { list-style: none; margin: 12px 0 0; padding: 0; }

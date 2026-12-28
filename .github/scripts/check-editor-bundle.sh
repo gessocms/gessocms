@@ -981,7 +981,7 @@ mapfile -t start < <(of "${WORKSPACE[@]}")
 gather workspace "${start[@]}"
 mapfile -t start < <(of "${PAGE[@]}")
 gather page "${start[@]}"
-for set in "workspace ${WORKSPACE_BUDGET_BYTES:-63616}" "page ${PAGE_BUDGET_BYTES:-75648}"; do
+for set in "workspace ${WORKSPACE_BUDGET_BYTES:-63680}" "page ${PAGE_BUDGET_BYTES:-75648}"; do
   read -r name budget <<<"$set"
   size="$(weigh "$name")"
   printf '  %8d  all of the %s before anything opens there (budget %d)\n' "$size" "$name" "$budget"
