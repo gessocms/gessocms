@@ -37,16 +37,17 @@ if (box) {
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', wake);
 }
 
-for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copied]')) {
   if (!navigator.clipboard) break;
   button.hidden = false;
+  const [copy, { copied, select }] = [button.textContent, button.dataset];
   button.addEventListener('click', async () => {
     const text = button.closest('.code')!.querySelector('code')!.textContent!;
-    const said = await navigator.clipboard.writeText(text).then(() => 'Copied', () => 'Select it instead');
+    const said = await navigator.clipboard.writeText(text).then(() => copied!, () => select!);
     const status = document.querySelector('[role=status]')!;
     button.textContent = status.textContent = said;
     setTimeout(() => {
-      button.textContent = 'Copy';
+      button.textContent = copy;
       status.textContent = '';
     }, 2000);
   });

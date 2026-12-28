@@ -1,0 +1,5 @@
+/* The line on top of an example site. scripts/examples.mjs puts it there; the rest of the page is as Gesso wrote it. */
+.gesso-example { position: relative; z-index: 9; margin: 0; padding: 10px 20px; background: #141513; color: #f1f2ee; font: 400 15px/1.5 system-ui, sans-serif; text-align: center; }
+.gesso-example a { color: inherit; display: inline-block; padding: 4px 0; text-underline-offset: 3px; }
+.gesso-example a:focus-visible { outline: 3px solid #ff4823; outline-offset: 3px; }
+button:disabled { opacity: 0.6; cursor: not-allowed; }

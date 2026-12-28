@@ -8,24 +8,27 @@ import { before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { serve } from '../scripts/serve.mjs';
 import { table } from '../scripts/speed.mjs';
-import { home, SYSTEMS } from '../src/page.mjs';
+import { home, LANGUAGES, SYSTEMS } from '../src/page.mjs';
 
 const at = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
-const site = JSON.parse(readFileSync(at('data/site.json'), 'utf8'));
-let page, lost;
+const read = (path) => JSON.parse(readFileSync(at(path), 'utf8'));
+const site = read('data/site.json'), examples = read('data/examples.json');
+/** The start page in English, the page for a wrong address, and both in every language. */
+let page, lost, pages;
 before(() => {
   execFileSync(process.execPath, [at('scripts/build.mjs')]);
-  [page, lost] = ['index.html', '404.html'].map((name) => readFileSync(at(`dist/${name}`), 'utf8'));
+  pages = LANGUAGES.flatMap(({ path }) => ['index.html', '404.html'].map((name) => readFileSync(at(`dist${path}${name}`), 'utf8')));
+  [page, lost] = pages;
 });
 
 const all = (text, pattern) => [...text.matchAll(pattern)].map((match) => match[1]);
 /** The page as it is with other data. */
 const draw = (more = {}, speed = { place: null, systems: [] }) =>
-  home({ site: { ...site, ...more }, speed, hash: (name) => name, wordmark: '', brush: '', picture: (name) => `<img alt="${name}">` });
+  home({ t: more.t, examples, site: { ...site, ...more }, speed, hash: (name) => name, wordmark: '', brush: '', picture: (name) => `<img alt="${name}">` });
 
 test('nothing is loaded from another host', () => {
-  for (const html of [page, lost]) {
-    const loaded = [...all(html, /\s(?:src|srcset)="([^"]+)"/g), ...all(html, /<link rel="(?!canonical)[^"]*" href="([^"]+)"/g)];
+  for (const html of pages) {
+    const loaded = [...all(html, /\s(?:src|srcset)="([^"]+)"/g), ...all(html, /<link rel="(?!canonical|alternate)[^"]*" href="([^"]+)"/g)];
     assert.ok(loaded.length > 4);
     for (const address of loaded) assert.match(address, /^\//);
   }
@@ -33,21 +36,28 @@ test('nothing is loaded from another host', () => {
   assert.doesNotMatch(rules, /https?:/);
   assert.match(rules, /default-src 'none'; script-src 'self'; style-src 'self'/);
   // The policy would refuse both.
-  assert.doesNotMatch(page, /<style|\sstyle="|<script>|\son\w+="/);
+  for (const html of pages) assert.doesNotMatch(html, /<style|\sstyle="|<script>|\son\w+="/);
 });
 
 test('every file the page names is there', () => {
-  const named = new Set([page, lost].flatMap((html) => all(html, /(?:src|href|srcset|sizes="[^"]*" )="?(\/[\w./-]+\.\w+)/g).concat(all(html, /(\/assets\/[\w.-]+)/g))));
+  const named = new Set(pages.flatMap((html) => all(html, /(?:src|href|srcset|sizes="[^"]*" )="?(\/[\w./-]+\.\w+)/g).concat(all(html, /(\/assets\/[\w.-]+)/g))));
   assert.ok(named.size > 15);
   for (const path of named) assert.ok(existsSync(at(`dist${path}`)), path);
 });
 
 test('every link leads somewhere', () => {
-  const ids = new Set(all(page, /\sid="([^"]+)"/g));
-  for (const to of [...all(page, /href="\/?#([^"]+)"/g), ...all(lost, /href="\/#([^"]+)"/g)]) assert.ok(ids.has(to), `#${to}`);
-  const pages = all(page, new RegExp(`href="${site.docs}/([^"#]+)/["#]`, 'g'));
-  assert.ok(pages.length > 3);
-  for (const to of pages) assert.ok(['.md', '/_index.md'].some((end) => existsSync(at(`../docs-site/content/${to}${end}`))), to);
+  for (const [i, { path }] of LANGUAGES.entries()) {
+    const [html, wrong] = pages.slice(i * 2), ids = new Set(all(html, /\sid="([^"]+)"/g));
+    const inside = [...all(html, /href="([^"#]*#[^"]+)"/g), ...all(wrong, /href="(\/[^"#]*#[^"]+)"/g)].filter((to) => !to.startsWith('http'));
+    assert.ok(inside.length > 8);
+    for (const to of inside) {
+      const [where, id] = to.split('#');
+      assert.ok((!where || where === path) && ids.has(id), `${path}: ${to}`);
+    }
+  }
+  const linked = all(page, new RegExp(`href="${site.docs}/([^"#]+)/["#]`, 'g'));
+  assert.ok(linked.length > 3);
+  for (const to of linked) assert.ok(['.md', '/_index.md'].some((end) => existsSync(at(`../docs-site/content/${to}${end}`))), to);
   for (const to of all(page, new RegExp(`href="${site.repo}/(?:blob|tree)/main/([^"]+)"`, 'g'))) assert.ok(existsSync(at(`../${to}`)), to);
 });
 
@@ -92,10 +102,48 @@ test('the installer puts gesso where the second command looks for it', () => {
   assert.match(readFileSync(at('../install.sh'), 'utf8'), /GESSO_INSTALL_DIR:-\$\{HOME\}\/\.local\/bin/);
 });
 
-test('the starters it names are there', () => {
-  const text = draw();
-  for (const [words, file] of [['a local shop', 'local-business'], ['a restaurant', 'restaurant'], ['a blog', 'blog'], ['a portfolio', 'portfolio']]) {
-    assert.ok(text.includes(words) && existsSync(at(`../templates/${file}.json`)), file);
+test('every example is a finished site from a starter, whose links and files are there', () => {
+  assert.ok(examples.length >= 6);
+  for (const { id, title } of examples) {
+    assert.ok(existsSync(at(`../templates/${id}.json`)), id);
+    assert.ok(page.includes(`href="/examples/${id}/"`) && page.includes(title), id);
+    const own = readdirSync(at(`dist/examples/${id}`), { recursive: true }).filter((name) => name.endsWith('.html'));
+    assert.ok(own.length > 1, `${id} has one page`);
+    for (const file of own) {
+      const html = readFileSync(at(`dist/examples/${id}/${file}`), 'utf8');
+      // The policy of the website holds for them too, and nobody can send a form that nobody reads.
+      assert.doesNotMatch(html, /<style|\sstyle="|<script|\son\w+="|<form[^>]*\saction=/, file);
+      for (const button of all(html, /(<button\b[^>]*type="submit"[^>]*>)/g)) assert.match(button, /disabled/, file);
+      assert.match(html, /<p class="gesso-example">An example made with Gesso[^]*<a href="\/#examples">/, file);
+      const named = [...all(html, /\s(?:href|src|action)="([^"]*)"/g), ...all(html, /\ssrcset="([^"]*)"/g).flatMap((list) => list.split(', ').map((one) => one.split(' ')[0]))];
+      for (const address of named) {
+        if (/^(#|tel:|mailto:)/.test(address)) continue;
+        const [path] = address.split(/[?#]/);
+        assert.ok(path.startsWith('/'), `${id}/${file}: ${address}`);
+        assert.ok(existsSync(at(`dist${path}${path.endsWith('/') ? 'index.html' : ''}`)), `${id}/${file}: ${address}`);
+      }
+    }
+  }
+});
+
+test('every language says everything, and leads to the others', () => {
+  /** The words without their values: names, how many there are of each, and what is a link or stays on one line. */
+  const shape = (value) => Array.isArray(value) ? value.map(shape) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, one]) => [key, shape(one)]))
+    : typeof value === 'string' ? [value.match(/\[.+?\]/g)?.length ?? 0, value.match(/\{.+?\}/g)?.length ?? 0, value !== ''].join() : typeof value;
+  for (const t of LANGUAGES) {
+    assert.deepEqual(shape(t), shape(LANGUAGES[0]), t.lang);
+    for (const more of [{}, { suggestions: false }, { demo: 'https://demo.example/', install: 'https://gessocms.com/install.sh' }]) {
+      const html = draw({ ...more, t });
+      assert.doesNotMatch(html, /undefined|\[object|NaN|>null/, t.lang);
+      assert.ok(html.includes(`<html lang="${t.lang}">`) && html.includes(`<link rel="canonical" href="${site.url}${t.path}">`), t.lang);
+      for (const other of LANGUAGES) {
+        assert.ok(html.includes(`<link rel="alternate" hreflang="${other.lang}" href="${site.url}${other.path}">`), `${t.lang} to ${other.lang}`);
+        assert.ok(html.includes(`<a href="${other.path}" lang="${other.lang}" hreflang="${other.lang}"`), `${t.lang} to ${other.lang}`);
+      }
+    }
+    assert.doesNotMatch(draw({ t }, table(every())), /undefined|NaN/, t.lang);
+    // The words of another language in a translation were forgotten there.
+    if (t !== LANGUAGES[0]) assert.ok(!Object.entries(t).some(([key, value]) => typeof value === 'string' && value.length > 24 && value === LANGUAGES[0][key]), t.lang);
   }
 });
 
@@ -248,6 +296,8 @@ test('it is served with its headers, and a wrong address gets the page for that'
     const wrong = await fetch(`${base}/nothing`);
     assert.equal(wrong.status, 404);
     assert.match(await wrong.text(), /There is nothing here/);
+    assert.match(await (await fetch(`${base}/es/nada/aqui`)).text(), /Aquí no hay nada/);
+    assert.equal((await fetch(`${base}/examples/blog/`)).headers.get('x-robots-tag'), 'noindex');
     assert.equal((await fetch(`${base}/_headers`)).status, 404);
     // Addresses that are none. `fetch` would repair the second one.
     assert.equal((await fetch(`${base}/%`)).status, 404);

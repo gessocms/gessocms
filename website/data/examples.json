@@ -1,0 +1,8 @@
+[
+  { "id": "local-business", "title": "Rosa Flowers" },
+  { "id": "restaurant", "title": "Osteria Lume" },
+  { "id": "portfolio", "title": "Mara Lind" },
+  { "id": "blog", "title": "Slow Letters" },
+  { "id": "club", "title": "Hillside Allotments" },
+  { "id": "event", "title": "Harbour Days" }
+]

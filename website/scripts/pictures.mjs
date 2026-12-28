@@ -16,6 +16,7 @@ import { all, blockAt, openEditor, saved, treeOf, wordsOf } from '../../e2e/supp
 import { call, withServer } from '../../e2e/support/parity.ts';
 import { send } from '../../e2e/support/samples.ts';
 import { button, join } from '../../e2e/support/screens.ts';
+import { both, presser } from './press.mjs';
 
 const at = (path) => fileURLToPath(new URL(`../../${path}`, import.meta.url));
 const { chromium } = createRequire(at('e2e/package.json'))('playwright-core');
@@ -28,28 +29,16 @@ const FACTS = [['0555 0100', '020 7946 0321'], ['12 Garden Street', '12 Garden S
 const only = process.argv.slice(2);
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
-/** One tab that turns what was photographed into WebP, so that no other program is needed for it. */
-const press = await browser.newPage();
+const press = await presser(browser);
+/** A tab for drawings that go into the library. */
+const drawings = await browser.newPage();
 
-/** Keeps a picture in its full size, and for a wide one also in half of it. */
-async function keep(name, png, quality = 0.86) {
-  const files = await press.evaluate(async ([data, quality]) => {
-    const picture = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
-    const out = [];
-    for (const width of [picture.width, Math.round(picture.width / 2)]) {
-      const small = await createImageBitmap(picture, { resizeWidth: width, resizeQuality: 'high' });
-      const canvas = new OffscreenCanvas(small.width, small.height);
-      canvas.getContext('2d').drawImage(small, 0, 0);
-      const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/webp', quality })).arrayBuffer());
-      let text = '';
-      for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192));
-      out.push({ width: small.width, height: small.height, data: btoa(text) });
-    }
-    return out;
-  }, [png.toString('base64'), quality]);
+/** Keeps a picture in its full size and in half of it. */
+async function keep(name, png) {
+  const files = await press(png, 0.86, both);
   mkdirSync(OUT, { recursive: true });
-  files.forEach(({ data }, i) => writeFileSync(`${OUT}${name}${i ? '-small' : ''}.webp`, Buffer.from(data, 'base64')));
-  console.log(`${name}: ${files.map((f) => `${f.width} x ${f.height}, ${Math.round((f.data.length * 0.75) / 1024)} KB`).join('; ')}`);
+  files.forEach(({ bytes }, i) => writeFileSync(`${OUT}${name}${i ? '-small' : ''}.webp`, bytes));
+  console.log(`${name}: ${files.map((f) => `${f.width} x ${f.height}, ${Math.round(f.bytes.length / 1024)} KB`).join('; ')}`);
 }
 
 /** The same work in the light and in the dark look of the editor. */
@@ -137,9 +126,9 @@ try {
     const { id: weddings } = await call(editor, 'POST', '/api/editor/pages', { title: 'Weddings', slug: 'weddings' });
     const { root } = await call(editor, 'GET', `/api/editor/pages/${weddings}`);
     const drawing = (await read(prices)).filter((block) => block.kind === 'image').at(-1).props.src;
-    await press.setContent(`<style>body{margin:0}img{display:block;width:100vw}</style><img src="data:image/webp;base64,${
+    await drawings.setContent(`<style>body{margin:0}img{display:block;width:100vw}</style><img src="data:image/webp;base64,${
       Buffer.from(await (await fetch(base + drawing)).arrayBuffer()).toString('base64')}">`);
-    const { src: bouquet } = await send(editor, { name: 'bouquet.png', mimeType: 'image/png', buffer: await press.locator('img').screenshot() });
+    const { src: bouquet } = await send(editor, { name: 'bouquet.png', mimeType: 'image/png', buffer: await drawings.locator('img').screenshot() });
     const made = (n, kind, props, style = {}, children = []) => ({ id: `01J${String(n).padStart(23, '0')}`, kind, props, style, children });
     await change(editor, weddings, [...root.children.map(({ id }) => ({ op: 'remove', id })), {
       op: 'insert', parent: root.id, index: 0, node: made(1, 'section', {}, {
