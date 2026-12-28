@@ -1,5 +1,6 @@
 // A system in containers. Only this file knows about Docker.
 import { execFile, execFileSync, spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -127,6 +128,31 @@ export function inContainers(id, system, { built = false } = {}) {
       images: ids().map((c) => docker(["inspect", "--format", "{{.Config.Image}} {{.Image}}", c]).trim()),
     }),
   };
+}
+
+// Has Python, and the Dockerfile of Gesso builds with it, so it is there.
+const PYTHON = "rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85";
+
+/**
+ * What a save costs Gesso on the drive of this Linux: scripts/save-speed.py beside the
+ * program of the image, with the limits that all systems have. The data lies in a volume,
+ * as that of an installation does, and not in the layers of a container.
+ */
+export function saveSpeed({ built, rounds, posts }) {
+  const never = built ? ["--pull", "never"] : [];
+  const folder = mkdtempSync(fileURLToPath(new URL("../out/save-", import.meta.url)));
+  const container = docker(["create", ...never, "bench/gesso:local"]).trim();
+  try {
+    docker(["cp", `${container}:/gesso`, `${folder}/gesso`]);
+    docker(["run", ...never, "--rm", "--network", "none", "--cpuset-cpus", "0,1", "--memory", "2g", "--memory-swap", "2g",
+      "--volume", `${fileURLToPath(new URL("../../scripts", import.meta.url))}:/scripts:ro`, "--volume", `${folder}:/bench`, "--volume", "/data",
+      "--env", "TMPDIR=/data", "--env", "PYTHONDONTWRITEBYTECODE=1", PYTHON,
+      "python3", "/scripts/save-speed.py", "/bench/gesso", "--rounds", String(rounds), "--posts", String(posts), "--json", "/bench/save.json"], false);
+    return JSON.parse(readFileSync(`${folder}/save.json`, "utf8"));
+  } finally {
+    docker(["rm", "--volumes", container]);
+    rmSync(folder, { recursive: true, force: true });
+  }
 }
 
 function engine(path) {

@@ -2,14 +2,14 @@
 """Measure how long a save, an import and the first start take.
 
   scripts/save-speed.py target/release/gesso
-  scripts/save-speed.py NEW --versus OLD --rounds 3
+  scripts/save-speed.py NEW --versus OLD --rounds 3 --json rounds.json
 
 Every save is on the disk before the answer comes, so these numbers say more about
 the drive than about the processor. 300 saves of one page after each other, then a
 WordPress export through the importer. Only the standard library, macOS or Linux,
 and nothing but 127.0.0.1.
 """
-import argparse, os, platform, statistics, tempfile, time
+import argparse, json, os, platform, statistics, tempfile, time
 
 from footprint import API, Run, free_port
 
@@ -40,12 +40,17 @@ def main():
     args.add_argument('--versus', help='another binary, measured in turns with the first')
     args.add_argument('--posts', type=int, default=1000, help='how many to import')
     args.add_argument('--rounds', type=int, default=3)
+    args.add_argument('--json', help='write every round into this file too')
     args = args.parse_args()
     binaries = [args.binary] + ([args.versus] if args.versus else [])
     found = {binary: [] for binary in binaries}
     for turn in range(args.rounds):
         for binary in binaries if turn % 2 == 0 else reversed(binaries):
             found[binary].append(measure(binary, args.posts))
+    if args.json:
+        with open(args.json, 'w') as out:
+            json.dump({'date': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'system': f'{platform.system()} {platform.release()} {platform.machine()}',
+                       'rounds': {binary: rounds for binary, rounds in found.items()}}, out, indent=1)
     print(f'{platform.system()} {platform.machine()}, {time.strftime("%Y-%m-%d")}, median of {args.rounds}\n')
     print('| | ' + ' | '.join(['new', 'old'][:len(binaries)]) + ' |\n| --- |' + ' ---: |' * len(binaries))
     for name in found[args.binary][0]:

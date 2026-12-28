@@ -29,7 +29,7 @@ test("the second time files come from the cache, and other hosts are counted and
   const site = await listen((req, res) => {
     const send = (type, cache, body) => res.writeHead(200, { "content-type": type, "cache-control": cache, etag: '"1"' }).end(body);
     if (req.url === "/kept.js") return send("text/javascript", "max-age=31536000, immutable", `/* ${"x".repeat(50_000)} */ document.body.append("text")`);
-    if (req.url !== "/asked.css") return send("text/html", "no-store", `<!doctype html><link rel="stylesheet" href="/asked.css"><title>Post</title><input>
+    if (req.url !== "/asked.css") return send("text/html", "no-store", `<!doctype html><link rel="stylesheet" href="/asked.css"><title>Post</title><input value="Post">
       <img src="http://127.0.0.1:${other.port}/picture.png"><img src="http://pictures.example/a.png"><script src="/kept.js"></script>`);
     if (req.headers["if-none-match"] === '"1"') return res.writeHead(304, { etag: '"1"', "cache-control": "no-cache" }).end();
     return send("text/css", "no-cache", `/* ${"x".repeat(20_000)} */`);
@@ -61,5 +61,30 @@ test("the second time files come from the cache, and other hosts are counted and
   } finally {
     site.close();
     other.close();
+  }
+});
+
+test("over a slow line the system is asked by its own name, and takes longer", { skip: await missing() }, async () => {
+  const hosts = new Set();
+  const site = await listen((req, res) => {
+    hosts.add(req.headers.host);
+    // The field is there at once, and its text only after a second question.
+    if (req.url === "/text") return res.end("Post");
+    return res.writeHead(200, { "content-type": "text/html" }).end(`<!doctype html><input><script>fetch("/text").then((a) => a.text()).then((t) => { document.querySelector("input").value = t; })</script>`);
+  });
+  const open = (line) => browse(process.env.BROWSER, {
+    url: `http://localhost:${site.port}`, post: {}, pages: false, line,
+    system: { website: { post: () => "/", list: "/" }, admin: { enter: async () => {}, open: () => "/edit", ready: (page) => [page.locator("input")] } },
+  });
+  try {
+    const near = await open(null);
+    const far = await open({ roundTripMs: 200, mbitPerSecond: 20 });
+    // A connection, the page, and the text.
+    assert.ok(far.admin.firstMs >= 600, `${far.admin.firstMs}`);
+    assert.ok(near.admin.firstMs < 400, `${near.admin.firstMs}`);
+    assert.equal(far["website post"], undefined);
+    assert.deepEqual([...hosts], [`localhost:${site.port}`]);
+  } finally {
+    site.close();
   }
 });
