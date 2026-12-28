@@ -27,7 +27,7 @@
 .review-doc > .g-button { justify-self: start; }
 .review-doc > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
 .review-doc > header > div:first-child { flex: 1 1 200px; min-width: 0; }
-.workspace .review-doc h2 { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+.workspace .review-doc h2 { margin: 0; font-size: 1.0625rem; overflow-wrap: anywhere; }
 .review-doc h2 a { color: inherit; text-decoration: none; }
 .review-doc h2 a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dashboard main .review-doc > header p { color: var(--muted); font-size: var(--text-ui); overflow-wrap: anywhere; }

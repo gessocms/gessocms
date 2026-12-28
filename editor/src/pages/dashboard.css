@@ -2,16 +2,16 @@
   display: flex; align-items: center; justify-content: space-between; gap: 20px;
 }
 .dash-bar { min-height: 68px; padding: 12px 5vw; background: var(--surface); border-bottom: 1px solid var(--line); }
-.dash-bar .wordmark { margin-right: auto; font-size: 23px; }
+.dash-bar .wordmark { margin-right: auto; font-size: 1.4375rem; }
 .dash-bar .icon-btn { width: auto; }
 .dash-bar > button { font-size: var(--text-body); color: var(--ink); }
 .dashboard main { width: min(92%, 960px); margin: 0 auto; padding-block: clamp(32px, 7vh, 90px); }
-.dashboard h1 { font-size: clamp(32px, 5vw, 46px); letter-spacing: -.055em; line-height: 1.1; margin: 0; overflow-wrap: anywhere; }
+.dashboard h1 { font-size: clamp(2rem, 5vw, 2.875rem); letter-spacing: -.055em; line-height: 1.1; margin: 0; overflow-wrap: anywhere; }
 .dashboard main p { color: var(--muted); font-size: var(--text-lead); margin: 12px 0 24px; }
 .dashboard main:where(.workspace) p { margin: 0 0 var(--space-4); font-size: var(--text-body); }
 .dashboard main [role=alert] { color: var(--bad); }
 .dashboard main .load-problem { margin: 0 0 var(--space-4); font-size: var(--text-body); }
-.site-name, .dashboard legend { display: block; font-size: 15px; font-weight: var(--medium); padding: 0; }
+.site-name, .dashboard legend { display: block; font-size: .9375rem; font-weight: var(--medium); padding: 0; }
 .site-name + .site-name { margin-top: 18px; }
 .site-name select { max-width: 100%; }
 .site-name + small { display: block; margin-top: 8px; color: var(--muted); font-size: var(--text-ui); }
@@ -54,7 +54,7 @@
 .dashboard footer [type=submit] {
   background: var(--ink); color: var(--on-ink); cursor: pointer; border: none; border-radius: 9px; padding: 10px 16px; white-space: nowrap;
 }
-.dashboard footer [type=submit] { padding: 14px 24px; font-weight: var(--medium); font-size: 15px; }
+.dashboard footer [type=submit] { padding: 14px 24px; font-weight: var(--medium); font-size: .9375rem; }
 .dashboard footer [type=submit] span { margin-left: 18px; }
 .dashboard footer [type=submit]:hover { background: var(--ink-hover); }
 @media (max-width: 700px) {
@@ -165,7 +165,7 @@
 .publishing-cell button > span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; }
 .publishing-cell button[aria-current=date] > span { color: var(--on-ink); background: var(--ink); }
 .publishing-cell button:focus-visible { z-index: 1; outline-offset: -3px; }
-.publishing-grid small { position: relative; box-sizing: border-box; width: calc(100% - 4px); padding: 1px 6px; overflow: hidden; border-radius: 9px; color: var(--muted); background: var(--wash); font-size: 11px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.publishing-grid small { position: relative; box-sizing: border-box; width: calc(100% - 4px); padding: 1px 6px; overflow: hidden; border-radius: 9px; color: var(--muted); background: var(--wash); font-size: .6875rem; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .publishing-grid small[draggable=true] { cursor: grab; }
 .publishing-grid small.scheduled { color: var(--plan); background: var(--plan-wash); }
 .publishing-grid small.ending { color: var(--warn); background: var(--warn-wash); }
@@ -228,7 +228,7 @@
 .page-card > a:hover .thumbnail { border-color: var(--line-strong); }
 .page-card > a:hover strong { text-decoration: underline; text-underline-offset: 3px; }
 .card-meta { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px var(--space-3); padding: 10px 0 0; }
-.card-meta strong { overflow: hidden; font-size: 15px; font-weight: var(--medium); text-overflow: ellipsis; white-space: nowrap; }
+.card-meta strong { overflow: hidden; font-size: .9375rem; font-weight: var(--medium); text-overflow: ellipsis; white-space: nowrap; }
 .card-meta small, .card-meta time { overflow: hidden; color: var(--muted); font-size: var(--text-ui); text-overflow: ellipsis; white-space: nowrap; }
 .card-meta time { text-align: right; }
 .card-state { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }

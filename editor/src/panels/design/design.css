@@ -23,7 +23,7 @@
   user-select: none;
 }
 .d-sec > summary::-webkit-details-marker { display: none; }
-.d-sec > summary::before { content: '▸ '; font-size: 9px; }
+.d-sec > summary::before { content: '▸ '; font-size: .5625rem; }
 .d-sec[open] > summary::before { content: '▾ '; }
 .d-row {
   display: grid;
@@ -73,8 +73,8 @@
 .d-cell > :first-child { grid-column: 1; min-width: 0; }
 .d-cell:not(.is-own) > :first-child { grid-column: 1 / -1; }
 .d-cell.is-own .d-row > span:first-child, .d-cell.is-own .d-space-head > span { color: var(--ink); font-weight: 600; }
-.d-cell > small { grid-column: 1 / -1; margin: -2px 0 6px; color: var(--muted); font-size: 11px; }
-.d-at { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; margin: 8px 0; color: var(--muted); font-size: 12px; }
+.d-cell > small { grid-column: 1 / -1; margin: -2px 0 6px; color: var(--muted); font-size: .6875rem; }
+.d-at { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; margin: 8px 0; color: var(--muted); font-size: .75rem; }
 .d-at p { margin: 0; }
 .d-at button { flex: none; }
 .d-space { margin: 4px 0 8px; }
@@ -84,7 +84,7 @@
   align-items: center;
   margin-bottom: 4px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: .6875rem;
 }
 .d-link {
   border: 0;
@@ -93,13 +93,13 @@
   color: var(--muted);
   cursor: pointer;
   font: inherit;
-  font-size: 11px;
+  font-size: .6875rem;
 }
 .d-link.is-on { color: var(--ink); }
 .d-sides { display: flex; flex-direction: column; }
 .d input[type='checkbox'] { width: 14px; justify-self: start; accent-color: var(--ink); }
-.d-hint { margin: 0 0 8px; color: var(--bad); font-size: 12px; }
-.d-note { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
+.d-hint { margin: 0 0 8px; color: var(--bad); font-size: .75rem; }
+.d-note { margin: 0 0 8px; color: var(--muted); font-size: .75rem; }
 .d-go { margin: 0 0 8px; text-decoration: underline; }
 .d-check { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: var(--text-ui); }
 .d-used { letter-spacing: 0; text-transform: none; color: var(--ink); }

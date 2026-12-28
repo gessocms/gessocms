@@ -18,7 +18,7 @@
   align-items: center;
 }
 .extension-view .ext-badge {
-  font-size: var(--text-caption, 11px);
+  font-size: var(--text-caption, .6875rem);
   padding: 2px 8px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--line);
@@ -31,7 +31,7 @@
 .extension-view .ext-meta { margin-top: var(--space-2); }
 .extension-view .ext-pills { margin-block: var(--space-2) var(--space-3); }
 .extension-view .ext-pills span {
-  font-size: var(--text-caption, 11px);
+  font-size: var(--text-caption, .6875rem);
   padding: 2px 8px;
   border-radius: var(--radius-sm);
   background: var(--bg);
@@ -64,7 +64,7 @@
 }
 .extension-view .ext-config h2 {
   margin: 0;
-  font-size: var(--text-lead, 13px);
+  font-size: var(--text-lead, .8125rem);
 }
 .extension-view .ext-scopes {
   display: flex;

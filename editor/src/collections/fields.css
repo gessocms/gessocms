@@ -111,4 +111,4 @@
 }
 /* Where the writing editor will be. */
 .rt-opening:focus { outline: none; }
-.rt-early { width: 100%; min-height: 300px; resize: vertical; font-size: 17px; line-height: 1.65; }
+.rt-early { width: 100%; min-height: 300px; resize: vertical; font-size: 1.0625rem; line-height: 1.65; }

@@ -23,7 +23,7 @@ button, textarea, select, input { font: inherit; color: inherit; }
   grid-area: top; display: flex; align-items: center; gap: 20px; padding: 0 16px;
   border-bottom: 1px solid var(--line); background: var(--surface);
 }
-.wordmark { font-weight: var(--medium); font-size: 15px; letter-spacing: -0.04em; }
+.wordmark { font-weight: var(--medium); font-size: .9375rem; letter-spacing: -0.04em; }
 .wordmark i { display: inline-block; width: 5px; height: 5px; margin-left: 2px; background: var(--accent); }
 .page-name { color: var(--muted); }
 .history { display: flex; gap: 2px; }
@@ -103,7 +103,7 @@ button, textarea, select, input { font: inherit; color: inherit; }
 .ai-actions button { padding: 5px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); cursor: pointer; }
 .ai-actions button:disabled { opacity: 0.45; cursor: not-allowed; }
 .ai-error { margin: 0; color: var(--bad); }
-.ai-history h2 { margin: 0 0 8px; font-size: 11px; font-weight: var(--medium); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.ai-history h2 { margin: 0 0 8px; font-size: .6875rem; font-weight: var(--medium); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .ai-history ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .ai-history button { width: 100%; padding: 0; border: 0; background: none; text-align: left; color: var(--ink); cursor: pointer; }
 .ai-history button:hover { color: var(--accent); }
@@ -120,7 +120,7 @@ button, textarea, select, input { font: inherit; color: inherit; }
 .media-grid span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-caption); color: var(--muted); }
 .file-icon::after { content: attr(data-type); }
 .content-panel { display: flex; flex-direction: column; gap: 16px; }
-.content-panel h2 { margin: 0; font-size: 11px; font-weight: var(--medium); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.content-panel h2 { margin: 0; font-size: .6875rem; font-weight: var(--medium); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 /* The color of deleting is only for that. */
 .content-link { border: 0; background: none; padding: 0; color: var(--ink); cursor: pointer; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
 .content-link:enabled:hover, a.content-link:hover { text-decoration-color: currentColor; }
@@ -147,10 +147,10 @@ button, textarea, select, input { font: inherit; color: inherit; }
   border: 1px solid var(--line); border-radius: 20px; background: var(--surface);
   box-shadow: 0 24px 64px var(--shade-1), 0 2px 6px var(--shade-1); color: var(--ink);
 }
-.signin .wordmark { display: block; font-size: 25px; margin-bottom: 32px; }
+.signin .wordmark { display: block; font-size: 1.5625rem; margin-bottom: 32px; }
 .signin .wordmark i { width: 8px; height: 8px; }
 .signin h1, .account h2, .account h3 { margin: 0; letter-spacing: -.035em; }
-.signin h1 { font-size: 25px; line-height: 1.2; }
+.signin h1 { font-size: 1.5625rem; line-height: 1.2; }
 .signin p, .account p { color: var(--muted); margin: 10px 0 0; font-size: var(--text-body); line-height: 1.55; overflow-wrap: anywhere; }
 .signin label, .account label { display: block; font-weight: var(--medium); margin-top: 22px; }
 :is(.signin, .account) .field-error { margin-top: var(--space-2); }
@@ -179,7 +179,7 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
 
 .home-link { border: 0; background: none; cursor: pointer; padding: 0; }
 .account .security-link { width: 100%; min-height: 44px; margin-top: 18px; padding: 0 10px; text-align: left; font-weight: var(--medium); }
-.credentials h2 { font-size: 21px; letter-spacing: -.035em; margin: 0; }
+.credentials h2 { font-size: 1.3125rem; letter-spacing: -.035em; margin: 0; }
 .account .credentials { border-top: 1px solid var(--line); padding-top: 20px; margin-top: 20px; }
 :is(.credentials, .signin form, .access-panel) small { display: block; margin-top: 6px; color: var(--muted); }
 .credentials button, .signin .credentials button { width: 100%; padding: 12px; margin-top: 16px; font-weight: var(--medium); border-radius: 9px; }
@@ -197,10 +197,10 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
 }
 .credentials .qr { display: block; width: 200px; margin: 16px auto; background: var(--page); }
 .credentials summary { cursor: pointer; font-size: var(--text-ui); }
-.credentials .recovery-codes { columns: 2; column-gap: 12px; list-style: none; margin: 16px 0; padding: 14px; background: var(--wash); border-radius: 9px; line-height: 1.9; font-size: 12px; white-space: nowrap; }
+.credentials .recovery-codes { columns: 2; column-gap: 12px; list-style: none; margin: 16px 0; padding: 14px; background: var(--wash); border-radius: 9px; line-height: 1.9; font-size: .75rem; white-space: nowrap; }
 .signin section .credentials { width: 100%; padding: 0; border: 0; background: transparent; box-shadow: none; }
 .account .identity { display: flex; gap: 14px; align-items: center; margin: 20px 0 6px; }
-.account .identity span { display: grid; place-items: center; flex: 0 0 44px; height: 44px; background: var(--wash); color: var(--ink); border-radius: 50%; font-size: 18px; font-weight: var(--heading); text-transform: uppercase; }
+.account .identity span { display: grid; place-items: center; flex: 0 0 44px; height: 44px; background: var(--wash); color: var(--ink); border-radius: 50%; font-size: 1.125rem; font-weight: var(--heading); text-transform: uppercase; }
 .account .identity p { margin: 0; color: var(--ink); font-size: var(--text-lead); min-width: 0; }
 .account .identity small { display: block; text-transform: capitalize; color: var(--muted); }
 .account .security-link + .security-link { margin-top: 6px; }
@@ -209,11 +209,11 @@ dialog.account { width: min(92vw, 400px); padding: 26px; }
 .account .security-link { display: flex; align-items: center; justify-content: space-between; }
 .account .security-link span { color: var(--muted); }
 .account .access-panel { border-bottom: 0; padding-bottom: 0; }
-.access-panel h3 { font-size: 18px; }
+.access-panel h3 { font-size: 1.125rem; }
 .access-row { padding: 16px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .access-row strong { font-size: var(--text-body); }
 .access-row small { display: block; margin-top: 4px; color: var(--muted); font-size: var(--text-caption); line-height: 1.65; }
-.access-row em { display: inline-block; margin-left: 9px; border-radius: 5px; color: var(--good); background: var(--good-wash); padding: 3px 7px; font: 600 11px system-ui; }
+.access-row em { display: inline-block; margin-left: 9px; border-radius: 5px; color: var(--good); background: var(--good-wash); padding: 3px 7px; font: 600 .6875rem system-ui; }
 .account .access-row button, .account .access-panel .secondary {
   border: none; background: transparent; color: var(--ink); font-size: var(--text-ui); padding: 6px 8px; margin: 6px 12px 0 -8px; width: auto;
 }
@@ -249,8 +249,8 @@ body:has(.signin.leaving) { pointer-events: none; }
 .signin.leaving { position: fixed; z-index: 100; inset: 0 0 auto; }
 .signin.fading { opacity: 0; transition: opacity .12s; }
 .signin > :is(form,section) { width: min(100%, 460px); border: 0; box-shadow: none; border-radius: 0; background: transparent; }
-.signin .wordmark { font-size: 34px; margin-bottom: 56px; }
-.signin h1 { font-weight: var(--medium); font-size: clamp(38px,3.6vw,56px); line-height: 1.05; letter-spacing: -.066em; }
+.signin .wordmark { font-size: 2.125rem; margin-bottom: 56px; }
+.signin h1 { font-weight: var(--medium); font-size: clamp(2.375rem,3.6vw,3.5rem); line-height: 1.05; letter-spacing: -.066em; }
 .signin p { color: var(--muted); font-size: var(--text-lead); margin: 16px 0; }
 .signin button, .signin .credentials button { border-radius: 5px; padding: 15px; }
 .signin button.secondary, .signin .credentials button.secondary { border: 1px solid var(--line-strong); margin-top: 10px; padding: 8px; }

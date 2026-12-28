@@ -7,7 +7,7 @@
 .publish-panel::backdrop { background: var(--veil); }
 .publish-panel[open] { display: flex; flex-direction: column; }
 .publish-panel .g-dialog__header { flex: none; padding: 20px 14px 4px var(--space-6); border: 0; }
-.publish-panel .g-dialog__header .g-dialog__title { font-size: 18px; line-height: 1.35; letter-spacing: -.02em; }
+.publish-panel .g-dialog__header .g-dialog__title { font-size: 1.125rem; line-height: 1.35; letter-spacing: -.02em; }
 .publish-panel .g-dialog__body { flex: 0 1 auto; padding: 0; }
 .publish-panel .g-dialog__body > * { margin: 0; padding: 16px var(--space-6); border: 0; border-top: 1px solid var(--line); border-radius: 0; }
 .publish-panel .g-dialog__body > :first-child { border-top: 0; padding-top: 4px; }

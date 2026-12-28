@@ -7,7 +7,7 @@
 .collections :where(.g-button) { font-size: var(--text-ui); white-space: nowrap; }
 .collections .mono { font-family: var(--mono); font-size: var(--text-caption); }
 .collections .muted { color: var(--muted); }
-.collections .count { min-width: 18px; padding: 0 5px; border-radius: 9px; color: var(--on-ink); background: var(--ink); font-size: 11px; line-height: 18px; text-align: center; }
+.collections .count { min-width: 18px; padding: 0 5px; border-radius: 9px; color: var(--on-ink); background: var(--ink); font-size: .6875rem; line-height: 18px; text-align: center; }
 .collections :is(.g-input, .g-select) { width: 100%; font-size: var(--text-body); }
 .collections .state.trashed { color: var(--bad); background: var(--bad-wash); }
 

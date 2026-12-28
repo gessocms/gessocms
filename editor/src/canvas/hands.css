@@ -1,4 +1,4 @@
-:host { position: absolute; inset: 0; font: 500 13px/20px var(--sans); color: var(--ink); letter-spacing: 0; text-align: start; }
+:host { position: absolute; inset: 0; font: 500 .8125rem/1.25rem var(--sans); color: var(--ink); letter-spacing: 0; text-align: start; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 button { font: inherit; color: inherit; margin: 0; cursor: pointer; pointer-events: auto; }

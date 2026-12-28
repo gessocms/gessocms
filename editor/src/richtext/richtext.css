@@ -8,7 +8,7 @@
 .rt--field.is-invalid { border-color: var(--bad); }
 .rt--field.is-fixed { background: var(--bg); }
 .rt--field .rt-sheet { max-height: min(70vh, 640px); overflow: auto; }
-.rt--field .rt-text { min-height: 168px; padding: 16px; font-size: 15px; }
+.rt--field .rt-text { min-height: 168px; padding: 16px; font-size: .9375rem; }
 .rt--field.is-fixed .rt-text { min-height: 0; }
 .rt-foot { padding: 6px 12px; border-top: 1px solid var(--line); }
 .rt-stats { color: var(--muted); font-size: var(--text-caption); font-variant-numeric: tabular-nums; }
@@ -34,7 +34,7 @@
 .rt-tool--menu .rt-icon { width: 14px; }
 .rt-tool.is-missing::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--signal); }
 .rt-icon { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.rt-letters { display: grid; place-items: center; width: 18px; font-size: 11px; font-weight: var(--heading); letter-spacing: -.03em; }
+.rt-letters { display: grid; place-items: center; width: 18px; font-size: .6875rem; font-weight: var(--heading); letter-spacing: -.03em; }
 @container (max-width: 600px) {
   .rt-bar .rt-tool.rt-tool--menu { min-width: 72px; }
 }
@@ -111,7 +111,7 @@
   .rt-menu :is([role^=menuitem], [role=option]) { min-height: 44px; }
 }
 @media (max-width: 600px) {
-  .rt--field .rt-text { font-size: 16px; }
+  .rt--field .rt-text { font-size: 1rem; }
   .rt--full > header strong { display: none; }
   .rt--full .rt-text { padding-inline: 20px; }
 }

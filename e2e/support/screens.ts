@@ -3,6 +3,7 @@ import type { Browser, Locator, Page } from 'playwright-core';
 import { SETTINGS_SCREENS, SITE_SCREENS } from '../../editor/src/pages/tabs.ts';
 import { call, publishAndVisit, upload, withSite, type Site } from './parity.ts';
 import { inspect } from './axe.ts';
+import { checkScreen } from './screen-check.ts';
 
 type Block = { id: string; props: { text?: string }; children: Block[] };
 /** The part of the editor's own interface used here. */
@@ -110,6 +111,45 @@ export function checkScreens(browser: Browser, bin: string): Promise<{ opened: n
       }
     }
     return { opened: tabs.length, problems: [...found].map(([line, widths]) => `${line} (${widths.join(', ')} px)`) };
+  });
+}
+
+/** The size of every text on the screen, in the order it is there. Runs inside the page. */
+function textSizes(): [string, number][] {
+  const out: [string, number][] = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const el = walker.currentNode.parentElement;
+    if (!el || !walker.currentNode.textContent?.trim() || el.closest('script, style, noscript, option, svg, [aria-hidden="true"]') || !el.checkVisibility()) continue;
+    out.push([`${el.tagName.toLowerCase()}.${el.className} "${el.textContent!.trim().slice(0, 40)}"`, parseFloat(getComputedStyle(el).fontSize)]);
+  }
+  return out;
+}
+
+/** Open every screen with the text of the browser at 200 percent, and list what stays small or sticks out sideways. */
+export function checkLargeText(browser: Browser, bin: string): Promise<{ opened: number; problems: string[] }> {
+  return withSite(browser, bin, 'every block', async ({ base, editor }) => {
+    const problems = new Set<string>();
+    const tabs = [...SITE_SCREENS, ...SETTINGS_SCREENS];
+    for (const tab of tabs) {
+      for (const width of [390, 1280]) {
+        await editor.setViewportSize({ width, height: 900 });
+        await editor.goto(`${base}/editor/?tab=${encodeURIComponent(tab)}`);
+        await editor.locator('h1').first().waitFor();
+        await editor.waitForLoadState('networkidle');
+        const before = await editor.evaluate(textSizes);
+        await editor.evaluate(() => void (document.documentElement.style.fontSize = '200%'));
+        const after = await editor.evaluate(textSizes);
+        after.forEach(([text, size], i) => {
+          const [same, was] = before[i] ?? [];
+          if (same === text && size < was! * 1.9) problems.add(`${tab} at ${width}: ${text} stays at ${size}px`);
+        });
+        for (const problem of await editor.evaluate(checkScreen, { headings: false })) {
+          if (/too wide/.test(problem)) problems.add(`${tab} at ${width}: ${problem}`);
+        }
+      }
+    }
+    return { opened: tabs.length, problems: [...problems] };
   });
 }
 

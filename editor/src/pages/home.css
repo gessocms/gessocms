@@ -2,7 +2,7 @@
 .home > .screen-body > * { min-width: 0; }
 .dashboard .home .screen-about { min-height: 1.5em; margin-bottom: -8px; font-size: var(--text-lead); }
 .home section > header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 40px; border-bottom: 1px solid var(--line); }
-.workspace .home h2 { margin: 0; font-size: 17px; }
+.workspace .home h2 { margin: 0; font-size: 1.0625rem; }
 .home-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 36px 44px; }
 .home section > header > :is(a, button) { margin-right: -14px; }
 .dashboard .home-columns section > p { padding-top: var(--space-3); color: var(--muted); }
