@@ -93,6 +93,74 @@ export function translateSite(browser: Browser, bin: string, shots = ''): Promis
   });
 }
 
+/** The first translation brings links to it, and all others go online in one step, each with its own check. */
+export function publishTranslations(browser: Browser, bin: string): Promise<Record<string, unknown>> {
+  return withSite(browser, bin, 'north-studio', async (site) => {
+    const { base, editor, visitor, pages } = site;
+    const errors: string[] = [];
+    editor.on('pageerror', (error) => errors.push(error.message));
+    await editor.setViewportSize({ width: 1440, height: 900 });
+    const id = await siteId(editor);
+    await call(editor, 'PATCH', `/api/editor/sites/${id}`, { publicUrl: 'https://example.org', languages: ['pt'] });
+    for (const page of pages) await publishAndVisit(site, page);
+    const home = pages.find((page) => !page.slug)!;
+    const own: Record<string, { id: string; slug: string }> = {};
+    for (const page of pages) {
+      const at = `/api/editor/pages/${page.id}/languages/pt`;
+      const { texts } = await call<{ texts: { key: string }[] }>(editor, 'GET', at);
+      const said = texts.map(({ key }, i) => [key, { text: i ? `Texto ${i}` : `Página ${page.slug || 'inicial'}` }]);
+      own[page.id] = (await call<{ own: { id: string; slug: string } }>(editor, 'POST', at, { texts: Object.fromEntries(said) })).own;
+    }
+    const steps: Record<string, unknown> = {};
+    /** The languages that the home page leads to. */
+    const links = async () => {
+      await visitor.goto(`${base}/`);
+      return visitor.locator('header a[hreflang]').evaluateAll((all) => all.map((link) => link.getAttribute('hreflang')));
+    };
+    steps.before = await links();
+
+    await editor.goto(`${base}/editor/?page=${own[home.id].id}`);
+    await button(editor.locator('.topbar'), 'Publish').click();
+    const review = editor.getByRole('dialog', { name: 'Put this page online' });
+    steps.offered = await review.getByRole('checkbox', { name: 'Links to the other languages' }).isChecked();
+    await button(review, 'Publish').click();
+    await editor.locator('.live-card').getByText(/^Published/).first().waitFor();
+    steps.after = await links();
+
+    await editor.goto(`${base}/editor/?tab=Languages&lang=pt`);
+    await button(editor, 'Publish all translated pages').click();
+    const all = editor.getByRole('dialog', { name: 'Publish these pages?' });
+    await all.getByRole('group', { name: 'Pages' }).waitFor();
+    steps.again = await all.getByRole('checkbox', { name: 'Links to the other languages' }).count();
+    for (const one of await all.getByRole('checkbox').all()) await one.check();
+    await all.getByRole('button', { name: /^Publish \d+$/ }).click();
+    const done = editor.getByRole('dialog', { name: 'Done' });
+    steps.went = await done.getByRole('status').innerText();
+    await button(done, 'Close').first().click();
+    await done.waitFor({ state: 'detached' });
+    // Nothing is left to publish.
+    await button(editor, 'Publish all translated pages').waitFor({ state: 'detached' });
+    steps.live = [];
+    for (const page of pages) (steps.live as unknown[]).push((await visitor.goto(`${base}/pt/${page.slug && `${own[page.id].slug}/`}`))?.status());
+
+    // Several pages of the list, whatever their language.
+    await editor.goto(`${base}/editor/?tab=Pages`);
+    await button(editor, 'Choose several').click();
+    const bar = editor.getByRole('region', { name: 'Chosen pages' });
+    const boxes = editor.locator('.card-pick input');
+    for (const at of [0, 1]) await boxes.nth(at).check();
+    steps.chosen = await bar.getByRole('status').innerText();
+    await button(bar, 'Publish').click();
+    const none = editor.getByRole('dialog', { name: 'Publish these pages?' });
+    await none.getByText('Visitors already see these pages as they are.').waitFor();
+    await editor.keyboard.press('Escape');
+    await none.waitFor({ state: 'detached' });
+    await button(bar, 'Stop choosing').click();
+    steps.stopped = await boxes.count();
+    return { ...steps, pages: pages.length, errors };
+  });
+}
+
 /** Every page of a site read from right to left: what the canvas draws, beside what visitors get. */
 export function compareMirrored(browser: Browser, bin: string, name: (typeof SITES)[number]) {
   return withSite(browser, bin, name, async (site) => {

@@ -1,3 +1,4 @@
+import { useArrived } from '../ui/arrived';
 import { messageOf } from '../api/message';
 import { request } from '../api/request';
 import { AskAi, assisted } from '../assist/offer';
@@ -37,6 +38,7 @@ import { mayLeave, useUnsaved } from '../ui/unsaved';
 import { t } from '../words';
 
 export { openPage, showPage } from '../nav';
+export { neverOpens } from './NoPage';
 
 function host(): GessoHost {
   const h = globalThis.__gesso;
@@ -88,7 +90,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   useEffect(() => {
     let gone = false;
     setAddress(undefined);
-    if (visible) void live?.livePage(visible).then((page) => gone || setAddress(page.url ?? page.path), () => {});
+    if (visible) void live?.livePage(visible).then((page) => gone || setAddress(page.open), () => {});
     return () => void (gone = true);
   }, [visible, live, standing.pending]);
   const [panel, show] = useState<{ id: string; View: typeof import('../publish/PagePanel').PagePanel; known?: Checks; start?: 'day' | 'changes' }>();
@@ -163,17 +165,14 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
     history.replaceState(history.state, '', url);
     void (standing.review === 'approved' ? look() : decide());
   }, [page?.id, dashboard, writer]);
-  // The search, and the list of what is left to do, lead to the block that has
-  // the words, or to what search engines read.
+  // The list of what is left to do leads to what search engines read. The
+  // canvas goes to a block that has the words.
   useEffect(() => {
     const url = new URL(location.href);
-    const block = url.searchParams.get('block'), google = url.searchParams.has('google');
-    if (dashboard || !page || !(block || google) || url.searchParams.get('page') !== page.id) return;
-    url.searchParams.delete('block');
+    if (dashboard || !page || !url.searchParams.has('google') || url.searchParams.get('page') !== page.id) return;
     url.searchParams.delete('google');
     history.replaceState(history.state, '', url);
-    if (google) void openGoogle();
-    else if (findNode(page.root, block!)) h.store.select(block!);
+    void openGoogle();
   }, [page?.id, dashboard]);
   // A day that is planned is told on the clock of the site.
   const [, zoned] = useState(false);
@@ -285,6 +284,7 @@ export function PageActions({ dashboard = false }: { dashboard?: boolean } = {})
   }, [focus, tools, creating, Account]);
   const busy = note === 'publish' || note === 'unpublish' || note === 'back';
   const err = busy ? '' : note;
+  useArrived(err, () => setNote(''));
   /** Publish at once, or say what there is to decide. */
   const go = async (approved = false) => {
     if (!page || busy) return;

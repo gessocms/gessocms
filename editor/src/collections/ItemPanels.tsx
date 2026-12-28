@@ -271,7 +271,7 @@ function Preview({ item, site, close }: PanelProps) {
               <button type="button" aria-pressed={phone} onClick={() => narrow(true)}>{t('collections.ItemPanels.phone')}</button>
             </div>
             <span class="muted">{t('collections.ItemPanels.the_draft_as_it_will')}{!template && t('collections.ItemPanels.in_the_built_in_layout')}</span>
-            {doc.live && doc.path && <a href={(site?.url?.replace(/\/$/, '') ?? '') + doc.path} target="_blank" rel="noopener">{t('collections.ItemPanels.view_the_live', { one })}</a>}
+            {doc.live && doc.path && <a href={(site?.open.replace(/\/$/, '') ?? '') + doc.path} target="_blank" rel="noopener">{t('collections.ItemPanels.view_the_live', { one })}</a>}
           </div>
           {error ? <Problem>{t('collections.ItemPanels.couldnt_open_the_preview', { error })}</Problem>
             : !ready ? <p role="status">{t('collections.ItemPanels.drawing_the_preview')}</p>

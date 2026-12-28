@@ -8,7 +8,7 @@ interface Blueprint {
   style?: Record<string, string>;
   /** Property → name of the text it shows. */
   says?: Record<string, string>;
-  /** What it takes from a list of posts. The list may be `{name}` of a text. */
+  /** What it takes from a list of posts. The list, and what an empty one says, may be `{name}` of a text. */
   binding?: NonNullable<Node['binding']>;
   /** Name of a text with entries: the children are there once for each. */
   each?: string;
@@ -32,7 +32,9 @@ export function buildSection(section: Section, texts: SectionTexts, newId: () =>
       // An address or a description that was left empty is not there.
       if (words || blockOf(from.kind)?.text === prop) props[prop] = words;
     }
-    const binding = from.binding && { ...from.binding, collection: from.binding.collection.replace(/^\{(.+)\}$/, (_, name: string) => String(entry[name] ?? said(name))) };
+    const own = (value: string) => value.replace(/^\{(.+)\}$/, (_, name: string) => String(entry[name] ?? said(name)));
+    const list = from.binding?.list;
+    const binding = from.binding && { ...from.binding, collection: own(from.binding.collection), ...(list && { list: { ...list, ...(list.empty && { empty: own(list.empty) }) } }) };
     const each = from.each === undefined ? undefined : said(from.each);
     const example = from.each === undefined ? undefined : section.texts[from.each]?.default;
     const entries = Array.isArray(each) ? each.map((own) => ({ ...(Array.isArray(example) ? example[0] : {}), ...own })) : [entry];

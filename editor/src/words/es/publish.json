@@ -308,7 +308,7 @@
     "Nadie lo ha mirado todavía."
   ],
   "Release.not_yet_what_is_in": [
-    "Not yet. What is in the way stands beside it.",
+    "Not yet. What is in the way is listed beside it.",
     "Todavía no. Lo que lo impide está junto a cada elemento."
   ],
   "Release.note": [
@@ -670,6 +670,14 @@
   "google": [
     "Google and sharing",
     "Google y compartir"
+  ],
+  "languages.hint": [
+    "In the header of every page. Without them visitors do not find the translation. You can change it in Menu and footer.",
+    "En el encabezado de todas las páginas. Sin ellos, los visitantes no encuentran la traducción. Puedes cambiarlo en Menú y pie de página."
+  ],
+  "languages.label": [
+    "Links to the other languages",
+    "Enlaces a los otros idiomas"
   ],
   "later": [
     "Publish on a day you choose…",

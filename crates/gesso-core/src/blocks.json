@@ -263,7 +263,7 @@
   },
   "modes": {
     "name": "Light and dark",
-    "about": "Buttons with which visitors choose light or dark colours.",
+    "about": "Buttons with which visitors choose light or dark colors.",
     "search": "dark mode light theme switch night",
     "drawn": true,
     "props": {}
@@ -455,7 +455,7 @@
     "drawn": true,
     "props": {
       "depth": { "type": "number", "name": "Down to which heading", "agent": true, "min": 2, "max": 4 },
-      "here": { "type": "flag", "name": "Only what stands in its section", "agent": true }
+      "here": { "type": "flag", "name": "Only what is in its section", "agent": true }
     }
   },
   "search": {

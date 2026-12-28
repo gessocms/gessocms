@@ -1,12 +1,12 @@
 .section-chooser { width: min(1040px, 94vw); height: min(860px, 90dvh); max-height: none; padding: 0; border: 0; border-radius: var(--radius-control); background: var(--surface); color: var(--ink); }
 .section-chooser::backdrop { background: var(--scrim); }
 .section-chooser header { position: sticky; top: 0; z-index: 1; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px 16px; padding: 18px 24px 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
-.section-chooser h2 { margin: 0; font-size: 20px; }
-.section-chooser header button { width: 40px; height: 40px; border: 0; background: none; color: inherit; font-size: 24px; cursor: pointer; }
+.section-chooser h2 { margin: 0; font-size: 1.25rem; }
+.section-chooser header button { width: 40px; height: 40px; border: 0; background: none; color: inherit; font-size: 1.5rem; cursor: pointer; }
 .section-chooser header input { grid-column: 1 / -1; width: 100%; min-height: 40px; }
 .section-chooser header p { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: var(--text-ui); }
 .section-chooser > p { margin: 24px; }
-.section-chooser h3 { margin: 24px 24px 0; font-size: 16px; }
+.section-chooser h3 { margin: 24px 24px 0; font-size: 1rem; }
 .section-chooser ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 24px 20px; margin: 0; padding: 20px 24px 32px; list-style: none; }
 .section-chooser li { min-width: 0; }
 .section-chooser li button:not(.g-button) { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }

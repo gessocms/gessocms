@@ -4,7 +4,7 @@
 /* Not the closed menu: `display` would show it. */
 .shared-list > li > div:not([popover]) { flex: 1 1 200px; min-width: 0; display: grid; justify-items: start; gap: 2px; }
 .shared-list strong { overflow-wrap: anywhere; }
-.shared-list small, .shared-list details { font-size: 13px; color: var(--muted); }
+.shared-list small, .shared-list details { font-size: .8125rem; color: var(--muted); }
 .shared-list summary { min-height: 32px; align-content: center; cursor: pointer; }
 .shared-list > li > .g-select { flex: 0 1 220px; }
 .shared-list details[open] { justify-self: stretch; }

@@ -354,7 +354,7 @@
   "MediaField.choose": "Choose {a}",
   "MediaField.choose_images": "Choose pictures",
   "MediaField.couldnt_open_the_media_library": "Couldn’t open the media library. Try again.",
-  "MediaField.describe": "Describe {name}",
+  "MediaField.describe": "Describe the picture {name}",
   "MediaField.file": "file",
   "MediaField.files": "files",
   "MediaField.for": "{action} for {name}",

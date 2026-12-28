@@ -4,6 +4,7 @@
 //! Only what has a translation, or is one, has a row. Everything here is empty
 //! and costs one look at an index on a site with one language.
 
+use crate::standing::page_changed;
 use crate::{item_path, map_db_err, DbError};
 use gesso_core::content::{Target, TargetKind};
 use gesso_core::languages::{Languages, Seen, MORE_KEY};
@@ -173,6 +174,53 @@ pub async fn list_in(
     .fetch_all(conn)
     .await?;
     rows.into_iter().map(Row::read).collect()
+}
+
+/// Pages in `lang` with something that visitors do not see yet, by address,
+/// without what was seen of the originals.
+pub async fn unseen_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    lang: &str,
+) -> Result<Vec<Translation>, DbError> {
+    let rows: Vec<Row> = sqlx::query_as(concat!(
+        "SELECT t.target_id, t.target_kind, t.site_id, t.group_id, t.lang, t.original_id,
+                '{}' AS seen_json
+         FROM translations t JOIN pages p ON p.id = t.target_id
+         WHERE t.site_id = ?1 AND t.lang = ?2 AND p.page_kind = 'page' AND p.deleted_at IS NULL
+           AND (p.published_at IS NULL OR ",
+        page_changed!(),
+        ") ORDER BY p.slug"
+    ))
+    .bind(site_id)
+    .bind(lang)
+    .fetch_all(conn)
+    .await?;
+    rows.into_iter().map(Row::read).collect()
+}
+
+/// Whether visitors see a translated page or item, apart from those in `but`.
+pub async fn is_any_public_but(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    but: &[String],
+) -> Result<bool, DbError> {
+    let main = languages_in(conn, site_id).await?.main().to_owned();
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM translations t
+             LEFT JOIN pages p ON p.id = t.target_id AND p.page_kind = 'page'
+             LEFT JOIN items i ON i.id = t.target_id
+             WHERE t.site_id = ?1 AND t.lang <> ?2
+               AND t.target_id NOT IN (SELECT value FROM json_each(?3))
+               AND (p.published_at IS NOT NULL AND p.deleted_at IS NULL
+                    OR i.published_at IS NOT NULL AND i.deleted_at IS NULL))",
+    )
+    .bind(site_id)
+    .bind(main)
+    .bind(serde_json::to_string(but)?)
+    .fetch_one(conn)
+    .await?)
 }
 
 /// `new` says in `lang` what `original` says. The first translation puts the

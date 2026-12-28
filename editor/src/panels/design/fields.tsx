@@ -306,7 +306,6 @@ export function SpacingField({
         <button
           type="button"
           class={linked ? 'd-link is-on' : 'd-link'}
-          aria-pressed={linked}
           aria-label={linked ? t('panels.design.fields.unlink', { label }) : t('panels.design.fields.link', { label })}
           onClick={() => onLinked(!linked)}
         >

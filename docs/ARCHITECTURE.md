@@ -25,7 +25,8 @@ gessocms/
     gesso-server/   everything the command does. HTTP, auth, API, publishing, media.
   editor/           editor UI (Preact + TypeScript + Vite)
   e2e/              browser tests
-  templates/        starter page trees (JSON), their pictures and their made-up facts
+  templates/        starter page trees (JSON), their pictures and their made-up facts;
+                    words/ has their texts and addresses in other languages
   gallery/          template files that people gave away, unpacked
   assets/brand/     the logo: mark.mjs is the source, make.mjs writes every file made from it
   docs/
@@ -55,7 +56,7 @@ gesso ──▶ gesso-server ──▶ gesso-db ──▶ gesso-core
 - `changes`: the patch format used by undo, versions, and suggestions by AI.
 - `blocks`: the blocks a page is made of, from `blocks.json`: names, properties, what counts as content and what an agent may set. `css`: the styles a block can have, from `styles.json`, and the prefixes for screens, dark mode and states with the functions a value may use, from `grammar.json`. `design`: the names for the look of a site, from `design.json`. The editor reads the same files, so a block, a style or a name is described once.
 - `guard`: which change of a page needs the permission for the design. It compares the page as stored with the page as it would be, by hash and in one pass, and never trusts the names of the edits.
-- `parts`: shared parts, and how their blocks take the place of the block that stands for them. `sections`: the ready-made sections in `sections.json` and `insert_section`, the edit that names one. Both are tested with the same cases as their copies in the editor. `icons`: the drawings of the icon block, with their licences in `icons.LICENSE`.
+- `parts`: shared parts, and how their blocks take the place of the block that stands for them. `sections`: the ready-made sections in `sections.json` and `insert_section`, the edit that names one. `sections.pt-BR.json` and `sections.es.json` lead from each English text to the one of that language, as `templates/words/` does for the starters: the layout is written once, and a test names every text without a translation. Both are tested with the same cases as their copies in the editor. `icons`: the drawings of the icon block, with their licences in `icons.LICENSE`.
 - `merge`: move a patch onto a tree that others changed, or list where the two collide.
 - `suggest`: whether a suggestion still fits the draft, which may have changed since. `zone`: the clock of a site, read from the time zone data in the binary (`jiff-tzdb`), so no system files are needed.
 - `names`: what a name that somebody chose may contain, for members, guests and notes.

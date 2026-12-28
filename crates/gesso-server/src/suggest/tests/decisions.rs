@@ -291,19 +291,29 @@ async fn an_app_publishes_only_what_was_kept_and_nothing_of_anybody_else() {
 }
 
 #[tokio::test]
-async fn a_kept_page_goes_online_once_and_never_past_a_review() {
+async fn a_person_decides_about_the_first_day_of_a_page_and_not_the_app() {
     let bench = Bench::with("product-launch").await;
     let made = bench.create(NEW).await.unwrap();
     let id = made.set.id.clone();
     bench.keep(&id, &ASK).await;
     assert!(!bench.read("/pricing").await.contains("not read yet"));
-    let approval = |on: bool| {
-        let sql = "UPDATE sites SET settings = json_set(settings, '$.requireApproval', json(?))";
-        sqlx::query(sql)
-            .bind(on.to_string())
-            .execute(&bench.app.pool)
-    };
-    let _ = approval;
+    // Neither now nor on a day that the app chooses.
+    for due in [None, Some(gesso_db::now_ms() + 3_600_000)] {
+        let first = bench.publish_at(&id, due).await.unwrap_err();
+        assert_eq!(first.code, Code::NeedsPerson);
+        let text = first.text();
+        assert!(text.contains("Visitors do not see /pricing yet"), "{text}");
+    }
+    assert!(!bench.read("/pricing").await.contains("  Live"));
+    assert_eq!(bench.count("schedules").await, 0);
+    bench.go_live("/pricing").await;
+
+    // What somebody keeps of it after that, the app may publish.
+    let page = bench.read("/pricing").await;
+    let title = format!("/pricing#{}", find(&page, "h1 "));
+    let edit = json!([{ "at": title, "do": "set", "value": "Our fees from May" }]);
+    let id = bench.edit(edit).await.unwrap().set.id;
+    assert!(matches!(bench.keep(&id, &ASK).await, Kept::Done(_)));
     let done = bench.publish(&id).await.unwrap();
     assert_eq!(done.docs, [("/pricing".to_owned(), "Pricing".to_owned())]);
     assert!(bench.read("/pricing").await.contains("  Live  "));
@@ -543,13 +553,14 @@ async fn pages_are_decided_one_by_one() {
 #[tokio::test]
 async fn what_was_kept_can_go_online_later() {
     let bench = Bench::with("product-launch").await;
-    let made = bench.create(NEW).await.unwrap();
-    let id = made.set.id.clone();
-    bench.keep(&id, &ASK).await;
+    bench.go_live("/").await;
+    let home = bench.read("/").await;
+    let id = bench.edit(price_edit(&home, "$9")).await.unwrap().set.id;
+    assert!(matches!(bench.keep(&id, &ASK).await, Kept::Done(_)));
     let due = gesso_db::now_ms() + 86_400_000;
     let planned = bench.publish_at(&id, Some(due)).await.unwrap();
     assert_eq!(planned.due, Some(due));
-    assert!(bench.read("/pricing").await.contains("  Scheduled: "));
+    assert_eq!(bench.count("schedules WHERE status = 'pending'").await, 1);
     assert_eq!(bench.set(&id).await.state, State::Kept);
 }
 

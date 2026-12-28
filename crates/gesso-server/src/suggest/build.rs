@@ -366,8 +366,13 @@ async fn section(
         }
         Some(_) => return Err(shape().allowed(say::texts(&texts_of(known))).into()),
     };
+    // What the app does not say is an example in the language of the site.
+    let site = gesso_db::sites::get_in(conn, &names.site).await?;
+    let site = site.ok_or(gesso_db::DbError::NotFound)?;
+    let mut words = known.texts_in(crate::templates::spoken(&site.settings));
+    words.extend(texts.clone());
     let mut node = known
-        .build(&texts, std::iter::repeat_with(new_id))
+        .build(&words, std::iter::repeat_with(new_id))
         .map_err(|error| match error {
             SectionError::Unknown(name) => refuse(Code::UnknownKind, say::no_section(&name)),
             SectionError::Text(text) => refuse(Code::UnknownField, say::no_text(name, &text))

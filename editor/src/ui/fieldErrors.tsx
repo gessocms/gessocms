@@ -1,5 +1,6 @@
 import type { VNode } from 'preact';
 import { useLayoutEffect, useState } from 'preact/hooks';
+import { useArrived } from './arrived';
 import { messageOf } from '../api/message';
 import { isRecord } from '../state/guards';
 import { t } from '../words';
@@ -74,6 +75,8 @@ export function useFieldErrors(names: Record<string, string> = {}): FieldErrors 
     // In the middle, where no sticky bar covers it.
     target?.scrollIntoView({ block: 'center' });
   }, [problem, homeless]);
+
+  useArrived(problem?.message, () => setProblem(null));
 
   const text = (extra: { tabIndex?: number } = {}) => (
     <span id={id} class="field-error" role="alert" {...extra}>

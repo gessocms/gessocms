@@ -779,7 +779,7 @@ async fn a_new_site_gets_the_menu_of_the_old_one() {
         Value::Object(look)
     };
     // As a new site begins: one page with its name.
-    let blank = crate::templates::instantiate("blank", crate::testkit::SITE, "Test").unwrap();
+    let blank = crate::templates::instantiate("blank", crate::testkit::SITE, "Test", None).unwrap();
     let blank = blank.pages.into_iter().next().unwrap();
     let blank = gesso_db::pages::create(&app.pool, blank).await.unwrap().id;
     sqlx::query("UPDATE sites SET name = 'Test'")

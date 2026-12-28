@@ -3,6 +3,7 @@ import type { Browser, Locator, Page } from 'playwright-core';
 import { SETTINGS_SCREENS, SITE_SCREENS } from '../../editor/src/pages/tabs.ts';
 import { call, publishAndVisit, upload, withSite, type Site } from './parity.ts';
 import { inspect } from './axe.ts';
+import { checkScreen } from './screen-check.ts';
 
 type Block = { id: string; props: { text?: string }; children: Block[] };
 /** The part of the editor's own interface used here. */
@@ -110,6 +111,87 @@ export function checkScreens(browser: Browser, bin: string): Promise<{ opened: n
       }
     }
     return { opened: tabs.length, problems: [...found].map(([line, widths]) => `${line} (${widths.join(', ')} px)`) };
+  });
+}
+
+/** The size of every text on the screen, in the order it is there. Runs inside the page. */
+function textSizes(): [string, number][] {
+  const out: [string, number][] = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const el = walker.currentNode.parentElement;
+    if (!el || !walker.currentNode.textContent?.trim() || el.closest('script, style, noscript, option, svg, [aria-hidden="true"]') || !el.checkVisibility()) continue;
+    out.push([`${el.tagName.toLowerCase()}.${el.className} "${el.textContent!.trim().slice(0, 40)}"`, parseFloat(getComputedStyle(el).fontSize)]);
+  }
+  return out;
+}
+
+/** Texts of two elements that are printed over each other. Runs inside the page. */
+function printedOver(): string[] {
+  const lines: { el: Element; text: string; box: { left: number; right: number; top: number; bottom: number } }[] = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    const el = node.parentElement;
+    if (!el || !node.textContent?.trim() || el.closest('script, style, noscript, option, svg, .sr-only') || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    const around: Element[] = [];
+    for (let at: Element | null = el; at && at !== document.body; at = at.parentElement) around.push(at);
+    // Bars that stay in place cover what scrolls below them.
+    if (around.some((at) => /fixed|sticky/.test(getComputedStyle(at).position))) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const size = parseFloat(getComputedStyle(el).fontSize);
+    for (const rect of range.getClientRects()) {
+      // The letters, without the space that a line has above and below them.
+      const middle = rect.top + rect.height / 2;
+      const box = { left: rect.left, right: rect.right, top: middle - size * 0.4, bottom: middle + size * 0.35 };
+      for (const at of around) {
+        if (getComputedStyle(at).overflow === 'visible') continue;
+        const edge = at.getBoundingClientRect();
+        box.left = Math.max(box.left, edge.left);
+        box.right = Math.min(box.right, edge.right);
+        box.top = Math.max(box.top, edge.top);
+        box.bottom = Math.min(box.bottom, edge.bottom);
+      }
+      if (box.right - box.left > 2 && box.bottom - box.top > 2) lines.push({ el, text: node.textContent.trim().slice(0, 30), box });
+    }
+  }
+  const found = new Set<string>();
+  lines.forEach((a, i) => lines.slice(i + 1).forEach((b) => {
+    if (a.el === b.el) return;
+    const wide = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
+    const high = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
+    if (wide > 3 && high > 3) found.add(`"${a.text}" is printed over "${b.text}"`);
+  }));
+  return [...found];
+}
+
+/** Open every screen with the text of the browser at 200 percent, and list what stays small, sticks out sideways or covers other text. */
+export function checkLargeText(browser: Browser, bin: string): Promise<{ opened: number; problems: string[] }> {
+  return withSite(browser, bin, 'every block', async ({ base, editor }) => {
+    const problems = new Set<string>();
+    const tabs = [...SITE_SCREENS, ...SETTINGS_SCREENS];
+    for (const tab of tabs) {
+      for (const width of [390, 1280]) {
+        await editor.setViewportSize({ width, height: 900 });
+        await editor.goto(`${base}/editor/?tab=${encodeURIComponent(tab)}`);
+        await editor.locator('h1').first().waitFor();
+        await editor.waitForLoadState('networkidle');
+        const before = await editor.evaluate(textSizes);
+        await editor.evaluate(() => void (document.documentElement.style.fontSize = '200%'));
+        const after = await editor.evaluate(textSizes);
+        after.forEach(([text, size], i) => {
+          const [same, was] = before[i] ?? [];
+          // The title of a screen is a little larger on a wide one already, and has less to grow.
+          if (same === text && size < was! * 1.75) problems.add(`${tab} at ${width}: ${text} stays at ${size}px`);
+        });
+        for (const problem of await editor.evaluate(checkScreen, { headings: false })) {
+          if (/too wide/.test(problem)) problems.add(`${tab} at ${width}: ${problem}`);
+        }
+        for (const problem of await editor.evaluate(printedOver)) problems.add(`${tab} at ${width}: ${problem}`);
+      }
+    }
+    return { opened: tabs.length, problems: [...problems] };
   });
 }
 

@@ -184,7 +184,7 @@ async fn hours_that_an_example_has_too_are_ones_own_once_they_are_given() {
 /// What the check before publishing calls made up is what this list says.
 #[tokio::test]
 async fn every_starter_says_what_is_made_up_on_its_pages() {
-    for starter in crate::templates::list().unwrap() {
+    for starter in crate::templates::list(None).unwrap() {
         let (_app, owner) = of(&starter.id).await;
         let start = owner.get("/sites/s/start").await.expect(200).json();
         for page in start["pages"].as_array().unwrap() {
@@ -448,7 +448,7 @@ fn free(start: &Value) -> Vec<&str> {
 /// promises that nobody has looked at. The panel says the same of each page.
 #[tokio::test]
 async fn only_the_words_of_the_chosen_trade_go_online_by_themselves() {
-    for starter in crate::templates::list().unwrap() {
+    for starter in crate::templates::list(None).unwrap() {
         let id = &starter.id;
         let (app, owner, path) = made_from(id).await;
         let mut start = owner.get(&path).await.expect(200).json();
@@ -964,6 +964,42 @@ async fn a_site_on_one_computer_does_not_say_that_visitors_see_it() {
         let said = crate::publish::only_here(&state, SITE).await.unwrap();
         assert_eq!(said, here, "{origin}");
     }
+}
+
+/// An address in the settings is a plan until the domain leads here. What shows
+/// the site opens where it is until then.
+#[tokio::test]
+async fn the_site_opens_at_the_editor_until_somebody_comes_by_its_address() {
+    let app = App::new().await;
+    let owner = app.person("ada", "owner").await;
+    let page = app.page("about").await;
+    let path = format!("/pages/{page}");
+    owner
+        .patch(
+            "/sites/s",
+            json!({ "publicUrl": "https://www.oak.example" }),
+        )
+        .await
+        .expect(200);
+    let said = owner.publish(&path).await.expect(200).json();
+    assert_eq!(said["url"], "https://www.oak.example/about/");
+    assert_eq!(said["open"], "/about/");
+    let opens = || async {
+        let live = owner.get(&format!("{path}/live")).await.expect(200).json();
+        let sites = owner.get("/sites").await.expect(200).json();
+        [live["open"].clone(), sites["sites"][0]["openUrl"].clone()]
+    };
+    assert_eq!(opens().await, ["/about/", "/"]);
+
+    // By another name, and to nothing that is there.
+    app.come_by("oak.example", "/about/").await.expect(200);
+    app.come_by("www.oak.example", "/nothing/")
+        .await
+        .expect(404);
+    assert_eq!(opens().await, ["/about/", "/"]);
+    app.come_by("www.oak.example", "/about/").await.expect(200);
+    let public = ["https://www.oak.example/about/", "https://www.oak.example"];
+    assert_eq!(opens().await, public);
 }
 
 /// A starter for one trade needs only the details of the place: what it says

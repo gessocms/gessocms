@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { compareMirrored, translateSite } from '../support/site-languages.ts';
+import { compareMirrored, publishTranslations, translateSite } from '../support/site-languages.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -22,6 +22,24 @@ test('a site gets another language, and a translated page is found by visitors a
     scripts: 0,
     dialog: 3,
     problems: [],
+    errors: [],
+  });
+});
+
+test('translated pages go online together, with links to their language', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  const browser = surfaceOf(engine)?.context().browser();
+  if (!browser) throw new Error('no live browser');
+  const { pages, ...seen } = await publishTranslations(browser, BIN);
+  expect(seen).toEqual({
+    before: [],
+    offered: true,
+    after: ['en', 'pt'],
+    again: 0,
+    went: `${Number(pages) - 1} pages are online.`,
+    live: Array(Number(pages)).fill(200),
+    chosen: '2 pages chosen',
+    stopped: 0,
     errors: [],
   });
 });

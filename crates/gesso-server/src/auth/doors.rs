@@ -709,6 +709,7 @@ const EDITOR: &[Line] = &[
     ),
     ("GET", "/sites/{site_id}/items", Any, Asks),
     ("GET", "/sites/{site_id}/languages/{lang}", Any, Asks),
+    ("GET", "/sites/{site_id}/languages/{lang}/drafts", Any, Asks),
     ("GET", "/sites/{site_id}/locations", Any, Asks),
     ("GET", "/sites/{site_id}/locations/added", Any, Whole),
     ("GET", "/sites/{site_id}/locations/changes", Any, Whole),
@@ -808,6 +809,9 @@ const EDITOR: &[Line] = &[
         Whole,
     ),
     ("GET", "/sites/{site_id}/pages", Any, Asks),
+    // Each action asks for its own right.
+    ("POST", "/sites/{site_id}/pages/bulk", May(Edit), Asks),
+    ("POST", "/sites/{site_id}/pages/drafts", May(Edit), Asks),
     ("GET", "/sites/{site_id}/pages/trashed", Any, Asks),
     (
         "GET",

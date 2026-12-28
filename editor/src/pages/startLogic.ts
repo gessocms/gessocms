@@ -34,6 +34,8 @@ export interface StartState {
   /** A page has a place for a map of the address. */
   map: boolean;
   mapOn: boolean;
+  /** The words of the example are English, whatever the language of the site. */
+  inEnglish: boolean;
   pages: StartPage[];
   more: boolean;
   exampleItems: number;

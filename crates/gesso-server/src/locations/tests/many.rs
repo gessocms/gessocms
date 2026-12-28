@@ -163,7 +163,7 @@ async fn a_change_whose_place_is_taken_away_is_named_and_does_not_say_that_it_is
     chain.draw(&json!(tree)).await;
     let layout = format!("/pages/{}", chain.layout);
     let found = chain.finding(&layout, "local_changes").await.unwrap();
-    assert_eq!(found["message"], "Changes for many that stand in a place that this version no longer has: 1 (A change). They are kept, but visitors do not see them.");
+    assert_eq!(found["message"], "Changes for many that are in a place that this version no longer has: 1 (A change). They are kept, but visitors do not see them.");
     assert_eq!(found["changes"][0]["title"], "A change");
     chain.publish_layout().await;
     let change = &chain.changes().await[0];

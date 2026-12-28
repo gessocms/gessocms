@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import type { Node } from '../state/types';
 
 vi.stubGlobal('CSSStyleSheet', class { replaceSync() {} });
-const { cellBeside, gapAt, inOrder, repeating } = await import('./hands');
+const { cellBeside, gapAt, hands, inOrder, repeating } = await import('./hands');
 const { plainWords } = await import('../layers/clip');
 
 const node = (id: string, kind: string, props: object = {}, children: Node[] = []) => ({ id, kind, props, style: {}, children }) as unknown as Node;
@@ -43,4 +43,29 @@ it('goes from cell to cell with Tab, and to one more row after the last', () => 
   expect(['a1', 'a2t', 'b1', 'b2t'].map((id) => from(id, 1))).toEqual(['a2t', 'b1', 'b2t', 'b']);
   expect(['b2t', 'b1', 'a2t', 'a1'].map((id) => from(id, -1))).toEqual(['b1', 'a2t', 'a1', 'nowhere']);
   expect([from('c', 1), from('t', 1), from('a', 1)]).toEqual([null, null, null]);
+});
+
+it('has other tools the moment somebody goes from Build to Edit', () => {
+  // The sheet is a stand-in, which a shadow root of jsdom does not take.
+  Object.defineProperty(ShadowRoot.prototype, 'adoptedStyleSheets', { configurable: true, set() {} });
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  Element.prototype.checkVisibility ??= () => true;
+  const page = document.body.appendChild(document.createElement('div'));
+  const ui = document.body.appendChild(document.createElement('div'));
+  const title = page.appendChild(document.createElement('h1'));
+  const tree = node('page', 'page', {}, [node('h', 'heading', { text: 'Hello' }), node('t', 'text', { text: 'More' })]);
+  let direct = false;
+  const at = { left: 10, top: 100, right: 210, bottom: 140, width: 200, height: 40 };
+  const made = hands({
+    page, ui, now: () => ({ tree, id: 'h', direct, writing: '', editable: true, design: true, ai: false }),
+    find: () => title, at: () => null, box: () => title, framed: () => at, from: () => null, pick() {}, write() {}, send() {},
+  } as unknown as Parameters<typeof hands>[0]);
+  const names = () => [...ui.querySelectorAll('*')].flatMap((el) => [...(el.shadowRoot ?? el).querySelectorAll('.bar button')]).map((b) => b.getAttribute('aria-label') ?? b.textContent);
+  made.changed();
+  made.paint();
+  expect(names()).toContain('Duplicate');
+  direct = true;
+  made.paint();
+  expect(names()).not.toContain('Duplicate');
+  expect(names()).toContain('Remove');
 });

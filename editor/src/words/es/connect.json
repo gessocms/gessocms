@@ -408,7 +408,7 @@
     "una aplicación de este equipo ({host})"
   ],
   "words.another_site_or_a_sign": [
-    "Another site or a sign-in page may stand in front of this one. The setting GESSO_ORIGIN has to be the address of the editor.",
+    "There may be another site or a sign-in page in front of this one. The setting GESSO_ORIGIN has to be the address of the editor.",
     "Puede que otro sitio o una página de inicio de sesión esté delante de este. El ajuste GESSO_ORIGIN debe ser la dirección del editor."
   ],
   "words.any_program_on_this_computer": [
@@ -592,8 +592,8 @@
     "Pide volver a"
   ],
   "words.it_can_also_publish_changes": [
-    "It can also publish changes that a person has kept. Nothing goes live that nobody looked at.",
-    "También puede publicar cambios que una persona haya conservado. No se publica nada que nadie haya mirado."
+    "It can also publish changes that a person has kept, on pages that visitors see already. The first time, a person publishes a page.",
+    "También puede publicar cambios que una persona haya conservado, en páginas que los visitantes ya ven. La primera vez, la página la publica una persona."
   ],
   "words.it_can_also_suggest_changes": [
     "It can also suggest changes. Nothing changes until a person keeps them. A text is then in the draft, and visitors read it once somebody publishes it. A menu, a design or a page for the trash changes your site as soon as somebody keeps it.",

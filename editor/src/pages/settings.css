@@ -1,14 +1,15 @@
-.settings-panel, .settings-screen > .screen-body { display: grid; gap: var(--space-6); }
+/* A column no wider than the screen, however long an address in it is or how large the text. */
+.settings-panel, .settings-screen > .screen-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
 .settings-screen > .screen-body > .screen-about { margin: 0; }
 .settings-row, .settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .dashboard :is(.settings-panel, .settings-screen) p { margin: 0; max-width: 46rem; font-size: var(--text-body); }
 .dashboard :is(.settings-panel, .settings-screen) p:not([role=alert]) { color: var(--muted); }
 .settings-card, .settings-secret {
-  display: grid; gap: var(--space-4); min-width: 0;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); min-width: 0;
   padding: var(--space-6); border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface);
 }
 .settings-card h2, .settings-secret h2, .settings-row h2 { margin: 0; font-size: var(--text-lead); overflow-wrap: anywhere; }
-.settings-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); }
+.settings-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
 .settings-row { justify-content: space-between; align-items: flex-start; }
 .settings-list > .settings-row:not(:has(p, h2, h3)) { flex-flow: row; align-items: center; }
 .settings-row > :first-child { flex: 1 1 260px; min-width: 0; }
@@ -16,7 +17,7 @@
 .settings-card .settings-events { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: var(--space-2) var(--space-4); margin: 0; padding: 0; border: 0; }
 .settings-events legend { padding: 0; margin-bottom: var(--space-2); font-weight: var(--medium); }
 .settings-events label, .settings-card label { display: flex; align-items: center; gap: var(--space-2); }
-.settings-card > label { display: grid; gap: var(--space-2); }
+.settings-card > label { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
 .settings-secret .g-input, .settings-card .g-input { width: 100%; }
 .settings-secret .g-input { font-family: var(--mono); }
 .settings-card .zone-days p { margin: 0 0 var(--space-3); }
@@ -26,10 +27,10 @@
   border-radius: var(--radius-control); background: var(--wash); font-size: var(--text-caption);
 }
 .settings-card code { font-family: var(--mono); font-size: var(--text-caption); }
-.settings-card :is(p, code) { overflow-wrap: anywhere; }
-.settings-deliveries { display: grid; gap: var(--space-3); }
+:is(.settings-card :is(p, code), .settings-note code) { overflow-wrap: anywhere; }
+.settings-deliveries { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
 .settings-filters { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-4); }
-.settings-filters label { display: grid; gap: var(--space-2); }
+.settings-filters label { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
 .settings-filters :is(input:not([type=checkbox]), select) { height: 40px; }
 .settings-filters .check { min-height: 40px; }
 .settings-payload { max-height: 40vh; margin: 0; padding: var(--space-4); overflow: auto; background: var(--wash); font-size: var(--text-caption); }
@@ -37,21 +38,21 @@
 .settings-wide td > time { white-space: nowrap; }
 .settings-deliveries small { display: block; color: var(--muted); }
 .approval-dialog, .request-dialog { white-space: normal; }
-.approval-dialog .g-dialog__body, .request-dialog .g-dialog__body, .approval-dialog form { display: grid; gap: var(--space-4); }
+.approval-dialog .g-dialog__body, .request-dialog .g-dialog__body, .approval-dialog form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
 .approval-dialog p, .request-dialog p { margin: 0; }
 .approval-dialog form { justify-items: start; margin-top: var(--space-3); }
-.approval-dialog label, .request-dialog label { display: grid; gap: var(--space-2); width: 100%; }
+.approval-dialog label, .request-dialog label { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); width: 100%; }
 .approval-dialog textarea, .request-dialog textarea { padding: 10px; color: inherit; font: inherit; border: 1px solid var(--line); border-radius: var(--radius-control); resize: vertical; }
-.request-replaces { display: grid; gap: var(--space-2); }
+.request-replaces { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
 .request-dialog blockquote { margin: 0; padding: 10px 14px; border-left: 2px solid var(--line); white-space: pre-wrap; }
 .request-dialog td { min-width: 5.5rem; max-width: 16rem; overflow-wrap: anywhere; white-space: pre-line; }
 .request-dialog { width: min(760px, calc(100% - 32px)); }
 .settings-card small, .settings-note { color: var(--muted); font-size: var(--text-caption); line-height: var(--leading-body); }
 .settings-card :is(.g-select, small) { max-width: 46rem; }
-.settings-section { display: grid; gap: var(--space-4); }
+.settings-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
 .settings-section h2, .settings-row h3 { margin: 0; font-size: var(--text-lead); }
 .settings-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--line); }
-.settings-fields > label { display: grid; align-content: start; gap: var(--space-2); }
+.settings-fields > label { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--space-2); }
 .settings-fields > :is(.check, .settings-actions) { display: flex; grid-column: 1 / -1; }
 .dashboard :is(.settings-panel, .settings-screen) .host-state { display: flex; gap: var(--space-2); align-items: baseline; color: var(--ink); }
 .host-state::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }

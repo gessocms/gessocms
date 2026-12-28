@@ -268,7 +268,7 @@ impl Undo<'_> {
         }
         if !now.lets_go(tx, site).await? {
             return Ok(Some(
-                "Pages that stay use these colours, so they stay.".to_owned(),
+                "Pages that stay use these colors, so they stay.".to_owned(),
             ));
         }
         let actor = Actor {

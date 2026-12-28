@@ -1054,3 +1054,156 @@ async fn a_link_leads_to_the_translation_as_soon_as_that_is_online() {
     leads("/about#team");
     paper.app.same_as_a_full_build().await;
 }
+
+impl Paper {
+    /// Both pages in Spanish, and neither online.
+    async fn waiting() -> (Self, String, String) {
+        let paper = Self::new().await;
+        let mut look = paper.look().await;
+        look["header"]["languages"] = json!(false);
+        let before = paper.app.state.rebuild.asked();
+        paper
+            .owner
+            .put("/sites/s/appearance", look)
+            .await
+            .expect(200);
+        paper.app.rebuilt(before).await;
+        paper.speak(json!(["es"])).await;
+        let mut ids = Vec::new();
+        for (page, title) in [(&paper.about, "Nosotros"), (&paper.home, "Inicio")] {
+            let texts = json!({ "$title": { "text": title },
+                "01J0000000000000000000000T.text": { "text": "Hola" } });
+            let path = format!("/pages/{page}/languages/es");
+            let made = paper.owner.post(&path, json!({ "texts": texts })).await;
+            let made = made.expect(201).json();
+            ids.push(made["own"]["id"].as_str().unwrap().to_owned());
+        }
+        let home = ids.pop().unwrap();
+        (paper, ids.pop().unwrap(), home)
+    }
+
+    async fn look(&self) -> Value {
+        self.owner
+            .get("/sites/s/appearance")
+            .await
+            .expect(200)
+            .json()
+    }
+}
+
+#[tokio::test]
+async fn all_translated_pages_go_online_together() {
+    let (paper, about, home) = Paper::waiting().await;
+    let owner = &paper.owner;
+    let asked = "/sites/s/languages/es/drafts";
+    let waiting = owner.get(asked).await.expect(200).json();
+    let state = |id: &str| {
+        let mut all = waiting["pages"].as_array().unwrap().iter();
+        all.find(|page| page["id"] == id).unwrap()["state"].clone()
+    };
+    // The button of the front page is still in English.
+    assert_eq!(
+        (state(&about), state(&home)),
+        (json!("done"), json!("missing"))
+    );
+    assert_eq!(waiting["more"], false);
+
+    let ids = json!([about, home]);
+    let told = json!({ "ids": ids });
+    let told = owner
+        .post("/sites/s/pages/drafts", told)
+        .await
+        .expect(200)
+        .json();
+    // Nothing leads to the other languages, and nobody has seen one of them.
+    assert_eq!(told["languages"], false, "{told}");
+    let alone = owner
+        .get(&format!("/pages/{about}/checks"))
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(alone["languages"], false);
+    let english = owner.get(&format!("/pages/{}/checks", paper.about)).await;
+    assert_eq!(english.expect(200).json()["languages"], Value::Null);
+    let chosen = told["chosen"].as_array().unwrap();
+    assert_eq!(chosen.len(), 2);
+    assert!(chosen.iter().all(|page| page["settled"] == false));
+    let seen: serde_json::Map<String, Value> = (chosen.iter())
+        .map(|page| {
+            (
+                page["id"].as_str().unwrap().to_owned(),
+                page["seen"].clone(),
+            )
+        })
+        .collect();
+
+    // Whoever may only write cannot, and what has changed since then stays.
+    let kim = paper.app.person("kim", "contributor").await;
+    let all = json!({ "action": "publish", "ids": ids, "seen": seen, "languages": true });
+    kim.post("/sites/s/pages/bulk", all.clone())
+        .await
+        .expect(403);
+    let title = json!({ "title": "Quiénes somos" });
+    owner
+        .patch(&format!("/pages/{about}"), title)
+        .await
+        .expect(200);
+    let before = paper.app.state.rebuild.asked();
+    let went = owner
+        .post("/sites/s/pages/bulk", all)
+        .await
+        .expect(200)
+        .json();
+    paper.app.rebuilt(before).await;
+    assert_eq!(
+        (&went["done"], &went["failed"]),
+        (&json!(1), &json!(1)),
+        "{went}"
+    );
+    assert_eq!(went["results"][0]["error"]["error"], "moved", "{went}");
+    assert_eq!(went["results"][1], json!({ "id": home, "ok": true }));
+    assert!(paper.there("es/index.html") && !paper.there("es/nosotros/index.html"));
+    assert_eq!(paper.look().await["header"]["languages"], true);
+    assert!(paper.read("index.html").contains("href=\"/es/\""));
+
+    let left = owner.get(asked).await.expect(200).json();
+    assert_eq!(left["pages"].as_array().unwrap().len(), 1, "{left}");
+    let told = json!({ "ids": [about, home] });
+    let told = owner
+        .post("/sites/s/pages/drafts", told)
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(told["languages"], Value::Null);
+    assert_eq!(told["chosen"][1]["settled"], true);
+}
+
+#[tokio::test]
+async fn every_page_needs_its_own_approval_and_the_header_too() {
+    let (paper, about, home) = Paper::waiting().await;
+    let own = json!({ "requireApproval": true });
+    paper.owner.put("/sites/s/policy", own).await.expect(200);
+    let ids = json!([about, home]);
+    let told = json!({ "ids": ids });
+    let told = paper.owner.post("/sites/s/pages/drafts", told).await;
+    let told = told.expect(200).json();
+    assert_eq!(told["languages"], Value::Null, "{told}");
+    let review = |page: &Value| page["review"] == true;
+    assert!(told["chosen"].as_array().unwrap().iter().all(review));
+    let ed = paper.app.person("ed", "editor").await;
+    let all = json!({ "action": "publish", "ids": ids });
+    let went = ed.post("/sites/s/pages/bulk", all).await.expect(200).json();
+    assert_eq!(went["done"], 0, "{went}");
+    for result in went["results"].as_array().unwrap() {
+        assert_eq!(result["error"]["error"], "approval_required", "{went}");
+    }
+    // What is offline needs none to be thrown away. What visitors see does.
+    let away = json!({ "action": "trash", "ids": [about, paper.about] });
+    let went = ed
+        .post("/sites/s/pages/bulk", away)
+        .await
+        .expect(200)
+        .json();
+    let ok = |at: usize| went["results"][at]["ok"] == true;
+    assert!(ok(0) && !ok(1), "{went}");
+}

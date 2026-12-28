@@ -616,8 +616,8 @@
     "Reintentar"
   ],
   "uploads.upload_again": [
-    "Upload {name} again",
-    "Subir {name} de nuevo"
+    "Try again: {name}",
+    "Reintentar: {name}"
   ],
   "uploads.upload_of": [
     "Upload of {name}",

@@ -60,6 +60,8 @@ struct Has {
     form: Option<String>,
     /// One's own details.
     known: BTreeMap<Fact, String>,
+    /// The language that its first words are in. English without one.
+    lang: Option<&'static str>,
 }
 
 impl Has {
@@ -68,7 +70,9 @@ impl Has {
         let form =
             "SELECT id FROM forms WHERE site_id = ? AND active = 1 ORDER BY created_at, id LIMIT 1";
         let form = sqlx::query_scalar(form).bind(site);
+        let found = gesso_db::sites::get_in(conn, site).await?;
         Ok(Self {
+            lang: found.and_then(|site| crate::templates::spoken(&site.settings)),
             posts: posts(&schema),
             form: form.fetch_optional(&mut *conn).await?,
             known: crate::start::known(conn, site).await?,
@@ -80,9 +84,10 @@ impl Has {
         let own = own
             .into_iter()
             .filter(|(name, _)| section.texts.contains_key(*name));
-        let mut out: Texts = own
-            .filter_map(|(name, value)| Some((name.to_owned(), Said::Words(value.clone()?))))
-            .collect();
+        let mut out = section.texts_in(self.lang);
+        out.extend(
+            own.filter_map(|(name, value)| Some((name.to_owned(), Said::Words(value.clone()?)))),
+        );
         for (name, text) in &section.texts {
             match &text.default {
                 Said::Words(words) => {
@@ -106,16 +111,20 @@ impl Has {
                         continue;
                     }
                     // The first place is the one that is known.
-                    let mut entries = entries.clone();
-                    let mut found = false;
-                    for said in entries.iter_mut().take(1).flat_map(|e| e.values_mut()) {
-                        if let Some((_, own)) = self.known(said) {
-                            *said = own.to_owned();
-                            found = true;
-                        }
+                    let first = entries.first().into_iter().flatten();
+                    let found: Vec<_> = first
+                        .filter_map(|(key, said)| Some((key, self.known(said)?.1)))
+                        .collect();
+                    if found.is_empty() {
+                        continue;
                     }
-                    if found {
-                        out.insert(name.clone(), Said::Entries(entries));
+                    let said = out
+                        .entry(name.clone())
+                        .or_insert_with(|| text.default.clone());
+                    if let Said::Entries(entries) = said {
+                        for (key, own) in found {
+                            entries[0].insert(key.clone(), own.to_owned());
+                        }
                     }
                 }
             }
@@ -147,7 +156,7 @@ pub(crate) async fn page_of(
     }
     // It says more about the page that this one is.
     if let Some(first) = children.first_mut() {
-        without_link(first, "/about");
+        without_link(first, sections::say(has.lang, "/about"));
     }
     if let Some(heading) = children.first_mut().and_then(first_heading) {
         heading.props.insert("text".into(), json!(title));
@@ -271,7 +280,7 @@ async fn preview(
     let mut node = section
         .build(&has.texts(section), std::iter::empty())
         .map_err(|_| ApiError::internal())?;
-    fill_in(&mut node, has.posts.is_some());
+    fill_in(&mut node, has.posts.is_some(), has.lang);
     let (tree, seo) = to_stored(&node);
     let row = Row::new(PublishedRow {
         id: node.id.clone(),
@@ -341,7 +350,7 @@ async fn preview(
 
 /// Put something in the places that somebody fills later: a tinted box for a
 /// picture and for a map, a form, and posts when there are none.
-fn fill_in(node: &mut Node, has_posts: bool) {
+fn fill_in(node: &mut Node, has_posts: bool, lang: Option<&str>) {
     let empty = |prop: &str| !node.props.contains_key(prop);
     match node.kind.as_str() {
         "image" if empty("src") => stand_in(node, "auto"),
@@ -355,13 +364,14 @@ fn fill_in(node: &mut Node, has_posts: bool) {
             let most = list.and_then(|list| list.limit).unwrap_or(3);
             let entry = std::mem::take(&mut node.children);
             for _ in 0..most.min(3) {
-                node.children.extend(entry.iter().map(unbound));
+                node.children
+                    .extend(entry.iter().map(|node| unbound(node, lang)));
             }
         }
         _ => {}
     }
     for child in &mut node.children {
-        fill_in(child, has_posts);
+        fill_in(child, has_posts, lang);
     }
 }
 
@@ -379,19 +389,28 @@ fn stand_in(node: &mut Node, ratio: &str) {
 }
 
 /// `node` as it looks with a post in it.
-fn unbound(node: &Node) -> Node {
+fn unbound(node: &Node, lang: Option<&str>) -> Node {
     let mut node = node.clone();
     node.id = gesso_core::content::new_id();
     let bound = node.binding.take();
     if let Some(field) = bound.and_then(|binding| binding.field) {
+        let (title, day) = match lang {
+            Some("pt-BR") => ("O título de um post", "4 de março de 2026"),
+            Some("es") => ("El título de una entrada", "4 de marzo de 2026"),
+            _ => ("The title of a post", "4 March 2026"),
+        };
         let words = match field.as_str() {
-            "$title" => "The title of a post",
-            _ => "4 March 2026",
+            "$title" => title,
+            _ => day,
         };
         node.props.remove("format");
         node.props.insert("text".into(), Value::from(words));
     }
-    node.children = node.children.iter().map(unbound).collect();
+    node.children = node
+        .children
+        .iter()
+        .map(|child| unbound(child, lang))
+        .collect();
     node
 }
 

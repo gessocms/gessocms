@@ -34,6 +34,7 @@ Dates that came with an [import](@/run/import.md) and were only a day at the old
 
 ## If it went wrong
 
+- **View opens the address of the editor?** The web address does not lead to the site yet, or nobody has come by it since Gesso started. [Put your site on the internet](@/run/internet.md), then open the web address once.
 - **Shared links have no picture, or there is no sitemap?** The web address is empty.
 - **You cannot open this screen?** Settings are for owners.
 - **Everything asks for a reason?** The site [asks for approval](@/run/approval.md), and these settings count from the moment you save.

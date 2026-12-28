@@ -65,8 +65,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub use build::publish_site;
 pub(crate) use draft::{
-    but_me_in, checks_if, draft_html, held, offers, page_path, preview_as, samples as whole, shown,
-    with_change, Others,
+    but_me_in, checks_if, draft_html, held, offers, offers_of_pages, page_path, preview_as,
+    samples as whole, shown, with_change, Others,
 };
 pub(crate) use jobs::last_build;
 pub use jobs::Rebuild;
@@ -382,6 +382,9 @@ struct PublishBody {
     /// unless it is there.
     #[serde(default)]
     menu: bool,
+    /// Lead to the other languages from the header.
+    #[serde(default)]
+    languages: bool,
     /// Everything of the example that the screen named on these pages. More
     /// than that does not go online.
     example: Option<Vec<Sample>>,
@@ -478,8 +481,8 @@ async fn publish(
     if body.with.len() > MAX_WITH {
         return Err(too_many());
     }
-    // The menu belongs to the whole site.
-    if body.menu && user.0.reach().is_limited() {
+    // The menu and the header belong to the whole site.
+    if (body.menu || body.languages) && user.0.reach().is_limited() {
         return Err(ApiError::outside().into());
     }
     let mut tx = user.begin(&state.pool).await?;
@@ -512,6 +515,9 @@ async fn publish(
     if body.menu {
         menu_too(&mut tx, &user, &bypass, actor, &about).await?;
     }
+    if body.languages {
+        languages_too(&mut tx, &user, &bypass, actor, &about.site).await?;
+    }
     // What was public until now can go back online with one step.
     let before = Went::default();
     let before = versions::keep_live_in(&mut tx, &about.site, &target, before).await?;
@@ -533,13 +539,15 @@ async fn publish(
         _ => false,
     };
     let standing = gesso_db::standing::of(&mut tx, &target).await?;
-    let live = version.is_some() || body.menu || !body.with.is_empty();
+    let around = body.menu || body.languages;
+    let live = version.is_some() || around || !body.with.is_empty();
     let owed = owe_if(&state, live);
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
     let (exported, error) = owed.pay_and_tell().await;
     let missing = media::missing_images(&state, &draft).await?;
     let (path, url) = address_of(&state, &about).await?;
+    let open = to_open(&state, path.clone(), url.clone()).await?;
     let only_here = only_here(&state, &about.site).await?;
     let slug = Some(&about.slug).filter(|slug| is_address(slug));
     Ok(Json(json!({
@@ -557,6 +565,7 @@ async fn publish(
         "missingImages": missing,
         "path": path,
         "url": url,
+        "open": open,
         // Visitors cannot open that yet.
         "onlyHere": only_here,
     })))
@@ -655,6 +664,21 @@ async fn menu_too(
     }
     let (title, slug, online) = page;
     crate::appearance::add_to_menu_in(conn, actor, &about.site, (title, slug), !online).await
+}
+
+/// Lead to the other languages from the header in the same step. Like the menu,
+/// it is for whoever may publish.
+pub(crate) async fn languages_too(
+    conn: &mut sqlx::SqliteConnection,
+    user: &AuthUser,
+    bypass: &Bypass,
+    actor: Actor<'_>,
+    site: &str,
+) -> Res<()> {
+    if gesso_db::approvals::required(conn, site).await? {
+        bypass.admit(conn, user, site, "appearance.update").await?;
+    }
+    crate::appearance::languages::link_in(conn, actor, site).await
 }
 
 /// Publish a draft, end its schedule, record it and tell the webhooks. An item
@@ -844,6 +868,35 @@ pub(crate) async fn address_of_site(
     Ok((!address.is_empty()).then_some(address))
 }
 
+/// Whether the public address of a site already leads somebody to it, as far as
+/// Gesso knows: the editor is used at it, a visitor came by its name, or a host
+/// has the site. Until then only the address of the editor shows the site.
+pub(crate) async fn answers(state: &AppState, address: &str) -> Result<bool, ApiError> {
+    let address = url::Url::parse(address).ok();
+    let Some(name) = address.as_ref().and_then(url::Url::host_str) else {
+        return Ok(false);
+    };
+    let own = crate::http::origin_host(&state.origin);
+    if own.is_some_and(|own| own.eq_ignore_ascii_case(name)) || state.site_cache.names.has(name) {
+        return Ok(true);
+    }
+    let hosts = gesso_db::deploy::list(&state.pool).await?;
+    Ok(hosts.iter().any(|host| host.last_deployed_at.is_some()))
+}
+
+/// What a button that shows something live opens: its public address once that
+/// answers, and the path at the editor until then.
+async fn to_open(
+    state: &AppState,
+    path: Option<String>,
+    url: Option<String>,
+) -> Result<Option<String>, ApiError> {
+    match url {
+        Some(url) if answers(state, &url).await? => Ok(Some(url)),
+        _ => Ok(path),
+    }
+}
+
 /// Whether nobody but this computer can open the site as far as Gesso knows: it answers at
 /// `localhost`, has no public address, and was never sent to a host.
 pub(crate) async fn only_here(state: &AppState, site: &str) -> Result<bool, ApiError> {
@@ -860,7 +913,7 @@ pub(crate) async fn only_here(state: &AppState, site: &str) -> Result<bool, ApiE
     Ok(hosts.iter().all(|host| host.last_deployed_at.is_none()))
 }
 
-/// The link to a page or an item as visitors see it now; `None` when it has no
+/// What shows a page or an item as visitors see it now; `None` when it has no
 /// page on the site.
 pub(crate) async fn live_link(
     state: &AppState,
@@ -870,7 +923,7 @@ pub(crate) async fn live_link(
     let about = Facts::of(&mut conn, target).await?;
     drop(conn);
     let (path, url) = address_of(state, &about).await?;
-    Ok(url.or(path))
+    to_open(state, path, url).await
 }
 
 /// Where visitors find a page or an item now, whatever its draft says, and what
@@ -891,6 +944,7 @@ async fn live_address(
     let about = Facts::from_info(target, about);
     let (front, live) = gesso_db::pages::front(&state.pool, &about.site).await?;
     let (path, url) = address_of(&state, &about).await?;
+    let open = to_open(&state, path.clone(), url.clone()).await?;
     let home = path.as_deref() == Some("/");
     let others = if home {
         gesso_db::pages::other_live(&state.pool, &about.site, &about.target.id).await?
@@ -904,6 +958,7 @@ async fn live_address(
     Ok(Json(json!({
         "path": path,
         "url": url,
+        "open": open,
         "home": home,
         "pages": pages,
         "front": front,

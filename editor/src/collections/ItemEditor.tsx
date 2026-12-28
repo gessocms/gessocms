@@ -196,7 +196,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   useEffect(() => {
     void readSite(siteId).then((s) => {
       knowZone(s.timeZone);
-      setSite({ name: s.name, url: s.effectiveUrl ?? s.publicUrl });
+      setSite({ name: s.name, url: s.effectiveUrl ?? s.publicUrl, open: s.openUrl });
     }, () => {});
   }, [siteId]);
   // The search leads to the field that has the words.
@@ -413,7 +413,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const schedules = !item.gone && publisher && ready && !clean;
   const sends = !item.gone && !(publisher && ready) && !deciding && approval?.can_submit && !clean;
   const look = () => show({ what: 'publish' });
-  const visible = doc.live && doc.path ? (site?.url?.replace(/\/$/, '') ?? '') + doc.path : undefined;
+  const visible = doc.live && doc.path ? (site?.open.replace(/\/$/, '') ?? '') + doc.path : undefined;
   // The button that published is gone, and with it the place of the keyboard.
   const seen = useRef<HTMLAnchorElement>(null);
   const waited = useRef('');

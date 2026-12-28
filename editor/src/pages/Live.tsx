@@ -127,7 +127,7 @@ export function Live() {
     }
   }
   if (!went && !news && !repaired) return null;
-  const link = result?.path && (result.url ?? new URL(result.path, location.origin).href);
+  const link = result?.path && new URL(result.open ?? result.path, location.origin).href;
   const title = said ? said.title : failed
     ? t('pages.Live.the_live_site_was_not')
     : state === 'building'
@@ -179,7 +179,7 @@ export function Live() {
         {went?.undo && <Button onClick={() => { went.undo!(); dismiss(); }}>{t('pages.Live.undo')}</Button>}
         {!failed && link && <a class="g-button" href={link} target="_blank" rel="noopener">{t('publish.said.view')}</a>}
         {!failed && link && went?.what === 'online' && (
-          <Button variant="ghost" class="live-copy" onClick={() => navigator.clipboard.writeText(link).then(() => copy(t('pages.Live.copied')), () => copy(t('pages.Live.copy_it_from_the_page')))}>
+          <Button variant="ghost" class="live-copy" onClick={() => navigator.clipboard.writeText(result!.url ?? link).then(() => copy(t('pages.Live.copied')), () => copy(t('pages.Live.copy_it_from_the_page')))}>
             {copied || t('pages.Live.copy_link')}
           </Button>
         )}

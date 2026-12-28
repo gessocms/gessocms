@@ -13,6 +13,11 @@
 //! pictures. `local-business.json` with the kind `hair` is the starter
 //! `local-business-hair`.
 //!
+//! `templates/words/es.json` has every one of these words in Spanish, and
+//! `pt-BR.json` in Portuguese: `texts` by the English text, and `addresses` by
+//! one part of a path. A site in one of these languages gets the same starter
+//! in its own words, so there is one layout for all of them.
+//!
 //! Whatever a page says counts as made up until somebody changes it. `samples`
 //! names the facts among these texts, and `fits` what is true on any site. Of
 //! a starter for one `trade`, the other texts are suggestions: they do not keep
@@ -39,6 +44,7 @@ use gesso_core::content::{
     FieldOptions, FieldType, Item, ItemStatus, Node, Page, Settings, Shape, SortKey, MAX_NAME_LEN,
     PUBLISHED_AT,
 };
+use gesso_core::languages;
 use gesso_core::sections::Sample;
 use gesso_db::published::{Approval, PublishedItem, PublishedPage};
 use gesso_db::rights::{Because, Right};
@@ -288,39 +294,246 @@ pub fn router() -> Router<AppState> {
 }
 
 /// Every shipped template and each of its kinds, sorted by id.
-pub fn list() -> Result<Vec<Template>, LoadError> {
+/// `lang` is one of [`gesso_core::languages::SPOKEN`], or English without one.
+pub fn list(lang: Option<&str>) -> Result<Vec<Template>, LoadError> {
+    let words = Words::of(lang)?;
     let mut out = Vec::new();
-    for name in Files::iter() {
-        let Some(stem) = name.strip_suffix(".json.br") else {
-            continue;
-        };
-        let file = Files::get(&name).ok_or(LoadError::Invalid("missing file"))?;
-        let mut text = Vec::new();
-        brotli::Decompressor::new(&*file.data, 16 * 1024)
-            .read_to_end(&mut text)
-            .map_err(|_| LoadError::Invalid("file"))?;
-        let template = parse(&text, stem)?;
-        for kind in &template.kinds {
-            out.push(of_kind(&text, &template, kind)?);
-        }
-        out.push(template);
+    for stem in stems() {
+        out.extend(read(&stem, words.as_ref())?);
     }
     out.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(out)
 }
 
-pub fn load(id: &str) -> Result<Template, LoadError> {
-    list()?
-        .into_iter()
-        .find(|t| t.id == id)
-        .ok_or(LoadError::NotFound)
+pub fn load(id: &str, lang: Option<&str>) -> Result<Template, LoadError> {
+    // `local-business-hair` stands in the file of `local-business`.
+    let of = |stem: &String| {
+        let rest = id.strip_prefix(&**stem);
+        rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
+    };
+    for stem in stems().filter(of) {
+        let found = read(&stem, Words::of(lang)?.as_ref())?;
+        if let Some(found) = found.into_iter().find(|t| t.id == id) {
+            return Ok(found);
+        }
+    }
+    Err(LoadError::NotFound)
+}
+
+fn stems() -> impl Iterator<Item = String> {
+    Files::iter().filter_map(|name| {
+        let stem = name.strip_suffix(".json.br")?;
+        (!stem.contains('/')).then(|| stem.to_owned())
+    })
+}
+
+fn unpacked(name: &str) -> Result<Value, LoadError> {
+    let file = Files::get(&format!("{name}.json.br")).ok_or(LoadError::Invalid("missing file"))?;
+    let mut text = Vec::new();
+    brotli::Decompressor::new(&*file.data, 16 * 1024)
+        .read_to_end(&mut text)
+        .map_err(|_| LoadError::Invalid("file"))?;
+    serde_json::from_slice(&text).map_err(|_| LoadError::Invalid("json"))
+}
+
+/// The starters in one file: itself, and one for each of its trades.
+fn read(stem: &str, words: Option<&Words>) -> Result<Vec<Template>, LoadError> {
+    let file = unpacked(stem)?;
+    let kinds: Vec<TemplateKind> = match file.get("kinds") {
+        Some(kinds) => serde_json::from_value(kinds.clone()),
+        None => Ok(Vec::new()),
+    }
+    .map_err(|_| LoadError::Invalid("json"))?;
+    let mut all = Vec::with_capacity(kinds.len() + 1);
+    for kind in &kinds {
+        all.push(of_kind(&file, kind)?);
+    }
+    all.push(file);
+    let all = all.into_iter().map(|mut one| {
+        if let Some(words) = words {
+            words.put(&mut one);
+        }
+        let id = one["id"].as_str().unwrap_or_default().to_owned();
+        parse(one, &id)
+    });
+    let all: Vec<Template> = all.collect::<Result<_, _>>()?;
+    match all.last() {
+        Some(own) if own.id == stem => Ok(all),
+        _ => Err(LoadError::Invalid("id")),
+    }
+}
+
+/// What the starters say in another language.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Words {
+    /// English text → its own.
+    texts: HashMap<String, String>,
+    /// One part of a path, as in `/first-steps`, or the name of a place on a
+    /// page → its own.
+    addresses: HashMap<String, String>,
+}
+
+/// Keys whose value is no word that anybody reads, but a name in the program.
+const NAMES: [&str; 29] = [
+    "day",
+    "id",
+    "kind",
+    "type",
+    "key",
+    "field",
+    "collection",
+    "what",
+    "look",
+    "icon",
+    "op",
+    "format",
+    "dir",
+    "font",
+    "ink",
+    "paper",
+    "accent",
+    "kit",
+    "block",
+    "how",
+    "repeats",
+    "title_field",
+    "datetime",
+    "opens",
+    "closes",
+    "published",
+    "local",
+    "marks",
+    "src",
+];
+
+/// What a string in the file of a starter is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Is {
+    Text,
+    /// A path or a part of one.
+    Address,
+    /// `{item:people/ann}`
+    Item,
+    /// `region:coast`, the locations with this value.
+    Group,
+    /// Its language does not matter.
+    Name,
+}
+
+impl Words {
+    fn of(lang: Option<&str>) -> Result<Option<Self>, LoadError> {
+        let Some(lang) = lang else { return Ok(None) };
+        let words = unpacked(&format!("words/{lang}"))?;
+        let words = serde_json::from_value(words).map_err(|_| LoadError::Invalid("words"))?;
+        Ok(Some(words))
+    }
+
+    /// Every string of a starter with what it is. The name and the description
+    /// of the starter itself are said by the editor.
+    fn each(file: &mut Value, see: &mut impl FnMut(&mut String, Is)) {
+        fn walk(value: &mut Value, path: &mut Vec<String>, see: &mut impl FnMut(&mut String, Is)) {
+            match value {
+                Value::String(text) => {
+                    let is = is(text, path);
+                    see(text, is);
+                }
+                Value::Array(all) => all.iter_mut().for_each(|value| walk(value, path, see)),
+                Value::Object(map) => {
+                    for (key, value) in map.iter_mut().filter(|(key, _)| *key != "style") {
+                        path.push(key.clone());
+                        walk(value, path, see);
+                        path.pop();
+                    }
+                }
+                _ => {}
+            }
+        }
+        fn is(text: &str, path: &[String]) -> Is {
+            let key = path.last().map_or("", String::as_str);
+            let above = path.iter().rev().nth(1).map_or("", String::as_str);
+            match (above, key) {
+                _ if text.starts_with("{item:") => Is::Item,
+                ("", "name" | "description") => Is::Name,
+                // What `picture:shop` is called, and the name of a list in the API.
+                ("pictures", "name") | ("collections", "slug") => Is::Name,
+                // The fields that say what search engines read.
+                ("seo", _) if path.first().is_some_and(|key| key == "collections") => Is::Name,
+                ("where", "groups") => Is::Group,
+                (_, "slug" | "route" | "href" | "anchor") => Is::Address,
+                (_, key) if NAMES.contains(&key) => Is::Name,
+                // `$title` is a field, `{today-3}` a day and `picture:shop` a file.
+                _ if ["$", "{today", "picture:", "form:"]
+                    .iter()
+                    .any(|with| text.starts_with(with) && !is_price(text)) =>
+                {
+                    Is::Name
+                }
+                _ => Is::Text,
+            }
+        }
+        /// `$8`, unlike `$title`.
+        fn is_price(text: &str) -> bool {
+            let number = text.strip_prefix('$');
+            number.is_some_and(|number| number.starts_with(|c: char| c.is_ascii_digit()))
+        }
+        walk(file, &mut Vec::new(), see);
+    }
+
+    /// A starter in these words. What has none stays as it is: a test finds it.
+    fn put(&self, file: &mut Value) {
+        Self::each(file, &mut |text, is| {
+            let own = match is {
+                Is::Name => None,
+                Is::Text => self.texts.get(text.as_str()).cloned(),
+                Is::Address => Some(self.path(text)),
+                Is::Item => text.rsplit_once('/').map(|(list, slug)| {
+                    let slug = self.path(slug.trim_end_matches('}'));
+                    format!("{list}/{slug}}}")
+                }),
+                Is::Group => self.group(text),
+            };
+            if let Some(own) = own {
+                *text = own;
+            }
+        });
+    }
+
+    fn path(&self, path: &str) -> String {
+        // `mailto:`, `tel:` and `author.$url` lead elsewhere.
+        if path.contains([':', '$', '{']) {
+            return path.to_owned();
+        }
+        let part = |part: &str| {
+            let own = self.addresses.get(part);
+            own.map_or(part, String::as_str).to_owned()
+        };
+        let page = |path: &str| path.split('/').map(part).collect::<Vec<_>>().join("/");
+        match path.split_once('#') {
+            Some((path, place)) => format!("{}#{}", page(path), part(place)),
+            None => page(path),
+        }
+    }
+
+    fn group(&self, name: &str) -> Option<String> {
+        let (field, _) = name.split_once(':')?;
+        let is_it = |text: &str| gesso_core::places::group(field, text).as_deref() == Some(name);
+        let (_, own) = self.texts.iter().find(|(text, _)| is_it(text))?;
+        gesso_core::places::group(field, own)
+    }
 }
 
 /// Copy a template onto `site_id`, giving every page and node a new ULID and
 /// putting the name of the site into its texts.
-pub fn instantiate(id: &str, site_id: &str, site_name: &str) -> Result<Instance, LoadError> {
+/// `lang` as for [`list`].
+pub fn instantiate(
+    id: &str,
+    site_id: &str,
+    site_name: &str,
+    lang: Option<&str>,
+) -> Result<Instance, LoadError> {
     validate_id(site_id).map_err(|_| LoadError::Invalid("site id"))?;
-    let template = load(id)?;
+    let template = load(id, lang)?;
     let now = gesso_db::now_ms();
     let mut names = Names {
         site: site_name,
@@ -347,7 +560,7 @@ pub fn instantiate(id: &str, site_id: &str, site_name: &str) -> Result<Instance,
     let mut places = Vec::new();
     let mut chain = Vec::new();
     for spec in &template.collections {
-        let (collection, fields) = materialize_collection(spec, site_id)?;
+        let (collection, fields) = materialize_collection(spec, site_id, lang)?;
         if let Some(kit) = &spec.kit {
             chain.push((kit.clone(), collection.id.clone()));
         }
@@ -413,7 +626,8 @@ pub async fn apply(
     let Some(site) = gesso_db::sites::get(pool, site_id).await.map_err(map_db)? else {
         return Err(LoadError::NotFound);
     };
-    let instance = instantiate(template_id, site_id, &site.name)?;
+    let lang = spoken(&site.settings);
+    let instance = instantiate(template_id, site_id, &site.name, lang)?;
     let mut tx = gesso_db::begin_immediate(pool).await.map_err(map_db)?;
 
     let page_slugs = gesso_db::pages::slugs_in(&mut tx, site_id)
@@ -539,14 +753,19 @@ fn map_db(err: gesso_db::DbError) -> LoadError {
 }
 
 /// The pictures that a starter puts into the library.
-pub(crate) fn pictures(template_id: &str) -> Result<Vec<Picture>, LoadError> {
-    let template = load(template_id)?;
+pub(crate) fn pictures(template_id: &str, lang: Option<&str>) -> Result<Vec<Picture>, LoadError> {
+    let template = load(template_id, lang)?;
     template.pictures.iter().map(Picture::load).collect()
 }
 
-fn parse(bytes: &[u8], file_id: &str) -> Result<Template, LoadError> {
+/// The language that a site with these settings gets its first words in.
+pub(crate) fn spoken(settings: &Map<String, Value>) -> Option<&'static str> {
+    languages::spoken(languages::Languages::of(settings).main())
+}
+
+fn parse(file: Value, file_id: &str) -> Result<Template, LoadError> {
     let template: Template =
-        serde_json::from_slice(bytes).map_err(|_| LoadError::Invalid("json"))?;
+        serde_json::from_value(file).map_err(|_| LoadError::Invalid("json"))?;
     if template.id != file_id {
         return Err(LoadError::Invalid("id"));
     }
@@ -577,8 +796,8 @@ fn parse(bytes: &[u8], file_id: &str) -> Result<Template, LoadError> {
     Ok(template)
 }
 
-/// The starter in `bytes` with the words and pictures of `kind`.
-fn of_kind(bytes: &[u8], from: &Template, kind: &TemplateKind) -> Result<Template, LoadError> {
+/// The starter in `file` with the words and pictures of `kind`.
+fn of_kind(file: &Value, kind: &TemplateKind) -> Result<Value, LoadError> {
     fn say(value: &mut Value, says: &HashMap<String, String>) {
         match value {
             Value::String(text) => {
@@ -591,26 +810,28 @@ fn of_kind(bytes: &[u8], from: &Template, kind: &TemplateKind) -> Result<Templat
             _ => {}
         }
     }
+    let mut own = file.clone();
+    let pictures = own["pictures"].take();
+    let pictures: Vec<TemplatePicture> =
+        serde_json::from_value(pictures).map_err(|_| LoadError::Invalid("json"))?;
     let mut says = kind.says.clone();
-    for (old, new) in from.pictures.iter().zip(&kind.pictures) {
+    for (old, new) in pictures.iter().zip(&kind.pictures) {
         says.insert(old.alt.clone(), new.alt.clone());
         says.insert(
             format!("picture:{}", old.name),
             format!("picture:{}", new.name),
         );
     }
-    let mut own: Value = serde_json::from_slice(bytes).map_err(|_| LoadError::Invalid("json"))?;
     if let Some(own) = own.as_object_mut() {
         own.remove("kinds");
     }
     say(&mut own, &says);
-    let id = format!("{}-{}", from.id, kind.id);
-    own["id"] = id.as_str().into();
+    let id = own["id"].as_str().unwrap_or_default();
+    own["id"] = format!("{id}-{}", kind.id).into();
     own["name"] = kind.name.as_str().into();
     own["trade"] = kind.trade.into();
     own["pictures"] = serde_json::to_value(&kind.pictures).unwrap_or_default();
-    let own = serde_json::to_vec(&own).map_err(|_| LoadError::Invalid("json"))?;
-    parse(&own, &id)
+    Ok(own)
 }
 
 fn check_page(page: &TemplatePage) -> Result<(), LoadError> {
@@ -746,9 +967,10 @@ fn materialize_page(
 pub(crate) fn materialize_collection(
     spec: &TemplateCollection,
     site_id: &str,
+    lang: Option<&str>,
 ) -> Result<(Collection, Vec<Field>), LoadError> {
     if let Some(kit) = &spec.kit {
-        let kit = kits::find(kit, kits::Language::default()).ok_or(LoadError::Invalid("kit"))?;
+        let kit = kits::find(kit, kits::Language::of(lang)).ok_or(LoadError::Invalid("kit"))?;
         let mut collection = kit.collection(site_id);
         collection.id = new_id();
         collection.slug.clone_from(&spec.slug);
@@ -939,7 +1161,7 @@ struct Summary {
 }
 
 async fn list_templates() -> Res<Json<ListBody>> {
-    let templates = list().map_err(|_| Fail::from(ApiError::internal()))?;
+    let templates = list(None).map_err(|_| Fail::from(ApiError::internal()))?;
     Ok(Json(ListBody {
         templates: templates
             .into_iter()
@@ -956,6 +1178,9 @@ async fn list_templates() -> Res<Json<ListBody>> {
 struct PreviewAsk {
     #[serde(default)]
     name: String,
+    /// The language that somebody chose for the site.
+    #[serde(default)]
+    lang: String,
 }
 
 /// The home page of a starter as it would be published for a site called
@@ -967,11 +1192,15 @@ async fn preview_template(
     let name: String = ask.name.chars().filter(|c| !c.is_control()).collect();
     let name = name.trim();
     let name = if name.is_empty() || name.len() > MAX_NAME_LEN {
-        "Your site"
+        match gesso_core::languages::spoken(&ask.lang) {
+            Some("pt-BR") => "Seu site",
+            Some("es") => "Tu sitio",
+            _ => "Your site",
+        }
     } else {
         name
     };
-    let html = preview(&id, name).map_err(|err| match err {
+    let html = preview(&id, name, &ask.lang).map_err(|err| match err {
         LoadError::NotFound => Fail::from(ApiError::not_found()),
         _ => ApiError::internal().into(),
     })?;
@@ -1019,7 +1248,7 @@ impl crate::render::MediaSource for InFile<'_> {
     }
 }
 
-fn preview(id: &str, name: &str) -> Result<String, LoadError> {
+fn preview(id: &str, name: &str, lang: &str) -> Result<String, LoadError> {
     let Instance {
         look,
         pages,
@@ -1027,7 +1256,7 @@ fn preview(id: &str, name: &str) -> Result<String, LoadError> {
         items,
         pictures,
         ..
-    } = instantiate(id, &new_id(), name)?;
+    } = instantiate(id, &new_id(), name, languages::spoken(lang))?;
     let home = pages
         .into_iter()
         .find(|p| p.slug.is_empty())
@@ -1049,6 +1278,9 @@ fn preview(id: &str, name: &str) -> Result<String, LoadError> {
     appearance.decorate(&mut page, &appearance.globals(), &shell, media);
     let mut site = RenderSite::single(page);
     site.name = name.to_owned();
+    if let Some(lang) = languages::spoken(lang) {
+        lang.clone_into(&mut site.lang);
+    }
     site.shell = shell;
     site.collections = collections
         .iter()
@@ -1076,7 +1308,7 @@ fn preview(id: &str, name: &str) -> Result<String, LoadError> {
 }
 
 async fn get_template(Path(id): Path<String>) -> Res<Json<Template>> {
-    match load(&id) {
+    match load(&id, None) {
         Ok(t) => Ok(Json(t)),
         Err(LoadError::NotFound) => Err(ApiError::not_found().into()),
         Err(_) => Err(ApiError::internal().into()),
@@ -1118,9 +1350,126 @@ mod tests {
         .unwrap()
     }
 
+    /// Every starter in every language that it speaks.
+    fn every() -> Vec<(Option<&'static str>, Template)> {
+        let langs = [None].into_iter().chain(languages::SPOKEN.map(Some));
+        langs
+            .flat_map(|lang| list(lang).unwrap().into_iter().map(move |t| (lang, t)))
+            .collect()
+    }
+
+    /// The files as they are, with one for each trade.
+    fn files() -> Vec<Value> {
+        let mut out = Vec::new();
+        for stem in stems() {
+            let file = unpacked(&stem).unwrap();
+            if let Some(kinds) = file.get("kinds") {
+                let kinds: Vec<TemplateKind> = serde_json::from_value(kinds.clone()).unwrap();
+                out.extend(kinds.iter().map(|kind| of_kind(&file, kind).unwrap()));
+            }
+            let mut file = file;
+            file.as_object_mut().unwrap().remove("kinds");
+            out.push(file);
+        }
+        out
+    }
+
+    /// Whoever starts in Portuguese or Spanish gets no English word and no
+    /// English address, and no translation is left of what is gone.
+    #[test]
+    fn every_starter_speaks_every_language() {
+        // Not a word: a number to call, a price or an address to write to.
+        let says = |text: &str| {
+            let price = text.starts_with(['€', '$']);
+            price || text.chars().any(char::is_alphabetic) && !text.contains('@')
+        };
+        let mut texts = HashSet::new();
+        let mut addresses = HashSet::new();
+        for mut file in files() {
+            let id = file["id"].clone();
+            Words::each(&mut file, &mut |text, is| match is {
+                Is::Text if says(text) => drop(texts.insert(text.clone())),
+                Is::Text => {}
+                Is::Address if text.contains([':', '$', '{']) => {}
+                Is::Address => addresses.extend(
+                    text.split(['/', '#'])
+                        .filter(|part| !part.is_empty())
+                        .map(str::to_owned),
+                ),
+                Is::Item => {}
+                Is::Group => assert!(text.contains(':'), "{id}: {text}"),
+                // A sentence here would stay English without anybody noticing.
+                Is::Name => assert!(
+                    !text.contains(' ') || *text == file_word(&id, text),
+                    "{id}: is {text:?} a name?"
+                ),
+            });
+        }
+        let holes = |text: &str| {
+            let mut out: Vec<String> = Vec::new();
+            for part in text.split('{').skip(1) {
+                out.push(part.split('}').next().unwrap().to_owned());
+            }
+            out.sort();
+            out
+        };
+        for lang in languages::SPOKEN {
+            let words = Words::of(Some(lang)).unwrap().unwrap();
+            for (asked, own) in [(&texts, &words.texts), (&addresses, &words.addresses)] {
+                let mut lacks: Vec<_> = asked.iter().filter(|t| !own.contains_key(*t)).collect();
+                lacks.sort();
+                assert!(lacks.is_empty(), "{lang}: nobody translated {lacks:#?}");
+                let mut over: Vec<_> = own.keys().filter(|t| !asked.contains(*t)).collect();
+                over.sort();
+                assert!(over.is_empty(), "{lang}: no starter says {over:#?}");
+            }
+            for (english, own) in &words.texts {
+                assert!(!own.trim().is_empty(), "{lang}: {english}");
+                assert_eq!(holes(english), holes(own), "{lang}: {english}");
+                let tags = |text: &str| text.matches('<').count();
+                assert_eq!(tags(english), tags(own), "{lang}: {english}");
+            }
+            for (english, own) in &words.addresses {
+                assert!(validate_slug(own, false).is_ok(), "{lang}: {own}");
+                let shared = |(other, same): (&String, &String)| same == own && other != english;
+                let twice = words.addresses.iter().any(shared);
+                assert!(!twice, "{lang}: two addresses become {own}");
+            }
+        }
+    }
+
+    /// The name and the description of a starter, which the editor says.
+    fn file_word(id: &Value, text: &str) -> String {
+        let id = id.as_str().unwrap();
+        let file = files().into_iter().find(|file| file["id"] == id).unwrap();
+        let said = ["name", "description"].map(|key| file[key].as_str().unwrap().to_owned());
+        said.into_iter().find(|one| one == text).unwrap_or_default()
+    }
+
+    /// One layout for all languages: only words and addresses differ.
+    #[test]
+    fn a_starter_in_another_language_has_the_same_layout() {
+        fn shape(node: &TemplateNode) -> Value {
+            let children: Vec<Value> = node.children.iter().map(shape).collect();
+            serde_json::json!([node.id, node.kind, node.style, children])
+        }
+        let english = list(None).unwrap();
+        for lang in languages::SPOKEN {
+            for (own, other) in list(Some(lang)).unwrap().iter().zip(&english) {
+                assert_eq!(own.id, other.id);
+                assert_eq!(own.name, other.name);
+                let shapes =
+                    |t: &Template| trees(t).map(|(_, tree)| shape(tree)).collect::<Vec<_>>();
+                assert_eq!(shapes(own), shapes(other), "{} in {lang}", own.id);
+                let said = |t: &Template| t.samples.iter().map(|s| s.what).collect::<Vec<_>>();
+                assert_eq!(said(own), said(other), "{} in {lang}", own.id);
+            }
+        }
+    }
+
     #[test]
     fn shipped_templates_use_allowlisted_css_keys() {
-        for template in list().unwrap() {
+        for (_, template) in every() {
             for (_, tree) in trees(&template) {
                 assert_style_keys(tree);
             }
@@ -1129,7 +1478,7 @@ mod tests {
 
     #[test]
     fn shipped_templates_parse_and_instantiate() {
-        let all = list().unwrap();
+        let all = list(None).unwrap();
         let ids: Vec<&str> = all.iter().map(|t| t.id.as_str()).collect();
         assert_eq!(
             ids,
@@ -1154,8 +1503,9 @@ mod tests {
             ]
         );
         let site_id = new_id();
-        for t in &all {
-            let inst = instantiate(&t.id, &site_id, "Casa Lume").unwrap();
+        for (lang, t) in &every() {
+            let inst = instantiate(&t.id, &site_id, "Casa Lume", *lang)
+                .unwrap_or_else(|err| panic!("{} in {lang:?}: {err:?}", t.id));
             assert!(!inst.pages.is_empty(), "{}", t.id);
             assert!(
                 inst.pages.iter().any(|p| p.slug.is_empty()),
@@ -1221,10 +1571,65 @@ mod tests {
         assert_eq!(count, 4);
     }
 
+    /// Everything that visitors meet is in their language, and what was made up
+    /// is still known to be.
+    #[tokio::test]
+    async fn a_shop_in_portuguese_begins_in_portuguese() {
+        let app = crate::testkit::App::new().await;
+        let empty = "DELETE FROM sites";
+        sqlx::query(empty).execute(&app.pool).await.unwrap();
+        let owner = app.person("olga", "owner").await;
+        let body = serde_json::json!({ "title": "Flores Rosa", "starter": "local-business", "lang": "pt-BR" });
+        owner.post("/pages", body).await.expect(201);
+        let mut conn = app.pool.acquire().await.unwrap();
+        let site = gesso_db::sites::first_id_in(&mut conn).await.unwrap();
+        let site = site.unwrap();
+        let frame = crate::appearance::load_in(&mut conn, &site).await.unwrap();
+        drop(conn);
+        let menu: Vec<_> = (frame.links().iter())
+            .map(|link| (&*link.label, &*link.href))
+            .collect();
+        assert_eq!(menu, [("Preços", "/precos"), ("Contato", "/contato")]);
+        let pages = gesso_db::pages::list(&app.pool, &site).await.unwrap();
+        let mut slugs: Vec<_> = pages.iter().map(|page| &*page.slug).collect();
+        slugs.sort_unstable();
+        assert_eq!(slugs, ["", "contato", "precos"]);
+        let (title, fields): (String, String) = sqlx::query_as("SELECT title, fields FROM forms")
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
+        assert_eq!(title, "Contato");
+        assert!(fields.contains("Do que você precisa, e para quando?"));
+
+        let start = owner.get(&format!("/sites/{site}/start")).await.expect(200);
+        let start = start.json();
+        assert_eq!(start["inEnglish"], false);
+        let facts: Vec<_> = start["facts"].as_array().unwrap().iter().collect();
+        let known = |what: &str| facts.iter().find(|fact| fact["what"] == what).unwrap();
+        assert_eq!(known("address")["text"], "Rua do Jardim, 12");
+        assert_eq!(known("hours")["text"], "Terça a sábado, das 9:00 às 18:00");
+
+        // A ready-made section on the same site, and what a new page is made of.
+        let own = owner
+            .get(&format!("/sites/{site}/sections"))
+            .await
+            .expect(200);
+        let own = own.json();
+        assert_eq!(own["texts"]["opening"]["link"], "/contato");
+        assert_eq!(own["texts"]["prices"]["title"], "Preços");
+        let page = serde_json::json!({ "site_id": site, "title": "Sobre", "layout": "about" });
+        let page = owner.post("/pages", page).await.expect(201).json();
+        assert_eq!(page["slug"], "sobre");
+        let said = page.to_string();
+        assert!(said.contains("Com o que você pode contar"), "{said}");
+        assert!(!said.contains("href\":\"/sobre"), "{said}");
+        assert!(!said.contains("What you can count on"), "{said}");
+    }
+
     /// Otherwise nobody is told that they are made up.
     #[test]
     fn every_starter_names_what_it_made_up() {
-        for t in list().unwrap() {
+        for (_, t) in every() {
             assert_eq!(t.samples.is_empty(), t.id == "blank", "{}", t.id);
             let mut words = Vec::new();
             for node in all_nodes(&t) {
@@ -1247,6 +1652,8 @@ mod tests {
             for text in &words {
                 let fact = text.contains('@')
                     || text.starts_with(['€', '$', '£'])
+                    || text.starts_with("R$")
+                    || text.ends_with('€')
                     || text.starts_with("0555");
                 let named = t.samples.iter().any(|sample| sample.text == *text);
                 assert!(named || !fact, "{}: {text}", t.id);
@@ -1280,7 +1687,7 @@ mod tests {
     /// Otherwise Colours and fonts would change nothing on them.
     #[test]
     fn starters_take_their_font_and_colours_from_the_theme() {
-        for t in list().unwrap() {
+        for (_, t) in every() {
             for node in all_nodes(&t) {
                 for (key, value) in &node.style {
                     let name = key.rsplit(':').next().unwrap();
@@ -1300,7 +1707,7 @@ mod tests {
 
     #[test]
     fn the_menu_of_a_starter_reaches_every_page_and_no_link_is_dead() {
-        for t in list().unwrap() {
+        for (_, t) in every() {
             let slugs: HashSet<&str> = t.pages.iter().map(|p| p.slug.as_str()).collect();
             let anchors: HashSet<&str> = all_nodes(&t)
                 .iter()
@@ -1333,8 +1740,8 @@ mod tests {
 
     #[test]
     fn a_preview_shows_the_name_of_the_site_on_every_starter() {
-        for t in list().unwrap() {
-            let html = preview(&t.id, "Casa <Lume>").unwrap();
+        for (lang, t) in every() {
+            let html = preview(&t.id, "Casa <Lume>", lang.unwrap_or("en")).unwrap();
             assert!(html.contains("Casa &lt;Lume&gt;"), "{}", t.id);
             assert!(
                 !html.contains("{site}") && !html.contains("{today"),
@@ -1355,7 +1762,7 @@ mod tests {
             let quiet = |l: &gesso_core::content::ListConfig| l.hide_empty && l.empty.is_none();
             list.is_some_and(quiet) || node.children.iter().any(silent)
         }
-        for t in list().unwrap() {
+        for (_, t) in every() {
             for page in &t.pages {
                 let all = &page.tree.children;
                 let left = all.iter().filter(|part| !silent(part)).count();
@@ -1405,6 +1812,15 @@ mod tests {
             .expect(200)
             .text
             .contains("Your site"));
+        for (lang, name) in [
+            ("pt-BR", "Seu site"),
+            ("es", "Tu sitio"),
+            ("de", "Your site"),
+        ] {
+            let path = format!("/templates/blank/preview?lang={lang}");
+            let reply = owner.get(&path).await.expect(200);
+            assert!(reply.text.contains(name), "{lang}");
+        }
     }
 
     /// What sits side by side on a starter page can stack or wrap on a phone.
@@ -1416,8 +1832,8 @@ mod tests {
             }
             node.children.iter().for_each(|c| rows(c, out));
         }
-        for t in list().unwrap() {
-            let inst = instantiate(&t.id, &new_id(), "Casa Lume").unwrap();
+        for (lang, t) in every() {
+            let inst = instantiate(&t.id, &new_id(), "Casa Lume", lang).unwrap();
             let layouts = inst.templates.iter().map(|(_, page)| page);
             for page in inst.pages.iter().chain(layouts) {
                 let mut found = Vec::new();
@@ -1440,7 +1856,7 @@ mod tests {
     /// People who listen to a page move through it by its headings.
     #[test]
     fn starter_pages_have_one_title_and_skip_no_heading_level() {
-        for t in list().unwrap() {
+        for (_, t) in every() {
             for (name, tree) in trees(&t) {
                 let mut found = Vec::new();
                 nodes(tree, &mut found);
@@ -1459,7 +1875,7 @@ mod tests {
     #[test]
     fn product_launch_anchors_survive_instantiate() {
         use gesso_core::changes::extras_from_seo;
-        let inst = instantiate("product-launch", &new_id(), "Casa Lume").unwrap();
+        let inst = instantiate("product-launch", &new_id(), "Casa Lume", None).unwrap();
         let extras = extras_from_seo(&inst.pages[0].seo);
         let anchors: Vec<_> = extras
             .values()
@@ -1473,27 +1889,30 @@ mod tests {
     #[test]
     fn instantiate_assigns_new_ids_each_time() {
         let site = new_id();
-        let a = instantiate("blank", &site, "Casa Lume").unwrap();
-        let b = instantiate("blank", &site, "Casa Lume").unwrap();
+        let a = instantiate("blank", &site, "Casa Lume", None).unwrap();
+        let b = instantiate("blank", &site, "Casa Lume", None).unwrap();
         assert_ne!(a.pages[0].id, b.pages[0].id);
         assert_ne!(a.pages[0].tree.id, b.pages[0].tree.id);
     }
 
     #[test]
     fn unknown_template_is_not_found() {
-        assert!(matches!(load("nope"), Err(LoadError::NotFound)));
+        assert!(matches!(load("nope", None), Err(LoadError::NotFound)));
         assert!(matches!(
-            instantiate("nope", &new_id(), "Casa Lume"),
+            instantiate("nope", &new_id(), "Casa Lume", None),
             Err(LoadError::NotFound)
         ));
     }
 
     #[test]
     fn parse_rejects_bad_files() {
-        assert!(matches!(parse(b"{", "blank"), Err(LoadError::Invalid(_))));
-        let json = br##"{"id":"x","name":"X","look":{"theme":{"font":"system","ink":"#000000","paper":"#ffffff"}},"pages":[{"slug":"","title":"Home","tree":{"id":"r","kind":"section"}}]}"##;
         assert!(matches!(
-            parse(json, "blank"),
+            parse(Value::Null, "blank"),
+            Err(LoadError::Invalid(_))
+        ));
+        let json = r##"{"id":"x","name":"X","look":{"theme":{"font":"system","ink":"#000000","paper":"#ffffff"}},"pages":[{"slug":"","title":"Home","tree":{"id":"r","kind":"section"}}]}"##;
+        assert!(matches!(
+            parse(serde_json::from_str(json).unwrap(), "blank"),
             Err(LoadError::Invalid("id"))
         ));
     }
@@ -1625,7 +2044,7 @@ mod tests {
                 look(child, at);
             }
         }
-        for t in list().unwrap() {
+        for (_, t) in every() {
             for page in &t.pages {
                 look(&page.tree, &format!("{} /{}", t.id, page.slug));
             }
@@ -1680,15 +2099,21 @@ mod tests {
     /// chosen as well there is none left.
     #[tokio::test]
     async fn the_first_publish_of_every_starter_leaves_no_dead_link() {
-        for starter in list().unwrap() {
-            for all in [false, true] {
+        for (lang, starter) in every() {
+            // What is offered is worked out the same way in every language.
+            for all in [false, true]
+                .into_iter()
+                .filter(|all| *all || lang.is_none())
+            {
                 let app = crate::testkit::App::new().await;
                 sqlx::query("DELETE FROM sites")
                     .execute(&app.pool)
                     .await
                     .unwrap();
                 let owner = app.person("olga", "owner").await;
-                let body = serde_json::json!({ "title": "Casa Lume", "starter": starter.id });
+                let body = serde_json::json!({
+                    "title": "Casa Lume", "starter": starter.id, "lang": lang.unwrap_or("en"),
+                });
                 let home = owner.post("/pages", body).await.expect(201).json();
                 let home = format!("/pages/{}", home["id"].as_str().unwrap());
                 let checks = owner.get(&format!("{home}/checks")).await.expect(200);
@@ -1718,7 +2143,7 @@ mod tests {
                     let file = format!("{}index.html", path.trim_start_matches('/'));
                     let Ok(html) = std::fs::read_to_string(app.state.public_dir.join(&file)) else {
                         let waits = held.iter().any(|draft| draft["path"] == *path);
-                        assert!(!all && waits, "{}: {path} is a 404", starter.id);
+                        assert!(!all && waits, "{} {lang:?}: {path} is a 404", starter.id);
                         continue;
                     };
                     for href in html.split("<a ").skip(1) {

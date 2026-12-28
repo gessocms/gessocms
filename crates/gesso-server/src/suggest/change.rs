@@ -647,7 +647,8 @@ async fn page(
 ) -> Result<Target, Problem> {
     let broken = |_| DbError::NotFound;
     let name = sites::get_in(conn, site).await?.map(|site| site.name);
-    let instance = crate::templates::instantiate("blank", site, &name.unwrap_or_default());
+    // It says nothing but the name of the site, in any language.
+    let instance = crate::templates::instantiate("blank", site, &name.unwrap_or_default(), None);
     let mut instance = instance.map_err(broken)?;
     let mut page = instance.pages.pop().ok_or(DbError::NotFound)?;
     let is_section =

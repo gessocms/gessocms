@@ -97,7 +97,7 @@ it('shows what is in a file before anything of it is added', async () => {
   await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); });
   await vi.waitFor(() => expect(document.body.textContent).toContain('Flower shop'));
   const text = document.body.textContent!;
-  for (const part of ['by Rosa', 'Licence: CC0', 'Home, Prices', 'Ask us', 'shop.example', 'Pictures from other websites: other.example', 'Your logo']) expect(text).toContain(part);
+  for (const part of ['by Rosa', 'License: CC0', 'Home, Prices', 'Ask us', 'shop.example', 'Pictures from other websites: other.example', 'Your logo']) expect(text).toContain(part);
   expect(text).toContain('It shows content from maps.example.');
   // The frame runs nothing, whatever the file holds. It may only ask for the pictures of the file as this person.
   const frame = () => document.querySelector('iframe')!;

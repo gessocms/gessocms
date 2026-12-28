@@ -153,7 +153,7 @@
   "uploads.this_file_has_the_limit": "This file has {size}. The limit is {limits}.",
   "uploads.this_file_is_empty": "This file is empty.",
   "uploads.try_again": "Try again",
-  "uploads.upload_again": "Upload {name} again",
+  "uploads.upload_again": "Try again: {name}",
   "uploads.upload_of": "Upload of {name}",
   "uploads.uploads": "Uploads",
   "uploads.waiting": "Waiting"

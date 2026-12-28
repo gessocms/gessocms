@@ -478,7 +478,7 @@
     "Só os proprietários veem isto. Quando um buscador pedir que você mostre que o site é seu, cole aqui o código que ele der. As estatísticas não precisam disso: elas têm o seu lugar em Estatísticas → Serviços."
   ],
   "Appearance.paste_the_stylesheet_address_from": [
-    "Choose a font at Google Fonts, Bunny Fonts, Fontshare or Adobe Fonts and paste its address. Gesso copies the font to your site, except Adobe’s, whose licence does not allow it.",
+    "Choose a font at Google Fonts, Bunny Fonts, Fontshare or Adobe Fonts and paste its address. Gesso copies the font to your site, except Adobe’s, whose license does not allow it.",
     "Escolha uma fonte no Google Fonts, Bunny Fonts, Fontshare ou Adobe Fonts e cole o endereço dela. O Gesso copia a fonte para o seu site, exceto as da Adobe, cuja licença não permite."
   ],
   "Appearance.pick_an_image_from_the": [
@@ -1270,8 +1270,8 @@
     "Enviar agora"
   ],
   "Deploy.deploy_to": [
-    "Deploy to {name}",
-    "Enviar para {name}"
+    "Deploy now to {name}",
+    "Enviar agora para {name}"
   ],
   "Deploy.deploy_webhook": [
     "Deploy webhook",
@@ -1478,7 +1478,7 @@
     "ver seus rascunhos"
   ],
   "Details.they_stand_in_several_places": [
-    "They stand in several places of your site. Change one here, and every place follows.",
+    "They appear in several places on your site. Change one here, and every place follows.",
     "Eles aparecem em vários lugares do seu site. Mude um aqui, e todos os lugares acompanham."
   ],
   "EditorAddress.copied": [
@@ -1522,16 +1522,16 @@
     "Endpoint indisponível. Confira a configuração do site público."
   ],
   "Extensions.export_time_content_stats": [
-    "— export-time content stats",
-    "— estatísticas de conteúdo ao exportar"
+    "Counts the content when a site is written out",
+    "Conta o conteúdo quando um site é gerado"
   ],
   "Extensions.head_tags_and_crawl_files": [
-    "— head tags and crawl files",
-    "— tags do head e arquivos para robôs"
+    "Writes what search engines read",
+    "Escreve o que os buscadores leem"
   ],
   "Extensions.insert_markup_into_published_pages": [
-    "— insert markup into published pages",
-    "— inserir marcação nas páginas publicadas"
+    "Adds code to published pages",
+    "Acrescenta código às páginas publicadas"
   ],
   "Extensions.install": [
     "Install",
@@ -1561,10 +1561,6 @@
     "Official",
     "Oficial"
   ],
-  "Extensions.permission_scopes": [
-    "Permission scopes",
-    "Permissões"
-  ],
   "Extensions.request_failed": [
     "That did not work. Try again.",
     "Não deu certo. Tente de novo."
@@ -1590,12 +1586,16 @@
     "Mostrar"
   ],
   "Extensions.static_form_actions": [
-    "— static form actions",
-    "— ações de formulário estático"
+    "Receives what visitors send with forms",
+    "Recebe o que os visitantes enviam com formulários"
   ],
   "Extensions.test_endpoint": [
     "Test endpoint",
     "Testar endpoint"
+  ],
+  "Extensions.test_of": [
+    "Test endpoint {path}",
+    "Testar endpoint {path}"
   ],
   "Extensions.uninstall": [
     "Uninstall",
@@ -1815,7 +1815,7 @@
   ],
   "Goal.choose_a_page_for": [
     "Choose a page for {name}",
-    "Escolha uma página para {name}"
+    "Escolher uma página para {name}"
   ],
   "Goal.the_list_of_pages_could": [
     "The list of pages could not be opened. Try again.",
@@ -1890,8 +1890,8 @@
     "Baixar o conteúdo (ZIP)"
   ],
   "Host.end_access_for": [
-    "End access for {name}",
-    "Encerrar o acesso de {name}"
+    "End now: access for {name}",
+    "Encerrar agora: acesso de {name}"
   ],
   "Host.end_now": [
     "End now",
@@ -2160,6 +2160,14 @@
   "Library.all_activity": [
     "← All activity",
     "← Toda a atividade"
+  ],
+  "Library.choose": [
+    "Choose {name}",
+    "Escolher {name}"
+  ],
+  "Library.choose_several": [
+    "Choose several",
+    "Escolher várias"
   ],
   "Library.close": [
     "Close",
@@ -2569,6 +2577,168 @@
     "When",
     "Quando"
   ],
+  "ManyPages.ask_publish": [
+    "Publish these pages?",
+    "Publicar estas páginas?"
+  ],
+  "ManyPages.ask_trash": [
+    "Move these pages to the trash?",
+    "Mover estas páginas para a lixeira?"
+  ],
+  "ManyPages.ask_unpublish": [
+    "Unpublish these pages?",
+    "Tirar estas páginas do ar?"
+  ],
+  "ManyPages.back": [
+    "Close",
+    "Fechar"
+  ],
+  "ManyPages.busy": [
+    "One page after the other…",
+    "Uma página após a outra…"
+  ],
+  "ManyPages.choose_some": [
+    "Choose pages above",
+    "Escolha páginas acima"
+  ],
+  "ManyPages.chosen": [
+    {
+      "one": "{count} page chosen",
+      "other": "{count} pages chosen"
+    },
+    {
+      "one": "{count} página escolhida",
+      "other": "{count} páginas escolhidas"
+    }
+  ],
+  "ManyPages.chosen_pages": [
+    "Chosen pages",
+    "Páginas escolhidas"
+  ],
+  "ManyPages.did_also": [
+    {
+      "one": "{count} more draft went online with it.",
+      "other": "{count} more drafts went online with it."
+    },
+    {
+      "one": "Mais {count} rascunho foi ao ar junto.",
+      "other": "Mais {count} rascunhos foram ao ar junto."
+    }
+  ],
+  "ManyPages.did_publish": [
+    {
+      "one": "{count} page is online.",
+      "other": "{count} pages are online."
+    },
+    {
+      "one": "{count} página está no ar.",
+      "other": "{count} páginas estão no ar."
+    }
+  ],
+  "ManyPages.did_trash": [
+    {
+      "one": "{count} page is in the trash.",
+      "other": "{count} pages are in the trash."
+    },
+    {
+      "one": "{count} página está na lixeira.",
+      "other": "{count} páginas estão na lixeira."
+    }
+  ],
+  "ManyPages.did_unpublish": [
+    {
+      "one": "{count} page is off the site.",
+      "other": "{count} pages are off the site."
+    },
+    {
+      "one": "{count} página saiu do site.",
+      "other": "{count} páginas saíram do site."
+    }
+  ],
+  "ManyPages.do_publish": [
+    {
+      "one": "Publish {count}",
+      "other": "Publish {count}"
+    },
+    {
+      "one": "Publicar {count}",
+      "other": "Publicar {count}"
+    }
+  ],
+  "ManyPages.do_trash": [
+    {
+      "one": "Move {count} page to the trash",
+      "other": "Move {count} pages to the trash"
+    },
+    {
+      "one": "Mover {count} página para a lixeira",
+      "other": "Mover {count} páginas para a lixeira"
+    }
+  ],
+  "ManyPages.do_unpublish": [
+    {
+      "one": "Unpublish {count} page",
+      "other": "Unpublish {count} pages"
+    },
+    {
+      "one": "Tirar {count} página do ar",
+      "other": "Tirar {count} páginas do ar"
+    }
+  ],
+  "ManyPages.done": [
+    "Done",
+    "Pronto"
+  ],
+  "ManyPages.each": [
+    "What needs a look is listed below each page.",
+    "O que há para conferir aparece abaixo de cada página."
+  ],
+  "ManyPages.left": [
+    {
+      "one": "{count} stayed as it was:",
+      "other": "{count} stayed as they were:"
+    },
+    {
+      "one": "{count} ficou como estava:",
+      "other": "{count} ficaram como estavam:"
+    }
+  ],
+  "ManyPages.more": [
+    "More for these pages",
+    "Mais para estas páginas"
+  ],
+  "ManyPages.none_online": [
+    "None of these pages is online.",
+    "Nenhuma destas páginas está no ar."
+  ],
+  "ManyPages.nothing_new": [
+    "Visitors already see these pages as they are.",
+    "Os visitantes já veem estas páginas como elas estão."
+  ],
+  "ManyPages.pages": [
+    "Pages",
+    "Páginas"
+  ],
+  "ManyPages.plan_ends": [
+    "Planned for {when}. That plan ends.",
+    "Planejada para {when}. Esse plano termina."
+  ],
+  "ManyPages.refused": [
+    "It was refused.",
+    "Foi recusado."
+  ],
+  "ManyPages.stop": [
+    "Stop choosing",
+    "Parar de escolher"
+  ],
+  "ManyPages.stopped": [
+    "Something here cannot go online as it is. That page stays as it was, and the others are published.",
+    "Algo aqui não pode ir ao ar como está. Essa página fica como estava, e as outras são publicadas."
+  ],
+  "ManyPages.what_publish": [
+    "Visitors see each page as its draft is now. What you leave out stays as it is.",
+    "Os visitantes veem cada página como o rascunho está agora. O que você deixar de fora fica como está."
+  ],
   "Messages.answer": [
     "Answer by mail",
     "Responder por e-mail"
@@ -2746,6 +2916,18 @@
   "NewForm.type": [
     "Answer",
     "Resposta"
+  ],
+  "NoPage.all_pages": [
+    "All pages",
+    "Todas as páginas"
+  ],
+  "NoPage.gone": [
+    "This page is not here. It is in the trash, was deleted, or never existed.",
+    "Esta página não está aqui. Ela está na lixeira, foi excluída ou nunca existiu."
+  ],
+  "NoPage.outside": [
+    "This page is outside the part of the site you work on.",
+    "Esta página está fora da parte do site em que você trabalha."
   ],
   "OwnRoles.add_all": [
     "Add every page",
@@ -3626,7 +3808,7 @@
     "ID do website"
   ],
   "SharedParts.a_shared_part_stands_on": [
-    "A shared part stands on several pages. Edit it once, publish it, and every page shows the change. A page can still use its own words, link and picture in it.",
+    "A shared part appears on several pages. Edit it once, publish it, and every page shows the change. A page can still use its own words, link and picture in it.",
     "Uma parte compartilhada fica em várias páginas. Edite-a uma vez, publique, e todas as páginas mostram a mudança. Uma página ainda pode usar nela suas próprias palavras, link e imagem."
   ],
   "SharedParts.at_the_bottom_of_every": [
@@ -3798,7 +3980,7 @@
     "Onde é usado"
   ],
   "SharedParts.where_stands": [
-    "Where “{name}” stands",
+    "Where “{name}” is used",
     "Onde “{name}” aparece"
   ],
   "SignInRules.forgotten_passwords": [
@@ -4092,7 +4274,7 @@
     "Texto do botão do cabeçalho"
   ],
   "SiteHeader.it_stands_in_place_of": [
-    "It stands in place of the site name. The name describes it to people who cannot see it.",
+    "It takes the place of the site name. The name describes it to people who cannot see it.",
     "Ele aparece no lugar do nome do site. O nome o descreve para quem não consegue vê-lo."
   ],
   "SiteHeader.line_under_the_header": [
@@ -4132,7 +4314,7 @@
     "Usar o cabeçalho do site"
   ],
   "SiteHeader.without_one_the_site_name": [
-    "Without one, the site name stands there as text.",
+    "Without one, the site name appears there as text.",
     "Sem ele, o nome do site aparece ali como texto."
   ],
   "SiteHeader.your_menu_is_a_plain": [
@@ -4206,6 +4388,14 @@
   "Team.failed": [
     "The team couldn’t be loaded.",
     "Não foi possível carregar a equipe."
+  ],
+  "Team.for_whom": [
+    "Who is it for? (optional)",
+    "Para quem é? (opcional)"
+  ],
+  "Team.for_whom_help": [
+    "Only your team sees this. It tells open invitations apart.",
+    "Só a sua equipe vê isto. Assim você distingue os convites abertos."
   ],
   "Team.former_member": [
     "former member",
@@ -4340,8 +4530,8 @@
     "Onde trabalha"
   ],
   "Team.where_for": [
-    "Where {name} works",
-    "Onde {name} trabalha"
+    "Where they work: {name}",
+    "Onde trabalha: {name}"
   ],
   "Team.works_at": [
     "Works on: {where}",
@@ -4600,7 +4790,7 @@
     "Estilos de texto e de botão que faltam"
   ],
   "TemplateFiles.licence": [
-    "Licence",
+    "License",
     "Licença"
   ],
   "TemplateFiles.licence_help": [
@@ -4608,7 +4798,7 @@
     "Por exemplo, CC BY 4.0. Sem uma, os outros podem não saber o que têm permissão para fazer."
   ],
   "TemplateFiles.licence_of": [
-    "Licence: {licence}",
+    "License: {licence}",
     "Licença: {licence}"
   ],
   "TemplateFiles.links_lead_to": [
@@ -7944,7 +8134,7 @@
     "O Google e os links compartilhados precisam do endereço do seu site na web."
   ],
   "home.no_drafts": [
-    "What you write and do not publish yet stands here.",
+    "What you write and have not published yet appears here.",
     "O que você escreve e ainda não publica fica aqui."
   ],
   "home.no_next": [
@@ -8444,8 +8634,8 @@
     "Está certo"
   ],
   "reminders.same": [
-    "Visitors read the same as in our example: {list}. Is that right for you?",
-    "Os visitantes leem o mesmo que está no nosso exemplo: {list}. Isso está certo para você?"
+    "Visitors still read what our example says: {list}. Is that right for you?",
+    "Os visitantes ainda leem o que diz o nosso exemplo: {list}. Isso está certo para você?"
   ],
   "reminders.title": [
     "Still open on your site",
@@ -9349,12 +9539,12 @@
   ],
   "start.examples": [
     {
-      "one": "One example post stays hidden until somebody publishes it.",
-      "other": "{count} example posts stay hidden until somebody publishes them."
+      "one": "One example entry stays hidden until somebody publishes it.",
+      "other": "{count} example entries stay hidden until somebody publishes them."
     },
     {
-      "one": "Um post de exemplo fica oculto até alguém publicá-lo.",
-      "other": "{count} posts de exemplo ficam ocultos até alguém publicá-los."
+      "one": "Um item de exemplo fica oculto até alguém publicá-lo.",
+      "other": "{count} itens de exemplo ficam ocultos até alguém publicá-los."
     }
   ],
   "start.facts": [
@@ -9371,8 +9561,8 @@
   ],
   "start.filled": [
     {
-      "one": "Your details stand in one place now.",
-      "other": "Your details stand in {count} places now."
+      "one": "Your details now appear in one place.",
+      "other": "Your details now appear in {count} places."
     },
     {
       "one": "Seus dados estão em um lugar agora.",
@@ -9546,8 +9736,8 @@
     "Colocar {list} no ar com as palavras que sugerimos"
   ],
   "start.read": [
-    "Read and change them",
-    "Ler e mudar"
+    "Read and change these texts",
+    "Ler e mudar estes textos"
   ],
   "start.ready": [
     "Nothing made up on it",

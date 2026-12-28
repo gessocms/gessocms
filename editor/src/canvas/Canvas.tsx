@@ -453,12 +453,22 @@ export function Canvas() {
     host().act = act;
     host().write = port.write;
 
-    /** A page that was made a moment ago opens ready to write. */
+    /**
+     * A page that was made a moment ago opens ready to write. The search, and the list of what is
+     * left to do, lead to the block that has the words, with the cursor in them.
+     */
     const startWriting = (page: Page) => {
       const url = new URL(location.href);
-      if (!url.searchParams.has('write') || url.searchParams.get('page') !== page.id) return;
+      const block = url.searchParams.get('block');
+      if (!(block || url.searchParams.has('write')) || url.searchParams.get('page') !== page.id) return;
       url.searchParams.delete('write');
+      url.searchParams.delete('block');
       history.replaceState(history.state, '', url);
+      if (block) {
+        if (!findNode(page.root, block)) return;
+        store.select(block);
+        return void (canEdit() && port.write(block));
+      }
       const words = canEdit() && emptyText(page.root);
       if (words) port.write(words);
     };

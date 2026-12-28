@@ -40,7 +40,7 @@ mod code;
 pub(crate) use code::placeable_in;
 mod design;
 mod history;
-mod languages;
+pub(crate) mod languages;
 mod menu;
 mod moved;
 mod named;

@@ -15,7 +15,7 @@ export function PasswordField({ label, shown, show, children, ...input }: {
         {label}
         <input {...({ ...input, type: shown ? 'text' : 'password' } as object)} required autoCapitalize="none" spellcheck={false} />
       </label>
-      <button type="button" class="secondary" aria-pressed={shown} aria-label={t('auth.PasswordField.show_password')} onClick={() => show(!shown)}>
+      <button type="button" class="secondary" aria-label={shown ? t('auth.PasswordField.hide_password') : t('auth.PasswordField.show_password')} onClick={() => show(!shown)}>
         {shown ? t('auth.PasswordField.hide') : t('auth.PasswordField.show')}
       </button>
       {children}

@@ -37,15 +37,17 @@ There is no release yet. This is what the first one will contain.
 **Pages**
 
 - A visual editor: click the page to change it, with layers, undo, named
-  versions and a visual comparison.
+  versions and a visual comparison. Every screen follows the text size that is
+  set in the browser.
 - 48 ready-made sections, and lists, quotes, tables, tabs, code, recordings,
   empty space, breadcrumbs, a table of contents and a search box as blocks.
   Maps, films and calendars of other websites can wait until a visitor asks for
   them.
 - Thirteen starters, among them a shop in the words of five trades, a chain of
   shops, a restaurant, a club, an event and a handbook. A new site shows what is left to do before it
-  goes online. Their texts are in English; whoever uses the editor in another
-  language is asked for the language of the site.
+  goes online. Starters, ready-made sections and the pages that a new page can
+  begin with are in English, Portuguese (Brazil) and Spanish, in the language
+  chosen for the site. No native speaker has read the two translations yet.
 - Shared parts, which can have several looks, say what a page may change or
   leave out, and hold other shared parts.
 - A page can be saved as a template for new pages. A template file takes pages
@@ -129,6 +131,10 @@ There is no release yet. This is what the first one will contain.
   phone numbers, mail addresses and the site name keep their order. The AI and AI
   apps can suggest the texts.
   A translation can go online before its original, and its menu leads to it then.
+  **Publish all translated pages** takes them online together, and the first one
+  brings the links to the other languages into the header, if you like.
+- Several pages can be published, unpublished or moved to the trash at once, with
+  **Choose several** in **Pages**. Each page keeps its own checks and reviews.
 - **Your own details** in the settings: a phone number, opening hours or an
   address changes everywhere at once, also when the site is online. The panel
   before publishing names pages that still have the old number.
@@ -185,7 +191,8 @@ There is no release yet. This is what the first one will contain.
 - When many visitors come at once without a proxy in front, connections that
   have nothing to do make room for new ones.
 - Every page says what visitors see and what is only in the draft. A page that
-  went online can be put back.
+  went online can be put back. **View** opens the web address from the settings
+  once it leads to the site, and the address of the editor until then.
 - Reviews, required approval, scheduled publishing, comments and mentions. The
   draft of a colleague is approved in a bar below its text, which stays open for
   corrections. **Approve and publish** is one step.
@@ -236,7 +243,8 @@ There is no release yet. This is what the first one will contain.
   for each person and for all.
 - AI apps such as Claude and ChatGPT can be connected, as far as the person who
   connects them may go. They read the site, suggest changes, and publish what
-  was kept when they are allowed to.
+  was kept when they are allowed to. The first day of a page is always the
+  decision of a person.
 - Everything from an AI is a suggestion or a draft: a person keeps or discards
   it. What an app suggests waits on **Home**. One screen shows who asked, each
   page before and after, in light and dark, and every new address outside your
@@ -258,6 +266,8 @@ There is no release yet. This is what the first one will contain.
   the identity provider can give these roles too.
 - **Forgot your password?** on the sign-in page, where the site can send mail.
   The answer does not say who has an account.
+- An invitation can say whom it is for, so that several open ones can be told
+  apart. Only the team reads it.
 - Access for support: a named person comes in for a limited time, and what they
   look at and do is listed.
 - The editor in Portuguese (Brazil) and Spanish, chosen under **Account** for

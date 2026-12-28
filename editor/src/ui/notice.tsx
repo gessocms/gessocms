@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Button, Close } from './controls';
+import { useArrived } from './arrived';
 import './notice.css';
 import { t } from '../words';
 
@@ -51,6 +52,7 @@ export function Notices() {
     keep(false);
     changed();
   };
+  useArrived(notice?.text, close);
   return (
     <div class="notices" role="status">
       {notice && (

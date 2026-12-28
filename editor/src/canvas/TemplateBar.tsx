@@ -75,7 +75,7 @@ export function TemplateBar() {
           <span class="sample-label">{t('canvas.TemplateBar.shown_with')}</span>
           <span class="sample-item">
             <button type="button" aria-label={t('canvas.TemplateBar.previous', { one })} disabled={at < 1} onClick={() => void step(-1)}>‹</button>
-            <button type="button" class="sample-name" aria-haspopup="dialog" aria-label={t('canvas.TemplateBar.choose_the_to_show_now', { one, value: sample ? nameOf(sample) : t('canvas.TemplateBar.loading') })} disabled={!slug}
+            <button type="button" class="sample-name" aria-haspopup="dialog" aria-label={t('canvas.TemplateBar.choose_the_to_show_now', { one, value: sample ? nameOf(sample) : t('canvas.TemplateBar.loading') }) + (sample && !sample.live ? `, ${t('canvas.TemplateBar.draft')}` : '')} disabled={!slug}
               onClick={(e) => setOpen(anchorOf(e.currentTarget))}>
               <span>{sample ? nameOf(sample) : t('canvas.TemplateBar.loading_2')}</span>
               {sample && !sample.live && <small>{t('canvas.TemplateBar.draft')}</small>}

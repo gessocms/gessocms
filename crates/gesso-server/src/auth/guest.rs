@@ -52,7 +52,7 @@ pub(crate) async fn demo_guest(pool: &SqlitePool, owner: &str) -> Result<String,
     let by = Asked::Here;
     // Trying the design is half of the visit.
     let access = Given::plain(Access::of(Role::Editor, true));
-    users::create_invite(pool, by, &invite, access, owner, now, until, None).await?;
+    users::create_invite(pool, by, &invite, access, None, owner, now, until, None).await?;
     let id = new_id();
     let account = NewPasswordAccount {
         id: &id,

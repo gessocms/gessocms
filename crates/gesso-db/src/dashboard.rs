@@ -507,6 +507,8 @@ pub struct Invitation {
     pub design: bool,
     /// What the site calls the role, when it is one of its own.
     pub role_name: Option<String>,
+    /// Whom it is for, in the words of whoever made it.
+    pub for_whom: Option<String>,
     pub created: i64,
     pub expires: i64,
     pub used: Option<i64>,
@@ -518,7 +520,7 @@ pub async fn invitations(pool: &SqlitePool, offset: i64) -> Result<Vec<Invitatio
         Invitation,
         r#"
         SELECT i.public_id AS "id!", i.role AS "role!", i.may_design AS "design!: bool",
-               (SELECT name FROM roles r WHERE r.id = i.role_id) AS "role_name?: String", i.created_at AS "created!",
+               (SELECT name FROM roles r WHERE r.id = i.role_id) AS "role_name?: String", i.for_whom, i.created_at AS "created!",
                i.expires_at AS "expires!", i.used_at AS "used?",
                coalesce(u.display_name,u.name) AS "sender?: String"
         FROM invites i LEFT JOIN users u ON u.id=i.created_by

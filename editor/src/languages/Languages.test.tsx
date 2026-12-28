@@ -14,6 +14,7 @@ beforeEach(() => {
     /\/sites$/.test(path) ? { sites: [{ id: 's', lang: 'en', languages: [{ lang: 'en', name: 'English' }, { lang: 'pt', name: 'Português', folder: 'pt' }] }] }
       : path.includes('/collections') ? { collections: [] }
       : path.includes('/menu/') ? { revision: 1, original: { links: [], button: null, footer: 'Hello' }, own: {}, links: [], button: null }
+      : path.endsWith('/drafts') ? { pages: [] }
       : path.includes('/languages/') ? { rows: [row('a', { id: 'q', title: 'Sobre', path: '/pt/sobre/', live: true }), row('b', null)], next: null }
       : { forms: [] }));
 });

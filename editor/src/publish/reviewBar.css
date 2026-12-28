@@ -43,7 +43,7 @@ div.shell:has(.review-bar) { height: calc(100dvh - var(--review-bar, 0px)); }
   .review-bar { padding: 8px 16px 12px; gap: 6px; }
   .review-bar-head > p { max-height: 4.5em; }
   .review-bar-act { display: grid; gap: var(--space-2); }
-  .review-bar textarea { font-size: 16px; }
+  .review-bar textarea { font-size: 1rem; }
   .review-bar-change .g-button { min-height: 32px; }
   .review-bar-outside { max-height: 16dvh; }
   .review-bar-buttons .g-button { flex: 1 1 auto; min-height: 44px; padding-inline: 10px; }

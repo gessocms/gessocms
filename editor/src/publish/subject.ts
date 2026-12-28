@@ -9,6 +9,8 @@ export interface Done {
   error: string | null;
   path: string | null;
   url: string | null;
+  /** What shows it: `url` once that address leads here, `path` until then. */
+  open?: string | null;
   standing?: Standing;
   /** The version that is online now. */
   version?: string | null;
@@ -27,6 +29,8 @@ export interface With {
   also?: Along[];
   /** Put the page at the end of the menu. */
   menu?: boolean;
+  /** Lead to the other languages from the header. */
+  languages?: boolean;
 }
 
 /** What is about to be published, for everything that both pages and items need. */

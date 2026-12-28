@@ -242,6 +242,34 @@ async fn every_block_goes_in_and_comes_back_with_everything_it_has() {
 }
 
 #[tokio::test]
+async fn a_section_begins_in_the_language_of_the_site() {
+    let bench = Bench::with("blog").await;
+    design(&bench).await;
+    sqlx::query("UPDATE sites SET settings_json = json_set(settings_json, '$.lang', 'pt-BR')")
+        .execute(&bench.app.pool)
+        .await
+        .unwrap();
+    let said = json!({ "title": "Quanto custa" });
+    let edit = json!([
+        { "at": "/", "do": "insert", "blocks": [{ "section": "prices", "texts": said }] },
+    ]);
+    let done = bench
+        .edit(edit)
+        .await
+        .unwrap_or_else(|no| panic!("{}", no.text()));
+    let page = with_change(&bench, "/", &done.set.id).await;
+    let new = texts(page.children.last().unwrap());
+    assert!(new.iter().any(|text| text == "Quanto custa"), "{new:?}");
+    assert!(
+        new.iter().any(|text| text == "O que está incluído."),
+        "{new:?}"
+    );
+    let english = sections::all()["prices"].build(&Texts::new(), std::iter::repeat_with(new_id));
+    let both = |text: &String| texts(english.as_ref().unwrap()).contains(text);
+    assert!(!new.iter().any(both), "{new:?}");
+}
+
+#[tokio::test]
 async fn every_ready_made_section_goes_in_and_comes_back() {
     let bench = Bench::with("blog").await;
     design(&bench).await;

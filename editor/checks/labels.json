@@ -361,6 +361,10 @@
       "means": "Move something planned to another time."
     },
     {
+      "label": "Choose several",
+      "means": "Tick pages in the list to do something with all of them."
+    },
+    {
       "label": "Choose where they work.",
       "means": "No part of the site is chosen yet for the people of a group. It opens the choice."
     },
@@ -1313,6 +1317,10 @@
       "means": "Visitors see what is saved now."
     },
     {
+      "label": "Publish all translated pages",
+      "means": "Take every page of a language online that visitors do not see yet."
+    },
+    {
       "label": "Publish changes",
       "means": "Visitors see what changed since it was published."
     },
@@ -1377,7 +1385,7 @@
       "means": "The title of the question before a published release goes back."
     },
     {
-      "label": "Put in dark mode back",
+      "label": "Put back in dark mode",
       "means": "Give a color the dark value that Gesso works out for it."
     },
     {
@@ -1433,7 +1441,7 @@
       "means": "The title above who has asked the AI with the key of the team, and how often."
     },
     {
-      "label": "Read and change them",
+      "label": "Read and change these texts",
       "means": "Show the texts and pictures that are still from the example, each with the way to it."
     },
     {
@@ -1901,7 +1909,7 @@
       "means": "Take back the last edit."
     },
     {
-      "label": "Unlink",
+      "label": "Edit sides:",
       "means": "Let each side of a margin or a corner have its own value."
     },
     {
@@ -2097,7 +2105,7 @@
       "means": "Choose the parts of the site that a person works on."
     },
     {
-      "label": "Where works",
+      "label": "Where they work:",
       "means": "The title of the choice of the parts of the site one person works on."
     },
     {
@@ -2285,7 +2293,7 @@
       "means": "List what somebody from support looked at and changed."
     },
     {
-      "label": "End access for",
+      "label": "End now: access for",
       "means": "The same as “End now”, with the name for screen readers."
     },
     {
@@ -2421,7 +2429,7 @@
       "means": "What a change means at the locations: missing values, own versions, places that go."
     },
     {
-      "label": "Blocks that can stand there",
+      "label": "Blocks that can go there",
       "means": "The kinds of blocks a location can put into its place."
     },
     {
@@ -2805,6 +2813,30 @@
       "means": "What this location asked head office for, with the answers."
     },
     {
+      "label": "Hide what you typed",
+      "means": "Shows a password as dots again."
+    },
+    {
+      "label": "Try again:",
+      "means": "Send one file again that did not go up."
+    },
+    {
+      "label": "Deploy now to",
+      "means": "Send the site to one host now."
+    },
+    {
+      "label": "Delete forever:",
+      "means": "Delete one page for good."
+    },
+    {
+      "label": "Change to another file",
+      "means": "Choose another file for a link to a file."
+    },
+    {
+      "label": "Link sides:",
+      "means": "Give all four sides one value again."
+    },
+    {
       "label": "Code from other services",
       "means": "Settings: what an owner lets in from another service, for a page or for all of them."
     },
@@ -3013,7 +3045,6 @@
     "Choose file",
     "Choose from library",
     "Choose from this site",
-    "Choose the to show, now",
     "Claude Fable 5.2",
     "Claude Haiku 5.5",
     "Claude Opus 5.5",
@@ -3075,10 +3106,8 @@
     "Delivery",
     "Deploy",
     "Deploy now",
-    "Deploy to",
     "Deploy without it",
     "Deploying",
-    "Describe",
     "Desktop",
     "Devices",
     "Disable",
@@ -3166,7 +3195,6 @@
     "Leave the order by hand",
     "Link",
     "Link sides",
-    "Link to another file",
     "Live site",
     "Llama 3.3 70B",
     "Load more",
@@ -3235,8 +3263,6 @@
     "Passkeys",
     "Password and recovery",
     "Pause",
-    "Permanently delete",
-    "Permission scopes",
     "Personal access token",
     "Picture descriptions",
     "Pictures",
@@ -3382,7 +3408,6 @@
     "Untitled",
     "Unused only",
     "Update now",
-    "Upload again",
     "Upload and look inside",
     "Upload captions",
     "Use",

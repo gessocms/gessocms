@@ -1,7 +1,7 @@
 /* The names of a site in the fields of a block or a style. */
 button.d-names {
   display: grid; flex: none; place-items: center; width: 24px; height: 26px; padding: 0; border: 1px solid transparent; border-radius: 4px;
-  background: none; color: var(--muted); cursor: pointer; font-size: 15px;
+  background: none; color: var(--muted); cursor: pointer; font-size: .9375rem;
 }
 button.d-names:hover { background: var(--wash); color: var(--ink); }
 .d-named {

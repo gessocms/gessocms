@@ -57,6 +57,11 @@ function loadSaved(): Promise<typeof import('./SavedTemplates')> {
   return import.meta.env.DEV ? import('./SavedTemplates') : import(/* @vite-ignore */ url);
 }
 
+function loadMany(): Promise<typeof import('./ManyPages')> {
+  const url = './manyPages.js';
+  return import.meta.env.DEV ? import('./ManyPages') : import(/* @vite-ignore */ url);
+}
+
 /** Everything that can be done with a page beyond opening it. */
 function CardMenu({ page, siteId, look, done, trashed, templated, fail }: {
   page: Card; siteId: string; look: () => void; done: () => void; trashed: () => void; templated: (name: string) => void; fail: (problem: string) => void;
@@ -104,6 +109,14 @@ export function PageList({ siteId, newPage }: { siteId: string; newPage: () => v
   const [Trash, setTrash] = useState<typeof import('./Trash').Trash>();
   const [notice, say] = useState('');
   const [problem, tell] = useState('');
+  const [Bar, setBar] = useState<typeof import('./ManyPages').ManyBar>();
+  const [picked, pick] = useState<ReadonlySet<string>>(new Set());
+  const several = (can('publish') || can('delete')) && !!siteId;
+  const choose = () => {
+    say('');
+    void loadMany().then(mod => setBar(() => mod.ManyBar), () => tell(t('pages.Library.couldnt_open_this_reload_and')));
+  };
+  const stopChoosing = () => { setBar(undefined); pick(new Set()); };
   const openTrash = () => {
     say('');
     void loadTrash().then(mod => setTrash(() => mod.Trash), () => tell(t('pages.Library.couldnt_open_the_trash_reload')));
@@ -134,6 +147,7 @@ export function PageList({ siteId, newPage }: { siteId: string; newPage: () => v
         <option value="">{FILTERS['']}</option>
         {CHOICES.map(value => <option value={value} key={value}>{FILTERS[value]}</option>)}
       </select>
+      {several && !Bar && !!data && (data.pages.length > 1 || data.more || offset > 0) && <Button variant="ghost" onClick={choose}>{t('pages.Library.choose_several')}</Button>}
       <div class="view-toggle">{[t('pages.Library.grid'),t('pages.Library.list')].map((label,i) =>
         <button key={label} aria-label={label} title={label} aria-pressed={compact === !!i} onClick={() => toggle(!!i)}>
           <svg aria-hidden="true" width="17" height="17" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6">
@@ -143,7 +157,13 @@ export function PageList({ siteId, newPage }: { siteId: string; newPage: () => v
     </div>
     {failed ? <LoadError retry={() => refresh(n => n + 1)}>{t('pages.Library.couldnt_load_pages')}</LoadError> : !data ? <Skeleton rows label={t('pages.Library.loading_pages')} /> :
       <div class={compact ? 'page-cards as-list' : 'page-cards'}>
-        {data.pages.map(p => <article class="page-card" key={p.id + p.updatedAt}>
+        {data.pages.map(p => <article class={picked.has(p.id) ? 'page-card picked' : 'page-card'} key={p.id + p.updatedAt}>
+          {Bar && <label class="card-pick"><input type="checkbox" aria-label={t('pages.Library.choose', { name: p.name })} checked={picked.has(p.id)} onChange={e => {
+            const next = new Set(picked);
+            if (e.currentTarget.checked) next.add(p.id);
+            else next.delete(p.id);
+            pick(next);
+          }} /></label>}
           <a href={href(p.id)}>
             {!compact && <Thumbnail page={p} />}
             <span class="card-meta">
@@ -169,5 +189,6 @@ export function PageList({ siteId, newPage }: { siteId: string; newPage: () => v
       <span>{t('pages.Library.page', { value: 1 + offset/12 })}</span>
       <Button disabled={!data?.more} onClick={() => paginate(offset+12)}>{t('pages.Library.next')}</Button>
     </div>}
+    {Bar && <Bar siteId={siteId} ids={[...picked]} stop={stopChoosing} done={() => { stopChoosing(); refresh(n => n + 1); }} />}
   </Screen>;
 }

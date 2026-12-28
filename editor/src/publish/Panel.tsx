@@ -1,5 +1,6 @@
 import { Fragment, type ComponentChildren } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { useArrived } from '../ui/arrived';
 import { messageOf } from '../api/message';
 import { request } from '../api/request';
 import { toLocal, toUtc } from '../collections/zones';
@@ -59,6 +60,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
   const [chosen, choose] = useState<ReadonlySet<string>>(() => chosenAtFirst(known?.drafts));
   const shown = useRef(known);
   const [asked, toMenu] = useState<boolean>();
+  const [links, link] = useState(true);
   const [time, setTime] = useState<Time>({ day: start === 'day', local: '' });
   const [seen, see] = useState(start === 'changes');
   const [busy, wait] = useState<'' | 'go' | 'other'>('');
@@ -98,6 +100,8 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
 
   const leave = () => void (!busy && mayClose() && close());
   const again = () => retry((n) => n + 1);
+  // The edits it waited for are saved, so it goes on by itself.
+  useArrived(failed, again);
 
   /** Run something the buttons do, and say here what went wrong. */
   async function run(what: 'go' | 'other', work: () => Promise<void>) {
@@ -119,7 +123,9 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
   const list = () => found!.checks.list ?? undefined;
   const placed = () => everywhere() && found!.checks.menu === false && (!list() || list()!.online || chosen.has(list()!.id));
   const inMenu = () => placed() && (asked ?? !!list());
-  const taken = (): With => ({ seen: found!.checks.seen, also: along(found!.checks.drafts, chosen), menu: inMenu() || undefined });
+  /** Nobody finds the first translation unless something leads to it. */
+  const linked = () => everywhere() && found!.checks.languages === false && links;
+  const taken = (): With => ({ seen: found!.checks.seen, also: along(found!.checks.drafts, chosen), menu: inMenu() || undefined, languages: linked() || undefined });
   /** A list that goes out too and that nothing leads to: nobody would find it. */
   const lost = () => (kind === 'item' ? found!.checks.drafts.find((draft) => draft.kind === 'page' && !draft.in_menu && draft.path !== '/' && chosen.has(draft.id))?.title ?? (placed() ? list()?.title : undefined) : undefined);
   /** Something is online or planned, and the end date that belongs to it was not taken. It stays in sight. */
@@ -148,10 +154,10 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
     const typed = end.current;
     const live = found!.checks.standing.public;
     if (typed && !(typed.fits(at) && (!live || (await typed.save())))) return;
-    const { seen, also, menu } = taken();
+    const { seen, also, menu, languages } = taken();
     const planned = await request<Plan>(path + '/schedule', {
       method: 'POST',
-      body: { publish_at: at, revision: found!.approval.revision, seen, with: also, menu },
+      body: { publish_at: at, revision: found!.approval.revision, seen, with: also, menu, languages },
     });
     rememberLeft(found!.checks.drafts, chosen);
     if (typed && !live && !(await typed.save())) return endIsOpen();
@@ -240,6 +246,12 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
         <label class="panel-menu">
           <input type="checkbox" checked={inMenu()} disabled={!!busy} onChange={(e) => toMenu(e.currentTarget.checked)} />
           <span>{checks.list ? t('publish.menu.list', { list: checks.list.title }) : t('publish.menu.label')}<small>{checks.list ? t('publish.menu.listHint') : t('publish.menu.hint')}</small></span>
+        </label>
+      )}
+      {ready && open && everywhere() && checks.languages === false && (
+        <label class="panel-menu">
+          <input type="checkbox" checked={links} disabled={!!busy} onChange={(e) => link(e.currentTarget.checked)} />
+          <span>{t('publish.languages.label')}<small>{t('publish.languages.hint')}</small></span>
         </label>
       )}
       {ready && open && !release && (

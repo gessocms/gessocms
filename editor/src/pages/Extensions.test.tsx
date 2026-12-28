@@ -38,3 +38,27 @@ it('leads from installing an add-on to its screen, without settings that it does
   removeEventListener('gesso:desk', menu);
   render(null, host);
 });
+
+it('says of each address of the content API what it belongs to, and shows an answer beside it', async () => {
+  const api = {
+    list: async () => ({
+      canConfigure: true, extensions: [], integrations: [
+        { id: 'rest', name: 'REST API', summary: 'Read-only', path: '/api/v1' }, { id: 'graphql', name: 'GraphQL', summary: 'Query', path: '/graphql' },
+      ],
+    }),
+  } as unknown as ExtensionsApi;
+  const asked: string[] = [];
+  vi.stubGlobal('fetch', async (path: string) => (asked.push(path), Response.json({ pages: ['one'] })));
+  const host = document.body.appendChild(document.createElement('div'));
+  await act(() => render(<Extensions tab="Integrations" siteId="s" writer api={api} />, host));
+  await vi.waitFor(() => expect(host.querySelectorAll('article')).toHaveLength(2));
+  for (const card of host.querySelectorAll('article')) expect(card.querySelector('h2')).not.toBeNull();
+  expect(host.textContent).not.toContain('seo:meta');
+  const names = [...host.querySelectorAll('button')].map((one) => one.getAttribute('aria-label'));
+  expect(names).toEqual(['Test endpoint /api/v1/pages', 'Test endpoint /api/v1/collections', 'Test endpoint /graphql']);
+  await act(async () => host.querySelectorAll('button')[1]!.click());
+  await vi.waitFor(() => expect(host.querySelector('pre')?.parentElement!.querySelector('code')!.textContent).toContain('/api/v1/collections'));
+  expect(asked).toEqual(['/api/v1/collections']);
+  render(null, host);
+  vi.unstubAllGlobals();
+});

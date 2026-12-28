@@ -307,7 +307,7 @@ export function LiveSite({ site }: { site: SiteRow }) {
         {error && <Problem>{error}</Problem>}
       </div>
       <div class="settings-actions">
-        {pages > 0 && <a class="g-button" href={site.effectiveUrl ?? '/'} target="_blank" rel="noopener">{t('pages.Site.view_site')}</a>}
+        {pages > 0 && <a class="g-button" href={site.openUrl} target="_blank" rel="noopener">{t('pages.Site.view_site')}</a>}
         {can('publish') && <Button disabled={state === 'building'} onClick={update}>{state === 'failed' ? t('pages.Site.try_again') : t('pages.Site.update_now')}</Button>}
       </div>
     </div>

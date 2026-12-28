@@ -21,13 +21,16 @@ function Said({ id, found }: { id: string; found: Finding[] }) {
 }
 
 /** Drafts that can go out in the same step. Without `choose`, they are only named. */
-export function AlsoDrafts({ drafts, chosen, choose, disabled, going }: {
+export function AlsoDrafts({ drafts, chosen, choose, disabled, going, title, hint }: {
   drafts: NamedDraft[];
   chosen: ReadonlySet<string>;
   choose: (next: Set<string>) => void;
   disabled?: boolean;
   /** Ids of everything that goes out in any case, when the server was not told all of them at once. */
   going?: readonly string[];
+  /** What the list is, when somebody chose these and not something else. They hear of every one what there is to look at. */
+  title?: string;
+  hint?: string;
 }) {
   const note = useId();
   if (!drafts.length) return null;
@@ -37,14 +40,14 @@ export function AlsoDrafts({ drafts, chosen, choose, disabled, going }: {
   const all = new Set([...chosen, ...(going ?? [])]);
   return (
     <fieldset class="named-drafts" aria-describedby={note} disabled={disabled}>
-      <legend>{t('publish.too.title')}</legend>
+      <legend>{title ?? t('publish.too.title')}</legend>
       <p id={note}>
-        {drafts.length === 1 ? t('collections.AlsoDrafts.visitors_do_not_see_this') : t('collections.AlsoDrafts.visitors_do_not_see_these')}
+        {hint ?? (drafts.length === 1 ? t('collections.AlsoDrafts.visitors_do_not_see_this') : t('collections.AlsoDrafts.visitors_do_not_see_these'))}
         {drafts.length > 2 && <Button variant="ghost" onClick={() => choose(new Set(some ? [] : rows.map((draft) => draft.id)))}>{some ? t('collections.AlsoDrafts.leave_all_out') : t('collections.AlsoDrafts.choose_all')}</Button>}
       </p>
       <div>
         {rows.map((draft) => {
-          const found = openIn(draft, all).filter(({ level }) => level !== 'note');
+          const found = openIn(draft, title ? new Set([...all, draft.id]) : all).filter(({ level }) => level !== 'note');
           const said = found.length ? `${note}-${draft.id}` : undefined;
           return (
             <div key={draft.id}>

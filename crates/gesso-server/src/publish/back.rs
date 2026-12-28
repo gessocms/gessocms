@@ -101,6 +101,7 @@ pub(super) async fn put_back(
     crate::webhooks::wake(&state);
     let (exported, error) = owed.pay_and_tell().await;
     let (path, url) = address_of(&state, &about).await?;
+    let open = super::to_open(&state, path.clone(), url.clone()).await?;
     Ok(Json(json!({
         "id": target.id,
         "title": about.title,
@@ -114,5 +115,6 @@ pub(super) async fn put_back(
         "error": error,
         "path": path,
         "url": url,
+        "open": open,
     })))
 }

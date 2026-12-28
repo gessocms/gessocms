@@ -433,7 +433,7 @@
     {
       "name": "publish_change",
       "title": "Publish a kept suggestion",
-      "description": "Put online, now or at a time, a change that a person has kept. Refused if it is not kept, lacks a review, or its pages hold other unpublished edits.",
+      "description": "Put online, now or at a time, a change a person kept. Refused if not kept, not reviewed, mixed with other unpublished edits, or its page is not online.",
       "inputSchema": {
         "type": "object",
         "properties": {

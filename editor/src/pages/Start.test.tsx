@@ -22,6 +22,7 @@ const START: StartState = {
   pages: [page('h', 'Rosa', '', PHONE, HOURS, ...OURS), page('p', 'Prices', 'prices', left('price', '$8'), left('price', '$9'), left('text', 'Haircut', false)), page('c', 'Contact', 'contact', PHONE)],
   map: true,
   mapOn: false,
+  inEnglish: true,
   more: false,
   exampleItems: 0,
   filled: null,
@@ -273,7 +274,7 @@ it('leads to every place that is still from the example', async () => {
   const links = [...details.querySelectorAll('a')];
   expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['$8', '?page=c&block=n'], ['$9', '?page=c&block=n'], ['Haircut', '?page=c&block=n']]);
   expect(host.querySelector('.start-prices')!.getAttribute('href')).toBe('?page=c&block=n');
-  expect(details.querySelector('summary')!.textContent).toBe('Read and change them: Prices');
+  expect(details.querySelector('summary')!.textContent).toBe('Read and change these texts: Prices');
   await act(async () => { details.open = true; details.dispatchEvent(new Event('toggle')); });
   expect(details.querySelector('summary')!.textContent).toBe('Hide them: Prices');
 

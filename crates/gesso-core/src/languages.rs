@@ -28,6 +28,20 @@ pub const MORE_KEY: &str = "languages";
 pub const MAX_MORE: usize = 30;
 const DEFAULT: &str = "en";
 
+/// The languages that starters and ready-made sections have words in, beside
+/// English.
+pub const SPOKEN: [&str; 2] = ["pt-BR", "es"];
+
+/// Which of [`SPOKEN`] a site in `lang` gets its first words in. `None` is
+/// English. Whoever writes in Portugal or in Mexico is closer to the words of
+/// the same language than to English ones.
+#[must_use]
+pub fn spoken(lang: &str) -> Option<&'static str> {
+    let first = |tag: &str| tag.split(['-', '_']).next().map(str::to_ascii_lowercase);
+    let asked = first(lang);
+    SPOKEN.into_iter().find(|own| first(own) == asked)
+}
+
 /// A BCP 47 language tag such as `en` or `pt-BR`.
 #[must_use]
 pub fn parse(raw: &str) -> Option<String> {
@@ -832,6 +846,22 @@ pub fn is_item(node: &Node) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn first_words_are_in_the_nearest_language() {
+        for (lang, own) in [
+            ("pt-BR", Some("pt-BR")),
+            ("pt-PT", Some("pt-BR")),
+            ("PT", Some("pt-BR")),
+            ("es-MX", Some("es")),
+            ("en", None),
+            ("en-GB", None),
+            ("de", None),
+            ("est", None),
+        ] {
+            assert_eq!(spoken(lang), own, "{lang}");
+        }
+    }
 
     fn site(more: Value) -> Languages {
         let settings = json!({ "lang": "en", "languages": more });

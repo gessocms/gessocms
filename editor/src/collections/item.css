@@ -39,7 +39,7 @@ html:has(.item-screen) { scroll-padding: 112px 0 24px; }
 .title-input:focus { outline: 0; }
 .title-input::placeholder { color: var(--muted); }
 .item-main .rt--field .rt-sheet { max-height: none; }
-.item-main .rt--field .rt-text { min-height: 300px; font-size: 16px; }
+.item-main .rt--field .rt-text { min-height: 300px; font-size: 1rem; }
 .item-main .rt--field .rt-top { position: sticky; z-index: 2; top: 56px; border-radius: var(--radius-control) var(--radius-control) 0 0; background: var(--surface); }
 .item-side .rt--field .rt-text { min-height: 110px; }
 
@@ -50,13 +50,13 @@ html:has(.item-screen) { scroll-padding: 112px 0 24px; }
 .search-panel figcaption { margin-bottom: 6px; color: var(--muted); font-size: var(--text-caption); }
 .search-result { overflow-wrap: anywhere; }
 .search-result > :is(small, strong, span) { display: block; }
-.search-result small { color: var(--ink); font: 12px/1.5 Arial, sans-serif; }
-.search-result strong { color: var(--search-link); font: 18px/1.3 Arial, sans-serif; }
-.search-result span { margin-top: 3px; color: var(--ink); font: 13px/1.5 Arial, sans-serif; }
+.search-result small { color: var(--ink); font: .75rem/1.5 Arial, sans-serif; }
+.search-result strong { color: var(--search-link); font: 1.125rem/1.3 Arial, sans-serif; }
+.search-result span { margin-top: 3px; color: var(--ink); font: .8125rem/1.5 Arial, sans-serif; }
 .social-card > div { overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg); overflow-wrap: anywhere; }
 .social-card :is(img, .social-blank) { display: grid; place-items: center; width: 100%; aspect-ratio: 1.91; object-fit: cover; color: var(--muted); background: var(--wash); font-size: var(--text-caption); }
 .social-card div > :is(small, strong, span:not(.social-blank)) { display: block; padding-inline: 12px; }
-.social-card div > small { padding-top: 10px; color: var(--muted); font-size: 11px; }
+.social-card div > small { padding-top: 10px; color: var(--muted); font-size: .6875rem; }
 .social-card div > :last-child { padding-bottom: 12px; }
 .social-card div > span:not(.social-blank) { color: var(--muted); font-size: var(--text-caption); }
 .search-panel .more-fields[open] { display: grid; gap: var(--space-4); }

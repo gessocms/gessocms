@@ -92,6 +92,10 @@ struct SetSchedule {
     /// where it shows once it is live.
     #[serde(default)]
     menu: bool,
+    /// Lead to the other languages from the header. A link shows once something
+    /// is online in that language.
+    #[serde(default)]
+    languages: bool,
 }
 
 impl WireBody for SetSchedule {
@@ -138,7 +142,7 @@ async fn set(
 ) -> Res<Json<Value>> {
     let user = require_publisher(user)?;
     let reach = user.0.reach();
-    if input.menu && reach.is_limited() {
+    if (input.menu || input.languages) && reach.is_limited() {
         return Err(ApiError::outside().into());
     }
     let mut tx = user.begin(&state.pool).await?;
@@ -167,16 +171,19 @@ async fn set(
         .await?;
     // Whoever schedules a draft has it open.
     gesso_db::pending::read_in(&mut tx, &target).await?;
+    let actor = Actor {
+        user: &user.0.user_id,
+        ip: Some(&ip),
+    };
     if input.menu {
-        let actor = Actor {
-            user: &user.0.user_id,
-            ip: Some(&ip),
-        };
         super::menu_too(&mut tx, &user, &bypass, actor, &about).await?;
+    }
+    if input.languages {
+        super::languages_too(&mut tx, &user, &bypass, actor, &about.site).await?;
     }
     let with = schedules::together_in(&mut tx, &target, &reach).await?;
     let standing = gesso_db::standing::of(&mut tx, &target).await?;
-    let owed = super::owe_if(&state, input.menu);
+    let owed = super::owe_if(&state, input.menu || input.languages);
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
     owed.pay().await;

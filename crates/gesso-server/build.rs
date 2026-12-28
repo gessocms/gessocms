@@ -59,7 +59,8 @@ fn main() {
 }
 
 /// The starters are 400 KB of JSON that somebody needs once in a while, and a
-/// fifth of that packed. `templates.rs` unpacks them.
+/// fifth of that packed. `templates.rs` unpacks them, and `words/` beside them,
+/// which has what they say in other languages.
 fn pack_templates(manifest: &Path) -> io::Result<()> {
     let from = manifest.join("..").join("..").join("templates");
     println!("cargo:rerun-if-changed={}", from.display());
@@ -68,12 +69,14 @@ fn pack_templates(manifest: &Path) -> io::Result<()> {
         Err(err) if err.kind() != io::ErrorKind::NotFound => return Err(err),
         _ => {}
     }
-    fs::create_dir_all(&to)?;
-    for entry in fs::read_dir(from)? {
-        let path = entry?.path();
-        if path.extension().is_some_and(|ext| ext == "json") {
-            let name = path.file_name().expect("a file has a name");
-            fs::write(br_path(&to.join(name)), brotli_bytes(&fs::read(&path)?)?)?;
+    for (from, to) in [(from.join("words"), to.join("words")), (from, to)] {
+        fs::create_dir_all(&to)?;
+        for entry in fs::read_dir(from)? {
+            let path = entry?.path();
+            if path.extension().is_some_and(|ext| ext == "json") {
+                let name = path.file_name().expect("a file has a name");
+                fs::write(br_path(&to.join(name)), brotli_bytes(&fs::read(&path)?)?)?;
+            }
         }
     }
     Ok(())

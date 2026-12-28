@@ -75,6 +75,9 @@ struct SiteOut {
     /// The address in use: the setting, the server default, or a real domain.
     #[serde(rename = "effectiveUrl")]
     effective_url: Option<String>,
+    /// What opens the site: that address once it leads here, else `/`.
+    #[serde(rename = "openUrl")]
+    open_url: String,
     lang: String,
     /// Every language, the main one first. Absent with only one.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -114,9 +117,12 @@ impl Tongue {
 }
 
 impl SiteOut {
-    fn new(state: &AppState, site: Site) -> Self {
+    async fn new(state: &AppState, site: Site) -> Res<Self> {
         let effective = publish::public_url(&site, None, state.config.site_url.as_deref());
-        Self {
+        let answers = !effective.is_empty() && publish::answers(state, &effective).await?;
+        let open_url = if answers { &effective } else { "/" }.to_owned();
+        Ok(Self {
+            open_url,
             public_url: publish::configured(&site),
             effective_url: Some(effective).filter(|url| !url.is_empty()),
             lang: publish::language(&site),
@@ -127,7 +133,7 @@ impl SiteOut {
             name: site.name,
             domain: site.domain,
             created_at: site.created_at,
-        }
+        })
     }
 }
 
@@ -326,9 +332,11 @@ async fn patch_site(
         if before.settings != site.settings {
             sites::save_in(&mut tx, &site).await?;
             tx.commit().await.map_err(DbError::from)?;
-            return Ok(Json(SiteOut::new(&state, site)));
+            return Ok(Json(SiteOut::new(&state, site).await?));
         }
-        return Ok(Json(SiteOut::new(&state, before)));
+        // What follows asks the database on a connection of its own.
+        drop(tx);
+        return Ok(Json(SiteOut::new(&state, before).await?));
     }
     bypass
         .live(&mut tx, &user, &id, &id, "site.settings")
@@ -345,7 +353,7 @@ async fn patch_site(
     let owed = publish::owe(&state);
     tx.commit().await.map_err(DbError::from)?;
     owed.pay().await;
-    Ok(Json(SiteOut::new(&state, site)))
+    Ok(Json(SiteOut::new(&state, site).await?))
 }
 
 /// Bring what is written along when the languages of a site change. A language
@@ -546,11 +554,10 @@ async fn open(
 }
 
 async fn list_sites(State(state): State<AppState>) -> Res<Json<SitesBody>> {
-    let sites = sites::list(&state.pool)
-        .await?
-        .into_iter()
-        .map(|s| SiteOut::new(&state, s))
-        .collect();
+    let mut sites = Vec::new();
+    for site in sites::list(&state.pool).await? {
+        sites.push(SiteOut::new(&state, site).await?);
+    }
     Ok(Json(SitesBody { sites }))
 }
 

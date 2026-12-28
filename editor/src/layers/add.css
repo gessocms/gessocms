@@ -5,7 +5,7 @@
 .insert-sheet hr { margin: 8px 12px; border: 0; border-top: 1px solid var(--line); }
 .insert-sheet p { margin: 6px 0 12px; color: var(--muted); font-size: var(--text-ui); overflow-wrap: anywhere; }
 .insert-sheet button { border: 0; background: none; color: inherit; cursor: pointer; }
-.insert-sheet header button { width: 36px; height: 36px; font-size: 24px; border-radius: var(--radius-sm); }
+.insert-sheet header button { width: 36px; height: 36px; font-size: 1.5rem; border-radius: var(--radius-sm); }
 .insert-sheet .quick-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; border-radius: var(--radius-sm); text-align: start; }
 .insert-sheet button:hover { background: var(--wash); }
 .insert-sheet .quick-row strong, .insert-sheet .quick-row small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

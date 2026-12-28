@@ -653,7 +653,7 @@ impl Builder<'_> {
             field.help = names::plain(&field.help);
             options(&mut field.options, field.field_type.parse().ok());
         }
-        let made = templates::materialize_collection(&spec, &self.site.id);
+        let made = templates::materialize_collection(&spec, &self.site.id, None);
         let (collection, fields) = made.map_err(|_| bad("its fields are not valid"))?;
         let mut keys = HashSet::new();
         if !fields.iter().all(|field| keys.insert(field.key.as_str())) {

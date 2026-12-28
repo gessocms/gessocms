@@ -33,6 +33,6 @@ Both stand beside the person. A new role counts from their next click. Removing 
 
 ## Good to know
 
-Owners open **Settings → People**, pick a role, and choose **Create invite link**. Copy the link and share it privately. The page behind it says who invites to which site and in which role. Each token works once. Default lifetime is 72 hours (API: `ttl_hours` 1–336). Open the link while signed out (`/editor/?invite=<token>`), enter a name, email, and password.
+Owners open **Settings → People**, pick a role, and choose **Create invite link**. Copy the link and share it privately. The page behind it says who invites to which site and in which role. Each token works once. What you write in **Who is it for?** stays with the team and tells open invitations apart. Default lifetime is 72 hours (API: `ttl_hours` 1–336). Open the link while signed out (`/editor/?invite=<token>`), enter a name, email, and password.
 
 Owners can list unused invites and revoke them from **Settings → People** (`DELETE /api/auth/invites/{id}`). Changing a role is `PATCH /api/auth/users/{id}` with `{ "role": "editor" }`. Removing a user is `DELETE /api/auth/users/{id}`.

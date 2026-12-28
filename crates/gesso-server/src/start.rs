@@ -79,6 +79,8 @@ struct Start {
     pages: Vec<Ready>,
     /// There are more pages than these.
     more: bool,
+    /// The examples have no words in the language of the site, or it is English.
+    in_english: bool,
     /// Posts of the starter that nobody has published.
     example_items: i64,
     /// The last time that facts were put in, as long as it can be taken back.
@@ -151,7 +153,7 @@ async fn ids(conn: &mut SqliteConnection, site: &str, kind: &str) -> Result<Vec<
     .await?)
 }
 
-async fn trade(conn: &mut SqliteConnection, site: &str) -> Res<Trade> {
+pub(crate) async fn trade(conn: &mut SqliteConnection, site: &str) -> Res<Trade> {
     let site = (sites::get_in(conn, site).await?).ok_or_else(ApiError::not_found)?;
     own_hours(conn, Trade::of(site.starter(), &site.id), &site.id)
         .await
@@ -256,7 +258,10 @@ async fn read(conn: &mut SqliteConnection, site: &str, me: &str) -> Res<Start> {
     .fetch_one(&mut *conn)
     .await
     .map_err(DbError::from)?;
+    let settings = sites::get_in(conn, site).await?.map(|site| site.settings);
+    let lang = settings.and_then(|settings| crate::templates::spoken(&settings));
     Ok(Start {
+        in_english: lang.is_none(),
         online: begun && !crate::home::home_waits_in(conn, site).await?,
         begun,
         facts,

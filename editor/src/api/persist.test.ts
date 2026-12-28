@@ -296,6 +296,27 @@ describe('SaveQueue', () => {
     expect(storage.length).toBe(0);
   });
 
+  it('says when edits have arrived that somebody was told are not saved', async () => {
+    const heard = vi.fn();
+    vi.stubGlobal('dispatchEvent', (event: CustomEvent) => heard(event.type, event.detail));
+    answers = [() => Promise.reject(new TypeError('offline'))];
+    const q = make();
+    q.push([text('Kept')]);
+    const said = await q.flush().catch((cause: Error) => cause.message);
+    expect(said).toContain('Your edits aren’t saved yet');
+    expect(heard).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(q.status.kind).toBe('saved');
+    expect(heard.mock.calls).toEqual([['gesso:arrived', said]]);
+
+    // Nobody was told, so there is nothing to take away.
+    answers = [() => refuse(503)];
+    q.push([text('Again')]);
+    await vi.advanceTimersByTimeAsync(9000);
+    expect(q.status.kind).toBe('saved');
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps a refused edit for the next tab and tries it again on request', async () => {
     const q = make();
     answers = [() => refuse(422)];

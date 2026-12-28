@@ -1405,7 +1405,8 @@ async fn invite_tracking_is_owner_only_and_revocation_prevents_redemption() {
     let mut editor = Client::new(&env);
     editor.cookie = Some(super::test_session(&env.state.pool, "Other", "editor").await);
     let path = "/api/auth/invites";
-    let invite = owner.post(path, json!({"role":"viewer"})).await;
+    let asked = json!({"role":"viewer","forWhom":"  Ana from the shop "});
+    let invite = owner.post(path, asked).await;
     let token = invite.body["token"].as_str().unwrap();
     assert_eq!(editor.get(path).await.status, StatusCode::FORBIDDEN);
     let list = owner.get(path).await;
@@ -1413,6 +1414,23 @@ async fn invite_tracking_is_owner_only_and_revocation_prevents_redemption() {
     let item = &list.body["invites"][0];
     assert_eq!(item["sender"], "Owner");
     assert_eq!(item["role"], "viewer");
+    assert_eq!(item["forWhom"], "Ana from the shop");
+    // Whoever holds the link does not read what the team calls them.
+    let look = json!({ "token": token });
+    let look = Client::new(&env).post("/api/auth/invite/look", look).await;
+    assert_eq!(look.status, StatusCode::OK);
+    assert!(!look.body.to_string().contains("Ana"));
+    let long = json!({"role":"viewer","forWhom":"a".repeat(65)});
+    let long = owner.post(path, long).await;
+    assert_eq!(long.status, StatusCode::UNPROCESSABLE_ENTITY);
+    // Nothing written is an invitation without a name.
+    let plain = owner
+        .post(path, json!({"role":"viewer","forWhom":" "}))
+        .await;
+    assert_eq!(plain.status, StatusCode::OK);
+    let list = owner.get(path).await;
+    let names = list.body["invites"].as_array().unwrap();
+    assert!(names.iter().any(|one| one["forWhom"].is_null()));
     assert!(item["usedAt"].is_null());
     let url = format!("{path}/{}", item["id"].as_str().unwrap());
     assert_eq!(
@@ -1431,5 +1449,7 @@ async fn invite_tracking_is_owner_only_and_revocation_prevents_redemption() {
         )
         .await;
     assert!(rejected.status.is_client_error());
-    assert_eq!(owner.get(path).await.body["invites"], json!([]));
+    let left = owner.get(path).await.body["invites"].clone();
+    let left = left.as_array().unwrap();
+    assert!(left.len() == 1 && left[0]["forWhom"].is_null());
 }

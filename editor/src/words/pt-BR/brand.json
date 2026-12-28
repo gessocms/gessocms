@@ -746,7 +746,7 @@
     "O quê"
   ],
   "Send.what_stands_there_is_kept": [
-    "{places}: {flatMap}. What stands there is kept, but no page shows it any more.",
+    "{places}: {flatMap}. What is there is kept, but no page shows it any more.",
     "{places}: {flatMap}. O que está ali é mantido, mas nenhuma página mostra mais."
   ],
   "Services.add_a_location_first": [
@@ -842,7 +842,7 @@
     "Todos ({count})"
   ],
   "Shared.blocks_that_can_stand_there": [
-    "Blocks that can stand there",
+    "Blocks that can go there",
     "Blocos que podem ficar ali"
   ],
   "Shared.button": [
@@ -1226,7 +1226,7 @@
     "Site"
   ],
   "Table.where_it_stands": [
-    "Where it stands",
+    "Where it is",
     "Como está"
   ],
   "Table.without": [

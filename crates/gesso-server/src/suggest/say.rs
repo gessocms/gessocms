@@ -586,6 +586,11 @@ pub(crate) mod whole {
     pub(crate) const ASK_OWNER: &str = "An owner can give them another role.";
     pub(crate) const MAY_NOT_PUBLISH: &str =
         "The person this connection belongs to may not publish.";
+    /// Something that is not online, by its address.
+    pub(crate) fn first_day(address: &str) -> String {
+        format!("Visitors do not see {address} yet, and a person decides when they do.")
+    }
+    pub(crate) const FIRST_DAY_NEXT: &str = "Ask the person to publish it in the editor. After that you can publish what they keep of it.";
     pub(crate) const SOMEBODY: &str = "somebody";
     pub(crate) fn needs_review(address: &str) -> String {
         format!("{address} needs an approval before it goes online, and has none.")

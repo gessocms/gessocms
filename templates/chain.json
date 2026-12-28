@@ -2788,7 +2788,7 @@
               "style": {
                "margin": "0"
               },
-              "text": "Every shop belongs to the people who work in it. They choose their hours, their coffee and what stands in the window.",
+              "text": "Every shop belongs to the people who work in it. They choose their hours, their coffee and what goes in the window.",
               "props": {
                "look": "lead"
               }
@@ -3009,7 +3009,7 @@
    "what": "claim"
   },
   {
-   "text": "Every shop belongs to the people who work in it. They choose their hours, their coffee and what stands in the window.",
+   "text": "Every shop belongs to the people who work in it. They choose their hours, their coffee and what goes in the window.",
    "what": "claim"
   },
   {

@@ -218,6 +218,7 @@ const OPEN: &[(&str, &str)] = &[
         "/api/editor/sites/{site_id}/forms/{form_id}/words/{lang}",
     ),
     ("GET", "/api/editor/sites/{site_id}/languages/{lang}"),
+    ("GET", "/api/editor/sites/{site_id}/languages/{lang}/drafts"),
     ("GET", "/api/editor/sites/{site_id}/locations"),
     ("GET", "/api/editor/sites/{site_id}/locations/added"),
     ("GET POST", "/api/editor/sites/{site_id}/locations/changes"),
@@ -253,6 +254,8 @@ const OPEN: &[(&str, &str)] = &[
     ("GET POST", "/api/editor/sites/{site_id}/page-templates"),
     ("DELETE", "/api/editor/sites/{site_id}/page-templates/{id}"),
     ("GET", "/api/editor/sites/{site_id}/pages"),
+    ("POST", "/api/editor/sites/{site_id}/pages/bulk"),
+    ("POST", "/api/editor/sites/{site_id}/pages/drafts"),
     ("GET", "/api/editor/sites/{site_id}/pages/trashed"),
     (
         "GET",

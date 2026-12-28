@@ -3,4 +3,4 @@
 .part-looks .g-select { min-height: 32px; max-width: 200px; color: var(--ink); }
 .part-looks .g-button { min-height: 32px; }
 .part-looks small { flex: 1 1 100%; color: var(--muted); }
-.d-check { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: 12px; }
+.d-check { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font-size: .75rem; }

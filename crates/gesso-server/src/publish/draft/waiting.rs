@@ -48,6 +48,9 @@ pub(super) struct Waiting {
     /// Whether the menu leads to this page, or to the list of these items.
     /// Absent for what cannot be put there with this publish.
     pub menu: Option<bool>,
+    /// `false` when nothing leads to the other languages yet, and this is the
+    /// first translation that visitors get. Absent otherwise.
+    pub languages: Option<bool>,
     /// The page that lists the items, with the first of them that goes online.
     pub list: Option<ListPage>,
     /// Where visitors see this shared part. Absent for everything else.
@@ -112,6 +115,23 @@ pub(crate) async fn is_translated(
     Ok(all.folder(lang).is_some())
 }
 
+/// Whether the header should lead to the other languages from now on: `false`
+/// when it does not, and nothing but the drafts in `ids` was ever translated for
+/// visitors. Absent when there is nothing to decide.
+pub(crate) async fn links_to_languages(
+    conn: &mut SqliteConnection,
+    site: &str,
+    ids: &[String],
+) -> Res<Option<bool>> {
+    if approvals::required(conn, site).await?
+        || translations::is_any_public_but(conn, site, ids).await?
+    {
+        return Ok(None);
+    }
+    let linked = crate::appearance::languages::linked_in(conn, site).await?;
+    Ok(linked.filter(|linked| !linked))
+}
+
 /// `after`: what the draft would say, before anybody has made it say so.
 pub(super) async fn of(
     state: &AppState,
@@ -152,10 +172,14 @@ pub(super) async fn of(
         Some(list) => Some(&list.slug),
         None => Some(&facts.slug).filter(|slug| is_page && !slug.is_empty()),
     };
+    let translated = is_translated(&mut conn, facts).await?;
     // The menu of another language is the one of the main language, translated.
-    let slug = match slug {
-        Some(_) if is_translated(&mut conn, facts).await? => None,
-        slug => slug,
+    let slug = slug.filter(|_| !translated);
+    let languages = match translated && !standing.public {
+        true => {
+            links_to_languages(&mut conn, &facts.site, std::slice::from_ref(&target.id)).await?
+        }
+        false => None,
     };
     let menu = match slug {
         Some(slug) if !approvals::required(&mut conn, &facts.site).await? => {
@@ -196,6 +220,7 @@ pub(super) async fn of(
         release,
         review,
         menu,
+        languages,
         list,
         shown_on,
         lays,

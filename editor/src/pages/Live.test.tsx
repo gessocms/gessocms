@@ -90,3 +90,16 @@ it('says once what visitors see while a publish that failed is tried again and a
   expect(host.querySelector('[role=alert]')).toBeNull();
   sessionStorage.clear();
 });
+
+it('opens the page where it is, and copies the address that visitors will use', async () => {
+  const writeText = vi.fn(async (_text: string) => {});
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+  const url = 'https://www.oak.example/prices';
+  await act(() => tell({ what: 'online', subject: subject(), done: { ...done, url, open: '/prices' } } as never));
+  await vi.waitFor(() => expect(button('View')).toBeTruthy());
+  expect(button('View')!.getAttribute('href')).toBe(location.origin + '/prices');
+  await act(async () => host.querySelector<HTMLElement>('.live-copy')!.click());
+  expect(writeText).toHaveBeenCalledWith(url);
+  await act(() => tell({ what: 'online', subject: subject(), done: { ...done, url, open: url } } as never));
+  await vi.waitFor(() => expect(button('View')!.getAttribute('href')).toBe(url));
+});

@@ -35,6 +35,7 @@ pub(crate) struct Cache {
     files: Mutex<HashMap<PathBuf, (Stamp, Arc<Known>)>>,
     info: Mutex<Option<HeldInfo>>,
     pub(super) held: Held,
+    pub(crate) names: super::names::Names,
     /// A copy of the demo has one visitor, and hundreds of them share the memory.
     for_one: bool,
 }

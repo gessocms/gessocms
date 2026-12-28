@@ -20,7 +20,7 @@
     { "text": "Children sow in April, and eat what came of it in August.", "what": "claim" },
     { "text": "Send us a line. We show you the garden, and you decide after that.", "what": "claim" },
     {
-      "text": "We began on a piece of gravel that nobody wanted. The town lent us a tap, a neighbour lent us a spade, and in the first summer we ate eleven tomatoes.\n\nToday the club has its own statutes, a board that is elected every second spring, and a waiting list that we try to keep short.",
+      "text": "We began on a piece of gravel that nobody wanted. The town lent us a tap, a neighbor lent us a spade, and in the first summer we ate eleven tomatoes.\n\nToday the club has its own statutes, a board that is elected every second spring, and a waiting list that we try to keep short.",
       "what": "claim"
     },
     { "text": "A bed of your own and a key to the shed", "what": "claim" },
@@ -387,7 +387,7 @@
                 "kind": "collection-list",
                 "binding": {
                   "collection": "dates",
-                  "list": { "sort": [{ "field": "day", "dir": "asc" }], "limit": 3, "empty": "The next dates will stand here." }
+                  "list": { "sort": [{ "field": "day", "dir": "asc" }], "limit": 3, "empty": "The next dates will appear here." }
                 },
                 "style": { "display": "flex", "flex-direction": "column", "gap": "0" },
                 "children": [
@@ -546,7 +546,7 @@
                 "kind": "collection-list",
                 "binding": {
                   "collection": "dates",
-                  "list": { "sort": [{ "field": "day", "dir": "asc" }], "limit": 50, "empty": "The next dates will stand here." }
+                  "list": { "sort": [{ "field": "day", "dir": "asc" }], "limit": 50, "empty": "The next dates will appear here." }
                 },
                 "style": { "display": "flex", "flex-direction": "column", "gap": "0" },
                 "children": [
@@ -776,7 +776,7 @@
               {
                 "id": "about-text",
                 "kind": "text",
-                "text": "We began on a piece of gravel that nobody wanted. The town lent us a tap, a neighbour lent us a spade, and in the first summer we ate eleven tomatoes.\n\nToday the club has its own statutes, a board that is elected every second spring, and a waiting list that we try to keep short.",
+                "text": "We began on a piece of gravel that nobody wanted. The town lent us a tap, a neighbor lent us a spade, and in the first summer we ate eleven tomatoes.\n\nToday the club has its own statutes, a board that is elected every second spring, and a waiting list that we try to keep short.",
                 "props": { "look": "lead" },
                 "style": { "margin": "0", "color": "var(--site-ink)", "max-width": "36em", "white-space": "pre-line" }
               }

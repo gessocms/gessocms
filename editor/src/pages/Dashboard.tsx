@@ -6,7 +6,7 @@ import { NewPageDialog, PageActions } from './entry';
 import { titleError } from './flow';
 import { knowZone } from '../publish/siteZone';
 import { HERE } from '../collections/zones';
-import { languageName, SITE_LANGUAGES } from './siteLanguages';
+import { languageName, SITE_LANGUAGES, spoken } from './siteLanguages';
 import { tabLabel, tabOf, tabUrl } from './settingsTabs';
 import { keepTyping } from '../ui/early';
 import { go, onRoute } from '../ui/route';
@@ -18,7 +18,7 @@ import { LoadError, startAgain } from '../ui/loaded';
 import { t } from '../words';
 import { LANGUAGE } from '../words/speak';
 
-/** The examples are in English. Whoever reads the editor in another language is asked, and hears that. */
+/** Whoever reads the editor in another language is asked for that of the site. The examples speak it where they can. */
 const ASKS = LANGUAGE !== 'en';
 
 /** The files in `templates/`, in the order people choose from. */
@@ -55,11 +55,11 @@ export const kinds = [
 ];
 
 /** The home page of a starter with the name typed so far. It is only a picture: the card says what it is. */
-function Sample({ id, name }: { id: string; name: string }) {
+function Sample({ id, name, lang }: { id: string; name: string; lang: string }) {
   return (
     <span class="sample" aria-hidden="true">
       <iframe
-        src={`/api/editor/templates/${id}/preview?name=${encodeURIComponent(name)}`}
+        src={`/api/editor/templates/${id}/preview?name=${encodeURIComponent(name)}${ASKS ? `&lang=${lang}` : ''}`}
         sandbox=""
         tabIndex={-1}
         scrolling="no"
@@ -132,11 +132,11 @@ function FirstSite() {
           </label>
           {ASKS && <>
             <label class="site-name">{t('pages.Dashboard.site_language')}
-              <select disabled={busy} value={lang} aria-describedby="examples-in" onChange={(e) => setLang(e.currentTarget.value)}>
+              <select disabled={busy} value={lang} aria-describedby={spoken(lang) ? undefined : 'examples-in'} onChange={(e) => setLang(e.currentTarget.value)}>
                 {SITE_LANGUAGES.map((tag) => <option key={tag} value={tag}>{languageName(tag)}</option>)}
               </select>
             </label>
-            <small id="examples-in">{t('pages.Dashboard.examples_in_english')}</small>
+            {!spoken(lang) && <small id="examples-in">{t('pages.Dashboard.examples_in_english')}</small>}
           </>}
         </div>
         <div aria-hidden="true">{brush && <brush.BrushPanel code={name.trim() ? brush.brushCode(name.trim()) : undefined} />}</div>
@@ -148,7 +148,7 @@ function FirstSite() {
             <Fragment key={s.id}>
               <label class={'starter ' + s.id}>
                 <input type="radio" name="starter" checked={selected === s.id} onChange={() => choose(s.id)} />
-                <Sample id={kindOf(s.id)} name={shown} />
+                <Sample id={kindOf(s.id)} name={shown} lang={lang} />
                 <strong>{s.name}</strong>
                 <small>{s.detail}</small>
               </label>
