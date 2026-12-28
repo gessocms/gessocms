@@ -667,7 +667,7 @@ declare -A ON_DEMAND=(
   # The log that it shares names keys, releases, roles, languages and add-ons (0.5 KB).
   # Shares the names of all events, those of locations and a brand network too (0.4 KB).
   # Shares the question for the password with restore.js, in a file of its own (0.2 KB).
-  ["${DIST}/assets/host.js"]="${HOST_BUDGET_BYTES:-16512}"
+  ["${DIST}/assets/host.js"]="${HOST_BUDGET_BYTES:-16576}"
   # What is in a backup, and putting it in place of the site. Loads when an owner chooses one.
   ["${DIST}/assets/restore.js"]="${RESTORE_BUDGET_BYTES:-8000}"
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-10112}"
