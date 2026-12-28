@@ -12,7 +12,7 @@ use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::content::Target;
 use gesso_core::roles::Permission;
-use gesso_db::approvals::{Approved, Reviewer};
+use gesso_db::approvals::{Decided, Reviewer};
 use gesso_db::standing::Pending;
 use gesso_db::targets::Doc;
 use gesso_db::{approvals, own_roles, DbError};
@@ -33,6 +33,7 @@ pub(super) fn routes() -> Router<AppState> {
         .route("/pages/{id}/approval", get(read).post(change))
         .route("/items/{id}/approval", get(read).post(change))
         .route("/items/{id}/approved", get(approved))
+        .route("/items/{id}/looked", get(looked))
 }
 
 #[derive(sqlx::FromRow)]
@@ -223,19 +224,44 @@ async fn reviewers(
 
 /// What an item said when it was approved last, or `null`. For a page this is
 /// part of its comparison.
-async fn approved(State(state): State<AppState>, Subject(target): Subject) -> Res<Json<Value>> {
+async fn approved(
+    State(state): State<AppState>,
+    Extension(AuthUser(user)): Extension<AuthUser>,
+    Subject(target): Subject,
+) -> Res<Json<Value>> {
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     let then = approvals::approved_in(&mut conn, &target).await?;
-    Ok(Json(match then {
-        Some(Approved {
-            doc: Doc::Item { item, .. },
-            by,
-            at,
-        }) => {
-            json!({ "slug": item.slug, "data": item.data, "seo": item.seo, "by": by, "at": at })
-        }
-        _ => Value::Null,
-    }))
+    Ok(Json(item_then(then, &user.user_id)))
+}
+
+/// The same for what a reviewer saw who asked for changes.
+async fn looked(
+    State(state): State<AppState>,
+    Extension(AuthUser(user)): Extension<AuthUser>,
+    Subject(target): Subject,
+) -> Res<Json<Value>> {
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let then = approvals::looked_in(&mut conn, &target).await?;
+    Ok(Json(item_then(then, &user.user_id)))
+}
+
+fn item_then(then: Option<Decided>, me: &str) -> Value {
+    let Some(then) = then else { return Value::Null };
+    let Doc::Item { item, .. } = &then.doc else {
+        return Value::Null;
+    };
+    let side = json!({ "slug": item.slug, "data": item.data, "seo": item.seo });
+    signed(side, &then, me)
+}
+
+/// Who decided about a version, when, and what they asked for.
+pub(crate) fn signed(mut side: Value, then: &Decided, me: &str) -> Value {
+    let by = then.by.as_ref();
+    side["by"] = json!(by.map(|(_, name)| name));
+    side["you"] = json!(by.is_some_and(|(id, _)| id == me));
+    side["note"] = json!(then.note);
+    side["at"] = json!(then.at);
+    side
 }
 
 async fn read(
@@ -548,6 +574,8 @@ pub(super) async fn step_in(
             if agreed {
                 approvals::settle(conn, target).await?;
                 approvals::remember_in(conn, target, actor).await?;
+            } else {
+                approvals::look_in(conn, target, actor, note).await?;
             }
         }
         Action::Withdraw => {

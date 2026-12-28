@@ -361,6 +361,7 @@ async fn run(hub: Arc<Hub>, pool: SqlitePool, leaving: Arc<Leaving>) {
 struct Now {
     head: Head,
     standing: Value,
+    round: String,
     talk: String,
 }
 
@@ -370,6 +371,15 @@ async fn look(conn: &mut SqliteConnection, target: &Target) -> Result<Option<Now
         head => head?,
     };
     let standing = gesso_db::standing::of(conn, target).await?;
+    let round: String = sqlx::query_scalar(
+        "SELECT coalesce((SELECT max(id) FROM review_history WHERE target_id = ?1), 0) || '-'
+             || coalesce((SELECT status FROM approvals WHERE target_id = ?1), '') || '-'
+             || coalesce((SELECT status || due_at || coalesce(revision, '') FROM schedules
+                 WHERE target_id = ?1), '')",
+    )
+    .bind(&target.id)
+    .fetch_one(&mut *conn)
+    .await?;
     let talk: String = sqlx::query_scalar(
         "SELECT count(DISTINCT t.id) || '-' || count(DISTINCT t.resolved_at) || '-'
              || coalesce(max(m.sequence), 0) || '-' || count(m.sequence)
@@ -384,6 +394,7 @@ async fn look(conn: &mut SqliteConnection, target: &Target) -> Result<Option<Now
     Ok(Some(Now {
         head,
         standing: json!(standing),
+        round,
         talk,
     }))
 }
@@ -394,6 +405,8 @@ struct Told<'a> {
     live: Live,
     id: &'a str,
     standing: &'a Value,
+    /// Another text means that the review or the plan moved on.
+    round: &'a str,
     /// Another text means another list of comments, or that somebody decided
     /// about one of the texts suggested in them.
     talk: &'a str,
@@ -424,6 +437,7 @@ async fn tell(hub: &Hub, pool: &SqlitePool, beats: bool, reads: bool) -> Result<
                 live,
                 id: &target.id,
                 standing: &now.standing,
+                round: &now.round,
                 talk: &now.talk,
             };
             let body = serde_json::to_string(&body)?;

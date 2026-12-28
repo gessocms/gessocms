@@ -197,7 +197,7 @@ Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfon
 | `GET`/`POST` | `/pages/{id}/suggestions` | Another text by whoever may comment, also `/items/{id}/suggestions`. GET `?part=` names a block or a field: `{ "text" }`, `null` where none can be suggested. POST `{ "nodeId", "text", "body" }` begins a comment thread with a [suggestion](#suggestions-of-ai-apps). |
 | `GET`/`PUT` | `/pages/{id}/seo` | GET `{ "revision", "title", "url", "metadata" }`. PUT `{ "revision", "metadata" }`. Metadata: `title`, `description`, `canonical`, `noindex`, `social_title`, `social_description`, `social_image`, `redirects` (≤25 [old addresses](#addresses)). Stale revision → 409. |
 | `GET` | `/pages/{id}/link-targets` | `{ "current", "published", "drafts", "redirects", "unsupported": [{ "host", "sources" }], "missingImages" }`. `unsupported` lists the old addresses a connected host cannot redirect. |
-| `GET` | `/pages/{id}/comparison` | `{ "revision", "draft", "live", "approved" }`. The draft beside what visitors see, each as `{ "title", "slug", "metadata", "root" }`. `live` is `null` while the page is not published. `approved` is what was approved last, with `by` and `at`, or `null`. For an item it is at `/items/{id}/approved`: `{ "slug", "data", "seo", "by", "at" }`. Any role. |
+| `GET` | `/pages/{id}/comparison` | `{ "revision", "draft", "live", "approved", "looked" }`. The draft beside what visitors see, each as `{ "title", "slug", "metadata", "root" }`. `live` is `null` while the page is not published. `approved` is what was approved last, with `by`, `you` and `at`, or `null`. `looked` is what a reviewer saw who asked for changes, also with their `note`, until it is approved or online. For an item they are at `/items/{id}/approved` and `/items/{id}/looked`: `{ "slug", "data", "seo", "by", "you", "note", "at" }`. Any role. |
 | `GET` | `/sites/{site}/seo` | `{ "pages": [{ "id", "slug", "title" }], "next_after" }` |
 
 ### Templates
@@ -575,7 +575,7 @@ Drafts and changes with one review, one plan, one publish and one way back. An e
 
 ### What others do
 
-`GET /stream` is a stream of server-sent events for one tab. Query `client` (this tab) and `page` or `item`, the draft it has open. Event `draft` has what `presence` says, with `id`, `standing` and `talk`, which is another text when the comments are other ones. Event `desk` says that the list of what waits may be another one. **503** when 100 connections, or 4 of yours, are open: ask `presence` now and then instead. The connection ends with the session. The demo has none.
+`GET /stream` is a stream of server-sent events for one tab. Query `client` (this tab) and `page` or `item`, the draft it has open. Event `draft` has what `presence` says, with `id`, `standing`, `round`, which is another text when the review or the plan moved on, and `talk`, which is another one when the comments are. Event `desk` says that the list of what waits may be another one. **503** when 100 connections, or 4 of yours, are open: ask `presence` now and then instead. The connection ends with the session. The demo has none.
 
 ### Approval policy
 

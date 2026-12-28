@@ -8,6 +8,7 @@ import { isReady, lookAgain, type ApprovalState } from '../pages/Approval';
 import { begin } from '../publish/begin';
 import { checksOf, type Checks } from '../publish/checks';
 import { follows } from '../publish/plan';
+import { useRound } from '../publish/round';
 import { besideIt, stateLine, tone, waits } from '../publish/standing';
 import { plannedText } from '../publish/siteZone';
 import { knowZone } from '../publish/siteZone';
@@ -118,6 +119,13 @@ function Missing({ id, retry }: { id: string; retry: () => void }) {
 
 /** What stands between the draft and the site: reviews and plans. Read again after each save. */
 function usePublishing(item: OpenItem, round: number) {
+  const [moved, move] = useState(0);
+  // Somebody else decides, or what was planned goes online.
+  const at = useRef(0);
+  useRound(item.id, () => {
+    move((n) => n + 1);
+    void item.pull();
+  });
   const [approval, setApproval] = useState<ApprovalState>();
   const [plan, setPlan] = useState<Plan | null>(null);
   const first = useRef(true);
@@ -130,12 +138,20 @@ function usePublishing(item: OpenItem, round: number) {
       first.current = false;
       void request<ApprovalState>(path + '/approval', options).then(setApproval, () => {});
       void request<Plan | null>(path + '/schedule', options).then(setPlan, () => {});
-    }, first.current ? 0 : 1200);
+    }, first.current || at.current !== moved ? 0 : 1200);
+    at.current = moved;
     return () => {
       clearTimeout(timer);
       abort.abort();
     };
-  }, [item, item.fresh, item.doc.revision, item.doc.state, round]);
+  }, [item, item.fresh, item.doc.revision, item.doc.state, round, moved]);
+  // Where the server cannot say so at once, the plan is read again just after its time.
+  useEffect(() => {
+    const left = plan?.status === 'pending' ? Date.parse(plan.publish_at) - Date.now() + 5000 : NaN;
+    if (!(left < 2 ** 31)) return;
+    const timer = setTimeout(() => move((n) => n + 1), Math.max(left, 5000));
+    return () => clearTimeout(timer);
+  }, [plan]);
   return { approval, setApproval, plan, setPlan };
 }
 

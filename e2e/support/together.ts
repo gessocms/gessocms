@@ -187,3 +187,65 @@ export function writeOnPage(browser: Browser, bin: string, look: Look = async ()
     }
   });
 }
+
+/** A review that goes back and forth while both have the post open, and a plan whose time comes. Nobody loads a page again. */
+export function followReview(browser: Browser, bin: string, look: Look = async () => {}) {
+  return withSite(browser, bin, 'blog', async (site) => {
+    const { base, editor } = site;
+    const { write } = await drafts(site);
+    const writer = await join(browser, site, 'contributor', 'Cora Writer');
+    try {
+      await button(writer, 'I’ve saved my key').click();
+      const { id } = await write(writer, 'Market days');
+      await editor.setViewportSize({ width: 1440, height: 900 });
+      for (const page of [writer, editor]) {
+        await page.goto(`${base}/editor/?item=${id}`);
+        await body(page).getByText('Read this').waitFor();
+      }
+      const line = (page: Page) => page.locator('.item-note[role=status]');
+      const main = (page: Page) => page.locator('.publish-split button').first();
+      const bar = editor.locator('.review-bar');
+      const ask = async (note: string) => {
+        await main(editor).click();
+        await bar.locator('textarea').fill(note);
+        await button(bar, 'Ask for changes').click();
+        await line(writer).filter({ hasText: note }).waitFor({ timeout: 5000 });
+        await button(bar, 'Close the review').click();
+      };
+
+      await button(writer, 'Send for review').click();
+      await line(editor).filter({ hasText: 'Cora Writer' }).waitFor({ timeout: 5000 });
+      await ask('Say on which days.');
+      await look(writer, 'review-asked');
+      const told = [await line(writer).innerText(), await main(writer).innerText()];
+
+      await body(writer).click();
+      await writer.keyboard.press('ControlOrMeta+End');
+      await writer.keyboard.type(' on Fridays', { delay: 15 });
+      await button(writer, 'Send for review').click();
+      await line(editor).filter({ hasText: 'Cora Writer' }).waitFor({ timeout: 5000 });
+      await main(editor).click();
+      await button(bar, 'See what changed').click();
+      const panel = editor.getByRole('dialog');
+      await panel.locator('.changes-asked').waitFor();
+      await look(editor, 'review-second');
+      const second = [await panel.locator('[role=tab][aria-selected=true]').innerText(), await panel.locator('.changes-asked').innerText(), await panel.locator('ins').first().innerText()];
+      await button(panel, 'Close').click();
+
+      // It is planned, and its time comes while both look on.
+      const { revision } = await call<{ revision: string }>(editor, 'GET', `/api/editor/items/${id}/approval`);
+      await call(editor, 'POST', `/api/editor/items/${id}/approval`, { action: 'approve', revision, note: '' });
+      const at = new Date(Date.now() + 4000).toISOString();
+      const now = await call<{ revision: string }>(editor, 'GET', `/api/editor/items/${id}/approval`);
+      const { seen } = await call<{ seen: string }>(editor, 'GET', `/api/editor/items/${id}/checks`);
+      await call(editor, 'POST', `/api/editor/items/${id}/schedule`, { publish_at: at, revision: now.revision, seen });
+      const planned = writer.locator('.item-note').filter({ hasText: 'goes online' });
+      await planned.waitFor({ timeout: 4000 });
+      await planned.waitFor({ state: 'detached', timeout: 20_000 });
+      await writer.locator('.publish-split a').waitFor();
+      return { told, second, online: await writer.locator('.publish-split').innerText() };
+    } finally {
+      await writer.context().close();
+    }
+  });
+}

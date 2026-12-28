@@ -17,6 +17,7 @@ import { laterTitle } from './moreLater';
 import { along, checksOf, chosenAtFirst, isMoved, isUnseen, olderText, rememberLeft, sorted, stillChosen, worstOf, type Belongs, type Checks, type Finding, type Others } from './checks';
 import { othersText } from './others';
 import { releaseUrl } from './releases';
+import { useRound } from './round';
 import { follows } from './plan';
 import { loadZone, plannedText, siteZone } from './siteZone';
 import { waits } from './standing';
@@ -98,6 +99,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
 
   const leave = () => void (!busy && mayClose() && close());
   const again = () => retry((n) => n + 1);
+  useRound(id, () => !busy && again());
 
   /** Run something the buttons do, and say here what went wrong. */
   async function run(what: 'go' | 'other', work: () => Promise<void>) {

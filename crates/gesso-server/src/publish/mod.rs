@@ -11,7 +11,7 @@
 //!
 //! Also the editor routes that publish and unpublish a page or an item.
 
-mod approval;
+pub(crate) mod approval;
 pub(crate) mod archive;
 mod back;
 mod build;

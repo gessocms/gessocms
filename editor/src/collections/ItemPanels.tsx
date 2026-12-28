@@ -3,6 +3,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hook
 import { messageOf } from '../api/message';
 import { request } from '../api/request';
 import { PagePreview } from '../canvas/PagePreview';
+import { Against, wordsOf, type Decided, type Side } from '../pages/Against';
 import { withApproval } from '../pages/approvals';
 import type { Planned } from '../publish/checks';
 import { endsPlan, plannedMeanwhile } from '../publish/plan';
@@ -11,7 +12,7 @@ import { asLive } from '../state/standing';
 import type { Node } from '../state/types';
 import { Button, Dialog } from '../ui/controls';
 import { LoadError, Problem, useLoaded } from '../ui/loaded';
-import { TabList } from '../ui/kit';
+import { Skeleton } from '../ui/kit';
 import { follow, go } from '../ui/route';
 import { useUnsaved } from '../ui/unsaved';
 import { shorten, textDiff } from '../versions/textDiff';
@@ -122,28 +123,29 @@ export const gistOfItem = ({ collection, doc }: OpenItem): string =>
 /** What the draft would change for visitors, and what is new since somebody approved it. */
 export function ItemChanges({ item, children }: { item: OpenItem; children?: ComponentChildren }) {
   const { doc } = item;
-  const [since, compare] = useState<'live' | 'approved'>('live');
   // Without an answer there is nothing more to choose.
-  const { value: approved } = useLoaded<(Content & { by: string | null }) | null>(
-    (signal) => request(`/items/${encodeURIComponent(item.id)}/approved`, { signal }), [item.id, doc.revision]);
-  if (!doc.live && !approved) return <p>{t('versions.history.notLive')}</p>;
-  const then = !!approved && (since === 'approved' || !doc.live);
-  const list = <Since key={String(then)} item={item} from={then ? approved : doc.live!} then={then}>{children}</Since>;
-  return doc.live && approved ? (
-    <TabList label={t('pages.Changes.compare_the_draft_with')} open={since} onOpen={compare}
-      tabs={[{ id: 'live', label: t('pages.Changes.what_is_online') }, { id: 'approved', label: t('pages.Changes.what_approved', { by: approved.by || t('pages.Changes.somebody') }) }]}>{list}</TabList>
-  ) : list;
+  const { value, error } = useLoaded<((Content & Decided) | null)[]>(
+    (signal) => Promise.all(['looked', 'approved'].map((what) => request<(Content & Decided) | null>(`/items/${encodeURIComponent(item.id)}/${what}`, { signal }))), [item.id, doc.revision]);
+  if (!value && !error) return <Skeleton label={t('versions.history.loading')} />;
+  const [looked, approved] = value ?? [];
+  const from = { live: doc.live, looked, approved };
+  return (
+    <Against live={!!doc.live} looked={looked} approved={approved}>
+      {(side) => (from[side] ? <Since key={side} item={item} from={from[side]} side={side}>{children}</Since> : <p>{t('versions.history.notLive')}</p>)}
+    </Against>
+  );
 }
 
-function Since({ item, from, then, children }: { item: OpenItem; from: Content; then: boolean; children?: ComponentChildren }) {
+function Since({ item, from, side, children }: { item: OpenItem; from: Content; side: Side; children?: ComponentChildren }) {
   const names = useNames(item, from);
   const details = describeItem(item.collection.fields, from, contentOf(item.doc), names);
-  if (!details.length) return <p>{then ? t('pages.Changes.nothing_was_changed_since_it') : t('versions.history.same')}</p>;
+  const words = wordsOf(side);
+  if (!details.length) return <p>{words.same}</p>;
   return (
     <>
-      <h3>{then ? t('versions.history.sinceApproval', { count: details.length }) : t('versions.history.since', { count: details.length })}</h3>
-      <Differences details={details} before={then ? t('pages.Changes.approved') : t('versions.history.now')} after={t('versions.history.draft')} />
-      {children && !then && <div class="panel-actions">{children}</div>}
+      <h3>{words.title(details.length)}</h3>
+      <Differences details={details} before={words.before} after={t('versions.history.draft')} />
+      {children && side === 'live' && <div class="panel-actions">{children}</div>}
     </>
   );
 }

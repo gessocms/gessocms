@@ -937,6 +937,10 @@
     "Nothing",
     "Nada"
   ],
+  "Changes.nothing_since_then": [
+    "Nothing was changed since then.",
+    "No se cambió nada desde entonces."
+  ],
   "Changes.nothing_was_changed_since_it": [
     "Nothing was changed since it was approved.",
     "Nada cambió desde la aprobación."
@@ -949,9 +953,36 @@
     "Show {value} more",
     "Mostrar {value} más"
   ],
+  "Changes.since_somebody_looked": [
+    "Since {by} looked",
+    "Desde la revisión de {by}"
+  ],
+  "Changes.since_then": [
+    {
+      "one": "One change since then",
+      "other": "{count} changes since then"
+    },
+    {
+      "one": "Un cambio desde entonces",
+      "many": "{count} cambios desde entonces",
+      "other": "{count} cambios desde entonces"
+    }
+  ],
+  "Changes.since_your_last_look": [
+    "Since your last look",
+    "Desde tu última revisión"
+  ],
   "Changes.somebody": [
     "somebody",
     "alguien"
+  ],
+  "Changes.somebody_asked": [
+    "{by} asked for changes:",
+    "{by} pidió cambios:"
+  ],
+  "Changes.then": [
+    "Then",
+    "En aquel momento"
   ],
   "Changes.what_approved": [
     "What {by} approved",
@@ -960,6 +991,10 @@
   "Changes.what_is_online": [
     "What is online",
     "Lo que está en línea"
+  ],
+  "Changes.you_asked": [
+    "You asked for changes:",
+    "Pediste cambios:"
   ],
   "Comments.save_the_page_before_commenting": [
     "Save the page before commenting on this block.",

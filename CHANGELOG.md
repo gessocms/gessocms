@@ -159,7 +159,9 @@ There is no release yet. This is what the first one will contain.
   went online can be put back.
 - Reviews, required approval, scheduled publishing, comments and mentions. The
   draft of a colleague is approved in a bar below its text, which stays open for
-  corrections. **Approve and publish** is one step.
+  corrections. **Approve and publish** is one step. In a second round it shows
+  what is new since your last look, below what you asked for, and whoever has the
+  draft open sees each step at once.
 - Reviewers and a day can be chosen for a review, and a draft can be compared
   with what was approved last. Whoever may comment can suggest another text for
   a block or a field.

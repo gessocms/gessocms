@@ -5,6 +5,7 @@ import { approvalHint, decided, lookAgain, type ApprovalState } from '../pages/A
 import { can } from '../state/role';
 import { Button, Close } from '../ui/controls';
 import { Ask, AskedLine, NOBODY } from './Ask';
+import { useRound } from './round';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import type { Node } from '../state/types';
@@ -75,6 +76,8 @@ export function ReviewBar({ subject, stamp, gist = () => gistOfPage(subject.id),
     })().catch((cause: unknown) => live && fail(messageOf(cause)));
     return () => void (live = false);
   }, [stamp, attempt]);
+  // Somebody else decided it, or the author sent it again.
+  useRound(id, () => !busy && !said && retry((n) => n + 1));
 
   // The text ends above the bar, however many lines the bar has.
   useLayoutEffect(() => {

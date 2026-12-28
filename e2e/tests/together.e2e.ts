@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { typeAtOnce, writeOnPage, writeTogether } from '../support/together.ts';
+import { followReview, typeAtOnce, writeOnPage, writeTogether } from '../support/together.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -38,4 +38,13 @@ test('two people write in one text of a page', { timeout: 120_000 }, async ({ ap
   await app.open('/healthz');
   const text = ['One. From Bea. More.', 'Two. Bea says ten.', 'Three. From the owner.'];
   expect(await writeOnPage(live(), BIN)).toEqual({ reads: [text, text], versions: [ASIDE] });
+});
+
+test('a review and a plan move on while both people look at the post', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  expect(await followReview(live(), BIN)).toEqual({
+    told: ['Changes asked for · by Parity · “Say on which days.”\nOpen the review', 'Send for review'],
+    second: ['Since your last look', 'You asked for changes: Say on which days.', ' on Fridays'],
+    online: 'View',
+  });
 });
