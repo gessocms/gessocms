@@ -6,7 +6,7 @@ const sources = import.meta.glob<string>('../{auth,connect,media,pages,panels/ai
   query: '?raw', import: 'default', eager: true,
 });
 /** Parts of other screens, which keep their input and ask. */
-const PARTS = ['../auth/PasswordField.tsx', '../pages/Goal.tsx', '../pages/MenuLinks.tsx', '../pages/SiteHeader.tsx', '../pages/ThemeLook.tsx'];
+const PARTS = ['../auth/PasswordField.tsx', '../pages/Goal.tsx', '../pages/MenuLinks.tsx', '../pages/SiteHeader.tsx', '../pages/ThemeLook.tsx', '../pages/ownerProof.tsx'];
 /** Controls whose every change is applied or saved at once, or only narrows a list, and what cannot be changed. */
 const NOTHING_TO_LOSE = [
   '../auth/Account.tsx', '../auth/RecoveryKey.tsx', '../auth/SsoAccount.tsx', '../connect/Consent.tsx', '../connect/Copyable.tsx', '../connect/EndConnections.tsx',

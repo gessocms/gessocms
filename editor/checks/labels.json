@@ -1153,6 +1153,10 @@
       "means": "What pages may change in a block of a shared part."
     },
     {
+      "label": "On the server, with a command",
+      "means": "Unfolds how whoever runs the server puts a backup in place there."
+    },
+    {
       "label": "On this page",
       "means": "The sections of the page, from top to bottom."
     },
@@ -1833,6 +1837,14 @@
       "means": "The font that the page has."
     },
     {
+      "label": "The import is finished",
+      "means": "Heading of an import when everything came along as it was."
+    },
+    {
+      "label": "The import is finished. Some things are not as they were",
+      "means": "Heading of an import with a list of differences below it."
+    },
+    {
       "label": "The pages visitors will see",
       "means": "Which pages go online together."
     },
@@ -2181,10 +2193,6 @@
       "means": "Somebody from support is signed out, and their access ends."
     },
     {
-      "label": "Move a site here",
-      "means": "Title of the first screen where a backup from another server is chosen."
-    },
-    {
       "label": "Choose a backup",
       "means": "Pick the file with a site from another server."
     },
@@ -2227,10 +2235,6 @@
     {
       "label": "Forgot your password?",
       "means": "Ask for a link to a new password by mail, or use a recovery key."
-    },
-    {
-      "label": "Move a site here from another server",
-      "means": "On the first screen: bring a whole site instead of starting a new one."
     },
     {
       "label": "Look into your mail",
@@ -2913,10 +2917,15 @@
     "Edit items",
     "Link to a page, an item or a file",
     "Look in the trash and restore it",
+    "Move a site here or restore a backup",
     "Only items where",
     "Reset colors and fonts",
     "Restore",
+    "Restore from a file",
     "Restore it",
+    "Restore the backup from",
+    "Restore the whole site",
+    "Restore this backup?",
     "Restore this version",
     "Use these colors and fonts on",
     "Values of one item"
