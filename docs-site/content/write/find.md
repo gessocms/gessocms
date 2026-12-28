@@ -1,6 +1,6 @@
 +++
 title = "Find a text anywhere"
-description = "Search every page, post and picture description at once."
+description = "Search for a word on all pages, posts and picture descriptions at once."
 weight = 12
 [extra]
 picture = "The search with a phone number typed in, and the pages that have it"
