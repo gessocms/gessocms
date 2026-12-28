@@ -1,0 +1,41 @@
+// Two people in one text. Nothing that one of them wrote goes missing without somebody choosing so.
+import { join, resolve } from 'node:path';
+import { surfaceOf, test } from '@e2e-dev/web';
+import { expect } from 'e2e';
+import { engine } from '../support/engine.ts';
+import { typeAtOnce, writeOnPage, writeTogether } from '../support/together.ts';
+
+const ROOT = resolve(import.meta.dirname, '..', '..');
+const BIN =
+  process.env.GESSO_BIN ?? join(process.env.CARGO_TARGET_DIR ?? join(ROOT, 'target'), 'debug', 'gesso');
+
+const live = () => {
+  const browser = surfaceOf(engine)?.context().browser();
+  if (!browser) throw new Error('no live browser');
+  return browser;
+};
+const ASIDE = 'Not chosen when two people changed the same';
+
+for (const [choice, chosen] of [['Keep mine', 'Second. Bea says ten.'], ['Use theirs', 'Second. The owner says nine.']] as const) {
+  test(`two people write in one article, and ${choice} decides only about the paragraph both changed`, { timeout: 120_000 }, async ({ app }) => {
+    await app.open('/healthz');
+    const seen = await writeTogether(live(), BIN, undefined, choice);
+    const beside = ['First. From Bea.', 'Second.', 'Third. From the owner.'];
+    const back = ['First. From Bea. Offline.', 'Second.', 'Third. From the owner. Meanwhile.', 'Fourth.'];
+    const after = ['First. From Bea. Offline.', chosen, 'Third. From the owner. Meanwhile.', 'Fourth. And this stays.'];
+    expect(seen).toMatchObject({ beside: [beside, beside], asked: 0, back: [back, back], after: [after, after] });
+    expect(seen.versions.map((one) => one.name)).toEqual([ASIDE]);
+    expect(seen.stored).toBe(after.map((line) => `<p>${line}</p>`).join(''));
+  });
+}
+
+test('two people type at once in one article, and every word is stored', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  expect(await typeAtOnce(live(), BIN)).toMatchObject({ missing: [], asked: 0 });
+});
+
+test('two people write in one text of a page', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  const text = ['One. From Bea. More.', 'Two. Bea says ten.', 'Three. From the owner.'];
+  expect(await writeOnPage(live(), BIN)).toEqual({ reads: [text, text], versions: [ASIDE] });
+});

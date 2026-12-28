@@ -169,6 +169,9 @@ There is no release yet. This is what the first one will contain.
   online and has nothing to publish. The calendar moves
   what is planned to another day, by dragging or with the keyboard, and shows
   releases, end dates, reviews that are due and drafts that are approved.
+- Two people write in one article or in one text of a page: their paragraphs are
+  put together, and it says who is writing where. When both changed the same
+  paragraph, one of them chooses, and the other version stays in the history.
 - Changes and comments of others appear at once, on one connection for each tab
   that ends when nobody looks at the tab.
 - Links to a draft for people without an account, who can comment if you want

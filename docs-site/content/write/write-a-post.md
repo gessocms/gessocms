@@ -37,7 +37,7 @@ Open the arrow beside **Publish** and choose **On a day you choose…**. Pick a 
 
 The arrows at the top go to the previous and the next item of the list you came from.
 
-Two people can work on one item. Different fields are combined. When both changed the same field, Gesso shows both versions and asks which to keep.
+Two people can work on one item. Different fields and different paragraphs are combined. When both changed the same paragraph, Gesso shows both versions and asks which to keep. [More about writing together](@/write/together.md)
 
 ## Before it goes online
 
