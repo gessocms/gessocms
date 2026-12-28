@@ -18,9 +18,10 @@ export default {
   async setup({ url, posts, logs, exec }) {
     await until(`${url}/api/posts?pagination[pageSize]=1`);
     headers = { authorization: `Bearer ${/bench-token ([0-9a-f]+)/.exec(logs("web"))[1]}` };
-    for (let page = 1; page <= posts.length / 100; page++) {
+    const own = new Map(posts.map((p) => [p.slug, p]));
+    for (let page = 1; page <= Math.ceil(posts.length / 100); page++) {
       const { data } = (await ask(`${url}/api/posts?sort=slug&fields[0]=slug&pagination[pageSize]=100&pagination[page]=${page}`)).json;
-      for (const item of data) posts.find((p) => p.slug === item.slug).id = item.documentId;
+      for (const item of data) own.get(item.slug).id = item.documentId;
     }
     // Strapi makes no index for a field, and everybody who finds posts by it needs one.
     exec("db", "psql", "-U", "bench", "-d", "bench", "-c", "CREATE INDEX IF NOT EXISTS posts_slug ON posts (slug)");
@@ -38,7 +39,19 @@ export default {
       await page.waitForURL((to) => !to.pathname.includes("/auth/"));
     },
     open: (post) => `/admin/content-manager/collection-types/api::post.post/${post.id}`,
-    ready: (page) => [page.locator('input[name="title"]'), page.locator(".CodeMirror-line")],
+    ready: (page) => [page.locator('input[name="title"]'), page.locator(".CodeMirror-line", { hasText: "<p>" })],
+  },
+
+  cannot: { website: "it has no website of its own" },
+  settings: [
+    "production build, one process as it comes, PostgreSQL with the settings it comes with",
+    "strapi::compression is on, which a new project leaves to the server in front",
+    "slug has an index, and a post is asked for with withCount=false, which counts nothing",
+    "it has no cache for answers of its API without a plugin",
+  ],
+
+  async add({ url, post }) {
+    await ask(`${url}/api/posts`, { body: { data: { title: post.title, slug: post.slug, summary: post.summary, body: post.html, date: new Date().toISOString() } }, headers });
   },
 
   // The API publishes what it changes.

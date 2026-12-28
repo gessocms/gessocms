@@ -1,5 +1,5 @@
 // A system in containers. Only this file knows about Docker.
-import { execFile, execFileSync } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import http from "node:http";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -18,17 +18,61 @@ export function inContainers(id, system, { built = false } = {}) {
   const never = built ? ["--pull", "never"] : [];
   const compose = ["compose", "-f", fileURLToPath(new URL(`../systems/${id}/compose.yml`, import.meta.url))];
   const ids = () => docker([...compose, "ps", "-q"]).trim().split("\n");
+  // Asked often while the load runs, and the same from one start to the next.
+  let running = null;
+  const shells = {};
+  const forget = () => {
+    running = null;
+    for (const name of Object.keys(shells)) {
+      shells[name].child.stdin.end();
+      delete shells[name];
+    }
+  };
+  /** A shell in a container. It says how each command ended, in the order they came. */
+  function open(words) {
+    const child = spawn("docker", [...compose, ...words], { stdio: ["pipe", "pipe", "inherit"] });
+    const waiting = [];
+    let text = "";
+    child.stdout.on("data", (part) => {
+      const lines = (text += part).split("\n");
+      text = lines.pop();
+      for (const line of lines) {
+        const code = /^bench-ended (\d+)$/.exec(line)?.[1];
+        if (code === undefined) continue;
+        const { resolve, reject, command } = waiting.shift();
+        if (code === "0") resolve();
+        else reject(new Error(`${command} ended with ${code}`));
+      }
+    });
+    child.stdin.on("error", () => {});
+    child.once("exit", () => waiting.splice(0).forEach(({ reject, command }) => reject(new Error(`${command}: the shell has ended`))));
+    return {
+      child,
+      order: (command) => new Promise((resolve, reject) => {
+        waiting.push({ resolve, reject, command });
+        child.stdin.write(`( ${command} ) </dev/null; echo "bench-ended $?"\n`);
+      }),
+    };
+  }
   return {
     url: `http://localhost:${system.port}`,
     start: () => docker([...compose, "up", ...(built ? ["--no-build", ...never] : ["--build"]), "--detach", "--wait"], false),
-    stop: () => docker([...compose, "stop"], false),
-    resume: () => docker([...compose, "start"], false),
-    remove: () => docker([...compose, "down", "--volumes", "--timeout", "5"], false),
+    stop: () => (forget(), docker([...compose, "stop"], false)),
+    resume: () => (forget(), docker([...compose, "start"], false)),
+    remove: () => (forget(), docker([...compose, "down", "--volumes", "--timeout", "5"], false)),
     alive() {
       const gone = docker([...compose, "ps", "--all", "--status", "exited", "--format", "{{.Service}}"]).trim();
       if (gone) throw new Error(`${gone} has ended:\n${docker([...compose, "logs", "--no-log-prefix", "--tail", "20", ...gone.split("\n")])}`);
     },
     exec: (service, ...command) => docker([...compose, "exec", "--no-TTY", service, ...command]),
+    /**
+     * A command in a shell that stays open, for what is measured: `exec` takes a fifth
+     * of a second to get into the container, which is no work of the system.
+     */
+    order(service, command) {
+      const shell = (shells[service] ??= open(["exec", "--no-TTY", service, "sh"]));
+      return shell.order(command);
+    },
     /** A command in a new container, for tools that only the setup needs. */
     run: (service, ...command) => docker([...compose, "run", ...never, "--rm", "--no-TTY", service, ...command]),
     /**
@@ -56,7 +100,7 @@ export function inContainers(id, system, { built = false } = {}) {
      * `docker stats` shows.
      */
     async usage() {
-      const running = docker([...compose, "ps", "--format", "{{.Service}} {{.ID}}"]).trim().split("\n").sort().map((line) => line.split(" "));
+      running ??= docker([...compose, "ps", "--format", "{{.Service}} {{.ID}}"]).trim().split("\n").sort().map((line) => line.split(" "));
       const all = await Promise.all(running.map(([, container]) => engine(`/containers/${container}/stats?stream=false&one-shot=true`)));
       const own = ({ usage, stats: s }) => usage - s.file + s.shmem - s.slab_reclaimable;
       const sum = (what) => all.reduce((total, s) => total + what(s), 0);

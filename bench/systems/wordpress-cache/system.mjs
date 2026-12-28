@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import wordpress from "../wordpress/system.mjs";
 
 export default {
@@ -8,11 +9,22 @@ export default {
   port: 4902,
   // The plugin caches pages, not the API.
   api: undefined,
+  cannot: { api: "its cache keeps pages and no answers of the API: see WordPress" },
+  settings: [
+    ...wordpress.settings.slice(0, 3),
+    "Cache Enabler writes finished pages, compressed too, and nginx sends them without PHP",
+    "a change removes the page of the post and the lists (its own setting)",
+  ],
 
   async setup(context) {
     const wp = (...words) => context.run("cli", "wp", ...words);
     await wordpress.setup.call(this, context);
-    wp("plugin", "install", "cache-enabler", "--version=1.8.17", "--activate");
+    // From wordpress.org, or from a file that lies here already (run.mjs --files).
+    const file = "cache-enabler.1.8.17.zip";
+    const here = existsSync(new URL(`../../out/${file}`, import.meta.url));
+    if (!here && context.built) throw new Error(`needs the plugin from https://downloads.wordpress.org/plugin/${file}, and --built loads nothing: give its folder with --files`);
+    if (here) wp("plugin", "install", `/content/${file}`, "--activate");
+    else wp("plugin", "install", "cache-enabler", "--version=1.8.17", "--activate");
     // Write the compressed page too.
     wp("option", "patch", "update", "cache_enabler", "compress_cache", "1");
     wp("cache-enabler", "clear");
