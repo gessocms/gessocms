@@ -516,14 +516,14 @@ export interface Site {
 }
 
 /** Run `use` against a server of its own where nobody has an account yet. It is gone afterwards. */
-export async function withServer<T>(bin: string, use: (base: string, dir: string) => Promise<T>, more: string[] = []): Promise<T> {
+export async function withServer<T>(bin: string, use: (base: string, dir: string) => Promise<T>, more: string[] = [], env: Record<string, string> = {}): Promise<T> {
   const dir = mkdtempSync(join(tmpdir(), 'gesso-parity-'));
   const port = await freePort();
   const base = `http://localhost:${port}`;
   const limits = ['--rate-limit-burst', '5000', '--rate-limit-refill', '1000'];
   // Nobody answers there: the server would ask the real font service for WEBFONT.
   const offline = ['--webfont-test-base-url', 'http://127.0.0.1:9'];
-  const server = spawn(bin, ['--data-dir', dir, '--addr', `127.0.0.1:${port}`, '--origin', base, ...limits, ...offline, ...more], { stdio: 'ignore' });
+  const server = spawn(bin, ['--data-dir', dir, '--addr', `127.0.0.1:${port}`, '--origin', base, ...limits, ...offline, ...more], { stdio: 'ignore', env: { ...process.env, ...env } });
   try {
     for (let i = 0; ; i++) {
       if (await fetch(`${base}/healthz`).then((r) => r.ok, () => false)) break;
