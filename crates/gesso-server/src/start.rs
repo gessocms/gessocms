@@ -92,7 +92,15 @@ struct Start {
 struct Put {
     #[serde(flatten)]
     sample: Sample,
+    /// Many a shop is open as the example says. Any other detail that is the same
+    /// is nobody's own.
     now: String,
+}
+
+impl Put {
+    fn is_own(&self) -> bool {
+        !self.now.is_empty() && (self.now != self.sample.text || self.sample.what == Fact::Hours)
+    }
 }
 
 /// Where facts were put, and what stood there before.
@@ -339,7 +347,7 @@ pub(crate) async fn own_hours(
 ) -> Result<Trade, DbError> {
     let own = last_fill(conn, site).await?.map(|(_, last)| last.own);
     let own = own.unwrap_or_default().into_iter();
-    let given = own.filter(|put| put.sample.what == Fact::Hours && put.now != put.sample.text);
+    let given = own.filter(|put| put.sample.what == Fact::Hours && put.is_own());
     Ok(given.fold(trade, |trade, put| trade.open_at(&put.now)))
 }
 
@@ -354,9 +362,11 @@ pub(crate) async fn known(
         return Ok(BTreeMap::new());
     };
     let frame = serde_json::to_string(&appearance::load_in(conn, site).await?)?;
-    for Put { sample, now } in last.own {
+    for put in last.own {
+        let is_own = put.is_own();
+        let Put { sample, now } = put;
         let of = known.entry(sample.what).or_default();
-        if !sample.what.is_one() || now == sample.text || of.contains(&now) {
+        if !sample.what.is_one() || !is_own || of.contains(&now) {
             continue;
         }
         let stored = serde_json::to_string(&now)?;
@@ -403,12 +413,7 @@ pub(crate) async fn business(
     let mut own: Vec<Put> = Vec::new();
     for places in fills {
         let places: Places = serde_json::from_str(&places)?;
-        own.extend(
-            places
-                .own
-                .into_iter()
-                .filter(|put| put.now != put.sample.text),
-        );
+        own.extend(places.own.into_iter().filter(Put::is_own));
     }
     let mut about = serde_json::Map::new();
     for (what, key) in [
@@ -535,7 +540,7 @@ struct Own {
     what: Fact,
     /// The made-up one, also when one's own is already in its place.
     was: String,
-    /// Nothing puts the made-up one back.
+    /// Nothing puts the made-up one back. Hours like the made-up ones are one's own.
     now: String,
 }
 
@@ -579,7 +584,6 @@ fn checked(facts: Vec<Own>, own: &[Put]) -> Res<Vec<Put>> {
         }
         let now = fact.now.split_whitespace().collect::<Vec<_>>().join(" ");
         if now.is_empty() && own.iter().any(|put| put.sample == sample) {
-            let now = sample.text.clone();
             out.push(Put { sample, now });
             continue;
         }
@@ -643,14 +647,19 @@ impl Change {
         let mut new = Vec::new();
         let mut returns = false;
         for put in facts {
+            let is_own = put.is_own();
+            let now = match is_own {
+                true => put.now.clone(),
+                false => put.sample.text.clone(),
+            };
             let at = own.iter().position(|old| old.sample == put.sample);
             let old = at.map(|at| own.remove(at).now);
-            if old.as_ref() != Some(&put.now) {
+            if old.as_ref() != Some(&now) {
                 let what = put.sample.what;
                 let text = old.unwrap_or_else(|| put.sample.text.clone());
-                new.push((Sample { text, what }, put.now.clone()));
+                new.push((Sample { text, what }, now));
             }
-            if put.now != put.sample.text {
+            if is_own {
                 own.push(put);
             } else {
                 returns = true;
@@ -844,10 +853,12 @@ async fn fill(
         };
     }
 
-    let news = !change.new.is_empty() || change.map != places.map;
+    let news = !change.new.is_empty() || change.map != places.map || change.returns;
     places.own = change.own;
     places.map = change.map;
-    if news && (id.is_some() || changed > 0) {
+    // Hours like those of the example change no page, and are one's own from now on.
+    let same = places.own.iter().any(|put| put.now == put.sample.text);
+    if news && (id.is_some() || changed > 0 || same) {
         store(&mut tx, actor, &site, id.as_deref(), &places).await?;
     }
     if changed > 0 {

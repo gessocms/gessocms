@@ -61,6 +61,9 @@ export const fields = ({ facts, own }: Pick<StartState, 'facts' | 'own'>) =>
 
 export const keyOf = ({ what, text }: Sample) => `${what} ${text}`;
 
+/** Many a shop is open as the example says. Any other detail that is the same is nobody's own. */
+export const isOwn = ({ what, text }: Sample, typed: string) => typed !== '' && (typed !== text || what === 'hours');
+
 export const listed = (names: string[]) => new Intl.ListFormat('en-GB').format(names);
 
 /** What the button says while made-up facts are left and nobody has ticked a page. */

@@ -10,7 +10,7 @@ import { LoadError, Problem, useLoaded } from '../ui/loaded';
 import { announce } from '../ui/notice';
 import { useUnsaved } from '../ui/unsaved';
 import { withApproval } from './approvals';
-import { factName, fields, firstPut, goLabel, home, keyOf, leftName, leftOn, listed, placesOf, placeUrl, stateOf, type Left, type Sample, type StartPage, type StartState } from './startLogic';
+import { isOwn, factName, fields, firstPut, goLabel, home, keyOf, leftName, leftOn, listed, placesOf, placeUrl, stateOf, type Left, type Sample, type StartPage, type StartState } from './startLogic';
 import { Thumbnail } from './Thumbnail';
 import './start.css';
 import { t } from '../words';
@@ -68,9 +68,9 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
 
   const all = fields(start);
   const valueOf = (fact: (typeof all)[number]) => typing[keyOf(fact)] ?? fact.now;
-  const isOwn = (fact: (typeof all)[number]) => !['', fact.text].includes(valueOf(fact).trim());
-  const missing = all.filter((fact) => !isOwn(fact));
-  const typedIn = all.filter((fact) => isOwn(fact) && !fact.now).map(keyOf);
+  const isGiven = (fact: (typeof all)[number]) => isOwn(fact, valueOf(fact).trim());
+  const missing = all.filter((fact) => !isGiven(fact));
+  const typedIn = all.filter((fact) => isGiven(fact) && !fact.now).map(keyOf);
   /** Without one's own the made-up one comes back. On which pages, the server says once it is stored. */
   const again = missing.filter(({ now }) => now).map(({ what, text }): Left => ({ what, text, pageId: null, nodeId: null, holds: true }));
   /** What stays of the example with the facts that are typed now. */
@@ -98,8 +98,7 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
     const key = keyOf(fact);
     const sent = typed.current[key]?.trim();
     if (sent === undefined) return;
-    // The example is nobody's own.
-    const now = sent === fact.text ? '' : sent;
+    const now = isOwn(fact, sent) ? sent : '';
     errors.clear();
     if (now === fact.now) return forget(key, sent);
     note(key, 'saving');

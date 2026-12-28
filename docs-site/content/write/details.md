@@ -11,7 +11,7 @@ group = "Pages and posts"
 1. **Open Settings, then Site**
    Go to **Your own details**. You need the right to change settings. Without it, [change the text on the page](@/write/change-a-text.md).
 2. **Type the new hours, number or address**
-   Each one is saved when you leave its field. It takes the place of the old one in every draft, also in the link that calls the number.
+   Each one is saved when you leave its field. It takes the place of the old one in every draft, also in the link that calls the number. If you are open at the hours of the example, type them all the same: then they are yours.
 
 <!-- picture -->
 

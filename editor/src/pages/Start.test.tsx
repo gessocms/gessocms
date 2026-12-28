@@ -121,6 +121,16 @@ it('needs one press after the last field, which is stored first', async () => {
   ]);
 });
 
+/** Many a shop is open as the example says. */
+it('takes the hours of the example for ones own once somebody types them', async () => {
+  await type('Opening hours', 'Every day');
+  await leave();
+  expect(asked).toEqual([['POST /sites/s/start/facts', { facts: [{ what: 'hours', was: 'Every day', now: 'Every day' }] }]]);
+  await type('Phone', PHONE.text);
+  await leave();
+  expect(asked).toHaveLength(1);
+});
+
 /** Whoever wants no number on the site empties the field, and the made-up one comes back. */
 it('says at once that an emptied detail is made up again, and puts nothing online', async () => {
   await type('Phone', '0912 345');

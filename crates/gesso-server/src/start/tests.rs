@@ -181,6 +181,57 @@ async fn hours_that_an_example_has_too_are_ones_own_once_they_are_given() {
     assert_eq!(hours(&checks(made).await), 0);
 }
 
+/// Many a shop is open as the example says. Typed in, those hours are its own,
+/// for the list of what is left and for search engines, until it empties the field.
+#[tokio::test]
+async fn hours_like_those_of_the_example_are_ones_own_once_somebody_says_so() {
+    let (app, owner) = of("local-business").await;
+    let site = json!({ "publicUrl": "https://rosa.test", "name": "Rosa" });
+    owner.patch("/sites/s", site).await.expect(200);
+    let start = owner.get("/sites/s/start").await.expect(200).json();
+    let facts = start["facts"].as_array().unwrap().clone();
+    let was = |what: &str| facts.iter().find(|f| f["what"] == what).unwrap()["text"].clone();
+    let left = |start: &Value, what: &str| {
+        let mut facts = start["facts"].as_array().unwrap().iter();
+        facts.any(|fact| fact["what"] == what)
+    };
+    let say = |what: &str, now: Value| {
+        let facts = json!({ "facts": [{ "what": what, "was": was(what), "now": now }] });
+        let owner = &owner;
+        async move {
+            owner
+                .post("/sites/s/start/facts", facts)
+                .await
+                .expect(200)
+                .json()
+        }
+    };
+    let now = say("hours", was("hours")).await;
+    assert!(!left(&now, "hours"), "{now}");
+    // Nobody has the telephone number of the example.
+    let now = say("phone", was("phone")).await;
+    assert!(left(&now, "phone") && !left(&now, "hours"), "{now}");
+    say("address", json!("Rua do Sol 7, Porto")).await;
+
+    let online = async || {
+        let ids = "SELECT id FROM pages WHERE page_kind IN ('page', 'part')";
+        let ids: Vec<String> = sqlx::query_scalar(ids).fetch_all(&app.pool).await.unwrap();
+        for id in ids {
+            gesso_db::published::publish_page(&app.pool, &id)
+                .await
+                .unwrap();
+        }
+        assert_eq!(crate::publish::owe(&app.state).pay().await, "ok");
+        std::fs::read_to_string(app.state.public_dir.join("index.html")).unwrap()
+    };
+    let home = online().await;
+    assert!(home.contains("\"opens\":\"09:00\""), "{home}");
+    assert!(!home.contains("\"telephone\""));
+    let now = say("hours", json!("")).await;
+    assert!(!now["own"].to_string().contains("hours"), "{now}");
+    assert!(!online().await.contains("\"opens\""));
+}
+
 /// What the check before publishing calls made up is what this list says.
 #[tokio::test]
 async fn every_starter_says_what_is_made_up_on_its_pages() {
