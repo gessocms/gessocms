@@ -79,7 +79,7 @@ Decodes JPEG, PNG, WebP and GIF within limits, and encodes them again in the siz
 
 Turns a page node tree into static HTML and CSS. No JavaScript by default. CSS is atomic and inlined. Images get `width`/`height`, `srcset`, and `loading="lazy"` except the first image. `resolve.rs` puts items into lists and connected nodes (`Resolver::resolve`: a tree in, a tree without connections out); `format.rs` writes dates and numbers. Writes `robots.txt`, `404.html`, `sitemap.xml` when the site has a public address, optional `_redirects`, and copies used media.
 
-`richtext.rs` cleans rich text by the list in `richtext.json` and writes it, with its pictures and embeds, in the look of `richtext.css`. `files.css` is added only to pages with a video, a recording or a file in their text. The editor reads the same files. `gesso-db` calls it when an item is created or changed (`gesso_db::items`), which covers the editor and imports. A restored backup keeps the text it held; pages and the public API clean it when they read it.
+`richtext.rs` cleans rich text by the list in `richtext.json` and writes it, with its pictures and embeds, in the look of `richtext.css`. `files.css` is added only to pages with a video, a recording or a file in their text, and `parts.css` only to those with a gallery, a callout, text that folds out or a button. The editor reads the same files. `gesso-db` calls it when an item is created or changed (`gesso_db::items`), which covers the editor and imports. A restored backup keeps the text it held; pages and the public API clean it when they read it.
 
 Input types are prefixed (`RenderNode`, `RenderPage`, `RenderSite`) so they do not collide with `gesso-core`.
 

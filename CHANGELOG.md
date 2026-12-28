@@ -106,6 +106,9 @@ There is no release yet. This is what the first one will contain.
   views, and an item editor that saves while you type. Those made from a
   template have the names of their fields in the language that you chose for the
   editor.
+- Articles can hold galleries, callouts, text that folds out and buttons, without
+  JavaScript for visitors. The API takes them, and imports from WordPress, Ghost
+  and Markdown keep them.
 - A site can have several languages: pages, posts, shared parts, the menu and
   forms are translated beside their originals, with what is missing and what
   changed since. Each language has its own addresses, feeds, search file and

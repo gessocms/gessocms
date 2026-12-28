@@ -352,11 +352,24 @@ A `richtext` value is HTML. The server cleans it when it is written and answers 
 | `img` | `src` (`/media/…` only), `alt`, `width`, `height` |
 | `video` | In a `figure`. `src` (`/media/….mp4` or `.webm`), `aria-label`: its name, `width`, `height` |
 | `audio` | In a `figure`. `src` (`/media/….mp3`, `.m4a`, `.ogg` or `.wav`), `aria-label` |
+| `ul` as a gallery | `data-gallery`: pictures in a row, `2` to `5`. Every `li` holds one `figure` with an `img` |
+| `aside` | A callout. `data-tone`: `note`, `tip` or `warning` |
+| `details` `summary` | Text that folds out. `summary` comes first and holds one line |
+| `p` as a button | `data-button`: `filled` or `outline`. Holds one `a` and nothing else |
 | `table` `thead` `tbody` `tr` `th` `td` | `th`, `td`: `colspan`, `rowspan` |
 
 `h1` becomes `h2`. Other elements are removed and their text is kept, except where the text is not content (`script`, `style`, `svg` and the like). Pictures, videos and audio from other addresses are removed: upload them to `/media` first.
 
 A `figure` with only a link to a `/media/…` file, and a caption if you like, is shown as a file with its name and format: `<figure><a href="/media/….pdf">Price list</a></figure>`. Published players also have controls and the captions of the video; leave both out when you write.
+
+```html
+<ul data-gallery="3"><li><figure><img src="/media/….jpg" alt="Oak boards"></figure></li></ul>
+<aside data-tone="tip"><p>Bring a bag.</p></aside>
+<details><summary>How long does it keep?</summary><p>Three days.</p></details>
+<p data-button="filled"><a href="/order/">Order bread</a></p>
+```
+
+A gallery without pictures, a button without an address and text that folds out without its line lose that form. Their words stay. In Markdown a callout is `> [!NOTE]`, `> [!TIP]` or `> [!WARNING]`; the others are written as these elements.
 
 ### Media
 

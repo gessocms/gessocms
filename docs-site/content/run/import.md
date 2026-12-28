@@ -27,7 +27,7 @@ You have to be an owner or an editor. If you may not publish, or the site asks f
 | Several locations, each with a website | Export every site and pack the `.xml` files into one `.zip`. See [Many locations](#many-locations). |
 | Ghost | **Settings → Import/Export → Export content**. You get a `.json` file. |
 | Webflow | **Export** in each CMS content type gives a `.csv`. For the pages, export the code as a `.zip`. |
-| Hugo, Jekyll, Astro, Eleventy | Pack the folder with the Markdown files and pictures into a `.zip`. |
+| Hugo, Jekyll, Astro, Eleventy | Pack the folder with the Markdown files and pictures into a `.zip`. Alerts such as `> [!TIP]` become callouts. |
 | Web pages | Pack the folder with the `.html` files, styles and pictures into a `.zip`. It does not matter if they all sit in one folder inside it. |
 | A site that an AI made | Ask for finished HTML pages and pack them as above. See [Pages from an AI builder](#pages-from-an-ai-builder). |
 | A spreadsheet or a script | `.csv` with the names of the columns in the first row, or `.json` with a list of objects. |
