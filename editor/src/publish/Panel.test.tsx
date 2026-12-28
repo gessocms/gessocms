@@ -240,6 +240,8 @@ it('plans a day on the clocks of the site', async () => {
   await show(checks([], [ada]), { start: 'day' });
   const input = host.querySelector<HTMLInputElement>('.panel-day input')!;
   expect(input.closest('label')!.textContent).toContain('Lisbon time');
+  // Whoever came to choose a day is there at once.
+  expect(document.activeElement).toBe(input);
   await act(() => {
     input.value = '2099-05-07T09:00';
     input.dispatchEvent(new InputEvent('input', { bubbles: true }));
@@ -249,6 +251,18 @@ it('plans a day on the clocks of the site', async () => {
   // Summer time in Lisbon.
   expect(asked.at(-1)).toEqual(['POST /api/editor/items/i/schedule', { publish_at: '2099-05-07T08:00:00Z', revision: 'r', seen: '1.0.0.0', with: [{ id: 'ada', seen: 'ada1' }] }]);
   expect(publish).not.toHaveBeenCalled();
+});
+
+it('brings the day into sight and leaves the keyboard where somebody chooses', async () => {
+  const into = vi.fn();
+  Element.prototype.scrollIntoView = into;
+  await show(checks());
+  const choice = host.querySelectorAll<HTMLInputElement>('.panel-choice input')[1]!;
+  choice.focus();
+  expect(into).not.toHaveBeenCalled();
+  await click(choice);
+  expect(into.mock.contexts).toEqual([host.querySelector('.panel-day')]);
+  expect(document.activeElement).toBe(choice);
 });
 
 it('does not plan what is over', async () => {

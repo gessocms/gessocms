@@ -257,7 +257,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
         </label>
       )}
       {ready && open && !release && (
-        <When time={time} set={(next) => { errors.clear(); setTime(next); }} plan={plan} approval={approval} due={subject.due} disabled={!!busy} errors={errors}>
+        <When time={time} set={(next) => { errors.clear(); setTime(next); }} plan={plan} approval={approval} due={subject.due} start={start === 'day'} disabled={!!busy} errors={errors}>
           {stopped_plan && <Button disabled={!!busy} onClick={() => void keep(stopped_plan)}>{t('publish.when.keep')}</Button>}
           {planned?.current === false && isAhead(planned) && <Button disabled={!!busy} onClick={() => void keep(planned)}>{t('publish.when.use')}</Button>}
           {planned && <div class="panel-off">

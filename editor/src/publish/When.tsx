@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import { useEffect, useRef } from 'preact/hooks';
 import { Input } from '../ui/controls';
 import { plannedText, siteZone, zonePlace } from './siteZone';
 import type { ApprovalState } from '../pages/Approval';
@@ -13,19 +14,31 @@ export interface Time {
 }
 
 /** Now, or a day somebody chooses. */
-export function When({ time, set, plan, approval, due, disabled, errors, children }: {
+export function When({ time, set, plan, approval, due, start, disabled, errors, children }: {
   time: Time;
   set: (next: Time) => void;
   plan: Plan | null;
   approval: ApprovalState;
   /** The publication date decides. */
   due?: string;
+  /** They came to choose a day. */
+  start?: boolean;
   disabled: boolean;
   errors: { at: (field: string) => object; note: (field: string) => ComponentChildren };
   children?: ComponentChildren;
 }) {
   const planned = plan?.status === 'pending' ? plan : undefined;
   const together = planned?.with ?? [];
+  const day = useRef<HTMLDivElement>(null);
+  const before = useRef(time.day && !start);
+  const first = useRef(start);
+  // The day comes into sight. Only whoever came for it is taken there, and not whoever still chooses with the arrow keys.
+  useEffect(() => {
+    if (first.current) day.current?.querySelector('input')?.focus({ preventScroll: true });
+    if (time.day && !before.current) day.current?.scrollIntoView?.({ block: 'center' });
+    first.current = false;
+    before.current = time.day;
+  }, [time.day]);
   return (
     <fieldset class="panel-when" disabled={disabled}>
       <legend class="sr-only">{t('publish.when.title')}</legend>
@@ -48,7 +61,7 @@ export function When({ time, set, plan, approval, due, disabled, errors, childre
       </div>
       {planned && !time.day && <small>{t('publish.when.ends')}</small>}
       {time.day && (
-        <div class="panel-day">
+        <div class="panel-day" ref={day}>
           <label>
             {t('publish.when.zone', { place: zonePlace(siteZone()) })}
             <Input type="datetime-local" value={time.local} onInput={(e) => set({ day: true, local: e.currentTarget.value })} {...errors.at('publish_at')} />

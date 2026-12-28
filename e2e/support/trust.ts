@@ -90,6 +90,8 @@ export function planAhead(browser: Browser, bin: string) {
     const panel = panelOf(editor);
     await panel.getByText('It goes online as it is now.').waitFor();
     const zone = await panel.getByText('Tokyo time').count();
+    // Only the content moves: the name of the panel and its buttons stay where they are, without a strip below them.
+    const whole = await panel.evaluate((box) => box.scrollHeight <= box.clientHeight);
     await button(panel, 'Schedule').click();
     await editor.locator('.live-card').getByText('It goes online').waitFor();
     const { publish_at } = await call<{ publish_at: string }>(editor, 'GET', `/api/editor/items/${id}/schedule`);
@@ -99,7 +101,7 @@ export function planAhead(browser: Browser, bin: string) {
     const row = editor.getByRole('grid', { name: /^Posts, 1 row/ });
     await row.getByRole('link', { name: 'Spring opening' }).waitFor();
     const listed = /Scheduled: May 7, 2099, 9:00/.test(await row.innerText());
-    return { zone: zone > 0, at: Date.parse(publish_at), listed };
+    return { zone: zone > 0, whole, at: Date.parse(publish_at), listed };
   });
 }
 

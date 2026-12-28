@@ -16,7 +16,8 @@
 .g-dialog::backdrop { background: var(--scrim); }
 .g-dialog__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: 10px 10px 10px var(--space-4); border-bottom: 1px solid var(--line); }
 .g-dialog .g-dialog__title { margin: 0; font-size: var(--text-lead); }
-.g-dialog__body { padding: var(--space-4); overflow: auto; }
+/* What is only heard is placed in here, so that it cannot make the dialog itself longer. */
+.g-dialog__body { position: relative; padding: var(--space-4); overflow: auto; }
 .g-table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); }
 .g-table { width: 100%; border-collapse: collapse; text-align: left; }
 .g-table th, .g-table td { padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); vertical-align: top; }
