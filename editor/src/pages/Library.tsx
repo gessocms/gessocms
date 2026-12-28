@@ -147,7 +147,7 @@ export function Library({ select, name, search, ...tools }: SiteTools & {
   const [opened, setOpened] = useState<string>();
   useEffect(() => onOpened(setOpened), []);
   const main = useRef<HTMLElement>(null);
-  const shown = useEntries(site.id, name, entries(sorted, can, !!state.desk?.messages.forms, everywhere(), state.desk?.brand), !!collections && !!state.desk);
+  const shown = useEntries(site.id, name, entries(sorted, can, !!state.desk?.messages.forms, everywhere(), state.desk?.brand, state.desk?.installations), !!collections && !!state.desk);
   // The first choice of the menu moves people on into the screen it opened, and so does a link that went with the last one.
   const before = useRef(at);
   useEffect(() => {

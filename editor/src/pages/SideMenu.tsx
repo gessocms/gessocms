@@ -14,6 +14,7 @@ const ICONS: Record<string, string> = {
   Forms: 'M4 4h16v12h-9l-5 4v-4H4z',
   Themes: 'M12 3a9 9 0 1 0 0 18c2.5 0 1-3 2-4.5s7 .5 7-4.5a9 9 0 0 0-9-9z M8 10h.01 M12 7h.01 M16 10h.01',
   'Head office': 'M4 21V5l8-3v19 M12 8h8v13 M2 21h20 M7 8h2 M7 12h2 M7 16h2 M15 12h2 M15 16h2',
+  'Other sites': 'M3 4h13v10H3z M8 18h13V8 M3 8h13',
   Locations: 'M12 21s-6-5.5-6-11a6 6 0 1 1 12 0c0 5.5-6 11-6 11z M14 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0',
   Navigation: 'M4 6h16 M4 12h16 M4 18h10',
   'Site settings': 'M3 8h8m6 0h4 M3 16h3m6 0h9 M17 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0 M12 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0',

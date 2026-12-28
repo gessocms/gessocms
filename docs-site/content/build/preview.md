@@ -6,7 +6,7 @@ weight = 80
 group = "Programs"
 +++
 
-This is for a website that you built yourself and that reads its content from the [API](@/build/content-api.md). Without it, a preview link shows the draft as Gesso would, which is not how your website looks.
+This is for a website that you built yourself and that reads its content [through the API](@/build/content-api.md). Without it, a preview link shows the draft as Gesso would, which is not how your website looks.
 
 1. **Build one page that shows a draft**
    It gets a `token` and mostly a `path`, asks Gesso for the draft, and shows it like something that is online. With Astro and the client of [A site with Astro](@/build/astro.md), that is `src/pages/preview.astro`:

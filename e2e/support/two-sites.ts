@@ -100,3 +100,66 @@ export function previewElsewhere(browser: Browser, bin: string, look: (page: Pag
     }
   });
 }
+
+/** An agency looks after the site of a client: it sees how that site is, and one of its people signs in there from here. */
+export function agencyAndClient(browser: Browser, bin: string, look: (page: Page, name: string) => Promise<unknown> = async () => {}) {
+  const local = ['--allow-local-sso'];
+  return withSite(browser, bin, 'blog', (agency) => withSite(browser, bin, 'blog', async (client) => {
+    const { editor } = agency;
+    await editor.goto(`${agency.base}/editor/?tab=Other%20sites`);
+    await editor.getByText('No other site yet').waitFor();
+    await look(editor, 'sites-empty');
+    await button(editor, 'Add a site').click();
+    await editor.getByLabel('Name').fill('Bakery');
+    await editor.getByLabel('Address of its editor').fill(`${client.base}/editor/`);
+    await editor.getByLabel('API key of that site').fill(await newKey(client.editor));
+    await button(editor, 'Add a site').click();
+    const refused = await editor.getByText('This key may do more than is needed.').innerText();
+    await look(editor, 'sites-refused');
+    await editor.getByLabel('API key of that site').fill(await newKey(client.editor, ['site:read']));
+    await button(editor, 'Add a site').click();
+    const row = editor.getByRole('listitem').filter({ hasText: 'Bakery' });
+    await row.getByText('None made there').waitFor();
+    await look(editor, 'sites-list');
+
+    await button(row, 'Manage Bakery').click();
+    await button(row, 'Turn on one sign-in').click();
+    const [issuer, clientId, clientSecret] = await Promise.all(['Issuer', 'Client ID', 'Client secret'].map((name) => row.getByRole('textbox', { name }).inputValue()));
+    await look(editor, 'sites-secret');
+    await button(row, 'I have saved them there').click();
+    await call(client.editor, 'PUT', '/api/auth/sso', { label: 'Agency', issuer, clientId, clientSecret, rules: { create: true, newcomerRole: 'editor' } });
+    await button(row, 'Turn it off').waitFor();
+    await look(editor, 'sites-manage');
+    await button(row, 'Close').click();
+
+    // Somebody of the agency, who does not see it before an owner puts them on the list.
+    const { token } = await call<{ token: string }>(editor, 'POST', '/api/auth/invites', { role: 'editor' });
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const eve = await context.newPage();
+    await eve.goto(`${agency.base}/editor/`);
+    await call(eve, 'POST', '/api/auth/invite/accept', { token, name: 'Eve', email: 'eve@gesso.test', password: 'e2e-agency-password' });
+    await eve.goto(`${agency.base}/editor/`);
+    await eve.locator('.site-nav').waitFor();
+    const before = await eve.locator('.site-nav').getByRole('link', { name: 'Other sites' }).count();
+    await editor.reload();
+    await button(row, 'Manage Bakery').click();
+    await row.getByRole('checkbox', { name: 'Eve' }).check();
+    await button(row, 'Save').click();
+    await editor.getByText('Saved.').waitFor();
+
+    // In the menu from now on. The way in signs them in at the other site.
+    await eve.reload();
+    await eve.locator('.site-nav').getByRole('link', { name: 'Other sites' }).click();
+    await look(eve, 'sites-eve');
+    const opened = context.waitForEvent('page');
+    await eve.getByRole('link', { name: 'Open Bakery, opens in a new tab' }).click();
+    const there = await opened;
+    await there.locator('.site-nav').waitFor();
+    const { user } = await call<{ user: { role: string } }>(there, 'GET', '/api/auth/status');
+    await look(there, 'sites-there');
+    const { users } = await call<{ users: { role: string }[] }>(client.editor, 'GET', '/api/auth/users');
+    const at = new URL(there.url()).origin === client.base;
+    await context.close();
+    return { refused, before, at, role: user.role, people: users.length };
+  }, local), local);
+}

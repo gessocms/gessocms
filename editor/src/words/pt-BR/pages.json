@@ -5677,6 +5677,10 @@
     "Account made by the identity provider",
     "Conta criada pelo provedor de identidade"
   ],
+  "auditLogic.added_another_site_to_the": [
+    "Added another site to the list",
+    "Adicionou outro site à lista"
+  ],
   "auditLogic.address_for_previews_on_the": [
     "Address for previews on the own front end changed",
     "Endereço das prévias no próprio site alterado"
@@ -5784,6 +5788,10 @@
   "auditLogic.changed": [
     "Changed: {fields}",
     "Alterado: {fields}"
+  ],
+  "auditLogic.changed_another_site_on_the": [
+    "Changed another site on the list",
+    "Alterou outro site da lista"
   ],
   "auditLogic.changes_asked_for_in_a": [
     "Changes asked for in a release",
@@ -6565,6 +6573,14 @@
     "New recovery codes",
     "Novos códigos de recuperação"
   ],
+  "auditLogic.one_sign_in_for_another": [
+    "One sign-in for another site turned on",
+    "Um só login ativado para outro site"
+  ],
+  "auditLogic.one_sign_in_for_another_2": [
+    "One sign-in for another site turned off",
+    "Um só login desativado para outro site"
+  ],
   "auditLogic.page_approved": [
     "Page approved",
     "Página aprovada"
@@ -6673,6 +6689,10 @@
     "Release sent for review",
     "Lançamento enviado para revisão"
   ],
+  "auditLogic.removed_another_site_from_the": [
+    "Removed another site from the list",
+    "Removeu outro site da lista"
+  ],
   "auditLogic.removed_person_let_in_again": [
     "Removed person let in again",
     "Pessoa removida liberada de novo"
@@ -6728,6 +6748,10 @@
   "auditLogic.signed_in": [
     "Signed in",
     "Entrou"
+  ],
+  "auditLogic.signed_in_at_another_site": [
+    "Signed in at another site",
+    "Entrou em outro site"
   ],
   "auditLogic.signed_in_from_a_new": [
     "Signed in from a new browser",
@@ -8690,6 +8714,10 @@
   "settingsTabs.navigation": [
     "Menu and footer",
     "Menu e rodapé"
+  ],
+  "settingsTabs.other_sites": [
+    "Other sites",
+    "Outros sites"
   ],
   "settingsTabs.overview": [
     "Home",

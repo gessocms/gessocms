@@ -133,6 +133,7 @@ const ENTRIES = {
   connect: 'src/connect/Connect.tsx',
   consent: 'src/connect/Consent.tsx',
   apiKeys: 'src/connect/ApiKeys.tsx',
+  sites: 'src/installations/Sites.tsx',
   versions: 'src/versions/VersionsDialog.tsx',
   startPosts: 'src/collections/startPosts.ts',
   zoneOffer: 'src/publish/ZoneOffer.tsx',

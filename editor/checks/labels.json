@@ -429,6 +429,10 @@
       "means": "The list of these keys, in Settings."
     },
     {
+      "label": "Other sites",
+      "means": "Other installations of Gesso that the same team looks after, with how each of them is and the way into it."
+    },
+    {
       "label": "Connections",
       "means": "Other services that hear from the site or read from it."
     },

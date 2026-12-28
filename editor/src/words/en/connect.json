@@ -1,6 +1,10 @@
 {
   "Connect.authorization_bearer": "Authorization: Bearer {key}",
   "Consent.gesso": "gesso",
+  "Visit.go_to_the_editor": "Go to the editor",
+  "Visit.signing_you_in_at_the": "Signing you in at the other site…",
+  "Visit.try_again": "Try again",
+  "Visit.you_are_not_signed_in": "You are not signed in there",
   "apiKeysWords.add_describe_and_delete_files": "Add, describe and delete files.",
   "apiKeysWords.address_of_the_api": "Address of the API",
   "apiKeysWords.also_how_publishing_goes": "Also how publishing goes.",

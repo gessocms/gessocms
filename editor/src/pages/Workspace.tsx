@@ -174,6 +174,11 @@ async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
     const { ApiKeys } = import.meta.env.DEV ? await import('../connect/ApiKeys') : await import(/* @vite-ignore */ url);
     return () => <ApiKeys siteId={siteId} settings={can('manageSettings')} />;
   }
+  if (tab === 'Other sites') {
+    const url = './sites.js';
+    const { Sites } = import.meta.env.DEV ? await import('../installations/Sites') : await import(/* @vite-ignore */ url);
+    return () => <Sites />;
+  }
   if (tab === 'AI settings') {
     const url = './ai.js';
     const { AiPanel } = import.meta.env.DEV ? await import('../panels/ai/AiPanel') : await import(/* @vite-ignore */ url);

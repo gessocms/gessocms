@@ -1,0 +1,226 @@
+{
+  "words.add_a_site": [
+    "Add a site",
+    "Adicionar um site"
+  ],
+  "words.add_the_installations_that_your": [
+    "Add the installations that your team looks after, such as those of your clients.",
+    "Adicione as instalações de que sua equipe cuida, como as dos seus clientes."
+  ],
+  "words.adding": [
+    "Adding…",
+    "Adicionando…"
+  ],
+  "words.address_of_its_editor": [
+    "Address of its editor",
+    "Endereço do editor dele"
+  ],
+  "words.an_owner_opens_settings_then": [
+    "An owner opens Settings, then People, then Sessions and identity provider there, and enters these. The secret is shown only now.",
+    "Lá, um proprietário abre Configurações, depois Pessoas, depois Sessões e provedor de identidade, e digita estes dados. O segredo só aparece agora."
+  ],
+  "words.asking": [
+    "Asking {name}",
+    "Perguntando a {name}"
+  ],
+  "words.cancel": [
+    "Cancel",
+    "Cancelar"
+  ],
+  "words.client_id": [
+    "Client ID",
+    "ID do cliente"
+  ],
+  "words.client_secret": [
+    "Client secret",
+    "Segredo do cliente"
+  ],
+  "words.close": [
+    "Close",
+    "Fechar"
+  ],
+  "words.could_not_load_the_other": [
+    "Could not load the other sites.",
+    "Não foi possível carregar os outros sites."
+  ],
+  "words.enter_this_at_the_other": [
+    "Enter this at the other site",
+    "Digite isto no outro site"
+  ],
+  "words.every_client_has_a_website": [
+    "Every client has a website with an installation of its own. Here you see how each of them is. Gesso asks them while this screen is open.",
+    "Cada cliente tem um site com sua própria instalação. Aqui você vê como está cada uma. O Gesso pergunta a elas enquanto esta tela está aberta."
+  ],
+  "words.forget_the_api_key": [
+    "Forget the API key",
+    "Esquecer a chave de API"
+  ],
+  "words.here": [
+    "{own} here",
+    "{own} aqui"
+  ],
+  "words.how_this_works": [
+    "How this works",
+    "Como funciona"
+  ],
+  "words.i_have_saved_them_there": [
+    "I have saved them there",
+    "Já salvei lá"
+  ],
+  "words.is_not_on_the_list": [
+    "{name} is not on the list any more.",
+    "{name} não está mais na lista."
+  ],
+  "words.is_on_the_list": [
+    "{name} is on the list.",
+    "{name} está na lista."
+  ],
+  "words.issuer": [
+    "Issuer",
+    "Emissor"
+  ],
+  "words.last_backup": [
+    "Last backup",
+    "Último backup"
+  ],
+  "words.last_published": [
+    "Last published",
+    "Última publicação"
+  ],
+  "words.loading_the_other_sites": [
+    "Loading the other sites",
+    "Carregando os outros sites"
+  ],
+  "words.make_a_new_secret": [
+    "Make a new secret",
+    "Criar um segredo novo"
+  ],
+  "words.make_it_there_under_settings": [
+    "Make it there, under Settings, then API keys, and choose only “Read the menu and redirects”. Leave it empty to have only a link here.",
+    "Crie a chave lá, em Configurações, depois Chaves de API, e escolha só “Ler o menu e os redirecionamentos”. Deixe vazio para ter aqui só um link."
+  ],
+  "words.manage": [
+    "Manage",
+    "Gerenciar"
+  ],
+  "words.manage_2": [
+    "Manage {name}",
+    "Gerenciar {name}"
+  ],
+  "words.name": [
+    "Name",
+    "Nome"
+  ],
+  "words.new_api_key": [
+    "New API key",
+    "Nova chave de API"
+  ],
+  "words.no_other_site_yet": [
+    "No other site yet",
+    "Ainda não há outro site"
+  ],
+  "words.nobody_has_put_you_on": [
+    "Nobody has put you on the list of another site yet. An owner of this site can.",
+    "Ninguém colocou você na lista de outro site ainda. Um proprietário deste site pode fazer isso."
+  ],
+  "words.none_made_there": [
+    "None made there",
+    "Nenhum feito lá"
+  ],
+  "words.not_known": [
+    "Not known",
+    "Não se sabe"
+  ],
+  "words.nothing_yet": [
+    "Nothing yet",
+    "Nada ainda"
+  ],
+  "words.one_sign_in": [
+    "One sign-in",
+    "Um só login"
+  ],
+  "words.open": [
+    "Open",
+    "Abrir"
+  ],
+  "words.open_2": [
+    "Open {name}",
+    "Abrir {name}"
+  ],
+  "words.opens_in_a_new_tab": [
+    "opens in a new tab",
+    "abre em uma nova aba"
+  ],
+  "words.people_on_the_list_can": [
+    "People on the list can sign in there with their account here. The other site decides who has an account and what they may do.",
+    "As pessoas da lista podem entrar lá com a conta daqui. O outro site decide quem tem conta e o que pode fazer."
+  ],
+  "words.people_on_the_list_sign": [
+    "People on the list sign in there with their account here.",
+    "As pessoas da lista entram lá com a conta daqui."
+  ],
+  "words.publishing_failed": [
+    "Publishing failed",
+    "A publicação falhou"
+  ],
+  "words.remove": [
+    "Remove {name}?",
+    "Remover {name}?"
+  ],
+  "words.remove_from_the_list": [
+    "Remove from the list",
+    "Remover da lista"
+  ],
+  "words.save": [
+    "Save",
+    "Salvar"
+  ],
+  "words.saved": [
+    "Saved.",
+    "Salvo."
+  ],
+  "words.saving": [
+    "Saving…",
+    "Salvando…"
+  ],
+  "words.the_other_site_goes_on": [
+    "The other site goes on as it is. Nobody signs in there from here any more, and the API key is forgotten here. Delete the key there as well.",
+    "O outro site continua como está. Daqui ninguém mais entra lá, e a chave de API é esquecida aqui. Exclua a chave lá também."
+  ],
+  "words.the_secret_from_before_stops": [
+    "The secret from before stops working at once. Nobody signs in there from here until the new one is saved there.",
+    "O segredo anterior para de funcionar na hora. Daqui ninguém entra lá até o novo ser salvo lá."
+  ],
+  "words.there_is_one_enter_another": [
+    "There is one. Enter another to replace it.",
+    "Já há uma. Digite outra para substituí-la."
+  ],
+  "words.turn_it_off": [
+    "Turn it off",
+    "Desativar"
+  ],
+  "words.turn_on_one_sign_in": [
+    "Turn on one sign-in",
+    "Ativar um só login"
+  ],
+  "words.version": [
+    "Version",
+    "Versão"
+  ],
+  "words.waiting_for_review": [
+    "Waiting for review",
+    "Esperando revisão"
+  ],
+  "words.who_sees_this_site": [
+    "Who sees this site",
+    "Quem vê este site"
+  ],
+  "words.whoever_is_on_the_list": [
+    "Whoever is on the list may also sign in there from here, once that is on.",
+    "Quem está na lista também pode entrar lá daqui, quando isso está ativado."
+  ],
+  "words.without_an_api_key_this": [
+    "Without an API key, this is only a link.",
+    "Sem uma chave de API, isto é só um link."
+  ]
+}

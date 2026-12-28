@@ -850,6 +850,11 @@ const UNASKED: &[(&str, &str, &str)] = &[
         "the server's own work",
     ),
     (
+        "installations/sign_in.rs",
+        "token",
+        "the other installation shows its own secret",
+    ),
+    (
         "locations/table.rs",
         "export",
         "notes a download that begins right away",

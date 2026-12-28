@@ -122,7 +122,7 @@ pub(super) async fn turn_on(
     Path(id): Path<String>,
 ) -> Res<Json<Value>> {
     let secret = new_secret().map_err(|_| ApiError::internal())?;
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let one = one_in(&mut tx, &id).await?;
     if db::key_in(&mut tx).await?.is_none() {
         let (public, own) = crate::brand::new_keys().ok_or_else(ApiError::internal)?;
@@ -153,7 +153,7 @@ pub(super) async fn turn_off(
     ClientIp(ip): ClientIp,
     Path(id): Path<String>,
 ) -> Res<StatusCode> {
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let one = one_in(&mut tx, &id).await?;
     db::set_sign_in(&mut tx, &one, None, (&user.0.user_id, &ip.to_string())).await?;
     tx.commit().await.map_err(DbError::from)?;
@@ -182,10 +182,11 @@ fn cannot(message: &'static str) -> Fail {
 /// at its own address, which nobody can name another one for.
 pub(super) async fn visit(
     State(state): State<AppState>,
-    Extension(AuthUser(user)): Extension<AuthUser>,
+    Extension(asked): Extension<AuthUser>,
     headers: HeaderMap,
     Wire(body): Wire<Visit>,
 ) -> Res<Json<Value>> {
+    let user = &asked.0;
     if user.visits_until.is_some() {
         return Err(cannot(words::SUPPORT));
     }
@@ -202,7 +203,7 @@ pub(super) async fn visit(
     // them.
     let session = session_token(&headers).ok_or_else(ApiError::not_allowed)?;
 
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = asked.begin(&state.pool).await?;
     let one = db::get_in(&mut tx, id).await?.filter(|one| one.sign_in);
     let one = one.ok_or_else(|| cannot(words::UNKNOWN))?;
     if !db::may_see(&mut tx, &one.id, &user.user_id).await? {

@@ -48,7 +48,7 @@ Flags and env vars are equivalent unless noted. The Docker image sets the first 
 | `--no-addon-programs` | `GESSO_NO_ADDON_PROGRAMS` | off | Never run the program of an add-on, whatever an owner allows. |
 | `--allow-local-ai` | `GESSO_ALLOW_LOCAL_AI` | off | Allow custom OpenAI-compatible endpoints on loopback or LAN (Ollama, vLLM). Metadata stays blocked. HTTP cannot set it. |
 | `--brand-local` | `GESSO_BRAND_LOCAL` | off | Allow a [head office and its locations](@/run/brand-network.md) to reach each other on loopback or a private network, also without https. HTTP requests cannot set it. |
-| `--allow-local-sso` | `GESSO_ALLOW_LOCAL_SSO` | off | Allow an identity provider on loopback or a private network, such as Keycloak on the LAN. Plain HTTP only on loopback. HTTP requests cannot set it. |
+| `--allow-local-sso` | `GESSO_ALLOW_LOCAL_SSO` | off | Allow an identity provider on loopback or a private network, such as Keycloak on the LAN, and the same for [other sites](@/run/agency.md). Plain HTTP only on loopback. HTTP requests cannot set it. |
 | `--public-rate-limit-burst` | `GESSO_PUBLIC_RATE_LIMIT_BURST` | `60` | Public REST + GraphQL bucket, separate from the editor. |
 | `--public-rate-limit-refill` | `GESSO_PUBLIC_RATE_LIMIT_REFILL` | `10` | Public tokens per second. |
 | `--graphql-introspection` | `GESSO_GRAPHQL_INTROSPECTION` | off | Serves `__schema` / `__type`. Off in production. |

@@ -10,7 +10,7 @@ pub(super) const KEY: &str =
 pub(super) const KEY_REFUSED: &str =
     "The other installation does not accept this key. Make a new one there.";
 pub(super) const KEY_MORE: &str =
-    "This key may do more than is needed. Make one there that can only read the menu, old addresses and the state of the site.";
+    "This key may do more than is needed. Make one there with only “Read the menu and redirects”.";
 pub(super) const LOCAL: &str =
     "This address is on a private network. Start Gesso with --allow-local-sso to use it.";
 pub(super) const SILENT: &str = "Nothing answered at this address.";

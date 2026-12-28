@@ -7,6 +7,22 @@
     "gesso",
     "gesso"
   ],
+  "Visit.go_to_the_editor": [
+    "Go to the editor",
+    "Ir para o editor"
+  ],
+  "Visit.signing_you_in_at_the": [
+    "Signing you in at the other site…",
+    "Entrando no outro site…"
+  ],
+  "Visit.try_again": [
+    "Try again",
+    "Tentar de novo"
+  ],
+  "Visit.you_are_not_signed_in": [
+    "You are not signed in there",
+    "Você não entrou lá"
+  ],
   "apiKeysWords.add_describe_and_delete_files": [
     "Add, describe and delete files.",
     "Adicionar, descrever e excluir arquivos."

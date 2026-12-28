@@ -130,6 +130,13 @@ export function manage<C>(ask: Request) {
       undo: (id: string, how?: Once): Promise<{ stay: string[] }> => data(ask('POST', at('promotions', id) + '/undo', how)),
     },
     /** Whether the files of the site are up to date. */
-    status: (): Promise<{ state: string; [more: string]: unknown }> => data(ask('GET', '/status')),
+    status: (): Promise<{
+      state: string;
+      version: string;
+      lastPublishedAt: number | null;
+      lastBackupAt: number | null;
+      waitingReviews: number;
+      [more: string]: unknown;
+    }> => data(ask('GET', '/status')),
   };
 }

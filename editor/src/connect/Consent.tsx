@@ -8,12 +8,18 @@ import { LevelChoice } from './LevelChoice';
 import { shortDay } from '../ui/time';
 import { askedFor, hasRoom, isFaulty, preselected, replaces, wayBack, webAddress, type Asked, type Faulty, type Level } from './logic';
 import { consent as words, NEVER_SEES } from './words';
+import { Visit, VISIT } from './Visit';
 import './connect.css';
 import { t } from '../words';
 
-/** Where a person decides whether an app may work on the site for them. */
+/** Somebody else asks: an app that wants to work on the site, or another installation that wants to know who this is. */
 export function Consent() {
   const query = askedFor(location.search);
+  return query.startsWith(VISIT) ? <Visit query={query} /> : <Ask query={query} />;
+}
+
+/** Where a person decides whether an app may work on the site for them. */
+function Ask({ query }: { query: string }) {
   const [asked, setAsked] = useState<Asked>();
   const [faulty, setFaulty] = useState<Faulty>();
   const [replace, setReplace] = useState(false);

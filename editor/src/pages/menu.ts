@@ -103,7 +103,7 @@ export function sortOut(all: Collection[]): Sorted {
 const listUrl = (c: Collection) => (c.chain === 'locations' ? tabUrl('Locations') : collectionUrl(c.id));
 
 /** The entries of the menu, without the one of the person. */
-export function entries(sorted: Sorted, may: May, forms: boolean, whole = true, brand?: Desk['brand']): Entry[] {
+export function entries(sorted: Sorted, may: May, forms: boolean, whole = true, brand?: Desk['brand'], others?: boolean): Entry[] {
   const chain = sorted.main.some((c) => c.chain === 'locations');
   const office = !!brand && brand.side !== 'home' && whole && may('manageSettings');
   const screen = (id: string, label = tabLabel(id)): Entry => ({ id, label, url: tabUrl(id), icon: id });
@@ -116,6 +116,8 @@ export function entries(sorted: Sorted, may: May, forms: boolean, whole = true, 
     ...(forms && ((whole && may('publish')) || may('messages')) ? [screen('Forms')] : []),
     ...(office && !chain ? [{ ...screen('Locations'), count: brand.requests }] : []),
     ...(brand?.side === 'home' && whole && may('publish') ? [screen('Head office')] : []),
+    // Only for whoever looks after some.
+    ...(others ? [screen('Other sites')] : []),
     ...(!whole ? [] : may('design') ? [{ ...screen('Themes', t('pages.menu.design')), id: 'design' }] : may('publish') ? [screen('Navigation', t('pages.menu.menu'))] : []),
     ...(may('manageSettings') ? [{ ...screen('Site settings', t('pages.menu.settings')), id: 'settings' }] : may('manageTeam') ? [screen('Team')] : []),
   ];
@@ -142,7 +144,7 @@ export const SETTINGS: Part[] = [
   { label: tabLabel('Team'), screens: ['Team', 'Preview links'].map((id) => tab(id)) },
   { label: t('pages.menu.ai'), screens: ['AI apps', 'AI settings'].map((id) => tab(id)) },
   { label: tabLabel('Marketplace'), screens: [tab('Marketplace')] },
-  { label: t('pages.menu.connections'), screens: ['Webhooks', 'Integrations', 'API keys', 'Mail'].map((id) => tab(id)) },
+  { label: t('pages.menu.connections'), screens: ['Webhooks', 'Integrations', 'API keys', 'Mail', 'Other sites'].map((id) => tab(id)) },
   ...['Import', 'Backups'].map((id) => ({ label: tabLabel(id), screens: [tab(id)] })),
   { label: tabLabel('Activity'), screens: ['Activity', 'Audit log'].map((id) => tab(id)) },
 ];
@@ -194,6 +196,7 @@ export function entryOf(search: string, shown: Entry[], sorted: Sorted, open?: s
   if (screen === 'Calendar') return sorted.main[0]?.id ?? 'Overview';
   if (screen === 'Locations') return all.find((c) => c.chain === 'locations')?.id ?? (has(screen) ? screen : has('Head office') ? 'Head office' : 'settings');
   if (screen === 'Head office') return has(screen) ? screen : 'settings';
+  if (screen === 'Other sites' && has(screen)) return screen;
   if (screen === 'Analytics') return 'Overview';
   if (screen === 'Languages') return 'Pages';
   if (DESIGN.some(({ id }) => id === screen) && has('design')) return 'design';

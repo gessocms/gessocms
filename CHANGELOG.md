@@ -174,6 +174,14 @@ There is no release yet. This is what the first one will contain.
 - Preview links also lead to a website that you built yourself, once you say
   where its preview page is. `GET /api/v1/preview` gives it the draft in the shape
   of what is published, for as long as the link works.
+- For an agency with several clients: `deploy/new-site.sh` prepares one more
+  installation on a server, with its own port, key and names. **Other sites**
+  under **Settings**, then **Connections**, lists other installations with their
+  version, last publish, last backup and waiting reviews. People on the list can
+  sign in there with their account here, once an owner turns that on. See
+  [The sites of several clients](docs-site/content/run/agency.md).
+- `GET /status` of the write API says the version, when something was published
+  and backed up last, and how many drafts wait for a review.
 - `gesso promote` compares two installations, says what is different, and brings
   pages, parts, the menu and the design from one to the other after a yes: all of
   it or nothing, as a release, with `gesso promote undo` as the way back. A key

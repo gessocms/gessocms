@@ -207,7 +207,7 @@ async fn add(
         check_key(&state, &url, key).await?;
     }
     let ip = ip.to_string();
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let made = db::add_in(&mut tx, (&name, &url), (&user.0.user_id, &ip)).await;
     let id = made.map_err(|why| match why {
         DbError::Conflict => Fail::field("url", words::THERE),
@@ -261,7 +261,7 @@ async fn change(
     if let Some(key) = key.filter(|key| !key.is_empty()) {
         check_key(&state, &before.url, key).await?;
     }
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let one = one_in(&mut tx, &id).await?;
     let mut what = Vec::new();
     if let Some(key) = key {
@@ -294,7 +294,7 @@ async fn remove(
     ClientIp(ip): ClientIp,
     Path(id): Path<String>,
 ) -> Res<StatusCode> {
-    let mut tx = gesso_db::begin_immediate(&state.pool).await?;
+    let mut tx = user.begin(&state.pool).await?;
     let one = one_in(&mut tx, &id).await?;
     db::remove_in(&mut tx, &one, (&user.0.user_id, &ip.to_string())).await?;
     tx.commit().await.map_err(DbError::from)?;

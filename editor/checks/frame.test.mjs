@@ -11,7 +11,7 @@ const places = (files, wrong) => files.flatMap((file) =>
 
 it('takes the title of every screen from the frame', () => {
   // Signing in, letting an app in and the first setup have no menu around them, and a post has its own title.
-  const own = ['auth/AuthGate.tsx', 'auth/Arrive.tsx', 'auth/Password.tsx', 'connect/Consent.tsx', 'pages/Dashboard.tsx', 'collections/ItemEditor.tsx'];
+  const own = ['auth/AuthGate.tsx', 'auth/Arrive.tsx', 'auth/Password.tsx', 'connect/Consent.tsx', 'connect/Visit.tsx', 'pages/Dashboard.tsx', 'collections/ItemEditor.tsx'];
   expect(places(screens(), (line, file) => /<h1\b/.test(line) && !own.includes(file)), 'Use Screen from ui/Screen.').toEqual([]);
 });
 

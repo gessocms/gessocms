@@ -409,6 +409,9 @@ async fn nothing_that_belongs_to_a_person_is_missing_from_the_list() {
         "brand_locations",
         // Where an app sends one file. It goes with the connection of the app.
         "change_files",
+        // Good for a minute and once. It says at another installation who
+        // somebody is; the account and the session there are that one's.
+        "installation_codes",
         "invites",
         // Whom it lets in and who made it are two people. It also ends when it
         // is used, and with another new password.

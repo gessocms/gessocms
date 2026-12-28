@@ -146,7 +146,7 @@ pub(crate) async fn read_elsewhere(
 fn check(raw: &str, allow_local: bool) -> Result<Url, Problem> {
     let url = Url::parse(raw).map_err(|_| Problem::Address)?;
     let host = url.host_str().unwrap_or_default();
-    // What the name leads to is looked at in [`resolve`].
+    // The one name that is as good as a number: [`resolve`] never asks for it.
     let loopback = host == "localhost"
         || host
             .trim_matches(['[', ']'])
@@ -170,14 +170,12 @@ async fn resolve(url: &Url, names: &ResolverFor, allow_local: bool) -> Result<De
     let port = url.port_or_known_default().ok_or(Problem::Address)?;
     let ips = match host.parse::<IpAddr>() {
         Ok(ip) => vec![ip],
+        // This computer, whatever a name server says.
+        Err(_) if host == "localhost" => vec![IpAddr::from([127, 0, 0, 1])],
         Err(_) => names.lookup(host, port).await?,
     };
     // The address that was checked is the one that is connected to.
     let ip = *ips.first().ok_or(Problem::Unreachable)?;
-    let tls = url.scheme() == "https";
-    if !tls && !ips.iter().all(IpAddr::is_loopback) {
-        return Err(Problem::Address);
-    }
     if ips.iter().any(|ip| !custom_ip_allowed(*ip, allow_local)) {
         let private = ips.iter().all(|ip| custom_ip_allowed(*ip, true));
         return Err(if private {
@@ -190,7 +188,7 @@ async fn resolve(url: &Url, names: &ResolverFor, allow_local: bool) -> Result<De
         host: host.to_owned(),
         ip,
         port,
-        tls,
+        tls: url.scheme() == "https",
     })
 }
 
@@ -509,10 +507,23 @@ mod tests {
         assert!(check("http://127.0.0.1:1", true).is_ok());
         assert!(check("http://[::1]:1", true).is_ok());
         assert!(check("http://10.0.0.1", true).is_err(), "not in the clear");
+        for name in ["http://id.test:1", "http://localhost.id.test:1"] {
+            assert!(check(name, true).is_err(), "a name can lead anywhere");
+        }
+    }
+
+    /// Two installations on one computer. Their own addresses begin with
+    /// `localhost`, which no name server may lead somewhere else.
+    #[tokio::test]
+    async fn localhost_is_this_computer_and_is_not_looked_up() {
         assert!(
-            check("http://localhost:1", true).is_err(),
-            "a name can lead anywhere"
+            check("http://localhost:1", false).is_err(),
+            "only when allowed"
         );
+        let url = check("http://localhost:1", true).unwrap();
+        let elsewhere = ResolverFor::feature(Feature::SignIn);
+        let to = resolve(&url, &elsewhere, true).await.ok().unwrap();
+        assert_eq!(to.ip, IpAddr::from([127, 0, 0, 1]));
     }
 
     #[tokio::test]

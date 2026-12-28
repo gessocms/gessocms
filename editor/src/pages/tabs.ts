@@ -4,7 +4,7 @@
  */
 export const SITE_SCREENS = [
   'Overview', 'Analytics', 'Pages', 'Languages', 'Media', 'More', 'Collections', 'Calendar', 'Locations', 'Head office', 'Forms', 'Import', 'Themes', 'Components', 'Navigation', 'Templates', 'Marketplace',
-  'Integrations', 'AI apps', 'AI settings', 'API keys', 'Team', 'Activity', 'Account',
+  'Integrations', 'AI apps', 'AI settings', 'API keys', 'Other sites', 'Team', 'Activity', 'Account',
 ] as const;
 
 /** Tabs of the Settings screen. All but the first are for owners. */

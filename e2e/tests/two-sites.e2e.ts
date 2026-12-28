@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { previewElsewhere, promoteOver } from '../support/two-sites.ts';
+import { agencyAndClient, previewElsewhere, promoteOver } from '../support/two-sites.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -25,5 +25,14 @@ test('a preview link shows a draft on a front end of the site’s own', { timeou
   if (!browser) throw new Error('no live browser');
   expect(await previewElsewhere(browser, BIN)).toEqual({
     shown: 'Own front end: Not out yet', here: true, ended: 'This preview has ended',
+  });
+});
+
+test('an agency sees how the site of a client is and signs in there', { timeout: 180_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  const browser = surfaceOf(engine)?.context().browser();
+  if (!browser) throw new Error('no live browser');
+  expect(await agencyAndClient(browser, BIN)).toEqual({
+    refused: 'This key may do more than is needed. Make one there with only “Read the menu and redirects”.', before: 0, at: true, role: 'editor', people: 2,
   });
 });
