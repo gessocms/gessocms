@@ -554,26 +554,34 @@ async fn one_connection_cannot_take_all_places() {
 async fn the_button_and_everything_else_have_a_pace() {
     let tmp = tempfile::tempdir().unwrap();
     let (demo, app) = demo(tmp.path()).await;
-    let mut refused = None;
-    for _ in 0..12 {
-        refused = come_from(&app, "2001:db8:1::1").await.err();
-        if refused.is_some() {
-            break;
-        }
+    // Copies take longer on a busy computer, and then the pace is kept anyway.
+    // So here only the time passes that is said.
+    demo.door.pass_only(Duration::ZERO);
+    demo.all.pass_only(Duration::ZERO);
+    let press = || come_from(&app, "2001:db8:1::1");
+    for _ in 0..10 {
+        press().await.unwrap();
     }
-    let refused = refused.expect("no pace");
+    let refused = press().await.unwrap_err();
     assert_eq!(refused.status, StatusCode::TOO_MANY_REQUESTS);
     assert!(refused.text.contains("at once"), "{}", refused.text);
-    assert!(demo.guests.count() <= 11);
+    assert_eq!(demo.guests.count(), 10);
+    // One more for every second.
+    demo.door.pass_only(Duration::from_secs(1));
+    press().await.unwrap();
+    assert!(press().await.is_err());
 
-    let mut last = StatusCode::OK;
-    for _ in 0..5000 {
-        last = get(&app, "/editor/none.js", "").await.status;
-        if last == StatusCode::TOO_MANY_REQUESTS {
-            break;
-        }
+    let again = || async { get(&app, "/editor/none.js", "").await.status };
+    let slow_down = StatusCode::TOO_MANY_REQUESTS;
+    for at in 0..1500 {
+        assert_ne!(again().await, slow_down, "{at}");
     }
-    assert_eq!(last, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(again().await, slow_down);
+    demo.all.pass_only(Duration::from_secs(1));
+    for at in 0..150 {
+        assert_ne!(again().await, slow_down, "{at}");
+    }
+    assert_eq!(again().await, slow_down);
     // The check of the machine is never held up.
     assert_eq!(get(&app, "/healthz", "").await.text, "ok");
 }

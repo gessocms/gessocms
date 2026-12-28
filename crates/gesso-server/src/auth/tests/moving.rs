@@ -590,10 +590,13 @@ async fn everything_can_be_deleted_on_a_closed_site_and_at_once() {
         let all = json!({ "name": "Studio", "proof": site.proof() });
         let done = owner.post("/api/editor/erase", all).await;
         assert_eq!(done.status, 202, "{:?}", done.body);
-        let since = std::time::Instant::now();
+        // It took ten seconds and more, all of them waiting for `busy`. What
+        // is left to wait for is counted, because a clock would also measure
+        // how long the next server takes to start on a busy computer.
+        leave::close(&a.env.state).await;
+        assert!(a.config.database().file().unwrap().is_file());
+        assert_eq!(leave::closed(&a.config).await, 0);
         let a = a.next().await;
-        // It took ten seconds and more.
-        assert!(since.elapsed().as_secs() < 5, "{:?}", since.elapsed());
         let status = a.browser().await.get("/api/auth/status").await.body;
         assert_eq!(status["setupRequired"], true);
         // Only whoever runs the server opens what they closed.

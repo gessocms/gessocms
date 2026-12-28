@@ -96,6 +96,9 @@ pub struct RateLimiter {
     burst: u128,
     refill_per_sec: u128,
     max_buckets: usize,
+    /// The time, for a test that stopped the clock.
+    #[cfg(test)]
+    stopped: Arc<Mutex<Option<Instant>>>,
 }
 
 struct Bucket {
@@ -115,7 +118,25 @@ impl RateLimiter {
             burst: u128::from(burst.max(1)),
             refill_per_sec: u128::from(refill_per_sec),
             max_buckets: max_buckets.max(1),
+            #[cfg(test)]
+            stopped: Arc::default(),
         }
+    }
+
+    fn now(&self) -> Instant {
+        #[cfg(test)]
+        if let Some(at) = *self.stopped.lock().unwrap() {
+            return at;
+        }
+        Instant::now()
+    }
+
+    /// From here on only as much time passes as a test says, however long the
+    /// computer takes for what is in between.
+    #[cfg(test)]
+    pub(crate) fn pass_only(&self, time: Duration) {
+        let now = self.now();
+        *self.stopped.lock().unwrap() = Some(now + time);
     }
 
     /// Whose requests were counted.
@@ -132,6 +153,7 @@ impl RateLimiter {
             self.burst,
             self.refill_per_sec,
             self.max_buckets,
+            self.now(),
         )
     }
 }
@@ -162,6 +184,7 @@ impl FormLimiter {
             self.burst,
             self.refill_per_sec,
             self.max_buckets,
+            Instant::now(),
         )
     }
 }
@@ -172,9 +195,9 @@ fn take_token<K: Eq + std::hash::Hash + Clone>(
     burst: u128,
     refill: u128,
     max_buckets: usize,
+    now: Instant,
 ) -> bool {
     let mut map = inner.lock().unwrap_or_else(|e| e.into_inner());
-    let now = Instant::now();
     if !map.contains_key(&key) && map.len() >= max_buckets {
         map.retain(|_, b| now.saturating_duration_since(b.seen) < IDLE);
         if map.len() >= max_buckets {

@@ -132,14 +132,19 @@ pub(crate) async fn close(state: &AppState) {
     state.public.close().await;
 }
 
-/// Work that was under way notices that the database is closed.
-async fn closed(config: &Config) {
-    if let Some(file) = config.database().file() {
-        for _ in 0..100 {
-            if !file.is_file() || !gesso_db::open::in_use(&file).await {
-                break;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+/// Work that was under way notices that the database is closed. Returns how
+/// often it had to be waited for: not at all, unless something keeps a
+/// connection that [`close`] does not know.
+pub(crate) async fn closed(config: &Config) -> u32 {
+    let Some(file) = config.database().file() else {
+        return 0;
+    };
+    for waited in 0..100 {
+        if !file.is_file() || !gesso_db::open::in_use(&file).await {
+            return waited;
         }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
+    tracing::warn!("something still has the database open; going on without waiting for it");
+    100
 }
