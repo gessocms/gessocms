@@ -279,6 +279,38 @@ class TableView implements NodeView {
   }
 }
 
+/** Text that folds out, open while it is written. */
+class FoldView implements NodeView {
+  dom = make('div', 'rt-fold');
+  contentDOM = this.dom;
+}
+
+/** The line of a fold, or a button: words that say what is missing while there are none. */
+class LineView implements NodeView {
+  dom: HTMLElement;
+  contentDOM: HTMLElement;
+
+  constructor(private node: Node) {
+    const button = node.type.name === 'button';
+    this.dom = this.contentDOM = make(button ? 'a' : 'div', button ? '' : 'rt-fold-line');
+    if (button) (this.dom = make('p')).append(this.contentDOM);
+    this.contentDOM.dataset.placeholder = button ? t('richtext.views.button_text') : t('richtext.views.fold_line');
+    this.draw();
+  }
+
+  update(node: Node): boolean {
+    if (node.type !== this.node.type) return false;
+    this.node = node;
+    this.draw();
+    return true;
+  }
+
+  private draw() {
+    this.contentDOM.classList.toggle('is-empty', !this.node.content.size);
+    if (this.node.type.name === 'button') this.dom.dataset.button = this.node.attrs.look;
+  }
+}
+
 export function nodeViews(options: Options): Record<string, NodeViewConstructor> {
   const figure: NodeViewConstructor = (node, view, getPos) => new FigureView(node, view, getPos, options);
   return {
@@ -288,6 +320,9 @@ export function nodeViews(options: Options): Record<string, NodeViewConstructor>
     list_item: (node, view, getPos) => new ItemView(node, view, getPos, options),
     code_block: (node, view, getPos) => new CodeView(node, view, getPos, options),
     table: (node) => new TableView(node),
+    details: () => new FoldView(),
+    summary: (node) => new LineView(node),
+    button: (node) => new LineView(node),
   };
 }
 

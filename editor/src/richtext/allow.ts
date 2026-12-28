@@ -7,6 +7,8 @@ export { mediaId };
 
 /** What rich text may hold. The server cleans saved text with the same file. */
 export const SIZES: readonly string[] = list.sizes;
+export const TONES: readonly string[] = list.tone;
+export const LOOKS: readonly string[] = list.button;
 export const REL: readonly string[] = list.rel;
 export const elements = list.elements as Record<string, string[][]>;
 export const renamed = list.rename as Record<string, string>;

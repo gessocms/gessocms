@@ -79,6 +79,10 @@
     "Untitled page",
     "Página sem título"
   ],
+  "Panels.add_a_button": [
+    "Add a button",
+    "Adicionar um botão"
+  ],
   "Panels.add_a_column_after": [
     "Add a column after",
     "Adicionar uma coluna depois"
@@ -103,6 +107,10 @@
     "Add an embed",
     "Adicionar conteúdo incorporado"
   ],
+  "Panels.add_button": [
+    "Add button",
+    "Adicionar botão"
+  ],
   "Panels.add_embed": [
     "Add embed",
     "Incorporar"
@@ -110,6 +118,10 @@
   "Panels.add_link": [
     "Add link",
     "Adicionar link"
+  ],
+  "Panels.add_pictures": [
+    "Add pictures",
+    "Adicionar imagens"
   ],
   "Panels.address_of_the_video_map": [
     "Address of the video, map or calendar",
@@ -199,6 +211,18 @@
     "More table tools",
     "Mais ferramentas de tabela"
   ],
+  "Panels.move_earlier": [
+    "Move earlier",
+    "Mover para antes"
+  ],
+  "Panels.move_later": [
+    "Move later",
+    "Mover para depois"
+  ],
+  "Panels.n_in_a_row": [
+    "{n} in a row",
+    "{n} por linha"
+  ],
   "Panels.name": [
     "Name",
     "Nome"
@@ -247,6 +271,10 @@
     "Paste or type an address",
     "Cole ou digite um endereço"
   ],
+  "Panels.pictures_in_a_row": [
+    "Pictures in a row",
+    "Imagens por linha"
+  ],
   "Panels.play": [
     "Play",
     "Tocar"
@@ -258,6 +286,10 @@
   "Panels.previous_match": [
     "Previous match",
     "Ocorrência anterior"
+  ],
+  "Panels.read_more": [
+    "Read more",
+    "Leia mais"
   ],
   "Panels.read_out_to_people_who": [
     "Read out to people who cannot see the {noun}.",
@@ -354,6 +386,62 @@
   "Panels.what_visitors_read_on_the": [
     "What visitors read on the link.",
     "O que os visitantes leem no link."
+  ],
+  "PartBar.button": [
+    "Button",
+    "Botão"
+  ],
+  "PartBar.callout": [
+    "Callout",
+    "Destaque"
+  ],
+  "PartBar.change_where_it_leads": [
+    "Change where it leads",
+    "Mudar para onde leva"
+  ],
+  "PartBar.filled": [
+    "Filled",
+    "Preenchido"
+  ],
+  "PartBar.fold": [
+    "Fold-out text",
+    "Texto que se abre"
+  ],
+  "PartBar.look_of_the_button": [
+    "Look of the button",
+    "Aparência do botão"
+  ],
+  "PartBar.note": [
+    "Note",
+    "Nota"
+  ],
+  "PartBar.outline": [
+    "Outline",
+    "Contorno"
+  ],
+  "PartBar.remove_button": [
+    "Remove button",
+    "Remover botão"
+  ],
+  "PartBar.take_out": [
+    "Take out",
+    "Tirar da caixa"
+  ],
+  "PartBar.take_the_text_out": [
+    "Take the text out",
+    "Tirar o texto da caixa"
+  ],
+  "PartBar.tip": [
+    "Tip",
+    "Dica"
+  ],
+  "PartBar.warning": [
+    "Warning",
+    "Aviso"
+  ],
+  "PartBar.what_the_callout_is_for": [
+    "What the callout is for",
+    "Para que serve o destaque"
   ],
   "RichText.a_file": [
     "a file",
@@ -555,9 +643,17 @@
     "Write in full screen",
     "Escrever em tela cheia"
   ],
+  "blocks.a_box_for_a_note": [
+    "A box for a note, a tip or a warning",
+    "Uma caixa para uma nota, uma dica ou um aviso"
+  ],
   "blocks.a_line_across": [
     "A line across",
     "Uma linha de lado a lado"
+  ],
+  "blocks.a_link_that_stands_out": [
+    "A link that stands out",
+    "Um link que chama a atenção"
   ],
   "blocks.a_pdf_or_another_file": [
     "A PDF or another file to open or save",
@@ -587,6 +683,14 @@
     "bullets unordered ul points",
     "marcadores sem ordem ul pontos"
   ],
+  "blocks.button": [
+    "Button",
+    "Botão"
+  ],
+  "blocks.callout": [
+    "Callout",
+    "Destaque"
+  ],
   "blocks.code_block": [
     "Code block",
     "Bloco de código"
@@ -611,6 +715,14 @@
     "film movie clip media",
     "filme vídeo clipe mídia"
   ],
+  "blocks.fold": [
+    "Fold-out text",
+    "Texto que se abre"
+  ],
+  "blocks.gallery": [
+    "Gallery",
+    "Galeria"
+  ],
   "blocks.heading": [
     "Heading",
     "Título"
@@ -631,6 +743,10 @@
     "Picture from library",
     "Imagem da biblioteca"
   ],
+  "blocks.images_photos_grid": [
+    "images photos pictures grid",
+    "imagens fotos grade"
+  ],
   "blocks.in_any_order": [
     "In any order",
     "Em qualquer ordem"
@@ -647,6 +763,10 @@
     "Keeps every space",
     "Mantém todos os espaços"
   ],
+  "blocks.link_call_to_action": [
+    "link call action order",
+    "link chamada ação pedir"
+  ],
   "blocks.media_picture_photo": [
     "media picture photo",
     "mídia imagem foto"
@@ -655,9 +775,17 @@
     "MP4 or WebM, with its captions",
     "MP4 ou WebM, com as legendas"
   ],
+  "blocks.note_tip_warning_box": [
+    "note tip warning box info",
+    "nota dica aviso caixa"
+  ],
   "blocks.numbered_list": [
     "Numbered list",
     "Lista numerada"
+  ],
+  "blocks.opens_with_a_click": [
+    "One line that opens the rest",
+    "Uma linha que abre o resto"
   ],
   "blocks.ordered_ol_steps": [
     "ordered ol steps",
@@ -670,6 +798,10 @@
   "blocks.picture_photo_upload": [
     "picture photo upload",
     "imagem foto enviar"
+  ],
+  "blocks.pictures_side_by_side": [
+    "Pictures side by side",
+    "Imagens lado a lado"
   ],
   "blocks.plain_paragraph": [
     "Plain paragraph",
@@ -730,6 +862,10 @@
   "blocks.todo_checklist_checkbox": [
     "todo checklist checkbox",
     "tarefas lista de verificação caixa"
+  ],
+  "blocks.toggle_details_accordion": [
+    "toggle details accordion questions",
+    "detalhes acordeão perguntas"
   ],
   "blocks.upload_from_this_device": [
     "Upload from this device",
@@ -839,6 +975,10 @@
     "Add a caption",
     "Adicionar uma legenda"
   ],
+  "views.button_text": [
+    "Text on the button",
+    "Texto no botão"
+  ],
   "views.choose_from_library": [
     "Choose from library",
     "Escolher da biblioteca"
@@ -858,6 +998,10 @@
   "views.file": [
     "file",
     "arquivo"
+  ],
+  "views.fold_line": [
+    "The line that opens the rest",
+    "A linha que abre o resto"
   ],
   "views.not_included": [
     "{noun}{noun2} not included",

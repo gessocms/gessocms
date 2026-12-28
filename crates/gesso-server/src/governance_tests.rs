@@ -1376,6 +1376,49 @@ async fn a_plan_goes_as_it_was_approved() {
         .await
         .unwrap();
     assert_eq!(live, ("launch".into(), "Something else".into()));
+    // Whoever planned it hears that visitors do not see the rest, and whose it is.
+    let told = || async {
+        let sql = "SELECT detail FROM editorial_notifications ORDER BY rowid DESC LIMIT 1";
+        let detail: String = sqlx::query_scalar(sql).fetch_one(&app.pool).await.unwrap();
+        detail.split_once(". ").unwrap().1.to_owned()
+    };
+    assert_eq!(
+        told().await,
+        "What ben changed after that is not online yet."
+    );
+
+    // The version of now takes the same time.
+    let withdraw =
+        json!({ "action": "withdraw", "revision": ann.get(&approval).await.json()["revision"] });
+    app.person("eve", "owner")
+        .await
+        .post(&approval, withdraw)
+        .await;
+    let mut now = later(&ann, &page).await;
+    now["seen"] = ann.seen(&format!("/pages/{page}")).await;
+    ann.post(&format!("/pages/{page}/schedule"), now)
+        .await
+        .expect(200);
+    rename(&ann, &page, "A third name").await.expect(200);
+    rename(&ben, &page, "A fourth name").await.expect(200);
+    let plan = ann.get(&format!("/pages/{page}/schedule")).await.json();
+    assert_eq!(plan["current"], false);
+    let mut now = later(&ann, &page).await;
+    now["seen"] = ann.seen(&format!("/pages/{page}")).await;
+    ann.post(&format!("/pages/{page}/schedule"), now)
+        .await
+        .expect(200);
+    crate::publish::schedule::fire_due(&app.state, i64::MAX)
+        .await
+        .unwrap();
+    let live: String = sqlx::query_scalar("SELECT published_title FROM pages")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(live, "A fourth name");
+    let sql = "SELECT detail FROM editorial_notifications ORDER BY rowid DESC LIMIT 1";
+    let detail: String = sqlx::query_scalar(sql).fetch_one(&app.pool).await.unwrap();
+    assert!(!detail.contains("not online yet"), "{detail}");
 }
 
 #[tokio::test]

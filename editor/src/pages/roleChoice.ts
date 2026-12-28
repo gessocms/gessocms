@@ -56,7 +56,7 @@ export interface OwnRole {
 export interface Permitted { name: string; needs: string[]; wholeSite: boolean }
 export interface Roles {
   roles: OwnRole[];
-  builtIn: { role: string; holds: string[]; mayGive: boolean; mayGiveDesign: boolean }[];
+  builtIn: { role: string; holds: string[]; mayGive: boolean; mayGiveDesign: boolean; mayGiveMessages?: boolean }[];
   permissions: Permitted[];
 }
 

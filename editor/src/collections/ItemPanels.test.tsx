@@ -65,7 +65,7 @@ it('offers to publish a live post again that comes back from the trash as a draf
 
 it('compares a draft with what is online, and with what somebody approved last', async () => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
-  vi.stubGlobal('fetch', async (url: string) => Response.json(url.endsWith('/approved') ? { slug: 'soup', data: { title: 'Soup of the day' }, seo: {}, by: 'Cem', at: 1 } : {}));
+  vi.stubGlobal('fetch', async (url: string) => Response.json(url.endsWith('/looked') ? null : url.endsWith('/approved') ? { slug: 'soup', data: { title: 'Soup of the day' }, seo: {}, by: 'Cem', at: 1 } : {}));
   const host = document.body.appendChild(document.createElement('div'));
   const doc = { title: 'Best soup', slug: 'soup', data: { title: 'Best soup' }, seo: {}, revision: 3, live: { slug: 'soup', data: { title: 'Soup' }, seo: {} } };
   const item = { id: 'i', doc, refs: new Map(), media: new Map(), collection: { id: 'c', site_id: 's', name: 'Posts', singular_name: 'Post', fields: [{ key: 'title', label: 'Title', type: 'text' }] } };
@@ -76,6 +76,25 @@ it('compares a draft with what is online, and with what somebody approved last',
   expect(host.querySelectorAll('[role=tab]')[1]!.textContent).toBe('What Cem approved');
   expect(host.querySelector('h3')!.textContent).toBe('One change since it was approved');
   expect(host.querySelector('.differences')!.textContent).toContain('of the day');
+  await act(() => render(null, host));
+  vi.unstubAllGlobals();
+});
+
+it('starts a second round with what is new since the last look, beside what was asked for', async () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.stubGlobal('fetch', async (url: string) => Response.json(url.endsWith('/looked') ? { slug: 'soup', data: { title: 'Soup' }, seo: {}, by: 'Bea', you: true, note: 'Which soup?', at: 1 } : null));
+  const host = document.body.appendChild(document.createElement('div'));
+  const doc = { title: 'Leek soup', slug: 'soup', data: { title: 'Leek soup' }, seo: {}, revision: 3, live: null };
+  const item = { id: 'i', doc, refs: new Map(), media: new Map(), collection: { id: 'c', site_id: 's', name: 'Posts', singular_name: 'Post', fields: [{ key: 'title', label: 'Title', type: 'text' }] } };
+  await act(async () => render(<ItemChanges item={item as unknown as Parameters<typeof ItemChanges>[0]['item']} />, host));
+  await vi.waitFor(() => expect(host.querySelectorAll('[role=tab]')).toHaveLength(2));
+  expect(host.querySelector('[role=tab][aria-selected=true]')!.textContent).toBe('Since your last look');
+  expect(host.querySelector('.changes-asked')!.textContent).toBe('You asked for changes: Which soup?');
+  expect(host.querySelector('ins')!.textContent).toContain('Leek');
+  expect(host.querySelector('h3')!.textContent).toBe('One change since then');
+  // Nobody sees it yet: there is nothing online to hold it beside.
+  await act(() => host.querySelectorAll<HTMLElement>('[role=tab]')[1]!.click());
+  expect(host.textContent).toContain('everything in it is new');
   await act(() => render(null, host));
   vi.unstubAllGlobals();
 });

@@ -198,3 +198,48 @@ async fn an_open_draft_hears_what_a_guest_says() {
     assert_ne!(next["talk"], first["talk"]);
     assert_eq!(next["people"], json!([]));
 }
+
+#[tokio::test]
+async fn an_open_draft_hears_each_step_of_its_review_and_of_its_plan() {
+    let app = App::new().await;
+    let (ana, bea) = (
+        app.person("Ana", "editor").await,
+        app.person("Bea", "owner").await,
+    );
+    let page = app.page("one").await;
+    let of = format!("/pages/{page}");
+    let mut anas = listen(&ana, &page, "a").await;
+    let mut round = draft(&mut anas).await["round"].clone();
+    // Asked twice for changes in between, the state is the same and the note is another one.
+    for (who, action, note) in [
+        (&ana, "submit", "First"),
+        (&bea, "request_changes", "Say when."),
+        (&ana, "submit", "Second"),
+        (&bea, "request_changes", "Say where."),
+    ] {
+        let revision = who.get(&format!("{of}/approval")).await.json()["revision"].clone();
+        let step = json!({ "action": action, "revision": revision, "note": note });
+        who.post(&format!("{of}/approval"), step).await.expect(200);
+        let before = round.clone();
+        while round == before {
+            round = draft(&mut anas).await["round"].clone();
+        }
+    }
+    // What the reviewer saw then is kept for the next round, with what they asked for.
+    let both = bea.get(&format!("{of}/comparison")).await.json();
+    assert_eq!(both["looked"]["note"], "Say where.");
+    assert_eq!(both["looked"]["you"], true);
+    assert_eq!(both["looked"]["root"], both["draft"]["root"]);
+    let hers = ana.get(&format!("{of}/comparison")).await.json();
+    assert_eq!(
+        (&hers["looked"]["by"], &hers["looked"]["you"]),
+        (&json!("Bea"), &json!(false))
+    );
+
+    let revision = bea.get(&format!("{of}/approval")).await.json()["revision"].clone();
+    let step = json!({ "action": "withdraw", "revision": revision, "note": "" });
+    bea.post(&format!("{of}/approval"), step).await.expect(200);
+    bea.publish(&of).await;
+    let both = bea.get(&format!("{of}/comparison")).await.json();
+    assert_eq!(both["looked"], Value::Null, "that round is over");
+}

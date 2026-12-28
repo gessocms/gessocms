@@ -62,6 +62,72 @@ async fn two_people_who_edit_one_item_both_keep_their_work() {
 }
 
 #[tokio::test]
+async fn two_people_write_in_one_text() {
+    let desk = Desk::new().await;
+    let eddie = desk.app.person("eddie", "editor").await;
+    let cora = desk.app.person("cora", "contributor").await;
+    let fields = json!([{ "name": "Body", "key": "body", "type": "richtext" }]);
+    let posts = desk.collection("Posts", fields).await;
+    let text = "<p>One</p><p>Two</p><p>Three</p>";
+    let item = desk
+        .draft(&posts, json!({ "title": "A", "body": text }))
+        .await;
+    let path = format!("/items/{}", id(&item));
+    let base = item["revision"].clone();
+    // What a word at `start` of the text took the place of.
+    let was = |start: usize| {
+        let (end, said) = (text.len() - start - 3, &text[start..start + 3]);
+        json!({ "body": { "start": start, "end": end, "text": said } })
+    };
+    let now = text.replace("One", "By Eddie");
+    let edit = json!({ "base": base, "client": "e1", "set": { "body": now }, "was": was(3) });
+    eddie.patch(&path, edit).await.expect(200);
+
+    // Another paragraph: both are there, and nobody is asked.
+    let now = text.replace("Two", "By Cora");
+    let edit = json!({ "base": base, "client": "c1", "set": { "body": now }, "was": was(13) });
+    let saved = cora.patch(&path, edit).await.expect(200).json();
+    assert_eq!(
+        saved["data"]["body"],
+        "<p>By Eddie</p><p>By Cora</p><p>Three</p>"
+    );
+    assert_eq!(saved["behind"], true);
+
+    // The same one, from a third screen: only that paragraph is the question.
+    let now = text.replace("One", "Me");
+    let mut edit = json!({ "base": base, "client": "o1", "set": { "body": now }, "was": was(3) });
+    let clash = desk
+        .owner
+        .patch(&path, edit.clone())
+        .await
+        .expect(409)
+        .json();
+    // Two people wrote in this text, and nobody is named for the other one.
+    assert_eq!(clash["message"], "Someone else changed this item.");
+    let places = json!([{ "ours": "<p>Me</p>", "theirs": "<p>By Eddie</p>" }]);
+    assert_eq!(clash["meetings"][0]["places"], places);
+    edit["yields"] = clash["revision"].clone();
+    let saved = desk.owner.patch(&path, edit).await.expect(200).json();
+    assert_eq!(
+        saved["data"]["body"],
+        "<p>By Eddie</p><p>By Cora</p><p>Three</p>"
+    );
+    // The version that was given up is in the history.
+    let list = format!("/sites/s/items/{}/versions", id(&item));
+    let list = desk.owner.get(&list).await.expect(200).json();
+    let list = list["versions"]
+        .as_array()
+        .or(list.as_array())
+        .unwrap()
+        .clone();
+    assert!(
+        list.iter()
+            .any(|v| v["name"] == "Not chosen when two people changed the same"),
+        "{list:?}"
+    );
+}
+
+#[tokio::test]
 async fn an_edit_is_saved_only_for_the_person_who_made_it() {
     let desk = Desk::new().await;
     let cora = desk.app.person("cora", "contributor").await;

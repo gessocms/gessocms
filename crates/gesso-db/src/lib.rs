@@ -74,6 +74,7 @@ pub mod standing;
 mod stop;
 pub mod support;
 pub mod targets;
+pub mod together;
 pub mod translations;
 pub mod turn;
 pub mod two_factor;

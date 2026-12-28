@@ -284,6 +284,17 @@ impl Room {
         })
     }
 
+    /// One of the columns of a gallery in the text. At 600 px it goes over to
+    /// two of them, which is somewhere within what counts as a tablet here.
+    pub fn part_of_gallery(self, columns: u32) -> Self {
+        #[allow(clippy::cast_precision_loss)]
+        let part = |of: u32| 1.0 / of.max(1) as f32;
+        self.each(|band, room| match band {
+            0 => room.times(part(columns)),
+            _ => room.times(part(columns.min(2))),
+        })
+    }
+
     /// The room for the pictures in `node` and below. `None` when there are none.
     pub fn within(self, node: &RenderNode, design: &Design) -> Option<Self> {
         has_pictures(node).then(|| self.of(node, design))
@@ -599,6 +610,15 @@ mod tests {
         let room = room.of(kid, &design).children(kid, &design)[0];
         let image = &kid.children[0];
         room.picture(image, image.image.as_ref().unwrap(), &design)
+    }
+
+    #[test]
+    fn pictures_of_a_gallery_in_the_text_share_its_room() {
+        let text = Room::window().each(|_, room| room.at_most(900.0));
+        assert_eq!(
+            text.part_of_gallery(3).sizes(Some(1600)),
+            "(max-width:768px) 50vw,min(33.4vw,300px)"
+        );
     }
 
     #[test]

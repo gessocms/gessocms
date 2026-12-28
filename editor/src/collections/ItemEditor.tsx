@@ -3,10 +3,12 @@ import { messageOf } from '../api/message';
 import { request, RequestError } from '../api/request';
 import type { Status } from '../api/queue';
 import { SaveStatus } from '../api/SaveStatus';
+import { whoIsAt } from '../api/whereabouts';
 import { isReady, lookAgain, type ApprovalState } from '../pages/Approval';
 import { begin } from '../publish/begin';
 import { checksOf, type Checks } from '../publish/checks';
 import { follows } from '../publish/plan';
+import { useRound } from '../publish/round';
 import { besideIt, stateLine, tone, waits } from '../publish/standing';
 import { plannedText } from '../publish/siteZone';
 import { knowZone } from '../publish/siteZone';
@@ -28,9 +30,11 @@ import { useUnsaved } from '../ui/unsaved';
 import { AddressField, followsTitle, placeOfItem, useAddress } from './AddressField';
 import { checkAddress, duplicateItem, getCollection, itemBackToLive, placeOf, publishItem, restoreItem, sendForReview, undoItemChange, type Place } from './api';
 import { forget, openFresh, openItem, stuck, sweepItems, useItem, type OpenItem } from './desk';
-import { FieldControl, TextArea, type FormContext } from './FieldControl';
+import { FieldControl, TextArea, WritingHere, type FormContext } from './FieldControl';
 import { AWAY, CALENDAR, COMMENT, EXPAND, EYE, Icon, LEFT, MORE, RIGHT } from './Icon';
 import { newItemId } from './ids';
+import { namesWriter } from './own';
+import { OwnAuthor } from './OwnAuthor';
 import { lastQuery, listUrl } from './lastList';
 import {
   collectionUrl, isWide, itemUrl, lower, sinceText, singular, titleField, type Field, type ItemDoc, type Problem as ItemProblem, type Value,
@@ -117,6 +121,13 @@ function Missing({ id, retry }: { id: string; retry: () => void }) {
 
 /** What stands between the draft and the site: reviews and plans. Read again after each save. */
 function usePublishing(item: OpenItem, round: number) {
+  const [moved, move] = useState(0);
+  // Somebody else decides, or what was planned goes online.
+  const at = useRef(0);
+  useRound(item.id, () => {
+    move((n) => n + 1);
+    void item.pull();
+  });
   const [approval, setApproval] = useState<ApprovalState>();
   const [plan, setPlan] = useState<Plan | null>(null);
   const first = useRef(true);
@@ -129,12 +140,20 @@ function usePublishing(item: OpenItem, round: number) {
       first.current = false;
       void request<ApprovalState>(path + '/approval', options).then(setApproval, () => {});
       void request<Plan | null>(path + '/schedule', options).then(setPlan, () => {});
-    }, first.current ? 0 : 1200);
+    }, first.current || at.current !== moved ? 0 : 1200);
+    at.current = moved;
     return () => {
       clearTimeout(timer);
       abort.abort();
     };
-  }, [item, item.fresh, item.doc.revision, item.doc.state, round]);
+  }, [item, item.fresh, item.doc.revision, item.doc.state, round, moved]);
+  // Where the server cannot say so at once, the plan is read again just after its time.
+  useEffect(() => {
+    const left = plan?.status === 'pending' ? Date.parse(plan.publish_at) - Date.now() + 5000 : NaN;
+    if (!(left < 2 ** 31)) return;
+    const timer = setTimeout(() => move((n) => n + 1), Math.max(left, 5000));
+    return () => clearTimeout(timer);
+  }, [plan]);
   return { approval, setApproval, plan, setPlan };
 }
 
@@ -238,9 +257,9 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     // While somebody writes, only what is wrong shows. What is missing waits until they want to publish.
     return problems.find((p) => p.field === path && (strict || p.code !== 'required'))?.message;
   };
-  const set = (prop: string, value: Value | undefined) => {
+  const set = (prop: string, value: Value | undefined, before?: string) => {
     if (refused.length) setRefused([]);
-    item.set(prop, value);
+    item.set(prop, value, before);
   };
   const form: FormContext = {
     siteId,
@@ -249,6 +268,8 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     learn: (found) => item.learn(found),
     problem,
     readOnly,
+    writers: (path) => whoIsAt(item.people, path).map(({ name, place = '' }) => ({ name, paragraph: Number(place.split('/')[1] ?? NaN) })),
+    writes: (path, paragraph) => item.writes(path, paragraph),
     uploading: (path, count) => setSending((old) => ({ ...old, [path]: count })),
   };
 
@@ -413,6 +434,8 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const schedules = !item.gone && publisher && ready && !clean;
   const sends = !item.gone && !(publisher && ready) && !deciding && approval?.can_submit && !clean;
   const look = () => show({ what: 'publish' });
+  // The time comes for the text that was planned, and there is a newer one.
+  const behind = plan?.current === false || !!standing.olderPlan;
   const visible = doc.live && doc.path ? (site?.open.replace(/\/$/, '') ?? '') + doc.path : undefined;
   // The button that published is gone, and with it the place of the keyboard.
   const seen = useRef<HTMLAnchorElement>(null);
@@ -487,7 +510,14 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     // Its groups decide what a location offers, so whoever works there cannot change them.
     const grouped = collection.chain === 'locations' && (f.key === 'groups' || f.key === 'region') && !everywhere();
     return (
-      <FieldControl key={f.id} field={grouped ? { ...f, help: t('locations.Parts.set_by_head_office') } : f} path={f.key} value={content.data[f.key]} onChange={(value) => set(f.key, value)} form={grouped || doc.fixed?.includes(f.key) ? { ...form, readOnly: true } : form} />
+      <FieldControl key={f.id} field={grouped ? { ...f, help: t('locations.Parts.set_by_head_office') } : f} path={f.key} value={content.data[f.key]} onChange={(value, before) => set(f.key, value, before)} form={grouped || doc.fixed?.includes(f.key) ? { ...form, readOnly: true } : form}>
+        {namesWriter(f) && !readOnly && !doc.fixed?.includes(f.key) && (
+          <OwnAuthor siteId={siteId} collection={collection.id} field={f} value={content.data[f.key]} refs={item.refs} pick={(choice) => {
+            item.learn({ refs: [choice] });
+            set(f.key, f.type === 'multiref' ? [choice.id] : choice.id);
+          }} />
+        )}
+      </FieldControl>
     );
   };
   const address = placeOfItem(collection.route, content.slug);
@@ -585,8 +615,11 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
         </p>
       )}
       {plan?.status === 'pending' && (
-        <p class="item-note"><Icon path={CALENDAR} /> <span>{t('publish.said.planned', { when: plannedText(plan.publish_at, true) })} {standing.releaseId ? t('publish.Later.it_goes_online_with_a') : approval && follows(plan, approval)}</span>{' '}
-          {standing.releaseId ? everywhere() && <a href={releaseUrl(standing.releaseId)}>{t('publish.Later.open_the_release')}</a> : schedules && <Button variant="ghost" onClick={() => void publish('day')}>{t('publish.when.change')}</Button>}</p>
+        <p class={behind ? 'item-note is-warning' : 'item-note'} role="status"><Icon path={CALENDAR} /> <span>{t('publish.said.planned', { when: plannedText(plan.publish_at, true) })} {standing.releaseId ? t('publish.Later.it_goes_online_with_a') : approval && follows(behind ? { ...plan, current: false } : plan, approval)}</span>{' '}
+          {standing.releaseId ? everywhere() && <a href={releaseUrl(standing.releaseId)}>{t('publish.Later.open_the_release')}</a> : schedules && <>
+            {behind && isAhead(plan) && <Button disabled={busy} onClick={() => void keep(plan)}>{t('publish.when.use')}</Button>}{' '}
+            <Button variant="ghost" onClick={() => void publish('day')}>{t('publish.when.change')}</Button>
+          </>}</p>
       )}
       {plan?.status === 'stale' && !clean && (
         <p class="item-note is-warning" role="status">
@@ -640,7 +673,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
             <TitleField
               id={bigTitle.key} label={bigTitle.name} value={title} fresh={item.untouched} readOnly={readOnly || !!doc.fixed?.includes(bigTitle.key)}
               problem={problem(bigTitle.key)} placeholder={bigTitle.options.placeholder || bigTitle.name}
-              set={(value) => set(bigTitle.key, value)}
+              set={(value) => set(bigTitle.key, value)} writers={form.writers?.(bigTitle.key)}
             />
           )}
           {middle.map(control)}
@@ -737,9 +770,9 @@ function keepOpen(name: string, on: boolean) {
   else folds.delete(name);
 }
 
-function TitleField({ id, label, value, set, fresh, readOnly, problem, placeholder }: {
+function TitleField({ id, label, value, set, fresh, readOnly, problem, placeholder, writers }: {
   id: string; label: string; value: string; set: (value: string | undefined) => void;
-  fresh: boolean; readOnly: boolean; problem?: string; placeholder: string;
+  fresh: boolean; readOnly: boolean; problem?: string; placeholder: string; writers?: { name: string }[];
 }) {
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -759,6 +792,7 @@ function TitleField({ id, label, value, set, fresh, readOnly, problem, placehold
           (next?.querySelector<HTMLElement>('[contenteditable=true]') ?? next?.querySelector<HTMLElement>('input, textarea, select, .rt-opening'))?.focus();
         }}
       />
+      <WritingHere writers={writers} />
       {problem && <span id="title-problem" class="field-error">{problem}</span>}
     </div>
   );

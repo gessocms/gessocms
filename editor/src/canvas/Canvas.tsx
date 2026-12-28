@@ -608,10 +608,6 @@ export function Canvas() {
         );
         return;
       }
-      if (type === 'gesso:link') {
-        const cur = (data as { href?: unknown }).href;
-        post({ type: 'gesso:link', href: prompt(t('canvas.Canvas.link'), typeof cur === 'string' ? cur : '') });
-      }
     };
 
     // Items, theme or navigation may have changed in another tab.

@@ -46,5 +46,6 @@
 .dashboard .may-design input { flex: none; margin-top: 3px; }
 .dashboard .member .may-design input { margin: 0; }
 .dashboard .member .may-design { align-items: center; margin: 0; font-size: var(--text-ui); }
+.may-switches { display: grid; gap: 6px; }
 .dashboard .access-choice input { width: 16px; height: 16px; min-height: 0; margin: 0; }
 .confirm-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; }

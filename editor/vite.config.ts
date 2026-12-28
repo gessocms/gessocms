@@ -184,6 +184,7 @@ const SHARED: { name: string; all: Entry[][]; only?: Entry[] }[] = [
   { name: 'drawn', all: [['frame']] },
   // These run in the canvas, a document of its own that has to load them again.
   { name: 'tools', all: [['hands']] },
+  { name: 'address', all: [['write'], ['asks']] },
   { name: 'typing', all: [['write']] },
   { name: 'frame', all: [['consent'], WORKSPACE] },
   { name: 'both', all: [WORKSPACE, PAGE] },

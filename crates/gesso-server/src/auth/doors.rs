@@ -238,6 +238,9 @@ const EDITOR: &[Line] = &[
         May(Edit),
         Collection,
     ),
+    // Your own entry among those that you can point at.
+    ("GET", "/collections/{id}/own", Any, Asks),
+    ("PUT", "/collections/{id}/own", May(Edit), Asks),
     ("GET", "/collections/{id}/place", Any, Asks),
     ("GET", "/collections/{id}/rows", Any, Asks),
     ("GET", "/collections/{id}/templates", Any, Anywhere),
@@ -305,6 +308,7 @@ const EDITOR: &[Line] = &[
     ("PATCH", "/items/{id}", May(Edit), Doc),
     ("DELETE", "/items/{id}", May(Delete), Doc),
     ("GET", "/items/{id}/approved", Any, Doc),
+    ("GET", "/items/{id}/looked", Any, Doc),
     ("POST", "/items/{id}/duplicate", May(Edit), DocAll),
     ("GET", "/items/{id}/references", Any, Asks),
     ("GET", "/kits", Any, Anywhere),

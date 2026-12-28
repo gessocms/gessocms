@@ -70,7 +70,9 @@ function styles() {
     // there it takes room, but only while the picture is selected.
     '.rt-text.rt-text .rt-figure:not(.is-selected:last-child)>figcaption.is-empty{position:absolute;top:100%;inset-inline:0;margin-top:.3em}' +
     '.rt-text.rt-text .rt-figure:last-child:not(.is-selected)>figcaption.is-empty{pointer-events:none}' +
-    '.rt-text.rt-text .rt-figure:last-child:not(.is-selected)>figcaption.is-empty::before{content:none}');
+    '.rt-text.rt-text .rt-figure:last-child:not(.is-selected)>figcaption.is-empty::before{content:none}' +
+    // In a gallery the margin belongs to the next row: only the picture that is selected asks for one.
+    '.rt-text.rt-text [data-gallery] .rt-figure:not(.is-selected)>figcaption.is-empty{display:none}');
   own.replaceSync(
     vars(':host') + controls + tools +
       ':host{font:400 13px/1.5 var(--sans);color:var(--ink);letter-spacing:0;text-align:start;user-select:text;-webkit-user-select:text}' +

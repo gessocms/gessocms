@@ -9,3 +9,4 @@
 .rt-picker li button:focus-visible { background: var(--wash); outline: 2px solid var(--ink); outline-offset: -2px; }
 .rt-picker small { color: var(--muted); overflow-wrap: anywhere; }
 .rt-picker .rt-picker-more { display: flex; flex-wrap: wrap; gap: 8px; }
+.link-for form { display: grid; gap: var(--space-2); }

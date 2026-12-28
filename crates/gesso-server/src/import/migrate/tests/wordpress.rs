@@ -112,8 +112,8 @@ fn block_and_classic_articles_keep_their_content() {
         format!(
             "<p>Oak is <em>heavy</em>, and it lasts.<br>It also smells good.</p>\
              <figure><img src=\"{UPLOADS}/oak-scaled.jpg\" alt=\"Oak boards\" width=\"300\" height=\"200\"><figcaption>Boards in the yard</figcaption></figure>\
-             <figure><img src=\"{UPLOADS}/oak-scaled.jpg\" alt=\"Oak boards\"><figcaption>Oak, freshly cut</figcaption></figure>\
-             <figure><img src=\"{UPLOADS}/workshop.jpg\" alt=\"\"></figure>\
+             <ul data-gallery=\"2\"><li><figure><img src=\"{UPLOADS}/oak-scaled.jpg\" alt=\"Oak boards\"><figcaption>Oak, freshly cut</figcaption></figure></li>\
+             <li><figure><img src=\"{UPLOADS}/workshop.jpg\" alt=\"\"></figure></li></ul>\
              <h3>Grain</h3><p>Look at the end of the board.</p>\
              <figure data-embed=\"https://vimeo.com/76979871\"></figure>\
              <p>Buy <strong>once</strong>.</p>"

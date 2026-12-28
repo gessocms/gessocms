@@ -54,7 +54,7 @@ describe('pasting from', () => {
       '<h2>Weekly review</h2><p>Things that <strong>went well</strong> and <code>did not</code>.</p>' +
         '<ul><li data-checked="false">Call the printer</li><li data-checked="true">Send invoice</li></ul>' +
         '<ol><li>First<ul><li>Nested</li></ul></li><li>Second</li></ol>' +
-        '<blockquote><p>Remember to breathe</p></blockquote>' +
+        '<aside data-tone="note"><p>Remember to breathe</p></aside>' +
         '<pre><code class="language-javascript">const a = 1 &lt; 2;\n  run(a);</code></pre><hr>' +
         '<table><thead><tr><th>Task</th><th>Owner</th></tr></thead><tbody><tr><td>Copy</td><td>Ana</td></tr></tbody></table>',
     );

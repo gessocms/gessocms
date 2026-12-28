@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeOf, wasOf, type Was } from '../api/was';
 import { isAt, ItemQueue, SLUG, writeOf, type ItemOp } from './wire';
 
 const op = (prop: string, value: ItemOp['value']): ItemOp => ({ id: 'one', prop, value });
@@ -55,6 +56,50 @@ describe('ItemQueue', () => {
       { set: undefined, slug: 'taken' },
     ]);
     expect(q.waiting.map((batch) => writeOf(batch.patch))).toEqual([{ slug: 'taken' }]);
+  });
+
+  const text = (value: string, before: string): ItemOp => ({ id: 'one', prop: 'body', value, was: wasOf(before, value) });
+  const beforeIn = (body: Record<string, unknown> | undefined) => {
+    const { set, was } = body as { set: Record<string, string>; was: Record<string, Was> };
+    return beforeOf(was.body!, set.body!);
+  };
+
+  it('says what a text was before all that is sent at once', async () => {
+    const q = make();
+    q.push([text('One two', 'One')]);
+    q.push([text('One two three', 'One two')]);
+    await q.flush();
+    expect(beforeIn(sent[0])).toBe('One');
+    q.push([text('One', 'One two three')]);
+    await q.flush();
+    expect(beforeIn(sent[1])).toBe('One two three');
+  });
+
+  it('never says that a refused text was there', async () => {
+    const q = make();
+    answer = ({ set }) => ((set as Record<string, string>)?.body?.includes('bad')
+      ? Response.json({ error: 'validation', field: 'body', message: 'No.' }, { status: 422 }) : Response.json({ revision: 5 }));
+    q.push([text('One bad', 'One')]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(q.refusals).toHaveLength(1);
+    q.push([text('One bad good'.replace('bad ', ''), 'One bad')]);
+    await q.flush();
+    expect(beforeIn(sent.at(-1))).toBe('One');
+  });
+
+  it('tells the server what was given up, so that it stays in the history', async () => {
+    const q = make();
+    const clash = { error: 'conflict', message: 'Bo changed this item.', revision: 7, overlaps: [{ node: 'one', field: 'body', gone: false }], item: { id: 'one' } };
+    answer = ({ yields, set }) => (yields === undefined && (set as Record<string, unknown>).body ? Response.json(clash, { status: 409 }) : Response.json({ revision: 8, behind: true }));
+    q.push([text('Mine', 'One'), op('title', 'Mine too')]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(q.problem?.reason).toBe('conflict');
+    q.useTheirs();
+    // It is no longer on the screen, although it is still on its way.
+    expect(q.shown.flatMap(({ patch }) => patch.map(({ prop }) => prop))).toEqual(['title']);
+    await q.flush();
+    expect(sent.slice(1)).toMatchObject([{ yields: 7, set: { body: 'Mine' } }, { set: { title: 'Mine too' } }]);
+    expect(sent[2]).not.toHaveProperty('yields');
   });
 
   it('sends large texts one after the other instead of over the limit of a request', async () => {

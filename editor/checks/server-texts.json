@@ -369,6 +369,7 @@
     "add a page with a layout of its own: {name}",
     "Before a bulk change",
     "Before a restore",
+    "Not chosen when two people changed the same",
     "Before a suggestion was kept",
     "Before going back to what is live",
     "Before following the site theme",

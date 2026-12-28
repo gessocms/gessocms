@@ -20,11 +20,12 @@ import {
 import { StyleValue } from '../versions/StyleValue';
 import './changes.css';
 import { LoadError, Problem, useLoaded } from '../ui/loaded';
-import { Skeleton, TabList } from '../ui/kit';
+import { Skeleton } from '../ui/kit';
+import { Against, wordsOf, type Decided, type Side as Beside } from './Against';
 import { t } from '../words';
 
 type Side = PageSettings & { root: Node };
-type Comparison = { revision: string; draft: Side; live: Side | null; approved?: (Side & { by: string | null; at: number }) | null };
+type Comparison = { revision: string; draft: Side; live: Side | null; looked?: (Side & Decided) | null; approved?: (Side & Decided) | null };
 
 const KINDS: Record<BlockChange['kind'], string> = {
   added: t('pages.Changes.added'),
@@ -101,8 +102,6 @@ export function Changes({ id, revision, closed, children }: {
   const [both, setBoth] = useState<Comparison>();
   const [error, setError] = useState('');
   const [attempt, retry] = useState(0);
-  const [all, showAll] = useState(false);
-  const [pages, showPages] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     setError('');
@@ -120,28 +119,31 @@ export function Changes({ id, revision, closed, children }: {
     return () => controller.abort();
   }, [id, revision, attempt]);
 
-  // What visitors have, or what somebody approved last.
-  const [since, compare] = useState<'live' | 'approved'>('live');
-  const from = both && (since === 'approved' || !both.live ? both.approved ?? both.live : both.live);
-  const blocks = useMemo(() => (both && from ? describeBlocks(from.root, both.draft.root) : []), [both, from]);
-  const names = useNames(blocks.some(({ details }) => details.some(({ css }) => css)) ? globalThis.__gesso?.store.getState().page?.siteId : undefined);
-
   if (error) {
     return (
       <LoadError retry={() => retry(attempt + 1)}>{t('versions.history.versionFailed')}</LoadError>
     );
   }
   if (!both) return <Skeleton label={t('versions.history.loading')} />;
-  const { draft } = both;
-  const live = from;
+  return (
+    <Against live={!!both.live} looked={both.looked} approved={both.approved}>
+      {(side) => <Since key={side} id={id} side={side} from={both[side] ?? undefined} draft={both.draft} closed={!!closed}>{children}</Since>}
+    </Against>
+  );
+}
+
+function Since({ id, side, from: live, draft, closed, children }: { id: string; side: Beside; from?: Side; draft: Side; closed: boolean; children?: ComponentChildren }) {
+  const [all, showAll] = useState(false);
+  const [pages, showPages] = useState(false);
+  const blocks = useMemo(() => (live ? describeBlocks(live.root, draft.root) : []), [live, draft]);
+  const names = useNames(blocks.some(({ details }) => details.some(({ css }) => css)) ? globalThis.__gesso?.store.getState().page?.siteId : undefined);
   if (!live) return <p>{t('versions.history.notLive')}</p>;
   const settings = describeSettings(live, draft);
   const count = settings.length + blocks.length;
-  const sinceApproval = live === both.approved;
-  const { approved } = both;
-  const list = !count ? <p>{sinceApproval ? t('pages.Changes.nothing_was_changed_since_it') : t('versions.history.same')}</p> : (
+  const words = wordsOf(side);
+  const list = !count ? <p>{words.same}</p> : (
     <SiteNames.Provider value={names}><div class="page-changes">
-      <h3>{sinceApproval ? t('versions.history.sinceApproval', { count }) : t('versions.history.since', { count })}</h3>
+      <h3>{words.title(count)}</h3>
       <ol>
         {settings.length > 0 && (
           <li>
@@ -169,17 +171,10 @@ export function Changes({ id, revision, closed, children }: {
         <Button variant="ghost" aria-expanded={pages} onClick={() => showPages(!pages)}>
           {pages ? t('versions.history.hideBoth') : t('versions.history.showBoth')}
         </Button>
-        {!sinceApproval && children}
+        {side === 'live' && children}
       </div>
-      {pages && <Pages id={id} live={live.root} draft={draft.root} closed={!!closed} />}
+      {pages && <Pages id={id} live={live.root} draft={draft.root} closed={closed} />}
     </div></SiteNames.Provider>
   );
-  return (
-    <Before.Provider value={sinceApproval ? t('pages.Changes.approved') : t('versions.history.now')}>
-      {both.live && approved ? (
-        <TabList label={t('pages.Changes.compare_the_draft_with')} open={since} onOpen={compare}
-          tabs={[{ id: 'live', label: t('pages.Changes.what_is_online') }, { id: 'approved', label: t('pages.Changes.what_approved', { by: approved.by || t('pages.Changes.somebody') }) }]}>{list}</TabList>
-      ) : list}
-    </Before.Provider>
-  );
+  return <Before.Provider value={words.before}>{list}</Before.Provider>;
 }

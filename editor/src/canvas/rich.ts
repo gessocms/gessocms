@@ -1,4 +1,4 @@
-import { audio, drop, elements, rel, rename, sizes, video } from '../../../crates/gesso-render/src/richtext.json';
+import { audio, button, drop, elements, rel, rename, sizes, tone, video } from '../../../crates/gesso-render/src/richtext.json';
 import type { embedOf } from './embed';
 import type { publishedUrl } from './url';
 
@@ -11,6 +11,8 @@ export const RULES = {
   rel,
   video,
   audio,
+  tone,
+  button,
 };
 
 const INLINE = /^(a|b|br|code|em|i|mark|s|strong|sub|sup|u)$/;
@@ -52,6 +54,9 @@ export function richNodes(
     language: (v) => /(?:^|\s)(language-[a-z0-9+#._-]{1,32})(?=\s|$)/.exec(v)?.[1],
     link: (v) => publishedUrl(v),
     media: (v) => /^\/media\/[0-9a-f]{64}(-\d{1,5})?\.(jpg|png|webp|gif|svg)$/.test(v) && v,
+    tone: (v) => rules.tone.includes(v) && v,
+    button: (v) => rules.button.includes(v) && v,
+    columns: (v) => `${Math.min(5, Math.max(2, +v || 3))}`,
     number: upTo(99999),
     pixels: upTo(20000),
     span: (v) => v !== '1' && upTo(100)(v),
@@ -66,7 +71,8 @@ export function richNodes(
       old.remove();
       continue;
     }
-    if (!allowed) {
+    // An aside that is no callout goes like any other element that is not on the list.
+    if (!allowed || name === 'aside' && !rules.tone.includes(old.getAttribute('data-tone')!)) {
       old.replaceWith(...old.childNodes);
       continue;
     }
@@ -116,6 +122,7 @@ export function richNodes(
     label.append(box, ...(end < 0 ? parts : parts.slice(0, end)));
     line.prepend(label);
   }
+  for (const callout of all('aside')) callout.setAttribute('role', 'note');
   for (const player of all('video,audio')) {
     player.setAttribute('preload', 'metadata');
     player.setAttribute('controls', '');

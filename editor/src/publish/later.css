@@ -5,6 +5,7 @@
 .later .later-what label { display: flex; align-items: center; gap: 8px; }
 .later-does { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .later .attention { color: var(--warn); }
-.later a, .put-in a { color: inherit; text-underline-offset: 3px; }
+.later a, .put-in a, .later-dialog a { color: inherit; text-underline-offset: 3px; }
 .put-in { width: 100%; }
 .put-in small { color: var(--muted); font-size: var(--text-caption); }
+.later-left { max-height: 260px; margin: 0; padding-left: 18px; overflow: auto; }

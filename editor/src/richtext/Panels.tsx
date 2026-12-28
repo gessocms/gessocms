@@ -7,7 +7,7 @@ import type { EditorView } from 'prosemirror-view';
 import { Button, Input } from '../ui/controls';
 import { embedOf } from '../canvas/embed';
 import { completeLink, embedUrl, fileKind, mediaId } from './allow';
-import { around, hasHeadingRow, insertEmbed, linkRange, removeAt, setAttrs, setLink, toggleHeadingRow, type Link } from './commands';
+import { around, galleryAt, hasHeadingRow, insertButton, insertEmbed, linkRange, moveBlock, removeAt, setAttrs, setLink, toggleHeadingRow, type Link } from './commands';
 import { find, found, step, stopFinding } from './find';
 import { Float, type Anchor } from './Float';
 import { Icon } from './icons';
@@ -58,16 +58,17 @@ function useAway(close: () => void) {
   return box;
 }
 
-export function LinkForm({ view, pos, pickLink, close }: { view: EditorView; pos: number | null; pickLink?: PickLink; close: () => void }) {
-  // The picture at `pos` can be a link too.
+/** With `button`, what is written becomes one, with a text of its own. */
+export function LinkForm({ view, pos, pickLink, close, button = false }: { view: EditorView; pos: number | null; pickLink?: PickLink; close: () => void; button?: boolean }) {
+  // The picture or button at `pos` leads somewhere as a whole.
   const figure = pos === null ? null : view.state.doc.nodeAt(pos);
   const range = linkRange(view.state);
-  const [link] = useState<Link | null>(() => (figure ? (figure.attrs.href ? (figure.attrs as Link) : null) : range.link));
+  const [link] = useState<Link | null>(() => (figure ? (figure.attrs.href ? (figure.attrs as Link) : null) : button ? null : range.link));
   const [href, setHref] = useState(link?.href ?? '');
   const [label, setLabel] = useState('');
   const [blank, setBlank] = useState(link?.target === '_blank');
   const [error, setError] = useState('');
-  const needsLabel = !figure && !link && range.from === range.to;
+  const needsLabel = button || !figure && !link && range.from === range.to;
   const id = useId();
   const box = useAway(close);
   const input = useRef<HTMLInputElement>(null);
@@ -79,7 +80,8 @@ export function LinkForm({ view, pos, pickLink, close }: { view: EditorView; pos
   const apply = (value: Link | null, text = label) => {
     if (figure && pos !== null) {
       setAttrs(pos, { href: value?.href ?? null, target: value?.target ?? null, rel: value?.rel ?? null })(view.state, view.dispatch);
-    } else setLink(value, text.trim())(view.state, view.dispatch);
+    } else if (button && value) insertButton(value, text.trim() || t('richtext.Panels.read_more'))(view.state, view.dispatch);
+    else setLink(value, text.trim())(view.state, view.dispatch);
     close();
     view.focus();
   };
@@ -102,7 +104,7 @@ export function LinkForm({ view, pos, pickLink, close }: { view: EditorView; pos
 
   return (
     <Float at={pos === null ? atSelection(view) : atNode(view, pos)} side="bottom" align="start" class="rt-form">
-      <form ref={box} aria-label={link ? t('richtext.Panels.edit_link') : t('richtext.Panels.add_a_link')} onSubmit={submit}
+      <form ref={box} aria-label={button ? t('richtext.Panels.add_a_button') : link ? t('richtext.Panels.edit_link') : t('richtext.Panels.add_a_link')} onSubmit={submit}
         onKeyDown={(e) => {
           if (e.key !== 'Escape') return;
           e.preventDefault();
@@ -120,7 +122,7 @@ export function LinkForm({ view, pos, pickLink, close }: { view: EditorView; pos
         {needsLabel && (
           <>
             <label for={`${id}-label`}>{t('richtext.Panels.text_to_show')}</label>
-            <Input id={`${id}-label`} value={label} placeholder={t('richtext.Panels.the_address_if_left_empty')} onInput={(e) => setLabel(e.currentTarget.value)} />
+            <Input id={`${id}-label`} value={label} placeholder={button ? t('richtext.Panels.read_more') : t('richtext.Panels.the_address_if_left_empty')} onInput={(e) => setLabel(e.currentTarget.value)} />
           </>
         )}
         <label class="rt-option">
@@ -128,8 +130,8 @@ export function LinkForm({ view, pos, pickLink, close }: { view: EditorView; pos
         </label>
         <div class="rt-actions">
           {pickLink && <Button variant="ghost" onClick={() => pick()}>{t('richtext.Panels.choose_from_this_site')}</Button>}
-          {link && <Button variant="danger" onClick={() => apply(null)}>{t('richtext.Panels.remove_link')}</Button>}
-          <Button type="submit" variant="primary">{words ? t('richtext.Panels.search_this_site') : link ? t('richtext.Panels.save') : t('richtext.Panels.add_link')}</Button>
+          {link && figure?.type !== schema.nodes.button && <Button variant="danger" onClick={() => apply(null)}>{t('richtext.Panels.remove_link')}</Button>}
+          <Button type="submit" variant="primary">{words ? t('richtext.Panels.search_this_site') : link ? t('richtext.Panels.save') : button ? t('richtext.Panels.add_button') : t('richtext.Panels.add_link')}</Button>
         </div>
       </form>
     </Float>
@@ -214,7 +216,7 @@ const SIZE_NAMES = [
 ];
 
 /** Tools for the selected picture, file or embed. */
-export function FigureBar({ view, state, editLink, replace }: Common & { editLink: (pos: number) => void; replace: ((pos: number) => void) | null }) {
+export function FigureBar({ view, state, editLink, replace, pictures }: Common & { editLink: (pos: number) => void; replace: ((pos: number) => void) | null; pictures: (() => void) | null }) {
   const [writing, setWriting] = useState(false);
   const id = useId();
   const { selection } = state;
@@ -228,6 +230,11 @@ export function FigureBar({ view, state, editLink, replace }: Common & { editLin
   if (!node) return null;
   const { attrs } = node;
   const picture = node.type === schema.nodes.figure;
+  const gallery = galleryAt(state);
+  const run = (command: Command) => {
+    command(view.state, view.dispatch, view);
+    view.focus();
+  };
   const file = node.type === schema.nodes.file;
   if (!(picture ? mediaId(attrs.src) : !file || fileKind(attrs.src.split(/[?#]/)[0]))) return null;
   const noun = picture ? t('richtext.Panels.image') : nounOf(node);
@@ -265,12 +272,21 @@ export function FigureBar({ view, state, editLink, replace }: Common & { editLin
       ) : (
         <Bar label={noun[0].toUpperCase() + noun.slice(1)} onEscape={() => view.focus()}>
           {player && <Tool label={t('richtext.Panels.play_or_pause_the', { noun })} onClick={() => void (player.paused ? player.play().catch(() => {}) : player.pause())}>{t('richtext.Panels.play')}</Tool>}
-          {(!file || attrs.kind === 'video') && <Menu label={t('richtext.Panels.size')} text={SIZE_NAMES.find((s) => s.value === attrs.size)?.label ?? t('richtext.Panels.original_size')} one onClose={() => view.focus()}
+          {!gallery && (!file || attrs.kind === 'video') && <Menu label={t('richtext.Panels.size')} text={SIZE_NAMES.find((s) => s.value === attrs.size)?.label ?? t('richtext.Panels.original_size')} one onClose={() => view.focus()}
             items={SIZE_NAMES.map((s) => ({ id: s.label, label: s.label, checked: s.value === attrs.size, run: () => set({ size: s.value }) }))} />}
           {picture && <Tool label={attrs.alt ? t('richtext.Panels.alt_text_2', { alt: attrs.alt }) : t('richtext.Panels.no_alt_text_yet')} class={attrs.alt ? '' : 'is-missing'} onClick={() => setWriting(true)}>{t('richtext.Panels.alt_text')}</Tool>}
           {file && <Tool label={attrs.name ? t('richtext.Panels.name_2', { name: attrs.name }) : t('richtext.Panels.no_name_yet')} class={attrs.name ? '' : 'is-missing'} onClick={() => setWriting(true)}>{t('richtext.Panels.name')}</Tool>}
           {picture && <Tool label={t('richtext.Panels.link')} icon="link" pressed={!!attrs.href} onClick={() => editLink(pos)} />}
           {(picture || file) && replace && <Tool label={t('richtext.Panels.replace', { noun })} onClick={() => replace(pos)}>{t('richtext.Panels.replace_2')}</Tool>}
+          {gallery && (
+            <>
+              <Tool label={t('richtext.Panels.move_earlier')} icon="back" disabled={!moveBlock(-1)(state)} onClick={() => run(moveBlock(-1))} />
+              <Tool label={t('richtext.Panels.move_later')} icon="on" disabled={!moveBlock(1)(state)} onClick={() => run(moveBlock(1))} />
+              <Menu label={t('richtext.Panels.pictures_in_a_row')} text={t('richtext.Panels.n_in_a_row', { n: gallery.node.attrs.columns })} one onClose={() => view.focus()}
+                items={[2, 3, 4, 5].map((columns) => ({ id: String(columns), label: String(columns), checked: columns === gallery.node.attrs.columns, run: () => setAttrs(gallery.pos, { columns })(view.state, view.dispatch) }))} />
+              {pictures && <Tool label={t('richtext.Panels.add_pictures')} icon="plus" onClick={pictures} />}
+            </>
+          )}
           <Tool label={t('richtext.Panels.remove_2', { noun })} icon="trash" onClick={() => {
             removeAt(pos)(view.state, view.dispatch);
             view.focus();

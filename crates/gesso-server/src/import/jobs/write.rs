@@ -133,7 +133,9 @@ impl Writer<'_> {
         };
         let out = self.plan.text(html, &file);
         lost.files.extend(missing.into_inner());
-        out
+        // As it will be stored: a gallery whose pictures are missing is no list
+        // without words. Files that come later are compared with this.
+        gesso_render::sanitize_rich_text(&out)
     }
 
     fn media(&self, one: &MediaRef, is_image: bool, lost: &mut Lost) -> Option<Value> {

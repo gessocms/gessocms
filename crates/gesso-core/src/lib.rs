@@ -21,6 +21,7 @@ pub mod local;
 pub mod merge;
 pub mod mirror;
 pub mod names;
+pub mod paragraphs;
 pub mod parts;
 pub mod pick;
 pub mod places;

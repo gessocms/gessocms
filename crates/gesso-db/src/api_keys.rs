@@ -80,6 +80,7 @@ fn to_key(row: Row) -> Option<ApiKey> {
             name: row.user_name,
             role,
             design: rights.design,
+            messages: rights.messages,
             own: rights.own,
             strong: row.strong,
             needs_two_factor: false,

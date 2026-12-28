@@ -245,7 +245,7 @@ describe('blocks', () => {
 
 describe('the slash menu', () => {
   const embed = vi.fn();
-  const blocks = blocksFor({ upload: null, library: null, embed });
+  const blocks = blocksFor({ upload: null, library: null, pictures: null, embed, button: () => {} });
   const open = () => editor('', { blocks: () => blocks });
 
   it('opens at the start of a word, finds and runs', () => {
@@ -284,7 +284,7 @@ describe('the slash menu', () => {
 
   it('asks the library for a film, a recording or a file', () => {
     const library = vi.fn();
-    const all = blocksFor({ upload: null, library, embed });
+    const all = blocksFor({ upload: null, library, pictures: null, embed, button: () => {} });
     const e = editor('', { blocks: () => all });
     for (const word of ['video', 'podcast', 'pdf']) {
       e.type(`/${word}`);

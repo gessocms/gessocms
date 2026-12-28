@@ -76,6 +76,42 @@ fn rich_text_reads_as_markdown() {
 }
 
 #[test]
+fn galleries_callouts_folds_and_buttons_have_a_form() {
+    let image = format!("<img src=\"/media/{ID}.jpg\" alt=\"A cat\" width=\"800\" height=\"600\">");
+    let callout = "<aside data-tone=\"warning\"><p>Mind <strong>it</strong></p><p>b</p></aside>";
+    let fold =
+        "<details><summary>How <em>long</em>?</summary><p>An hour</p><ul><li>a</li></ul></details>";
+    let button = "<p data-button=\"filled\"><a href=\"/order\">Order &amp; pay</a></p>";
+    let gallery = format!(
+        "<ul data-gallery=\"2\"><li><figure>{image}<figcaption>By <em>Ana</em></figcaption></figure></li>\
+         <li><figure><a href=\"/x\">{image}</a></figure></li></ul>"
+    );
+    for (from, to) in [
+        (callout, "> [!WARNING]\n> Mind **it**\n>\n> b"),
+        (
+            fold,
+            "<details><summary>How <em>long</em>?</summary>\n\nAn hour\n\n- a\n\n</details>",
+        ),
+        (button, button),
+        (
+            &gallery,
+            "<ul data-gallery=\"2\">\n\n![A cat](media/ababab \"By *Ana*\")\n\n\
+             [![A cat](media/ababab)](/x)\n\n</ul>",
+        ),
+    ] {
+        assert_eq!(md(from), to);
+        // Also without a text before it that it could be taken from.
+        let read = shape(&parse(&html(to)), false);
+        assert_eq!(read, shape(&parse(from), false));
+    }
+    // What others write for the same.
+    let other = html("> [!IMPORTANT]\n> a");
+    assert!(other.starts_with("<aside data-tone=\"note\">"), "{other}");
+    let quote = html("> \\[!TIP\\]\n> a");
+    assert!(quote.starts_with("<blockquote>"), "{quote}");
+}
+
+#[test]
 fn markdown_becomes_rich_text() {
     let image = |alt: &str| {
         format!("<img src=\"/media/{ID}.jpg\" alt=\"{alt}\" width=\"800\" height=\"600\">")
@@ -401,7 +437,10 @@ fn random_texts_go_out_and_come_back() {
                     _ => words += bits[next(bits.len())],
                 }
             }
-            out += &match next(8) {
+            out += &match next(11) {
+                8 => format!("<aside data-tone=\"tip\"><p>{words}</p><ul><li>{words}</li></ul></aside>"),
+                9 => format!("<details><summary>{words}</summary><p>{words}</p><blockquote><p>{words}</p></blockquote></details>"),
+                10 => "<p data-button=\"outline\"><a href=\"/a(b)?c=1&amp;d=2\" rel=\"noopener\" target=\"_blank\">*Go* &amp; see</a></p>".into(),
                 0 => format!("<h{0}>{words}</h{0}>", 2 + next(5)),
                 1 => format!("<ul><li>{words}</li><li><p>x</p>{words}</li></ul>"),
                 2 => format!("<ol start=\"{}\"><li>{words}<ul><li>{words}</li></ul></li></ol>", 2 + next(9)),
@@ -457,7 +496,11 @@ fn for_other_programs_nothing_is_a_keep() {
         "<p>Before</p><figure><video src=\"/media/{ID}.mp4\"></video><figcaption>A film</figcaption></figure>\
          <table><tbody><tr><td colspan=\"2\">Wide</td></tr></tbody></table>\
          <p><img src=\"/media/{ID}.jpg\" alt=\"A cat\"></p>\
-         <p>Read <a href=\"/media/{ID}.pdf\">the list</a>.</p>"
+         <p>Read <a href=\"/media/{ID}.pdf\">the list</a>.</p>\
+         <ul data-gallery=\"2\"><li><figure><img src=\"/media/{ID}.png\" alt=\"A dog\"></figure></li></ul>\
+         <aside data-tone=\"tip\"><p>Bring <a href=\"/media/{ID}.txt\">a coat</a>.</p></aside>\
+         <details><summary>How late?</summary><p>Until <a href=\"/media/{ID}.csv\">nine</a>.</p></details>\
+         <p data-button=\"fill\"><a href=\"/media/{ID}.zip\">Take it along</a></p>"
     );
     assert!(md(&film).contains("{{keep "));
     let name = |src: &str| {
@@ -473,6 +516,12 @@ fn for_other_programs_nothing_is_a_keep() {
         "<td colspan=\"2\">Wide</td>",
         "![A cat](../media/cat.jpg)",
         "[the list](../media/cat.pdf)",
+        "![A dog](../media/cat.png)",
+        "> [!TIP]\n> Bring [a coat](../media/cat.txt).",
+        "<summary>How late?</summary>",
+        "Until [nine](../media/cat.csv).",
+        "../media/cat.zip",
+        "Take it along",
     ] {
         assert!(text.contains(part), "{part} is not in {text}");
     }

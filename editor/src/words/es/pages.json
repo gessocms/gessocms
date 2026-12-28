@@ -965,6 +965,10 @@
     "Nothing",
     "Nada"
   ],
+  "Changes.nothing_since_then": [
+    "Nothing was changed since then.",
+    "No se cambió nada desde entonces."
+  ],
   "Changes.nothing_was_changed_since_it": [
     "Nothing was changed since it was approved.",
     "Nada cambió desde la aprobación."
@@ -977,9 +981,36 @@
     "Show {value} more",
     "Mostrar {value} más"
   ],
+  "Changes.since_somebody_looked": [
+    "Since {by} looked",
+    "Desde la revisión de {by}"
+  ],
+  "Changes.since_then": [
+    {
+      "one": "One change since then",
+      "other": "{count} changes since then"
+    },
+    {
+      "one": "Un cambio desde entonces",
+      "many": "{count} cambios desde entonces",
+      "other": "{count} cambios desde entonces"
+    }
+  ],
+  "Changes.since_your_last_look": [
+    "Since your last look",
+    "Desde tu última revisión"
+  ],
   "Changes.somebody": [
     "somebody",
     "alguien"
+  ],
+  "Changes.somebody_asked": [
+    "{by} asked for changes:",
+    "{by} pidió cambios:"
+  ],
+  "Changes.then": [
+    "Then",
+    "En aquel momento"
   ],
   "Changes.what_approved": [
     "What {by} approved",
@@ -988,6 +1019,10 @@
   "Changes.what_is_online": [
     "What is online",
     "Lo que está en línea"
+  ],
+  "Changes.you_asked": [
+    "You asked for changes:",
+    "Pediste cambios:"
   ],
   "Comments.save_the_page_before_commenting": [
     "Save the page before commenting on this block.",
@@ -1690,8 +1725,8 @@
     "Abierto"
   ],
   "Forms.answers_are_for_owners": [
-    "Owners can read the messages.",
-    "Los propietarios pueden leer los mensajes."
+    "Owners can read the messages, and can let you read them too.",
+    "Los propietarios pueden leer los mensajes y pueden permitir que tú también los leas."
   ],
   "Forms.close_form": [
     "Close form",
@@ -4441,6 +4476,14 @@
     "Your site runs only on this computer, so the link works only here. Try it in a private window.",
     "Tu sitio solo funciona en este equipo, así que el enlace solo sirve aquí. Pruébalo en una ventana privada."
   ],
+  "Team.may_read_messages": [
+    "May read form messages",
+    "Puede leer los mensajes de los formularios"
+  ],
+  "Team.may_read_messages_what": [
+    "Read, download and delete what visitors sent. Without it, Messages is not in the menu.",
+    "Leer, descargar y eliminar lo que enviaron los visitantes. Sin ello, Mensajes no aparece en el menú."
+  ],
   "Team.member_removed": [
     "Member removed.",
     "Miembro quitado."
@@ -4448,6 +4491,18 @@
   "Team.members": [
     "Members · {count}",
     "Miembros · {count}"
+  ],
+  "Team.messages_given": [
+    "{name} may read form messages from now on.",
+    "{name} puede leer los mensajes de los formularios de ahora en adelante."
+  ],
+  "Team.messages_short": [
+    "with messages",
+    "con los mensajes"
+  ],
+  "Team.messages_taken": [
+    "{name} does not read form messages any more.",
+    "{name} ya no lee los mensajes de los formularios."
   ],
   "Team.no_invitations_yet": [
     "No invitations yet.",
@@ -6623,6 +6678,10 @@
     "Password set",
     "Contraseña establecida"
   ],
+  "auditLogic.ev_profile_author": [
+    "Own author chosen",
+    "Autor propio elegido"
+  ],
   "auditLogic.ev_profile_updated": [
     "Profile changed",
     "Perfil modificado"
@@ -7562,16 +7621,16 @@
     "Mes anterior"
   ],
   "calendar.day": [
-    "{date}, {count} planned",
-    "{date}, {count} programados"
+    "{date}, {count} in the calendar",
+    "{date}, {count} en el calendario"
   ],
   "calendar.failed": [
     "Couldn’t load the calendar.",
     "No se pudo cargar el calendario."
   ],
   "calendar.hint": [
-    "What goes online or offline by itself, and what waits for a review. Days and times are in {place}.",
-    "Lo que se publica o se retira del sitio por sí solo y lo que espera una revisión. Días y horas: {place}."
+    "What goes online or offline by itself, what went online, and until when a review is wanted. Days and times are in {place}.",
+    "Qué se publica o se retira solo, qué se publicó ya y para cuándo se pide una revisión. Los días y las horas son de {place}."
   ],
   "calendar.loading": [
     "Loading…",
@@ -7585,13 +7644,17 @@
     "A change for many ends",
     "Termina un cambio para muchos"
   ],
+  "calendar.more_online": [
+    "Only the first {count} of what went online in this month are shown.",
+    "Solo se muestran los primeros {count} elementos que se publicaron este mes."
+  ],
   "calendar.noQueue": [
     "What waits for review did not load.",
     "No se cargó lo que espera revisión."
   ],
   "calendar.none": [
-    "Nothing is planned for this day.",
-    "No hay nada programado para este día."
+    "Nothing is in the calendar for this day.",
+    "No hay nada en el calendario para este día."
   ],
   "calendar.noneWaiting": [
     "Nothing waits for a review.",
@@ -7640,6 +7703,10 @@
   "calendar.waiting": [
     "Waiting for review",
     "En espera de revisión"
+  ],
+  "calendar.wanted": [
+    "Review wanted by this day",
+    "Revisión pedida para este día"
   ],
   "design.ask": [
     "You write and publish without it. An owner can switch it on for you under Settings → People.",

@@ -302,6 +302,7 @@ pub(crate) async fn published(
             .await?;
     }
     crate::pending::settle_in(conn, target).await?;
+    forget_look_in(conn, target).await?;
     settle(conn, target).await
 }
 
@@ -417,38 +418,94 @@ pub async fn remember_in(
     .bind(doc.snapshot().to_string())
     .bind(by)
     .bind(now_ms())
+    .execute(&mut *conn)
+    .await?;
+    forget_look_in(conn, target).await
+}
+
+/// Remember what the draft says now, for which somebody has just asked for
+/// changes, so that the next round can show what is new.
+pub async fn look_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    by: &str,
+    note: &str,
+) -> Result<(), DbError> {
+    let doc = Doc::get_in(conn, target).await?.ok_or(DbError::NotFound)?;
+    sqlx::query(
+        "INSERT INTO looked_drafts (target_id, snapshot_json, by, note, at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(target_id) DO UPDATE SET snapshot_json = excluded.snapshot_json,
+             by = excluded.by, note = excluded.note, at = excluded.at",
+    )
+    .bind(&target.id)
+    .bind(doc.snapshot().to_string())
+    .bind(by)
+    .bind(note)
+    .bind(now_ms())
     .execute(conn)
     .await?;
     Ok(())
 }
 
-/// What the draft said when it was approved last, by whom and when.
+async fn forget_look_in(conn: &mut SqliteConnection, target: &Target) -> Result<(), DbError> {
+    sqlx::query("DELETE FROM looked_drafts WHERE target_id = ?")
+        .bind(&target.id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// What the draft said when somebody decided about it, by whom and when.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Approved {
+pub struct Decided {
     pub doc: Doc,
-    pub by: Option<String>,
+    /// The id of the person, and their name.
+    pub by: Option<(String, String)>,
+    /// What they asked for. Empty for an approval.
+    pub note: String,
     pub at: i64,
 }
 
+/// What was approved last.
 pub async fn approved_in(
     conn: &mut SqliteConnection,
     target: &Target,
-) -> Result<Option<Approved>, DbError> {
-    let row: Option<(String, Option<String>, i64)> = sqlx::query_as(
-        "SELECT d.snapshot_json, coalesce(u.display_name, u.name), d.at
-         FROM approved_drafts d LEFT JOIN users u ON u.id = d.by WHERE d.target_id = ?",
-    )
-    .bind(&target.id)
-    .fetch_optional(&mut *conn)
-    .await?;
-    let Some((snapshot, by, at)) = row else {
+) -> Result<Option<Decided>, DbError> {
+    let sql = "SELECT d.snapshot_json, u.id, coalesce(u.display_name, u.name), '', d.at
+         FROM approved_drafts d LEFT JOIN users u ON u.id = d.by WHERE d.target_id = ?";
+    decided_in(conn, target, sql).await
+}
+
+/// What a reviewer saw who asked for changes, unless it was approved or went
+/// online since.
+pub async fn looked_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+) -> Result<Option<Decided>, DbError> {
+    let sql = "SELECT d.snapshot_json, u.id, coalesce(u.display_name, u.name), d.note, d.at
+         FROM looked_drafts d LEFT JOIN users u ON u.id = d.by WHERE d.target_id = ?";
+    decided_in(conn, target, sql).await
+}
+
+async fn decided_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    sql: &'static str,
+) -> Result<Option<Decided>, DbError> {
+    type Row = (String, Option<String>, Option<String>, String, i64);
+    let row: Option<Row> = sqlx::query_as(sql)
+        .bind(&target.id)
+        .fetch_optional(&mut *conn)
+        .await?;
+    let Some((snapshot, id, name, note, at)) = row else {
         return Ok(None);
     };
+    let by = id.zip(name);
     let Some(mut doc) = Doc::get_in(conn, target).await? else {
         return Ok(None);
     };
     match doc.load_in(conn, serde_json::from_str(&snapshot)?).await {
-        Ok(()) => Ok(Some(Approved { doc, by, at })),
+        Ok(()) => Ok(Some(Decided { doc, by, note, at })),
         Err(err @ (DbError::Sqlx(_) | DbError::Busy)) => Err(err),
         // It was written under other rules, so there is nothing to compare.
         Err(_) => Ok(None),

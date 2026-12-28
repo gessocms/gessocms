@@ -48,7 +48,7 @@ Prefix: `/api/auth`. Unsafe methods need CSRF except as noted above. JSON bodies
 | `POST` | `/api/auth/password/login` | public | `{ "email" \| "name", "password", "code"? }` | `{ "user" }` + cookie, or `{ "twoFactorRequired": true }` without a cookie: send the same request again with `code` (from the app, or a recovery code). |
 | `POST` | `/api/auth/password/recover` | public | `{ "key", "password" }` | `{ "recoveryKey", "signInAs" }`. `key` is a recovery key or the key of a reset link. Does not sign in. |
 | `POST` | `/api/auth/invite/accept` | public | `{ "token", "name", "email", "password" }` | `{ "user", "recoveryKey" }` + cookie |
-| `POST` | `/api/auth/invite/look` | public | `{ "token" }` | `{ "site", "sender", "role", "design" }`: who invites to what. **404** when the invitation was used or is over |
+| `POST` | `/api/auth/invite/look` | public | `{ "token" }` | `{ "site", "sender", "role", "design", "messages" }`: who invites to what. **404** when the invitation was used or is over |
 | `POST` | `/api/auth/invite/begin` | public | `{ "token", "name" }` | creation options (optional passkey invite) |
 | `POST` | `/api/auth/invite/finish` | public | same as setup finish | `{ "user" }` + cookie |
 | `GET` | `/api/auth/me` | session | — | `{ "id", "name", "role", "permissions" }` |
@@ -89,13 +89,13 @@ Prefix: `/api/auth`. Unsafe methods need CSRF except as noted above. JSON bodies
 | `POST` | `/api/auth/two-factor/disable` | session | `{ "currentPassword", "code" }` | `{ "ok": true }`. 409 when the role requires it. |
 | `GET` | `/api/auth/two-factor/policy` | owner | — | `{ "roles" }` that must use two-step sign-in |
 | `PUT` | `/api/auth/two-factor/policy` | owner | `{ "roles" }` | `{ "roles" }`. 409 when it would lock you out. |
-| `GET` | `/api/auth/users` | owner | — | `{ "users": [{ "id", "name", "email", "role", "design", "createdAt", "twoFactor", "passkeys", "sso", "byGroup", "hasAddress", "ties", "reset" }] }`. `design`: whether this person may change the design. `reset` is an open reset link, `{ "by", "removesTwoFactor", "expiresAt" }`, or `null`. `by` is `null` for one made on the server. `byGroup`: the role came from a group at the identity provider. `hasAddress`: an email address is known, here or at a provider. `ties`: other members with an ID or address of this one, see `/api/auth/sso`. |
+| `GET` | `/api/auth/users` | owner | — | `{ "users": [{ "id", "name", "email", "role", "design", "messages", "createdAt", "twoFactor", "passkeys", "sso", "byGroup", "hasAddress", "ties", "reset" }] }`. `design` and `messages`: whether this person may change the design, and read what visitors sent. `reset` is an open reset link, `{ "by", "removesTwoFactor", "expiresAt" }`, or `null`. `by` is `null` for one made on the server. `byGroup`: the role came from a group at the identity provider. `hasAddress`: an email address is known, here or at a provider. `ties`: other members with an ID or address of this one, see `/api/auth/sso`. |
 | `POST` | `/api/auth/users/{id}/reset` | owner | `{ "removeTwoFactor"? }` | `{ "token", "expiresAt" }`. The link is `/editor/?reset#<token>`. Not for yourself (409). |
 | `DELETE` | `/api/auth/users/{id}/reset` | owner | — | `{ "ok": true }`. Ends the open reset link. 404 when there is none. |
-| `PATCH` | `/api/auth/users/{id}` | `manageTeam` | `{ "role", "design"?, "roleId"?, "places"? }` | `{ "ok": true }`. `design` counts for editors. Without it, nothing changes there. A role of the site is `"role": "custom"` with its `roleId`, and with `places` when it leaves them to the person. **403** when it is more than you have. |
+| `PATCH` | `/api/auth/users/{id}` | `manageTeam` | `{ "role", "design"?, "messages"?, "roleId"?, "places"? }` | `{ "ok": true }`. `design` and `messages` count for editors. What is left out stays as it is. A role of the site is `"role": "custom"` with its `roleId`, and with `places` when it leaves them to the person. **403** when it is more than you have. |
 | `DELETE` | `/api/auth/users/{id}` | owner | — | `{ "ok": true }` |
 | `GET` | `/api/auth/invites` | owner | `offset` | `{ "invites", "more" }`. `forWhom` of an invitation is what whoever made it wrote to tell it apart, or `null`. |
-| `POST` | `/api/auth/invites` | owner | `{ "role", "ttl_hours"?, "design"?, "forWhom"? }` | `{ "token", "role", "expiresAt" }`. Token shown once. `role` is `owner`, `editor`, `contributor`, `reviewer`, or `viewer`. `ttl_hours` 1–336, default 72. `design`: an editor may [change the design](@/run/roles.md#may-change-the-design), `false` when it is left out. `forWhom`: up to 64 characters that only the team reads. |
+| `POST` | `/api/auth/invites` | owner | `{ "role", "ttl_hours"?, "design"?, "messages"?, "forWhom"? }` | `{ "token", "role", "expiresAt" }`. Token shown once. `role` is `owner`, `editor`, `contributor`, `reviewer`, or `viewer`. `ttl_hours` 1–336, default 72. `design`: an editor may [change the design](@/run/roles.md#may-change-the-design), `messages`: they may [read form messages](@/run/roles.md#may-read-form-messages). Each is `false` when it is left out. `forWhom`: up to 64 characters that only the team reads. |
 | `DELETE` | `/api/auth/invites/{id}` | owner | — | `{ "ok": true }` |
 | `GET` | `/api/auth/roles` | `manageTeam` | — | `{ "roles", "builtIn", "permissions" }`. A role: `{ "id", "name", "holds", "reach", "places", "people", "mayGive" }`. `reach`: `everywhere`, `places` (those of the role) or `person` (chosen for each). A place: `{ "kind": "folder", "at" }`, `{ "kind": "page", "id" }`, `{ "kind": "collection", "id" }` or `{ "kind": "item", "collection", "id" }`. `mayGive`: you hold all of it yourself. |
 | `POST` | `/api/auth/roles` | owner | `{ "name", "holds", "reach", "places"? }` | The role. At most 50 roles with 200 places each. |
@@ -129,7 +129,7 @@ Prefix: `/api/editor`. Session required. Writes need CSRF and a permission; `edi
 | `GET` | `/dashboard/pages` | `q`, `status` (`draft`\|`live`\|`changed`\|`scheduled`), `offset` | `{ "pages": [{ "id", "name", "slug", "updatedAt", "standing", "live" }], "more" }` 12/page. `standing`: see [Standing](#standing). `live` is the link visitors use, or `null` |
 | `GET` | `/dashboard/activity` | `page`, `before` | `{ "events": [{ "id", "at", "action", "kind", "page", "title", "actor", "count", "open", "app", "suggestion" }], "more", "next" }`. Edits by one person to one page with less than 30 minutes between them are one event; `count` is how many. `open` is false when the page is gone or in the trash. `kind` is `page`, `item` or `part`, a [shared part](#shared-parts). What somebody did with a suggestion has the `action` `suggestion.keep`, `suggestion.discard` or `suggestion.undo`, the name of its `app` (`null` for the AI of the editor), and its id in `suggestion` as long as it can be opened. One that changes no page has `kind` `suggestion`. Pass `next` as `before` for older events. |
 | `GET`/`PUT` | `/sites/{site}/policy` | — | `{ "requireApproval" }`. PUT is owner-only. |
-| `GET` | `/dashboard/calendar` | `site`, `start`, `end` (ms, window 1–32 days) | `{ "schedules": [{ "kind", "id", "collectionId", "title", "standing", "at", "status" }], "ends": [the same], "releases": [{ "id", "name", "state", "at", "count" }], "approvals": [{ "kind", "id", "collectionId", "title", "standing", "dueOn"? }], "ready": [{ "kind", "id", "collectionId", "title", "standing" }] }`. `ready`: up to 50 approved drafts that are neither online nor planned. `kind` is `page`, `item` or `part` |
+| `GET` | `/dashboard/calendar` | `site`, `start`, `end` (ms, window 1–32 days) | `{ "schedules": [{ "kind", "id", "collectionId", "title", "standing", "at", "status" }], "ends": [the same], "releases": [{ "id", "name", "state", "at", "count" }], "approvals": [{ "kind", "id", "collectionId", "title", "standing", "dueOn"? }], "ready": [{ "kind", "id", "collectionId", "title", "standing" }], "online": [{ "kind", "id", "title", "at" }], "moreOnline", "wanted": [{ "id", "name", "dueOn" }] }`. `online`: what went online in the window without a plan, the first 500. `wanted`: releases that wait for a review until a day. `ready`: up to 50 approved drafts that are neither online nor planned. `kind` is `page`, `item` or `part` |
 | `POST` | `/sites/{site}/calendar` | `{ "what": "start" \| "end" \| "release", "id", "from", "to" }` | Moves something planned. `from` is the moment you saw (ms), `to` the new one (`…Z` UTC). `{ "at", "with": [{ "id", "title" }] }`: `with` moved along. Needs `publish`. **409** `moved` when it is planned for another moment by now. |
 | `GET` | `/sites/{site}/analytics` | `days` = 7 \| 30 \| 90 | `{ "rows": [[day, creates, keeps, publishes], …] }` |
 | `GET` | `/sites` | — | `{ "sites": [{ "id", "name", "domain", "created_at", "publicUrl", "effectiveUrl", "openUrl", "lang", "search" }] }`. `publicUrl` is the owner's setting or `null`. `effectiveUrl` is what pages use, or `null`. `openUrl` opens the site: that address once visitors have come by it, the editor is used at it, or a host has the site, and `/` until then. |
@@ -174,7 +174,7 @@ Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfon
 | `POST` | `/pages` | `{ "title", "slug"?, "site_id"?, "starter"?, "layout"?, "timeZone"?, "lang"? }`. Without `slug` the address is made from the title. Empty slug = home. First page creates site `Site` / `localhost`. `starter` (`blank`\|`local-business`\|`local-business-hair`\|`local-business-food`\|`local-business-repairs`\|`local-business-other`\|`north-studio`\|`product-launch`\|`blog`\|`journal`\|`portfolio`\|`changelog`\|`restaurant`\|`club`\|`event`\|`handbook`) is only for a new site (no `site_id`, empty slug), and so are `timeZone` and `lang`, the language that the pages say they are in, such as `pt-BR` (`en` without it). The words of the starter come in it too, where Gesso has them: English, Portuguese (Brazil) and Spanish. `layout` (`blank`\|`article`\|`landing`\|`about`\|`contact`\|`prices`\|`gallery`\|`team`) is for later pages, and so is `template`, the id of a [saved template](#templates). Send only one of the three. **201** editor page JSON. |
 | `GET` | `/pages/{id}` | `{ "id", "kind", "name", "slug", "siteId", "root", "publishedAt", "hasUnpublishedEdits", "revision" }`. `revision` goes up by one with every draft write. `kind` is `page` or `item_template`; a template has `collectionId` and its `slug` is `null`. |
 | `PATCH` | `/pages/{id}` | `{ "title"?, "slug"? }`. Leaves the page content alone. An address in use answers [409](#addresses) and says by what. |
-| `GET` | `/pages/{id}/presence` | Query `client` (this tab), `leaving`. Any role. `{ "revision", "editedBy", "editedAt", "people", "user" }`. `people` is everyone else with the page open in the last 75 seconds, as `{ "name", "you" }`. |
+| `GET` | `/pages/{id}/presence` | Query `client` (this tab), `leaving`, `place` (where this person writes: the id of a block, or for an item the key of a field, with `/` and the number of the paragraph for a long text; empty for nowhere). Any role. `{ "revision", "editedBy", "editedAt", "people", "user" }`. `people` is everyone else with the page open in the last 75 seconds, as `{ "name", "you", "place"? }`. |
 | `GET` | `/pages/{id}/canvas` | What the published page shows besides its own tree: `{ "siteId", "root", "webfont", "before", "after", "lists", "extras"? }`. `before` and `after` are `[{ "region": "header" \| "nav" \| "footer", "node" }]`. `lists` maps a collection slug to `{ "name", "items" }`, published items only. Query `fields` names what the lists read, for example `posts.title,posts.cover` (default: what the stored draft reads, max 200). |
 | `POST` | `/sites/{site}/pages/drafts` | What to look at before several pages go online together: `{ "ids", "known"? }`, up to 100 ids → `{ "chosen", "drafts", "languages" }`. `chosen` has each page as `drafts` of `checks` has a draft, with its own `findings` and `seen`, and also `plan` and `settled` (visitors see all of it already). `drafts` are the other drafts that visitors would miss, without those in `known`. `languages` is as in `checks`. |
 | `POST` | `/sites/{site}/pages/bulk` | `{ "action", "ids", "seen"?, "plans"?, "with"?, "languages"? }`, up to 100 ids. `action`: `publish`, `unpublish` or `trash`, each with the right that it needs for one page. Every page stands alone, with its own review and checks: `{ "done", "failed", "results": [{ "id", "ok", "error"? }], "with" }`. `seen` gives the token of each page, `{ "id": "…" }`, and `plans` for `unpublish` and `trash` the date it was planned for. `with` and `languages` go with `publish`, as for one page. |
@@ -200,7 +200,7 @@ Appearance may include `favicon` (`/media/<hash>.<ext>`), `webfont_url`, `webfon
 | `GET`/`POST` | `/pages/{id}/suggestions` | Another text by whoever may comment, also `/items/{id}/suggestions`. GET `?part=` names a block or a field: `{ "text" }`, `null` where none can be suggested. POST `{ "nodeId", "text", "body" }` begins a comment thread with a [suggestion](#suggestions-of-ai-apps). |
 | `GET`/`PUT` | `/pages/{id}/seo` | GET `{ "revision", "title", "url", "metadata" }`. PUT `{ "revision", "metadata" }`. Metadata: `title`, `description`, `canonical`, `noindex`, `social_title`, `social_description`, `social_image`, `redirects` (≤25 [old addresses](#addresses)). Stale revision → 409. |
 | `GET` | `/pages/{id}/link-targets` | `{ "current", "published", "drafts", "redirects", "unsupported": [{ "host", "sources" }], "missingImages" }`. `unsupported` lists the old addresses a connected host cannot redirect. |
-| `GET` | `/pages/{id}/comparison` | `{ "revision", "draft", "live", "approved" }`. The draft beside what visitors see, each as `{ "title", "slug", "metadata", "root" }`. `live` is `null` while the page is not published. `approved` is what was approved last, with `by` and `at`, or `null`. For an item it is at `/items/{id}/approved`: `{ "slug", "data", "seo", "by", "at" }`. Any role. |
+| `GET` | `/pages/{id}/comparison` | `{ "revision", "draft", "live", "approved", "looked" }`. The draft beside what visitors see, each as `{ "title", "slug", "metadata", "root" }`. `live` is `null` while the page is not published. `approved` is what was approved last, with `by`, `you` and `at`, or `null`. `looked` is what a reviewer saw who asked for changes, also with their `note`, until it is approved or online. For an item they are at `/items/{id}/approved` and `/items/{id}/looked`: `{ "slug", "data", "seo", "by", "you", "note", "at" }`. Any role. |
 | `GET` | `/sites/{site}/seo` | `{ "pages": [{ "id", "slug", "title" }], "next_after" }` |
 
 ### Templates
@@ -244,6 +244,7 @@ Changing collections and fields needs `manageSchema`. JSON uses snake_case.
 | `GET`/`POST` | `/sites/{site}/collections` | POST `{ "name", "slug"?, "singular_name"?, "description"?, "route"?, "kit"?, "related"?, "pages"?, "language"? }` → **201** with a required `title` text field, or with the fields of the `kit`. `related: true` also makes the collections those fields point into. `pages: true` also makes a design for the items and a draft page at the route that lists them. Without `route` the kit decides, if its address is free; `null` is no pages. `language` is the one of the names that come from the kit, as in `GET /kits`. |
 | `PUT` | `/sites/{site}/collections/order` | `{ "ids" }`. **204** |
 | `GET`/`PATCH` | `/collections/{id}` | `{ "id", "site_id", "name", "slug", "singular_name", "description", "route", "template_page_id", "title_field", "settings", "items", "live", "fields" }`. PATCH any of `name`, `singular_name`, `description`, `route`, `template_page_id`, `title_field`, `settings`. Whatever is left out stays as it is, also single `settings` and the fields in `settings.seo`; `null` empties one of those. `slug` stays, because pages and the public API use it. |
+| `GET`/`PUT` | `/collections/{id}/own` | Which entry stands for your account as an author. GET: `{ "name", "fields": { "author": { "collection", "item"? } } }` for each field that names who wrote something. PUT `{ "item" }`, or `null`, on the collection of the authors. Needs `edit`. |
 | `DELETE` | `/collections/{id}` | **204**. **409** `in_use` with `message`, `pages`, `fields` and `places` while a page, the header, the footer, a component, or a field or template of another collection uses it. |
 | `POST` | `/collections/{id}/duplicate` | `{ "name"? }` → **201**. Copies fields and settings, not items. |
 | `POST` | `/collections/{id}/fields` | `{ "name", "key"?, "type"?, "required"?, "position"?, "help"?, "options"? }` → **201** |
@@ -304,7 +305,7 @@ Capital letters and accents make no difference, and a part of a word is enough. 
 
 An item has a draft (`slug`, `data`, `seo`) and, once published, `live` with what visitors see. `state` is `draft`, `published`, `changed` (live, with edits that wait) or `trashed`. `first_published_at` is when it was first public, also while it is off the site. `problems` lists what has to be fixed before it can be published; a draft may be incomplete.
 
-`PATCH /items/{id}` changes single fields: `{ "set"?, "unset"?, "slug"?, "seo"?, "base"?, "client"?, "batch"?, "accept"? }`. The last four work as for a [page](#versions-and-changes), so two people can edit different fields at the same time, and a clash answers **409** with `overlaps` and the `item` as it is now. It never puts anything online: use `publish`, which checks every field and answers **422** with all `problems` at once:
+`PATCH /items/{id}` changes single fields: `{ "set"?, "unset"?, "slug"?, "seo"?, "base"?, "client"?, "batch"?, "accept"?, "yields"?, "was"? }`. The last six work as for a [page](#versions-and-changes), so two people can edit different fields, and different paragraphs of one text, at the same time. `was` has the key of each long text. A clash answers **409** with `overlaps` and the `item` as it is now. It never puts anything online: use `publish`, which checks every field and answers **422** with all `problems` at once:
 
 ```json
 {
@@ -354,11 +355,24 @@ A `richtext` value is HTML. The server cleans it when it is written and answers 
 | `img` | `src` (`/media/…` only), `alt`, `width`, `height` |
 | `video` | In a `figure`. `src` (`/media/….mp4` or `.webm`), `aria-label`: its name, `width`, `height` |
 | `audio` | In a `figure`. `src` (`/media/….mp3`, `.m4a`, `.ogg` or `.wav`), `aria-label` |
+| `ul` as a gallery | `data-gallery`: pictures in a row, `2` to `5`. Every `li` holds one `figure` with an `img` |
+| `aside` | A callout. `data-tone`: `note`, `tip` or `warning` |
+| `details` `summary` | Text that folds out. `summary` comes first and holds one line |
+| `p` as a button | `data-button`: `filled` or `outline`. Holds one `a` and nothing else |
 | `table` `thead` `tbody` `tr` `th` `td` | `th`, `td`: `colspan`, `rowspan` |
 
 `h1` becomes `h2`. Other elements are removed and their text is kept, except where the text is not content (`script`, `style`, `svg` and the like). Pictures, videos and audio from other addresses are removed: upload them to `/media` first.
 
 A `figure` with only a link to a `/media/…` file, and a caption if you like, is shown as a file with its name and format: `<figure><a href="/media/….pdf">Price list</a></figure>`. Published players also have controls and the captions of the video; leave both out when you write.
+
+```html
+<ul data-gallery="3"><li><figure><img src="/media/….jpg" alt="Oak boards"></figure></li></ul>
+<aside data-tone="tip"><p>Bring a bag.</p></aside>
+<details><summary>How long does it keep?</summary><p>Three days.</p></details>
+<p data-button="filled"><a href="/order/">Order bread</a></p>
+```
+
+A gallery without pictures, a button without an address and text that folds out without its line lose that form. Their words stay. In Markdown a callout is `> [!NOTE]`, `> [!TIP]` or `> [!WARNING]`; the others are written as these elements.
 
 ### Media
 
@@ -406,7 +420,7 @@ Prefix: `/sites/{site}/pages/{page}/`, or `/sites/{site}/items/{item}/` for an i
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| `GET`/`POST` | `changes` | GET `{ "changes", "next_after" }`. POST `{ "source"?: "user"\|"ai", "patch", "keep"?, "base"?, "client"?, "batch"?, "accept"?, "user"? }` → **201** |
+| `GET`/`POST` | `changes` | GET `{ "changes", "next_after" }`. POST `{ "source"?: "user"\|"ai", "patch", "keep"?, "base"?, "client"?, "batch"?, "accept"?, "yields"?, "was"?, "user"? }` → **201** |
 | `POST` | `changes/{id}/keep` | `{ "base"?, "client"?, "batch"?, "accept"?, "user"? }`. Also does a restore of a page again that was undone. |
 | `POST` | `changes/{id}/undo` | same. 409 when a later change was kept. A restore of a page, and `back-to-live`, can be undone after later changes too, with title and search settings: what was written since stays, and it is 409 only when that is in the same place. |
 | `GET`/`POST` | `versions` | POST `{ "name" }` → **201**. GET `{ "versions": [{ "id", "page_id", "site_id", "name", "kind", "created_by", "author", "created_at", "put_back" }], "nextAfter" }`, newest first, with `?limit=` (50, at most 200) and `?after=` for the older ones. `put_back`: it was online before, and somebody put it back. `kind` is `named` (room for 50), `published` (the latest 20, then one a day for 90 days, then one a month), `hourly` (how an hour of editing left it: 7 days, then one a day for 90 days, 8 MB at most) or `safety` (kept before a big change, the latest 10). `author` is a display name, `null` when the account is gone. |
@@ -418,10 +432,12 @@ A write to a draft can say what it was based on:
 - `base`: the page `revision` the editor loaded. Without it, nothing is compared.
 - `client`: any id for the editor tab (`A-Z a-z 0-9 _ -`, up to 64). Its own writes since `base` do not count as someone else's.
 - `batch`: an id for this write, same format. Sending the same batch again returns the first result and changes nothing.
-- `accept`: a revision the user has seen and chose to overwrite.
+- `accept`: a revision the user has seen and chose to overwrite. Only the paragraphs or values that both changed are taken from this write.
+- `yields`: a revision the user has seen and chose to keep. What both changed stays as it is, and the rest of this write is saved.
+- `was`: what stood in a formatted text before this edit, by the id of its block: `{ "start", "end", "text" }`. The first `start` and the last `end` characters of the new text (in UTF-16 units) stood there already, with `text` between them. With it, different paragraphs are put together. The server uses it only when that text was really stored or sent before.
 - `user`: the id of the account that made the edit. If another account is signed in by the time it arrives, nothing is written: **409** `other_account`.
 
-Saved writes return the change plus `revision`, `behind` (the draft also holds edits this editor has not loaded) and `repeated`. If others changed other fields or blocks since `base`, both edits are kept. If they changed the same ones, nothing is written:
+Saved writes return the change plus `revision`, `behind` (the draft also holds edits this editor has not loaded) and `repeated`. If others changed other fields, blocks or paragraphs since `base`, both edits are kept. If they changed the same ones, nothing is written:
 
 ```json
 {
@@ -434,7 +450,7 @@ Saved writes return the change plus `revision`, `behind` (the draft also holds e
 }
 ```
 
-`field` is `text`, another property name, `style.<property>` or `block` (moved or deleted). `gone` means the block was deleted. `overlaps` is empty when the history needed to compare is no longer kept. To overwrite, resend with `accept` set to `revision`.
+`field` is `text`, another property name, `style.<property>` or `block` (moved or deleted). `gone` means the block was deleted. For a text whose paragraphs could be compared, `meetings` has only those that both changed: `[{ "node", "field", "places": [{ "ours", "theirs" }] }]`. `overlaps` is empty when the history needed to compare is no longer kept. To overwrite, resend with `accept` set to `revision`; to leave the other version, with `yields`. The version that was not chosen becomes a `safety` version.
 
 A `patch` is a list of ops, applied together or not at all:
 
@@ -566,7 +582,7 @@ Drafts and changes with one review, one plan, one publish and one way back. An e
 | `GET`/`POST` | `/sites/{site}/releases` | GET `{ "releases": [{ "id", "name", "state", "review", "publishAt", "entries" }], "canEdit" }`. `state` is `open`, `planned`, `published` or `put_back`. POST `{ "name", "from"? }`: `from` is a release that was put back, whose entries come along. **201** |
 | `GET`/`PATCH`/`DELETE` | `/releases/{id}` | A release with its entries and what you may do. PATCH `{ "name"?, "note"? }`. DELETE leaves the drafts as they are. |
 | `GET` | `/releases/{id}/drafts` | Query `q`. Drafts that can go into it: `{ "drafts": [{ "kind", "id", "title", "page_kind"?, "collection"?, "language"? }], "more" }`. `language` is there on a site with several. |
-| `POST` | `/releases/{id}/entries` | `{ "drafts": [id] }`, or `{ "change" }` with `kind` `appearance.update` and `document`, `redirect.create` with `from` and `to`, or `unpublish` with `id`. **409** `in_release` when it is in another one, and **409** while this one is planned. |
+| `POST` | `/releases/{id}/entries` | `{ "drafts": [id] }`, `{ "ticked": [id] }` to leave out what cannot go in and read why in `left`, or `{ "change" }` with `kind` `appearance.update` and `document`, `redirect.create` with `from` and `to`, or `unpublish` with `id`. **409** `in_release` when it is in another one, and **409** while this one is planned. |
 | `DELETE` | `/releases/{id}/entries/{entry}` | The release without it. |
 | `POST` | `/releases/{id}/review` | `{ "action": "submit" \| "approve" \| "request_changes", "note", "seen", "reviewers"?, "due_on"? }` |
 | `POST` | `/releases/{id}/check` | `{ "problems" }`, without publishing anything. Needs `publish`. |
@@ -576,7 +592,7 @@ Drafts and changes with one review, one plan, one publish and one way back. An e
 
 ### What others do
 
-`GET /stream` is a stream of server-sent events for one tab. Query `client` (this tab) and `page` or `item`, the draft it has open. Event `draft` has what `presence` says, with `id`, `standing` and `talk`, which is another text when the comments are other ones. Event `desk` says that the list of what waits may be another one. **503** when 100 connections, or 4 of yours, are open: ask `presence` now and then instead. The connection ends with the session. The demo has none.
+`GET /stream` is a stream of server-sent events for one tab. Query `client` (this tab) and `page` or `item`, the draft it has open. Event `draft` has what `presence` says, with `id`, `standing`, `round`, which is another text when the review or the plan moved on, and `talk`, which is another one when the comments are. Event `desk` says that the list of what waits may be another one. **503** when 100 connections, or 4 of yours, are open: ask `presence` now and then instead. The connection ends with the session. The demo has none.
 
 ### Approval policy
 

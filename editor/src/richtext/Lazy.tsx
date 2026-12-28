@@ -59,7 +59,7 @@ export function RichTextField(props: RichTextFieldProps) {
       ) : (
         <>
           {plain.current && <textarea class="g-input rt-early" aria-label={props.label} rows={8} placeholder={props.placeholder}
-            onInput={(e) => props.onChange(e.currentTarget.value && paragraphs(e.currentTarget.value))} />}
+            onInput={(e) => props.onChange(e.currentTarget.value && paragraphs(e.currentTarget.value), props.value)} />}
           <span role="status" class="rt-opening" tabIndex={-1}>{t('richtext.Lazy.opening_the_editor')}</span>
         </>
       )}

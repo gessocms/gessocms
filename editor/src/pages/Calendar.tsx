@@ -28,11 +28,16 @@ type End = Entry & { at: number; status: string };
 type Due = { id: string; name: string; state: 'planned' | 'published'; at: number; count: number };
 /** A change of head office for many locations. Its day is changed where it was made. */
 type Many = { id: string; title: string; what: 'start' | 'end'; at: number; network?: boolean };
-type CalendarData = { schedules: Schedule[]; ends?: End[]; releases?: Due[]; many?: Many[]; approvals: (Entry & { dueOn?: string })[]; ready?: Entry[] };
+type Online = { kind: string; id: string; title: string; at: number };
+/** A release that waits for a review until a day. */
+type Wanted = { id: string; name: string; dueOn: string };
+type CalendarData = {
+  online?: Online[]; moreOnline?: boolean; wanted?: Wanted[];
+  schedules: Schedule[]; ends?: End[]; releases?: Due[]; many?: Many[]; approvals: (Entry & { dueOn?: string })[]; ready?: Entry[] };
 
 /** One thing on a day: something goes online or offline, or a whole release does. */
 interface Planned {
-  what: 'start' | 'end' | 'release' | 'many';
+  what: 'start' | 'end' | 'release' | 'many' | 'online' | 'wanted';
   key: string;
   id: string;
   title: string;
@@ -40,15 +45,24 @@ interface Planned {
   /** It is still to come, so it can have another day. */
   waits: boolean;
   says: string;
-  entry?: Entry;
+  entry?: Omit<Entry, 'standing'> & { standing?: Standing };
+  /** It is about a day and has no time. */
+  allDay?: boolean;
 }
 
-export function plans({ schedules, ends = [], releases = [], many = [] }: CalendarData): Planned[] {
+const dayStart = (day: string) => Date.parse(day + 'T00:00Z');
+
+export function plans({ schedules, ends = [], releases = [], many = [], online = [], approvals, wanted = [] }: CalendarData, zone = 'UTC'): Planned[] {
+  const due = (id: string, title: string, day: string, entry?: Entry): Planned =>
+    ({ what: 'wanted', key: 'w' + id, id, title, at: startIn(zone, dayStart(day)), waits: false, allDay: true, says: t('pages.calendar.wanted'), entry });
   const all: Planned[] = [
     ...schedules.map((one): Planned => ({ what: 'start', key: 's' + one.id + one.at, id: one.id, title: one.title, at: one.at, waits: one.status === 'pending', says: STATUS[one.status], entry: one })),
     ...ends.map((one): Planned => ({ what: 'end', key: 'e' + one.id, id: one.id, title: one.title, at: one.at, waits: one.status === 'pending', says: ENDED[one.status] ?? '', entry: one })),
     ...releases.map((one): Planned => ({ what: 'release', key: 'r' + one.id, id: one.id, title: one.name, at: one.at, waits: one.state === 'planned',
       says: one.state === 'planned' ? t('pages.calendar.release', { count: one.count }) : t('pages.calendar.released', { count: one.count }) })),
+    ...online.map((one): Planned => ({ what: 'online', key: 'o' + one.id, id: one.id, title: one.title, at: one.at, waits: false, says: STATUS.published, entry: one })),
+    ...approvals.flatMap((one) => (one.dueOn ? [due(one.id, one.title, one.dueOn, one)] : [])),
+    ...wanted.map((one) => due(one.id, one.name, one.dueOn)),
     ...many.map((one): Planned => ({ what: 'many', key: 'm' + one.id + one.what, id: one.id, title: one.title, at: one.at, waits: false,
       says: one.what === 'start' ? t('pages.calendar.many_begins') : t('pages.calendar.many_ends') })),
   ];
@@ -74,7 +88,7 @@ export function weekStart(tag = monthLabel.resolvedOptions().locale): number {
 }
 const FIRST = weekStart();
 const weekdays = Array.from({ length: 7 }, (_, index) => weekdayLabel.format(Date.UTC(2024, 0, 7 + FIRST + index)));
-const href = ({ kind, id }: Entry) => editorHref(id, kind);
+const href = ({ kind, id }: Pick<Entry, 'kind' | 'id'>) => editorHref(id, kind);
 const DAY = 86_400_000;
 const nameOf = (day: number) => new Date(day).toISOString().slice(0, 10);
 
@@ -230,7 +244,7 @@ export function Calendar({ siteId }: { siteId: string }) {
 
   const current = result?.key === key ? result : undefined;
   const byDay = new Map<number, Planned[]>();
-  for (const item of current?.data ? plans(current.data) : []) {
+  for (const item of current?.data ? plans(current.data, zone) : []) {
     const day = dayIn(zone, item.at);
     byDay.set(day, [...(byDay.get(day) ?? []), item]);
   }
@@ -269,7 +283,7 @@ export function Calendar({ siteId }: { siteId: string }) {
                 <span>{index + 1}</span>
               </button>
               {all.slice(0, 2).map(item => <small key={item.key} aria-hidden="true" draggable={mover && item.waits}
-                class={(item.what === 'many' && item.at > Date.now() ? 'scheduled' : item.waits ? (item.what === 'end' ? 'ending' : 'scheduled') : '') + (held?.key === item.key ? ' is-moving' : '')}
+                class={(item.what === 'wanted' ? 'wanted' : item.what === 'many' && item.at > Date.now() ? 'scheduled' : item.waits ? (item.what === 'end' ? 'ending' : 'scheduled') : 'past') + (held?.key === item.key ? ' is-moving' : '')}
                 onDragStart={(event) => { event.dataTransfer?.setData('text/plain', item.title); hold(item); }}
                 onDragEnd={() => { hold(undefined); hover(undefined); }}>{item.title}</small>)}
               {count > 2 && <small aria-hidden="true">+{count - 2}</small>}
@@ -286,16 +300,17 @@ export function Calendar({ siteId }: { siteId: string }) {
           {!current ? <Skeleton label={t('pages.calendar.loading')} lines={2} /> : !current.data ?
             <LoadError retry={again}>{t('pages.calendar.failed')}</LoadError> :
             entries.length ? <ul>{entries.map(item => <li key={item.key}>
-              {item.entry ? <a href={href(item.entry)}>{item.title}</a> : <a href={item.what === 'many' ? viewUrl('changes') : releaseUrl(item.id)} onClick={follow}>{item.title}</a>}
+              {item.entry ? <a href={href(item.entry) + (item.what === 'wanted' ? '&review=1' : '')}>{item.title}</a> : <a href={item.what === 'many' ? viewUrl('changes') : releaseUrl(item.id)} onClick={follow}>{item.title}</a>}
               {item.entry?.kind === 'part' && <small> {t('publish.things.part')}</small>}
-              <span><time dateTime={new Date(item.at).toISOString()}>{timeLabel.format(Date.parse(toLocal(new Date(item.at).toISOString(), zone) + 'Z'))}</time>
-                {item.says && ` · ${item.says}`}
-                {item.entry && <>{' '}<span class={'state ' + tone(item.entry.standing)}>{stateLine(item.entry.standing)}</span>
+              <span>{!item.allDay && <time dateTime={new Date(item.at).toISOString()}>{timeLabel.format(Date.parse(toLocal(new Date(item.at).toISOString(), zone) + 'Z'))}</time>}
+                {item.says && `${item.allDay ? '' : ' · '}${item.says}`}
+                {item.entry?.standing && <>{' '}<span class={'state ' + tone(item.entry.standing)}>{stateLine(item.entry.standing)}</span>
                   {item.what === 'start' && besideIt(item.entry.standing).map(label => <span class="state beside" key={label}>{label}</span>)}</>}
                 {mover && item.waits && moving !== item.key && <> <Button variant="ghost" aria-label={t('pages.Calendar.move_to_another_day', { title: item.title })} onClick={() => move(item.key)}>{t('pages.Calendar.move')}</Button></>}
               </span>
               {moving === item.key && <Move item={item} zone={zone} move={send} close={() => move(undefined)} />}
             </li>)}</ul> : <p>{t('pages.calendar.none')}</p>}
+          {current?.data?.moreOnline && <p class="publishing-how">{t('pages.calendar.more_online', { count: current.data.online!.length })}</p>}
           {drags && <p class="publishing-how">{t('pages.Calendar.drag_something_to_another_day')}</p>}
         </section>
       </div>

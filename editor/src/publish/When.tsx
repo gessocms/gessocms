@@ -30,7 +30,7 @@ export function When({ time, set, plan, approval, due, disabled, errors, childre
     <fieldset class="panel-when" disabled={disabled}>
       <legend class="sr-only">{t('publish.when.title')}</legend>
       {planned && (
-        <p role="status">
+        <p class={planned.current === false ? 'attention' : undefined} role="status">
           {t('publish.when.planned', { when: plannedText(planned.publish_at, true) })}
           {' '}{follows(planned, approval)}
           {together.length > 0 && <> {t('publish.when.together')} {together.slice(0, 5).map((other) => `“${other.title || t('publish.When.untitled')}”`).join(', ')}

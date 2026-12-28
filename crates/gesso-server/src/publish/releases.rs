@@ -322,6 +322,9 @@ async fn drafts(
 enum Add {
     /// Ids of pages and items.
     Drafts(Vec<String>),
+    /// The same for rows that somebody ticked in a list: what cannot go in
+    /// stays out, and the answer says why.
+    Ticked(Vec<String>),
     Change(changes::Change),
 }
 
@@ -330,7 +333,7 @@ impl WireBody for Add {
 
     fn validate(&self) -> Res<()> {
         match self {
-            Self::Drafts(ids) if ids.is_empty() || ids.len() > MAX_ENTRIES => {
+            Self::Drafts(ids) | Self::Ticked(ids) if ids.is_empty() || ids.len() > MAX_ENTRIES => {
                 Err(Fail::field("drafts", "Choose between 1 and 100 drafts."))
             }
             _ => Ok(()),
@@ -344,7 +347,7 @@ async fn add(
     ClientIp(ip): ClientIp,
     Path(id): Path<String>,
     Wire(mut input): Wire<Add>,
-) -> Res<Json<View>> {
+) -> Res<Json<Added>> {
     let user = editor(user)?;
     if let Add::Change(change) = &mut input {
         let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
@@ -355,10 +358,18 @@ async fn add(
     let mut tx = user.begin(&state.pool).await?;
     let release = open_one(&mut tx, &id).await?;
     let held = releases::entries_in(&mut tx, &id).await?;
+    let mut left = Vec::new();
     match input {
         Add::Drafts(ids) => {
             for draft in &ids {
-                put_in(&mut tx, &user, &release, &held, draft).await?;
+                if let Some(why) = put_in(&mut tx, &user, &release, &held, draft).await? {
+                    return Err(Fail::field("drafts", why));
+                }
+            }
+        }
+        Add::Ticked(ids) => {
+            for draft in &ids {
+                left.extend(put_in(&mut tx, &user, &release, &held, draft).await?);
             }
         }
         Add::Change(change) => {
@@ -383,7 +394,16 @@ async fn add(
     let release = release_of(&mut tx, &id).await?;
     let view = view(&mut tx, &user, release).await?;
     tx.commit().await.map_err(DbError::from)?;
-    Ok(Json(view))
+    Ok(Json(Added { view, left }))
+}
+
+#[derive(Serialize)]
+struct Added {
+    #[serde(flatten)]
+    view: View,
+    /// Why some of those that were ticked are not in it, a sentence for each.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    left: Vec<String>,
 }
 
 /// The first names of a long list, for the audit log.
@@ -395,39 +415,44 @@ fn shortened(names: &[&str]) -> String {
     }
 }
 
-/// Put one draft in, unless it is there.
+/// Put one draft in, unless it is there. Says why it cannot.
 async fn put_in(
     conn: &mut SqliteConnection,
     user: &AuthUser,
     release: &Release,
     held: &[Entry],
     id: &str,
-) -> Res<()> {
-    let gone = || Fail::field("drafts", "One of these drafts is gone.");
-    let target = targets::find_in(conn, id).await?.ok_or_else(gone)?;
-    let info = targets::info_in(conn, &target).await?.ok_or_else(gone)?;
+) -> Res<Option<String>> {
+    let gone = || Ok(Some("One of these drafts is gone.".to_owned()));
+    let Some(target) = targets::find_in(conn, id).await? else {
+        return gone();
+    };
+    let Some(info) = targets::info_in(conn, &target).await? else {
+        return gone();
+    };
     if info.site_id != release.site_id || info.deleted {
-        return Err(gone());
+        return gone();
     }
     if held
         .iter()
         .any(|entry| entry.draft().as_ref() == Some(&target))
     {
-        return Ok(());
+        return Ok(None);
     }
     let title = &info.title;
     if let Some((_, name)) = releases::holding_in(conn, &target).await? {
-        let message = format!("“{title}” is in the release “{name}” already.");
-        return Err(Fail::field("drafts", message));
+        return Ok(Some(format!(
+            "“{title}” is in the release “{name}” already."
+        )));
     }
     let leaves = |entry: &Entry| entry.kind == changes::UNPUBLISH && entry.target_id == target.id;
     if held.iter().any(leaves) {
-        let message = format!("The release takes “{title}” off the site. Take that out first.");
-        return Err(Fail::field("drafts", message));
+        return Ok(Some(format!(
+            "The release takes “{title}” off the site. Take that out first."
+        )));
     }
     if standing::settled_in(conn, &target).await? {
-        let message = format!("Visitors see “{title}” as it is already.");
-        return Err(Fail::field("drafts", message));
+        return Ok(Some(format!("Visitors see “{title}” as it is already.")));
     }
     let new = New {
         kind: target.kind.as_str(),
@@ -437,7 +462,8 @@ async fn put_in(
         base: None,
         by: &user.0.user_id,
     };
-    Ok(releases::add_in(conn, &release.id, new).await?)
+    releases::add_in(conn, &release.id, new).await?;
+    Ok(None)
 }
 
 async fn take_out(
@@ -681,7 +707,10 @@ pub(crate) async fn put_draft_in(
 ) -> Res<()> {
     let release = open_one(conn, release).await?;
     let held = releases::entries_in(conn, &release.id).await?;
-    put_in(conn, user, &release, &held, draft).await
+    match put_in(conn, user, &release, &held, draft).await? {
+        Some(why) => Err(Fail::field("drafts", why)),
+        None => Ok(()),
+    }
 }
 
 /// Put another look into a release. `document` is the whole one, with the

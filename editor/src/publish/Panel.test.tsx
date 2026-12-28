@@ -414,10 +414,17 @@ it('opens the panel when somebody was faster than the button', async () => {
 it('says who planned it, what goes online then, and that publishing now ends it', async () => {
   plan = { publish_at: '2099-05-07T07:00:00Z', status: 'pending', reason: null, by: 'Ben', you: false, current: false };
   await show(checks());
-  expect(host.querySelector('.panel-when')!.textContent).toContain('It goes online as it was when Ben planned it.');
+  expect(host.querySelector('.panel-when')!.textContent).toContain('It goes online as it was when Ben planned it, without what changed since.');
   expect(host.querySelector('.panel-when')!.textContent).not.toContain('ends that plan');
   await click(host.querySelectorAll<HTMLElement>('.panel-when input[type=radio]')[0]!);
   expect(host.querySelector('.panel-when')!.textContent).toContain('Publishing now ends that plan.');
+});
+
+it('puts the version of now in the place of an older one, at the time that was planned', async () => {
+  plan = { publish_at: '2099-05-07T07:00:00Z', status: 'pending', reason: null, by: null, you: true, current: false };
+  await show(checks([], [], { seen: '7.0.0.0' }));
+  await click(button('Use this version at the planned time'));
+  await vi.waitFor(() => expect(asked).toContainEqual(['POST /api/editor/items/i/schedule', { revision: 'r', seen: '7.0.0.0', publish_at: '2099-05-07T07:00:00Z' }]));
 });
 
 it('names what it does to an approved draft, and offers no way around a review that is over', async () => {

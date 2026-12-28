@@ -32,6 +32,8 @@ pub struct OwnRole {
 pub struct Rights {
     pub role: Role,
     pub design: bool,
+    /// An editor who may read what visitors sent.
+    pub messages: bool,
     pub own: Option<OwnRole>,
 }
 
@@ -41,6 +43,7 @@ impl Rights {
         Access {
             role: self.role,
             design: self.design,
+            messages: self.messages,
             own: own.unwrap_or_default(),
         }
     }
@@ -74,6 +77,7 @@ impl Rights {
 pub struct RightsRow {
     role: String,
     design: bool,
+    messages: bool,
     role_id: Option<String>,
     role_name: Option<String>,
     holds: Option<String>,
@@ -83,7 +87,7 @@ pub struct RightsRow {
 /// The columns of [`RightsRow`], with `r` as the view.
 macro_rules! rights_columns {
     () => {
-        "r.role, r.design, r.role_id, r.role_name, r.holds, r.places"
+        "r.role, r.design, r.messages, r.role_id, r.role_name, r.holds, r.places"
     };
 }
 pub(crate) use rights_columns;
@@ -115,6 +119,7 @@ impl From<RightsRow> for Rights {
             // A role that this version does not know may do nothing.
             role: Role::parse(&row.role).unwrap_or(Role::Custom),
             design: row.design,
+            messages: row.messages,
             own: own_role(
                 row.role_id,
                 row.role_name,
@@ -537,6 +542,7 @@ impl Definition {
         Access {
             role: Role::Custom,
             design: false,
+            messages: false,
             own: self.is.holds,
         }
     }
@@ -727,6 +733,8 @@ pub struct Given {
     pub role: Role,
     #[serde(default)]
     pub design: bool,
+    #[serde(default)]
+    pub messages: bool,
     /// One of the site's own roles, when `role` is `custom`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role_id: Option<String>,
@@ -740,6 +748,7 @@ impl Given {
         Self {
             role: access.role,
             design: access.design,
+            messages: access.messages,
             role_id: None,
             places: None,
         }
@@ -765,6 +774,7 @@ impl Given {
         Ok(Rights {
             role: self.role,
             design: self.design,
+            messages: self.messages,
             own: found.map(|found| OwnRole {
                 reach: match found.is.reach {
                     Where::Everywhere => Reach::Everywhere,
@@ -789,7 +799,7 @@ impl Given {
             let rights = self.rights_in(conn).await?;
             return Ok((self, rights));
         }
-        self.design = false;
+        (self.design, self.messages) = (false, false);
         let id = self.role_id.as_deref().unwrap_or_default();
         let Some(found) = get_in(conn, id).await? else {
             return Err(refused(
@@ -814,11 +824,12 @@ impl Given {
 
 /// What a person was given.
 pub(crate) async fn given_in(conn: &mut SqliteConnection, user_id: &str) -> Result<Given, DbError> {
-    let row: crate::users::GivenRow =
-        sqlx::query_as("SELECT role, may_design, role_id, places FROM users WHERE id = ?")
-            .bind(user_id)
-            .fetch_one(conn)
-            .await?;
+    let row: crate::users::GivenRow = sqlx::query_as(
+        "SELECT role, may_design, may_read_messages, role_id, places FROM users WHERE id = ?",
+    )
+    .bind(user_id)
+    .fetch_one(conn)
+    .await?;
     row.try_into()
 }
 
@@ -838,6 +849,11 @@ pub(crate) async fn told_change(
     Ok(audit::changes(&[
         ("role", &before, &after),
         ("may change the design", yes(was.design), yes(is.design)),
+        (
+            "may read form messages",
+            yes(was.messages),
+            yes(is.messages),
+        ),
         ("places", &places(was), &places(is)),
     ]))
 }

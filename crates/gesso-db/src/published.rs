@@ -155,10 +155,9 @@ pub async fn check_seen(
         return Ok(());
     }
     Err(SaveError::Clash(Clash {
-        overlaps: Vec::new(),
-        differences: Vec::new(),
         by: head.name,
         by_user: head.user,
+        ..Clash::default()
     }))
 }
 

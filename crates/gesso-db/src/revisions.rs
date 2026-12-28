@@ -7,6 +7,7 @@
 
 use crate::pending::{self, Text, Who};
 use crate::targets::Doc;
+use crate::together::{self, Dropped, Meeting, Others, Written};
 use crate::DbError;
 use gesso_core::changes::Patch;
 use gesso_core::content::{Target, ValidationError};
@@ -55,6 +56,11 @@ pub struct Base<'a> {
     /// Overlaps up to this revision were shown to the author, who chose to
     /// overwrite them.
     pub accept: Option<i64>,
+    /// Overlaps up to this revision were shown to the author, who chose to
+    /// leave them as the others wrote them.
+    pub yields: Option<i64>,
+    /// What the texts in this save said before, for [`crate::together`].
+    pub was: &'a [Written],
     /// Nobody may have written since `revision`, not even what would fit.
     pub exact: bool,
 }
@@ -76,6 +82,8 @@ pub struct Clash {
     pub overlaps: Vec<Overlap>,
     /// Of a suggestion: what it was made for, what it says and what is there.
     pub differences: Vec<Difference>,
+    /// Of texts that both changed: only the paragraphs that two people changed.
+    pub meetings: Vec<Meeting>,
     /// Display name of the person whose edit is in the way.
     pub by: Option<String>,
     pub by_user: Option<String>,
@@ -169,7 +177,9 @@ pub(crate) async fn sign_in(
         }
     }
     crate::schedules::line_up_in(conn, target).await?;
-    let touched = serde_json::to_string(&merge::diff(&before.1.node, &after.node))?;
+    let touched = merge::diff(&before.1.node, &after.node);
+    let texts = together::replaced(&before.1.node, &touched);
+    let touched = serde_json::to_string(&touched)?;
     sqlx::query!(
         r#"
         UPDATE edits SET actor = ?, client = ?, batch = ?, change_id = ?, touched = ?
@@ -185,6 +195,14 @@ pub(crate) async fn sign_in(
     )
     .execute(&mut *conn)
     .await?;
+    if let Some(texts) = texts {
+        sqlx::query("UPDATE edits SET texts = ? WHERE target_id = ? AND revision = ?")
+            .bind(texts)
+            .bind(&target.id)
+            .bind(revision)
+            .execute(conn)
+            .await?;
+    }
     Ok(())
 }
 
@@ -260,34 +278,37 @@ pub(crate) async fn behind_in(
         .is_none_or(|w| !w.is_empty()))
 }
 
-/// Move `patch` from the state in `base` onto `doc` as stored now.
+/// Move `patch` from the state in `base` onto `doc` as stored now. Also says
+/// which version goes, when the author decided between two.
 pub(crate) async fn rebase_in(
     conn: &mut SqliteConnection,
     doc: &Doc,
     base: &Base<'_>,
     patch: Patch,
-) -> Result<Result<Patch, Clash>, DbError> {
+) -> Result<Result<(Patch, Option<Dropped>), Clash>, DbError> {
     let Some(revision) = base.revision else {
-        return Ok(Ok(patch));
+        return Ok(Ok((patch, None)));
     };
     let accept = base.accept.unwrap_or(revision);
     let target = &doc.target();
     let Some(writes) = others_since(conn, target, revision, base.client).await? else {
         // The author has seen the draft as of `accept`, so only positions are
         // unknown. Without a log the patch is taken as written for that state.
-        if base.accept.is_some() && behind_accept(conn, target, base).await? {
-            return Ok(Ok(patch));
+        if base.accept.is_some() && nothing_after(conn, target, base, base.accept).await? {
+            return Ok(Ok((patch, Some(Dropped::Theirs))));
+        }
+        if base.yields.is_some() && nothing_after(conn, target, base, base.yields).await? {
+            return Ok(Ok((Patch::new(), Some(Dropped::Ours(patch)))));
         }
         let head = head_in(conn, target).await?;
         return Ok(Err(Clash {
-            overlaps: Vec::new(),
-            differences: Vec::new(),
             by: head.name,
             by_user: head.user,
+            ..Clash::default()
         }));
     };
-    if writes.is_empty() {
-        return Ok(Ok(patch));
+    if writes.is_empty() && base.was.is_empty() {
+        return Ok(Ok((patch, None)));
     }
     let (mut accepted, mut theirs) = (Vec::new(), Vec::new());
     for w in &writes {
@@ -295,30 +316,73 @@ pub(crate) async fn rebase_in(
             Some(t) if w.revision <= accept => accepted.push(t.clone()),
             Some(t) => theirs.push(t.clone()),
             None if w.revision <= accept => {}
+            None if base.yields.is_some_and(|yields| w.revision <= yields) => {
+                return Ok(Ok((Patch::new(), Some(Dropped::Ours(patch)))));
+            }
             None => {
                 return Ok(Err(Clash {
-                    overlaps: Vec::new(),
-                    differences: Vec::new(),
                     by: w.name.clone(),
                     by_user: w.user.clone(),
+                    ..Clash::default()
                 }))
             }
         }
     }
-    Ok(
-        merge::rebase(&doc.node(), &accepted, &theirs, &patch).map_err(|overlaps| {
-            let culprit = overlaps
-                .first()
-                .and_then(|o| writes.iter().rev().find(|w| names(w, &o.node)))
-                .or(writes.last());
-            Clash {
-                by: culprit.and_then(|w| w.name.clone()),
-                by_user: culprit.and_then(|w| w.user.clone()),
-                overlaps,
-                differences: Vec::new(),
-            }
-        }),
-    )
+    let others = Others {
+        writes: (writes.iter())
+            .filter_map(|w| Some((w.revision, w.touched.as_ref()?)))
+            .collect(),
+    };
+    let fitted = together::fit_in(conn, doc, base, &others, patch).await?;
+    for write in &mut theirs {
+        write.fields.retain(|field| !fitted.done.contains(field));
+    }
+    let moved = merge::rebase(&doc.node(), &accepted, &theirs, &fitted.patch);
+    let mut overlaps = match moved {
+        Ok(patch) if fitted.meetings.is_empty() => return Ok(Ok((patch, fitted.dropped))),
+        Ok(_) => Vec::new(),
+        Err(overlaps) => overlaps,
+    };
+    for overlap in together::overlaps(&fitted.meetings) {
+        if !overlaps.contains(&overlap) {
+            overlaps.push(overlap);
+        }
+    }
+    let culprit = overlaps
+        .first()
+        .and_then(|o| {
+            let last = |meets: &dyn Fn(&Write) -> bool| writes.iter().rev().find(|w| meets(w));
+            last(&|w| meets(w, o)).or_else(|| last(&|w| names(w, &o.node)))
+        })
+        .or(writes.last());
+    // Of a text that several people changed, the log does not say who wrote
+    // which paragraph. Nobody is named for the words of somebody else.
+    let several = fitted.meetings.iter().any(|m| {
+        let mut who = (writes.iter())
+            .filter(|w| {
+                overlaps
+                    .iter()
+                    .any(|o| o.node == m.node && o.field == m.field && meets(w, o))
+            })
+            .map(|w| &w.user);
+        who.next()
+            .is_some_and(|first| who.any(|next| next != first))
+    });
+    let (by, by_user) = match culprit {
+        Some(_) if several => (None, None),
+        Some(w) => (w.name.clone(), w.user.clone()),
+        None => {
+            let head = head_in(conn, target).await?;
+            (head.name, head.user)
+        }
+    };
+    Ok(Err(Clash {
+        by,
+        by_user,
+        overlaps,
+        meetings: fitted.meetings,
+        differences: Vec::new(),
+    }))
 }
 
 /// Who changed what `patch` is about since `revision`, if anybody did. `doc` is
@@ -346,7 +410,8 @@ pub(crate) async fn fit_in(
     made_on: Option<i64>,
     base: &Base<'_>,
 ) -> Result<Result<Patch, Clash>, DbError> {
-    let insist = base.accept.is_some() && behind_accept(conn, &doc.target(), base).await?;
+    let insist =
+        base.accept.is_some() && nothing_after(conn, &doc.target(), base, base.accept).await?;
     let same_length = suggestion.patch.len() == suggestion.inverse.len();
     let (patch, clash) = match same_length {
         true => fit_rest_in(conn, doc, suggestion, made_on, insist).await?,
@@ -402,18 +467,20 @@ pub(crate) async fn fit_rest_in(
         differences,
         by,
         by_user,
+        ..Clash::default()
     };
     Ok((patch, Some(clash)))
 }
 
-/// Nothing newer than what the author accepted.
-async fn behind_accept(
+/// Nobody else wrote after `seen`, which the author was shown.
+async fn nothing_after(
     conn: &mut SqliteConnection,
     target: &Target,
     base: &Base<'_>,
+    seen: Option<i64>,
 ) -> Result<bool, DbError> {
     let seen = Base {
-        revision: base.accept,
+        revision: seen,
         ..*base
     };
     Ok(!behind_in(conn, target, &seen).await?)
@@ -425,4 +492,10 @@ fn names(write: &Write, node: &str) -> bool {
             || t.added.iter().any(|id| id == node)
             || t.left.iter().any(|l| l.id == node)
     })
+}
+
+/// Whether this write is the one that an edit meets in `overlap`.
+fn meets(write: &Write, overlap: &Overlap) -> bool {
+    let fields = write.touched.as_ref().map(|t| t.fields.iter());
+    (fields.into_iter().flatten()).any(|(id, field)| *id == overlap.node && *field == overlap.field)
 }

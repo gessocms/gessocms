@@ -97,6 +97,8 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 --         --         ++         ++         ++         ++         ++         --         ++         --         POST /api/editor/collections/{id}/items/bulk  asks
 --         --         ++         ++         ++         ++         ++         --         ++         --         POST /api/editor/collections/{id}/items/drafts  asks
 --         --         ++         ++         ++         ++         ++         --         +o         --         PUT /api/editor/collections/{id}/items/order
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/collections/{id}/own  asks
+--         --         ++         ++         ++         ++         ++         --         ++         --         PUT /api/editor/collections/{id}/own  asks
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/collections/{id}/place  asks
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/collections/{id}/rows  asks
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/collections/{id}/templates
@@ -165,6 +167,7 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 --         --         ++         ++         ++         ++         ++         --         ++         --         POST /api/editor/items/{id}/languages/{lang}  asks
 --         --         ++         ++         ++         ++         ++         --         ++         --         PUT /api/editor/items/{id}/languages/{lang}  asks
 ++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/items/{id}/live
+++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/items/{id}/looked
 --         --         --         --         ++         ++         ++         --         +o         --         DELETE /api/editor/items/{id}/permanent
 ++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/items/{id}/presence
 ++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/items/{id}/preview

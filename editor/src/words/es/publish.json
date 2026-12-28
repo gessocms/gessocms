@@ -27,6 +27,10 @@
     "A new one",
     "Uno nuevo"
   ],
+  "Later.at_most": [
+    "A release holds at most {most}. Choose fewer.",
+    "Un lanzamiento admite como máximo {most}. Elige menos."
+  ],
   "Later.change_the_day": [
     "Change the day",
     "Cambiar el día"
@@ -79,6 +83,10 @@
     "Leave it online",
     "Dejarlo en línea"
   ],
+  "Later.left_out": [
+    "These stay out:",
+    "Estos quedan fuera:"
+  ],
   "Later.loading": [
     "Loading",
     "Cargando"
@@ -94,6 +102,10 @@
   "Later.put_it_in": [
     "Put it in",
     "Ponerlo"
+  ],
+  "Later.put_items_in_a_release": [
+    "Put {items} in a release",
+    "Poner {items} en un lanzamiento"
   ],
   "Later.release": [
     "Release",
@@ -114,6 +126,17 @@
   "Later.the_changes_in_the_draft": [
     "The changes in the draft",
     "Los cambios del borrador"
+  ],
+  "Later.they_are_in": [
+    {
+      "one": "One is in {a} now. Visitors see nothing of it until that goes online.",
+      "other": "{count} are in {a} now. Visitors see nothing of them until that goes online."
+    },
+    {
+      "one": "Uno está en {a} ahora. Los visitantes no ven nada de eso hasta que se publique.",
+      "many": "{count} están en {a} ahora. Los visitantes no ven nada de eso hasta que se publique.",
+      "other": "{count} están en {a} ahora. Los visitantes no ven nada de eso hasta que se publique."
+    }
   ],
   "Later.what_goes_into_the_release": [
     "What goes into the release",
@@ -1194,12 +1217,12 @@
     "Quitar la programación de los {n}"
   ],
   "when.older": [
-    "It goes online as it was when it was planned. Schedule it again to take the changes along.",
-    "Se publica como estaba cuando se programó. Prográmalo de nuevo para incluir los cambios."
+    "It goes online as it was when it was planned, without what changed since.",
+    "Se publica como estaba cuando se programó, sin lo que cambió desde entonces."
   ],
   "when.olderBy": [
-    "It goes online as it was when {who} planned it. Schedule it again to take the changes along.",
-    "Se publica como estaba cuando {who} lo programó. Prográmalo de nuevo para incluir los cambios."
+    "It goes online as it was when {who} planned it, without what changed since.",
+    "Se publica como estaba cuando {who} lo programó, sin lo que cambió desde entonces."
   ],
   "when.other": [
     "Choose another day",
@@ -1236,6 +1259,10 @@
   "when.until": [
     "It goes online as it is now. If something changes until then, schedule it again to take that along.",
     "Se publica como está ahora. Si algo cambia hasta entonces, prográmalo de nuevo para incluirlo."
+  ],
+  "when.use": [
+    "Use this version at the planned time",
+    "Usar esta versión a la hora programada"
   ],
   "when.zone": [
     "Day and time, {place}",

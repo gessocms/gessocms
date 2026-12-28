@@ -11,6 +11,7 @@ pub(crate) mod kits;
 pub(crate) mod languages;
 pub(crate) mod live;
 mod many;
+mod own;
 mod page_templates;
 pub(crate) mod pages;
 pub(crate) mod parts;
@@ -40,6 +41,7 @@ pub fn router() -> axum::Router<crate::http::AppState> {
         .merge(find::router())
         .merge(languages::router())
         .merge(workspace::router())
+        .merge(own::router())
 }
 
 /// Saved views, which people who only read may keep as well.

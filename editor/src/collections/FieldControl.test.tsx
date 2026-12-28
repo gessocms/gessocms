@@ -22,17 +22,17 @@ it('lets the link for a call follow its number in the text of a post, and leaves
   act(() => render(<Post />, document.createElement('div')));
   // The editor goes on sending the link it was given.
   for (const words of ['0555 01', '0', '0201', '0201 118']) {
-    act(() => shown.onChange(link('tel:05550100', words)));
+    act(() => shown.onChange(link('tel:05550100', words), shown.value));
     expect(shown.value).toBe(link('tel:05550100', words));
   }
   expect(stored).toBe(link('tel:0201118', '0201 118'));
   // Words without a number lead where the text led when it was opened.
-  act(() => shown.onChange(link('tel:05550100', 'Call us')));
+  act(() => shown.onChange(link('tel:05550100', 'Call us'), shown.value));
   expect(stored).toBe(link('tel:05550100', 'Call us'));
   // Another version of the post is shown as it is.
   act(() => set(link('mailto:hello@example.com', 'hello@example.com')));
   expect(shown.value).toBe(link('mailto:hello@example.com', 'hello@example.com'));
-  act(() => shown.onChange(link('mailto:hello@example.com', 'rosa@casa.test')));
+  act(() => shown.onChange(link('mailto:hello@example.com', 'rosa@casa.test'), shown.value));
   expect(stored).toBe(link('mailto:rosa@casa.test', 'rosa@casa.test'));
 });
 

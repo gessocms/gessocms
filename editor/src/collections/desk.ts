@@ -8,16 +8,19 @@
 import { useEffect, useReducer } from 'preact/hooks';
 import { newId, OTHER_ACCOUNT, signedOut, type Problem } from '../api/queue';
 import type { Person, Side } from '../api/SaveStatus';
+import { Whereabouts } from '../api/whereabouts';
 import { hearDraft, hears, type Heard } from '../api/stream';
 import { abandoned, askAgain, hold, storage } from '../api/tabs';
+import { wasOf } from '../api/was';
 import { isRecord } from '../state/guards';
 import { edited, NEW } from '../state/standing';
 import type { Standing } from '../state/types';
 import { collectionsChanged, getCollection, getItem } from './api';
 import type { MediaItem } from '../media/api';
-import { same, startValues, type Choice, type Collection, type Content, type ItemDoc, type Value } from './model';
+import { same, startValues, type Choice, type Collection, type Content, type Data, type ItemDoc, type Value } from './model';
+import { begins, type Begins } from './own';
 import { propName, propText } from './words';
-import { itemJournals, ItemQueue, JOURNAL, valueOf, withEdits, type ItemJournal, type ItemTarget } from './wire';
+import { itemJournals, ItemQueue, JOURNAL, valueOf, withEdits, type ItemJournal, type ItemOp, type ItemTarget } from './wire';
 import { t } from '../words';
 
 /** Longest an item waits to open while edits left on this device are sent. */
@@ -52,11 +55,12 @@ export class OpenItem {
   private editor: Person | null = null;
   private pulling = false;
   private watchers = new Set<() => void>();
+  private whereabouts = new Whereabouts(() => (this.fresh || this.gone ? undefined : this.presence));
 
   constructor(
     public collection: Collection,
     doc: ItemDoc,
-    target: Pick<ItemTarget, 'fresh'>,
+    target: Pick<ItemTarget, 'fresh' | 'start'>,
     left?: ConstructorParameters<typeof ItemQueue>[2],
   ) {
     this.doc = doc;
@@ -78,6 +82,10 @@ export class OpenItem {
     this.learn(doc);
     if (!target.fresh) this.queue.synced(doc.revision);
     open.set(doc.id, this);
+  }
+
+  private get presence(): string {
+    return `/api/editor/items/${encodeURIComponent(this.id)}/presence?client=${tab}`;
   }
 
   get id(): string {
@@ -119,7 +127,12 @@ export class OpenItem {
   }
 
   private patches() {
-    return this.queue.waiting.map((batch) => batch.patch);
+    return this.queue.shown.map((batch) => batch.patch);
+  }
+
+  /** Whether a field holds several paragraphs. Two people can write in one of these. */
+  private isLong(prop: string, ...types: string[]): boolean {
+    return types.includes(this.collection.fields.find((field) => field.key === prop)?.type ?? '');
   }
 
   /** Remember names of things that a field may point at from now on. */
@@ -138,17 +151,26 @@ export class OpenItem {
     this.tell();
   }
 
-  set(prop: string, value: Value | undefined): void {
-    if (same(valueOf(this.content, prop) ?? null, value ?? null)) return;
-    const op = { id: this.id, prop, value };
+  /** `before` is what the control showed until now, where that can be older than what is known here. */
+  set(prop: string, value: Value | undefined, before?: string): void {
+    const now = valueOf(this.content, prop);
+    if (same(now ?? null, value ?? null)) return;
+    const op: ItemOp = { id: this.id, prop, value };
+    if (this.isLong(prop, 'richtext', 'longtext')) op.was = wasOf(before ?? String(now ?? ''), String(value ?? ''));
     this.content = withEdits(this.content, [[op]]);
     this.named();
     this.queue.push([op]);
   }
 
+  /** The paragraph that the cursor is in, for the others. */
+  writes(prop: string, paragraph: number): void {
+    if (prop === this.focused) this.whereabouts.at(`${prop}/${paragraph}`);
+  }
+
   focus(prop: string): void {
     if (prop === this.focused) return;
     this.focused = prop;
+    this.whereabouts.at(prop);
     if (this.queue.behind) return void this.pull();
     // The server may spell a value differently, for example without a space at its end.
     this.content = withEdits(this.doc, this.patches());
@@ -164,9 +186,11 @@ export class OpenItem {
     if (focused) {
       const value = valueOf(this.content, focused);
       if (!same(value, valueOf(next, focused))) {
-        // Words under the cursor stay until they are saved. The server then compares the two.
-        if (others) return this.tell();
-        next = withEdits(next, [[{ id: this.id, prop: focused, value }]]);
+        // An article takes in the paragraphs of others around the cursor, once its own words are all in `doc`.
+        const joins = this.isLong(focused, 'richtext') && !queue.waiting.length;
+        // Other words under the cursor stay until they are saved. The server then compares the two.
+        if (others && !joins) return this.tell();
+        if (!joins) next = withEdits(next, [[{ id: this.id, prop: focused, value }]]);
       }
     }
     const changed = others && !same(sorted(this.content), sorted(next));
@@ -204,7 +228,7 @@ export class OpenItem {
     const { queue } = this;
     const { ticks } = queue;
     try {
-      const res = await fetch(`/api/editor/items/${encodeURIComponent(this.id)}/presence?client=${tab}`, {
+      const res = await fetch(this.presence, {
         signal: AbortSignal.timeout(10_000),
       });
       this.offline = false;
@@ -216,7 +240,7 @@ export class OpenItem {
       this.signedOut = other ? OTHER : res.status === 401 ? signedOut(body, t('collections.desk.youre_signed_out_sign_in')) : undefined;
       if (other) open.forEach((each) => each.queue.stop(OTHER));
       else if (known) {
-        this.people = Array.isArray(body.people) ? (body.people as Person[]) : [];
+        this.met(body.people);
         this.editor = (body.editedBy as Person | null) ?? null;
         open.forEach((each) => each.queue.wake());
         if (queue.ticks === ticks) queue.notice(body.revision as number);
@@ -227,11 +251,16 @@ export class OpenItem {
     this.tell();
   }
 
+  private met(people: unknown): void {
+    this.people = Array.isArray(people) ? (people as Person[]) : [];
+    this.whereabouts.met(this.people.some(({ you }) => !you));
+  }
+
   /** Somebody did something, and the server says so at once. */
   heard(now: Heard): void {
     if (me() && now.user !== me()) return void this.poll();
     this.offline = false;
-    this.people = (now.people as Person[] | undefined) ?? [];
+    this.met(now.people);
     this.editor = (now.editedBy as Person | null) ?? null;
     const { queue } = this;
     if (queue.idle && now.revision === queue.base && isRecord(now.standing)) {
@@ -243,7 +272,7 @@ export class OpenItem {
 
   leave(): void {
     if (this.fresh) return;
-    void fetch(`/api/editor/items/${encodeURIComponent(this.id)}/presence?client=${tab}&leaving=true`, { keepalive: true }).catch(
+    void fetch(this.presence + '&leaving=true', { keepalive: true }).catch(
       () => {},
     );
   }
@@ -278,11 +307,14 @@ export class OpenItem {
     const names = { refs: this.refs, media: this.media };
     this.learn(clash.theirs);
     const text = (content: Content, prop: string) => propText(fields, prop, valueOf(content, prop), names) || t('collections.desk.empty');
-    return clash.overlaps.map(({ field }) => ({
-      what: propName(fields, field),
-      mine: text(this.content, field),
-      theirs: text(clash.theirs, field),
-    }));
+    const nothing = t('collections.desk.taken_out');
+    return clash.overlaps.flatMap(({ field }) => {
+      const what = propName(fields, field);
+      const places = clash.meetings.find((meeting) => meeting.field === field)?.places;
+      if (!places) return [{ what, mine: text(this.content, field), theirs: text(clash.theirs, field) }];
+      const words = (html: string) => propText(fields, field, html, names) || nothing;
+      return places.map(({ ours, theirs }) => ({ what, mine: words(ours), theirs: words(theirs) }));
+    });
   }
 
   /** Everything that is not saved, for pasting somewhere safe. */
@@ -329,14 +361,14 @@ function clip(text: string): string {
 }
 
 /** An item as it looks before the first edit reaches the server. */
-export function blank(collection: Collection, id: string): ItemDoc {
+export function blank(collection: Collection, id: string, own: Begins = {}): ItemDoc {
   return {
     id,
     collection_id: collection.id,
     site_id: collection.site_id,
     slug: '',
     title: '',
-    data: startValues(collection.fields),
+    data: { ...startValues(collection.fields), ...own.start },
     seo: {},
     state: 'draft',
     status: 'draft',
@@ -348,7 +380,7 @@ export function blank(collection: Collection, id: string): ItemDoc {
     live: null,
     path: null,
     problems: [],
-    refs: [],
+    refs: own.refs ?? [],
     media: [],
   };
 }
@@ -366,9 +398,9 @@ async function adopt(item: string): Promise<ItemJournal | undefined> {
   return { ...last, fresh: left.every((journal) => journal.fresh), items: left.flatMap((journal) => journal.items) };
 }
 
-function resume(collection: Collection, journal: ItemJournal, doc: ItemDoc): OpenItem {
+function resume(collection: Collection, journal: ItemJournal, doc: ItemDoc, start?: Data): OpenItem {
   const { client, items, fresh } = journal;
-  return new OpenItem(collection, doc, { fresh }, { client, items });
+  return new OpenItem(collection, doc, { fresh, start }, { client, items });
 }
 
 const settled = (item: OpenItem) =>
@@ -378,9 +410,10 @@ const settled = (item: OpenItem) =>
 export async function openFresh(collection: Collection, id: string): Promise<OpenItem> {
   const known = open.get(id);
   if (known) return known;
-  const journal = await adopt(id);
-  if (!journal) return new OpenItem(collection, blank(collection, id), { fresh: true });
-  const item = resume(collection, journal, blank(collection, id));
+  const [journal, own] = await Promise.all([adopt(id), begins(collection)]);
+  const { start } = own;
+  if (!journal) return new OpenItem(collection, blank(collection, id, own), { fresh: true, start });
+  const item = resume(collection, journal, blank(collection, id, own), start);
   await settled(item);
   return item;
 }

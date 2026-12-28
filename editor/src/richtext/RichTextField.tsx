@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { uploadMedia, toPicked, type MediaItem } from '../media/api';
+import { writingHere } from '../api/whereabouts';
 import { assist, assisted } from '../assist/offer';
 import type { MediaKind } from '../media/formats';
 import { unwrap, wrap } from './bare';
@@ -12,7 +13,7 @@ const named = (item: MediaItem): Picture => ({ ...toPicked(item), name: item.nam
 type Picker = typeof import('../media/MediaPicker')['MediaPicker'];
 type Ask<T> = (answer: T | null) => void;
 
-export type RichTextFieldProps = Pick<RichTextProps, 'label' | 'value' | 'onChange' | 'onUploading' | 'placeholder' | 'required' | 'mode' | 'onDone' | 'onUndo' | 'typed'> & {
+export type RichTextFieldProps = Pick<RichTextProps, 'label' | 'value' | 'onChange' | 'onUploading' | 'placeholder' | 'required' | 'mode' | 'onDone' | 'onUndo' | 'typed' | 'writers' | 'onPlace'> & {
   disabled?: boolean;
   error?: string | null;
   /**
@@ -27,12 +28,14 @@ export function RichTextField({ disabled = false, error, label, bare, ...props }
   const id = useId();
   const [Library, setLibrary] = useState<Picker | null>(null);
   const [asking, setAsking] = useState<MediaKind | 'link' | null>(null);
+  const [many, choose] = useState<MediaItem[] | null>(null);
   const [words, look] = useState('');
   const answer = useRef<Ask<never> | null>(null);
   const finish = (value: unknown) => {
     const reply = answer.current as Ask<unknown> | null;
     answer.current = null;
     setAsking(null);
+    choose(null);
     reply?.(value);
   };
   // Whoever waits for an answer gets one, also when the field goes away.
@@ -56,17 +59,24 @@ export function RichTextField({ disabled = false, error, label, bare, ...props }
   return (
     <div class="rt-field">
       <span class="rt-label">{label}{props.required && <span aria-hidden="true"> *</span>}</span>
+      {!!props.writers?.length && <span class="field-writers" role="status">{writingHere(props.writers.map(({ name }) => name))}</span>}
       <RichText {...props} value={bare ? wrap(props.value) : props.value}
-        onChange={bare ? (html) => props.onChange(unwrap(html)) : props.onChange}
+        onChange={bare ? (html, before) => props.onChange(unwrap(html), unwrap(before)) : props.onChange}
         label={label} readOnly={disabled} invalid={!!error} describedBy={error ? `${id}-error` : undefined}
         onUpload={async (file) => named(await uploadMedia(file, ''))}
         askAi={assisted() ? (text, part) => assist({ what: 'text', text, part, about: globalThis.__gesso?.store.getState().page?.name }) : undefined}
-        pickMedia={pickMedia} pickLink={(words = '') => {
+        pickMedia={pickMedia} pickMany={() => {
+          choose([]);
+          return pickMedia('image') as unknown as Promise<Picture[] | null>;
+        }} pickLink={(words = '') => {
           look(words);
           return ask<{ href: string; label: string }>('link');
         }} />
       {error && <span role="alert" id={`${id}-error`}>{error}</span>}
-      {asking && asking !== 'link' && Library && <Library kind={asking} onChoose={(item) => finish(named(item))} onClose={() => finish(null)} />}
+      {asking && asking !== 'link' && Library && (many
+        ? <Library kind="image" chosen={many.map(({ id }) => id)} onClose={() => finish(many.map(named))}
+          onChoose={(item) => choose((now) => now && (now.some(({ id }) => id === item.id) ? now.filter(({ id }) => id !== item.id) : [...now, item]))} />
+        : <Library kind={asking} onChoose={(item) => finish(named(item))} onClose={() => finish(null)} />)}
       {asking === 'link' && <LinkPicker words={words} onPick={finish} onClose={() => finish(null)} />}
     </div>
   );

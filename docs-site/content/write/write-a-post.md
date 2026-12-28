@@ -27,6 +27,7 @@ Open the arrow beside **Publish** and choose **On a day you choose…**. Pick a 
 ## What stands at the side
 
 - **Address.** Made from the title until you set one or publish. Gesso says at once when it is taken, and by what. An item that was public once keeps its address when you change the title, also while it is off the site. If you change the address, the old one leads to the new one.
+- **Author.** A new post begins with the author who has the name of your account. Nobody has it yet? **Add yourself** makes that author. After choosing somebody else, **Always begin with** that name keeps it for your next posts.
 - **References.** Type to search. An author or a tag that does not exist yet can be made right there.
 - **Pictures.** Choose from the library, upload, or drop files on the field. Drag a picture to another place in its gallery, or focus its handle and press the arrow keys. **Describe the picture** is for people who cannot see it.
 - **Files.** A file field takes everything the library does: documents, audio, video and pictures.
@@ -37,7 +38,7 @@ Open the arrow beside **Publish** and choose **On a day you choose…**. Pick a 
 
 The arrows at the top go to the previous and the next item of the list you came from.
 
-Two people can work on one item. Different fields are combined. When both changed the same field, Gesso shows both versions and asks which to keep.
+Two people can work on one item. Different fields and different paragraphs are combined. When both changed the same paragraph, Gesso shows both versions and asks which to keep. [Write together](@/write/together.md)
 
 ## Before it goes online
 

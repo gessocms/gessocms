@@ -8,7 +8,7 @@
 
 use super::editor_routes::{check_id, require_collection, require_site};
 use super::live::{self, Actor};
-use super::presence::{save_fail, valid_token};
+use super::presence::{save_fail, valid_token, written};
 use super::trash;
 use crate::auth::{AuthUser, Part};
 use crate::http::wire::{parse_fail, Fail, Res, Wire, WireBody};
@@ -30,6 +30,7 @@ use gesso_core::content::{
     SortKey, Target, MAX_SLUG_LEN, PUBLISHED_AT, SEO_KEYS,
 };
 use gesso_core::languages::validate_item_slug;
+use gesso_core::paragraphs::Was;
 use gesso_core::reach::Reach;
 use gesso_core::roles::Permission;
 use gesso_db::changes::SaveError;
@@ -37,6 +38,7 @@ use gesso_db::listing::{self, Choice, Counts, Listed, Want};
 use gesso_db::published::Approval;
 use gesso_db::revisions::Base;
 use gesso_db::standing::{self, Standing};
+use gesso_db::together::Written;
 use gesso_db::{approvals, audit, collections, items, own_roles, pending, translations, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -731,6 +733,13 @@ pub(crate) struct PatchItem {
     batch: Option<String>,
     /// Revision up to which the writer chose to overwrite what others changed.
     accept: Option<i64>,
+    /// Revision up to which the writer chose to leave what others changed. The
+    /// own version of it goes into the history.
+    yields: Option<i64>,
+    /// What texts of several paragraphs said before, by field key. With it, two
+    /// people can write in one text.
+    #[serde(default)]
+    was: BTreeMap<String, Was>,
     /// Account that made the edit.
     user: Option<String>,
 
@@ -767,12 +776,14 @@ impl PatchItem {
             && self.seo.as_ref().is_none_or(Map::is_empty)
     }
 
-    fn base(&self) -> Base<'_> {
+    fn base<'a>(&'a self, was: &'a [Written]) -> Base<'a> {
         Base {
             revision: self.base,
             client: self.client.as_deref(),
             batch: self.batch.as_deref(),
             accept: self.accept,
+            yields: self.yields,
+            was,
             exact: self.exact,
         }
     }
@@ -870,7 +881,7 @@ impl WireBody for PatchItem {
     fn validate(&self) -> Res<()> {
         let fields = self.set.is_some() || self.unset.is_some() || self.seo.is_some();
         if (self.data.is_some() && self.patch.is_some())
-            || (self.whole() && (fields || self.base.is_some()))
+            || (self.whole() && (fields || self.base.is_some() || !self.was.is_empty()))
         {
             return Err(parse_fail());
         }
@@ -958,7 +969,8 @@ async fn patch_item(
         check_date(&user, item.seo.get(PUBLISHED_AT), date)?;
     }
     let ops = body.ops(&item.id);
-    let saved = match live::save_item(&mut tx, actor, &item, ops, body.base()).await {
+    let was = written(&body.was, |key| (item.id.clone(), key.to_owned()));
+    let saved = match live::save_item(&mut tx, actor, &item, ops, body.base(&was)).await {
         Ok((_, saved)) => saved,
         Err(err) => {
             drop(tx);

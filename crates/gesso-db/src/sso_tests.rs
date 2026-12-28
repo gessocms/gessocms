@@ -269,9 +269,17 @@ async fn take(pool: &SqlitePool, step: Step) {
                 .unwrap();
         }
         Step::StopRequiring => sso::stop_requiring(pool, by("x")).await.unwrap(),
-        Step::Role(who, role) => {
-            refused(users::set_role(pool, Asked::Here, who, plain(role), None, audit).await)
-        }
+        Step::Role(who, role) => refused(
+            users::set_role(
+                pool,
+                Asked::Here,
+                who,
+                plain(role),
+                Default::default(),
+                audit,
+            )
+            .await,
+        ),
         Step::RemoveUser(who) => refused(users::remove(pool, Asked::Here, who, audit).await),
         Step::SetPassword(who) => {
             passwords::configure(

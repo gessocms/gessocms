@@ -49,6 +49,8 @@ Tried with exports that have the form of WordPress 6 and with a WordPress on the
 
 ## Page builders
 
+In posts, galleries, buttons and the Details block come in as such and can be edited in the text.
+
 Pages made with the block editor (Gutenberg), Elementor, Divi, WPBakery and Bricks come in as sections with headings, texts, pictures, buttons, columns, fold-out questions, tabs, lists, quotes and forms. Each of them can be edited here like any other. What has no counterpart, such as a countdown or a slider that moves by itself, is listed in the report. Its words and pictures stay where it had any.
 
 - **Custom fields** of Advanced Custom Fields become fields of the content type, rows of a repeater included. Fields of a page become blocks on that page, and layouts of flexible content become its sections.

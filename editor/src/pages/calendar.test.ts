@@ -41,3 +41,18 @@ it('shows a change for many locations on the days it begins and ends', () => {
     ['Easter hours', ends, 'A change for many ends', false],
   ]);
 });
+
+it('has what went online and the day until which a review is wanted, on the days of the site', () => {
+  const at = Date.parse('2027-03-02T09:00:00Z');
+  const standing = { public: false, pending: 'draft', review: 'in_review' } as never;
+  const found = plans({
+    schedules: [], online: [{ kind: 'item', id: 'p', title: 'Harbour', at }], wanted: [{ id: 'r', name: 'Spring', dueOn: '2027-03-04' }],
+    approvals: [{ kind: 'item', id: 'd', title: 'Prices', standing, dueOn: '2027-03-03' }, { kind: 'item', id: 'n', title: 'No day', standing }],
+  }, 'America/New_York');
+  expect(found.map(({ title, says, waits, allDay }) => [title, says, waits, !!allDay])).toEqual([
+    ['Harbour', 'Went online', false, false],
+    ['Prices', 'Review wanted by this day', false, true],
+    ['Spring', 'Review wanted by this day', false, true],
+  ]);
+  expect(dayIn('America/New_York', found[1].at)).toBe(Date.UTC(2027, 2, 3));
+});

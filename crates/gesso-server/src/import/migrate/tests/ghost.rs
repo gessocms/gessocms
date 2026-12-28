@@ -23,11 +23,11 @@ fn articles_keep_their_text_and_details() {
         "<p>A slow dough is <strong>less work</strong>, not more. See <a href=\"/starter-basics/\">the starter</a> first.</p>\
          <h2>The night before</h2>\
          <figure><img src=\"https://oak.example/content/images/2025/02/dough.jpg\" alt=\"Dough in a bowl\" width=\"1600\" height=\"1067\"><figcaption>After twelve hours</figcaption></figure>\
-         <blockquote><p>💡 Cold water <em>slows</em> it down.</p></blockquote>\
+         <aside data-tone=\"note\"><p>💡 Cold water <em>slows</em> it down.</p></aside>\
          <p><a href=\"https://grain.example/flour\">Flour, explained</a></p><p>Worth a read</p>\
-         <h4>Can I use rye?</h4><p>Up to a third.</p>\
+         <details><summary>Can I use rye?</summary><p>Up to a third.</p></details>\
          <figure data-embed=\"https://www.youtube.com/embed/dQw4w9WgXcQ?feature=oembed\"></figure>\
-         <p><a href=\"/about/\">About us</a></p>"
+         <p data-button=\"filled\"><a href=\"/about/\">About us</a></p>"
     );
     assert_eq!(post.excerpt.as_deref(), Some("A slow dough and a hot pot."));
     assert_eq!(post.seo.title.as_deref(), Some("Bread that keeps"));
@@ -69,8 +69,8 @@ fn both_document_formats_are_read_when_there_is_no_html() {
         "<p>Plain <em>slanted</em><br><a href=\"https://grain.example/\">linked</a></p>\
          <h3>Then</h3><ul><li>one</li><li>two</li></ul>\
          <figure><img src=\"https://oak.example/content/images/2019/06/old.png\" alt=\"\"><figcaption>Old</figcaption></figure><hr>\
-         <figure><img src=\"https://oak.example/content/images/2019/06/a.jpg\" alt=\"A\"></figure>\
-         <figure><img src=\"https://oak.example/content/images/2019/06/b.jpg\" alt=\"B\"></figure>\
+         <ul data-gallery=\"3\"><li><figure><img src=\"https://oak.example/content/images/2019/06/a.jpg\" alt=\"A\"></figure></li>\
+         <li><figure><img src=\"https://oak.example/content/images/2019/06/b.jpg\" alt=\"B\"></figure></li></ul>\
          <ul><li>last</li></ul>"
     );
 }
@@ -92,10 +92,7 @@ fn nothing_hidden_becomes_public() {
         note_lines(&b),
         [
             "Block/bookmark ×1",
-            "Block/button ×1",
-            "Block/callout ×1",
             "Block/header ×1",
-            "Block/toggle ×1",
             "Element/code injection ×1",
             "Element/form ×1",
             "ContentType/internal tag ×1",
@@ -184,15 +181,12 @@ fn cards_that_are_not_the_same_here_are_named_also_with_html() {
     let named = |names: &[&str]| -> Vec<(String, usize)> {
         names.iter().map(|name| ((*name).to_owned(), 1)).collect()
     };
-    assert_eq!(
-        one(serde_json::json!({ "html": html })),
-        named(&["button", "signup", "toggle"])
-    );
+    assert_eq!(one(serde_json::json!({ "html": html })), named(&["signup"]));
     let lexical = r#"{"root":{"children":[
         {"type":"signup","header":"Join"},{"type":"callout","calloutText":"Mind"},{"type":"email-cta","html":"<p>Hi</p>"},
         {"type":"image","src":"https://oak.example/a.jpg"}]}}"#;
     assert_eq!(
         one(serde_json::json!({ "lexical": lexical })),
-        named(&["callout", "email-cta", "signup"])
+        named(&["email-cta", "signup"])
     );
 }

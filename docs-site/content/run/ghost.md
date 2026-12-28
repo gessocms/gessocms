@@ -39,6 +39,6 @@ Gesso has no members, paid subscriptions or newsletters. If you live on those, s
 
 - **Take this import back** in the report removes everything it made.
 - **Pictures are missing:** the old site did not answer. Choose **Try again** in the report.
-- **A post looks bare:** the report names every card that was left out, such as a call to sign up, and every one that became something else, such as a button that is a link now.
+- **A post looks bare:** galleries, callouts, toggles and buttons come in as such, and can be edited in the post. The report names every card that was left out, such as a call to sign up, and every one that became something else, such as a product that is a heading, a text and a button now.
 
 Everything else is in [All about importing](@/run/import.md).

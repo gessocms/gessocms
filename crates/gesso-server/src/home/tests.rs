@@ -348,3 +348,61 @@ async fn an_approval_is_told_to_everybody_who_may_publish() {
     let calendar = editor.get(&window).await.expect(200).json();
     assert_eq!(calendar["ready"], json!([]));
 }
+
+/// The calendar has what went online by hand on its day, and until when
+/// somebody waits for a review of a release.
+#[tokio::test]
+async fn the_calendar_shows_what_went_online_and_by_when_a_release_is_wanted() {
+    let app = App::new().await;
+    let owner = app.person("ann", "owner").await;
+    app.person("ray", "reviewer").await;
+    let (hand, plan) = (app.page("hand").await, app.page("plan").await);
+    for page in [&hand, &plan] {
+        owner.publish(&format!("/pages/{page}")).await.expect(200);
+    }
+    let now = gesso_db::now_ms();
+    sqlx::query(
+        "INSERT INTO schedules (target_kind, target_id, actor, publish_at, due_at, status, revision)
+         VALUES ('page', ?, ?, '2026-01-01T00:00:00.000Z', ?, 'published', 1)",
+    )
+    .bind(&plan)
+    .bind(&owner.id)
+    .bind(now - 60_000)
+    .execute(&app.pool)
+    .await
+    .unwrap();
+    let release = json!({ "name": "Spring" });
+    let made = owner
+        .post("/sites/s/releases", release)
+        .await
+        .expect(201)
+        .json();
+    sqlx::query("UPDATE releases SET review = 'in_review', due_on = '2031-05-04' WHERE id = ?")
+        .bind(made["id"].as_str().unwrap())
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let window = |start: i64| {
+        let (site, end) = (crate::testkit::SITE, start + 2 * 86_400_000);
+        format!("/dashboard/calendar?site={site}&start={start}&end={end}")
+    };
+    let day = owner
+        .get(&window(now - 86_400_000))
+        .await
+        .expect(200)
+        .json();
+    let online = day["online"].as_array().unwrap();
+    assert_eq!(online.len(), 1, "a plan is shown once: {day}");
+    assert_eq!(
+        (&online[0]["id"], &online[0]["title"]),
+        (&json!(hand), &json!("hand"))
+    );
+    assert_eq!(day["moreOnline"], false);
+    assert_eq!(day["wanted"][0]["dueOn"], "2031-05-04");
+    let later = owner
+        .get(&window(now + 86_400_000))
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(later["online"], json!([]));
+}

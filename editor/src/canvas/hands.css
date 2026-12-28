@@ -8,6 +8,8 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 .bar { z-index: 1; display: flex; align-items: center; gap: 1px; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: 0 4px 16px var(--shade-2); white-space: nowrap; pointer-events: auto; user-select: none; -webkit-user-select: none; }
 .bar button { display: flex; align-items: center; gap: 6px; height: 30px; min-width: 30px; padding: 0 7px; border: 0; border-radius: 5px; background: none; }
 .bar button:hover { background: var(--wash); }
+.bar.words { z-index: 2; }
+.bar [aria-pressed=true] { background: var(--wash); color: var(--accent); }
 .bar .grip { cursor: grab; touch-action: none; color: var(--muted); }
 .bar .remove { color: var(--bad); }
 .bar .says { padding: 0 10px 0 7px; color: var(--muted); font-weight: 400; }

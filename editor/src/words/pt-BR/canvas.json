@@ -97,10 +97,6 @@
     "gesso not booted",
     "o gesso não foi iniciado"
   ],
-  "Canvas.link": [
-    "Link",
-    "Link"
-  ],
   "Canvas.load_pictures": [
     "Load pictures",
     "Carregar imagens"
@@ -334,6 +330,10 @@
   "embed.youtube_video": [
     "YouTube video",
     "Vídeo do YouTube"
+  ],
+  "format.selected_words": [
+    "Selected words",
+    "Palavras selecionadas"
   ],
   "frame.choose_what_this_block_shows": [
     "Choose what this block shows from an item",

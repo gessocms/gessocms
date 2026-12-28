@@ -46,6 +46,12 @@ pub(crate) fn files_stylesheet() -> impl Iterator<Item = &'static str> {
     rules(include_str!("files.css"))
 }
 
+/// What a page needs besides when its text has a gallery, a callout, text that
+/// folds out or a button.
+pub(crate) fn parts_stylesheet() -> impl Iterator<Item = &'static str> {
+    rules(include_str!("parts.css"))
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", bound(deserialize = "'de: 'static"))]
 struct Allowlist {
@@ -55,6 +61,9 @@ struct Allowlist {
     /// Extensions of library files that play.
     video: Vec<&'static str>,
     audio: Vec<&'static str>,
+    /// What a callout is for, and how a button looks.
+    tone: Vec<&'static str>,
+    button: Vec<&'static str>,
     sizes: Vec<&'static str>,
     rel: Vec<&'static str>,
     max_depth: usize,
@@ -73,6 +82,8 @@ enum Check {
     Audio,
     Blank,
     Bool,
+    Button,
+    Columns,
     Embed,
     Language,
     Link,
@@ -83,6 +94,7 @@ enum Check {
     Size,
     Span,
     Text,
+    Tone,
     Video,
 }
 
@@ -161,7 +173,7 @@ pub(crate) fn is_format(tag: &str) -> bool {
 
 /// Blocks that hold a line of text and no other block.
 fn is_text_block(tag: &str) -> bool {
-    matches!(tag, "p" | "pre" | "figcaption") || is_heading(tag)
+    matches!(tag, "p" | "pre" | "figcaption" | "summary") || is_heading(tag)
 }
 
 pub(crate) fn is_heading(tag: &str) -> bool {
@@ -482,6 +494,12 @@ fn accepted(check: Check, value: &str) -> Option<String> {
             .eq_ignore_ascii_case("_blank")
             .then(|| "_blank".to_owned()),
         Check::Bool => one_of(&["true", "false"]),
+        Check::Button => one_of(&list.button),
+        // How many pictures stand beside each other.
+        Check::Columns => {
+            let columns = value.parse::<u32>().unwrap_or(3).clamp(2, 5);
+            Some(columns.to_string())
+        }
         Check::Embed => parse_embed(value).map(|_| value.to_owned()),
         Check::Language => value
             .split_ascii_whitespace()
@@ -516,6 +534,7 @@ fn accepted(check: Check, value: &str) -> Option<String> {
         Check::Size => one_of(&list.sizes),
         Check::Span => number(100).filter(|n| n != "1"),
         Check::Text => Some(value.to_owned()),
+        Check::Tone => one_of(&list.tone),
     }
 }
 
@@ -768,6 +787,13 @@ impl Builder {
         let in_pre = self.block() == "pre";
         let full = self.stack.len() + self.formats.len() >= allowlist().max_depth;
         let mut attrs = clean_attrs(tag, raw);
+        // The line that is always there is one line: a heading in it is its words.
+        if self.block() == "summary" && (tag == "p" || is_heading(tag)) {
+            if !self.top().children.is_empty() {
+                self.text(" ");
+            }
+            return;
+        }
         match tag {
             "br" if in_pre => self.text("\n"),
             "br" => self.inline(Element::new(tag, attrs)),
@@ -824,6 +850,16 @@ impl Builder {
                 }
                 None => self.open_block("p", Vec::new()),
             },
+            "summary" => {
+                let walls = ["td", "th", "blockquote", "li", "figure", "aside"];
+                match self.find(&["details"], &walls) {
+                    Some(at) => {
+                        self.close_blocks(at + 1);
+                        self.push(tag, attrs);
+                    }
+                    None => self.open_block("p", Vec::new()),
+                }
+            }
             "ul" | "ol" => {
                 self.close_text();
                 if matches!(self.block(), "ul" | "ol") {
@@ -836,7 +872,10 @@ impl Builder {
             }
             "li" => {
                 self.close_formats(0);
-                match self.find(&["ul", "ol"], &["td", "th", "blockquote", "figure"]) {
+                match self.find(
+                    &["ul", "ol"],
+                    &["td", "th", "blockquote", "figure", "aside", "details"],
+                ) {
                     Some(at) => self.close_blocks(at + 1),
                     None => self.open_block("ul", Vec::new()),
                 }
@@ -921,9 +960,105 @@ fn finish(mut el: Element, parent: &Element) -> Vec<Piece> {
         tag if is_format(tag) && empty && parent.tag != "pre" => return Vec::new(),
         "thead" if !parent.children.is_empty() => el.tag = "tbody",
         "figure" => return finish_figure(el),
+        "aside" if el.children.iter().all(Piece::is_blank) => return Vec::new(),
+        "details" => return finish_details(el),
+        "p" if el.attr("data-button").is_some() => finish_button(&mut el),
+        "ul" if el.attr("data-gallery").is_some() => {
+            finish_gallery(&mut el);
+            // As when its pictures did not come along with an import.
+            if el.children.is_empty() {
+                return Vec::new();
+            }
+        }
         _ => {}
     }
     vec![Piece::Element(el)]
+}
+
+/// Text that folds out starts with the one line that is always there. It may be
+/// empty, while somebody still writes it.
+fn finish_details(mut el: Element) -> Vec<Piece> {
+    let mut line = None;
+    let mut rest = Vec::new();
+    for piece in std::mem::take(&mut el.children) {
+        match piece {
+            Piece::Element(c) if c.tag == "summary" && line.is_none() => line = Some(c),
+            Piece::Element(c) if c.tag == "summary" => {
+                rest.push(Piece::Element(Element { tag: "p", ..c }));
+            }
+            piece => rest.push(piece),
+        }
+    }
+    let line = line.unwrap_or_else(|| Element::new("summary", Vec::new()));
+    if line.children.iter().chain(&rest).all(Piece::shows_nothing) {
+        return Vec::new();
+    }
+    el.children = std::iter::once(Piece::Element(line)).chain(rest).collect();
+    vec![Piece::Element(el)]
+}
+
+/// A button is a line with one link and nothing else, and says it in plain
+/// words. Any other line is not one.
+fn finish_button(el: &mut Element) {
+    let mut inside = el.children.iter().filter(|piece| !piece.is_blank());
+    let link = match (inside.next(), inside.next()) {
+        (Some(only), None) => lone_link(only),
+        _ => None,
+    };
+    match link {
+        Some(link) => el.children = vec![Piece::Element(link)],
+        None => el.attrs.clear(),
+    }
+}
+
+/// The link in `piece` with its words, without the marks around and in it.
+fn lone_link(piece: &Piece) -> Option<Element> {
+    let Piece::Element(el) = piece else {
+        return None;
+    };
+    if el.tag != "a" {
+        let mut inside = el.children.iter().filter(|c| !c.is_blank());
+        let (Some(only), None) = (inside.next(), inside.next()) else {
+            return None;
+        };
+        return is_format(el.tag).then(|| lone_link(only))?;
+    }
+    el.attr("href")?;
+    let mut words = String::new();
+    words_into(&el.children, &mut words);
+    (!is_blank(&words)).then(|| Element {
+        children: vec![Piece::Text(words)],
+        ..Element::new("a", el.attrs.clone())
+    })
+}
+
+/// A gallery is a list of pictures, each with its own caption and link. A list
+/// with anything else in it is an ordinary one.
+fn finish_gallery(el: &mut Element) {
+    let mut shown = Vec::new();
+    for item in &el.children {
+        let Piece::Element(item) = item else { continue };
+        for piece in item.children.iter().filter(|piece| !piece.is_blank()) {
+            let figure = match piece {
+                Piece::Element(figure) if figure.tag == "figure" => figure.clone(),
+                _ => Element {
+                    children: picture(piece).into_iter().map(Piece::Element).collect(),
+                    ..Element::new("figure", Vec::new())
+                },
+            };
+            if !matches!(figure.children.first(), Some(piece) if picture(piece).is_some()) {
+                return el.attrs.clear();
+            }
+            shown.push(Element {
+                children: vec![Piece::Element(Element {
+                    attrs: Vec::new(),
+                    ..figure
+                })],
+                ..Element::new("li", Vec::new())
+            });
+        }
+    }
+    el.children = shown.into_iter().map(Piece::Element).collect();
 }
 
 /// The picture in `piece`: an image, or a link around one.
@@ -1051,6 +1186,8 @@ pub(crate) fn parse(input: &str) -> Vec<Piece> {
     let mut dropping: Option<(String, usize)> = None;
     // The film or recording whose content that is. A browser shows none of it.
     let mut player: Option<Element> = None;
+    // Whether each open `aside` is a callout. Another one is left out around its words.
+    let mut asides: Vec<bool> = Vec::new();
     while let Some(token) = tokens.next() {
         if let Some((name, depth)) = &mut dropping {
             match token {
@@ -1084,7 +1221,8 @@ pub(crate) fn parse(input: &str) -> Vec<Piece> {
         match token {
             Token::Text(text) => out.text(text),
             Token::End(name) => {
-                if let Some(tag) = known(&name) {
+                if name == "aside" && asides.pop() != Some(true) {
+                } else if let Some(tag) = known(&name) {
                     out.end(tag);
                 }
             }
@@ -1102,6 +1240,13 @@ pub(crate) fn parse(input: &str) -> Vec<Piece> {
                         _ => dropping = Some((name, 1)),
                     }
                 } else if let Some(tag) = known(&name) {
+                    if tag == "aside" {
+                        let callout = !clean_attrs(tag, &attrs).is_empty();
+                        asides.push(callout);
+                        if !callout {
+                            continue;
+                        }
+                    }
                     if is_player(tag) {
                         player = Some(Element::new(tag, clean_attrs(tag, &attrs)));
                         dropping = Some((name, 1));
@@ -1118,7 +1263,7 @@ pub(crate) fn parse(input: &str) -> Vec<Piece> {
 
 // ---------------------------------------------------------------- writing
 
-fn write_tag(tag: &str, attrs: &[(&'static str, String)], out: &mut String) {
+pub(crate) fn write_tag(tag: &str, attrs: &[(&'static str, String)], out: &mut String) {
     out.push('<');
     out.push_str(tag);
     for (name, value) in attrs {
@@ -1167,6 +1312,8 @@ pub(crate) struct Publisher<'a, 'i> {
     pub ids: &'a mut dyn Iterator<Item = Option<&'i str>>,
     /// The room of the text itself, where that is worked out.
     pub room: Option<crate::room::Room>,
+    /// How many pictures stand beside each other here. 0 outside of a gallery.
+    pub columns: u32,
 }
 
 /// The level and the words of the headings in rich text, in order.
@@ -1222,6 +1369,19 @@ impl Publisher<'_, '_> {
             }
             "li" if el.attr("data-checked").is_some() => self.task(el, out),
             "figure" => self.figure(el, out),
+            "ul" if el.attr("data-gallery").is_some() => self.gallery(el, out),
+            "aside" => {
+                let mut attrs = el.attrs.clone();
+                attrs.push(("role", "note".to_owned()));
+                write_tag("aside", &attrs, out);
+                self.pieces(&el.children, "aside", out);
+                close_tag("aside", out);
+            }
+            // Without a line to open it by, it stands there open.
+            "details" if nameless(el) => {
+                self.pieces(el.children.get(1..).unwrap_or_default(), parent, out);
+            }
+            "p" if el.attr("data-button").is_some() && gone_button(el, self.images) => {}
             "a" if leads_to_gone(el, self.images) => self.pieces(&el.children, parent, out),
             tag if is_heading(tag) => {
                 let id = self.ids.next().flatten();
@@ -1239,6 +1399,31 @@ impl Publisher<'_, '_> {
                 close_tag(tag, out);
             }
         }
+    }
+
+    fn gallery(&mut self, el: &Element, out: &mut String) {
+        let shown: Vec<&Element> = (el.children.iter())
+            .filter_map(|item| match item {
+                Piece::Element(item) => match item.children.first() {
+                    Some(Piece::Element(figure)) if !only_gone(figure, self.images) => Some(figure),
+                    _ => None,
+                },
+                Piece::Text(_) => None,
+            })
+            .collect();
+        if shown.is_empty() {
+            return;
+        }
+        let columns = el.attr("data-gallery").and_then(|n| n.parse().ok());
+        self.columns = columns.unwrap_or(3);
+        write_tag("ul", &el.attrs, out);
+        for figure in shown {
+            out.push_str("<li>");
+            self.figure(figure, out);
+            out.push_str("</li>");
+        }
+        close_tag("ul", out);
+        self.columns = 0;
     }
 
     /// The first line of a task names its checkbox.
@@ -1383,12 +1568,16 @@ impl Publisher<'_, '_> {
             _ => 100,
         };
         let room = self.room.map(|room| match share {
+            _ if self.columns > 0 => room.part_of_gallery(self.columns),
             100 => room,
             share => room.part_of_text(f32::from(share) / 100.0),
         });
         let sizes = match width {
             _ if room.is_some() => room.map(|room| room.sizes(width)).unwrap_or_default(),
             None => "100vw".to_owned(),
+            Some(w) if self.columns > 0 => {
+                format!("(max-width:600px) 50vw,min({}vw,{w}px)", 100 / self.columns)
+            }
             Some(w) if share < 100 => format!("(max-width:600px) 100vw,min({share}vw,{w}px)"),
             Some(w) => format!("(max-width:{w}px) 100vw,{w}px"),
         };
@@ -1401,6 +1590,16 @@ impl Publisher<'_, '_> {
         };
         crate::html::write_picture(out, asset, &asset.src, &view, self.first_image);
     }
+}
+
+/// Whether nobody wrote the line that text folds out from.
+fn nameless(details: &Element) -> bool {
+    matches!(details.children.first(), Some(Piece::Element(line)) if line.children.iter().all(Piece::shows_nothing))
+}
+
+/// Whether a button leads to a file that was deleted.
+fn gone_button(el: &Element, images: &BTreeMap<String, ImageAsset>) -> bool {
+    matches!(el.children.first(), Some(Piece::Element(link)) if leads_to_gone(link, images))
 }
 
 /// Whether `el`, which is directly in a figure, is the link to a file.
@@ -1522,6 +1721,10 @@ impl FeedText<'_> {
                 close_tag(el.tag, out);
             }
             "figure" if only_gone(el, self.images) => {}
+            "p" if el.attr("data-button").is_some() && gone_button(el, self.images) => {}
+            "details" if nameless(el) => {
+                self.pieces(el.children.get(1..).unwrap_or_default(), out);
+            }
             "a" if leads_to_gone(el, self.images) => self.pieces(&el.children, out),
             "a" => {
                 let href = self.full(el.attr("href").unwrap_or_default());
@@ -1753,6 +1956,20 @@ pub(crate) fn has_files(input: &str) -> bool {
     has
 }
 
+/// Whether `input` has a gallery, a callout, text that folds out or a button.
+pub(crate) fn has_parts(input: &str) -> bool {
+    let signs = ["data-gallery", "data-tone", "<details", "data-button"];
+    let mut has = false;
+    if signs.iter().any(|sign| input.contains(sign)) {
+        walk(&parse(input), &mut |el| {
+            has |= matches!(el.tag, "aside" | "details")
+                || el.attr("data-gallery").is_some()
+                || el.attr("data-button").is_some();
+        });
+    }
+    has
+}
+
 /// Whether `input` holds more than one line of formatted text. Only then does
 /// the published page need the rich text styles.
 pub(crate) fn has_blocks(input: &str) -> bool {
@@ -1878,6 +2095,7 @@ mod tests {
                 "tr" => matches!(parent, "thead" | "tbody"),
                 "td" | "th" => parent == "tr",
                 "figcaption" | "video" | "audio" => parent == "figure",
+                "summary" => parent == "details",
                 "table" => !inside("table") && !open.iter().any(|t| is_text_block(t)),
                 "a" => !inside("a"),
                 _ if is_format(name) || matches!(name, "br" | "img") => {
@@ -1952,10 +2170,12 @@ mod tests {
         ];
         let words = [
             "a",
+            "aside",
             "b",
             "blockquote",
             "br",
             "code",
+            "details",
             "em",
             "figcaption",
             "h2",
@@ -1972,6 +2192,7 @@ mod tests {
             "s",
             "strong",
             "sub",
+            "summary",
             "sup",
             "table",
             "tbody",
@@ -2150,6 +2371,11 @@ mod tests {
             "<figure data-embed='https://youtu.be/x\"><script>'>",
             "<figure data-size=small>",
             "<pre class=language-js>",
+            "<ul data-gallery=9>",
+            "<aside data-tone=tip>",
+            "<aside data-tone=\"tip' onclick=x>\">",
+            "<p data-button=filled>",
+            "<p data-button=outline>",
             "<code class='x language-c++'>",
             "<div>",
             "</div>",
@@ -2178,6 +2404,8 @@ mod tests {
             "allowfullscreen",
             "checked",
             "class",
+            "note",
+            "role",
             "decoding",
             "disabled",
             "div",
@@ -2222,6 +2450,7 @@ mod tests {
                 first_image: &mut first,
                 ids: &mut std::iter::empty(),
                 room: None,
+                columns: 0,
             }
             .write(&input, &mut published);
             // With the text and the values gone, only our own words are left.
@@ -2265,9 +2494,13 @@ mod tests {
             "td",
             "b",
             "figure",
+            "details",
+            "aside data-tone=tip",
+            "ul data-gallery=3",
             "svg",
         ] {
-            let html = format!("<{tag}>x").repeat(5_000) + &format!("</{tag}>").repeat(5_000);
+            let html = format!("<{tag}>x").repeat(5_000)
+                + &format!("</{}>", tag.split(' ').next().unwrap()).repeat(5_000);
             let out = clean(&html);
             assert!(inspect(&out) <= allowlist().max_depth + 3, "{tag}");
             assert_eq!(clean(&out), out, "{tag}");
@@ -2282,6 +2515,7 @@ mod tests {
             first_image: &mut first,
             ids: &mut std::iter::empty(),
             room: None,
+            columns: 0,
         }
         .write(html, &mut out);
         out
@@ -2301,6 +2535,58 @@ mod tests {
         assert!(html.contains("One  two") && html.contains(&kept), "{html}");
         let feed = for_feed(&text, &images, "https://a.test", "https://a.test/b/");
         assert!(!feed.contains(&src) && !feed.contains("Gone"), "{feed}");
+    }
+
+    #[test]
+    fn galleries_callouts_folds_and_buttons_are_published_without_a_script() {
+        let kept = format!("/media/{}.png", "e".repeat(64));
+        let gone = format!("/media/{}.png", "d".repeat(64));
+        let list = format!("/media/{}.pdf", "d".repeat(64));
+        let images = BTreeMap::from([
+            (
+                kept.clone(),
+                ImageAsset::new(kept.clone(), "").with_size(800, 600),
+            ),
+            (gone.clone(), ImageAsset::new("", "")),
+            (list.clone(), ImageAsset::new("", "")),
+        ]);
+        let shown = |src: &str| {
+            format!("<li><figure><img src=\"{src}\" alt=\"\"><figcaption>{src}</figcaption></figure></li>")
+        };
+        let gallery = format!(
+            "<ul data-gallery=\"4\">{}{}</ul>",
+            shown(&kept),
+            shown(&gone)
+        );
+        let html = publish(&gallery, &images);
+        assert!(!html.contains(&gone), "{html}");
+        assert_eq!(html.matches("<li>").count(), 1, "{html}");
+        let feed = for_feed(&gallery, &images, "https://a.test", "https://a.test/b/");
+        assert!(
+            feed.contains(&format!("https://a.test{kept}")) && !feed.contains("data-"),
+            "{feed}"
+        );
+        let nothing = format!("<ul data-gallery=\"4\">{}</ul>", shown(&gone));
+        assert_eq!(publish(&nothing, &images), "");
+
+        let fold = "<details><summary>How?</summary><p>So</p></details>";
+        assert_eq!(publish(fold, &images), fold);
+        let unnamed = "<details><summary> </summary><p>So</p></details>";
+        assert_eq!(publish(unnamed, &images), "<p>So</p>");
+        assert_eq!(
+            publish("<aside data-tone=\"tip\"><p>So</p></aside>", &images),
+            "<aside data-tone=\"tip\" role=\"note\"><p>So</p></aside>"
+        );
+        let button =
+            |href: &str| format!("<p data-button=\"filled\"><a href=\"{href}\">Go</a></p>");
+        assert_eq!(publish(&button("/x"), &images), button("/x"));
+        assert_eq!(publish(&button(&list), &images), "");
+        assert_eq!(for_feed(&button(&list), &images, "", ""), "");
+        // The words of all of them are found, counted and summed up.
+        assert_eq!(
+            rich_text_plain(&(fold.to_owned() + &button("/x"))),
+            "How? So Go"
+        );
     }
 
     #[test]
@@ -2443,6 +2729,11 @@ mod tests {
         assert_eq!(
             rich_text_plain("<h2>One</h2><p>two<br>three &amp; <b>fo</b>ur</p><ul><li>five</li><li>six</li></ul>"),
             "One two three & four five six"
+        );
+        // Search and other programs read what these hold too.
+        assert_eq!(
+            rich_text_plain("<ul data-gallery=\"2\"><li><figure><img src=\"/a.jpg\" alt=\"\"><figcaption>cat</figcaption></figure></li><li><figure><img src=\"/b.jpg\" alt=\"\"><figcaption>dog</figcaption></figure></li></ul><aside data-tone=\"tip\"><p>tip</p></aside><details><summary>more</summary><p>inside</p></details><p data-button=\"fill\"><a href=\"/x\">go</a></p>"),
+            "cat dog tip more inside go"
         );
     }
 

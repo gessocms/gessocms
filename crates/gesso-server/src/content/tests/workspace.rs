@@ -605,3 +605,49 @@ async fn an_address_of_the_site_opens_what_stands_there() {
         assert_eq!(to(path).await, "/editor/?tab=Pages", "{path}");
     }
 }
+
+/// Whoever writes finds their own author in a new post, once there is one with
+/// their name or they chose it.
+#[tokio::test]
+async fn an_account_has_an_entry_of_its_own() {
+    let desk = Desk::new().await;
+    let owner = &desk.owner;
+    let kit = json!({ "kit": "posts", "name": "Posts", "related": true });
+    let posts = owner
+        .post("/sites/s/collections", kit)
+        .await
+        .expect(201)
+        .json();
+    let of = format!("/collections/{}/own", posts["id"].as_str().unwrap());
+    let own = async || owner.get(&of).await.expect(200).json()["fields"]["author"].clone();
+    let people = own().await["collection"].as_str().unwrap().to_owned();
+    assert_eq!(own().await["item"], Value::Null);
+
+    let name = owner.get(&of).await.json()["name"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let add = async |name: &str| {
+        let made = json!({ "data": { "name": name } });
+        let made = owner
+            .post(&format!("/collections/{people}/items"), made)
+            .await;
+        made.expect(201).json()["id"].as_str().unwrap().to_owned()
+    };
+    add(&format!("{name} Longer")).await;
+    let same = add(&name.to_uppercase()).await;
+    assert_eq!(own().await["item"]["id"], same);
+    // Two with one name: nobody can tell which one it is.
+    add(&name).await;
+    assert_eq!(own().await["item"], Value::Null);
+
+    let other = add("A pen name").await;
+    let mine = format!("/collections/{people}/own");
+    owner.put(&mine, json!({ "item": other })).await.expect(200);
+    assert_eq!(own().await["item"]["title"], "A pen name");
+    owner.delete(&format!("/items/{other}")).await;
+    assert_eq!(own().await["item"], Value::Null, "it is in the trash");
+    let gone = owner.put(&mine, json!({ "item": other })).await;
+    gone.expect(422);
+    owner.put(&mine, json!({ "item": null })).await.expect(200);
+}

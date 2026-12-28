@@ -22,7 +22,7 @@ group = "Publishing"
 
 A release holds drafts and changes that belong together: pages, items, the look of the site, redirects, and pages that go offline. It has one review, one day and one button to publish, and visitors see all of it or nothing.
 
-Open **End date and release** in the publish panel, or in the **…** menu of a page or a post, to put one more thing in. For something that is online without changes, that puts taking it offline into the release. Under **Colors and fonts**, **Put it in a release** takes a new look along without showing it to visitors.
+Open **End date and release** in the publish panel, or in the **…** menu of a page or a post, to put one more thing in. For something that is online without changes, that puts taking it offline into the release. For several posts at once, tick them in their list and choose **More**, then **Put in a release**. What cannot go in is named with the reason, and the others are in. Under **Colors and fonts**, **Put it in a release** takes a new look along without showing it to visitors.
 
 ## Have it approved
 

@@ -51,10 +51,14 @@ A role is a set of named permissions. The server checks the permission on every 
 | Change the design: styles and structure of a page, colors, fonts, header, footer, new shared parts, layouts, content types and fields; import | yes | [if an owner allows it](#may-change-the-design) | | | |
 | Move pages and items to the trash; delete media and saved versions | yes | yes | | | |
 | Delete a page or an item for good | yes | | | | |
-| Read, download and delete form messages | yes | | | | |
+| Read, download and delete form messages | yes | [if an owner allows it](#may-read-form-messages) | | | |
 | Manage the team | yes | | | | |
 | Manage settings: mail, webhooks, plugins, deploys, backups, audit log | yes | | | | |
 | Publish without a required approval | yes | | | | |
+
+## May read form messages
+
+An owner decides for each editor whether they **May read form messages**, under **Settings → People** and when inviting somebody. It starts switched off. With it, **Messages** is in their menu, and they can read, download and delete what visitors sent, and ask for a mail when something arrives. Where the messages are sent, and deleting a form, stays with owners. Without it, **Messages** is not in the menu.
 
 ## May change the design
 

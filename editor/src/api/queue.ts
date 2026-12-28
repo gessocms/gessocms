@@ -27,6 +27,8 @@ export interface Seen {
   client?: string;
   batch?: string;
   accept?: number;
+  /** The author gave this up in favour of what others wrote until then. It only goes into the history. */
+  yields?: number;
   /** Whose edit it is. The server refuses it when somebody else is signed in by now. */
   user?: string;
 }
@@ -63,10 +65,18 @@ export interface Overlap {
   gone: boolean;
 }
 
+/** Of a text that two people changed: the paragraphs that both changed. */
+export interface Meeting {
+  node: string;
+  field: string;
+  places: { ours: string; theirs: string }[];
+}
+
 export interface Clash<D> {
   revision: number;
   by: { name: string; you: boolean } | null;
   overlaps: Overlap[];
+  meetings: Meeting[];
   /** The document as it is on the server. */
   theirs: D;
 }
@@ -139,6 +149,8 @@ export interface Wire<O, D, T extends Target> {
   arrived?(target: T): void;
   /** Why the server would refuse this edit, when that can be said without asking it. */
   refuse?(op: O): string | undefined;
+  /** A new edit takes the place of one that the server refused, so what stood there before is the same. */
+  replaces?(op: O, refused: O): void;
   /** Whether the server's name for an input means this edit. Only where the order of edits does not matter. */
   isFor?(op: O, field: string): boolean;
 }
@@ -170,7 +182,7 @@ function retryAfter(res: Response): number {
 }
 
 function readClash<D>(body: Record<string, unknown>, read: (body: Record<string, unknown>) => D | null): Clash<D> | null {
-  const { revision, overlaps, by } = body;
+  const { revision, overlaps, meetings, by } = body;
   const theirs = read(body);
   if (body.error !== 'conflict' || typeof revision !== 'number' || !theirs || !Array.isArray(overlaps)) return null;
   return {
@@ -179,6 +191,7 @@ function readClash<D>(body: Record<string, unknown>, read: (body: Record<string,
     overlaps: overlaps.filter(
       (o): o is Overlap => isRecord(o) && typeof o.node === 'string' && typeof o.field === 'string',
     ),
+    meetings: Array.isArray(meetings) ? (meetings as Meeting[]) : [],
     theirs,
   };
 }
@@ -252,12 +265,17 @@ export class Queue<O, D, T extends Target = Target> {
   ) {
     this.client = left?.client ?? newId();
     // A tab that crashed may have sent these. The ids make a second try safe, a changed batch would not be.
-    this.items = (left?.items ?? []).map(({ batch, client, patch, at, base, accept }) => ({ batch, client, patch, at, base, accept, tried: true }));
+    this.items = (left?.items ?? []).map(({ batch, client, patch, at, base, accept, yields }) => ({ batch, client, patch, at, base, accept, yields, tried: true }));
     if (left) this.write();
   }
 
   get waiting(): readonly Batch<O>[] {
     return [...this.refused, ...this.items];
+  }
+
+  /** Edits that belong on the screen: not those that were given up. */
+  get shown(): readonly Batch<O>[] {
+    return this.waiting.filter((batch) => batch.yields === undefined);
   }
 
   get idle(): boolean {
@@ -400,20 +418,28 @@ export class Queue<O, D, T extends Target = Target> {
   }
 
   /**
-   * Answer to a conflict: drop my edits where the two overlap and save the rest. The screen may show
-   * the dropped text a moment longer, so an edit made on top of it still counts as made on the old page.
+   * Answer to a conflict: leave what they wrote where the two overlap, and save the rest. What is given up
+   * goes to the server all the same, which keeps it in the history. The screen may show the dropped text a
+   * moment longer, so an edit made on top of it still counts as made on the old page.
    */
   useTheirs(): void {
     const clash = this.halt?.clash;
     if (!clash) return;
-    const theirs = new Set(clash.overlaps.map((o) => (o.gone ? o.node : `${o.node} ${o.field}`)));
-    this.drop(
-      (op) =>
-        !theirs.size ||
-        theirs.has(this.wire.nodeOf(op)) ||
-        theirs.has(this.nameOf(op)) ||
-        this.isLost(op, theirs),
-    );
+    const { overlaps, revision } = clash;
+    const gone = new Set(overlaps.filter((o) => o.gone).map((o) => o.node));
+    const theirs = new Set(overlaps.map((o) => `${o.node} ${o.field}`));
+    // There is nothing left that these could change, or no field that the server could compare.
+    this.drop((op) => gone.has(this.wire.nodeOf(op)) || this.isLost(op, gone) || (theirs.has(this.nameOf(op)) && !this.isField(op)));
+    const given = (op: O) => !theirs.size || theirs.has(this.nameOf(op));
+    this.items = this.items.flatMap((item, i) => {
+      const patch = item.patch.filter(given);
+      const rest = item.patch.filter((op) => !given(op));
+      if (!patch.length) return [item];
+      // It may have arrived under this name already. In part it would be another edit.
+      if (i && item.tried) return rest.length ? [item] : [{ ...item, yields: revision }];
+      const out = [{ ...item, patch, yields: revision, batch: newId() }];
+      return rest.length ? [...out, { ...item, patch: rest, batch: newId() }] : out;
+    });
     this.settle();
   }
 
@@ -473,6 +499,11 @@ export class Queue<O, D, T extends Target = Target> {
     return `${this.wire.nodeOf(op)} ${this.wire.fieldOf(op)}`;
   }
 
+  /** An edit of a value, not of where a block stands. */
+  private isField(op: O): boolean {
+    return this.wire.needs?.(op) === undefined && !this.wire.makes?.(op).length && this.wire.fieldOf(op) !== 'block';
+  }
+
   /** An edit goes where a block of `gone` was. */
   private isLost(op: O, gone: Set<string>): boolean {
     const needed = this.wire.needs?.(op);
@@ -494,6 +525,7 @@ export class Queue<O, D, T extends Target = Target> {
       }
       const patch = r.patch.filter((o) => this.nameOf(o) !== name);
       if (patch.length === r.patch.length) return [r];
+      this.wire.replaces?.(op, r.patch.find((o) => this.nameOf(o) === name)!);
       return patch.length ? [{ ...r, patch, batch: newId() }] : [];
     });
     return waits;

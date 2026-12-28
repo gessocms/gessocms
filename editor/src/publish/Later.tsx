@@ -1,4 +1,4 @@
-import { render, type RefObject } from 'preact';
+import { render, type ComponentChildren, type RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { request } from '../api/request';
@@ -142,7 +142,7 @@ function EndDate({ path, standing, starts, changed, hold }: {
 }
 
 /** Put something into a release that is not online yet, or into a new one. */
-export function PutIn({ siteId, entries, put, before, about }: {
+export function PutIn({ siteId, entries, put, before, about, said }: {
   siteId: string;
   /** What the server is sent. */
   entries: () => unknown;
@@ -150,7 +150,10 @@ export function PutIn({ siteId, entries, put, before, about }: {
   put: () => void;
   before?: () => Promise<void>;
   about?: string;
+  /** What to say afterwards about more than one, with the link to the release and what was left out. */
+  said?: (release: ComponentChildren, left: string[]) => ComponentChildren;
 }) {
+  const [left, leave] = useState<string[]>([]);
   const { value, error, reload } = useLoaded((signal) => listReleases(siteId, signal), [siteId]);
   const [into, choose] = useState<string>();
   const [name, write] = useState('');
@@ -160,7 +163,10 @@ export function PutIn({ siteId, entries, put, before, about }: {
   const first = useRef<(HTMLSelectElement & HTMLInputElement) | null>(null);
   // The end date comes before it, for whoever may choose one.
   useFirst(first, !!value && !can('publish'));
-  if (done) return <p role="status">{t('publish.Later.it_is_in_now_visitors', { a: <a href={releaseUrl(done.id)}><bdi>{done.name}</bdi></a> })}</p>;
+  if (done) {
+    const a = <a href={releaseUrl(done.id)}><bdi>{done.name}</bdi></a>;
+    return said ? <div role="status">{said(a, left)}</div> : <p role="status">{t('publish.Later.it_is_in_now_visitors', { a })}</p>;
+  }
   if (error) return <LoadError retry={reload}>{error}</LoadError>;
   if (!value) return <Skeleton label={t('publish.Later.loading')} lines={2} />;
   const open = value.releases.filter(({ state }) => state === 'open');
@@ -178,7 +184,8 @@ export function PutIn({ siteId, entries, put, before, about }: {
           reload();
           choose(release.id);
         }
-        await request(releasePath(release.id) + '/entries', { method: 'POST', body: entries() });
+        const now = await request<{ left?: string[] }>(releasePath(release.id) + '/entries', { method: 'POST', body: entries() });
+        leave(now.left ?? []);
         say(release);
         put();
       })().catch((cause: unknown) => {
@@ -246,6 +253,44 @@ export function Later({ kind, id, siteId, standing, release, starts, flush, chan
       </section>}
     </div>
   );
+}
+
+/** Rows that were ticked in a list go into one release. */
+export function TickedDialog({ siteId, items, ids, close }: Ticked & { close: (done: boolean) => void }) {
+  const [chosen, choose] = useState<string[]>();
+  const [error, fail] = useState('');
+  const [done, finish] = useState(false);
+  const { mayClose } = useUnsavedInside();
+  useEffect(() => {
+    ids().then(choose, (cause: unknown) => fail(messageOf(cause)));
+  }, []);
+  const most = 100;
+  return (
+    <Dialog title={t('publish.Later.put_items_in_a_release', { items })} class="later-dialog put-in" onDismiss={() => mayClose() && close(done)}>
+      {error ? <Problem>{error}</Problem> : !chosen ? <Skeleton label={t('publish.Later.loading')} lines={2} />
+        : chosen.length > most ? <p>{t('publish.Later.at_most', { most })}</p>
+        : <PutIn siteId={siteId} entries={() => ({ ticked: chosen })} put={() => finish(true)} said={(a, left) => <>
+          <p>{t('publish.Later.they_are_in', { a, count: chosen.length - left.length })}</p>
+          {left.length > 0 && <><p>{t('publish.Later.left_out')}</p><ul class="later-left">{left.map((why) => <li key={why}>{why}</li>)}</ul></>}
+        </>} />}
+    </Dialog>
+  );
+}
+
+export function openTicked({ closed, ...about }: Ticked & { closed: (done: boolean) => void }): void {
+  const place = document.body.appendChild(document.createElement('div'));
+  render(<TickedDialog {...about} close={(done) => {
+    render(null, place);
+    place.remove();
+    closed(done);
+  }} />, place);
+}
+
+export interface Ticked {
+  siteId: string;
+  /** Such as `3 posts`. */
+  items: string;
+  ids: () => Promise<string[]>;
 }
 
 /** What the dialog is about. */

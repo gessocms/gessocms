@@ -519,6 +519,7 @@ fn bodies(method: &Method, route: &str, half: &Half, at: &str) -> Vec<Value> {
             .map(|action| json!({ "action": action, "ids": [page] }))
             .to_vec(),
         "/api/editor/sites/{site_id}/pages/drafts" => vec![json!({ "ids": [page] })],
+        "/api/editor/collections/{id}/own" => vec![json!({ "item": item })],
         "/api/editor/media/{id}" => vec![json!({ "alt": "Changed" })],
         "/api/editor/pages" => vec![json!({ "title": "New", "slug": format!("{at}/new") })],
         "/api/editor/sites/{site_id}/ai/ask" => vec![

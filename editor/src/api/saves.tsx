@@ -10,7 +10,7 @@ import { findNode } from '../state/find';
 import { canEdit } from '../state/role';
 import { treeStamp } from '../state/history';
 import { applyPatch } from '../state/patch';
-import type { Page, Patch, Standing } from '../state/types';
+import type { Node, Page, Patch, Standing } from '../state/types';
 import { clipUtf8 } from '../layers/basics';
 import { textEditPatch } from '../layers/inlineEdit';
 import { withTarget } from '../layers/target';
@@ -21,6 +21,8 @@ import { newId, OTHER_ACCOUNT, signedOut as noSession, type Problem } from './qu
 import { SaveStatus, type Person } from './SaveStatus';
 import { hearDraft, hears, type Heard } from './stream';
 import { abandoned, askAgain, hold, storage } from './tabs';
+import { wasOf } from './was';
+import { Whereabouts, whoIsAt } from './whereabouts';
 import { t } from '../words';
 
 /** Longest a page waits to open while edits left on this device are sent. */
@@ -54,6 +56,10 @@ function start(host: GessoHost): Saves {
   let live: Live | undefined;
   let offline = false;
   let signedOut: Problem | undefined;
+  /** What the edits of this tab were made on. */
+  let seenRoot: Node | undefined;
+  const whereabouts = new Whereabouts(() => (queue ? presence(queue.target.page) : undefined));
+  const meet = () => whereabouts.met(!!live?.people.some(({ you }) => !you));
   let note = '';
   let noteTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -82,6 +88,7 @@ function start(host: GessoHost): Saves {
             fixed: globalThis.__gesso?.fixed,
             // Oneself in another window is nobody to wait for.
             people: live?.people.filter((person) => !person.you) ?? [],
+            here: whoIsAt(live?.people ?? [], typing?.id ?? store.getState().selection ?? '').map(({ name }) => name),
             note,
             noun: t('api.persist.page'),
             waiting: q.waiting.length,
@@ -173,6 +180,7 @@ function start(host: GessoHost): Saves {
     if (data.type === 'gesso:step' && typing) typing.gesture = name('type');
     if (data.type !== 'gesso:editing') return;
     typing = typeof data.id === 'string' ? { id: data.id, gesture: name('type') } : undefined;
+    if (typing) whereabouts.at(typing.id);
     if (!typing) catchUp();
   });
 
@@ -182,9 +190,10 @@ function start(host: GessoHost): Saves {
   const show = (raw: Page) => {
     const { page } = store.getState();
     if (!page || !queue || !host.isNode(raw.root)) return;
-    const next = overlay(raw, queue.waiting, applyPatch);
+    const next = overlay(raw, queue.shown, applyPatch);
     const changed = treeStamp(page.root) !== treeStamp(next.root);
     store.refresh(changed ? next : { ...next, root: page.root });
+    seenRoot = next.root;
     queue.synced(raw.revision);
     if (!changed) return;
     const by = live?.revision === raw.revision ? live?.editedBy : null;
@@ -253,6 +262,7 @@ function start(host: GessoHost): Saves {
       if (other) queues.forEach((each) => each.stop(OTHER));
       else if (q === queue && known) {
         live = body as unknown as Live;
+        meet();
         queues.forEach((each) => each.wake());
         if (q.ticks === ticks) q.notice(live.revision);
       }
@@ -282,6 +292,7 @@ function start(host: GessoHost): Saves {
     if (!q || now.id !== q.target.page || (host.user && now.user !== host.user)) return;
     offline = false;
     live = now as unknown as Live;
+    meet();
     if (q.idle && !q.waiting.length && now.revision === q.base && host.isRecord(now.standing)) {
       store.setStanding(now.id, now.standing as unknown as Standing);
     }
@@ -347,7 +358,8 @@ function start(host: GessoHost): Saves {
     }
     const q = queues.get(raw.id) ?? make(raw, raw.siteId);
     queue = q;
-    const page = q.problem ? raw : overlay(raw, q.waiting, applyPatch);
+    const page = q.problem ? raw : overlay(raw, q.shown, applyPatch);
+    seenRoot = page.root;
     q.synced(raw.revision);
     listen(raw.id);
     void poll();
@@ -379,7 +391,15 @@ function start(host: GessoHost): Saves {
     guarded: true,
     history: sessionStore(),
     open,
-    save: (patch) => queue?.push(patch),
+    save(patch) {
+      const before = seenRoot;
+      seenRoot = store.getState().page?.root;
+      queue?.push(patch.map((op) => {
+        const node = op.op === 'set' && op.prop === 'text' && before ? findNode(before, op.id) : null;
+        const { text, rich } = (node?.props ?? {}) as { text?: unknown; rich?: unknown };
+        return rich && typeof text === 'string' && op.op === 'set' && typeof op.value === 'string' ? { ...op, was: wasOf(text, op.value) } : op;
+      }));
+    },
     takeBack(change, redo, otherwise) {
       const q = queue;
       if (!q) return;
@@ -396,6 +416,14 @@ function start(host: GessoHost): Saves {
       writeHistory = write;
       historyTimer ??= setTimeout(rememberNow, HISTORY_MS);
     },
+  });
+  let chosen: string | null = null;
+  store.subscribe(() => {
+    const { selection } = store.getState();
+    if (selection === chosen) return;
+    chosen = selection;
+    whereabouts.at(selection ?? '');
+    if (live?.people.length) draw();
   });
   // The buttons read these from the store, which had nothing to undo until now.
   store.set({});

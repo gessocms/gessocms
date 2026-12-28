@@ -51,11 +51,13 @@ impl GroupRole {
     }
 }
 
-/// The switch for the design is on the person, and no group moves it.
+/// The switches for the design and for messages are on the person, and no group
+/// moves them.
 fn given(role: Role, id: Option<&String>, places: Option<&Vec<Place>>) -> Given {
     Given {
         role,
         design: false,
+        messages: false,
         role_id: id.cloned(),
         places: places.cloned(),
     }

@@ -2,7 +2,7 @@ import { dropCursor } from 'prosemirror-dropcursor';
 import { gapCursor } from 'prosemirror-gapcursor';
 import { closeHistory, history } from 'prosemirror-history';
 import { keymap } from 'prosemirror-keymap';
-import { Slice } from 'prosemirror-model';
+import { Slice, type Node } from 'prosemirror-model';
 import { EditorState, NodeSelection, Plugin, PluginKey, TextSelection, type Transaction } from 'prosemirror-state';
 import { tableEditing } from 'prosemirror-tables';
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view';
@@ -34,6 +34,38 @@ const holder = new Plugin<boolean>({
   },
 });
 
+export interface Writer {
+  name: string;
+  /** Counted from 0. Without it, somebody is somewhere in the text. */
+  paragraph?: number;
+}
+const writing = new PluginKey<DecorationSet>('writing');
+
+/** Mark the paragraphs that others write in. The marks move along with the text. */
+export function showWriters(view: EditorView, writers: readonly Writer[]) {
+  if (!view.isDestroyed) view.dispatch(view.state.tr.setMeta(writing, writers));
+}
+
+const writersIn = new Plugin<DecorationSet>({
+  key: writing,
+  state: {
+    init: () => DecorationSet.empty,
+    apply(tr, marks) {
+      const writers = tr.getMeta(writing) as readonly Writer[] | undefined;
+      if (!writers) return marks.map(tr.mapping, tr.doc);
+      const at = new Map<number, string[]>();
+      for (const { name, paragraph = NaN } of writers) if (paragraph < tr.doc.childCount) at.set(paragraph, [...(at.get(paragraph) ?? []), name]);
+      const found: Decoration[] = [];
+      tr.doc.forEach((node, pos, index) => {
+        const names = at.get(index);
+        if (names) found.push(Decoration.node(pos, pos + node.nodeSize, { class: 'rt-writer', 'data-writer': names.join(', ') }));
+      });
+      return DecorationSet.create(tr.doc, found);
+    },
+  },
+  props: { decorations: (state) => writing.getState(state) },
+});
+
 /** Hints in empty lines: what to write in an empty document, and how to add a block. */
 const hints = (first: () => string) =>
   new Plugin({
@@ -48,7 +80,7 @@ const hints = (first: () => string) =>
         const line = $from.parent;
         if (!empty || !$from.depth || line.content.size) return null;
         if (line.type === schema.nodes.heading) return hint($from.before(), 2, t('richtext.view.heading'));
-        return line.type === schema.nodes.paragraph && $from.depth === 1 ? hint($from.before(), 2, t('richtext.view.write_or_type_to_add')) : null;
+        return line.type === schema.nodes.paragraph && ($from.depth === 1 || $from.node(-1).type === schema.nodes.details) ? hint($from.before(), 2, t('richtext.view.write_or_type_to_add')) : null;
       },
     },
   });
@@ -126,6 +158,7 @@ export function createView(options: ViewOptions): EditorView {
         tableEditing(),
         finder,
         holder,
+        writersIn,
         hints(options.placeholder),
       ],
     }),
@@ -157,20 +190,71 @@ function clearOfBars(view: EditorView): boolean {
   return false;
 }
 
-/** Show a value that came from outside, changing only what differs. Undo passes over it. */
+/** Longest table for finding what two texts have in common: a thousand paragraphs that all differ. */
+const MAX_CELLS = 1_000_000;
+
+/** Which children of `a` became which of `b`: `[from, to, from, to]`, in order. */
+function changed(a: Node, b: Node): [number, number, number, number][] {
+  let head = 0;
+  while (head < a.childCount && head < b.childCount && a.child(head).eq(b.child(head))) head++;
+  let [m, n] = [a.childCount, b.childCount];
+  while (m > head && n > head && a.child(m - 1).eq(b.child(n - 1))) [m, n] = [m - 1, n - 1];
+  if (m === head && n === head) return [];
+  const [rows, wide] = [m - head, n - head + 1];
+  if (m === head || n === head || rows * wide > MAX_CELLS) return [[head, m, head, n]];
+  const same = (i: number, j: number) => a.child(head + i).eq(b.child(head + j));
+  const best = new Uint32Array((rows + 1) * wide);
+  for (let i = rows - 1; i >= 0; i--) {
+    for (let j = wide - 2; j >= 0; j--) best[i * wide + j] = same(i, j) ? best[(i + 1) * wide + j + 1]! + 1 : Math.max(best[(i + 1) * wide + j]!, best[i * wide + j + 1]!);
+  }
+  const out: [number, number, number, number][] = [];
+  let [i, j] = [0, 0];
+  while (i < rows || j < wide - 1) {
+    if (i < rows && j < wide - 1 && same(i, j)) {
+      [i, j] = [i + 1, j + 1];
+      continue;
+    }
+    const [from, to] = [i, j];
+    while (i < rows || j < wide - 1) {
+      if (i < rows && j < wide - 1 && same(i, j)) break;
+      if (i < rows && (j === wide - 1 || best[(i + 1) * wide + j]! >= best[i * wide + j + 1]!)) i++;
+      else j++;
+    }
+    out.push([head + from, head + i, head + to, head + j]);
+  }
+  return out;
+}
+
+/**
+ * Show a value that came from outside, changing only the paragraphs that differ, so that the cursor stays
+ * where it is in another one. Undo passes over it.
+ */
 export function showValue(view: EditorView, html: string) {
   const next = parse(html);
   const { doc, tr } = view.state;
-  const start = doc.content.findDiffStart(next.content);
-  if (start === null) return;
-  const end = doc.content.findDiffEnd(next.content);
-  let { a, b } = end ?? { a: doc.content.size, b: next.content.size };
-  const overlap = start - Math.min(a, b);
-  if (overlap > 0) {
-    a += overlap;
-    b += overlap;
+  const starts: number[] = [];
+  doc.forEach((_, pos) => starts.push(pos));
+  starts.push(doc.content.size);
+  // From the end, so that the positions before it stay right.
+  for (const [from, to, first, last] of changed(doc, next).reverse()) {
+    const pairs = to - from === last - first;
+    for (let n = pairs ? to - from - 1 : 0; n >= 0; n--) {
+      const [a, b] = [pairs ? doc.child(from + n) : undefined, pairs ? next.child(first + n) : undefined];
+      const start = a && b && a.isTextblock && a.sameMarkup(b) ? a.content.findDiffStart(b.content) : null;
+      if (!a || !b || start === null) {
+        const nodes: Node[] = [];
+        for (let k = pairs ? first + n : first; k < (pairs ? first + n + 1 : last); k++) nodes.push(next.child(k));
+        tr.replaceWith(starts[pairs ? from + n : from]!, starts[pairs ? from + n + 1 : to]!, nodes);
+        continue;
+      }
+      let { a: end, b: endNext } = a.content.findDiffEnd(b.content)!;
+      const overlap = start - Math.min(end, endNext);
+      if (overlap > 0) [end, endNext] = [end + overlap, endNext + overlap];
+      const at = starts[from + n]! + 1;
+      tr.replace(at + start, at + end, b.slice(start, endNext));
+    }
   }
-  view.dispatch(tr.replace(start, a, next.slice(start, b)).setMeta('addToHistory', false).setMeta('fromOutside', true));
+  if (tr.docChanged) view.dispatch(tr.setMeta('addToHistory', false).setMeta('fromOutside', true));
 }
 
 /** Put a text in the place of the selection, or of everything. It is one step for undo. */

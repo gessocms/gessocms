@@ -1,6 +1,6 @@
 import { Schema, type Attrs, type DOMOutputSpec, type MarkSpec, type Node, type NodeSpec } from 'prosemirror-model';
 import { tableNodes } from 'prosemirror-tables';
-import { count, embedUrl, fileKind, languageOf, linkOf, mediaId, relOf, SIZES } from './allow';
+import { count, embedUrl, fileKind, languageOf, linkOf, LOOKS, mediaId, relOf, SIZES, TONES } from './allow';
 import { t } from '../words';
 
 /**
@@ -73,6 +73,61 @@ const nodes: Record<string, NodeSpec> = {
     parseDOM: [{ tag: 'blockquote' }],
     toDOM: () => ['blockquote', 0],
   },
+  callout: {
+    attrs: { tone: { default: 'note' } },
+    content: 'block+',
+    group: 'block flow',
+    defining: true,
+    parseDOM: [
+      {
+        tag: 'aside[data-tone]',
+        getAttrs: (el) => {
+          const tone = attr(el, 'data-tone')?.trim() ?? '';
+          return TONES.includes(tone) ? { tone } : false;
+        },
+      },
+    ],
+    toDOM: ({ attrs }) => ['aside', { 'data-tone': attrs.tone, role: 'note' }, 0],
+  },
+  // Text that folds out: the line that is always there, and what it opens. `html.ts` sees to it
+  // that there is one such line and that it comes first.
+  details: {
+    content: 'summary block+',
+    group: 'block flow',
+    defining: true,
+    parseDOM: [{ tag: 'details' }],
+    toDOM: () => ['details', 0],
+  },
+  summary: {
+    content: 'inline*',
+    isolating: true,
+    defining: true,
+    parseDOM: [{ tag: 'summary' }],
+    toDOM: () => ['summary', 0],
+  },
+  // A line with one link. Its words are the content, and say the same everywhere: no marks.
+  button: {
+    attrs: { href: {}, rel: { default: null }, target: { default: null }, look: { default: 'filled' } },
+    content: 'text*',
+    marks: '',
+    group: 'block flow',
+    isolating: true,
+    parseDOM: [
+      {
+        tag: 'p[data-button]',
+        priority: 60,
+        contentElement: (el) => (el as Element).querySelector('a')!,
+        getAttrs: (el) => {
+          const look = attr(el, 'data-button')?.trim() ?? '';
+          const link = el.querySelector('a');
+          const to = linkAttrs(link);
+          const words = (of: Element | null) => of?.textContent?.trim();
+          return LOOKS.includes(look) && to.href && words(link) && words(link) === words(el) && !el.querySelector('img') ? { ...to, look } : false;
+        },
+      },
+    ],
+    toDOM: ({ attrs }) => ['p', { 'data-button': attrs.look }, ['a', linkDom(attrs), 0]],
+  },
   code_block: {
     attrs: { language: { default: '' } },
     content: 'text*',
@@ -120,6 +175,7 @@ const nodes: Record<string, NodeSpec> = {
   figure: {
     attrs: {
       ...imageSpec,
+      src: { default: '' },
       size: { default: null },
       href: { default: null },
       rel: { default: null },
@@ -140,6 +196,22 @@ const nodes: Record<string, NodeSpec> = {
       const img: DOMOutputSpec = mediaId(src) ? imageDom(attrs) : ['img', { 'data-upload': upload, src: src || null, alt }];
       return ['figure', { 'data-size': attrs.size }, attrs.href ? ['a', linkDom(attrs), img] : img, ['figcaption', 0]];
     },
+  },
+  // Pictures beside each other, each with a caption and a link of its own.
+  gallery: {
+    attrs: { columns: { default: 3 } },
+    content: 'figure+',
+    group: 'block flow',
+    isolating: true,
+    parseDOM: [
+      {
+        tag: 'ul[data-gallery]',
+        priority: 60,
+        contentElement: (el) => pictures(el as HTMLElement) as HTMLElement,
+        getAttrs: (el) => pictures(el) && { columns: Math.min(5, Math.max(2, count(attr(el, 'data-gallery'), 99) ?? 3)) },
+      },
+    ],
+    toDOM: ({ attrs }) => ['ul', { 'data-gallery': attrs.columns }, 0],
   },
   // A film or a recording, which plays where it stands, or a file to open. `name` is what
   // a player is called, and what is written on the link to a file.
@@ -220,6 +292,20 @@ function figureAttrs(figure: HTMLElement | null, img: HTMLElement | null) {
   const image = imageAttrs(img) ?? { src: /^https?:/i.test(src) ? src : '', alt: attr(img, 'alt') ?? '', upload };
   if (!image.src && !upload) return false;
   return { ...image, size: figure && sizeOf(figure), ...linkAttrs(img.closest('a')) };
+}
+
+/** The figures of a gallery in a box of their own, or false when the list holds anything else. */
+function pictures(list: HTMLElement): HTMLElement | false {
+  const rest = list.cloneNode(true) as HTMLElement;
+  const box = list.ownerDocument.createElement('div');
+  for (const el of rest.querySelectorAll<HTMLElement>('figure,img')) {
+    if (!rest.contains(el)) continue;
+    const img = el.localName === 'img' ? el : el.querySelector('img');
+    const top = el.localName === 'img' ? el.closest('a') ?? el : el;
+    if (!figureAttrs(null, img) || el.hasAttribute('data-embed') || el.querySelector('video,audio') || top.localName === 'a' && top.textContent!.trim()) return false;
+    box.append(top);
+  }
+  return !!box.firstChild && !rest.textContent!.trim() && !rest.querySelector('video,audio,hr') && box;
 }
 
 /** The link to a file that a figure is about, when nothing else is in it. */

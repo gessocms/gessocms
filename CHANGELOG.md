@@ -38,7 +38,8 @@ There is no release yet. This is what the first one will contain.
 
 - A visual editor: click the page to change it, with layers, undo, named
   versions and a visual comparison. Every screen follows the text size that is
-  set in the browser.
+  set in the browser. Words that are selected in any text or heading become
+  bold, italic or a link right there, also on a phone.
 - 48 ready-made sections, and lists, quotes, tables, tabs, code, recordings,
   empty space, breadcrumbs, a table of contents and a search box as blocks.
   Maps, films and calendars of other websites can wait until a visitor asks for
@@ -124,6 +125,9 @@ There is no release yet. This is what the first one will contain.
   views, and an item editor that saves while you type. Those made from a
   template have the names of their fields in the language that you chose for the
   editor.
+- Articles can hold galleries, callouts, text that folds out and buttons, without
+  JavaScript for visitors. The API takes them, and imports from WordPress, Ghost
+  and Markdown keep them.
 - A site can have several languages: pages, posts, shared parts, the menu and
   forms are translated beside their originals, with what is missing and what
   changed since. Each language has its own addresses, feeds, search file and
@@ -195,16 +199,27 @@ There is no release yet. This is what the first one will contain.
   once it leads to the site, and the address of the editor until then.
 - Reviews, required approval, scheduled publishing, comments and mentions. The
   draft of a colleague is approved in a bar below its text, which stays open for
-  corrections. **Approve and publish** is one step.
+  corrections. **Approve and publish** is one step. In a second round it shows
+  what is new since your last look, below what you asked for, and whoever has the
+  draft open sees each step at once.
 - Reviewers and a day can be chosen for a review, and a draft can be compared
   with what was approved last. Whoever may comment can suggest another text for
   a block or a field.
+- A planned draft that somebody goes on writing says that the plan is older.
+  **Use this version at the planned time** takes the new text along, and the
+  notice on Home names what was written later and is not online.
 - Releases: drafts, a new look, redirects and pages that go offline, with one
-  review, one day, one button to publish and one way back.
+  review, one day, one button to publish and one way back. Posts that are ticked
+  in their list go in together.
+- A new post begins with the author who has the name of the account, and the
+  calendar shows what went online and by when a review is wanted.
 - A day on which a page or an item goes offline by itself, also for one that is
   online and has nothing to publish. The calendar moves
   what is planned to another day, by dragging or with the keyboard, and shows
   releases, end dates, reviews that are due and drafts that are approved.
+- Two people write in one article or in one text of a page: their paragraphs are
+  put together, and it says who is writing where. When both changed the same
+  paragraph, one of them chooses, and the other version stays in the history.
 - Changes and comments of others appear at once, on one connection for each tab
   that ends when nobody looks at the tab.
 - Preview links also lead to a website that you built yourself, once you say
@@ -264,6 +279,8 @@ There is no release yet. This is what the first one will contain.
   on the whole site or for some pages, content types and items only. The manager
   of a branch then writes and publishes that branch and nothing else. Groups of
   the identity provider can give these roles too.
+- An owner can let an editor read form messages. For everybody else **Messages**
+  is not in the menu.
 - **Forgot your password?** on the sign-in page, where the site can send mail.
   The answer does not say who has an account.
 - An invitation can say whom it is for, so that several open ones can be told

@@ -18,6 +18,7 @@ import { laterTitle } from './moreLater';
 import { along, checksOf, chosenAtFirst, isMoved, isUnseen, olderText, rememberLeft, sorted, stillChosen, worstOf, type Belongs, type Checks, type Finding, type Others } from './checks';
 import { othersText } from './others';
 import { releaseUrl } from './releases';
+import { useRound } from './round';
 import { follows } from './plan';
 import { loadZone, plannedText, siteZone } from './siteZone';
 import { waits } from './standing';
@@ -102,6 +103,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
   const again = () => retry((n) => n + 1);
   // The edits it waited for are saved, so it goes on by itself.
   useArrived(failed, again);
+  useRound(id, () => !busy && again());
 
   /** Run something the buttons do, and say here what went wrong. */
   async function run(what: 'go' | 'other', work: () => Promise<void>) {
@@ -257,6 +259,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
       {ready && open && !release && (
         <When time={time} set={(next) => { errors.clear(); setTime(next); }} plan={plan} approval={approval} due={subject.due} disabled={!!busy} errors={errors}>
           {stopped_plan && <Button disabled={!!busy} onClick={() => void keep(stopped_plan)}>{t('publish.when.keep')}</Button>}
+          {planned?.current === false && isAhead(planned) && <Button disabled={!!busy} onClick={() => void keep(planned)}>{t('publish.when.use')}</Button>}
           {planned && <div class="panel-off">
             <Button disabled={!!busy} onClick={() => void callOff(false)}>{t('publish.when.off')}</Button>
             {!!planned.with?.length && <Button disabled={!!busy} onClick={() => void callOff(true)}>{t('publish.when.offAll', { n: planned.with.length + 1 })}</Button>}

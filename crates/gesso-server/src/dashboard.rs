@@ -154,9 +154,19 @@ async fn calendar(
     let at = (window.site.as_str(), window.start, window.end);
     let due = dashboard::due(&state.pool, at.0, at.1, at.2, &reach).await?;
     let ending = dashboard::ending(&state.pool, at.0, at.1, at.2, &reach).await?;
-    let releases = match reach.is_limited() {
-        true => Vec::new(),
-        false => dashboard::releases_due(&state.pool, at.0, at.1, at.2).await?,
+    let mut online = dashboard::online(&state.pool, at.0, at.1, at.2, &reach).await?;
+    let more = online.len() > dashboard::ONLINE;
+    online.truncate(dashboard::ONLINE);
+    let online: Vec<Value> = online
+        .iter()
+        .map(|one| json!({ "kind": one.about.kind, "id": one.about.id, "title": one.about.title, "at": one.at }))
+        .collect();
+    let (releases, wanted) = match reach.is_limited() {
+        true => Default::default(),
+        false => (
+            dashboard::releases_due(&state.pool, at.0, at.1, at.2).await?,
+            dashboard::releases_wanted(&state.pool, at.0).await?,
+        ),
     };
     let waiting = dashboard::in_review(&state.pool, at.0, &reach).await?;
     let approved = dashboard::ready(&state.pool, at.0, &reach).await?;
@@ -200,7 +210,7 @@ async fn calendar(
     }
     Ok(Json(json!({
         "schedules": starts, "ends": ends, "releases": releases, "approvals": approvals,
-        "ready": ready, "many": many,
+        "ready": ready, "many": many, "online": online, "moreOnline": more, "wanted": wanted,
     })))
 }
 

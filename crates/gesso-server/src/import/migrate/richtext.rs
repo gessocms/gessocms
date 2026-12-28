@@ -5,7 +5,8 @@
 //! `strong em u s code mark sub sup a br`. A picture is always
 //! `<figure><img …></figure>`, an embed always `<figure data-embed="…">`. Films,
 //! recordings and files of the old site are a `video`, an `audio` or a link in a
-//! figure of their own.
+//! figure of their own. Galleries, callouts, text that folds out and buttons have
+//! the form that `richtext.json` of gesso-render gives them.
 
 use super::assets::Assets;
 use super::infer;
@@ -33,6 +34,7 @@ pub fn clean_nodes(nodes: &[Node], size: usize, options: Options, assets: &mut A
         autop: options.autop,
         open_blocks: 0,
         language: None,
+        button: None,
         // Formatting that spans many paragraphs is repeated in each of them.
         // This bounds what repetition can add.
         repeat: size + 64 * 1024,
@@ -65,6 +67,25 @@ enum Block {
         caption: Option<String>,
     },
     List(String),
+    /// Figures, each of them a picture.
+    Gallery {
+        columns: usize,
+        pictures: Vec<Block>,
+    },
+    Button {
+        look: &'static str,
+        /// The link with its words.
+        link: String,
+    },
+    /// The line that is always there, and what it opens.
+    Fold {
+        line: String,
+        inside: Vec<Block>,
+    },
+    Callout {
+        tone: &'static str,
+        inside: Vec<Block>,
+    },
     Other(String),
 }
 
@@ -188,6 +209,8 @@ struct Cleaner<'a> {
     open_blocks: usize,
     /// Language named by the block around a code sample.
     language: Option<String>,
+    /// How the button looks that the current element is about.
+    button: Option<&'static str>,
     repeat: usize,
 }
 
@@ -368,11 +391,129 @@ impl Cleaner<'_> {
         if new_tab {
             attrs.push_str(" target=\"_blank\"");
         }
+        // The buttons of WordPress and Ghost. In a link there is no other one.
+        let look = self.button.or_else(|| {
+            let is_button = e.has_class("wp-block-button__link") || e.has_class("kg-btn");
+            is_button.then_some("filled")
+        });
+        if let Some(look) = look.filter(|_| !f.line.want.iter().any(|m| m.tag == "a")) {
+            let words = one_line(&markup::text_of(&e.children));
+            if !words.is_empty() {
+                self.flush(f);
+                let link = format!("<a{attrs}>{}</a>", markup::escape_text(&words));
+                f.blocks.push(Block::Button { look, link });
+                return;
+            }
+        }
         self.marked(Mark { tag: "a", attrs }, &e.children, f);
     }
 
+    /// Several pictures beside each other. When anything else is among them,
+    /// everything follows one after the other.
+    fn gallery(&mut self, e: &Element, f: &mut Flow) {
+        self.flush(f);
+        let is_caption = |n: &Node| matches!(n, Node::Element(c) if c.tag == "figcaption");
+        let mut pictures = Vec::new();
+        let mut captions = Vec::new();
+        for node in &e.children {
+            let one = std::slice::from_ref(node);
+            if is_caption(node) {
+                captions.extend(self.inline(one).map(|html| Block::Text { tag: "p", html }));
+                continue;
+            }
+            for block in self.flow(one) {
+                match block {
+                    Block::Gallery {
+                        pictures: inside, ..
+                    } => pictures.extend(inside),
+                    block => pictures.push(block),
+                }
+            }
+        }
+        let own = e.attr("data-gallery");
+        let is_picture =
+            |b: &Block| matches!(b, Block::Figure { html, .. } if html.contains("<img "));
+        let least = if own.is_some() { 1 } else { 2 };
+        if pictures.len() >= least && pictures.iter().all(is_picture) {
+            let columns = own.and_then(|n| n.parse().ok()).or_else(|| {
+                let classes = e.attr("class")?.split_ascii_whitespace();
+                classes
+                    .filter_map(|c| c.rsplit_once("columns-")?.1.parse().ok())
+                    .next()
+            });
+            f.blocks.push(Block::Gallery {
+                columns: columns.unwrap_or(3).clamp(2, 5),
+                pictures,
+            });
+        } else {
+            f.blocks.extend(pictures);
+        }
+        f.blocks.extend(captions);
+    }
+
+    fn callout(&mut self, tone: &'static str, e: &Element, f: &mut Flow) {
+        self.flush(f);
+        let inside = self.flow(&e.children);
+        if !inside.is_empty() {
+            f.blocks.push(Block::Callout { tone, inside });
+        }
+    }
+
+    /// Text that folds out, when it has the line that opens it.
+    fn fold(&mut self, e: &Element, f: &mut Flow) -> bool {
+        let is_line = |n: &&Node| matches!(n, Node::Element(c) if c.tag == "summary");
+        let Some(Node::Element(line)) = e.children.iter().find(is_line) else {
+            return false;
+        };
+        let Some(line) = self.inline(&line.children) else {
+            return false;
+        };
+        self.flush(f);
+        let rest: Vec<Node> = e.children.iter().filter(|n| !is_line(n)).cloned().collect();
+        let inside = self.flow(&rest);
+        f.blocks.push(Block::Fold { line, inside });
+        true
+    }
+
     fn block(&mut self, e: &Element, f: &mut Flow) {
+        let is_gallery = e.attr("data-gallery").is_some()
+            || [
+                "wp-block-gallery",
+                "blocks-gallery-grid",
+                "gallery",
+                "kg-gallery-card",
+            ]
+            .iter()
+            .any(|class| e.has_class(class));
+        if is_gallery {
+            return self.gallery(e, f);
+        }
+        let alert = |kind: &str| e.has_class(&format!("markdown-alert-{kind}"));
         match e.tag.as_str() {
+            "p" | "div" if e.attr("data-button").is_some() || e.has_class("wp-block-button") => {
+                let outline =
+                    e.attr("data-button") == Some("outline") || e.has_class("is-style-outline");
+                let before = self.button;
+                self.button = Some(if outline { "outline" } else { "filled" });
+                self.flush(f);
+                self.walk(&e.children, f);
+                self.flush(f);
+                self.button = before;
+            }
+            "aside" if e.attr("data-tone").is_some() => {
+                let tone = match e.attr("data-tone") {
+                    Some("tip") => "tip",
+                    Some("warning") => "warning",
+                    _ => "note",
+                };
+                self.callout(tone, e, f);
+            }
+            "blockquote" if alert("note") || alert("important") => self.callout("note", e, f),
+            "blockquote" if alert("tip") => self.callout("tip", e, f),
+            "blockquote" if alert("warning") || alert("caution") => {
+                self.callout("warning", e, f);
+            }
+            "details" if self.fold(e, f) => {}
             "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
                 self.flush(f);
                 let before = f.tag;
@@ -390,6 +531,8 @@ impl Cleaner<'_> {
             "img" => self.image(e, f),
             "figure" => self.figure(e, f),
             "div" if e.has_class("wp-caption") => self.figure(e, f),
+            // One picture of a gallery as WordPress wrote it before its blocks.
+            "dl" | "div" if e.has_class("gallery-item") => self.figure(e, f),
             "div" if e.has_class("wp-block-file") && download(&e.children).is_some() => {
                 self.flush(f);
                 if let Some(link) = download(&e.children) {
@@ -398,13 +541,7 @@ impl Cleaner<'_> {
             }
             "ul" | "ol" => {
                 self.flush(f);
-                if e.has_class("blocks-gallery-grid") {
-                    for child in &e.children {
-                        if let Node::Element(li) = child {
-                            self.walk(&li.children, f);
-                        }
-                    }
-                } else if let Some(list) = self.list(e) {
+                if let Some(list) = self.list(e) {
                     f.blocks.push(Block::List(list));
                 }
             }
@@ -624,14 +761,21 @@ impl Cleaner<'_> {
 
     /// Text of any blocks as one line.
     fn inline(&mut self, nodes: &[Node]) -> Option<String> {
-        let lines: Vec<String> = self
-            .flow(nodes)
-            .into_iter()
-            .filter_map(|b| match b {
-                Block::Text { html, .. } => Some(html),
-                _ => None,
-            })
-            .collect();
+        fn words(blocks: Vec<Block>, out: &mut Vec<String>) {
+            for block in blocks {
+                match block {
+                    Block::Text { html, .. } | Block::Button { link: html, .. } => out.push(html),
+                    Block::Fold { line, inside } => {
+                        out.push(line);
+                        words(inside, out);
+                    }
+                    Block::Callout { inside, .. } => words(inside, out),
+                    _ => {}
+                }
+            }
+        }
+        let mut lines = Vec::new();
+        words(self.flow(nodes), &mut lines);
         (!lines.is_empty()).then(|| lines.join(" "))
     }
 
@@ -912,6 +1056,28 @@ fn render(blocks: &[Block]) -> String {
         match block {
             Block::Text { tag, html } => out.push_str(&format!("<{tag}>{html}</{tag}>")),
             Block::List(html) | Block::Other(html) => out.push_str(html),
+            Block::Gallery { columns, pictures } => {
+                out.push_str(&format!("<ul data-gallery=\"{columns}\">"));
+                for picture in pictures {
+                    out.push_str("<li>");
+                    out.push_str(&render(std::slice::from_ref(picture)));
+                    out.push_str("</li>");
+                }
+                out.push_str("</ul>");
+            }
+            Block::Button { look, link } => {
+                out.push_str(&format!("<p data-button=\"{look}\">{link}</p>"));
+            }
+            Block::Fold { line, inside } => {
+                out.push_str(&format!("<details><summary>{line}</summary>"));
+                out.push_str(&render(inside));
+                out.push_str("</details>");
+            }
+            Block::Callout { tone, inside } => {
+                out.push_str(&format!("<aside data-tone=\"{tone}\">"));
+                out.push_str(&render(inside));
+                out.push_str("</aside>");
+            }
             Block::Figure { html, caption } => {
                 out.push_str("<figure>");
                 out.push_str(html);
@@ -1125,7 +1291,7 @@ pub(super) fn check(html: &str) -> Result<(), String> {
         let holds_text = INLINE.contains(&parent)
             || matches!(
                 parent,
-                "p" | "h2" | "h3" | "h4" | "li" | "td" | "th" | "figcaption"
+                "p" | "h2" | "h3" | "h4" | "li" | "td" | "th" | "figcaption" | "summary"
             );
         if !text.is_empty() && !holds_text {
             return Err(format!("text {text:?} in <{parent}>"));
@@ -1168,6 +1334,9 @@ pub(super) fn check(html: &str) -> Result<(), String> {
                 "data-embed" => gesso_render::parse_embed(&value).is_some(),
                 "width" | "height" | "colspan" | "rowspan" => value.parse::<u32>().is_ok(),
                 "data-checked" => matches!(&*value, "true" | "false"),
+                "data-gallery" => matches!(&*value, "2" | "3" | "4" | "5"),
+                "data-tone" => matches!(&*value, "note" | "tip" | "warning"),
+                "data-button" => matches!(&*value, "filled" | "outline"),
                 "class" => value.starts_with("language-"),
                 "rel" => value
                     .split(' ')
@@ -1186,6 +1355,9 @@ pub(super) fn check(html: &str) -> Result<(), String> {
             "video" | "audio" => &[&["src", "aria-label"]],
             "figure" => &[&[], &["data-embed"]],
             "li" => &[&[], &["data-checked"]],
+            "ul" => &[&[], &["data-gallery"]],
+            "p" => &[&[], &["data-button"]],
+            "aside" => &[&["data-tone"]],
             "code" => &[&[], &["class"]],
             "td" | "th" => &[&[], &["colspan"], &["rowspan"], &["colspan", "rowspan"]],
             _ => &[&[]],
@@ -1193,14 +1365,18 @@ pub(super) fn check(html: &str) -> Result<(), String> {
         if !allowed.contains(&names.as_slice()) {
             return Err(format!("attributes {names:?} on <{name}>"));
         }
-        let box_ = matches!(parent, "" | "blockquote" | "li" | "td" | "th");
+        let box_ = matches!(
+            parent,
+            "" | "blockquote" | "li" | "td" | "th" | "aside" | "details"
+        );
         let fits = match name {
             "br" => holds_text,
             "code" if parent == "pre" => true,
             "a" if parent == "figure" => true,
             _ if INLINE.contains(&name) => holds_text,
             "p" | "h2" | "h3" | "h4" | "ul" | "ol" | "blockquote" | "pre" | "table" | "hr" => box_,
-            "figure" => box_,
+            "figure" | "aside" | "details" => box_,
+            "summary" => parent == "details",
             "img" => matches!(parent, "figure" | "a"),
             "figcaption" | "video" | "audio" => parent == "figure",
             "li" => matches!(parent, "ul" | "ol"),
@@ -1314,12 +1490,12 @@ mod tests {
             ),
             r#"<figure><img src="https://old.example/real.jpg" alt=""><figcaption>Text</figcaption></figure>"#
         );
-        // A gallery is its pictures; the caption of the whole follows them.
+        // The caption of a whole gallery follows it.
         assert_eq!(
             html(
                 r#"<figure class="wp-block-gallery"><figure><img src="/1.jpg"></figure><figure><img src="/2.jpg"><figcaption>Two</figcaption></figure><figcaption>Both</figcaption></figure>"#
             ),
-            r#"<figure><img src="https://old.example/1.jpg" alt=""></figure><figure><img src="https://old.example/2.jpg" alt=""><figcaption>Two</figcaption></figure><p>Both</p>"#
+            r#"<ul data-gallery="3"><li><figure><img src="https://old.example/1.jpg" alt=""></figure></li><li><figure><img src="https://old.example/2.jpg" alt=""><figcaption>Two</figcaption></figure></li></ul><p>Both</p>"#
         );
         assert_eq!(
             html(
@@ -1330,6 +1506,71 @@ mod tests {
         assert_eq!(
             html(r#"<img srcset="/s.jpg 480w, /l.jpg 1600w, /m.jpg 960w">"#),
             r#"<figure><img src="https://old.example/l.jpg" alt=""></figure>"#
+        );
+    }
+
+    #[test]
+    fn galleries_stay_together() {
+        let shown = |n: u8, caption: &str| {
+            format!("<li><figure><img src=\"https://old.example/{n}.jpg\" alt=\"\">{caption}</figure></li>")
+        };
+        // As WordPress wrote its block at first, and what it made of its shortcode.
+        for (source, columns) in [
+            (
+                r#"<figure class="wp-block-gallery columns-4 is-cropped"><ul class="blocks-gallery-grid"><li class="blocks-gallery-item"><figure><a href="/1.jpg"><img src="/1.jpg"></a><figcaption>One</figcaption></figure></li><li><figure><img src="/2.jpg"></figure></li></ul></figure>"#,
+                4,
+            ),
+            (
+                r#"<div class="gallery galleryid-3 gallery-columns-9"><dl class="gallery-item"><dt class="gallery-icon"><a href="/1.jpg"><img src="/1.jpg"></a></dt><dd class="wp-caption-text gallery-caption">One</dd></dl><dl class="gallery-item"><dt><img src="/2.jpg"></dt></dl><br style="clear: both"></div>"#,
+                5,
+            ),
+        ] {
+            let want = shown(1, "<figcaption>One</figcaption>") + &shown(2, "");
+            assert_eq!(
+                html(source),
+                format!("<ul data-gallery=\"{columns}\">{want}</ul>")
+            );
+        }
+        // With anything else in it, or one picture, it is what is in it.
+        assert_eq!(
+            html(r#"<div class="gallery"><p>Our shop</p><img src="/1.jpg"></div>"#),
+            r#"<p>Our shop</p><figure><img src="https://old.example/1.jpg" alt=""></figure>"#
+        );
+        assert_eq!(
+            html(
+                r#"<figure class="wp-block-gallery"><figure><img src="/1.jpg"></figure></figure>"#
+            ),
+            r#"<figure><img src="https://old.example/1.jpg" alt=""></figure>"#
+        );
+    }
+
+    #[test]
+    fn buttons_folds_and_callouts_keep_their_form() {
+        assert_eq!(
+            html(
+                r#"<div class="wp-block-buttons"><div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="/order/"><strong>Order</strong> now</a></div><div class="wp-block-button is-style-outline"><a class="wp-block-button__link" href="/x/" target="_blank">More</a></div><div class="wp-block-button"><a class="wp-block-button__link">Soon</a></div></div>"#
+            ),
+            "<p data-button=\"filled\"><a href=\"/order/\">Order now</a></p>\
+             <p data-button=\"outline\"><a href=\"/x/\" rel=\"noopener\" target=\"_blank\">More</a></p><p>Soon</p>"
+        );
+        assert_eq!(
+            html(
+                r#"<details class="wp-block-details"><summary>How <b>long</b>?</summary><p>An hour</p><ul><li>or two</li></ul></details><details><p>No line</p></details>"#
+            ),
+            "<details><summary>How <strong>long</strong>?</summary><p>An hour</p><ul><li>or two</li></ul></details><p>No line</p>"
+        );
+        assert_eq!(
+            html(
+                r#"<blockquote class="markdown-alert-caution"><p>Hot</p></blockquote><aside><p>Beside</p></aside>"#
+            ),
+            "<aside data-tone=\"warning\"><p>Hot</p></aside><p>Beside</p>"
+        );
+        // Where only a line fits, their words stay.
+        assert_eq!(
+            html(
+                r#"<figure><img src="/1.jpg"><figcaption><a class="kg-btn" href="/x/">Go</a></figcaption></figure>"#
+            ),
+            r#"<figure><img src="https://old.example/1.jpg" alt=""><figcaption><a href="/x/">Go</a></figcaption></figure>"#
         );
     }
 
