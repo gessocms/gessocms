@@ -65,6 +65,13 @@ export function isReady(value: Pick<ApprovalState, 'status' | 'required'>): bool
   return value.status === 'approved' || (value.status === 'unenrolled' && !value.required);
 }
 
+/**
+ * Somebody asked for a review of a draft that has changed since, and the site asks for none: an owner,
+ * who can end the review, may publish it as it is, too.
+ */
+export const mayGoAnyway = (value: Partial<Pick<ApprovalState, 'status' | 'required' | 'can_bypass'>>): boolean =>
+  value.status === 'draft' && value.required === false && !!value.can_bypass;
+
 /** Whether the review section starts open. It is optional only for people who can publish without it. */
 export function reviewFirst(
   value: Pick<ApprovalState, 'status' | 'required' | 'can_submit'>,
@@ -74,10 +81,12 @@ export function reviewFirst(
 }
 
 /** Why a draft that somebody had looked at cannot go online any more, and who can help. */
-export function lookAgain({ status, history, reviewers = [] }: Pick<ApprovalState, 'status' | 'history' | 'reviewers'>): string {
+export function lookAgain(value: Pick<ApprovalState, 'status' | 'history' | 'reviewers'> & Partial<Pick<ApprovalState, 'required' | 'can_bypass'>>): string {
+  const { status, history, reviewers = [] } = value;
   if (status !== 'draft') return '';
   const why = history[0]?.action === 'approved' ? t('pages.Approval.this_was_changed_after_it') : t('pages.Approval.this_was_changed_after_it_2');
   const who = new Intl.ListFormat('en', { type: 'disjunction' }).format(reviewers);
+  if (mayGoAnyway(value)) return [t('pages.Approval.once_more_or_as_it_is'), who && t('pages.Approval.can_approve_it', { who })].filter(Boolean).join(' ');
   return `${why} ${who ? t('pages.Approval.can_approve_it', { who }) : t('pages.Approval.nobody_else_can_approve_it')}`;
 }
 
@@ -114,6 +123,8 @@ export function Approval({
   const errors = useFieldErrors();
   const { done } = useUnsaved(!!note.trim() || !!reason.trim());
   const [confirming, confirmRemoval] = useState(false);
+  // The button that publishes is below, and ends the review.
+  const anyway = mayGoAnyway(value);
   const optional = value.status === 'unenrolled' && !value.required;
   const hint = lookAgain(value) || approvalHint(value);
   const [said, say] = useState('');
@@ -161,7 +172,7 @@ export function Approval({
       )}
       <details class="editorial-review" open={reviewFirst(value, !!publish)}>
         <summary>
-          {STATE[value.status === 'unenrolled' && value.required ? 'needed' : value.status]}
+          {anyway ? t('pages.Approval.changed_after_its_review') : STATE[value.status === 'unenrolled' && value.required ? 'needed' : value.status]}
         </summary>
         {optional && <p>{t('pages.review.optional')}</p>}
         {value.status === 'unenrolled' && value.required && <p>{t('pages.review.required', { one })}</p>}
@@ -211,7 +222,7 @@ export function Approval({
               {t('pages.review.ask')}
             </Button>
           )}
-          {value.can_withdraw && (
+          {value.can_withdraw && !(anyway && publish) && (
             <Button variant="ghost" disabled={busy} onClick={() => confirmRemoval(true)}>
               {value.required ? t('pages.review.takeBack') : value.status === 'approved' ? t('pages.review.withdraw') : t('pages.review.noLonger')}
             </Button>
@@ -249,7 +260,7 @@ export function Approval({
           </ol>
         </details>
       )}
-      {publish && value.can_bypass && !isReady(value) && (
+      {publish && value.can_bypass && !isReady(value) && !anyway && (
         <details class="review-more">
           <summary>{t('pages.review.skip')}</summary>
           <form

@@ -529,9 +529,17 @@
     "{who} can approve it.",
     "{who} puede aprobarlo."
   ],
+  "Approval.changed_after_its_review": [
+    "Changed after its review",
+    "Cambió después de la revisión"
+  ],
   "Approval.nobody_else_can_approve_it": [
     "Nobody else can approve it now. An owner can end the review.",
     "Nadie más puede aprobarlo ahora. Un propietario puede terminar la revisión."
+  ],
+  "Approval.once_more_or_as_it_is": [
+    "This was changed after its review. Send it for review once more, or publish it as it is.",
+    "Esto cambió después de la revisión. Envíalo a revisión una vez más o publícalo como está."
   ],
   "Approval.post": [
     "post",

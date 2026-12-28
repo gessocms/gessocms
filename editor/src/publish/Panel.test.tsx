@@ -344,6 +344,23 @@ it('does not publish with a draft that the server would refuse', async () => {
   expect(button('Publish').disabled).toBe(true);
 });
 
+it('lets an owner publish what changed after a review that the site does not ask for', async () => {
+  const before = { ...approval };
+  Object.assign(approval, { status: 'draft', can_bypass: true, can_withdraw: true });
+  try {
+    await show(checks());
+    expect(host.querySelector('.editorial-review summary')!.textContent).toBe('Changed after its review');
+    expect(button('Send for review')).toBeDefined();
+    // One way to publish, and not three.
+    expect([...host.querySelectorAll('button, summary')].filter((one) => one.textContent!.includes('Publish')).map((one) => one.textContent)).toEqual(['Publish']);
+    await click(button('Publish'));
+    await vi.waitFor(() => expect(publish).toHaveBeenCalled());
+    expect(asked).toContainEqual(['POST /api/editor/items/i/approval', { action: 'withdraw', revision: 'r' }]);
+  } finally {
+    Object.assign(approval, before);
+  }
+});
+
 it('shows somebody who may not publish what there is, without the buttons', async () => {
   globalThis.__gesso!.permissions = ['edit'];
   await show(checks([finding('image_alt', 'warn')], [ada], { menu: false }));

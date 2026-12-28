@@ -331,6 +331,46 @@ export function followReview(browser: Browser, bin: string, look: Look = async (
   });
 }
 
+/** A post that changes after its approval, on a site that asks for none: what its owner can do with it. */
+export function publishAfterReview(browser: Browser, bin: string, look: Look = async () => {}, width = 1440) {
+  return withSite(browser, bin, 'blog', async (site) => {
+    const { base, editor } = site;
+    const { write } = await drafts(site);
+    const writer = await join(browser, site, 'contributor', 'Cora Writer');
+    try {
+      await button(writer, 'I’ve saved my key').click();
+      const { id } = await write(writer, 'Market days');
+      const act = async (page: Page, action: string) => {
+        const { revision } = await call<{ revision: string }>(page, 'GET', `/api/editor/items/${id}/approval`);
+        await call(page, 'POST', `/api/editor/items/${id}/approval`, { action, revision, note: '' });
+      };
+      await act(writer, 'submit');
+      await act(editor, 'approve');
+      await writer.goto(`${base}/editor/?item=${id}`);
+      await body(writer).getByText('Read this').click();
+      await writer.keyboard.press('ControlOrMeta+End');
+      await writer.keyboard.type(' on Fridays', { delay: 15 });
+      const split = (page: Page) => page.locator('.publish-split');
+      await button(split(writer), 'Send for review').waitFor();
+      await editor.setViewportSize({ width, height: 900 });
+      await editor.goto(`${base}/editor/?item=${id}`);
+      const go = split(editor).locator('button').first();
+      await go.waitFor();
+      const seen = { button: await go.innerText(), note: await editor.locator('.item-note').first().innerText() };
+      await look(editor, `after-review-${width}`);
+      await go.click();
+      const panel = editor.getByRole('dialog');
+      await panel.locator('.editorial-review').waitFor();
+      await look(editor, `after-review-panel-${width}`);
+      await button(panel, 'Publish').click();
+      await split(editor).getByRole('link', { name: 'View' }).waitFor();
+      return seen;
+    } finally {
+      await writer.context().close();
+    }
+  });
+}
+
 /** A planned post that somebody goes on writing: it says so, takes the new version for the same time, and names what came later. */
 export function writeAfterPlan(browser: Browser, bin: string, look: Look = async () => {}, width = 1440) {
   return withSite(browser, bin, 'blog', async (site) => {

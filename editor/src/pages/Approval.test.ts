@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { decided, lookAgain } from './Approval';
+import { decided, lookAgain, mayGoAnyway } from './Approval';
 
 it('says what a decision did and who acts next', () => {
   const state = { required: true, submitted_by: 'Cora' };
@@ -19,4 +19,13 @@ it('says why a draft needs another look, and who can give it', () => {
   expect(after).toContain('changed after it was approved, so somebody else has to look at it once more. Ana or Ben can approve it.');
   expect(lookAgain({ status: 'draft', history: step('submitted'), reviewers: [] })).toMatch(/has to be sent again\. Nobody else can approve it now\./);
   expect(lookAgain({ status: 'approved', history: step('approved'), reviewers: [] })).toBe('');
+});
+
+it('lets an owner publish a draft that changed after a review nobody demanded', () => {
+  const step = [{ action: 'approved', by: 'Cleo', note: '', at: 1, current: false }];
+  const owner = { status: 'draft', required: false, can_bypass: true, history: step, reviewers: ['Ana'] } as const;
+  expect(mayGoAnyway(owner)).toBe(true);
+  expect(lookAgain({ ...owner, reviewers: ['Ana'] })).toBe('This was changed after its review. Send it for review once more, or publish it as it is. Ana can approve it.');
+  // Where the site asks for approval, for whoever is no owner, and while somebody is looking at it, the review decides.
+  for (const other of [{ required: true }, { can_bypass: false }, { status: 'in_review' }, { status: 'changes_requested' }] as const) expect(mayGoAnyway({ ...owner, ...other })).toBe(false);
 });

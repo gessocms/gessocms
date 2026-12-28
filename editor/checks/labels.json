@@ -345,6 +345,10 @@
       "means": "Opens the address of a button."
     },
     {
+      "label": "Changed after its review",
+      "means": "Heads the review of a draft that is not as it was when somebody looked at it."
+    },
+    {
       "label": "Changes not published",
       "means": "Live, with a draft that is newer."
     },

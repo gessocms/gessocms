@@ -4,7 +4,7 @@ import { request, RequestError } from '../api/request';
 import type { Status } from '../api/queue';
 import { SaveStatus } from '../api/SaveStatus';
 import { whoIsAt } from '../api/whereabouts';
-import { isReady, lookAgain, type ApprovalState } from '../pages/Approval';
+import { isReady, lookAgain, mayGoAnyway, type ApprovalState } from '../pages/Approval';
 import { begin } from '../publish/begin';
 import { checksOf, type Checks } from '../publish/checks';
 import { follows } from '../publish/plan';
@@ -433,6 +433,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const clean = !waits(standing);
   const schedules = !item.gone && publisher && ready && !clean;
   const sends = !item.gone && !(publisher && ready) && !deciding && approval?.can_submit && !clean;
+  const anyway = publisher && !!approval && mayGoAnyway(approval);
   const look = () => show({ what: 'publish' });
   // The time comes for the text that was planned, and there is a newer one.
   const behind = plan?.current === false || !!standing.olderPlan;
@@ -450,6 +451,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const main = item.gone ? null
     : publisher && ready ? clean ? null : { label: busy ? t('publish.checking') : due ? t('publish.schedule') : t('publish.button'), run: () => void publish(), off: false }
     : deciding ? Bar ? null : { label: t('pages.review.look'), run: decide, off: false }
+    : sends && anyway ? { label: t('publish.button'), run: look, off: false }
     : sends ? { label: t('pages.review.send'), run: () => void send(), off: busy }
     : approval && approval.status !== 'unenrolled' && !clean ? { label: STATE[approval.status], run: look, off: false }
     : null;
@@ -603,6 +605,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
             )}
             {sends && plan?.status !== 'pending' && (
               <Menu variant="primary" aria-label={t('collections.ItemEditor.more_ways_to_send')} title={t('collections.ItemEditor.more_ways_to_send')} label={<Icon path={EXPAND} />}>
+                {anyway && <button type="button" disabled={busy} onClick={() => void send()}><Icon path={EYE} /> {t('pages.review.send')}</button>}
                 <button type="button" onClick={() => void askNote()}><Icon path={COMMENT} /> {t('collections.ItemEditor.send_with_a_note')}</button>
               </Menu>
             )}

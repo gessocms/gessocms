@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { bringBack, followReview, typeAtOnce, writeAfterPlan, writeOnPage, writeTogether } from '../support/together.ts';
+import { bringBack, followReview, publishAfterReview, typeAtOnce, writeAfterPlan, writeOnPage, writeTogether } from '../support/together.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -54,6 +54,14 @@ test('a review and a plan move on while both people look at the post', { timeout
     told: ['Changes asked for · by Parity · “Say on which days.”\nOpen the review', 'Send for review'],
     second: ['Since your last look', 'You asked for changes: Say on which days.', ' on Fridays'],
     online: 'View',
+  });
+});
+
+test('an owner publishes what changed after its approval, where the site asks for none', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  expect(await publishAfterReview(live(), BIN)).toEqual({
+    button: 'Publish',
+    note: 'This was changed after its review. Send it for review once more, or publish it as it is.',
   });
 });
 
