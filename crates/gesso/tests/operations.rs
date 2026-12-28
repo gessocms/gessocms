@@ -1106,3 +1106,114 @@ async fn a_restore_that_is_killed_leaves_a_whole_site() {
     assert!(before > 0 && after > 0, "{before} before, {after} after");
     assert!(halfway > 0, "never between two renames");
 }
+
+/// `kill -9` while somebody publishes many pages at once. Each page is wholly
+/// online or still a draft, with its line in the activity list, and the next
+/// start shows visitors exactly the ones that are.
+#[tokio::test]
+async fn many_pages_at_once_that_are_cut_off_are_each_whole() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    let args = ["--data-dir", data.to_str().unwrap()];
+    let pool = published_site(&data).await;
+    sqlx::query(
+        "WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 100)
+         INSERT INTO pages (id, site_id, slug, title, tree_json, seo_json, updated_at)
+         SELECT printf('01MAFBXSMBHPK0093D2EP%05d', i), site_id, 'page-' || i, 'Page ' || i, tree_json, '{}', 0
+         FROM pages, n WHERE id = ?",
+    )
+    .bind(PAGE)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO users (id, name, role, created_at) VALUES ('01MAFBXSMBHPK0093D2ET2C9RK', 'Ada', 'owner', 0)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let token = "a".repeat(43);
+    let hash = sha2::Sha256::digest(token.as_bytes());
+    let now = gesso_db::now_ms();
+    gesso_db::sessions::create(
+        &pool,
+        &hash,
+        "01MAFBXSMBHPK0093D2ET2C9RK",
+        now,
+        now + 3_600_000,
+    )
+    .await
+    .unwrap();
+
+    let mut server = Server::start(tmp.path(), &args);
+    let ids: Vec<String> = (1..=100)
+        .map(|at| format!("\"01MAFBXSMBHPK0093D2EP{at:05}\""))
+        .collect();
+    let body = format!("{{\"action\":\"publish\",\"ids\":[{}]}}", ids.join(","));
+    let csrf = "c".repeat(64);
+    let mut stream = TcpStream::connect(&server.addr).unwrap();
+    write!(
+        stream,
+        "POST /api/editor/sites/01MAFBXSM8Z8RPHQB0YX3WWY50/pages/bulk HTTP/1.1\r\nHost: {0}\r\n\
+         Origin: http://{0}\r\nCookie: __Host-gesso_session={token}; gesso_csrf={csrf}\r\n\
+         X-CSRF-Token: {csrf}\r\nContent-Type: application/json\r\nContent-Length: {1}\r\n\r\n{body}",
+        server.addr,
+        body.len(),
+    )
+    .unwrap();
+    let online = "SELECT count(*) FROM pages WHERE published_at IS NOT NULL";
+    let started = Instant::now();
+    loop {
+        let count: i64 = sqlx::query_scalar(online).fetch_one(&pool).await.unwrap();
+        if count > 5 {
+            break;
+        }
+        if started.elapsed() > Duration::from_secs(20) {
+            stream
+                .set_read_timeout(Some(Duration::from_secs(1)))
+                .unwrap();
+            let mut said = [0; 2000];
+            let read = stream.read(&mut said).unwrap_or(0);
+            let said = String::from_utf8_lossy(&said[..read]);
+            panic!(
+                "nothing went online: {} {}",
+                said.split("\r\n\r\n").last().unwrap(),
+                server.log()
+            );
+        }
+    }
+    server.child.kill().unwrap();
+    server.child.wait().unwrap();
+    let count: i64 = sqlx::query_scalar(online).fetch_one(&pool).await.unwrap();
+    assert!(count < 101, "it was done already");
+    let half: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM pages WHERE (published_at IS NULL) <> (published_tree_json IS NULL)
+             OR (published_at IS NULL) <> (published_title IS NULL)",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(half, 0);
+    let noted: i64 = sqlx::query_scalar(
+        "SELECT count(DISTINCT p.id) FROM pages p JOIN audit_log a ON a.subject = p.id
+         WHERE p.published_at IS NOT NULL AND a.event = 'page.publish'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    // The front page was online before.
+    assert_eq!(noted, count - 1);
+    pool.close().await;
+
+    let server = Server::start(tmp.path(), &args);
+    let last = format!("/page-{}", count - 1);
+    assert_eq!(server.get(&last).0, 200, "{}", server.log());
+    let started = Instant::now();
+    while data.join(".public.gesso-unfinished").exists() || data.join(".public.gesso-lock").exists()
+    {
+        assert!(started.elapsed() < Duration::from_secs(60));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let copy = tmp.path().join("copy");
+    let made = run(&["publish", args[0], args[1], "--out", copy.to_str().unwrap()]);
+    assert!(made.status.success(), "{}", stderr(&made));
+    assert!(contents(&data.join("public")) == contents(&copy));
+}
