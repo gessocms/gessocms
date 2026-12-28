@@ -185,6 +185,10 @@ There is no release yet. This is what the first one will contain.
   [The sites of several clients](docs-site/content/run/agency.md).
 - `GET /status` of the write API says the version, when something was published
   and backed up last, and how many drafts wait for a review.
+- Code from other services, such as a newsletter form, comments or a checkout. Off
+  until an owner lets something in by name, with the hosts it may reach. It stands
+  in a frame that cannot read or change the page. Tested against stand-ins, not
+  with the real services.
 - `gesso promote` compares two installations, says what is different, and brings
   pages, parts, the menu and the design from one to the other after a yes: all of
   it or nothing, as a release, with `gesso promote undo` as the way back. A key

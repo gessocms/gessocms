@@ -2795,6 +2795,10 @@
     {
       "label": "Code from other services",
       "means": "Settings: what an owner lets in from another service, for a page or for all of them."
+    },
+    {
+      "label": "From other services",
+      "means": "The part of the list of blocks to add with what an owner let in."
     }
   ],
   "retired": [
