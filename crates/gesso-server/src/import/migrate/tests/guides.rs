@@ -6,6 +6,11 @@ use std::process::Command;
 
 /// Run the commands of a page of the docs in a folder of their own, and read `file`.
 fn after(page: &str, file: &str) -> Vec<u8> {
+    after_with(page, file, str::to_owned)
+}
+
+/// [`after`], over a changed copy of the file that the page shows.
+fn after_with(page: &str, file: &str, change: impl Fn(&str) -> String) -> Vec<u8> {
     let docs = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs-site/content/run");
     let text = std::fs::read_to_string(format!("{docs}/{page}.md")).unwrap();
     let dir = tempfile::tempdir().unwrap();
@@ -17,7 +22,7 @@ fn after(page: &str, file: &str) -> Vec<u8> {
             let mark = before.strip_prefix("<!-- ").unwrap_or_default();
             if let Some(name) = mark.strip_prefix("file: ") {
                 let name = name.trim_end_matches(" -->");
-                std::fs::write(dir.path().join(name), block).unwrap();
+                std::fs::write(dir.path().join(name), change(&block)).unwrap();
             } else if kind == "sh" && !mark.starts_with("not run") {
                 let mut bash = Command::new("bash");
                 let done = bash.args(["-ec", &block]).current_dir(dir.path()).output();
@@ -92,6 +97,80 @@ fn a_post_of_each_system_comes_in_with_its_formats_and_picture() {
         if page == "drupal" {
             assert_eq!(post.old_address.as_deref(), Some("/journal/why-oak"));
         }
+    }
+}
+
+/// A post nobody finished, or with a relation the address did not ask for, comes
+/// in with what it has, and the posts beside it too.
+#[test]
+fn a_post_without_one_of_its_fields_is_not_lost() {
+    type Step = Result<String, usize>;
+    fn all(value: &Value, at: &mut Vec<Step>, found: &mut Vec<Vec<Step>>) {
+        let below: Vec<(Step, &Value)> = match value {
+            Value::Object(map) => map.iter().map(|(k, v)| (Ok(k.clone()), v)).collect(),
+            Value::Array(list) => list.iter().enumerate().map(|(i, v)| (Err(i), v)).collect(),
+            _ => return,
+        };
+        for (step, value) in below {
+            at.push(step);
+            if matches!(at.last(), Some(Ok(_))) {
+                found.push(at.clone());
+            }
+            all(value, at, found);
+            at.pop();
+        }
+    }
+    // Where the posts are, and what may be only an id, or a list.
+    let pages: [(&str, &str, &[&str]); 6] = [
+        ("contentful", "items", &["heroImage", "body"]),
+        ("sanity", "result", &["body", "categories", "author"]),
+        ("strapi", "data", &["cover", "category", "body"]),
+        ("payload", "docs", &["heroImage", "categories", "content"]),
+        ("directus", "data", &["author", "image"]),
+        ("drupal", "data", &[]),
+    ];
+    for (page, posts, loose) in pages {
+        let count = std::cell::Cell::new(0);
+        let made = after_with(page, "posts.json", |text| {
+            let mut file: Value = serde_json::from_str(text).unwrap();
+            let whole = file[posts][0].clone();
+            let mut found = Vec::new();
+            all(&whole, &mut Vec::new(), &mut found);
+            let mut list = vec![whole.clone()];
+            for path in found {
+                let Some((Ok(last), before)) = path.split_last() else {
+                    continue;
+                };
+                // Every record in the answers of Drupal has an id.
+                if last == "id" {
+                    continue;
+                }
+                let mut values = vec![None, Some(Value::Null)];
+                if loose.contains(&last.as_str()) {
+                    values.extend(["a1".into(), 7.into(), Value::Array(Vec::new())].map(Some));
+                }
+                for value in values {
+                    let mut post = whole.clone();
+                    let place = before.iter().fold(&mut post, |at, step| match step {
+                        Ok(key) => &mut at[key.as_str()],
+                        Err(index) => &mut at[*index],
+                    });
+                    let place = place.as_object_mut().unwrap();
+                    match value {
+                        Some(value) => place.insert(last.clone(), value),
+                        None => place.remove(last),
+                    };
+                    list.push(post);
+                }
+            }
+            count.set(list.len());
+            file[posts] = Value::Array(list);
+            file.to_string()
+        });
+        let made: Vec<Value> = serde_json::from_slice(&made).unwrap();
+        assert!(count.get() > 10, "{page}");
+        assert_eq!(made.len(), count.get(), "{page}");
+        assert!(made.iter().all(|post| post["image"] != "https:"), "{page}");
     }
 }
 

@@ -73,7 +73,7 @@ curl -sS 'https://cdn.contentful.com/spaces/<space>/environments/master/entries?
 ```
 
 2. **Make a list of posts from it**
-   `title`, `slug`, `body` and `heroImage` are the IDs of the fields. Put yours there. A field that is plain or long text needs no `html`: write `body: .fields.body`.
+   `title`, `slug`, `body` and `heroImage` are the IDs of the fields. Put yours there. A field that is plain or long text needs no other change.
 
 ```sh
 jq '
@@ -82,23 +82,23 @@ def html:
   | { "paragraph": "p", "blockquote": "blockquote", "unordered-list": "ul", "ordered-list": "ol",
       "list-item": "li", "table": "table", "table-row": "tr", "table-cell": "td", "table-header-cell": "th",
       "heading-1": "h2", "heading-2": "h2", "heading-3": "h3", "heading-4": "h4", "heading-5": "h5", "heading-6": "h6"
-    }[.nodeType] as $tag
+    }[.nodeType // ""] as $tag
   | if .nodeType == "text" then
-      reduce .marks[].type as $mark (.value | @html;
-        ({ "bold": "strong", "italic": "em", "underline": "u", "code": "code" }[$mark]) as $tag
+      reduce .marks[]?.type as $mark (.value // "" | @html;
+        ({ "bold": "strong", "italic": "em", "underline": "u", "code": "code" }[$mark // ""]) as $tag
         | if $tag then "<\($tag)>\(.)</\($tag)>" else . end)
     elif .nodeType == "hyperlink" then "<a href=\"\(.data.uri | @html)\">\($in)</a>"
     elif .nodeType == "hr" then "<hr>"
     elif $tag then "<\($tag)>\($in)</\($tag)>"
     else $in end;
 .includes.Asset as $files
-| [.items[] | (.fields.heroImage.sys.id) as $image
+| [.items[] | ((.fields.heroImage | if type == "array" then .[0] else . end | .sys?.id?) // null) as $image
   | (first($files[]? | select(.sys.id == $image)) // null) as $file
   | {
       title: .fields.title,
       slug: .fields.slug,
-      body: (.fields.body | html),
-      image: (if $file then "https:" + $file.fields.file.url else null end),
+      body: (.fields.body | if type == "object" then html else . end),
+      image: (if $file.fields.file.url then "https:" + $file.fields.file.url else null end),
       image_alt: $file.fields.title,
       published_at: .sys.createdAt,
       status: "published"

@@ -46,7 +46,7 @@ jq '
       title, slug,
       body: .content,
       image: (if .image then "\($site)/assets/\(.image)" else null end),
-      author: (if .author.last_name? then "\(.author.first_name) \(.author.last_name)" else null end),
+      author: ([.author | objects | .first_name, .last_name | strings] | join(" ")),
       published_at: .date_created,
       status
     }]

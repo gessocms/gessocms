@@ -69,12 +69,13 @@ curl -sS 'https://cms.example.com/api/posts?depth=1&limit=1000' > payload.json
 jq '
 "https://cms.example.com" as $site
 | def whole: if startswith("/") then $site + . else . end;
+  def one: (if type == "array" then .[0] else . end | objects) // null;
   def html:
     (.children // [] | map(html) | join("")) as $in
     | if .type == "text" then
         . as $text
         | reduce ([1, "strong"], [2, "em"], [4, "s"], [8, "u"], [16, "code"], [32, "sub"], [64, "sup"]) as [$bit, $tag]
-            (.text | @html; if (($text.format // 0) / $bit | floor) % 2 == 1 then "<\($tag)>\(.)</\($tag)>" else . end)
+            (.text // "" | @html; if (($text.format // 0) / $bit | floor) % 2 == 1 then "<\($tag)>\(.)</\($tag)>" else . end)
       elif .type == "linebreak" then "<br>"
       elif .type == "horizontalrule" then "<hr>"
       elif .type == "link" or .type == "autolink" then
@@ -82,14 +83,14 @@ jq '
       elif .type == "upload" and (.value.url? != null) then "<p><img src=\"\(.value.url | whole | @html)\" alt=\"\(.value.alt // "" | @html)\"></p>"
       elif .type == "heading" then (if .tag == "h1" then "h2" else .tag end) as $tag | "<\($tag)>\($in)</\($tag)>"
       elif .type == "list" then "<\(.tag)>\($in)</\(.tag)>"
-      else ({ "paragraph": "p", "quote": "blockquote", "listitem": "li" }[.type]) as $tag
+      else ({ "paragraph": "p", "quote": "blockquote", "listitem": "li" }[.type // ""]) as $tag
         | if $tag then "<\($tag)>\($in)</\($tag)>" else $in end
       end;
-  [.docs[] | {
+  [.docs[] | (.heroImage | one) as $file | {
       title, slug,
-      body: (if .content.root? then .content.root | html else .content end),
-      image: (if .heroImage.url? then .heroImage.url | whole else null end),
-      image_alt: .heroImage.alt?,
+      body: (.content | if type == "object" then .root | html else . end),
+      image: (if $file.url then $file.url | whole else null end),
+      image_alt: $file.alt,
       categories: [.categories[]? | .title?],
       published_at: (.publishedAt // .createdAt),
       status: (._status // "published")
