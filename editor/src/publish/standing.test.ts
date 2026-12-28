@@ -62,6 +62,7 @@ it('keeps the clock that visitors read while nobody chose a zone', () => {
 
 it('calls a zone by its place', () => {
   expect(zonePlace('America/Argentina/Buenos_Aires')).toBe('Buenos Aires time');
+  expect(zonePlace('America/Sao_Paulo')).toBe('São Paulo time');
   expect(zonePlace('UTC')).toBe('UTC');
 });
 

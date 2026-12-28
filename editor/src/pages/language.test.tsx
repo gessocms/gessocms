@@ -62,7 +62,7 @@ it('says itself that a site needs a name, instead of the browser', async () => {
   await act(async () => { host.querySelector('form')!.requestSubmit(); });
   const name = host.querySelector<HTMLInputElement>('.first-site input')!;
   expect(name.getAttribute('aria-invalid')).toBe('true');
-  expect(document.getElementById(name.getAttribute('aria-describedby')!)!.textContent).toBe('Site name is required.');
+  expect(document.getElementById(name.getAttribute('aria-describedby')!)!.textContent).toBe('Give your site a name.');
   expect(document.activeElement).toBe(name);
   expect(sent).toBeUndefined();
 });

@@ -13,7 +13,7 @@ import { MediaField } from './MediaField';
 import { isEmpty, lower, rowText, same, type Choice, type Data, type Names, type SubField, type Value } from './model';
 import { announce } from '../ui/notice';
 import { siteZone } from '../publish/siteZone';
-import { rememberZone, toLocal, toUtc, usualZone, zoneName, zones } from './zones';
+import { rememberZone, toLocal, toUtc, usualZone, zoneName, zones, zoneText } from './zones';
 import { useFocusNext } from '../ui/sortable';
 import './fields.css';
 import { t } from '../words';
@@ -376,9 +376,9 @@ function Moment({ change, value, name, ...props }: Plain<string> & { name: strin
           turn(!!value);
           rememberZone(e.currentTarget.value);
         }}>
-        {zones(zone).map((each) => <option key={each} value={each}>{each === zone ? zoneName(each, at) : each.replace(/_/g, ' ')}</option>)}
+        {zones(zone).map((each) => <option key={each} value={each}>{each === zone ? zoneName(each, at) : zoneText(each)}</option>)}
       </Select>
-      {switched && value && <small class="field-help" role="status">{t('collections.FieldControl.the_same_moment_on_the', { zone: zone.replace(/_/g, ' ') })}</small>}
+      {switched && value && <small class="field-help" role="status">{t('collections.FieldControl.the_same_moment_on_the', { zone: zoneText(zone) })}</small>}
     </span>
   );
 }

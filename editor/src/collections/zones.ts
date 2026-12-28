@@ -63,10 +63,17 @@ export function zones(current: string): string[] {
   return [...new Set([HERE, 'UTC', current, ...all])];
 }
 
+/** The names of zones have no accents. People write these cities with them. Without their first letter. */
+const ACCENTS = 'raguaína,sunción,elém,ogotá,ancún,órdoba,uiabá,uraçao,irunepé,aceió,azatlán,érida,ouméa,antarém,ão,ucumán'.split(',');
+const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '');
+/** `São Paulo` or, of a whole zone, `America/São Paulo`. */
+export const zoneText = (zone: string): string =>
+  zone.replace(/_/g, ' ').replace(/([A-Z])([a-z]+)/g, (all, first, rest) => first + (ACCENTS.find((one) => plain(one) === rest) ?? rest));
+
 /** `Europe/Berlin (GMT+1)`. */
 export function zoneName(zone: string, at = Date.now()): string {
   const minutes = Math.round(ahead(zone, at) / 60_000);
   const [hours, rest] = [Math.floor(Math.abs(minutes) / 60), Math.abs(minutes) % 60];
   const offset = minutes ? `GMT${minutes < 0 ? '-' : '+'}${hours}${rest ? ':' + String(rest).padStart(2, '0') : ''}` : 'GMT';
-  return `${zone.replace(/_/g, ' ')} (${offset})`;
+  return `${zoneText(zone)} (${offset})`;
 }

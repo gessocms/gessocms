@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { request, RequestError } from '../api/request';
-import { HERE, zoneName, zones } from '../collections/zones';
+import { HERE, zoneName, zones, zoneText } from '../collections/zones';
 import { DaysQuestion, unclearIn, type MidnightDates, type Unclear } from '../publish/DaysQuestion';
 import { knowZone } from '../publish/siteZone';
 import { can } from '../state/role';
@@ -146,7 +146,7 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
     <label>{t('publish.zones.title')}
       <Select value={zone} disabled={busy} onChange={edit(setZone)} {...errors.at('timeZone', 'zone-help')}>
         {!site.timeZone && <option value="">{t('publish.zones.unset')}</option>}
-        {zones(zone || 'UTC').map(each => <option key={each} value={each}>{each === zone || each === HERE ? zoneName(each) : each.replace(/_/g, ' ')}</option>)}
+        {zones(zone || 'UTC').map(each => <option key={each} value={each}>{each === zone || each === HERE ? zoneName(each) : zoneText(each)}</option>)}
       </Select>
       {errors.note('timeZone')}
       <small id="zone-help">{t('publish.zones.hint')}</small>

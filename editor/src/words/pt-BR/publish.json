@@ -49,7 +49,7 @@
   ],
   "Later.everything_in_a_release_is": [
     "Everything in a release is reviewed, planned and published together.",
-    "Tudo em um lançamento é revisado, planejado e publicado junto."
+    "Tudo em um lançamento é revisado, agendado e publicado junto."
   ],
   "Later.goes_offline": [
     "Goes offline {endAt}{by}.",
@@ -152,7 +152,7 @@
   ],
   "Panel.belongs_planned": [
     "This belongs to the release {name}, planned for {when}.",
-    "Isto faz parte do lançamento {name}, planejado para {when}."
+    "Isto faz parte do lançamento {name}, agendado para {when}."
   ],
   "Panel.end_date_and_release": [
     "End date and release",
@@ -280,7 +280,7 @@
   ],
   "Release.it_is_planned": [
     "It is planned.",
-    "Está planejado."
+    "Está agendado."
   ],
   "Release.it_needs_an_approval": [
     "It needs an approval.",
@@ -344,7 +344,7 @@
   ],
   "Release.nothing_of_it_is_online": [
     "Nothing of it is online yet. It is reviewed, planned and published together.",
-    "Nada disto está no ar ainda. Tudo é revisado, planejado e publicado junto."
+    "Nada disto está no ar ainda. Tudo é revisado, agendado e publicado junto."
   ],
   "Release.old_address": [
     "Old address",
@@ -360,7 +360,7 @@
   ],
   "Release.planned_by": [
     ", planned by",
-    ", planejado por"
+    ", agendado por"
   ],
   "Release.prepare_it_again": [
     "Prepare it again",
@@ -452,7 +452,7 @@
   ],
   "Release.the_drafts_in_it_stay": [
     "The drafts in it stay as they are. Only the release and its plan go.",
-    "Os rascunhos continuam como estão. Só o lançamento e o plano dele são excluídos."
+    "Os rascunhos continuam como estão. Só o lançamento e o agendamento dele são excluídos."
   ],
   "Release.the_look_of_the_site": [
     "The look of the site changes.",
@@ -546,8 +546,8 @@
       "other": "{count} are planned for a date. Those plans end."
     },
     {
-      "one": "{count} está planejado para uma data. Esse plano termina.",
-      "other": "{count} estão planejados para uma data. Esses planos terminam."
+      "one": "{count} está agendado para uma data. Esse agendamento termina.",
+      "other": "{count} estão agendados para uma data. Esses agendamentos terminam."
     }
   ],
   "bulk.review": [
@@ -604,7 +604,7 @@
   ],
   "date.planned": [
     "It is planned for then.",
-    "Está planejado para esse dia."
+    "Está agendado para esse dia."
   ],
   "date.title": [
     "Publication date",
@@ -684,11 +684,11 @@
   ],
   "ends.by": [
     "{who} planned it for {when}. That plan ends.",
-    "{who} planejou para {when}. Esse plano termina."
+    "{who} agendou para {when}. Esse agendamento termina."
   ],
   "ends.own": [
     "It is planned for {when}. That plan ends.",
-    "Está planejado para {when}. Esse plano termina."
+    "Está agendado para {when}. Esse agendamento termina."
   ],
   "google": [
     "Google and sharing",
@@ -940,7 +940,7 @@
   ],
   "said.again": [
     "It is planned for {when} again.",
-    "Está planejado de novo para {when}."
+    "Está agendado de novo para {when}."
   ],
   "said.back": [
     "Put the old version back online",
@@ -1010,7 +1010,7 @@
   ],
   "said.planOver": [
     "It was planned for {when}. That day has passed, so choose another one.",
-    "Estava planejado para {when}. Esse dia já passou, então escolha outro."
+    "Estava agendado para {when}. Esse dia já passou, então escolha outro."
   ],
   "said.planned": [
     "It goes online {when}.",
@@ -1194,7 +1194,7 @@
   ],
   "when.ends": [
     "Publishing now ends that plan.",
-    "Publicar agora encerra esse plano."
+    "Publicar agora encerra esse agendamento."
   ],
   "when.ifApproved": [
     "It only goes online if it is approved before then.",
@@ -1222,11 +1222,11 @@
   ],
   "when.older": [
     "It goes online as it was when it was planned, without what changed since.",
-    "Entra no ar como estava quando foi planejado, sem o que mudou desde então."
+    "Entra no ar como estava quando foi agendado, sem o que mudou desde então."
   ],
   "when.olderBy": [
     "It goes online as it was when {who} planned it, without what changed since.",
-    "Entra no ar como estava quando {who} planejou, sem o que mudou desde então."
+    "Entra no ar como estava quando {who} agendou, sem o que mudou desde então."
   ],
   "when.other": [
     "Choose another day",
@@ -1238,7 +1238,7 @@
   ],
   "when.planned": [
     "It is planned for {when}.",
-    "Está planejado para {when}."
+    "Está agendado para {when}."
   ],
   "when.running": [
     "Gesso has to be running at that time.",
@@ -1246,11 +1246,11 @@
   ],
   "when.stopped": [
     "It did not go online as planned.",
-    "Não entrou no ar como planejado."
+    "Não entrou no ar como agendado."
   ],
   "when.stoppedFor": [
     "It did not go online {when} as planned: {reason}.",
-    "Não entrou no ar em {when} como planejado: {reason}."
+    "Não entrou no ar em {when} como agendado: {reason}."
   ],
   "when.title": [
     "When",
@@ -1258,7 +1258,7 @@
   ],
   "when.together": [
     "Planned for the same moment:",
-    "Planejado para o mesmo momento:"
+    "Agendado para o mesmo momento:"
   ],
   "when.until": [
     "It goes online as it is now. If something changes until then, schedule it again to take that along.",

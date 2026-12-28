@@ -1172,6 +1172,14 @@
     "More starting points",
     "Más puntos de partida"
   ],
+  "Dashboard.name_missing": [
+    "Give your site a name.",
+    "Ponle un nombre a tu sitio."
+  ],
+  "Dashboard.name_wrong": [
+    "This name is too long, or has characters that are not allowed.",
+    "Este nombre es demasiado largo o tiene caracteres que no se permiten."
+  ],
   "Dashboard.nobody_sees_it_yet": [
     "Nobody sees your site until you put it online.",
     "Nadie ve tu sitio hasta que lo publiques."
@@ -1231,10 +1239,6 @@
   "Dashboard.still_open": [
     "One question is still open.",
     "Queda una pregunta sin responder."
-  ],
-  "Dashboard.title": [
-    "Title",
-    "Título"
   ],
   "Dashboard.what_you_do_together_what": [
     "What you do together, what is coming up, how to become a member, and who is on the board.",
@@ -2756,7 +2760,7 @@
   ],
   "ManyPages.plan_ends": [
     "Planned for {when}. That plan ends.",
-    "Planificada para {when}. Ese plan termina."
+    "Programada para el {when}. Ese plan termina."
   ],
   "ManyPages.refused": [
     "It was refused.",

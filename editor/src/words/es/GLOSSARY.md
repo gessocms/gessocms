@@ -54,6 +54,6 @@ Not read by a native speaker yet. Whoever has read all of it sets `read: true` i
 | deploy | despliegue (desplegar) | |
 | audit log | registro de auditoría | |
 | view (of a list), views (of a page) | vista, visitas | |
-| scheduled, planned | programado | |
+| scheduled, planned | programado | planificado, planificada, planeado |
 | request, invitation | solicitud, invitación | |
 | Statistics, captions, accent | Estadísticas, subtítulos, acento | |
