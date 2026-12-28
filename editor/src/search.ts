@@ -20,7 +20,8 @@ export const terms = (text: string): string[] =>
     text
       .normalize('NFKD')
       .toLowerCase()
-      .replace(/\p{M}/gu, '')
+      .replace(/[\p{M}\u00ad]/gu, '')
+      .replace(/ß/g, 'ss')
       .replace(/ς/g, 'σ')
       .match(/[\p{Alphabetic}\p{N}]+/gu) ?? []
   ).flatMap((run) =>
@@ -32,7 +33,11 @@ export const terms = (text: string): string[] =>
   );
 
 /** What to look for. The last letter of a run without spaces is in the pair before it. */
-const asked = (text: string) => terms(text).filter((word, at, all) => word.length > 1 || !new RegExp(`^[${UNSPACED}]`, 'u').test(word) || !all[at - 1]?.endsWith(word));
+const asked = (text: string) =>
+  terms(text)
+    .filter((word, at, all) => word.length > 1 || !new RegExp(`^[${UNSPACED}]`, 'u').test(word) || !all[at - 1]?.endsWith(word))
+    // "The book" is one word in Arabic. Every page has it without the article too.
+    .map((word) => word.replace(/^ال(?=...)/, ''));
 
 /** The files that can have a word that begins like this. */
 export const filesFor = (words: Room['words'], word: string): string[] =>

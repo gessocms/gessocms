@@ -28,10 +28,18 @@ pub fn composed(text: &str) -> String {
 /// Hand every word of `text` to `found`, without capitals, accents and vowel
 /// signs. The same word comes as often as it is there.
 pub fn terms(text: &str, found: &mut dyn FnMut(&str)) {
-    let letters = text.nfkd().filter(|c| !is_combining_mark(*c));
+    // A soft hyphen only says where a long word may break.
+    let letters = text
+        .nfkd()
+        .filter(|c| !is_combining_mark(*c) && *c != '\u{ad}');
     let letters = letters.flat_map(char::to_lowercase);
     // The dot of a Turkish İ is a mark of its own once it is small.
     let letters = letters.filter(|c| !is_combining_mark(*c));
+    // Many write "Strasse" for "Straße".
+    let letters = letters.flat_map(|c| match c {
+        'ß' => ['s', 's'].into_iter().take(2),
+        c => [c, c].into_iter().take(1),
+    });
     let mut word = String::new();
     let mut last = None;
     for c in letters.chain([' ']) {

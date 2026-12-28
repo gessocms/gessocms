@@ -55,3 +55,18 @@ it('finds pages by every word in all rooms, the title first', async () => {
   // Each file once, however often somebody asks.
   expect(asked).toHaveLength(new Set(asked).size);
 });
+
+it('finds a word however it is written', async () => {
+  site({
+    '/search-index.json': { in: 2, rooms: [{ pages: ['q0'], words: [['a', 'v0']] }] },
+    '/media/gesso/words-v0.txt': 'donaudampfer 1\nstrasse 0\nالكتاب 1\nكتاب 0,1\n',
+    '/media/gesso/pages-q0.json': [['/a/', 'A', '', ''], ['/b/', 'B', '', '']],
+  });
+  // The files of the test above are kept.
+  vi.resetModules();
+  const { find } = await import('./search');
+  const urls = async (query: string) => (await find(query)).map(([url]) => url).sort();
+  for (const query of ['Straße', 'STRASSE', 'STRAẞE']) expect(await urls(query), query).toEqual(['/a/']);
+  expect(await urls('Donau\u00addampfer')).toEqual(['/b/']);
+  for (const query of ['كتاب', 'الكتاب', 'الكتا']) expect(await urls(query), query).toEqual(['/a/', '/b/']);
+});
