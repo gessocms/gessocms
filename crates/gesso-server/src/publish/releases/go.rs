@@ -766,8 +766,25 @@ pub(super) async fn put_back_in(
     ip: &str,
 ) -> Res<Owed> {
     user.require(Permission::Publish)?;
+    let entries = releases::entries_in(tx, &release.id).await?;
+    entries_back_in(tx, state, user, &release.site_id, entries, ip).await?;
+    releases::put_back_in(tx, &release.id).await?;
+    let who = (user.0.user_id.as_str(), ip);
+    note(tx, "release.put_back", who, release, "").await?;
+    Ok(owe(state))
+}
+
+/// What was online before these entries of a release, all of it or nothing.
+pub(super) async fn entries_back_in(
+    tx: &mut SqliteConnection,
+    state: &AppState,
+    user: &AuthUser,
+    site: &str,
+    mut left: Vec<Entry>,
+    ip: &str,
+) -> Res<()> {
+    user.require(Permission::Publish)?;
     let me = user.0.user_id.as_str();
-    let mut left = releases::entries_in(tx, &release.id).await?;
     for entry in left.iter().filter(|entry| entry.draft().is_none()) {
         user.require(changes::permission(entry))?;
     }
@@ -781,7 +798,7 @@ pub(super) async fn put_back_in(
         let (before, mut refused, mut problems) = (left.len(), Vec::new(), Vec::new());
         for entry in left {
             let mut attempt = tx.begin().await.map_err(DbError::from)?;
-            match back(&mut attempt, state, actor, &release.site_id, &entry).await {
+            match back(&mut attempt, state, actor, site, &entry).await {
                 Ok(()) => attempt.commit().await.map_err(DbError::from)?,
                 Err(fail) => {
                     attempt.rollback().await.map_err(DbError::from)?;
@@ -802,9 +819,7 @@ pub(super) async fn put_back_in(
         }
         left = refused;
     }
-    releases::put_back_in(tx, &release.id).await?;
-    note(tx, "release.put_back", (me, ip), release, "").await?;
-    Ok(owe(state))
+    Ok(())
 }
 
 async fn back(
@@ -838,18 +853,53 @@ async fn back(
         Some(_) => {}
     }
     if !entry.was_public {
-        crate::content::parts::check_unseen(conn, &target).await?;
-        // A day that somebody planned for a later draft of it stays.
-        return Ok(take_down_but(conn, state, actor, &target, true).await?);
+        return off_again(conn, state, actor, &target).await;
     }
     let before = match target.kind {
         TargetKind::Item => items::get_in(conn, &target.id).await?,
         TargetKind::Page => None,
     };
     published::put_back_in(conn, &target, Some(actor.user)).await?;
+    tell_back(conn, actor, &target, before.as_ref()).await
+}
+
+/// It was not online before.
+async fn off_again(
+    conn: &mut SqliteConnection,
+    state: &AppState,
+    actor: Actor<'_>,
+    target: &Target,
+) -> Res<()> {
+    crate::content::parts::check_unseen(conn, target).await?;
+    // A day that somebody planned for a later draft of it stays.
+    Ok(take_down_but(conn, state, actor, target, true).await?)
+}
+
+async fn tell_back(
+    conn: &mut SqliteConnection,
+    actor: Actor<'_>,
+    target: &Target,
+    before: Option<&Item>,
+) -> Res<()> {
     let (event, me) = (target.event("put_back"), Some(actor.user));
     audit::record(&mut *conn, &event, me, Some(&target.id), actor.ip, None).await?;
-    let about = Facts::of(conn, &target).await?;
-    let event = live_event(conn, &about, before.as_ref()).await?;
+    let about = Facts::of(conn, target).await?;
+    let event = live_event(conn, &about, before).await?;
     Ok(crate::webhooks::queue_in(conn, &event).await?)
+}
+
+/// Show visitors what they saw of a page at an earlier time: this version, or
+/// nothing where it was not online. The caller commits, and pays what is owed.
+pub(crate) async fn show_earlier_in(
+    conn: &mut SqliteConnection,
+    state: &AppState,
+    actor: Actor<'_>,
+    page: &Target,
+    version: Option<&str>,
+) -> Res<()> {
+    let Some(version) = version else {
+        return off_again(conn, state, actor, page).await;
+    };
+    published::bring_back_in(conn, page, version, Some(actor.user)).await?;
+    tell_back(conn, actor, page, None).await
 }

@@ -12,7 +12,7 @@ mod review;
 mod tests;
 
 pub(super) use go::{fire_due, plan_moved};
-pub(crate) use go::{publish_as, Seen};
+pub(crate) use go::{publish_as, show_earlier_in, Seen};
 
 use super::draft::{others_in, Others};
 use super::seen;
@@ -731,6 +731,19 @@ pub(crate) async fn shown_in(conn: &mut SqliteConnection, user: &AuthUser, id: &
     let release = release_of(conn, id).await?;
     let view = view(conn, user, release).await?;
     Ok(serde_json::to_value(view).map_err(DbError::from)?)
+}
+
+/// The way back of a release that somebody deleted, with what it had.
+pub(crate) async fn take_back_deleted_in(
+    conn: &mut SqliteConnection,
+    state: &AppState,
+    user: &AuthUser,
+    site: &str,
+    went: Vec<Entry>,
+    ip: &str,
+) -> Res<super::Owed> {
+    go::entries_back_in(conn, state, user, site, went, ip).await?;
+    Ok(super::owe(state))
 }
 
 /// End a release for good: what is online of it goes back, and one that is not

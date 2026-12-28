@@ -13,7 +13,7 @@ use crate::targets::targets;
 use crate::translations::names_in;
 use crate::{now_ms, DbError};
 use gesso_core::content::{new_id, Target, TargetKind};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{AssertSqlSafe, SqliteConnection, SqliteExecutor};
 
@@ -73,7 +73,7 @@ const COLUMNS: &str = "r.id, r.site_id, r.name, r.note, r.state, r.review, r.sub
     r.created_by, r.created_at, r.updated_at, r.published_at, r.published_by";
 
 /// A draft in a release, or a change that has none.
-#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, sqlx::FromRow)]
 pub struct Entry {
     pub id: String,
     pub release_id: String,
@@ -197,6 +197,7 @@ pub async fn rename_in(
 }
 
 pub async fn delete_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
+    crate::promotions::keep_release_in(conn, id).await?;
     sqlx::query("DELETE FROM releases WHERE id = ?")
         .bind(id)
         .execute(conn)

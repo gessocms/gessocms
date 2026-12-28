@@ -7,7 +7,7 @@
 use crate::revisions::Author;
 use crate::rights::{Because, Right};
 use crate::targets::Doc;
-use crate::{changes, now_ms, versions, DbError};
+use crate::{changes, now_ms, releases, versions, DbError};
 use gesso_core::content::{new_id, Target};
 use serde::{Deserialize, Serialize};
 use sqlx::SqliteConnection;
@@ -35,6 +35,10 @@ pub struct Entry {
     /// The address it had before, when that is another one.
     #[serde(default)]
     pub slug: Option<String>,
+    /// The version that visitors saw then, or nothing in it when it was not
+    /// online. `None` for a form, and for a promotion from before this was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown: Option<String>,
     /// What it said right after, as a short name for its content.
     pub after: String,
 }
@@ -46,6 +50,7 @@ pub struct Promotion {
     pub release_id: Option<String>,
     pub source: String,
     entries: String,
+    went: Option<String>,
     pub created_at: i64,
     pub undone_at: Option<i64>,
 }
@@ -53,6 +58,14 @@ pub struct Promotion {
 impl Promotion {
     pub fn entries(&self) -> Result<Vec<Entry>, DbError> {
         Ok(serde_json::from_str(&self.entries)?)
+    }
+
+    /// What its release put online, when somebody deleted that one since.
+    pub fn went(&self) -> Result<Vec<releases::Entry>, DbError> {
+        Ok(match &self.went {
+            Some(went) => serde_json::from_str(went)?,
+            None => Vec::new(),
+        })
     }
 }
 
@@ -89,13 +102,37 @@ pub async fn note_in(
 }
 
 pub async fn get_in(conn: &mut SqliteConnection, id: &str) -> Result<Option<Promotion>, DbError> {
-    let sql = "SELECT id, site_id, release_id, source, entries, created_at, undone_at
+    let sql = "SELECT id, site_id, release_id, source, entries, went, created_at, undone_at
                FROM promotions WHERE id = ?";
     Ok(sqlx::query_as(sql).bind(id).fetch_optional(conn).await?)
 }
 
+/// Keep what the way back needs of a release that is about to be deleted.
+pub(crate) async fn keep_release_in(
+    conn: &mut SqliteConnection,
+    release: &str,
+) -> Result<(), DbError> {
+    let online: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM promotions p JOIN releases r ON r.id = p.release_id
+                        WHERE r.id = ? AND r.state = 'published' AND p.undone_at IS NULL)",
+    )
+    .bind(release)
+    .fetch_one(&mut *conn)
+    .await?;
+    if !online {
+        return Ok(());
+    }
+    let went = releases::entries_in(conn, release).await?;
+    sqlx::query("UPDATE promotions SET went = ? WHERE release_id = ?")
+        .bind(serde_json::to_string(&went)?)
+        .bind(release)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 pub async fn undone_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
-    sqlx::query("UPDATE promotions SET undone_at = ? WHERE id = ?")
+    sqlx::query("UPDATE promotions SET undone_at = ?, went = NULL WHERE id = ?")
         .bind(now_ms())
         .bind(id)
         .execute(conn)

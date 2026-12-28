@@ -309,3 +309,88 @@ async fn blocks_that_no_edit_could_store_are_refused() {
     }
     assert!(live.draft("about").await.is_none());
 }
+
+/// Visitors never keep what the answer calls taken back.
+#[tokio::test]
+async fn taking_back_reaches_visitors_without_the_release_too() {
+    let (test, live) = (end(&SCOPES).await, end(&SCOPES).await);
+    test.write("about", "We bake bread.", None).await;
+    test.publish("about").await;
+    let menu = |label: &str| json!({ "links": [{ "label": label, "href": "/about" }] });
+    let before = menu("Before");
+    live.api.send("PUT", &["menu"], &before).await.unwrap();
+    test.api
+        .send("PUT", &["menu"], &menu("After"))
+        .await
+        .unwrap();
+    go(&test, &live, online()).await.unwrap();
+    live.api.send("PUT", &["menu"], &before).await.unwrap();
+    test.write("about", "We bake cake.", None).await;
+    test.write("team", "All of us.", None).await;
+    test.publish("about").await;
+    test.publish("team").await;
+    let now = || async {
+        let menu = live.api.get(&["menu"]).await.unwrap().data();
+        let label = menu["links"][0]["label"].as_str().unwrap().to_owned();
+        (live.live("about").await, live.live("team").await, label)
+    };
+
+    // The release was deleted after it went online.
+    let done = go(&test, &live, online()).await.unwrap();
+    let (about, team, label) = now().await;
+    assert!(about.contains("cake") && team.contains("All of us") && label == "After");
+    let release: String = sqlx::query_scalar(
+        "SELECT release_id FROM promotions ORDER BY created_at DESC, id DESC LIMIT 1",
+    )
+    .fetch_one(&live.app.pool)
+    .await
+    .unwrap();
+    let path = format!("/releases/{release}");
+    live.person.delete(&path).await.expect(204);
+    undo(&test, &live, &done).await.unwrap();
+    let (about, team, label) = now().await;
+    assert!(about.contains("bread") && team.is_empty(), "{about} {team}");
+    assert_eq!(label, "Before");
+    assert!(live.draft("about").await.unwrap().contains("bread"));
+    assert!(live.draft("team").await.is_none());
+
+    // Somebody published the page, one by one, and never the release. The new
+    // one is in the trash there, so it comes under another address.
+    test.write("crew", "The four of us.", None).await;
+    test.publish("crew").await;
+    let only = |publish| How {
+        what: vec!["pages/about".to_owned(), "pages/crew".to_owned()],
+        publish,
+        ..yes()
+    };
+    let done = go(&test, &live, only(false)).await.unwrap();
+    for slug in ["about", "crew"] {
+        let id = live.api.get(&["pages", slug]).await.unwrap().data()["id"].clone();
+        let page = format!("/pages/{}", id.as_str().unwrap());
+        live.person.publish(&page).await.expect(200);
+    }
+    assert!(live.live("about").await.contains("cake"));
+    undo(&test, &live, &done).await.unwrap();
+    assert!(live.live("about").await.contains("bread"));
+    assert!(live.live("crew").await.is_empty());
+    assert!(live.draft("about").await.unwrap().contains("bread"));
+
+    // What somebody wrote and published since stays, and so does all the rest.
+    test.write("crew", "The five of us.", None).await;
+    let done = go(
+        &test,
+        &live,
+        How {
+            what: vec!["pages/about".to_owned()],
+            ..online()
+        },
+    )
+    .await
+    .unwrap();
+    live.write("about", "Closed in May.", None).await;
+    live.publish("about").await;
+    live.write("about", "We bake cake.", None).await;
+    let no = undo(&test, &live, &done).await.unwrap_err();
+    assert!(no.contains("Something newer was published since"), "{no}");
+    assert!(live.live("about").await.contains("Closed"));
+}

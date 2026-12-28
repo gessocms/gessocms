@@ -317,8 +317,7 @@ pub async fn put_back_in(
     if !info.published {
         return Err(DbError::NotPublic);
     }
-    let site = &info.site_id;
-    let left = versions::keep_live_in(conn, site, target, Went::default())
+    let left = versions::keep_live_in(conn, &info.site_id, target, Went::default())
         .await?
         .ok_or(DbError::NotPublic)?;
     let leaves = versions::published_as_in(conn, &left).await?;
@@ -329,9 +328,44 @@ pub async fn put_back_in(
     let (Some(leaves), Some(old)) = (leaves, old) else {
         return Err(DbError::NoEarlier);
     };
+    exchange_in(conn, target, &info, leaves, old, by).await
+}
+
+/// Make `version` live instead of what is there now, also when others went
+/// online in between. The same rules as [`put_back_in`].
+pub async fn bring_back_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    version: &str,
+    by: Option<&str>,
+) -> Result<PutBack, DbError> {
+    let info = targets::info_in(conn, target)
+        .await?
+        .filter(|info| !info.deleted)
+        .ok_or(DbError::NotFound)?;
+    let left = versions::keep_live_in(conn, &info.site_id, target, Went::default())
+        .await?
+        .ok_or(DbError::NotPublic)?;
+    let leaves = versions::published_as_in(conn, &left).await?;
+    let old = versions::published_as_in(conn, version).await?;
+    let (Some(leaves), Some(old)) = (leaves, old) else {
+        return Err(DbError::NoEarlier);
+    };
+    exchange_in(conn, target, &info, leaves, old, by).await
+}
+
+async fn exchange_in(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    info: &targets::Info,
+    leaves: versions::Published,
+    old: versions::Published,
+    by: Option<&str>,
+) -> Result<PutBack, DbError> {
+    let (site, left) = (&info.site_id, leaves.id.clone());
     let snapshot = serde_json::from_str(&old.snapshot_json)?;
     let at = old.live_at.unwrap_or(old.created_at);
-    show_in(conn, target, &info, snapshot, at).await?;
+    show_in(conn, target, info, snapshot, at).await?;
     let authors = pending::parse(old.authors_json.as_deref())?;
     let now = went_live(conn, site, target, Some(left.clone()), authors, by).await?;
     // Whoever publishes the draft next takes these changes along again.
@@ -352,6 +386,24 @@ pub async fn live_version_in(
         .await?
         .ok_or(DbError::NotFound)?;
     versions::keep_live_in(conn, &info.site_id, target, Went::default()).await
+}
+
+/// Whether visitors see the same with one version as with the other.
+pub async fn shows_the_same_in(
+    conn: &mut SqliteConnection,
+    one: &str,
+    other: &str,
+) -> Result<bool, DbError> {
+    if one == other {
+        return Ok(true);
+    }
+    let one = versions::published_as_in(conn, one).await?;
+    let other = versions::published_as_in(conn, other).await?;
+    let (Some(one), Some(other)) = (one, other) else {
+        return Ok(false);
+    };
+    let read = |text: &str| serde_json::from_str::<Value>(text);
+    Ok(read(&one.snapshot_json)? == read(&other.snapshot_json)?)
 }
 
 /// Make `version` live again that somebody took off the site. The draft stays
