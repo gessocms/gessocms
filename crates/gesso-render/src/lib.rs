@@ -95,7 +95,9 @@ pub use html::{
     fallback_home, page_extras, render_page, render_page_with, PageExtras, RenderOptions,
     RenderedPage, MAX_TREE_DEPTH,
 };
-pub use lookup::{lookup_list, page_words, room, room_of, rooms, Before, Room, LOOKUP_FILE};
+pub use lookup::{
+    is_lookup, lookup_list, page_words, room, room_of, rooms, Before, Room, LOOKUP_FILE,
+};
 pub use markdown::{
     from_markdown, to_markdown, to_open_markdown, without_kept, Form, MarkdownError, Picture,
 };

@@ -94,6 +94,13 @@ impl Room {
     }
 }
 
+/// Whether the file at this path, from the root of the site, is one of a room.
+#[must_use]
+pub fn is_lookup(file: &str) -> bool {
+    let name = file.strip_prefix(FOLDER).unwrap_or_default();
+    name.starts_with("/words-") || name.starts_with("/pages-")
+}
+
 fn words_file(name: &str) -> String {
     format!("{FOLDER}/words-{name}.txt")
 }

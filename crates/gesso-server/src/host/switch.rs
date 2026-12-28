@@ -551,6 +551,9 @@ pub(super) fn only_asks(method: &Method, path: &str) -> bool {
 /// Pictures are among it: the page in the editor shows them, and it is a frame
 /// that nobody is signed in to.
 fn for_the_team(path: &str) -> bool {
+    if searched(path) {
+        return false;
+    }
     let below = |root: &str| {
         path.strip_prefix(root)
             .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
@@ -571,6 +574,13 @@ fn for_the_team(path: &str) -> bool {
     .iter()
     .any(|root| below(root))
         || path == "/metrics"
+}
+
+/// The files of the search box: they say what the pages say.
+fn searched(path: &str) -> bool {
+    let file = crate::site::safe_rel(path).filter(|_| path.starts_with("/media"));
+    let file = file.as_deref().and_then(std::path::Path::to_str);
+    file.is_some_and(gesso_render::is_lookup)
 }
 
 pub(crate) async fn guard(State(state): State<AppState>, request: Request, next: Next) -> Response {
