@@ -155,12 +155,14 @@ pub(crate) async fn once(state: &AppState, now: i64) -> Result<Option<i64>, DbEr
 /// Store `next` if nobody has changed the setting or switched it off since.
 async fn replace(pool: &SqlitePool, was: &str, next: &Known) -> Result<Option<String>, DbError> {
     let text = serde_json::to_string(next)?;
+    let mut tx = gesso_db::begin_immediate(pool).await?;
     let done = sqlx::query("UPDATE meta SET value = ? WHERE key = ? AND value = ?")
         .bind(&text)
         .bind(KEY)
         .bind(was)
-        .execute(pool)
+        .execute(&mut *tx)
         .await?;
+    tx.commit().await?;
     Ok((done.rows_affected() == 1).then_some(text))
 }
 
