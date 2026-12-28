@@ -32,9 +32,12 @@ export function hrefError(s: string): string | null {
   return null;
 }
 
+/** Code from another service that an owner let in, by its id. Twin of `code_embed_id` in gesso-render. */
+export const isCodeEmbed = (href: unknown): href is string => typeof href === 'string' && /^code:[0-9A-HJKMNP-TV-Z]{26}$/.test(href);
+
 /** Why visitors will not see an embed with this address, or null. */
 export function embedError(href: string): string | null {
-  if (!href.trim() || embedOf(href)) return null;
+  if (!href.trim() || embedOf(href) || isCodeEmbed(href)) return null;
   return t('panels.design.content.this_cannot_be_embedded_so');
 }
 

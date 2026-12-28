@@ -3,7 +3,7 @@ import { useBuildMode } from '../pages/mode';
 import { useEffect, useState } from 'preact/hooks';
 import { useNames } from '../look/site';
 import type { GessoHost } from '../state';
-import { addonChoice, loadAddonBlocks } from '../blocks/addons';
+import { loadChoices } from '../blocks/addons';
 import { choiceOf, CHOICES, type Choice } from '../blocks/menu';
 import { partNode } from '../parts/ops';
 import { loadParts, type SharedPart } from '../parts/parts';
@@ -35,9 +35,9 @@ export function EditTools({ named }: { named: () => void }) {
     setParts([]);
     // Without them the blocks can still be added.
     loadParts(site, [], c.signal).then((all) => c.signal.aborted || setParts(all), () => {});
-    loadAddonBlocks(site).then((all) => {
+    loadChoices(site).then((all) => {
       if (c.signal.aborted) return;
-      bring(all.map(addonChoice));
+      bring(all);
       if (all.length) named();
     }, () => {});
     return () => c.abort();
@@ -59,6 +59,8 @@ export function EditTools({ named }: { named: () => void }) {
   const node = canRemove ? h.findNode(page.root, selection) : undefined;
   // A part cannot stand in itself. The server refuses a longer way round.
   const elsewhere = parts.filter(({ id }) => id !== page.id);
+  const from = (of: Choice['kind']) => others.filter((one) => one.kind === of).map(({ id, name }) => <option key={id} value={id}>{name}</option>);
+  const [added, outside] = [from('addon'), from('embed')];
   const section = node?.kind === 'section' || node?.kind === 'container' ? node : undefined;
   return (
     <div class="layers-tools">
@@ -83,7 +85,8 @@ export function EditTools({ named }: { named: () => void }) {
         >
           <option value="">{t('layers.EditTools.block')}</option>
           {CHOICES.filter(({ kind }) => (kind !== 'modes' || names?.own.dark === 'choice') && (kind !== 'languages' || page.lang)).map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-          {others.length > 0 && <optgroup label={t('layers.EditTools.from_add_ons')}>{others.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</optgroup>}
+          {added.length > 0 && <optgroup label={t('layers.EditTools.from_add_ons')}>{added}</optgroup>}
+          {outside.length > 0 && <optgroup label={t('layers.EditTools.from_other_services')}>{outside}</optgroup>}
           {elsewhere.length > 0 && (
             <optgroup label={t('layers.EditTools.shared_parts')}>
               {elsewhere.map((part) => <option key={part.id} value={'part:' + part.id}>{part.name}</option>)}

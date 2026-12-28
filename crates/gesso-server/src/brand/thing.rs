@@ -25,7 +25,7 @@ use sqlx::SqliteConnection;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Rises when a location with an older Gesso could misunderstand a package.
-pub(super) const FORMAT: u8 = 1;
+pub(crate) const FORMAT: u8 = 1;
 /// The largest thing that travels.
 pub(super) const MAX_THING: usize = 4 * 1024 * 1024;
 
@@ -137,7 +137,7 @@ impl What {
 
 /// In which order they are stored, so that most of what a thing points at is
 /// there before it.
-pub(super) fn order(kind: &str) -> u8 {
+pub(crate) fn order(kind: &str) -> u8 {
     match kind {
         "type" => 0,
         "form" => 1,
@@ -152,7 +152,7 @@ pub(super) fn order(kind: &str) -> u8 {
 // ---- Writing down --------------------------------------------------------
 
 /// Search settings that are true on another website too.
-fn shared_seo(seo: &Map<String, Value>) -> Map<String, Value> {
+pub(crate) fn shared_seo(seo: &Map<String, Value>) -> Map<String, Value> {
     let own = ["canonical", PUBLISHED_AT];
     seo.iter()
         .filter(|(key, value)| {
@@ -198,7 +198,10 @@ pub(super) async fn live_in(
     written_page(conn, page).await.map(Some)
 }
 
-async fn written_page(conn: &mut SqliteConnection, page: Page) -> Result<Written, DbError> {
+pub(crate) async fn written_page(
+    conn: &mut SqliteConnection,
+    page: Page,
+) -> Result<Written, DbError> {
     let id = page.id.as_str();
     let (kind, of) = pages::kind_in(conn, id).await?;
     let tree = editor_page_tree(id, &page.tree, &page.seo);
@@ -451,7 +454,7 @@ fn files_of(what: &What) -> Result<BTreeSet<String>, DbError> {
 
 /// Other things that this one cannot be without: shared parts, content types
 /// and forms, by their id, and content types by the name in their address.
-pub(super) fn needs(written: &Written) -> (BTreeSet<String>, BTreeSet<String>) {
+pub(crate) fn needs(written: &Written) -> (BTreeSet<String>, BTreeSet<String>) {
     fn walk(node: &changes::Node, ids: &mut BTreeSet<String>, slugs: &mut BTreeSet<String>) {
         let text = |key: &str| node.props.get(key).and_then(Value::as_str);
         ids.extend(
@@ -850,7 +853,7 @@ async fn store_entry(
     Ok(())
 }
 
-async fn store_form(
+pub(crate) async fn store_form(
     conn: &mut SqliteConnection,
     site: &str,
     id: &str,

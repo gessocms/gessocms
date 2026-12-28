@@ -57,6 +57,8 @@ export interface Desk {
   onlyHere?: boolean;
   /** The site has more than one. */
   languages?: boolean;
+  /** This person looks after other sites. */
+  installations?: boolean;
   /** One brand with many websites: which side this one is. Absent while that add-on is off. */
   brand?: {
     side: 'office' | 'home' | '';

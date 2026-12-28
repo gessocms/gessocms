@@ -47,7 +47,7 @@ pub(super) async fn run(api: &Api, command: MediaCommand) -> Done<String> {
 }
 
 /// A form with one file, with its type.
-fn form(name: &str, bytes: &[u8]) -> (String, Vec<u8>) {
+pub(super) fn form(name: &str, bytes: &[u8]) -> (String, Vec<u8>) {
     let cut = format!("gesso-{}", new_id());
     let name: String = name
         .chars()

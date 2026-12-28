@@ -5,7 +5,7 @@ import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { Skeleton } from '../ui/kit';
 import { LoadError, useLoaded } from '../ui/loaded';
 import { SHOWN_ONCE, useUnsavedInside, useUnsaved } from '../ui/unsaved';
-import { makeLink, readLinks, type Draft, type PreviewLink } from './api';
+import { makeLink, readLinks, type Addresses, type Draft, type PreviewLink } from './api';
 import { Given } from './Given';
 import { WORDS } from './words';
 import './share.css';
@@ -22,21 +22,21 @@ export function openShare(draft: Draft): void {
 
 export function ShareDialog({ draft, close }: { draft: Draft; close: () => void }) {
   const given = useLoaded((signal) => readLinks(draft, signal), [draft.kind, draft.id]);
-  const [ready, setReady] = useState<{ id: string; url: string }>();
+  const [ready, setReady] = useState<{ id: string } & Addresses>();
   const [busy, setBusy] = useState(false);
   const { mayClose } = useUnsavedInside();
   const { value } = given;
   const nothing = value && !value.hasPage && !value.maySite;
 
-  function made({ url, ...link }: PreviewLink & { url: string }) {
+  function made({ url, front, ...link }: PreviewLink & Addresses) {
     if (value) given.set({ ...value, links: [link, ...value.links] });
     else given.reload();
-    setReady({ id: link.id, url });
+    setReady({ id: link.id, url, front });
   }
   return (
     <Dialog title={WORDS.title} class="share-dialog" onDismiss={() => !busy && mayClose() && close()}>
       {value?.demo && <p><strong>{value.demo}</strong></p>}
-      {ready ? <Ready url={ready.url} />
+      {ready ? <Ready {...ready} />
         : nothing ? <p>{WORDS.noPage(draft.noun)}</p>
           : <NewLink draft={draft} hasPage={value?.hasPage ?? true} maySite={value?.maySite ?? false}
               busy={busy} off={!!value?.demo} setBusy={setBusy} made={made} />}
@@ -52,7 +52,7 @@ export function ShareDialog({ draft, close }: { draft: Draft; close: () => void 
 
 function NewLink({ draft, hasPage, maySite, busy: making, off, setBusy, made }: {
   draft: Draft; hasPage: boolean; maySite: boolean; busy: boolean; off: boolean; setBusy: (busy: boolean) => void;
-  made: (link: PreviewLink & { url: string }) => void;
+  made: (link: PreviewLink & Addresses) => void;
 }) {
   const [wanted, want] = useState(false);
   const whole = maySite && (wanted || !hasPage);
@@ -136,16 +136,28 @@ function NewLink({ draft, hasPage, maySite, busy: making, off, setBusy, made }: 
 }
 
 /** The address, for the only time that it is known. */
-function Ready({ url }: { url: string }) {
-  const field = useRef<HTMLInputElement>(null);
-  const [note, setNote] = useState('');
+function Ready({ url, front }: Addresses) {
   const [copied, setCopied] = useState(false);
   useUnsaved(!copied, SHOWN_ONCE);
-  useEffect(() => field.current?.select(), []);
+  const both = !!url && !!front;
+  return (
+    <section class="share-ready" aria-labelledby="share-ready">
+      <h3 id="share-ready">{WORDS.ready}</h3>
+      <p>{WORDS.readyHint}</p>
+      {front && <Address label={WORDS.front} shown url={front} first copied={() => setCopied(true)} />}
+      {url && <Address label={both ? WORDS.here : WORDS.address} shown={both} url={url} first={!front} copied={() => setCopied(true)} />}
+    </section>
+  );
+}
+
+function Address({ label, shown, url, first, copied }: { label: string; shown: boolean; url: string; first: boolean; copied: () => void }) {
+  const field = useRef<HTMLInputElement>(null);
+  const [note, setNote] = useState('');
+  useEffect(() => { if (first) field.current?.select(); }, []);
   async function copy() {
     try {
       await navigator.clipboard.writeText(url);
-      setCopied(true);
+      copied();
       setNote(WORDS.copied);
     } catch {
       field.current?.select();
@@ -153,16 +165,15 @@ function Ready({ url }: { url: string }) {
     }
   }
   return (
-    <section class="share-ready" aria-labelledby="share-ready">
-      <h3 id="share-ready">{WORDS.ready}</h3>
-      <p>{WORDS.readyHint}</p>
-      <Input ref={field} readOnly aria-label={WORDS.address} value={url}
-        onFocus={(e) => e.currentTarget.select()} onCopy={() => setCopied(true)} />
+    <div class="share-address">
+      {shown && <strong aria-hidden="true">{label}</strong>}
+      <Input ref={field} readOnly aria-label={label} value={url}
+        onFocus={(e) => e.currentTarget.select()} onCopy={copied} />
       <div class="share-actions">
         <span role="status">{note}</span>
         <a class="g-button g-button--secondary" href={url} target="_blank" rel="noopener noreferrer">{WORDS.look}</a>
-        <Button variant="primary" onClick={() => void copy()}>{WORDS.copy}</Button>
+        <Button variant={first ? 'primary' : undefined} onClick={() => void copy()}>{WORDS.copy}</Button>
       </div>
-    </section>
+    </div>
   );
 }

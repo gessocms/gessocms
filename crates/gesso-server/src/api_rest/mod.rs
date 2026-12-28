@@ -5,7 +5,8 @@
 //! - **Published only.** Every read goes through `gesso_db::published`, which
 //!   reads published snapshots of pages and items. Collections that are kept
 //!   out of the API are not listed, named or expanded. Items are serialized
-//!   from the schema allow-list: no status, owner, audit or draft data.
+//!   from the schema allow-list: no status, owner, audit or draft data. The
+//!   one exception is [`preview`], for whoever holds a link to a draft.
 //! - **Read-only, unauthenticated.** REST answers `GET`/`HEAD` only; GraphQL
 //!   `GET` and `POST application/json` with queries only. Cookies are never
 //!   read, so CORS is `*` without credentials.
@@ -27,6 +28,9 @@ mod kept;
 mod kept_tests;
 pub(crate) mod openapi;
 mod places;
+mod preview;
+#[cfg(test)]
+mod preview_tests;
 mod query;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -37,7 +41,8 @@ pub(crate) use places::Turn;
 pub use places::{Busy, Places};
 pub use query::{
     check_limit, decode_item_cursor, decode_page_cursor, encode_item_cursor, encode_page_cursor,
-    expands, filter_key, find_named, ops_for, parse_op, sorts, typed_filter, DEFAULT_PAGE_SIZE,
+    expands, filter_key, find_named, ops_for, parse_op, sorts, typed_filter, way, Filters,
+    DEFAULT_PAGE_SIZE,
 };
 pub(crate) use tongues::Tongues;
 
@@ -215,7 +220,7 @@ pub fn is_public_path(path: &str) -> bool {
 }
 
 /// Everything `openapi.json` describes. A test holds the two together.
-fn rest() -> [(&'static str, MethodRouter<PublicState>); 6] {
+fn rest() -> [(&'static str, MethodRouter<PublicState>); 7] {
     [
         ("/api/v1/openapi.json", get(openapi::describe)),
         ("/api/v1/pages", get(list_pages)),
@@ -223,6 +228,7 @@ fn rest() -> [(&'static str, MethodRouter<PublicState>); 6] {
         ("/api/v1/collections", get(list_collections)),
         ("/api/v1/collections/{slug}/items", get(list_items)),
         ("/api/v1/collections/{slug}/items/{item}", get(get_item)),
+        ("/api/v1/preview", get(preview::preview)),
     ]
 }
 
@@ -630,7 +636,7 @@ async fn list_items(
     let pairs = query_pairs(&uri)?;
     let (schema, home) = open(&state, now, &headers).await?;
     let shape = find_collection(&schema, &slug)?;
-    let mut params = query::parse_list_params(&pairs, Some(&shape.fields))?;
+    let mut params = query::parse_list_params(&pairs, Some(&shape.fields), &schema)?;
     let folder = home.tongues.folder(params.language.as_deref());
     let folder = folder.map_err(ApiError::bad_request)?;
     let after = (params.cursor)
@@ -640,7 +646,8 @@ async fn list_items(
     find_named(&state.pool, &schema, &mut params.filters).await?;
     let id = &shape.collection.id;
     let query = ItemQuery {
-        filters: params.filters,
+        filters: params.filters.all,
+        any: params.filters.any,
         sort: params.sort,
         after,
         folder: folder.as_deref(),
@@ -692,7 +699,7 @@ async fn list_pages(
     uri: Uri,
 ) -> Result<Response, ApiError> {
     let pairs = query_pairs(&uri)?;
-    let params = query::parse_list_params(&pairs, None)?;
+    let params = query::parse_list_params(&pairs, None, &[])?;
     let after = (params.cursor)
         .map(|c| decode_page_cursor(&c))
         .transpose()

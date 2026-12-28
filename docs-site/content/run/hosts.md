@@ -75,7 +75,8 @@ A published page has no script, unless something on it needs one:
 - **Find a location**, on pages that have this block.
 - **Light and dark**, on every page, when visitors may choose.
 - **Count visits**, on every page, when you turn it on under **Statistics**.
-- **Count with another service**, on every page, when you choose one there. Its script comes from the address of the service. The code for the head of every page can also hold the script of such a service, and no other.
+- **Count with another service**, on every page, when you choose one there. Its script comes from the address of the service. The code for the head of every page can also hold the script of such a service.
+- **Scripts of other services**, on every page, when an owner [names their hosts](@/build/outside-code.md) and puts one into the code for the head. No other script gets into that code.
 
 The CSP in `_headers` allows these scripts and no others. Forms, films, maps, menus and folded texts work without one.
 

@@ -1,0 +1,19 @@
+.sites .connect-list li { grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr) auto; }
+.sites .connect-list dl { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.sites dd .g-badge { margin-top: var(--space-1); }
+.sites-do { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.sites-plain { margin: 0; color: var(--muted); }
+.sites-manage { grid-column: 1 / -1; display: grid; gap: var(--space-6); padding-block: var(--space-2) var(--space-4); }
+.sites-part { display: grid; gap: var(--space-3); }
+.sites-part h3, .sites-part p, .sites-manage aside h3 { margin: 0; }
+.sites-part h3, .sites-manage aside h3 { font-size: var(--text-body); font-weight: var(--medium); }
+.sites-shown { display: grid; gap: var(--space-1); }
+.sites-shown > span { font-size: var(--text-ui); }
+.sites-people label { padding: var(--space-2) var(--space-4); }
+.sites-end { justify-content: space-between; }
+@media (max-width: 960px) {
+  .sites .connect-list dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 700px) {
+  .sites .connect-list li { grid-template-columns: minmax(0, 1fr); }
+}

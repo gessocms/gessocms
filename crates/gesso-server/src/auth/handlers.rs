@@ -144,6 +144,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route_layer(middleware::from_fn_with_state(state, guard::owner));
     Router::new()
         .merge(public)
+        .merge(crate::installations::public_router())
         .merge(signed_in)
         .merge(enrolling)
         .merge(owner)

@@ -40,7 +40,8 @@ Published items. Without `sort` they come in the order of their address.
 | `cursor` | query | `page.nextCursor` of the part before, to go on from there. Send the same `sort`, `filter` and `language` with it. |
 | `language` | query | Only what is in this language, on a site with several, such as `pt-BR`. Without it, all languages are in the list. |
 | `sort` | query | `slug`, `updatedAt`, `publishedAt`, `position` or the key of a field whose `sort` is true. A `-` in front turns it round. A field with one of those four names is reached as `data.slug`. |
-| `filter` | query | `filter[field]=value` keeps the items that have this value. `filter[field][op]=value` compares in another way: `eq`, `ne`, `contains`, `lt`, `lte`, `gt`, `gte`, `empty` or `not_empty`. Which of them a field knows is in its `filters`. `updatedAt` and `publishedAt` know `lt`, `lte`, `gt` and `gte`. At most 8 filters, all of which have to fit. |
+| `filter` | query | `filter[field]=value` keeps the items that have this value. `filter[field][op]=value` compares in another way: `eq`, `ne`, `contains`, `lt`, `lte`, `gt`, `gte`, `empty` or `not_empty`. Which of them a field knows is in its `filters`. `updatedAt` and `publishedAt` know `lt`, `lte`, `gt` and `gte`. `filter[author.name]=value` asks for a field of the item that `author` refers to, if its collection is public. At most 3 filters of a request can do that. All filters have to fit. At most 8 filters, together with those in `anyOf`. |
+| `anyOf` | query | Groups of filters, of which one has to fit. `anyOf[1][title]=Hello&anyOf[2][price][lt]=10` finds the items with this title and those that cost less than 10. Filters with the same number belong together, and all of them have to fit. The names and operators are those of `filter`. |
 | `expand` | query | Keys of up to 10 fields, with commas between them. The items and files they point at stand in the place of their ids. `author.photo` also puts the photo into the author. |
 
 | Status | Answer |
@@ -123,6 +124,27 @@ One published page with its content as a tree of blocks.
 | 301 | The page has another address now. |
 | 304 | Nothing has changed since the answer with this `ETag`. |
 | 400 | A parameter is unknown, twice there or not valid. `message` says which. [Error](#error) |
+| 404 | There is no such published page, collection or item, or no site at this host name. [Error](#error) |
+| 429 | Too many requests from this address. [Error](#error) |
+| 503 | Too many requests at the same time. [Error](#error) |
+
+### Read a draft
+
+`GET /api/v1/preview`
+
+The page or item that a preview link shows, as it would be answered if its draft were published now. For the server of your own front end. See [Show drafts](https://docs.gessocms.com/build/preview/).
+
+| Parameter | In | What it does |
+| --- | --- | --- |
+| `X-Gesso-Preview` | header | The `token` that the link brought to your front end. |
+| `path` | query | The `path` that came with it. A link to the whole site needs it to know which draft is meant. Without it, that is the home page. |
+| `expand` | query | Keys of up to 10 fields, with commas between them. The items and files they point at stand in the place of their ids. `author.photo` also puts the photo into the author. |
+
+| Status | Answer |
+| --- | --- |
+| 200 | The draft. Never keep this answer for somebody else. [PreviewAnswer](#previewanswer) |
+| 400 | A parameter is unknown, twice there or not valid. `message` says which. [Error](#error) |
+| 403 | The link has ended, was withdrawn, never was there, or has a password. [Error](#error) |
 | 404 | There is no such published page, collection or item, or no site at this host name. [Error](#error) |
 | 429 | Too many requests from this address. [Error](#error) |
 | 503 | Too many requests at the same time. [Error](#error) |
@@ -295,6 +317,23 @@ Where a part stands in its list.
 | `limit` | integer | The most entries of this part. |
 | `nextCursor` | string or null | Send it as `cursor` for the next part. `null` at the end. |
 | `total` | integer | How many there are in all parts. |
+
+### Preview
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `collection` (optional) | string | The `slug` of the collection of the item. |
+| `expiresAt` | integer | When the link ends, in milliseconds since 1970. |
+| `item` (optional) | [Item](#item) |  |
+| `page` (optional) | [Page](#page) |  |
+| `path` | string or null | Where the draft would be on the site, or `null` when its collection has no pages. |
+| `type` | string | Whether `page` or `item` is there. One of `page`, `item`. |
+
+### PreviewAnswer
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `data` | [Preview](#preview) |  |
 
 ### Translation
 

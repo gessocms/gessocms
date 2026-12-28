@@ -705,6 +705,129 @@ async fn an_unsupported_font_is_refused_but_an_old_one_does_not_block_saving() {
     assert_eq!(saved.json()["webfont_url"], Value::Null);
 }
 
+/// An owner lets code of another service in, and takes it back.
+#[tokio::test]
+async fn code_from_another_service_is_let_in_by_an_owner_only() {
+    let env = env().await;
+    let before = env.get("/").await;
+    let was = env
+        .call(Role::Owner, Method::GET, "/code", Value::Null)
+        .await
+        .json();
+    assert_eq!(
+        was,
+        json!({ "on": false, "hosts": [], "embeds": [], "revision": 0, "besideEditor": false })
+    );
+    let change = json!({ "revision": 0, "on": true, "hosts": ["chat.test"], "embeds": [
+        { "id": "", "name": "Newsletter", "height": 200, "hosts": ["news.test"],
+          "html": "<form action='https://news.test/in'></form>" },
+        { "id": "", "name": "Comments", "height": 500, "address": "https://talk.test/t" },
+    ] });
+    for role in [Role::Editor, Role::Viewer] {
+        let no = env.call(role, Method::PUT, "/code", change.clone()).await;
+        assert_eq!(no.status, StatusCode::FORBIDDEN);
+    }
+    let mut own = change.clone();
+    own["embeds"][1]["address"] = json!("https://north.studio/x");
+    let no = env.call(Role::Owner, Method::PUT, "/code", own).await;
+    assert_eq!(no.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(no.json()["field"], "embeds.1.address");
+
+    let saved = env.call(Role::Owner, Method::PUT, "/code", change).await;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.text());
+    let saved = saved.json();
+    let late = json!({ "revision": 0, "on": false });
+    let late = env.call(Role::Owner, Method::PUT, "/code", late).await;
+    assert_eq!(late.status, StatusCode::CONFLICT);
+    let said: String =
+        sqlx::query_scalar("SELECT detail FROM audit_log WHERE event = 'code.update'")
+            .fetch_one(&env.state.pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        said,
+        "on; pages: chat.test; Newsletter: news.test; Comments: https://talk.test/t"
+    );
+    let seen = env.call(Role::Editor, Method::GET, "/code", Value::Null);
+    let seen = seen.await.json();
+    assert_eq!(seen["embeds"][0]["name"], "Newsletter");
+    assert!(!seen.to_string().contains(".test"), "{seen}");
+    let to_add = env.call(Role::Editor, Method::GET, "/addon-blocks", Value::Null);
+    let to_add = to_add.await.json();
+    assert_eq!(to_add["outside"], seen["embeds"], "{to_add}");
+    assert!(env.appearance().await.get("code").is_none());
+
+    // Nothing shows it yet, so nothing is different.
+    let after = env.get("/").await;
+    assert_eq!(before.body, after.body);
+    let policy = |reply: &Reply| reply.header(header::CONTENT_SECURITY_POLICY).to_owned();
+    assert_eq!(policy(&before), policy(&after));
+
+    let id = |n: usize| saved["embeds"][n]["id"].as_str().unwrap().to_owned();
+    let tree = json!({"id":"root","kind":"page","children":[
+        {"id":"a","kind":"embed","props":{"href": format!("code:{}", id(0))}},
+        {"id":"b","kind":"embed","props":{"href": format!("code:{}", id(1))}},
+    ]});
+    let page = fixture::page(&env.state.pool, &env.site, "news", "News", tree).await;
+    published::publish_page(&env.state.pool, &page)
+        .await
+        .unwrap();
+    assert_eq!(owe(&env.state).pay().await, "ok");
+    let news = env.get("/news/").await;
+    let file = format!("/embeds/{}.html", id(0));
+    assert!(news.text().contains(&format!("<iframe src=\"{file}\"")));
+    let frames = ["'self'", "https://news.test", "https://talk.test"];
+    assert_eq!(news.sources("frame-src"), frames);
+    assert_eq!(news.sources("script-src"), ["'none'"]);
+    let framed = env.get(&file).await;
+    assert_eq!(framed.status, StatusCode::OK);
+    assert_eq!(framed.header(header::X_FRAME_OPTIONS), "SAMEORIGIN");
+    assert_eq!(framed.sources("form-action"), ["https://news.test"]);
+    assert!(policy(&framed).ends_with(
+        "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"
+    ));
+    assert_eq!(framed.sources("frame-ancestors"), ["'self'"]);
+
+    // Off, and it is gone with its file, but not forgotten.
+    let mut off = saved.clone();
+    for key in ["besideEditor", "staticExport"] {
+        off.as_object_mut().unwrap().remove(key);
+    }
+    off["on"] = json!(false);
+    let off = env.call(Role::Owner, Method::PUT, "/code", off).await;
+    assert_eq!(off.status, StatusCode::OK, "{}", off.text());
+    assert_eq!(off.json()["embeds"], saved["embeds"]);
+    let to_add = env.call(Role::Editor, Method::GET, "/addon-blocks", Value::Null);
+    assert!(to_add.await.json().get("outside").is_none());
+    assert!(!env.get("/news/").await.text().contains("<iframe"));
+    assert_eq!(env.get(&file).await.status, StatusCode::NOT_FOUND);
+}
+
+/// A script can do on a page what the page can. Where the editor has the same
+/// address, that would be too much.
+#[tokio::test]
+async fn named_scripts_do_not_run_beside_the_editor() {
+    let env = env().await;
+    let change = json!({ "revision": 0, "on": true, "hosts": ["chat.test"] });
+    let saved = env.call(Role::Owner, Method::PUT, "/code", change).await;
+    assert_eq!(saved.status, StatusCode::OK, "{}", saved.text());
+    let mut doc = env.appearance().await;
+    doc["head_html"] = json!(
+        r#"<script src="https://chat.test/w.js" async></script><script src="https://other.test/w.js"></script>"#
+    );
+    let saved = env.call(Role::Owner, Method::PUT, "/appearance", doc).await;
+    assert_eq!(saved.json()["removed"].as_array().unwrap().len(), 1);
+    let page = env.get("/").await;
+    assert!(page.text().contains("https://chat.test/w.js"));
+    assert!(!page.text().contains("other.test"));
+    assert_eq!(page.sources("script-src"), ["https://chat.test"]);
+    for host in ["localhost", "127.0.0.1:4848"] {
+        let ask = Request::get("/").header(header::HOST, host);
+        let beside = env.send(ask.body(Body::empty()).unwrap()).await;
+        assert_eq!(beside.sources("script-src"), ["'none'"], "{host}");
+    }
+}
+
 #[tokio::test]
 async fn saving_head_html_names_what_was_left_out() {
     let env = env().await;

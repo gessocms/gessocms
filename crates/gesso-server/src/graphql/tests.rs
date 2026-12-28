@@ -418,6 +418,22 @@ async fn filters_reach_references_lists_and_times() {
             "apples bread cheese",
         ),
         (r#"title: { contains: "BR" }"#, "bread"),
+        (
+            r#"whereRelated: { author: { name: { eq: "Ada" } } }"#,
+            "bread cheese",
+        ),
+        (
+            r#"whereRelated: { author: { name: { contains: "SECRET" } } }"#,
+            "",
+        ),
+        (
+            r#"anyOf: [{ title: { eq: "Cheese" } }, { whereRelated: { tags: { name: { eq: "City" } } } }]"#,
+            "bread cheese",
+        ),
+        (
+            r#"title: { eq: "Bread" }, anyOf: [{ title: { eq: "Cheese" } }]"#,
+            "",
+        ),
     ] {
         let query = format!("{{ articles(filter: {{ {filter} }}) {{ items {{ slug }} }} }}");
         let r = q(&app, &query).await;
@@ -425,6 +441,52 @@ async fn filters_reach_references_lists_and_times() {
         let items = items.unwrap_or_else(|| panic!("{filter}: {}", r.text));
         let slugs: Vec<_> = items.iter().filter_map(|i| i["slug"].as_str()).collect();
         assert_eq!(slugs.join(" "), wanted, "{filter}");
+    }
+}
+
+#[tokio::test]
+async fn groups_and_related_filters_have_limits() {
+    let app = blog().await;
+    let related = r#"whereRelated: { author: { name: { eq: "Ada" } } }"#;
+    let list = |n: usize, filter: &str| {
+        format!("l{n}: articles(filter: {{ {filter} }}) {{ items {{ slug }} }} ")
+    };
+    let two = format!("{related}, anyOf: [{{ {related} }}]");
+    let ok = q(
+        &app,
+        &format!("{{ {}{} }}", list(1, &two), list(2, related)),
+    )
+    .await;
+    assert_eq!(ok.body["errors"], Value::Null, "{}", ok.text);
+    for (query, why) in [
+        (list(1, &two) + &list(2, &two), "in one request"),
+        (list(1, "anyOf: []"), "needs a filter"),
+        (list(1, "anyOf: [{}]"), "is empty"),
+        (
+            list(1, r#"anyOf: [{ anyOf: [{ title: { eq: "a" } }] }]"#),
+            "inside anyOf",
+        ),
+        (
+            list(
+                1,
+                r#"whereRelated: { author: { anyOf: [{ name: { eq: "a" } }] } }"#,
+            ),
+            "one step",
+        ),
+        (
+            list(1, r#"whereRelated: { editor: { name: { eq: "a" } } }"#),
+            "editor",
+        ),
+        (
+            list(
+                1,
+                &format!("anyOf: [{}]", r#"{ title: { eq: "a" } }"#.repeat(9)),
+            ),
+            "too many",
+        ),
+    ] {
+        let r = q(&app, &format!("{{ {query} }}")).await;
+        assert!(errors(&r).contains(why), "{query}: {}", r.text);
     }
 }
 

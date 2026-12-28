@@ -15,6 +15,8 @@
 .share-actions > span { flex: 1 1 auto; }
 /* Kept in place while empty, so that what it says later is read out. */
 .share-actions > span:empty { flex: 0 0 0; margin-right: calc(-1 * var(--space-2)); }
+.share-address { display: grid; gap: var(--space-2); }
+.share-address strong { font-weight: var(--medium); }
 .share-ready .g-input { width: 100%; font-family: var(--mono); font-size: var(--text-ui); }
 .share-given { margin-top: var(--space-6); padding-top: var(--space-4); border-top: 1px solid var(--line); }
 .share-list:focus { outline: none; }

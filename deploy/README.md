@@ -3,6 +3,7 @@
 | Folder or file | For | Tried by |
 | --- | --- | --- |
 | `docker-compose.yml`, `Caddyfile`, `nginx.conf` | Your own server, see [the docs](https://docs.gessocms.com/run/internet/) | Partly, see below |
+| `new-site.sh` | One more site on your own server, see [the docs](https://docs.gessocms.com/run/agency/) | The script, and that Compose accepts what it writes. Its commands: nobody yet. |
 | `railway/` | [Railway](https://railway.com) | **Untested.** Nobody yet. |
 | `render/` | [Render](https://render.com) | **Untested.** Nobody yet. |
 | `fly/` | [Fly.io](https://fly.io) | **Untested.** Nobody yet. |

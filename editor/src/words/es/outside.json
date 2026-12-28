@@ -1,0 +1,130 @@
+{
+  "words.a_frame_does_not_grow": [
+    "A frame does not grow with what is in it.",
+    "Un marco no crece con lo que tiene dentro."
+  ],
+  "words.a_newsletter_form_comments_a_2": [
+    "A newsletter form, comments, a booking or a payment button of another service. You decide what comes in. Whoever may change the design can then place it.",
+    "Un formulario de boletín, comentarios, una reserva o un botón de pago de otro servicio. Tú decides qué entra. Quien puede cambiar el diseño puede entonces colocarlo."
+  ],
+  "words.a_whole_page_of_the": [
+    "A whole page of the service, such as a form, a calendar or a checkout.",
+    "Una página entera del servicio, como un formulario, un calendario o un pago."
+  ],
+  "words.add_one": [
+    "Add one",
+    "Añadir uno"
+  ],
+  "words.an_address": [
+    "An address",
+    "Una dirección"
+  ],
+  "words.code": [
+    "Code",
+    "Código"
+  ],
+  "words.code_to_paste": [
+    "Code to paste",
+    "Código para pegar"
+  ],
+  "words.could_not_load_the_code": [
+    "Could not load the code from other services.",
+    "No se pudo cargar el código de otros servicios."
+  ],
+  "words.for_what_has_to_run": [
+    "For what has to run on the page itself, such as a chat. Such a script can read and change everything on your pages. Name only hosts you trust.",
+    "Para lo que tiene que ejecutarse en la propia página, como un chat. Un script así puede leer y cambiar todo en tus páginas. Escribe solo hosts en los que confíes."
+  ],
+  "words.height_in_pixels": [
+    "Height in pixels",
+    "Altura en píxeles"
+  ],
+  "words.hosts_it_may_reach": [
+    "Hosts it may reach",
+    "Hosts a los que puede acceder"
+  ],
+  "words.hosts_of_these_scripts": [
+    "Hosts of these scripts",
+    "Hosts de estos scripts"
+  ],
+  "words.how_this_works_with_examples": [
+    "How this works, with examples",
+    "Cómo funciona, con ejemplos"
+  ],
+  "words.html_often_with_a_script": [
+    "HTML, often with a script in it.",
+    "HTML, a menudo con un script dentro."
+  ],
+  "words.let_code_from_other_services": [
+    "Let code from other services onto the pages",
+    "Permitir código de otros servicios en las páginas"
+  ],
+  "words.loading_the_code_from_other": [
+    "Loading the code from other services",
+    "Cargando el código de otros servicios"
+  ],
+  "words.name": [
+    "Name",
+    "Nombre"
+  ],
+  "words.new": [
+    "New",
+    "Nuevo"
+  ],
+  "words.nothing_yet": [
+    "Nothing yet",
+    "Nada todavía"
+  ],
+  "words.on_a_page_you_find": [
+    "On a page, you find each of these in the list of blocks to add. It stands in a frame that cannot read or change your page.",
+    "En una página, encuentras cada uno en la lista de bloques para añadir. Está en un marco que no puede leer ni cambiar tu página."
+  ],
+  "words.one_host_in_each_line": [
+    "One host in each line. Then paste the script under Design, Icon and web font, Code for the head of every page.",
+    "Un host en cada línea. Luego pega el script en Diseño, Icono y fuente web, Código para el head de todas las páginas."
+  ],
+  "words.one_in_each_line_such": [
+    "One in each line, such as js.example.com. The service names them in its help. All others are blocked.",
+    "Uno en cada línea, como js.example.com. El servicio los indica en su ayuda. Todos los demás se bloquean."
+  ],
+  "words.remove": [
+    "Remove",
+    "Quitar"
+  ],
+  "words.remove_2": [
+    "Remove {name}",
+    "Quitar {name}"
+  ],
+  "words.save": [
+    "Save",
+    "Guardar"
+  ],
+  "words.saving": [
+    "Saving…",
+    "Guardando…"
+  ],
+  "words.scripts_on_every_page": [
+    "Scripts on every page",
+    "Scripts en todas las páginas"
+  ],
+  "words.these_scripts_do_not_run": [
+    "These scripts do not run now: your site has the same address as this editor, and they could act in your name here. Give one of the two an address of its own.",
+    "Estos scripts no se ejecutan ahora: tu sitio tiene la misma dirección que este editor, y aquí podrían actuar en tu nombre. Da a uno de los dos una dirección propia."
+  ],
+  "words.to_place_on_a_page": [
+    "To place on a page",
+    "Para colocar en una página"
+  ],
+  "words.unsaved_changes": [
+    "Unsaved changes",
+    "Cambios sin guardar"
+  ],
+  "words.visitors_then_load_it_from": [
+    "Visitors then load it from there, and the service sees their address. Switched off, it all stays here and none of it is published.",
+    "Los visitantes lo cargan entonces desde allí, y el servicio ve su dirección. Si lo desactivas, todo se queda aquí y nada se publica."
+  ],
+  "words.what_the_service_gives_you": [
+    "What the service gives you",
+    "Lo que te da el servicio"
+  ]
+}

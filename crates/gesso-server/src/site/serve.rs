@@ -202,8 +202,10 @@ pub(super) async fn send(
 ) -> Response {
     let cache = &state.site_cache;
     let root = &state.public_dir;
+    let editor = crate::http::origin_host(&state.origin).unwrap_or_default();
     if let Some((known, coding, body)) = cache.held.get(&found.path, found.stamp, headers) {
-        let (mut res, etag) = head(cache, root, &found.path, headers, (&known, coding), missing);
+        let at = (root.as_path(), found.path.as_path(), editor);
+        let (mut res, etag) = head(cache, at, headers, (&known, coding), missing);
         if missing || !none_match(headers, &etag) {
             of_type(&mut res, &found.path, coding);
             res.headers_mut()
@@ -219,7 +221,11 @@ pub(super) async fn send(
     let open = {
         let (cache, root) = (cache.clone(), root.clone());
         let (method, headers) = (method.clone(), headers.clone());
-        move || opened(&cache, &root, &found.path, &method, &headers, missing)
+        let editor = editor.to_owned();
+        move || {
+            let at = (root.as_path(), found.path.as_path(), editor.as_str());
+            opened(&cache, at, &method, &headers, missing)
+        }
     };
     match tokio::task::spawn_blocking(open).await {
         Ok(Ok((res, first))) => {
@@ -238,8 +244,7 @@ pub(super) async fn send(
 /// The answer from the file itself. Also whether something is held since then.
 fn opened(
     cache: &Cache,
-    root: &Path,
-    path: &Path,
+    at @ (root, path, _): (&Path, &Path, &str),
     method: &Method,
     asked: &HeaderMap,
     missing: bool,
@@ -258,7 +263,7 @@ fn opened(
             Err(_) => coding = None,
         }
     }
-    let (mut res, etag) = head(cache, root, path, asked, (&known, coding), missing);
+    let (mut res, etag) = head(cache, at, asked, (&known, coding), missing);
     if !missing && none_match(asked, &etag) {
         *res.status_mut() = StatusCode::NOT_MODIFIED;
         return Ok((res, false));
@@ -291,11 +296,11 @@ fn opened(
     Ok((res, first))
 }
 
-/// What every answer about a file says, 304 too. Returns its entity tag.
+/// What every answer about a file says, 304 too. Returns its entity tag. `at`
+/// are the folder, the file and the host with the editor.
 fn head(
     cache: &Cache,
-    root: &Path,
-    path: &Path,
+    (root, path, editor): (&Path, &Path, &str),
     asked: &HeaderMap,
     (known, coding): (&Known, Option<Coding>),
     missing: bool,
@@ -307,10 +312,20 @@ fn head(
         *res.status_mut() = StatusCode::NOT_FOUND;
     }
     let headers = res.headers_mut();
-    headers.insert(
-        header::CONTENT_SECURITY_POLICY,
-        Info::policy(info.as_deref(), host),
-    );
+    let rel = path.strip_prefix(root).ok().and_then(Path::to_str);
+    let framed = info.as_ref().zip(rel);
+    let framed = framed.and_then(|(info, rel)| info.framed.get(rel));
+    let policy = match framed.and_then(|policy| HeaderValue::from_str(policy).ok()) {
+        Some(policy) => {
+            headers.insert(
+                header::X_FRAME_OPTIONS,
+                HeaderValue::from_static("SAMEORIGIN"),
+            );
+            policy
+        }
+        None => Info::policy(info.as_deref(), host, editor),
+    };
+    headers.insert(header::CONTENT_SECURITY_POLICY, policy);
     headers.insert(header::REFERRER_POLICY, REFERRER);
     headers.insert(COOP, COOP_PUBLIC);
     if info.is_some_and(|info| info.position) {

@@ -49,6 +49,9 @@ pub enum Purpose {
     Sso,
     /// What a head office signs with, and what a location proves itself with.
     Brand,
+    /// The keys that read how other installations are, and the one that says
+    /// there who somebody is.
+    Sites,
 }
 
 impl Purpose {
@@ -61,6 +64,7 @@ impl Purpose {
             Purpose::TwoFactor => (b"gesso-totp-v1", b"secret"),
             Purpose::Sso => (b"gesso-sso-v1", b"client-secret"),
             Purpose::Brand => (b"gesso-brand-v1", b"secret"),
+            Purpose::Sites => (b"gesso-sites-v1", b"secret"),
         }
     }
 }
@@ -331,6 +335,8 @@ async fn reseal(
         ("deploy_targets", "kind", Purpose::Deploy),
         ("two_factor", "user_id", Purpose::TwoFactor),
         ("sso", "id", Purpose::Sso),
+        ("installations", "id", Purpose::Sites),
+        ("installation_key", "id", Purpose::Sites),
     ] {
         reseal_table(conn, keys, table, id, purpose, &mut tally).await?;
     }

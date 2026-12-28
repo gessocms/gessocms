@@ -59,6 +59,7 @@ Every path is in the [reference](@/build/write-api-reference.md).
 | `forms:read` | Read forms and what people sent. |
 | `site:read` | Read the menu, redirects and how publishing goes. |
 | `site:write` | Change the menu and redirects. |
+| `site:design` | Bring another design with [`gesso promote`](@/build/staging.md). It waits in a release until somebody publishes it. |
 
 A key belongs to the person who made it. It never does more than its scopes and never more than this person may do at that moment: when somebody becomes a viewer or leaves, their keys lose those rights at once. If the site asks for [approval](@/run/roles.md) before publishing, that holds for a key as well. The checks, versions and webhooks are those of the editor, and **Activity** names the key next to the person.
 

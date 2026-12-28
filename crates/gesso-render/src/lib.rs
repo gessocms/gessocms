@@ -53,6 +53,7 @@ mod lookup;
 mod markdown;
 mod model;
 mod modes;
+mod outside;
 mod pager;
 mod paths;
 mod phrases;
@@ -75,7 +76,7 @@ mod writer;
 pub use analytics::{AnalyticsProvider, AnalyticsTag, MetricsTag, Sources, MAX_ANALYTICS_TAGS};
 pub use blocks::{Drawing, Marks, Place, Special};
 pub use closed::closed;
-pub use csp::{Outside, SitePolicy, HOST_PLACEHOLDER};
+pub use csp::{embeds_on, Outside, SitePolicy, HOST_PLACEHOLDER};
 pub use dark::{night, NightStyles};
 pub use data::shown_image;
 pub use embed::{map_place, parse_embed, EmbedProvider, SafeEmbed};
@@ -87,7 +88,8 @@ pub use ext::{
 pub use feeds::{rfc822, Feed, FeedEntry, FEED_ENTRIES};
 pub use format::Formats;
 pub use head::{
-    check_head_html, sanitize_favicon, sanitize_head_html, HeadCheck, RemovedTag, MAX_HEAD_HTML,
+    check_head_html, check_head_html_with, sanitize_favicon, sanitize_head_html, HeadCheck,
+    RemovedTag, MAX_HEAD_HTML,
 };
 pub use html::{
     fallback_home, page_extras, render_page, render_page_with, PageExtras, RenderOptions,
@@ -104,6 +106,9 @@ pub use model::{
     SiteLanguage, Style,
 };
 pub use modes::{modes_script, MODES_SCRIPT};
+pub use outside::{
+    code_embed_id, CodeEmbed, OutsideCode, CODE_FOLDER, CODE_SCHEME, MAX_CODE_EMBEDS,
+};
 pub use pager::page_links;
 pub use paths::{page_path, plain_origin};
 pub use redirects::{render_redirect_html, render_redirect_rules, render_robots};

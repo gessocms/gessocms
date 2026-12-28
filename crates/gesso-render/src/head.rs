@@ -81,6 +81,8 @@ pub struct HeadCheck {
     pub html: String,
     pub removed: Vec<RemovedTag>,
     pub sources: Sources,
+    /// It has a script from a host that an owner named.
+    pub named: bool,
 }
 
 /// Sanitize a custom head fragment. Empty input yields an empty string.
@@ -91,6 +93,11 @@ pub fn sanitize_head_html(input: &str) -> Option<String> {
 /// Sanitize a custom head fragment and list everything that was left out.
 /// `None` when it is too long or has control characters.
 pub fn check_head_html(input: &str) -> Option<HeadCheck> {
+    check_head_html_with(input, &[])
+}
+
+/// The same on a site whose owner lets scripts from `hosts` run on the pages.
+pub fn check_head_html_with(input: &str, hosts: &[String]) -> Option<HeadCheck> {
     if input.len() > MAX_HEAD_HTML {
         return None;
     }
@@ -145,7 +152,7 @@ pub fn check_head_html(input: &str) -> Option<HeadCheck> {
                         i += close + gt + 1;
                     }
                 }
-                write_script(&mut head, whole, inner, has_code)
+                write_script(&mut head, whole, inner, has_code, hosts)
             }
             name @ ("style" | "title" | "noscript" | "template") => {
                 // Their content is not markup of its own.
@@ -259,7 +266,39 @@ fn write_link(head: &mut HeadCheck, spec: &str) -> Kept {
     Ok(())
 }
 
-fn write_script(head: &mut HeadCheck, whole: &str, spec: &str, has_code: bool) -> Kept {
+/// A script from a host that an owner named, with what it reads from its tag.
+fn write_named(head: &mut HeadCheck, src: &str, attrs: &[(String, String)]) {
+    head.named = true;
+    head.html.push_str("<script");
+    head.attr("src", src);
+    for (name, value) in attrs {
+        let fits = match name.as_str() {
+            "async" | "defer" => {
+                head.html.push(' ');
+                head.html.push_str(name);
+                continue;
+            }
+            "id" | "integrity" => true,
+            "type" => value == "module",
+            "crossorigin" => value == "anonymous",
+            name => (name.strip_prefix("data-")).is_some_and(|rest| {
+                !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            }),
+        };
+        if fits && content_ok(value) {
+            head.attr(name, value);
+        }
+    }
+    head.html.push_str("></script>");
+}
+
+fn write_script(
+    head: &mut HeadCheck,
+    whole: &str,
+    spec: &str,
+    has_code: bool,
+    hosts: &[String],
+) -> Kept {
     let attrs = attrs_of(spec);
     let Some(src_raw) = attr(&attrs, "src") else {
         return Err(USE_ANALYTICS.into());
@@ -269,6 +308,16 @@ fn write_script(head: &mut HeadCheck, whole: &str, spec: &str, has_code: bool) -
         .and_then(|s| url::Url::parse(&s).ok())
         .ok_or("The script address must start with https://.")?;
     let host = url.host_str().unwrap_or("");
+    let named = hosts
+        .iter()
+        .any(|named| crate::outside::covers(named, &[host]));
+    if named && url.port().is_none() {
+        write_named(head, url.as_str(), &attrs);
+        if has_code {
+            head.remove(whole, USE_ANALYTICS);
+        }
+        return Ok(());
+    }
     let Some((_, provider)) = SCRIPT_HOSTS
         .iter()
         .find(|(allowed, _)| *allowed == host && url.port().is_none())

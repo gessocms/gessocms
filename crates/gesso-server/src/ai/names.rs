@@ -59,6 +59,8 @@ pub enum Feature {
     /// [`ResolverFor::feature`]: super::egress::ResolverFor::feature
     /// [`ResolverFor::person`]: super::egress::ResolverFor::person
     SignIn,
+    /// Other installations that this team looks after.
+    Sites,
     Turnstile,
     /// The list of releases of Gesso.
     Updates,
@@ -68,8 +70,8 @@ pub enum Feature {
 const FEATURES: [Feature; Feature::Webhooks as usize + 1] = {
     use Feature::*;
     [
-        Ai, Apps, Brand, Bridge, Deploys, Fonts, FormMail, Imports, Mail, Reach, SignIn, Turnstile,
-        Updates, Webhooks,
+        Ai, Apps, Brand, Bridge, Deploys, Fonts, FormMail, Imports, Mail, Reach, SignIn, Sites,
+        Turnstile, Updates, Webhooks,
     ]
 };
 
@@ -90,7 +92,9 @@ impl Feature {
             // A provider can have its endpoints on different hosts.
             Self::SignIn => [4, 1],
             Self::Webhooks => [crate::webhooks::deliver::MAX_PARALLEL, 1],
-            Self::Bridge | Self::Fonts | Self::Reach | Self::Turnstile | Self::Updates => [1, 0],
+            Self::Bridge | Self::Fonts | Self::Reach | Self::Sites | Self::Turnstile => [1, 0],
+            // It asks one host, which is written in the code.
+            Self::Updates => [0, 0],
         }
     }
 }
@@ -459,6 +463,7 @@ mod tests {
             "api.netlify.com",
             "challenges.cloudflare.com",
             "fonts.gstatic.com",
+            "github.com",
         ] {
             assert!(is_known(host), "{host}");
         }
@@ -482,8 +487,13 @@ mod tests {
         assert!(all <= MOST);
         stuck.let_go();
         for feature in FEATURES {
-            let person = (feature.places()[0] == 0).then_some("ed");
-            assert_eq!(quick(&names, feature, person).await, found());
+            let [own, people] = feature.places();
+            let person = (own == 0).then_some("ed");
+            let answer = match own + people {
+                0 => Err(EgressError::Busy),
+                _ => found(),
+            };
+            assert_eq!(quick(&names, feature, person).await, answer);
         }
         // Nothing is kept about anybody afterwards.
         tokio::time::sleep(Duration::from_millis(50)).await;

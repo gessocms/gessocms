@@ -95,7 +95,19 @@ export interface ItemOptions<C, S extends Slug<C>> extends ListOptions {
   /** A field, or `publishedAt`, `updatedAt` and `slug`, with `-` in front for the other way round. */
   sort?: string;
   /** `{ price: { gte: 10 }, color: 'red' }`. All have to match. */
-  filter?: { [K in (keyof Data<C, S> & string) | 'slug' | 'publishedAt' | 'updatedAt' | 'createdAt']?: Plain | { [O in Op]?: Plain } };
+  filter?: { [K in (keyof Data<C, S> & string) | 'slug' | 'publishedAt' | 'updatedAt' | 'createdAt']?: Asks };
+}
+
+type Asks = Plain | { [O in Op]?: Plain };
+
+/** Filters by the fields of an item, and by those of the items it refers to: `'author.name'`. */
+export type Match<C, S extends Slug<C>> = { [K in (keyof Data<C, S> & string) | 'publishedAt' | 'updatedAt' | `${Linked<C, S>}.${string}`]?: Asks };
+
+export interface LiveOptions<C, S extends Slug<C>> extends Omit<ItemOptions<C, S>, 'filter'> {
+  /** `{ price: { gte: 10 }, 'author.name': 'Ida' }`. All have to match. */
+  filter?: Match<C, S>;
+  /** One of these has to match as well, with all that is in it. */
+  anyOf?: readonly Match<C, S>[];
 }
 
 /** Where something is, and what people do with it. */
@@ -281,3 +293,28 @@ export interface Redirect {
   target: { type: 'page' | 'item'; id: string } | null;
   createdAt: string | number;
 }
+
+export interface Manifest {
+  format: number;
+  version: string;
+  site: string;
+  things: { kind: 'page' | 'part' | 'layout' | 'form'; id: string; title: string; slug?: string; draft: string; live?: string; revision: number }[];
+  [more: string]: unknown;
+}
+
+export interface Promoted {
+  /** `null` after a check. */
+  id: string | null;
+  release: { id: string; name: string; state: string; review: string } | null;
+  changed: { id: string; kind: string; title: string; made: boolean }[];
+  /** Give it to `publish`, so that nothing goes online that changed since. */
+  seen: { id: string; seen: string }[];
+  waitForApproval: number;
+}
+
+/** A draft, in the shape that it would have if it was published now. */
+export type Preview = {
+  /** Where it would be on the site. */
+  path: string | null;
+  expiresAt: number;
+} & ({ type: 'page'; page: Page } | { type: 'item'; collection: string; item: Item<AnyContent, string> });

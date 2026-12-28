@@ -143,6 +143,7 @@ const CATEGORIES: &[(&str, &[&str])] = &[
             "site.metrics",
             "updates.check",
             "appearance.*",
+            "code.*",
             "extension.*",
             "webhook.*",
             "form.*",

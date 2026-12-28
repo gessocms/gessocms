@@ -14,6 +14,8 @@ interface Files {
   connect: typeof import('./en/connect.json');
   demo: typeof import('./en/demo.json');
   imports: typeof import('./en/imports.json');
+  installations: typeof import('./en/installations.json');
+  outside: typeof import('./en/outside.json');
   languages: typeof import('./en/languages.json');
   layers: typeof import('./en/layers.json');
   locations: typeof import('./en/locations.json');

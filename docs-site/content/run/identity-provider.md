@@ -25,6 +25,8 @@ group = "People and access"
 | Okta | `https://<your org>.okta.com` | Add a groups claim to the ID token, or ask for the scope `groups`. |
 | Keycloak | `https://<host>/realms/<realm>` | Add a group mapper. On a private network, start Gesso with `--allow-local-sso`. |
 
+Another installation of Gesso can be the provider too, for an agency and its clients: see [The sites of several clients](@/run/agency.md#one-sign-in).
+
 These notes are a starting point and were not tried with each provider. Their own documentation decides. Gesso's tests run against a stand-in on the same computer.
 
 ## If it went wrong

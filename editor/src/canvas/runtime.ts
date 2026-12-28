@@ -350,11 +350,13 @@ export function bootCanvas(
       return v;
     }
     if (kind === 'embed') {
-      const embed = embedOf(shown?.href ?? props.href);
+      const href = shown?.href ?? props.href;
+      // What an owner let in from another service.
+      const embed = /^code/.test(href as string) ? { provider: '', title: '' } : embedOf(href);
       v.style = styleOf(node);
       if (!embed) return missing(v, problem || t('canvas.runtime.add_the_address', { kind: called(node) }));
       const { attrs, children } = frame(embed, str(shown?.text) || str(props.text));
-      return { ...v, attrs: { ...v.attrs, ...attrs, class: `${classes} ${attrs!.class}`.trim() }, children: children! };
+      return { ...v, attrs: { ...v.attrs, ...attrs, class: `${classes} gesso-embed`.trim() }, children: children! };
     }
     if (/^(icon|video|form|logo|menu|code|audio|breadcrumbs|contents|search|modes|languages|addon)$/.test(kind)) {
       const own = drawHtml(node.id, str(place.drawn[node.id]));

@@ -1,6 +1,7 @@
 import { request } from '../api/request';
 import { blockOf } from './registry';
 import type { Choice } from './menu';
+import { t } from '../words';
 
 /** What somebody wrote into one field, with the name of what it is. A list has entries with fields of their own. */
 export interface Value { text?: string; href?: string; src?: string; alt?: string; number?: number; list?: Values[] }
@@ -41,19 +42,30 @@ export interface AddonBlock {
   start: Values;
 }
 
-let known: { site: string; blocks: Promise<AddonBlock[]> } | undefined;
+interface Offered { blocks: AddonBlock[]; /** What an owner let in from other services. */ outside?: { id: string; name: string }[] }
 
-/** The blocks of a site's add-ons. They are asked for once, when somebody wants to add or change one. */
-export function loadAddonBlocks(site: string): Promise<AddonBlock[]> {
-  if (known?.site === site) return known.blocks;
-  const blocks = request<{ blocks: AddonBlock[] }>(`/sites/${encodeURIComponent(site)}/addon-blocks`).then((all) => all.blocks);
-  known = { site, blocks };
-  blocks.then((all) => (blockOf('addon')!.called = Object.fromEntries(all.map(({ block, name }) => [block, name]))), () => {});
-  blocks.catch(() => (known = undefined));
-  return blocks;
+let known: { site: string; all: Promise<Offered> } | undefined;
+
+/** What a site has beside its own blocks. It is asked for once, when somebody wants to add or change one. */
+function load(site: string): Promise<Offered> {
+  if (known?.site === site) return known.all;
+  const all = request<Offered>(`/sites/${encodeURIComponent(site)}/addon-blocks`);
+  known = { site, all };
+  all.then(({ blocks }) => (blockOf('addon')!.called = Object.fromEntries(blocks.map(({ block, name }) => [block, name]))), () => {});
+  all.catch(() => (known = undefined));
+  return all;
 }
 
-/** Another add-on was installed, or one is gone. */
+/** The blocks of a site's add-ons. */
+export const loadAddonBlocks = (site: string): Promise<AddonBlock[]> => load(site).then(({ blocks }) => blocks);
+
+/** The same for the lists where people choose what to add, and after them what comes from other services. */
+export const loadChoices = (site: string): Promise<Choice[]> => load(site).then(({ blocks, outside = [] }) => [
+  ...blocks.map(addonChoice),
+  ...outside.map(({ id, name }): Choice => ({ id: `code:${id}`, kind: 'embed', name, about: t('blocks.addons.from_another_service'), start: { props: { href: `code:${id}`, text: name } } })),
+]);
+
+/** Another add-on was installed, one is gone, or an owner let something else in. */
 export const forgetAddonBlocks = () => void (known = undefined);
 
 /** Such a block in the lists where people choose one. */

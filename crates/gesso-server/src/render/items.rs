@@ -412,6 +412,20 @@ pub(crate) struct Marks {
     pub words: Vec<(String, String)>,
 }
 
+/// Blocks that show code of another service which `site` does not let in.
+pub(crate) fn code_gone(tree: &Value, site: &gesso_render::RenderSite) -> Vec<String> {
+    let mut out = Vec::new();
+    walk(tree, 0, &mut |n| {
+        let href = attr_str(n, "href").filter(|_| super::kind_of(n) == RenderNodeKind::Embed);
+        let href = href.filter(|href| gesso_render::code_embed_id(href).is_some());
+        if href.is_some_and(|href| site.embed(href).is_none()) {
+            let id = n.get("id").and_then(Value::as_str);
+            out.push(id.unwrap_or_default().to_owned());
+        }
+    });
+    out
+}
+
 pub(crate) fn marks(tree: &Value) -> Marks {
     let mut out = Marks::default();
     walk(tree, 0, &mut |n| {
@@ -448,6 +462,7 @@ pub(crate) fn marks(tree: &Value) -> Marks {
             }
             RenderNodeKind::Embed => match attr_str(n, "href").map(str::trim) {
                 None | Some("") => out.no_embed.push(id()),
+                Some(href) if gesso_render::code_embed_id(href).is_some() => {}
                 Some(href) if gesso_render::parse_embed(href).is_none() => out.bad_embed.push(id()),
                 Some(_) => {}
             },

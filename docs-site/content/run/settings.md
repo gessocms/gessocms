@@ -48,7 +48,7 @@ Flags and env vars are equivalent unless noted. The Docker image sets the first 
 | `--no-addon-programs` | `GESSO_NO_ADDON_PROGRAMS` | off | Never run the program of an add-on, whatever an owner allows. |
 | `--allow-local-ai` | `GESSO_ALLOW_LOCAL_AI` | off | Allow custom OpenAI-compatible endpoints on loopback or LAN (Ollama, vLLM). Metadata stays blocked. HTTP cannot set it. |
 | `--brand-local` | `GESSO_BRAND_LOCAL` | off | Allow a [head office and its locations](@/run/brand-network.md) to reach each other on loopback or a private network, also without https. HTTP requests cannot set it. |
-| `--allow-local-sso` | `GESSO_ALLOW_LOCAL_SSO` | off | Allow an identity provider on loopback or a private network, such as Keycloak on the LAN. Plain HTTP only on loopback. HTTP requests cannot set it. |
+| `--allow-local-sso` | `GESSO_ALLOW_LOCAL_SSO` | off | Allow an identity provider on loopback or a private network, such as Keycloak on the LAN, and the same for [other sites](@/run/agency.md). Plain HTTP only on loopback. HTTP requests cannot set it. |
 | `--public-rate-limit-burst` | `GESSO_PUBLIC_RATE_LIMIT_BURST` | `60` | Public REST + GraphQL bucket, separate from the editor. |
 | `--public-rate-limit-refill` | `GESSO_PUBLIC_RATE_LIMIT_REFILL` | `10` | Public tokens per second. |
 | `--graphql-introspection` | `GESSO_GRAPHQL_INTROSPECTION` | off | Serves `__schema` / `__type`. Off in production. |
@@ -80,6 +80,7 @@ Without a subcommand, `gesso` serves the editor and APIs. `gesso --version` prin
 | `gesso content <ls\|get\|set\|publish>` | Reads and writes pages and items of a site with an API key. See [Work from the command line](@/build/command-line.md). |
 | `gesso schema <pull\|push>` | Keeps the content types of a site in a file. See [Work from the command line](@/build/command-line.md). |
 | `gesso media upload <file>` | Sends a file to the media library. See [Work from the command line](@/build/command-line.md). |
+| `gesso promote [<name>…]` | Compares two sites and brings pages, menu and design from one to the other. `gesso promote undo <id>` takes that back. See [Try out changes first](@/build/staging.md). |
 | `gesso types [--out <file>]` | Writes TypeScript types of your content types. See [Work from the command line](@/build/command-line.md#types). |
 | `gesso addon <folder or file>` | Checks an add-on, makes one file of it and prints its SHA-256. See [Write an extension](@/build/extension.md#the-folder). |
 | `gesso import <file>` | Shows what is in an export of another system, and imports it after a yes. Gesso must not be running. See [All about importing](@/run/import.md#from-the-command-line). |

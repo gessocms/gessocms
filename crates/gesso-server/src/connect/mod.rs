@@ -42,6 +42,7 @@ use tools::Tool;
 pub use bridge::{run_cli, McpArgs};
 pub(crate) use clients::plain_name;
 pub(crate) use notice::api_key_made;
+pub(crate) use oauth::{is_token, no_store, read_form, Form, Refused, MAX_REQUEST};
 pub(crate) use routes::check_key;
 pub(crate) use routes::router;
 

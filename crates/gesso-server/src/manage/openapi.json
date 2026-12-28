@@ -3456,6 +3456,415 @@
     }
    }
   },
+  "/api/v1/manage/promotion": {
+   "get": {
+    "operationId": "getPromotion",
+    "summary": "List what another installation could take over",
+    "description": "Pages, shared parts, page templates of content types and forms, each with a name for its content that is the same in every installation that has the same, and the menu and design as they are online.",
+    "x-scope": "content:read",
+    "responses": {
+     "200": {
+      "description": "What was asked for.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Inventory"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/promotion/{kind}/{thing}": {
+   "get": {
+    "operationId": "getPromotionThing",
+    "summary": "Read one thing as it is sent to another installation",
+    "description": "What `gesso promote` sends: blocks, settings and the files that stand in it.",
+    "x-scope": "content:read",
+    "parameters": [
+     {
+      "name": "kind",
+      "in": "path",
+      "required": true,
+      "description": "`page`, `part`, `layout` or `form`.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "thing",
+      "in": "path",
+      "required": true,
+      "description": "Its id.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "live",
+      "in": "query",
+      "description": "`true` for what visitors see, and not the draft.",
+      "schema": {
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "What was asked for.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Carried"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/promotions": {
+   "post": {
+    "operationId": "createPromotion",
+    "summary": "Take over what another installation sent",
+    "description": "Stores all of it as drafts and in one release, or nothing. Visitors see nothing of it until the release is published. A `menu` needs `content:publish` too, and a `design` needs `site:design`.",
+    "x-scope": "content:write",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "source"
+        ],
+        "properties": {
+         "source": {
+          "type": "string",
+          "description": "Where it comes from, for people. At most 90 characters."
+         },
+         "things": {
+          "type": "array",
+          "items": {
+           "$ref": "#/components/schemas/Carried"
+          },
+          "description": "At most 99."
+         },
+         "menu": {
+          "type": "object",
+          "description": "`links` and `languages` of the look."
+         },
+         "design": {
+          "type": "object",
+          "description": "The rest of the look."
+         },
+         "look": {
+          "type": "object",
+          "description": "The look that this was compared with. When it is another one by now, nothing is stored."
+         },
+         "files": {
+          "type": "object",
+          "additionalProperties": {
+           "type": "string"
+          },
+          "description": "What files of the other installation became here, by their ids there."
+         },
+         "check": {
+          "type": "boolean",
+          "description": "Only say whether it would work."
+         }
+        },
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "It would work. Nothing was stored, because `check` was sent.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Promotion"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "201": {
+      "description": "Made.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/Promotion"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     },
+     "503": {
+      "$ref": "#/components/responses/ReadOnly"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/promotions/{promotion}/publish": {
+   "post": {
+    "operationId": "publishPromotion",
+    "summary": "Publish a promotion",
+    "description": "All of it goes online in one step, or nothing. It needs the same approval as in the editor.",
+    "x-scope": "content:publish",
+    "parameters": [
+     {
+      "name": "promotion",
+      "in": "path",
+      "required": true,
+      "description": "Its id.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "seen"
+        ],
+        "properties": {
+         "seen": {
+          "type": "array",
+          "items": {
+           "$ref": "#/components/schemas/PromotionSeen"
+          },
+          "description": "`seen` of the answer that made it."
+         }
+        },
+        "additionalProperties": false
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/PromotionOnline"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "415": {
+      "$ref": "#/components/responses/WrongType"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     },
+     "503": {
+      "$ref": "#/components/responses/ReadOnly"
+     }
+    }
+   }
+  },
+  "/api/v1/manage/promotions/{promotion}/undo": {
+   "post": {
+    "operationId": "undoPromotion",
+    "summary": "Take a promotion back",
+    "description": "What visitors see and the drafts are as they were before. New pages go to the trash. When something was changed since, nothing is taken back and the answer says what it is.",
+    "x-scope": "content:write",
+    "parameters": [
+     {
+      "name": "promotion",
+      "in": "path",
+      "required": true,
+      "description": "Its id.",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "$ref": "#/components/parameters/Idempotency-Key"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Done.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "data"
+         ],
+         "properties": {
+          "data": {
+           "$ref": "#/components/schemas/PromotionUndone"
+          }
+         },
+         "additionalProperties": false
+        }
+       }
+      }
+     },
+     "400": {
+      "$ref": "#/components/responses/BadRequest"
+     },
+     "401": {
+      "$ref": "#/components/responses/NoKey"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "409": {
+      "$ref": "#/components/responses/Conflict"
+     },
+     "422": {
+      "$ref": "#/components/responses/Invalid"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooMany"
+     },
+     "503": {
+      "$ref": "#/components/responses/ReadOnly"
+     }
+    }
+   }
+  },
   "/api/v1/manage/status": {
    "get": {
     "operationId": "getStatus",
@@ -3844,7 +4253,8 @@
         "schema:write",
         "forms:read",
         "site:read",
-        "site:write"
+        "site:write",
+        "site:design"
        ]
       }
      },
@@ -5001,14 +5411,368 @@
     "type": "object",
     "description": "Whether the files of the site are up to date.",
     "required": [
-     "state"
+     "state",
+     "version",
+     "lastPublishedAt",
+     "lastBackupAt",
+     "waitingReviews"
     ],
     "properties": {
      "state": {
       "type": "string",
       "description": "How the files of the site are: `ok`, `building`, `failed` or `no_site`."
+     },
+     "version": {
+      "type": "string",
+      "description": "Version of Gesso."
+     },
+     "lastPublishedAt": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "When a page or an entry went online last, in milliseconds since 1970."
+     },
+     "lastBackupAt": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "When the last backup was made here, in milliseconds since 1970. `null` when there is none."
+     },
+     "waitingReviews": {
+      "type": "integer",
+      "description": "How many drafts and releases wait for a review."
      }
     }
+   },
+   "Inventory": {
+    "type": "object",
+    "required": [
+     "format",
+     "version",
+     "site",
+     "things",
+     "look",
+     "files",
+     "collections"
+    ],
+    "properties": {
+     "format": {
+      "type": "integer"
+     },
+     "version": {
+      "type": "string",
+      "description": "Version of Gesso."
+     },
+     "site": {
+      "type": "string"
+     },
+     "things": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/InventoryLine"
+      }
+     },
+     "look": {
+      "type": "object"
+     },
+     "files": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "string"
+      },
+      "description": "What files of other installations became here."
+     },
+     "collections": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Slugs of the content types."
+     }
+    },
+    "additionalProperties": false
+   },
+   "InventoryLine": {
+    "type": "object",
+    "required": [
+     "kind",
+     "id",
+     "title",
+     "draft",
+     "revision"
+    ],
+    "properties": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "page",
+       "part",
+       "layout",
+       "form"
+      ]
+     },
+     "id": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "slug": {
+      "type": "string",
+      "description": "Address of a page."
+     },
+     "of": {
+      "type": "string",
+      "description": "Content type of a layout."
+     },
+     "draft": {
+      "type": "string",
+      "description": "Name for the content of the draft."
+     },
+     "live": {
+      "type": "string",
+      "description": "The same for what visitors see. Missing when they see nothing."
+     },
+     "revision": {
+      "type": "integer"
+     },
+     "release": {
+      "type": "string",
+      "description": "The release that has it already."
+     }
+    },
+    "additionalProperties": false
+   },
+   "Carried": {
+    "type": "object",
+    "required": [
+     "thing"
+    ],
+    "properties": {
+     "thing": {
+      "type": "object",
+      "description": "The page, part, layout or form, as Gesso writes it."
+     },
+     "of": {
+      "type": "string",
+      "description": "Content type of a layout."
+     },
+     "over": {
+      "type": "object",
+      "required": [
+       "id",
+       "revision"
+      ],
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "revision": {
+        "type": "integer"
+       }
+      },
+      "additionalProperties": false,
+      "description": "What it takes the place of, as it was compared."
+     }
+    },
+    "additionalProperties": false
+   },
+   "PromotionSeen": {
+    "type": "object",
+    "required": [
+     "id",
+     "seen"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "seen": {
+      "type": "string"
+     }
+    },
+    "additionalProperties": false
+   },
+   "PromotionRelease": {
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "state",
+     "review"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "state": {
+      "type": "string",
+      "enum": [
+       "open",
+       "planned",
+       "published",
+       "put_back"
+      ]
+     },
+     "review": {
+      "type": "string",
+      "enum": [
+       "none",
+       "in_review",
+       "changes_requested",
+       "approved"
+      ]
+     }
+    },
+    "additionalProperties": false
+   },
+   "Promotion": {
+    "type": "object",
+    "required": [
+     "id",
+     "release",
+     "changed",
+     "seen",
+     "waitForApproval"
+    ],
+    "properties": {
+     "id": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "`null` after a check."
+     },
+     "release": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "required": [
+       "id",
+       "name",
+       "state",
+       "review"
+      ],
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       },
+       "state": {
+        "type": "string",
+        "enum": [
+         "open",
+         "planned",
+         "published",
+         "put_back"
+        ]
+       },
+       "review": {
+        "type": "string",
+        "enum": [
+         "none",
+         "in_review",
+         "changes_requested",
+         "approved"
+        ]
+       }
+      },
+      "additionalProperties": false,
+      "description": "`null` after a check."
+     },
+     "changed": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "required": [
+        "id",
+        "kind",
+        "title",
+        "made"
+       ],
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "kind": {
+         "type": "string",
+         "enum": [
+          "page",
+          "form"
+         ]
+        },
+        "title": {
+         "type": "string"
+        },
+        "made": {
+         "type": "boolean",
+         "description": "It was not here before."
+        }
+       },
+       "additionalProperties": false
+      }
+     },
+     "seen": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/PromotionSeen"
+      }
+     },
+     "waitForApproval": {
+      "type": "integer"
+     }
+    },
+    "additionalProperties": false
+   },
+   "PromotionOnline": {
+    "type": "object",
+    "required": [
+     "release",
+     "site",
+     "siteError"
+    ],
+    "properties": {
+     "release": {
+      "$ref": "#/components/schemas/PromotionRelease"
+     },
+     "site": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "siteError": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "additionalProperties": false
+   },
+   "PromotionUndone": {
+    "type": "object",
+    "required": [
+     "stay"
+    ],
+    "properties": {
+     "stay": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Forms that stay, because somebody may have answered them."
+     }
+    },
+    "additionalProperties": false
    },
    "Problem": {
     "type": "object",

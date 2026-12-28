@@ -26,7 +26,7 @@ use url::form_urlencoded::{byte_serialize, parse};
 use url::Url;
 
 /// Longest request to connect. Apps send a few hundred characters.
-const MAX_REQUEST: usize = 6 * 1024;
+pub(crate) const MAX_REQUEST: usize = 6 * 1024;
 const MAX_FORM: usize = 8 * 1024;
 const ACCESS_TTL: i64 = 60 * 60 * 1000;
 const ACCESS: &str = "gsoa_";
@@ -34,7 +34,7 @@ const REFRESH: &str = "gsor_";
 /// Characters of the part that all renewal tokens of a connection share.
 const FAMILY: usize = 22;
 
-fn no_store(mut response: Response) -> Response {
+pub(crate) fn no_store(mut response: Response) -> Response {
     response
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
@@ -229,10 +229,10 @@ fn finish(state: &AppState, to: &mut Url, app_state: Option<&str>) {
 
 /// Parameters that came once each. Twice the same name is refused: two
 /// readers could pick different ones.
-struct Form(Vec<(String, String)>);
+pub(crate) struct Form(Vec<(String, String)>);
 
 impl Form {
-    fn read(raw: &[u8]) -> Option<Self> {
+    pub(crate) fn read(raw: &[u8]) -> Option<Self> {
         let mut pairs: Vec<(String, String)> = Vec::new();
         for (name, value) in parse(raw) {
             if pairs.iter().any(|(known, _)| *known == name) || pairs.len() > 40 {
@@ -244,7 +244,7 @@ impl Form {
     }
 
     /// An empty value counts as none.
-    fn get(&self, name: &str) -> Option<&str> {
+    pub(crate) fn get(&self, name: &str) -> Option<&str> {
         let found = self.0.iter().find(|(known, _)| known == name);
         found
             .map(|(_, value)| value.as_str())
@@ -252,7 +252,7 @@ impl Form {
     }
 }
 
-fn is_token(value: &str, least: usize, most: usize) -> bool {
+pub(crate) fn is_token(value: &str, least: usize, most: usize) -> bool {
     (least..=most).contains(&value.len())
         && value
             .bytes()
@@ -269,7 +269,13 @@ pub(super) fn random<const N: usize>() -> Result<String, gesso_db::DbError> {
 }
 
 /// A refused token request, in the words of the standard.
-struct Refused(&'static str, &'static str);
+pub(crate) struct Refused(pub &'static str, pub &'static str);
+
+impl Refused {
+    pub(crate) fn body(&self) -> Json<Value> {
+        Json(json!({ "error": self.0, "error_description": self.1 }))
+    }
+}
 
 impl IntoResponse for Refused {
     fn into_response(self) -> Response {
@@ -277,8 +283,7 @@ impl IntoResponse for Refused {
             "temporarily_unavailable" => StatusCode::SERVICE_UNAVAILABLE,
             _ => StatusCode::BAD_REQUEST,
         };
-        let body = json!({ "error": self.0, "error_description": self.1 });
-        (status, Json(body)).into_response()
+        (status, self.body()).into_response()
     }
 }
 
@@ -292,7 +297,10 @@ impl From<gesso_db::DbError> for Refused {
 const ENDED: Refused = Refused("invalid_grant", say::ENDED);
 
 /// The body of a form post.
-async fn read_form(headers: &HeaderMap, body: axum::body::Body) -> Result<Form, Refused> {
+pub(crate) async fn read_form(
+    headers: &HeaderMap,
+    body: axum::body::Body,
+) -> Result<Form, Refused> {
     let wrong = || Refused("invalid_request", say::FORM);
     let kind = headers
         .get(header::CONTENT_TYPE)

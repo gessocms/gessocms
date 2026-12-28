@@ -28,6 +28,9 @@ export async function checked() {
   await gesso.items('nothing');
   // @ts-expect-error there is no such field
   await gesso.items('posts', { filter: { colour: 'red' } });
+  await gesso.items('posts', { filter: { 'author.title': 'Ida' }, anyOf: [{ price: { lt: 10 } }, { title: 'a' }] });
+  // @ts-expect-error a price leads to no other item
+  await gesso.items('posts', { filter: { 'price.title': 'a' } });
   // @ts-expect-error a price leads nowhere
   await gesso.items('posts', { expand: ['price'] });
   const made = await gesso.manage.items('posts').create({ data: { title: 'New', price: 3 } });

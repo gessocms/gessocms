@@ -19,11 +19,12 @@ mod sign;
 mod take;
 #[cfg(test)]
 mod tests;
-mod thing;
+pub(crate) mod thing;
 mod worker;
 
 pub(crate) use door::public_router;
 pub(crate) use join::{run_cli, JoinArgs};
+pub(crate) use sign::{new_keys, sign_plain};
 pub(crate) use worker::run;
 
 use crate::ai::egress::{self, EgressError, Policy, ResolverFor};
@@ -79,7 +80,7 @@ impl From<DbError> for Trouble {
 }
 
 impl Trouble {
-    fn text(&self) -> String {
+    pub(crate) fn text(&self) -> String {
         match self {
             Self::Said(text) | Self::Refused(_, text) | Self::Silent(text) => text.clone(),
             Self::Db(DbError::Refused { message, .. }) => message.clone(),

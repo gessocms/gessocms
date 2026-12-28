@@ -15,6 +15,7 @@ mod media;
 #[cfg(test)]
 mod openapi;
 mod problem;
+mod promote;
 mod schema;
 mod site;
 #[cfg(test)]
@@ -76,6 +77,8 @@ enum Takes {
     Nothing,
     /// An object with some of these keys.
     Json(&'static [&'static str]),
+    /// The same for whole pages, which can be long.
+    Long(&'static [&'static str]),
     /// A form with a file. It is handed on as it arrives.
     File,
 }
@@ -107,7 +110,7 @@ macro_rules! route {
 }
 
 use Scope::*;
-use Takes::{File, Json as Keys, Nothing};
+use Takes::{File, Json as Keys, Long, Nothing};
 
 const PART: [&str; 2] = ["limit", "cursor"];
 const SEEN: Takes = Keys(&["seen"]);
@@ -180,6 +183,12 @@ static ROUTES: &[Route] = &[
     route!(GET "/redirects" Some(SiteRead), PART, Nothing, true, site::redirects),
     route!(POST "/redirects" Some(SiteWrite), [], Keys(&["from", "to"]), true, site::add_redirect),
     route!(DELETE "/redirects/{redirect}" Some(SiteWrite), [], Nothing, true, site::delete_redirect),
+    route!(GET "/promotion" Some(ContentRead), [], Nothing, true, promote::manifest),
+    route!(GET "/promotion/{kind}/{thing}" Some(ContentRead), ["live"], Nothing, true, promote::read),
+    route!(POST "/promotions" Some(ContentWrite), [],
+        Long(&["source", "things", "menu", "design", "look", "files", "check"]), false, promote::send),
+    route!(POST "/promotions/{promotion}/publish" Some(ContentPublish), [], SEEN, true, promote::publish),
+    route!(POST "/promotions/{promotion}/undo" Some(ContentWrite), [], Nothing, false, promote::undo),
     route!(GET "/status" Some(SiteRead), [], Nothing, true, site::status),
 ];
 
@@ -221,7 +230,9 @@ pub(crate) fn router(state: &AppState) -> Router<AppState> {
             "/" => BASE.to_owned(),
             path => format!("{BASE}{path}"),
         };
-        let takes_files = routes.iter().any(|route| route.takes == File);
+        let takes_files = routes
+            .iter()
+            .any(|route| matches!(route.takes, File | Long(_)));
         let mut methods = MethodRouter::new();
         for route in routes {
             let filter = MethodFilter::try_from(route.method.clone()).expect("a usual method");
@@ -464,11 +475,15 @@ async fn answer(
         ));
     }
     let is_json = is_json(request.headers());
-    let bytes = to_bytes(request.into_body(), MAX_BODY)
+    let most = match route.takes {
+        Long(_) => crate::promote::routes::MAX_BODY,
+        _ => MAX_BODY,
+    };
+    let bytes = to_bytes(request.into_body(), most)
         .await
         .map_err(|_| ApiError::payload_too_large())?;
     hash.update(&bytes);
-    if let Keys(known) = route.takes {
+    if let Keys(known) | Long(known) = route.takes {
         if !bytes.is_empty() {
             if !is_json {
                 return Err(ApiError::unsupported_media_type().into());
@@ -602,8 +617,9 @@ fn may(key: &ApiKey, route: &Route) -> Res<()> {
         );
         return refused(message, Some(scope));
     }
-    if key.collections.is_some() && (!scope.fits_collections() || route.path.starts_with("/pages"))
-    {
+    let whole = ["/pages", "/promotion"];
+    let whole = whole.iter().any(|start| route.path.starts_with(start));
+    if key.collections.is_some() && (!scope.fits_collections() || whole) {
         return refused(
             "This key only works with some collections. This is about the whole site.".to_owned(),
             None,

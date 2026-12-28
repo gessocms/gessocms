@@ -181,3 +181,36 @@ describe('for somebody who may change the design', () => {
     expect(node().props).toEqual({ depth: 2 });
   });
 });
+
+describe('code from another service', () => {
+  const id = '01J8Z3K4M5N6P7Q8R9S0T1V2W3';
+  beforeEach(() => { globalThis.__gesso!.permissions = ['edit', 'design']; });
+  afterEach(() => { globalThis.__gesso!.permissions = []; });
+  const said = (answer: object) => vi.stubGlobal('fetch', async () => Response.json(answer));
+
+  it('is offered by its name, and its name becomes the title', async () => {
+    said({ on: true, embeds: [{ id, name: 'Newsletter' }] });
+    await show('embed', {});
+    await vi.waitFor(() => expect(field('Another service')).toBeTruthy());
+    expect(field('Address')).toBeTruthy();
+    await type('Another service', `code:${id}`);
+    expect(node().props).toEqual({ href: `code:${id}`, text: 'Newsletter' });
+    expect([...box.querySelectorAll('label')].some((l) => l.textContent!.startsWith('Address'))).toBe(false);
+    expect(box.querySelector('[role=alert]')).toBeNull();
+    await type('Another service', '');
+    expect(node().props).toEqual({});
+  });
+
+  it('is not mentioned where nothing was let in', async () => {
+    said({ on: false, embeds: [{ id, name: 'Newsletter' }] });
+    await show('embed', {});
+    await act(() => new Promise((done) => setTimeout(done, 20)));
+    expect(box.textContent).not.toContain('Another service');
+  });
+
+  it('says when visitors do not see what was placed', async () => {
+    said({ on: false, embeds: [{ id, name: 'Newsletter' }] });
+    await show('embed', { href: `code:${id}`, text: 'Newsletter' });
+    await vi.waitFor(() => expect(box.textContent).toContain('Visitors do not see this.'));
+  });
+});

@@ -332,7 +332,8 @@
     "Put the rest into another box.",
     "Choose at least one change of one page.",
     "{1} entries for {slug}",
-    "{1} by {addon}"
+    "{1} by {addon}",
+    "{sources}; frame-ancestors 'self'; sandbox {ALONE}"
   ],
   "more": [
     "Google and sharing",

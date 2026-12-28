@@ -222,6 +222,7 @@ mod tests {
                 key: ItemKey::Field(field),
                 op,
                 value: Some(value),
+                through: None,
             }],
             limit: 5,
             ..ItemQuery::default()

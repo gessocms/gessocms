@@ -13,6 +13,7 @@ export const SCOPES: Record<Scope, { name: string; detail: string }> = {
   'forms:read': { name: t('connect.apiKeysWords.read_messages'), detail: t('connect.apiKeysWords.forms_and_what_visitors_sent') },
   'site:read': { name: t('connect.apiKeysWords.read_the_menu_and_old'), detail: t('connect.apiKeysWords.also_how_publishing_goes') },
   'site:write': { name: t('connect.apiKeysWords.change_the_menu_and_old'), detail: t('connect.apiKeysWords.visitors_see_it_at_once') },
+  'site:design': { name: t('connect.apiKeysWords.bring_another_design'), detail: t('connect.apiKeysWords.with_gesso_promote_it_waits') },
 };
 
 export const words = {

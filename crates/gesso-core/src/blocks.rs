@@ -6,7 +6,9 @@
 //! `gesso-render/src/html.rs` for visitors, `editor/src/canvas/runtime.ts` on
 //! the canvas.
 
-use crate::changes::{looks_like_anchor, looks_like_href, looks_like_img, FORMATS};
+use crate::changes::{
+    looks_like_anchor, looks_like_code, looks_like_href, looks_like_img, FORMATS,
+};
 use crate::css::{Applies, State};
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -211,7 +213,7 @@ impl Prop {
         let text = value.as_str();
         match self.kind {
             PropType::Text => text.is_some(),
-            PropType::Url => text.is_some_and(looks_like_href),
+            PropType::Url => text.is_some_and(|s| looks_like_href(s) || looks_like_code(s)),
             PropType::Picture => text.is_some_and(looks_like_img),
             PropType::Flag => value.is_boolean(),
             PropType::Choice => text.is_some_and(|s| self.options.iter().any(|o| o == s)),

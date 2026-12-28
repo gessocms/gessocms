@@ -818,6 +818,35 @@ async fn items_say_where_they_are_and_how_many_there_are() {
     assert_eq!(page.body["data"]["url"], "https://acme.example/about/");
 }
 
+/// One request asks for little, and what is not public is not there.
+#[tokio::test]
+async fn groups_and_related_fields_have_limits() {
+    let app = blog().await;
+    let three = "filter[author.name]=a&filter[tags.name]=b&anyOf[1][author.name]=c";
+    let fits = get(&app, &format!("{ARTICLES}?{three}")).await;
+    assert_eq!(fits.status, StatusCode::OK, "{}", fits.text);
+    let nine: String = (1..=9).map(|n| format!("&anyOf[{n}][title]=a")).collect();
+    let unknown = get(&app, &format!("{ARTICLES}?filter[nope.name]=a")).await;
+    for (query, why) in [
+        (format!("{three}&anyOf[2][author.name]=d"), "too many"),
+        (nine[1..].to_owned(), "too many"),
+        ("filter[editor.name]=Sam".into(), "unknown filter field"),
+        ("filter[title.name]=a".into(), "unknown filter field"),
+        ("filter[author.nope]=a".into(), "unknown filter field"),
+        ("filter[author.photo.id]=a".into(), "unknown filter field"),
+        ("anyOf[title]=a".into(), "anyOf must look like"),
+        ("anyOf[1]=a".into(), "filter must look like"),
+        ("anyOf[300][title]=a".into(), "anyOf must look like"),
+    ] {
+        let r = get(&app, &format!("{ARTICLES}?{query}")).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{query}: {}", r.text);
+        assert!(r.text.contains(why), "{query}: {}", r.text);
+        if query.contains("editor") {
+            assert_eq!(r.text, unknown.text, "nobody learns that it is there");
+        }
+    }
+}
+
 #[tokio::test]
 async fn items_sort_and_filter_by_every_kind_of_field() {
     let app = blog().await;
@@ -838,6 +867,33 @@ async fn items_sort_and_filter_by_every_kind_of_field() {
         ("filter[on][gte]=2026-02-02", "bread", 1),
         ("filter[publishedAt][gte]=2020-01-01&limit=1", "apples", 3),
         ("filter[updatedAt][lt]=2020-01-01", "", 0),
+        ("filter[author.name]=Ada", "bread cheese", 2),
+        ("filter[author.name][ne]=Ada", "", 0),
+        ("filter[author.photo][not_empty]=true", "bread cheese", 2),
+        ("filter[tags.name][contains]=o", "apples bread", 2),
+        // The author of apples and a tag of bread are drafts.
+        ("filter[author.name][contains]=SECRET", "", 0),
+        ("filter[tags.name][contains]=SECRET", "", 0),
+        (
+            "filter[author.publishedAt][gte]=2020-01-01",
+            "bread cheese",
+            2,
+        ),
+        (
+            "anyOf[1][title]=Bread&anyOf[2][title]=apples",
+            "apples bread",
+            2,
+        ),
+        (
+            "anyOf[1][title]=Bread&anyOf[1][tags]=food&anyOf[7][tags][empty]=true",
+            "bread cheese",
+            2,
+        ),
+        (
+            "filter[author]=ada&anyOf[1][tags.name]=City&anyOf[2][title]=apples",
+            "bread",
+            1,
+        ),
     ] {
         let r = get(&app, &format!("{ARTICLES}?{query}")).await;
         assert_eq!(r.status, StatusCode::OK, "{query}: {}", r.text);

@@ -238,6 +238,14 @@ pub(super) async fn delete_redirect(ctx: Ctx) -> Res<Answer> {
 }
 
 pub(super) async fn status(ctx: Ctx) -> Res<Answer> {
-    let said = ctx.call(Method::GET, "/publish/status", None).await?;
+    let mut said = ctx.call(Method::GET, "/publish/status", None).await?;
+    // For whoever looks after several installations.
+    let mut conn = ctx.state.pool.acquire().await.map_err(DbError::from)?;
+    let (published, waiting) = gesso_db::installations::standing_in(&mut conn).await?;
+    drop(conn);
+    said["version"] = json!(env!("CARGO_PKG_VERSION"));
+    said["lastPublishedAt"] = json!(published);
+    said["lastBackupAt"] = json!(crate::host::health::last_backup(&ctx.state).await?);
+    said["waitingReviews"] = json!(waiting);
     Ok(Answer::of(said))
 }

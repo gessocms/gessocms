@@ -18,7 +18,9 @@
 //! type BlogPostsData { title: String rank: Float author: String authorItem: PeopleItem }
 //! enum BlogPostsOrder { title_ASC title_DESC rank_ASC rank_DESC }
 //! input BlogPostsFilter { title: StringFilter rank: FloatFilter author: IdFilter
-//!                         publishedAt: DateFilter updatedAt: DateFilter }
+//!                         publishedAt: DateFilter updatedAt: DateFilter
+//!                         anyOf: [BlogPostsFilter!] whereRelated: BlogPostsRelated }
+//! input BlogPostsRelated { author: PeopleFilter }
 //! ```
 //!
 //! What a reference or a file field points at stands next to its id, under a
@@ -30,17 +32,19 @@
 use crate::api_rest::{
     check_limit, decode_item_cursor, decode_page_cursor, encode_item_cursor, encode_page_cursor,
     expands, filter_key, find_named, item_json, ops_for, page_summary_json, parse_op, sorts,
-    typed_filter, Busy, Expand, Expanded, Tongues, Turn, DEFAULT_PAGE_SIZE,
+    typed_filter, way, Busy, Expand, Expanded, Filters, Tongues, Turn, DEFAULT_PAGE_SIZE,
 };
 use crate::field_indexes::Used;
 use async_graphql::dynamic::{
     Enum, EnumItem, Field, FieldFuture, FieldValue, InputObject, InputValue, Object,
-    ResolverContext, Scalar, Schema, SchemaError, TypeRef,
+    ObjectAccessor, ResolverContext, Scalar, Schema, SchemaError, TypeRef,
 };
 use async_graphql::{Error, Lookahead, Value as GqlValue};
 use gesso_core::content::value::weight;
 use gesso_core::content::{self, FieldType, Shape};
-use gesso_db::published::{self, FilterValue, ItemKey, ItemQuery, ItemSort, MAX_FILTERS};
+use gesso_db::published::{
+    self, FilterValue, ItemKey, ItemQuery, ItemSort, MAX_FILTERS, MAX_RELATED,
+};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
@@ -61,6 +65,8 @@ pub(crate) struct GqlCtx {
     pub turn: Turn,
     /// Bytes of content this request has read.
     pub read: AtomicUsize,
+    /// How many filters look at other collections, in all of its lists.
+    pub related: AtomicUsize,
 }
 
 /// Most bytes of content one request may read, over all its lists and pages.
@@ -396,7 +402,8 @@ pub(crate) fn build(
         let list = camel(&c.collection.slug);
         let one = format!("{list}Item");
         let p = pascal(&list);
-        let names = ["Item", "Data", "Connection", "Filter", "Order"].map(|t| format!("{p}{t}"));
+        let names =
+            ["Item", "Data", "Connection", "Filter", "Order", "Related"].map(|t| format!("{p}{t}"));
         if roots.contains(&list) || roots.contains(&one) || names.iter().any(|n| taken.contains(n))
         {
             tracing::warn!(collection = %c.collection.slug, "graphql name clash; collection skipped");
@@ -416,8 +423,8 @@ pub(crate) fn build(
 
     for (at, (c, list)) in named.iter().enumerate() {
         let p = pascal(list);
-        let [item_t, data_t, conn_t, filter_t, order_t] =
-            ["Item", "Data", "Connection", "Filter", "Order"].map(|t| format!("{p}{t}"));
+        let [item_t, data_t, conn_t, filter_t, order_t, related_t] =
+            ["Item", "Data", "Connection", "Filter", "Order", "Related"].map(|t| format!("{p}{t}"));
 
         let mut item = plain_object(
             &item_t,
@@ -469,6 +476,24 @@ pub(crate) fn build(
             .fold(InputObject::new(&filter_t), |o, (key, ty)| {
                 o.field(InputValue::new(key, TypeRef::named(ty)))
             });
+        // The keys of fields have no capitals, so none is called like these two.
+        let mut input = input.field(InputValue::new("anyOf", TypeRef::named_nn_list(&filter_t)));
+        let mut related = InputObject::new(&related_t);
+        let mut ways = false;
+        for f in &c.fields {
+            let to = named
+                .iter()
+                .find(|(c, _)| Some(c.collection.slug.as_str()) == f.refers_to());
+            if let Some((_, list)) = to {
+                let filter = TypeRef::named(format!("{}Filter", pascal(list)));
+                related = related.field(InputValue::new(f.key.as_str(), filter));
+                ways = true;
+            }
+        }
+        if ways {
+            input = input.field(InputValue::new("whereRelated", TypeRef::named(&related_t)));
+            builder = builder.register(related);
+        }
         builder = builder.register(input);
         let coll = Coll {
             all: all.clone(),
@@ -664,16 +689,72 @@ fn sort_arg<'a>(ctx: &ResolverContext<'_>, shape: &'a Shape) -> Result<ItemSort<
 fn filter_args<'a>(
     ctx: &ResolverContext<'_>,
     shape: &'a Shape,
-) -> Result<Vec<published::ItemFilter<'a>>, Error> {
-    let mut filters = Vec::new();
+    schema: &'a [Shape],
+) -> Result<Filters<'a>, Error> {
+    let mut filters = Filters::default();
     let Some(given) = ctx.args.get("filter").filter(|v| !v.is_null()) else {
         return Ok(filters);
     };
-    for (key, ops) in given.object()?.iter() {
-        let key = filter_key(key.as_str(), &shape.fields).map_err(refused)?;
-        if ops.is_null() {
+    let given = given.object()?;
+    filters.all = group(&given, shape, schema)?;
+    if let Some(any) = given.get("anyOf").filter(|v| !v.is_null()) {
+        for one in any.list()?.iter() {
+            let one = one.object()?;
+            if one.get("anyOf").is_some_and(|v| !v.is_null()) {
+                return Err(Error::new("anyOf cannot be inside anyOf"));
+            }
+            if filters.any.len() >= MAX_FILTERS {
+                return Err(Error::new("too many filters"));
+            }
+            filters.any.push(group(&one, shape, schema)?);
+        }
+        if filters.any.is_empty() {
+            return Err(Error::new("anyOf needs a filter"));
+        }
+    }
+    filters.check().map_err(Error::new)?;
+    Ok(filters)
+}
+
+/// Filters that hold together: those of the item, and those of what it refers
+/// to.
+fn group<'a>(
+    given: &ObjectAccessor<'_>,
+    shape: &'a Shape,
+    schema: &'a [Shape],
+) -> Result<Vec<published::ItemFilter<'a>>, Error> {
+    let mut filters = Vec::new();
+    own_filters(given, &shape.fields, None, &mut filters)?;
+    let Some(related) = given.get("whereRelated").filter(|v| !v.is_null()) else {
+        return Ok(filters);
+    };
+    for (key, of) in related.object()?.iter() {
+        if of.is_null() {
             continue;
         }
+        let of = of.object()?;
+        let deeper = |name| of.get(name).is_some_and(|v| !v.is_null());
+        if deeper("anyOf") || deeper("whereRelated") {
+            return Err(Error::new("whereRelated goes one step, to plain filters"));
+        }
+        let to = way(key.as_str(), &shape.fields, schema);
+        let (through, fields) = to.ok_or_else(|| Error::new("unknown filter field"))?;
+        own_filters(&of, fields, Some(through), &mut filters)?;
+    }
+    Ok(filters)
+}
+
+fn own_filters<'a>(
+    given: &ObjectAccessor<'_>,
+    fields: &'a [content::Field],
+    through: Option<published::Through<'a>>,
+    filters: &mut Vec<published::ItemFilter<'a>>,
+) -> Result<(), Error> {
+    for (key, ops) in given.iter() {
+        if ops.is_null() || matches!(key.as_str(), "anyOf" | "whereRelated") {
+            continue;
+        }
+        let key = filter_key(key.as_str(), fields).map_err(refused)?;
         for (op, v) in ops.object()?.iter() {
             if v.is_null() {
                 continue;
@@ -692,10 +773,12 @@ fn filter_args<'a>(
             if filters.len() >= MAX_FILTERS {
                 return Err(Error::new("too many filters"));
             }
-            filters.push(typed_filter(key, op, value).map_err(Error::new)?);
+            let mut filter = typed_filter(key, op, value).map_err(Error::new)?;
+            filter.through = through;
+            filters.push(filter);
         }
     }
-    Ok(filters)
+    Ok(())
 }
 
 fn list_items_field(name: &str, conn: &str, coll: Coll) -> Field {
@@ -713,7 +796,13 @@ fn list_items_field(name: &str, conn: &str, coll: Coll) -> Field {
                     .map(|c| decode_item_cursor(c, sort))
                     .transpose()
                     .map_err(Error::new)?;
-                let mut filters = filter_args(&ctx, shape)?;
+                let mut filters = filter_args(&ctx, shape, &coll.all)?;
+                let related = filters.related();
+                if g.related.fetch_add(related, Relaxed) + related > MAX_RELATED {
+                    return Err(Error::new(
+                        "too many filters on fields of related items in one request",
+                    ));
+                }
                 let folder = folder_arg(&ctx, g)?;
                 let data = ctx.look_ahead().field("items").field("data");
                 let id = &shape.collection.id;
@@ -722,7 +811,8 @@ fn list_items_field(name: &str, conn: &str, coll: Coll) -> Field {
                     .await
                     .map_err(internal)?;
                 let query = ItemQuery {
-                    filters,
+                    filters: filters.all,
+                    any: filters.any,
                     sort,
                     after,
                     folder: folder.as_deref(),

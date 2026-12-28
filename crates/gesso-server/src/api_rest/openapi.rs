@@ -243,6 +243,7 @@ pub(crate) mod tests {
                 ("cursor", "x"),
                 ("sort", "slug"),
                 ("filter", "1767225600000"),
+                ("anyOf", "1767225600000"),
                 ("expand", ""),
                 ("language", "pt-BR"),
                 ("offset", "1"),
@@ -250,10 +251,11 @@ pub(crate) mod tests {
             ] {
                 let key = match name {
                     "filter" => "filter[updatedAt][lt]",
+                    "anyOf" => "anyOf[1][updatedAt][lt]",
                     name => name,
                 };
                 let pairs = [(key.to_owned(), value.to_owned())];
-                let read = parse_list_params(&pairs, fields).is_ok();
+                let read = parse_list_params(&pairs, fields, &[]).is_ok();
                 assert_eq!(described.contains(name), read, "{path} {name}");
             }
         }
@@ -270,6 +272,8 @@ pub(crate) mod tests {
             assert!(filter.unwrap().contains(&format!("`{op}`")), "{op}");
         }
         let most = format!("At most {} filters", gesso_db::published::MAX_FILTERS);
+        assert!(filter.unwrap().contains(&most));
+        let most = format!("At most {}", gesso_db::published::MAX_RELATED);
         assert!(filter.unwrap().contains(&most));
     }
 

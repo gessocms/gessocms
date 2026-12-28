@@ -2,7 +2,7 @@
 //! build reads. For people who may see drafts, never for visitors. The shared
 //! parts of a page stand in it as drafts too.
 
-use crate::published::{self, LiveRow, PublishedRow};
+use crate::published::{self, LiveRow, PublishedItem, PublishedPage, PublishedRow};
 use crate::{parts, DbError};
 use futures_util::stream::BoxStream;
 use gesso_core::content::{Target, TargetKind};
@@ -89,6 +89,44 @@ pub fn item_rows<'c>(
     ))
     .bind(collection_id)
     .fetch(conn)
+}
+
+/// The draft of one item in the shape of a live one, and its collection.
+pub async fn item_in(
+    conn: &mut SqliteConnection,
+    id: &str,
+) -> Result<Option<(String, PublishedItem)>, DbError> {
+    let row: Option<LiveRow> = sqlx::query_as(concat!(
+        draft_items!(from "items i LEFT JOIN users u ON u.id = i.created_by"),
+        " WHERE i.id = ? AND i.deleted_at IS NULL"
+    ))
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(row) = row else { return Ok(None) };
+    let of = sqlx::query_scalar("SELECT collection_id FROM items WHERE id = ?");
+    let of = of.bind(id).fetch_one(conn).await?;
+    Ok(Some((of, row.parse()?)))
+}
+
+/// The draft of one page in the shape of a live one, with the drafts of its
+/// shared parts in place.
+pub async fn page_in(
+    conn: &mut SqliteConnection,
+    id: &str,
+) -> Result<Option<PublishedPage>, DbError> {
+    let row: Option<Row> = sqlx::query_as(
+        "SELECT NULL AS collection, id, site_id, slug, title, tree_json, seo_json,
+                coalesce(published_at, updated_at) AS updated_at
+         FROM pages WHERE id = ? AND page_kind = 'page' AND deleted_at IS NULL",
+    )
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    let Some(row) = row else { return Ok(None) };
+    let mut page = row.parts().1.parse()?;
+    parts::place_one(conn, &mut page, parts::Version::Draft).await?;
+    Ok(Some(page))
 }
 
 /// The page or item whose draft is at `path`, without the outer slashes. A page

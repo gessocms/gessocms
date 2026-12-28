@@ -819,6 +819,7 @@ async fn examine(state: &AppState, draft: Draft, drafts: Vec<Choice>) -> Res<Exa
             let no_page = !page.has_address();
             let trade = draft.site.trade;
             along::written(&tree, &page.title, &page.seo, no_page, trade, &mut found);
+            along::code_gone(&tree, &draft.site.render, &mut found);
             let shell = &draft.site.render.shell;
             let filled = draft.filled.as_ref();
             let night = filled.and_then(|filled| gesso_render::night(shell, &filled.page.tree));

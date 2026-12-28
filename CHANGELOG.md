@@ -160,6 +160,9 @@ There is no release yet. This is what the first one will contain.
   `media` and `types`, or with a client for TypeScript. A change that somebody
   else made meanwhile is not overwritten, and a request that is sent again does
   nothing twice.
+- The content API finds items by a field of what they refer to, such as the
+  posts of authors in one city, and by groups of filters of which one has to
+  fit. REST, GraphQL and the TypeScript client can do it.
 - Lists of the content API that are filtered by a field stay fast in long
   collections: the field gets an index once it is asked for often.
 - The server says no instead of overwriting: a program that writes a whole item
@@ -197,6 +200,25 @@ There is no release yet. This is what the first one will contain.
   releases, end dates, reviews that are due and drafts that are approved.
 - Changes and comments of others appear at once, on one connection for each tab
   that ends when nobody looks at the tab.
+- Preview links also lead to a website that you built yourself, once you say
+  where its preview page is. `GET /api/v1/preview` gives it the draft in the shape
+  of what is published, for as long as the link works.
+- For an agency with several clients: `deploy/new-site.sh` prepares one more
+  installation on a server, with its own port, key and names. **Other sites**
+  under **Settings**, then **Connections**, lists other installations with their
+  version, last publish, last backup and waiting reviews. People on the list can
+  sign in there with their account here, once an owner turns that on. See
+  [The sites of several clients](docs-site/content/run/agency.md).
+- `GET /status` of the write API says the version, when something was published
+  and backed up last, and how many drafts wait for a review.
+- Code from other services, such as a newsletter form, comments or a checkout. Off
+  until an owner lets something in by name, with the hosts it may reach. It stands
+  in a frame that cannot read or change the page. Tested against stand-ins, not
+  with the real services.
+- `gesso promote` compares two installations, says what is different, and brings
+  pages, parts, the menu and the design from one to the other after a yes: all of
+  it or nothing, as a release, with `gesso promote undo` as the way back. A key
+  needs the new scope `site:design` to bring a design.
 - Links to a draft for people without an account, who can comment if you want
   and point at the place they write about. One link to the whole site lists
   every draft that there is to look at.

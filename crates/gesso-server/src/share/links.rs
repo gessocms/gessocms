@@ -31,6 +31,7 @@ pub(crate) fn router() -> Router<AppState> {
         .nest("/pages", either.clone())
         .nest("/items", either)
         .route("/sites/{site}/preview-links", get(of_site).post(for_site))
+        .route("/sites/{site}/preview-address", get(front).put(set_front))
         .route("/preview-links/{link}", delete(withdraw))
 }
 
@@ -65,7 +66,8 @@ async fn of_target(
     user.require(Permission::Edit)?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     let facts = crate::subject::Facts::of(&mut conn, &target).await?;
-    let shows = drafts::path_of(&mut conn, &target).await?.is_some();
+    let front = links::front_in(&mut conn, &facts.site).await?;
+    let shows = front.is_some() || drafts::path_of(&mut conn, &target).await?.is_some();
     // Those of the whole site show this draft too.
     let all = links::list_in(&mut conn, &facts.site, Some(&target)).await?;
     let talks = links::talks_by_link(&mut conn, &facts.site).await?;
@@ -86,6 +88,7 @@ async fn of_site(
     user.require(Permission::Edit)?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     let mut all = links::list_in(&mut conn, &site, None).await?;
+    let front = links::front_in(&mut conn, &site).await?;
     let reach = user.0.reach();
     if reach.is_limited() {
         let about = |link: &Link| link.target.as_ref().map(|target| target.id.clone());
@@ -102,7 +105,8 @@ async fn of_site(
             let about = crate::subject::Facts::of(&mut conn, target).await?;
             // In the trash, or its collection has no pages any more. It works
             // again when the draft has an address again.
-            let hidden = drafts::path_of(&mut conn, target).await?.is_none();
+            let gone = drafts::path_of(&mut conn, target).await?.is_none();
+            let hidden = gone && (front.is_none() || !is_there(&mut conn, target).await?);
             link_view["hidden"] = json!(hidden);
             link_view["about"] = json!({
                 "type": target.kind.as_str(), "id": target.id, "title": about.title,
@@ -241,6 +245,9 @@ async fn store(
     let secret = new_secret().map_err(|_| ApiError::internal())?;
     let mut tx = user.begin(&state.pool).await?;
     let mut first = String::new();
+    // Whether Gesso itself has a page for it.
+    let mut own = true;
+    let front;
     let (site, target) = match shows {
         Shows::Site(site, from) => {
             validate_id(site).map_err(|_| ApiError::not_found())?;
@@ -250,11 +257,16 @@ async fn store(
             if let Some(from) = from {
                 first = path_in(&mut tx, site, from).await?.unwrap_or_default();
             }
+            front = links::front_in(&mut tx, site).await?;
             (site.clone(), None)
         }
         Shows::Draft(target) => {
             let (_, facts) = crate::subject::Facts::draft(&mut tx, target).await?;
-            if drafts::path_of(&mut tx, target).await?.is_none() {
+            front = links::front_in(&mut tx, &facts.site).await?;
+            let path = drafts::path_of(&mut tx, target).await?;
+            own = path.is_some();
+            first = path.unwrap_or_default();
+            if !own && (front.is_none() || target.kind == TargetKind::Page) {
                 return Err(ApiError::conflict(match target.kind {
                     TargetKind::Page => {
                         "This is the layout of posts. Share one of the posts instead."
@@ -291,9 +303,110 @@ async fn store(
     };
     tx.commit().await.map_err(DbError::from)?;
     let mut answer = view(&link, 0, user);
-    let url = address(&format!("{}{ROOT}/{secret}", state.origin), &first);
-    answer["url"] = json!(url);
+    let whole = matches!(shows, Shows::Site(..));
+    if own {
+        let at = if whole { &*first } else { "" };
+        let url = address(&format!("{}{ROOT}/{secret}", state.origin), at);
+        answer["url"] = json!(url);
+    }
+    // A password is asked for by the pages of Gesso only.
+    if let Some(front) = front.filter(|_| link.password_hash.is_none()) {
+        answer["front"] = json!(front_url(&front, &secret, own.then_some(&*first)));
+    }
     Ok((StatusCode::CREATED, Json(answer)))
+}
+
+/// Whether the draft is not in the trash.
+async fn is_there(conn: &mut sqlx::SqliteConnection, target: &Target) -> Result<bool, DbError> {
+    let about = gesso_db::targets::info_in(conn, target).await?;
+    Ok(about.is_some_and(|about| !about.deleted))
+}
+
+// ---- A front end of the site's own ----------------------------------------
+
+/// The address with the link behind it. `path` is where the draft would be.
+fn front_url(address: &str, secret: &str, path: Option<&str>) -> String {
+    let Ok(mut url) = url::Url::parse(address) else {
+        return String::new();
+    };
+    url.query_pairs_mut().append_pair("token", secret);
+    if let Some(path) = path {
+        url.query_pairs_mut().append_pair("path", path);
+    }
+    url.into()
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FrontWish {
+    /// `null` when drafts are only shown by Gesso.
+    address: Option<String>,
+}
+
+impl FrontWish {
+    fn address(&self) -> Option<&str> {
+        let address = self.address.as_deref()?.trim();
+        (!address.is_empty()).then_some(address)
+    }
+}
+
+impl WireBody for FrontWish {
+    const MAX_BYTES: usize = 4 * 1024;
+
+    fn validate(&self) -> Res<()> {
+        let Some(address) = self.address() else {
+            return Ok(());
+        };
+        let bad = |why: &'static str| Err(Fail::field("address", why));
+        let url = match url::Url::parse(address) {
+            Ok(url) if address.len() <= 500 => url,
+            _ => return bad("Write the whole address, like https://www.example.com/preview."),
+        };
+        let here = match url.host() {
+            Some(url::Host::Domain(name)) => name == "localhost",
+            Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+            Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+            None => false,
+        };
+        // Whoever reads the address can see the draft.
+        if url.scheme() != "https" && !(url.scheme() == "http" && here) {
+            return bad("Use an address that begins with https.");
+        }
+        if !url.username().is_empty() || url.password().is_some() || url.fragment().is_some() {
+            return bad("Leave out names, passwords and what is behind a #.");
+        }
+        let taken = |name: &str| name == "token" || name == "path";
+        if url.query_pairs().any(|(name, _)| taken(&name)) {
+            return bad("Leave out token and path. Gesso adds them to each link.");
+        }
+        Ok(())
+    }
+}
+
+async fn front(State(state): State<AppState>, Path(site): Path<String>) -> Res<Json<Value>> {
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let address = links::front_in(&mut conn, &site).await?;
+    Ok(Json(json!({ "address": address })))
+}
+
+async fn set_front(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    ClientIp(ip): ClientIp,
+    Path(site): Path<String>,
+    Wire(wish): Wire<FrontWish>,
+) -> Res<Json<Value>> {
+    user.require(Permission::ManageSettings)?;
+    let mut tx = user.begin(&state.pool).await?;
+    let found = gesso_db::sites::get_in(&mut tx, &site).await?;
+    found.ok_or_else(ApiError::not_found)?;
+    let address = wish.address();
+    if links::front_in(&mut tx, &site).await?.as_deref() != address {
+        let who = (user.0.user_id.as_str(), Some(&*ip.to_string()));
+        links::set_front_in(&mut tx, &site, address, who).await?;
+        tx.commit().await.map_err(DbError::from)?;
+    }
+    Ok(Json(json!({ "address": address })))
 }
 
 /// Where this draft of the site is, if it has a page.

@@ -96,7 +96,7 @@ pub(super) async fn open(
     }
 }
 
-async fn find(conn: &mut SqliteConnection, token: &str) -> Result<Link, Refused> {
+pub(super) async fn find(conn: &mut SqliteConnection, token: &str) -> Result<Link, Refused> {
     let link = links::open_in(conn, &hash_secret(token)).await?;
     link.filter(|link| link.works(now_ms()))
         .ok_or(Refused::Ended)

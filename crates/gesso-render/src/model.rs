@@ -39,6 +39,9 @@ pub struct RenderSite {
     /// Sanitized owner-supplied `<head>` fragment (meta/link/allowlisted scripts).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head_html: Option<String>,
+    /// Code from other services that an owner allowed.
+    #[serde(default, skip_serializing_if = "crate::OutsideCode::is_empty")]
+    pub code: crate::OutsideCode,
     /// Fonts and scripts Gesso adds itself.
     #[serde(default)]
     pub head: HeadAssets,
@@ -100,6 +103,7 @@ impl RenderSite {
             webfont_href: self.webfont_href.clone(),
             webfont_family: self.webfont_family.clone(),
             head_html: self.head_html.clone(),
+            code: self.code.clone(),
             head: self.head.clone(),
             shell: self.shell.clone(),
             feeds: self.feeds.clone(),
@@ -109,6 +113,23 @@ impl RenderSite {
             folder: self.folder.clone(),
             mirrored: self.mirrored,
         }
+    }
+
+    /// The code of another service that a block with this address shows. Not a
+    /// page of the site itself, which its frame would not keep apart.
+    #[must_use]
+    pub fn embed(&self, href: &str) -> Option<&crate::CodeEmbed> {
+        let embed = self.code.embed(href)?;
+        if embed.is_file() {
+            return Some(embed);
+        }
+        let source = embed.frame_sources().pop()?;
+        let own = url::Url::parse(&self.base_url).ok();
+        let own = own.as_ref().and_then(url::Url::host_str);
+        (source
+            .strip_prefix("https://")
+            .is_none_or(|host| own != Some(host)))
+        .then_some(embed)
     }
 
     /// The language of the page at `path`, on a site with several.
@@ -195,6 +216,7 @@ impl RenderSite {
             webfont_href: None,
             webfont_family: None,
             head_html: None,
+            code: crate::OutsideCode::default(),
             head: HeadAssets::default(),
             shell: crate::SiteShell::default(),
             feeds: vec![],

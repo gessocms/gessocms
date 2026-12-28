@@ -263,6 +263,7 @@ async fn execute(
             db: tokio::sync::Mutex::new(()),
             turn,
             read: 0.into(),
+            related: 0.into(),
         });
     if let Some(name) = body.operation_name {
         request = request.operation_name(name);

@@ -432,7 +432,11 @@ const ASKS: &[&str] = &[
 ];
 /// Apps read the site and renew their sign-in. A tool that would change
 /// something says no itself, in words that the app can pass on.
-const APPS: &[(Method, &str)] = &[(Method::POST, "/mcp"), (Method::POST, "/oauth/token")];
+const APPS: &[(Method, &str)] = &[
+    (Method::POST, "/mcp"),
+    (Method::POST, "/oauth/token"),
+    (Method::POST, crate::installations::TOKEN),
+];
 const ASKS_AT_THE_END: &[&str] = &["/design/preview", "/bound", "/locations/changes/check"];
 /// Taking access away, which cannot wait until something may be changed again.
 /// `*` stands for one name.
@@ -444,6 +448,8 @@ const SHUTS: &[(Method, &str)] = &[
     (Method::POST, "/api/auth/users/*/logout"),
     (Method::POST, "/api/auth/keys/remove"),
     (Method::DELETE, "/api/editor/connect/*"),
+    (Method::DELETE, "/api/editor/installations/*"),
+    (Method::DELETE, "/api/editor/installations/*/sign-in"),
     (Method::DELETE, "/api/editor/sites/*/brand/locations/*"),
     (Method::DELETE, "/api/editor/sites/*/brand/home"),
     (Method::DELETE, "/api/editor/ai/key"),

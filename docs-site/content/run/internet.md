@@ -10,6 +10,8 @@ This is the way we recommend. You need a server with Docker and [Caddy](https://
 
 What has been tried, of the files in `deploy/`: on December 26, 2026, on one computer, `deploy/make-env.sh` was tried, the image was built with `LEAN_BUILD=1`, and `docker-compose.yml` started it. `nginx.conf` was tried there too, with Gesso 0.0.1, nginx 1.30.9 and a certificate made there: the editor and the published site answered on their addresses. The `Caddyfile` has not been tried, and nothing here has been carried out on a real server yet.
 
+For the sites of several clients, do this once and then see [The sites of several clients](@/run/agency.md).
+
 Would you rather keep Gesso on your computer and only send the finished pages somewhere? See [Send the site to a host](@/run/hosts.md).
 
 1. **Get the files**
@@ -112,7 +114,8 @@ services:
     security_opt: [no-new-privileges:true]
     user: "65532:65532"
     ports:
-      - "127.0.0.1:4848:4848"
+      # GESSO_PORT is for a server with several sites, see new-site.sh.
+      - "127.0.0.1:${GESSO_PORT:-4848}:4848"
     environment:
       GESSO_ADDR: "0.0.0.0:4848"
       GESSO_DATA_DIR: /data

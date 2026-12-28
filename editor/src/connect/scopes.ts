@@ -1,5 +1,5 @@
 export type Scope = 'content:read' | 'content:write' | 'content:publish' | 'media:read' | 'media:write'
-  | 'schema:read' | 'schema:write' | 'forms:read' | 'site:read' | 'site:write';
+  | 'schema:read' | 'schema:write' | 'forms:read' | 'site:read' | 'site:write' | 'site:design';
 
 /** What a key can be given on this server. */
 export interface Offer {

@@ -109,14 +109,49 @@ pub(in crate::auth) struct Metadata {
     pub secret_in_body: bool,
 }
 
+/// Why another installation could not be read.
+pub(crate) enum Elsewhere {
+    /// A network address only reachable from this computer or its network.
+    Local,
+    Silent,
+    Late,
+    /// Too many names were being looked up here.
+    Busy,
+    /// It does not accept the key.
+    Refused,
+    /// Something else answered.
+    Other,
+}
+
+/// Read one address of another installation, under the rules for providers.
+pub(crate) async fn read_elsewhere(
+    url: &str,
+    names: &ResolverFor,
+    allow_local: bool,
+    authorization: &str,
+) -> Result<Vec<u8>, Elsewhere> {
+    get_json(url, names, allow_local, Some(authorization))
+        .await
+        .map_err(|problem| match problem {
+            Problem::Local => Elsewhere::Local,
+            Problem::Address | Problem::Unreachable => Elsewhere::Silent,
+            Problem::Timeout => Elsewhere::Late,
+            Problem::Busy => Elsewhere::Busy,
+            Problem::Status(401 | 403) => Elsewhere::Refused,
+            _ => Elsewhere::Other,
+        })
+}
+
 /// Plain `http` is for a provider on this computer only.
 fn check(raw: &str, allow_local: bool) -> Result<Url, Problem> {
     let url = Url::parse(raw).map_err(|_| Problem::Address)?;
     let host = url.host_str().unwrap_or_default();
-    let loopback = host
-        .trim_matches(['[', ']'])
-        .parse::<IpAddr>()
-        .is_ok_and(|ip| ip.is_loopback());
+    // The one name that is as good as a number: [`resolve`] never asks for it.
+    let loopback = host == "localhost"
+        || host
+            .trim_matches(['[', ']'])
+            .parse::<IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback());
     let scheme = url.scheme() == "https" || (url.scheme() == "http" && allow_local && loopback);
     if raw.len() > MAX_URL
         || !scheme
@@ -135,6 +170,8 @@ async fn resolve(url: &Url, names: &ResolverFor, allow_local: bool) -> Result<De
     let port = url.port_or_known_default().ok_or(Problem::Address)?;
     let ips = match host.parse::<IpAddr>() {
         Ok(ip) => vec![ip],
+        // This computer, whatever a name server says.
+        Err(_) if host == "localhost" => vec![IpAddr::from([127, 0, 0, 1])],
         Err(_) => names.lookup(host, port).await?,
     };
     // The address that was checked is the one that is connected to.
@@ -470,10 +507,23 @@ mod tests {
         assert!(check("http://127.0.0.1:1", true).is_ok());
         assert!(check("http://[::1]:1", true).is_ok());
         assert!(check("http://10.0.0.1", true).is_err(), "not in the clear");
+        for name in ["http://id.test:1", "http://localhost.id.test:1"] {
+            assert!(check(name, true).is_err(), "a name can lead anywhere");
+        }
+    }
+
+    /// Two installations on one computer. Their own addresses begin with
+    /// `localhost`, which no name server may lead somewhere else.
+    #[tokio::test]
+    async fn localhost_is_this_computer_and_is_not_looked_up() {
         assert!(
-            check("http://localhost:1", true).is_err(),
-            "a name can lead anywhere"
+            check("http://localhost:1", false).is_err(),
+            "only when allowed"
         );
+        let url = check("http://localhost:1", true).unwrap();
+        let elsewhere = ResolverFor::feature(Feature::SignIn);
+        let to = resolve(&url, &elsewhere, true).await.ok().unwrap();
+        assert_eq!(to.ip, IpAddr::from([127, 0, 0, 1]));
     }
 
     #[tokio::test]

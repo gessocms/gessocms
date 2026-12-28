@@ -21,7 +21,7 @@ use gesso_core::design::Design;
 use gesso_core::roles::Permission;
 use gesso_db::{approvals, parts::Version, DbError};
 use gesso_render::{
-    check_head_html, sanitize_favicon, sanitize_head_html, sanitize_webfont_family,
+    check_head_html_with, sanitize_favicon, sanitize_head_html, sanitize_webfont_family,
     sanitize_webfont_href, theme_font, webfont_host, AnalyticsProvider, AnalyticsTag, ImageAsset,
     MenuLink, RemovedTag, RenderNode, RenderNodeKind, SiteFooter, SiteHeader, SiteShell, SiteTheme,
     MAX_ANALYTICS_TAGS, MAX_HEAD_HTML,
@@ -36,6 +36,8 @@ use std::net::IpAddr;
 
 mod around;
 mod brand;
+mod code;
+pub(crate) use code::placeable_in;
 mod design;
 mod history;
 mod languages;
@@ -43,6 +45,7 @@ mod menu;
 mod moved;
 mod named;
 mod overrides;
+mod promoted;
 
 pub(crate) use brand::{fetch_font, own_parts_in, take_over_in, SHARED};
 pub(crate) use languages::Same;
@@ -61,6 +64,7 @@ pub fn router() -> Router<AppState> {
             get(read_analytics).put(save_analytics),
         )
         .merge(design::router())
+        .merge(code::router())
         .merge(history::router())
         .merge(menu::router())
         .merge(languages::router())
@@ -129,6 +133,9 @@ pub(crate) struct Appearance {
     /// Providers from the Analytics page. Absent keeps them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     analytics: Option<Vec<AnalyticsTag>>,
+    /// Code from other services. Set by the server; ignored on write.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    code: Option<gesso_render::OutsideCode>,
     /// Head tags the last save left out. In replies only.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     removed: Vec<RemovedTag>,
@@ -719,7 +726,8 @@ impl Appearance {
     pub fn head_html(&self) -> Option<String> {
         self.head_html
             .as_deref()
-            .and_then(sanitize_head_html)
+            .and_then(|raw| check_head_html_with(raw, self.code().page_hosts()))
+            .map(|head| head.html)
             .filter(|s| !s.is_empty())
     }
 
@@ -1083,6 +1091,8 @@ pub(crate) async fn make_parts(pool: &SqlitePool) -> Result<(), DbError> {
 async fn read(State(s): State<AppState>, Path(id): Path<String>) -> Res<Json<Appearance>> {
     let mut doc = load_site(&s, &id).await?;
     let mut conn = s.pool.acquire().await.map_err(DbError::from)?;
+    // On a screen of its own, and long.
+    doc.code = None;
     doc.offline = !crate::home::is_public(&mut conn, &id).await?;
     doc.several = gesso_db::translations::languages_in(&mut conn, &id)
         .await?
@@ -1097,6 +1107,8 @@ impl Appearance {
         self.removed.clear();
         self.offline = false;
         self.several = false;
+        // It has a screen of its own.
+        self.code = previous.code.clone();
         let removed = apply_head_html(self, previous, trusted)?;
         apply_analytics(self, previous, trusted)?;
         if !self.plugins.is_empty() && !trusted {
@@ -1294,7 +1306,9 @@ fn apply_head_html(
         if doc.head_html != previous.head_html {
             return Err(ApiError::forbidden("only the owner can edit custom head HTML").into());
         }
-    } else if let Some(head) = doc.head_html.take().and_then(|raw| check_head_html(&raw)) {
+    } else if let Some(head) = (doc.head_html.take())
+        .and_then(|raw| check_head_html_with(&raw, previous.code().page_hosts()))
+    {
         doc.head_html = Some(head.html).filter(|s| !s.is_empty());
         return Ok(head.removed);
     }

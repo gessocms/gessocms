@@ -253,6 +253,9 @@ struct Desk {
     /// Only while the brand network is on.
     #[serde(skip_serializing_if = "Option::is_none")]
     brand: Option<crate::brand::Side>,
+    /// Whether this person has other installations to look after.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    installations: bool,
 }
 
 /// The start of the last thing that somebody wrote in a thread. Home shows one
@@ -585,6 +588,7 @@ async fn desk(
     let languages = translations::languages_in(&mut tx, &site).await?.several();
     let home_waits = front.is_some() && home_waits_in(&mut tx, &site).await?;
     let brand = crate::brand::side_in(&mut tx, &site).await?;
+    let installations = crate::installations::shown_in(&mut tx, &user).await?;
     tx.commit().await.map_err(DbError::from)?;
     if brand.is_some() {
         crate::brand::opened(&state, &site).await?;
@@ -605,6 +609,7 @@ async fn desk(
         only_here,
         languages,
         brand,
+        installations,
     }))
 }
 

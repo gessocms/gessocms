@@ -51,9 +51,9 @@ use std::collections::BTreeMap;
 
 pub(crate) use item_page::{Subject, Template};
 pub(crate) use items::{
-    addon_blocks, collection, forms, hrefs, image_field_values, image_srcs, item, item_with,
-    link_names, listed_collections, marks, media_field_values, media_values, reached, read_keys,
-    searches, take_texts, LongText,
+    addon_blocks, code_gone, collection, forms, hrefs, image_field_values, image_srcs, item,
+    item_with, link_names, listed_collections, marks, media_field_values, media_values, reached,
+    read_keys, searches, take_texts, LongText,
 };
 
 /// Deeper nodes are dropped (stored trees are capped at 32 levels anyway).

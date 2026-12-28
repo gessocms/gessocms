@@ -11,7 +11,7 @@ pub(crate) struct Program<'a> {
     pub key: String,
 }
 
-const ALL: [&str; 10] = [
+const ALL: [&str; 11] = [
     "content:read",
     "content:write",
     "content:publish",
@@ -22,6 +22,7 @@ const ALL: [&str; 10] = [
     "forms:read",
     "site:read",
     "site:write",
+    "site:design",
 ];
 
 /// The rest of what a request says about itself.
@@ -867,7 +868,9 @@ async fn a_key_has_limits_of_its_own() {
 #[test]
 fn every_scope_is_asked_for_somewhere() {
     for scope in Scope::ALL {
-        assert!(ROUTES.iter().any(|route| route.scope == Some(scope)));
+        // A promotion asks for this one only when a design is in it.
+        let asked = |route: &super::Route| route.scope == Some(scope) || scope == Scope::SiteDesign;
+        assert!(ROUTES.iter().any(asked));
         assert!(ALL.contains(&scope.as_str()));
     }
     // A write that is not known to come out the same twice says so.

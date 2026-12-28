@@ -28,7 +28,7 @@ mod origin;
 mod out_dir;
 mod precompress;
 mod redirects;
-mod releases;
+pub(crate) mod releases;
 pub(crate) mod schedule;
 pub(crate) mod sections;
 pub(crate) mod seen;

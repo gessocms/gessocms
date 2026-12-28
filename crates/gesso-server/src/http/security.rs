@@ -240,6 +240,8 @@ fn csrf_exempt(path: &str) -> bool {
         // A key in a header, and no cookie either.
         || crate::manage::is_path(path)
         || crate::brand::is_path(path)
+        // A secret in a header.
+        || path == crate::installations::TOKEN
 }
 
 pub(crate) fn origin_allowed(headers: &HeaderMap) -> bool {

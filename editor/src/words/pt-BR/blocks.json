@@ -79,6 +79,10 @@
     "Add a column",
     "Adicionar uma coluna"
   ],
+  "OwnFields.another_service": [
+    "Another service",
+    "Outro serviço"
+  ],
   "OwnFields.change": [
     "Change {name}",
     "Mudar {name}"
@@ -110,6 +114,10 @@
   "OwnFields.content": [
     "Content",
     "Conteúdo"
+  ],
+  "OwnFields.could_not_load_the_code": [
+    "Could not load the code from other services.",
+    "Não foi possível carregar o código de outros serviços."
   ],
   "OwnFields.couldnt_load_the_icons_open": [
     "Couldn’t load the icons. Open the page again to try once more.",
@@ -195,6 +203,10 @@
     "Meaning",
     "Significado"
   ],
+  "OwnFields.none": [
+    "None",
+    "Nenhum"
+  ],
   "OwnFields.nothing": [
     "Nothing",
     "Nada"
@@ -202,6 +214,10 @@
   "OwnFields.numbers": [
     "Numbers",
     "Números"
+  ],
+  "OwnFields.one_that_was_removed": [
+    "One that was removed",
+    "Um que foi removido"
   ],
   "OwnFields.only_what_stands_in_its_section": [
     "Only the headings of its section",
@@ -287,6 +303,10 @@
     "Video",
     "Vídeo"
   ],
+  "OwnFields.visitors_do_not_see_this": [
+    "Visitors do not see this. An owner decides under Settings, Code from other services, what comes in.",
+    "Os visitantes não veem isto. Um proprietário decide em Configurações, Código de outros serviços, o que entra."
+  ],
   "OwnFields.visitors_find_the_pages_that": [
     "Visitors find the pages that are online. Here it finds nothing yet.",
     "Os visitantes encontram as páginas que estão no ar. Aqui ainda não encontra nada."
@@ -318,5 +338,9 @@
   "OwnFields.you_have_no_forms_yet": [
     "You have no forms yet.",
     "Você ainda não tem formulários."
+  ],
+  "addons.from_another_service": [
+    "From another service",
+    "De outro serviço"
   ]
 }

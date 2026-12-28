@@ -12,6 +12,7 @@ mod review;
 mod tests;
 
 pub(super) use go::{fire_due, plan_moved};
+pub(crate) use go::{publish_as, Seen};
 
 use super::draft::{others_in, Others};
 use super::seen;
@@ -666,5 +667,64 @@ fn kind_of(entry: &Entry) -> &'static str {
         Some(TargetKind::Page) => "page",
         Some(TargetKind::Item) => "item",
         None => "change",
+    }
+}
+
+// ---- For a promotion, which is a release that another installation filled ---
+
+/// Put a draft into a release.
+pub(crate) async fn put_draft_in(
+    conn: &mut SqliteConnection,
+    user: &AuthUser,
+    release: &str,
+    draft: &str,
+) -> Res<()> {
+    let release = open_one(conn, release).await?;
+    let held = releases::entries_in(conn, &release.id).await?;
+    put_in(conn, user, &release, &held, draft).await
+}
+
+/// Put another look into a release. `document` is the whole one, with the
+/// revision of the one that is there now.
+pub(crate) async fn put_look_in(
+    conn: &mut SqliteConnection,
+    user: &AuthUser,
+    place: (&str, &str),
+    document: crate::appearance::Appearance,
+) -> Res<()> {
+    let document = Box::new(document);
+    let change = changes::Change::Look { document };
+    changes::add_in(conn, user, place, &[], change).await
+}
+
+/// A release as its screen shows it.
+pub(crate) async fn shown_in(conn: &mut SqliteConnection, user: &AuthUser, id: &str) -> Res<Value> {
+    let release = release_of(conn, id).await?;
+    let view = view(conn, user, release).await?;
+    Ok(serde_json::to_value(view).map_err(DbError::from)?)
+}
+
+/// End a release for good: what is online of it goes back, and one that is not
+/// online is deleted. The caller commits, and pays what is owed after that.
+pub(crate) async fn take_back_in(
+    conn: &mut SqliteConnection,
+    state: &AppState,
+    user: &AuthUser,
+    id: &str,
+    ip: &str,
+) -> Res<Option<super::Owed>> {
+    let release = release_of(conn, id).await?;
+    match release.state.as_str() {
+        "published" => go::put_back_in(conn, state, user, &release, ip)
+            .await
+            .map(Some),
+        "put_back" => Ok(None),
+        _ => {
+            let release = open_one(conn, id).await?;
+            releases::delete_in(conn, id).await?;
+            let who = (user.0.user_id.as_str(), ip);
+            note(conn, "release.delete", who, &release, "").await?;
+            Ok(None)
+        }
     }
 }

@@ -39,6 +39,8 @@ test('what is online is asked for without the key', async () => {
   answers = [list([{ id: '1' }])];
   await gesso.items('posts', { filter: { price: { gte: 10, lt: 20 }, color: 'red' }, sort: '-price', expand: ['author.photo', 'cover'] });
   assert.equal(seen[0]!.url, '/api/v1/collections/posts/items?sort=-price&expand=author.photo,cover&filter[price][gte]=10&filter[price][lt]=20&filter[color]=red');
+  await gesso.items('posts', { filter: { 'author.name': 'Ida' }, anyOf: [{ price: { lt: 10 }, color: 'red' }, { color: 'blue' }] });
+  assert.equal(seen[1]!.url, '/api/v1/collections/posts/items?filter[author.name]=Ida&anyOf[1][price][lt]=10&anyOf[1][color]=red&anyOf[2][color]=blue');
   assert.equal(seen[0]!.headers.authorization, undefined);
 });
 
@@ -91,6 +93,25 @@ test('a key is not sent where others can read it, and is needed to write', async
   assert.equal(seen.length, 0);
 });
 
+test('a preview sends the token of the link in a header, and no key', async () => {
+  const asked: Request[] = [];
+  const gesso = createClient({
+    url,
+    key: 'gso_test',
+    fetch: async (to, how) => {
+      asked.push(new Request(to, how));
+      return Response.json({ data: { type: 'item', path: '/blog/bread/', expiresAt: 1, collection: 'posts', item: { slug: 'bread' } } });
+    },
+  });
+  const draft = await gesso.preview('secret', { path: 'blog/bread', expand: ['cover'] });
+  assert.ok(draft?.type === 'item');
+  assert.equal(draft.item.slug, 'bread');
+  const [one] = asked;
+  assert.equal(one!.url, `${new URL(url).origin}/api/v1/preview?path=blog%2Fbread&expand=cover`);
+  assert.equal(one!.headers.get('x-gesso-preview'), 'secret');
+  assert.equal(one!.headers.get('authorization'), null);
+});
+
 test('every request is one that the API describes, and none is missing', async () => {
   const described = JSON.parse(readFileSync(new URL('../../../crates/gesso-server/src/manage/openapi.json', import.meta.url), 'utf8'));
   const known = Object.entries<object>(described.paths).flatMap(([path, methods]) =>
@@ -112,10 +133,10 @@ test('every request is one that the API describes, and none is missing', async (
       else if (typeof value === 'object') await call(value);
       else if (/^all/.test(name) || name === 'items') continue;
       else if (name === 'schedule') await value('ID', '2030-01-01T09:00:00Z');
-      else if (name === 'list' || name === 'whoami' || name === 'status') await value();
+      else if (name === 'list' || name === 'whoami' || name === 'status' || name === 'manifest') await value();
       else if (/^(create|set)$/.test(name)) await value({});
       else if (name === 'get' && part === manage.menu) await value();
-      else await value('ID', /^(goBack|changeField|deleteField)$/.test(name) ? 'ID2' : {});
+      else await value('ID', /^(goBack|changeField|deleteField|read)$/.test(name) ? 'ID2' : {});
     }
   };
   await call(manage);

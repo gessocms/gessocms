@@ -429,6 +429,10 @@
       "means": "The list of these keys, in Settings."
     },
     {
+      "label": "Other sites",
+      "means": "Other installations of Gesso that the same team looks after, with how each of them is and the way into it."
+    },
+    {
       "label": "Connections",
       "means": "Other services that hear from the site or read from it."
     },
@@ -2799,6 +2803,14 @@
     {
       "label": "Your requests",
       "means": "What this location asked head office for, with the answers."
+    },
+    {
+      "label": "Code from other services",
+      "means": "Settings: what an owner lets in from another service, for a page or for all of them."
+    },
+    {
+      "label": "From other services",
+      "means": "The part of the list of blocks to add with what an owner let in."
     }
   ],
   "retired": [

@@ -21,7 +21,8 @@ services:
     security_opt: [no-new-privileges:true]
     user: "65532:65532"
     ports:
-      - "127.0.0.1:4848:4848"
+      # GESSO_PORT is for a server with several sites, see new-site.sh.
+      - "127.0.0.1:${GESSO_PORT:-4848}:4848"
     environment:
       GESSO_ADDR: "0.0.0.0:4848"
       GESSO_DATA_DIR: /data

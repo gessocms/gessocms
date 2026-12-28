@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { isRecord } from './webauthn';
-import { takeReason } from './reason';
+import { GO, takeReason } from './reason';
 import { messageFrom, send } from './send';
 import { NEW_BROWSER } from './sessionsWords';
 import { reasonText, SSO } from './ssoWords';
@@ -18,7 +18,7 @@ const isStranger = (v: unknown): v is Stranger =>
 /** What has to be said once after signing in, on top of whatever screen is open. */
 export function Arrivals({ reason, provider, asked }: { reason: string; provider: string; asked: boolean }) {
   const it = provider || SSO.someProvider;
-  const [said, setSaid] = useState(!reason ? '' : reason === 'connected' ? SSO.nowConnected(it) : reasonText(reason, it));
+  const [said, setSaid] = useState(!reason || reason === GO ? '' : reason === 'connected' ? SSO.nowConnected(it) : reasonText(reason, it));
   const [found, setFound] = useState<Stranger[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

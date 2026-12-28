@@ -110,6 +110,7 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 --         --         --         --         ++         ++         --         --         --         --         PUT /api/editor/connect/limits
 --         --         --         --         ++         ++         --         --         --         --         GET /api/editor/connect/others
 ++         ++         ++         ++         ++         ++         ++         ++         oo         oo         POST /api/editor/connect/request
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         POST /api/editor/connect/visit
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         DELETE /api/editor/connect/{id}
 --         --         --         --         ++         ++         --         --         --         --         GET /api/editor/content.zip
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/dashboard/activity  asks
@@ -140,6 +141,13 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 --         --         --         ++         ++         ++         --         --         --         --         POST /api/editor/imports/{id}/resume
 --         --         --         ++         ++         ++         --         --         --         --         POST /api/editor/imports/{id}/run
 --         --         --         ++         ++         ++         --         --         --         --         POST /api/editor/imports/{id}/undo
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/installations
+--         --         --         --         ++         --         --         --         --         --         POST /api/editor/installations
+--         --         --         --         ++         --         --         --         --         --         DELETE /api/editor/installations/{id}
+--         --         --         --         ++         --         --         --         --         --         PATCH /api/editor/installations/{id}
+--         --         --         --         ++         --         --         --         --         --         DELETE /api/editor/installations/{id}/sign-in
+--         --         --         --         ++         --         --         --         --         --         POST /api/editor/installations/{id}/sign-in
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/installations/{id}/state
 --         --         --         ++         ++         ++         ++         --         +o         --         DELETE /api/editor/items/{id}
 ++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/items/{id}
 --         --         ++         ++         ++         ++         ++         --         +o         --         PATCH /api/editor/items/{id}
@@ -237,6 +245,8 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 --         ++         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/pages/{target}/suggestions
 --         ++         ++         ++         ++         ++         ++         --         ++         --         GET /api/editor/people
 --         --         ++         ++         ++         ++         ++         --         ++         --         DELETE /api/editor/preview-links/{link}  asks
+--         --         --         ++         ++         ++         ++         --         oo         --         POST /api/editor/promotions/{id}/publish
+--         --         ++         ++         ++         ++         ++         --         oo         --         POST /api/editor/promotions/{id}/undo
 --         --         --         ++         ++         ++         ++         --         oo         --         POST /api/editor/publish/rebuild
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/publish/status  asks
 --         --         ++         ++         ++         ++         ++         --         oo         --         DELETE /api/editor/releases/{id}
@@ -313,6 +323,8 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 --         --         --         --         ++         ++         --         --         --         --         PUT /api/editor/sites/{site_id}/brand/services
 --         --         --         --         ++         ++         --         --         --         --         GET /api/editor/sites/{site_id}/brand/shared
 --         --         --         --         ++         ++         --         --         --         --         PUT /api/editor/sites/{site_id}/brand/shared/{id}
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/code
+--         --         --         --         ++         ++         --         --         --         --         PUT /api/editor/sites/{site_id}/code
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/collections  asks
 --         --         --         ++         ++         ++         --         --         --         --         POST /api/editor/sites/{site_id}/collections
 --         --         --         ++         ++         ++         --         --         --         --         PUT /api/editor/sites/{site_id}/collections/order
@@ -422,8 +434,13 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 --         --         --         --         ++         ++         --         --         --         --         PUT /api/editor/sites/{site}/metrics
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site}/policy
 --         --         --         --         ++         ++         --         --         --         --         PUT /api/editor/sites/{site}/policy
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site}/preview-address
+--         --         --         --         ++         ++         --         --         --         --         PUT /api/editor/sites/{site}/preview-address
 --         --         ++         ++         ++         ++         ++         --         ++         --         GET /api/editor/sites/{site}/preview-links  asks
 --         --         --         ++         ++         ++         ++         --         oo         --         POST /api/editor/sites/{site}/preview-links
+++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site}/promotion
+++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site}/promotion/{kind}/{id}
+--         --         ++         ++         ++         ++         ++         --         oo         --         POST /api/editor/sites/{site}/promotions
 --         ++         ++         ++         ++         ++         ++         --         oo         --         GET /api/editor/sites/{site}/releases
 --         --         ++         ++         ++         ++         ++         --         oo         --         POST /api/editor/sites/{site}/releases
 ++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site}/reminders
