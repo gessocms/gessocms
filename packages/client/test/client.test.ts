@@ -91,6 +91,25 @@ test('a key is not sent where others can read it, and is needed to write', async
   assert.equal(seen.length, 0);
 });
 
+test('a preview sends the token of the link in a header, and no key', async () => {
+  const asked: Request[] = [];
+  const gesso = createClient({
+    url,
+    key: 'gso_test',
+    fetch: async (to, how) => {
+      asked.push(new Request(to, how));
+      return Response.json({ data: { type: 'item', path: '/blog/bread/', expiresAt: 1, collection: 'posts', item: { slug: 'bread' } } });
+    },
+  });
+  const draft = await gesso.preview('secret', { path: 'blog/bread', expand: ['cover'] });
+  assert.ok(draft?.type === 'item');
+  assert.equal(draft.item.slug, 'bread');
+  const [one] = asked;
+  assert.equal(one!.url, `${new URL(url).origin}/api/v1/preview?path=blog%2Fbread&expand=cover`);
+  assert.equal(one!.headers.get('x-gesso-preview'), 'secret');
+  assert.equal(one!.headers.get('authorization'), null);
+});
+
 test('every request is one that the API describes, and none is missing', async () => {
   const described = JSON.parse(readFileSync(new URL('../../../crates/gesso-server/src/manage/openapi.json', import.meta.url), 'utf8'));
   const known = Object.entries<object>(described.paths).flatMap(([path, methods]) =>

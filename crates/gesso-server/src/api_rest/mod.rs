@@ -5,7 +5,8 @@
 //! - **Published only.** Every read goes through `gesso_db::published`, which
 //!   reads published snapshots of pages and items. Collections that are kept
 //!   out of the API are not listed, named or expanded. Items are serialized
-//!   from the schema allow-list: no status, owner, audit or draft data.
+//!   from the schema allow-list: no status, owner, audit or draft data. The
+//!   one exception is [`preview`], for whoever holds a link to a draft.
 //! - **Read-only, unauthenticated.** REST answers `GET`/`HEAD` only; GraphQL
 //!   `GET` and `POST application/json` with queries only. Cookies are never
 //!   read, so CORS is `*` without credentials.
@@ -27,6 +28,9 @@ mod kept;
 mod kept_tests;
 pub(crate) mod openapi;
 mod places;
+mod preview;
+#[cfg(test)]
+mod preview_tests;
 mod query;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -215,7 +219,7 @@ pub fn is_public_path(path: &str) -> bool {
 }
 
 /// Everything `openapi.json` describes. A test holds the two together.
-fn rest() -> [(&'static str, MethodRouter<PublicState>); 6] {
+fn rest() -> [(&'static str, MethodRouter<PublicState>); 7] {
     [
         ("/api/v1/openapi.json", get(openapi::describe)),
         ("/api/v1/pages", get(list_pages)),
@@ -223,6 +227,7 @@ fn rest() -> [(&'static str, MethodRouter<PublicState>); 6] {
         ("/api/v1/collections", get(list_collections)),
         ("/api/v1/collections/{slug}/items", get(list_items)),
         ("/api/v1/collections/{slug}/items/{item}", get(get_item)),
+        ("/api/v1/preview", get(preview::preview)),
     ]
 }
 

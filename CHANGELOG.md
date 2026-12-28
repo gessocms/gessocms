@@ -171,6 +171,9 @@ There is no release yet. This is what the first one will contain.
   releases, end dates, reviews that are due and drafts that are approved.
 - Changes and comments of others appear at once, on one connection for each tab
   that ends when nobody looks at the tab.
+- Preview links also lead to a website that you built yourself, once you say
+  where its preview page is. `GET /api/v1/preview` gives it the draft in the shape
+  of what is published, for as long as the link works.
 - `gesso promote` compares two installations, says what is different, and brings
   pages, parts, the menu and the design from one to the other after a yes: all of
   it or nothing, as a release, with `gesso promote undo` as the way back. A key

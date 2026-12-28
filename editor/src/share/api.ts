@@ -56,9 +56,16 @@ const of = (draft: Draft) => `/${draft.kind}s/${encodeURIComponent(draft.id)}/pr
 
 export const readLinks = (draft: Draft, signal?: AbortSignal) => request<Links>(of(draft), { signal });
 
-/** The address is in this answer only. */
+/** Where a new link leads. Known for this once. */
+export interface Addresses {
+  /** As Gesso shows it. Not for items that have no page here. */
+  url?: string;
+  /** On the site's own front end, if it has one that shows drafts. */
+  front?: string;
+}
+
 export const makeLink = (draft: Draft, whole: boolean, wish: Wish) =>
-  request<PreviewLink & { url: string }>(
+  request<PreviewLink & Addresses>(
     whole ? `/sites/${encodeURIComponent(draft.siteId)}/preview-links` : of(draft),
     // A link to the whole site opens where it was made.
     { method: 'POST', body: whole ? { ...wish, from: draft.id } : wish },

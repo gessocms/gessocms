@@ -303,6 +303,50 @@
     " Your {connections} will keep access.",
     " Mantém o acesso: {connections}."
   ],
+  "frontWords.address_of_its_preview_page": [
+    "Address of its preview page",
+    "Endereço da página de prévia"
+  ],
+  "frontWords.could_not_load_the_address": [
+    "Could not load the address.",
+    "Não foi possível carregar o endereço."
+  ],
+  "frontWords.drafts_on_your_own_front": [
+    "Drafts on your own front end",
+    "Rascunhos no seu próprio site"
+  ],
+  "frontWords.gesso_adds_token_and_path": [
+    "Gesso adds token and path. Leave it empty if you have no such page.",
+    "O Gesso acrescenta token e path. Deixe vazio se você não tem essa página."
+  ],
+  "frontWords.how_to_build_that_page": [
+    "How to build that page",
+    "Como criar essa página"
+  ],
+  "frontWords.if_a_website_of_your": [
+    "If a website of your own shows this content, preview links can lead there too.",
+    "Se um site feito por você mostra este conteúdo, os links de prévia também podem levar até ele."
+  ],
+  "frontWords.loading_the_address": [
+    "Loading the address",
+    "Carregando o endereço"
+  ],
+  "frontWords.save": [
+    "Save",
+    "Salvar"
+  ],
+  "frontWords.saved_new_preview_links_lead": [
+    "Saved. New preview links lead there too.",
+    "Salvo. Novos links de prévia também levam até lá."
+  ],
+  "frontWords.saved_preview_links_show_drafts": [
+    "Saved. Preview links show drafts here only.",
+    "Salvo. Os links de prévia mostram rascunhos só aqui."
+  ],
+  "frontWords.saving": [
+    "Saving…",
+    "Salvando…"
+  ],
   "logic.claude_mcp_add_transport_http": [
     "claude mcp add --transport http gesso '{address}'",
     "claude mcp add --transport http gesso '{address}'"

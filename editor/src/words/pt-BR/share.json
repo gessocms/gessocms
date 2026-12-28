@@ -83,6 +83,10 @@
     "Guests can follow the links and look around.",
     "Os convidados podem seguir os links e olhar em volta."
   ],
+  "words.in_gesso": [
+    "In Gesso",
+    "No Gesso"
+  ],
   "words.just_made": [
     "Just made.",
     "Acabou de ser criado."
@@ -118,6 +122,10 @@
   "words.no_links_yet": [
     "No links yet.",
     "Nenhum link ainda."
+  ],
+  "words.on_your_own_website": [
+    "On your own website",
+    "No seu próprio site"
   ],
   "words.only_this": [
     "Only this {noun}",

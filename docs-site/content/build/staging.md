@@ -12,7 +12,7 @@ group = "Programs"
 <!-- not run: the backup of the real site is a file of yours; crates/gesso/tests/operations.rs restores one like this -->
 ```sh
 gesso restore --yes --data-dir ./try ./gesso-20261227-030000.tar.gz
-gesso --data-dir ./try --listen 127.0.0.1:4900
+gesso --data-dir ./try --addr 127.0.0.1:4900
 ```
 
    Pages, parts and forms have the same ids in both then, which is how Gesso finds the page of one in the other. Leave the key of the real site out. Without it, the copy cannot send mail or publish to your host, because it cannot read those passwords.

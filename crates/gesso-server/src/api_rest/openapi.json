@@ -326,6 +326,76 @@
           }
         }
       }
+    },
+    "/api/v1/preview": {
+      "get": {
+        "operationId": "getPreview",
+        "summary": "Read a draft",
+        "description": "The page or item that a preview link shows, as it would be answered if its draft were published now. For the server of your own front end. See [Show drafts](https://docs.gessocms.com/build/preview/).",
+        "parameters": [
+          {
+            "name": "X-Gesso-Preview",
+            "in": "header",
+            "required": true,
+            "description": "The `token` that the link brought to your front end.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Zr3…"
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "description": "The `path` that came with it. A link to the whole site needs it to know which draft is meant. Without it, that is the home page.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "blog/hello-world"
+          },
+          {
+            "$ref": "#/components/parameters/expand"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The draft. Never keep this answer for somebody else.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "description": "The link has ended, was withdrawn, never was there, or has a password.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1025,6 +1095,58 @@
           },
           "bytes": {
             "type": "integer"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PreviewAnswer": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Preview"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Preview": {
+        "type": "object",
+        "required": [
+          "type",
+          "path",
+          "expiresAt"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "page",
+              "item"
+            ],
+            "description": "Whether `page` or `item` is there."
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the draft would be on the site, or `null` when its collection has no pages."
+          },
+          "expiresAt": {
+            "type": "integer",
+            "description": "When the link ends, in milliseconds since 1970."
+          },
+          "collection": {
+            "type": "string",
+            "description": "The `slug` of the collection of the item."
+          },
+          "page": {
+            "$ref": "#/components/schemas/Page"
+          },
+          "item": {
+            "$ref": "#/components/schemas/Item"
           }
         },
         "additionalProperties": false

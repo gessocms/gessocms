@@ -172,7 +172,7 @@ async function loadPanel(tab: string, props: Props): Promise<ComponentType> {
   if (tab === 'API keys') {
     const url = './apiKeys.js';
     const { ApiKeys } = import.meta.env.DEV ? await import('../connect/ApiKeys') : await import(/* @vite-ignore */ url);
-    return () => <ApiKeys />;
+    return () => <ApiKeys siteId={siteId} settings={can('manageSettings')} />;
   }
   if (tab === 'AI settings') {
     const url = './ai.js';

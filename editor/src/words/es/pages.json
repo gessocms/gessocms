@@ -5677,6 +5677,10 @@
     "Account made by the identity provider",
     "Cuenta creada por el proveedor de identidad"
   ],
+  "auditLogic.address_for_previews_on_the": [
+    "Address for previews on the own front end changed",
+    "Dirección de las vistas previas en el propio sitio web cambiada"
+  ],
   "auditLogic.ai_app_disconnected_its_token": [
     "AI app disconnected, its token was used twice",
     "Aplicación de IA desconectada, su token se usó dos veces"

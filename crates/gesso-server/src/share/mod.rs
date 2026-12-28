@@ -25,6 +25,27 @@ pub(crate) use links::router;
 /// Where the links are. No page can have this address: its names have no `_`.
 const ROOT: &str = "/_preview";
 
+/// What somebody gets who shows the secret of a link.
+pub(crate) enum Behind {
+    Shown(Box<gesso_db::links::Link>),
+    /// It has a password, which only the pages behind it ask for.
+    Locked,
+    /// Unknown, run out, withdrawn, or its maker may not share this any more.
+    Ended,
+}
+
+pub(crate) async fn behind(
+    conn: &mut sqlx::SqliteConnection,
+    secret: &str,
+) -> Result<Behind, crate::http::ApiError> {
+    match guest::find(conn, secret).await {
+        Ok(link) if link.password_hash.is_some() => Ok(Behind::Locked),
+        Ok(link) => Ok(Behind::Shown(Box::new(link))),
+        Err(guest::Refused::Failed) => Err(crate::http::ApiError::internal()),
+        Err(_) => Ok(Behind::Ended),
+    }
+}
+
 /// Everything behind a link, for whoever has it.
 pub(crate) fn is_path(path: &str) -> bool {
     path.strip_prefix(ROOT)

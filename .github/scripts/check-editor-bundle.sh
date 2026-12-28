@@ -233,7 +233,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-6016}"
   # Preview links of a page or an item: making one, the address, and those that are out
   # with whom they are for and what guests wrote with them.
-  ["${DIST}/assets/share.js"]="${SHARE_BUDGET_BYTES:-4992}"
+  # 160 bytes more for the second address, on a front end of the site's own.
+  ["${DIST}/assets/share.js"]="${SHARE_BUDGET_BYTES:-5152}"
   # The same list for a whole site, in Settings.
   ["${DIST}/assets/links.js"]="${LINKS_BUDGET_BYTES:-3712}"
   # A site with several languages: what is translated, one page beside its translation, the menu and the
@@ -478,7 +479,8 @@ declare -A ON_DEMAND=(
   # The box to copy from is a chunk of its own now, which the API keys use too (0.4 KB).
   ["${DIST}/assets/connect.js"]="${CONNECT_BUDGET_BYTES:-10112}"
   # The keys of a site: the list, and making one with what it may do and where.
-  ["${DIST}/assets/apiKeys.js"]="${API_KEYS_BUDGET_BYTES:-9408}"
+  # 672 bytes more for the address where the site's own front end shows drafts.
+  ["${DIST}/assets/apiKeys.js"]="${API_KEYS_BUDGET_BYTES:-10080}"
   # Explains a request that cannot be answered, a full list, and what the app has already.
   # Names the tools of an app in the language of the editor, with what translates the answers of the server (1.1 KB).
   # Its shared files grew a little.

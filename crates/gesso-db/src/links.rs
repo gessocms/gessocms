@@ -246,6 +246,44 @@ pub async fn create_in(
     get_in(conn, &id).await?.ok_or(DbError::NotFound)
 }
 
+/// Where a front end of the site's own shows drafts, if it has one.
+pub async fn front_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+) -> Result<Option<String>, DbError> {
+    let address = sqlx::query_scalar("SELECT address FROM front_previews WHERE site_id = ?");
+    Ok(address.bind(site_id).fetch_optional(conn).await?)
+}
+
+/// Change that, or take it away with `None`.
+pub async fn set_front_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    address: Option<&str>,
+    (actor, ip): (&str, Option<&str>),
+) -> Result<(), DbError> {
+    match address {
+        Some(address) => {
+            sqlx::query(
+                "INSERT INTO front_previews (site_id, address) VALUES (?1, ?2)
+                 ON CONFLICT (site_id) DO UPDATE SET address = ?2",
+            )
+            .bind(site_id)
+            .bind(address)
+            .execute(&mut *conn)
+            .await?
+        }
+        None => {
+            sqlx::query("DELETE FROM front_previews WHERE site_id = ?")
+                .bind(site_id)
+                .execute(&mut *conn)
+                .await?
+        }
+    };
+    let (event, actor) = ("preview_address.set", Some(actor));
+    audit::record(conn, event, actor, Some(site_id), ip, address).await
+}
+
 /// Withdraw a link: from now on it shows nothing. What guests wrote stays,
 /// unless `comments` takes the conversations that they began along.
 pub async fn delete_in(

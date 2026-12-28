@@ -109,6 +109,7 @@ const NAMES: Record<string, string> = {
   'page.unpublish': t('pages.auditLogic.page_taken_offline'),
   'page.update': t('pages.auditLogic.page_renamed_or_moved'),
   'comment.delete': t('pages.auditLogic.comment_of_a_guest_deleted'),
+  'preview_address.set': t('pages.auditLogic.address_for_previews_on_the'),
   'preview_link.create': t('pages.auditLogic.preview_link_made'),
   'preview_link.delete': t('pages.auditLogic.preview_link_withdrawn'),
   'review.approve': t('pages.auditLogic.change_approved'),

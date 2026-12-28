@@ -908,6 +908,13 @@ const EDITOR: &[Line] = &[
     ("PUT", "/sites/{site}/metrics", May(ManageSettings), Whole),
     ("GET", "/sites/{site}/policy", Any, Anywhere),
     ("PUT", "/sites/{site}/policy", May(ManageSettings), Whole),
+    ("GET", "/sites/{site}/preview-address", Any, Anywhere),
+    (
+        "PUT",
+        "/sites/{site}/preview-address",
+        May(ManageSettings),
+        Whole,
+    ),
     ("GET", "/sites/{site}/preview-links", May(Edit), Asks),
     ("POST", "/sites/{site}/preview-links", May(Publish), Whole),
     ("GET", "/sites/{site}/promotion", Any, Whole),

@@ -37,6 +37,8 @@ export interface Ask {
   query?: Record<string, Value>;
   body?: unknown;
   form?: FormData;
+  /** The secret of a preview link. */
+  preview?: string;
   /** The revision a write is based on. */
   revision?: number;
   /** Your own name for a write, so that it happens once even if your program starts again. */
@@ -55,12 +57,13 @@ export function requests({ url, key, fetch: own, retries = 3 }: Options, below: 
   if (signed && key && base.protocol !== 'https:' && !here) throw new TypeError('A key is only sent over https.');
   const start = base.origin + below;
 
-  return async <T>(method: string, path: string, { query = {}, body, form, revision, idempotencyKey }: Ask = {}): Promise<T> => {
+  return async <T>(method: string, path: string, { query = {}, body, form, preview, revision, idempotencyKey }: Ask = {}): Promise<T> => {
     if (signed && !key) throw new TypeError('This needs a key: createClient({ url, key }).');
     const to = new URL(start + path);
     for (const [name, value] of Object.entries(query)) if (value !== undefined && value !== null) to.searchParams.set(name, String(value));
     const headers: Record<string, string> = { accept: 'application/json' };
     if (signed) headers.authorization = `Bearer ${key}`;
+    if (preview !== undefined) headers['x-gesso-preview'] = preview;
     if (body !== undefined) headers['content-type'] = 'application/json';
     if (revision !== undefined) headers['if-match'] = `"${revision}"`;
     // With a name of its own a write can be sent again, and happens once.

@@ -18,6 +18,7 @@ let box: HTMLElement;
 let sent: { path: string; method: string; body: unknown }[];
 let given: Links;
 let down = false;
+let front: string | undefined;
 let ended = false;
 let refuse: { message: string; field: string } | undefined;
 
@@ -27,6 +28,7 @@ beforeEach(() => {
   sent = [];
   refuse = undefined;
   down = false;
+  front = undefined;
   ended = false;
   given = { links: [link], hasPage: true, maySite: false };
   vi.stubGlobal('fetch', async (path: string, { method = 'GET', body }: RequestInit) => {
@@ -36,7 +38,7 @@ beforeEach(() => {
     if (down) return Response.json({ message: 'The server is busy.' }, { status: 503 });
     if (method === 'GET') return Response.json(given);
     if (refuse) return Response.json({ error: 'validation', ...refuse }, { status: 422 });
-    return Response.json({ ...link, id: 'l2', url: URL_ONCE }, { status: 201 });
+    return Response.json({ ...link, id: 'l2', url: URL_ONCE, front }, { status: 201 });
   });
   box = document.body.appendChild(document.createElement('div'));
 });
@@ -61,6 +63,16 @@ const submit = async () => {
   await settle();
 };
 const made = () => sent.filter(({ method }) => method === 'POST');
+
+it('also leads to the front end that the site has', async () => {
+  front = 'https://www.example.com/preview?token=secret&path=blog%2Fbread';
+  await open();
+  await submit();
+  const fields = [...box.querySelectorAll<HTMLInputElement>('.share-ready input')];
+  expect(fields.map((field) => [field.ariaLabel ?? field.getAttribute('aria-label'), field.value])).toEqual([
+    [WORDS.front, front], [WORDS.here, URL_ONCE],
+  ]);
+});
 
 it('saves first, then makes the link that was asked for and shows it once', async () => {
   const save = vi.fn(async () => expect(made()).toEqual([]));

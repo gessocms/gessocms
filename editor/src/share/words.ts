@@ -25,6 +25,8 @@ export const WORDS = {
   ready: t('share.words.the_link_is_ready'),
   readyHint: t('share.words.copy_it_now_gesso_does'),
   address: t('share.words.preview_link'),
+  front: t('share.words.on_your_own_website'),
+  here: t('share.words.in_gesso'),
   copy: t('share.words.copy_link'),
   copied: t('share.words.link_copied'),
   copyFailed: t('share.words.select_the_link_and_copy'),

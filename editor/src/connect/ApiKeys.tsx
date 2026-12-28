@@ -10,6 +10,7 @@ import { readable, shortDay } from '../ui/time';
 import { differs, SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import { SCOPES, words } from './apiKeysWords';
 import { Copyable } from './Copyable';
+import { FrontPreview } from './FrontPreview';
 import { canHave, kept, suggested, toggled, type ApiKey, type ApiKeyList, type Scope } from './scopes';
 import { keys as times } from './words';
 import './connect.css';
@@ -140,7 +141,7 @@ function List({ keys, gone }: { keys: ApiKey[]; gone: (one: ApiKey) => void }) {
   </>;
 }
 
-export function ApiKeys() {
+export function ApiKeys({ siteId, settings }: { siteId: string; settings: boolean }) {
   const [data, setData] = useState<ApiKeyList>();
   const [failed, fail] = useState(false);
   const [notice, tell] = useState('');
@@ -181,5 +182,6 @@ export function ApiKeys() {
       <h2>{words.address}</h2>
       <Copyable label={words.address} value={data.address} />
     </section>
+    <FrontPreview siteId={siteId} mayChange={settings} />
   </Screen>;
 }

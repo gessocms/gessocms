@@ -313,6 +313,7 @@ const OPEN: &[(&str, &str)] = &[
     ("GET", "/api/editor/sites/{site}/inbox"),
     ("GET PUT", "/api/editor/sites/{site}/metrics"),
     ("GET", "/api/editor/sites/{site}/policy"),
+    ("GET", "/api/editor/sites/{site}/preview-address"),
     ("GET", "/api/editor/sites/{site}/preview-links"),
     ("GET POST", "/api/editor/sites/{site}/releases"),
     ("GET POST", "/api/editor/sites/{site}/reviews"),
@@ -327,6 +328,7 @@ const OPEN: &[(&str, &str)] = &[
     ("PATCH DELETE", "/api/editor/views/{id}"),
     ("GET", "/api/v1"),
     ("GET", "/api/v1/collections"),
+    ("GET", "/api/v1/preview"),
     ("GET", "/api/v1/collections/{slug}/items"),
     ("GET", "/api/v1/collections/{slug}/items/{item}"),
     ("GET", "/api/v1/openapi.json"),
@@ -636,6 +638,11 @@ const SHUT: &[(&str, &str, &str)] = &[
     ("GET PUT", "/api/editor/sites/{site}/mail", words::OWNER),
     ("POST", "/api/editor/sites/{site}/mail/test", words::OWNER),
     ("PUT", "/api/editor/sites/{site}/policy", words::OWNER),
+    (
+        "PUT",
+        "/api/editor/sites/{site}/preview-address",
+        words::OWNER,
+    ),
     ("GET POST", "/api/editor/webhooks", words::OWNER),
     ("GET", "/api/editor/webhooks/events", words::OWNER),
     (

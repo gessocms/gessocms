@@ -299,3 +299,10 @@ export interface Promoted {
   seen: { id: string; seen: string }[];
   waitForApproval: number;
 }
+
+/** A draft, in the shape that it would have if it was published now. */
+export type Preview = {
+  /** Where it would be on the site. */
+  path: string | null;
+  expiresAt: number;
+} & ({ type: 'page'; page: Page } | { type: 'item'; collection: string; item: Item<AnyContent, string> });

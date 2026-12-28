@@ -420,6 +420,8 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 --         --         --         --         ++         ++         --         --         --         --         PUT /api/editor/sites/{site}/metrics
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site}/policy
 --         --         --         --         ++         ++         --         --         --         --         PUT /api/editor/sites/{site}/policy
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site}/preview-address
+--         --         --         --         ++         ++         --         --         --         --         PUT /api/editor/sites/{site}/preview-address
 --         --         ++         ++         ++         ++         ++         --         ++         --         GET /api/editor/sites/{site}/preview-links  asks
 --         --         --         ++         ++         ++         ++         --         oo         --         POST /api/editor/sites/{site}/preview-links
 ++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site}/promotion
