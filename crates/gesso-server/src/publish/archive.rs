@@ -95,7 +95,11 @@ pub(crate) async fn snapshot(
     }
 }
 
-fn take(public_dir: &Path, origin: &str, counted: bool) -> Result<Snapshot, PublishError> {
+pub(super) fn take(
+    public_dir: &Path,
+    origin: &str,
+    counted: bool,
+) -> Result<Snapshot, PublishError> {
     if !crate::site::has_published_site(public_dir) {
         return Err(PublishError::NoSite);
     }

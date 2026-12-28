@@ -192,12 +192,12 @@ async fn a_change_of_somebody_else_goes_before_the_rest_of_a_large_one() {
     let made = stopped.report.rendered;
     assert!(stopped.left.is_some());
     let live = blog.env.live();
-    let frozen = async || {
-        let copy = archive::snapshot(&live, "https://gesso.test", false);
-        tokio::time::timeout(std::time::Duration::from_millis(200), copy).await
-    };
-    // Nobody downloads or deploys parts of two sites.
-    assert!(frozen().await.is_err());
+    let frozen = || archive::snapshot(&live, "https://gesso.test", false);
+    // Nobody downloads or deploys parts of two sites, but waits for the rest.
+    let now = archive::take(&live, "https://gesso.test", false);
+    assert!(matches!(now, Err(PublishError::Busy(_))));
+    let short = std::time::Duration::from_millis(200);
+    assert!(tokio::time::timeout(short, frozen()).await.is_err());
 
     let body = |item: &mut Item| {
         item.data.insert("body".into(), json!("<p>At once</p>"));
@@ -220,7 +220,8 @@ async fn a_change_of_somebody_else_goes_before_the_rest_of_a_large_one() {
         "{} and {made}",
         done.report.rendered
     );
-    assert!(frozen().await.unwrap().is_ok());
+    // It gives up by itself when there is still something to wait for.
+    assert!(frozen().await.is_ok());
     assert!(!blog.env.check("after all of it").await.changed);
 }
 

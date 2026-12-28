@@ -834,6 +834,7 @@ const UNASKED: &[(&str, &str, &str)] = &[
     ),
     ("forms/mod.rs", "receive", "an answer of a visitor"),
     ("host/switch.rs", "turn", "the server's own work"),
+    ("host/updates.rs", "replace", "the server's own work"),
     (
         "import/jobs/command.rs",
         "carry_out",
