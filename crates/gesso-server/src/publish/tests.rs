@@ -21,6 +21,7 @@ mod items;
 mod languages;
 mod linked_files;
 mod live;
+mod lookup;
 mod panel;
 mod steps;
 mod two_people;

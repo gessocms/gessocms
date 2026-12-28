@@ -49,6 +49,7 @@ mod format;
 mod head;
 mod html;
 pub mod local;
+mod lookup;
 mod markdown;
 mod model;
 mod modes;
@@ -88,6 +89,9 @@ pub use head::{
 pub use html::{
     fallback_home, page_extras, render_page, render_page_with, PageExtras, RenderOptions,
     RenderedPage, MAX_TREE_DEPTH,
+};
+pub use lookup::{
+    add_words, lookup_list, page_words, read_words, room, room_of, rooms, Places, Room, LOOKUP_FILE,
 };
 pub use markdown::{from_markdown, to_markdown, without_kept, Form, MarkdownError, Picture};
 pub use model::{

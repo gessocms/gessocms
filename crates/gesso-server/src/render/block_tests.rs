@@ -165,7 +165,7 @@ async fn a_search_box_brings_what_it_needs() {
     desk.place("text", json!({ "text": "Bread" })).await;
     desk.publish().await;
     let public = &desk.app.state.public_dir;
-    assert!(!public.join("search.json").exists());
+    assert!(!public.join("search-index.json").exists());
     assert!(!desk.live().contains("<script"));
 
     let id = desk.place("search", json!({})).await;
@@ -180,8 +180,13 @@ async fn a_search_box_brings_what_it_needs() {
     let (src, _) = src.split_once('"').unwrap();
     assert!(src.starts_with("media/gesso/search-"), "{src}");
     assert!(public.join(src).is_file());
-    let index = std::fs::read_to_string(public.join("search.json")).unwrap();
-    assert!(index.contains("Bread"), "{index}");
+    let read = |rel: &str| std::fs::read_to_string(public.join(rel)).unwrap();
+    let list: Value = serde_json::from_str(&read("search-index.json")).unwrap();
+    let words = list["rooms"][0]["words"][0][1].as_str().unwrap();
+    let words = read(&format!("media/gesso/words-{words}.txt"));
+    assert!(words.lines().any(|line| line == "bread 0"), "{words}");
+    // The large file is only for a search box that somebody makes.
+    assert!(!public.join("search.json").exists());
     let headers = std::fs::read_to_string(public.join("_headers")).unwrap();
     assert!(headers.contains("script-src 'self';"), "{headers}");
 }

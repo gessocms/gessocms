@@ -51,6 +51,9 @@ pub struct RenderSite {
     /// Write `search.json`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub search: bool,
+    /// A page has a search box, which looks in [`crate::page_words`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lookup: bool,
     /// Every language of the site, the main one first. Empty when it has one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub languages: Vec<SiteLanguage>,
@@ -101,6 +104,7 @@ impl RenderSite {
             shell: self.shell.clone(),
             feeds: self.feeds.clone(),
             search: self.search,
+            lookup: self.lookup,
             languages: self.languages.clone(),
             folder: self.folder.clone(),
             mirrored: self.mirrored,
@@ -195,6 +199,7 @@ impl RenderSite {
             shell: crate::SiteShell::default(),
             feeds: vec![],
             search: false,
+            lookup: false,
             languages: Vec::new(),
             folder: String::new(),
             mirrored: false,
@@ -343,6 +348,12 @@ pub struct PageMeta {
     /// The words on the page, for `search.json`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// The first words of a page without a description, for the search box.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
+    /// Hash of [`crate::page_words`], when the search box finds the page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said: Option<String>,
     /// For the site's security policy.
     #[serde(default)]
     pub outside: crate::Outside,
@@ -351,11 +362,20 @@ pub struct PageMeta {
 impl PageMeta {
     #[must_use]
     pub fn of(site: &RenderSite, page: &RenderPage) -> Self {
+        Self::with_words(site, page).0
+    }
+
+    /// Also what the search box finds the page by, if it does.
+    #[must_use]
+    pub fn with_words(site: &RenderSite, page: &RenderPage) -> (Self, Option<String>) {
         let tree = crate::resolve::resolved(site, &page.tree);
         let continued = page.number() > 1;
         let private = page.item.as_ref().is_some_and(|item| item.private);
-        let searched = site.search && !continued && !private && !page.seo.noindex;
-        Self {
+        let listed = !continued && !private && !page.seo.noindex;
+        let text = (listed && (site.search || site.lookup)).then(|| crate::search::words_of(&tree));
+        let line = text.as_deref().filter(|_| site.lookup);
+        let line = line.map(|text| crate::excerpt(text, crate::lookup::LINE));
+        let mut meta = Self {
             slug: page.path(),
             title: page.title.clone(),
             updated_at: page.updated_at.clone(),
@@ -367,9 +387,14 @@ impl PageMeta {
             section: page.item.as_ref().map(|item| item.section.clone()),
             private,
             continued,
-            text: searched.then(|| crate::search::words_of(&tree)),
+            line: line.filter(|_| page.seo.description.as_deref().is_none_or(str::is_empty)),
+            text: text.filter(|_| site.search),
+            said: None,
             outside: crate::Outside::of(&tree),
-        }
+        };
+        let words = (listed && site.lookup).then(|| crate::lookup::page_words(&meta, &tree));
+        meta.said = words.as_deref().map(crate::lookup::hash_of);
+        (meta, words)
     }
 }
 

@@ -28,7 +28,7 @@ Choose **Add something here** in **Edit**, or **Add** in **Build**.
 | Empty space | Drag its edge or type a height. |
 | Breadcrumbs | The way from the home page to this one, by the address of the page: `/guide/start` stands below `/guide`. The home page shows none. |
 | Table of contents | The headings of the page as links, or only those of the section it stands in. It follows them by itself. |
-| Search box | Visitors type a word and get the pages that have it. A page that is kept out of search results is not found. |
+| Search box | Visitors type words and get the pages that have all of them, anywhere in the text, those with a word in the title first. The beginning of a word is enough, and capitals and accents make no difference. A page that is kept out of search results is not found. |
 | Map | Write street and town under **Place**, or paste a link from Google Maps. Short links such as `maps.app.goo.gl` do not name a place, so write it instead. Google learns who opens the page. |
 | YouTube or Vimeo, Booking calendar | The address of the film or the calendar. With **Load it only after a click**, which maps have too, visitors see a button first, and the other website learns nothing before they press it. |
 | Fold-out text | A line that opens on a click, for questions and answers. Search in the browser finds the text inside. |

@@ -588,8 +588,8 @@ impl Site {
             trade: super::whole::Trade::of(found.starter(), &found.id),
             render: RenderSite {
                 feeds,
-                // A search box needs it, whatever the settings say.
-                search: origin::searchable(&found) || all.iter().any(|uses| uses.search),
+                search: origin::searchable(&found),
+                lookup: all.iter().any(|uses| uses.search),
                 base_url,
                 lang,
                 zone: found.time_zone(),

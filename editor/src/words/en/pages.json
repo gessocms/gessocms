@@ -969,7 +969,7 @@
   "Site.publish_a_search_file": "Publish a search file",
   "Site.publishing": "Publishing",
   "Site.put_edit_behind_an_address": "On this site, {code} behind the address of a page or post opens it here. That does not work at a host that only holds the exported files.",
-  "Site.puts_the_titles_and_texts": "Only needed for a search box on this site or in another app: puts the titles and texts of everything public in one file, {code}. Pages hidden from search engines and private content types are left out.",
+  "Site.puts_the_titles_and_texts": "Only needed for a search box of your own making or in another app: puts the titles of everything public and the first 1,000 characters of each text in one file, {code}. The block Search box works without it. Pages hidden from search engines and private content types are left out.",
   "Site.remove": "Remove",
   "Site.remove_language": "Remove {name}",
   "Site.require_approval_before_publishing": "Require approval before publishing",

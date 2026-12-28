@@ -22,6 +22,7 @@
 //! cache.
 
 use super::build::{Cache, Other, PageEntry};
+use super::lookup::{Named, Said};
 use super::media;
 use super::out_dir::{self, Stamp, Survey};
 use super::precompress::{self, Plain};
@@ -128,21 +129,23 @@ impl Room {
 }
 
 /// How far a build has come.
-struct Now {
+pub(super) struct Now {
     /// What the folder holds.
-    cache: Cache,
+    pub cache: Cache,
     /// For each source and each of its pages in the folder: a build would make
     /// the same.
     known: Vec<Vec<bool>>,
-    survey: Survey,
+    pub survey: Survey,
     staging: Staging,
+    /// What the search boxes find the new pages by.
+    pub said: Said,
     rendered: usize,
     /// A file changed.
     touched: bool,
 }
 
 /// A file in the staging folder.
-struct Fresh {
+pub(super) struct Fresh {
     rel: String,
     bytes: u64,
     /// The site has nothing with this name yet.
@@ -172,10 +175,12 @@ impl Build<'_> {
             && !out_dir::is_unfinished(self.root);
         if calm && self.site.media.same(&cache.media) {
             let others = self.others(&cache)?;
-            let (build, files) = self.build_id(&cache, &others);
-            if build == cache.build {
-                let report = report(cache.pages.len(), 0, false, files);
-                return Ok(Done { report, left: None });
+            if let Some(lookup) = self.lookup_as_it_is(&cache) {
+                let (build, files) = self.build_id(&cache, &others, &lookup);
+                if build == cache.build {
+                    let report = report(cache.pages.len(), 0, false, files);
+                    return Ok(Done { report, left: None });
+                }
             }
         }
         let staging = Staging {
@@ -191,6 +196,7 @@ impl Build<'_> {
                 known,
                 survey,
                 staging,
+                said: Said::new(self.root),
                 rendered: 0,
                 touched: false,
             },
@@ -414,6 +420,10 @@ impl Build<'_> {
         let digest = |resolver: &Resolver<'_>| self.hashes.digest(&filled.reads, current, resolver);
         let got = self.site.seen(&source.what, resolver, false, digest);
         let got = self.site.with_links(got, &filled.reads.links, &source.path);
+        let (meta, words) = PageMeta::with_words(&self.site.render, &filled.page);
+        if let Some(words) = words {
+            now.said.keep(&path, words)?;
+        }
         let entry = PageEntry {
             row: self.own(source),
             uses,
@@ -421,7 +431,7 @@ impl Build<'_> {
             got,
             reads: filled.reads,
             pages: filled.pages,
-            meta: PageMeta::of(&self.site.render, &filled.page),
+            meta,
             html: hash,
             stamp,
         };
@@ -429,7 +439,7 @@ impl Build<'_> {
     }
 
     /// The pages of `cache` in the order of the sources, first pages first.
-    fn in_order<'k>(&'k self, cache: &'k Cache) -> impl Iterator<Item = &'k PageEntry> {
+    pub(super) fn in_order<'k>(&'k self, cache: &'k Cache) -> impl Iterator<Item = &'k PageEntry> {
         let first = self.sources.iter();
         let first = first.filter_map(|source| cache.pages.get(&source.path));
         let more = self.sources.iter().flat_map(|source| {
@@ -462,7 +472,7 @@ impl Build<'_> {
         Ok(both.map(|body| Other::new(INFO.to_owned(), body)))
     }
 
-    fn write_others<'o>(
+    pub(super) fn write_others<'o>(
         &self,
         now: &mut Now,
         others: impl Iterator<Item = &'o Other>,
@@ -632,14 +642,20 @@ impl Build<'_> {
         media: &media::Copies,
         others: &[Other],
     ) -> Result<Done, PublishError> {
-        let files = self.write_others(now, others.iter())?;
+        let mut files = self.write_others(now, others.iter())?;
+        let (fresh, lookup) = self.write_lookup(now)?;
+        files.extend(fresh);
+        // A list goes after the files that it names.
+        files.sort_by_key(|file| file.rel.ends_with(gesso_render::LOOKUP_FILE));
         self.apply(now, files)?;
         let live = self.addresses(&now.cache, None);
         let mut gone = drop_pages(&mut now.cache, &live);
         let old = std::mem::replace(&mut now.cache.media, media.clone());
         let old = old.into_keys().filter(|name| !media.contains_key(name));
         gone.extend(old.map(|name| format!("media/{name}")));
-        let kept: HashSet<&str> = others.iter().map(|other| other.rel.as_str()).collect();
+        let kept = others.iter().map(|other| other.rel.as_str());
+        let kept = kept.chain(lookup.iter().map(|(rel, _)| rel.as_str()));
+        let kept: HashSet<&str> = kept.collect();
         now.cache.others.retain(|rel, _| {
             let keep = kept.contains(rel.as_str());
             let page = rel.strip_suffix("index.html");
@@ -663,7 +679,7 @@ impl Build<'_> {
             }
         }
 
-        let (build, files) = self.build_id(&now.cache, others);
+        let (build, files) = self.build_id(&now.cache, others, &lookup);
         let changed = now.touched || build != now.cache.build;
         if changed {
             let packed = now.cache.packed.keys();
@@ -696,13 +712,18 @@ impl Build<'_> {
 
     /// Hash of every path and its content, and the sorted file list without the
     /// files only Gesso reads.
-    fn build_id(&self, cache: &Cache, others: &[Other]) -> (String, Vec<String>) {
+    fn build_id(&self, cache: &Cache, others: &[Other], lookup: &[Named]) -> (String, Vec<String>) {
         let pages = self.in_order(cache);
         let pages = pages.map(|p| (page_file(&p.meta.slug), p.html.as_str().into()));
         let mut all: Vec<(String, std::borrow::Cow<'_, str>)> = pages.collect();
         all.extend(media::listing(&cache.media).map(|(rel, len)| (rel, len.to_string().into())));
         let others = others.iter();
         all.extend(others.map(|o| (o.rel.clone(), o.hash.as_str().into())));
+        all.extend(
+            lookup
+                .iter()
+                .map(|(rel, hash)| (rel.clone(), hash.as_str().into())),
+        );
         all.sort_unstable();
         let id = hash(
             all.iter()

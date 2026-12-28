@@ -29,6 +29,7 @@ pub mod roles;
 pub mod scopes;
 pub mod sections;
 pub mod suggest;
+pub mod terms;
 pub mod values;
 pub mod zone;
 

@@ -319,7 +319,9 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/services.js"]="${SERVICES_BUDGET_BYTES:-1792}"
   ["${DIST}/assets/metrics.js"]="${METRICS_BUDGET_BYTES:-2624}"
   # Not of the editor: the script behind a search box on a published page.
-  ["${DIST}/assets/search.js"]="${SEARCH_BUDGET_BYTES:-1152}"
+  # Finds every word of every page and loads only the files that a question needs, instead of one
+  # large file with the beginnings of all pages (0.5 KB more, some hundred KB less behind it).
+  ["${DIST}/assets/search.js"]="${SEARCH_BUDGET_BYTES:-1664}"
   # The same for the search for a location, which only pages with one have.
   ["${DIST}/assets/finder.js"]="${FINDER_BUDGET_BYTES:-1472}"
   # A tab for the add-ons of others, which loads addonFiles.js (0.1 KB).

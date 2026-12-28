@@ -9,7 +9,6 @@ use crate::html::{each_shown, Shown};
 use crate::model::{FontCss, ImageAsset, PageMeta, RenderNode, RenderSite};
 use crate::paths::plain_origin;
 use crate::sanitize::{sanitize_url, UrlKind};
-use crate::search;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -252,7 +251,11 @@ impl SitePolicy {
                     let folders = self.folders.iter().map(|folder| format!("{folder}/"));
                     let index = std::iter::once(String::new()).chain(folders);
                     let index = index.filter(|_| self.search);
-                    let index = index.map(|folder| format!("{origin}/{folder}{}", search::FILE));
+                    let index =
+                        index.map(|folder| format!("{origin}/{folder}{}", crate::LOOKUP_FILE));
+                    // The files that the list names.
+                    let named = self.search.then(|| format!("{origin}/media/gesso/"));
+                    let index = index.chain(named);
                     let all = self
                         .finds
                         .map(|_| format!("{origin}/{}", crate::local::FINDER_FILE));

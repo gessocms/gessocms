@@ -43,10 +43,20 @@ def differing(before, after):
 
 
 class Speed(Run):
+    search = False
+
     def prepare(self):
         self.seed()
         self.settle()
         self.public = os.path.join(self.server.data, 'public')
+        if self.search:
+            # A search box, whose files have every word of every page.
+            pages = self.owner.call('GET', f'{API}/pages')['pages']
+            home = next(page['id'] for page in pages if page['slug'] == '')
+            self.owner.call('POST', f'{API}/sites/{self.site}/pages/{home}/changes', {'keep': True, 'patch': [
+                {'op': 'insert', 'parent': home, 'index': 0, 'node': {'id': '01J00000000000000000000VSE', 'kind': 'search'}}]})
+            self.owner.call('POST', f'{API}/pages/{home}/publish')
+            self.settle()
 
     def _online(self, places, began):
         """Seconds until each place says what it should, asked as visitors do."""
@@ -152,6 +162,7 @@ def main():
     args.add_argument('--posts', default='1000,5000')
     args.add_argument('--rounds', type=int, default=3)
     args.add_argument('--port', type=int, default=0)
+    args.add_argument('--search', action='store_true', help='with a search box on the front page')
     args.add_argument('--budgets', help='a file with the most each number may be')
     args.add_argument('--out', help='write the numbers to this file')
     args.add_argument('--keep', help='leave the data in this folder')
@@ -166,6 +177,7 @@ def main():
                 folder = os.path.join(os.path.abspath(args.keep), str(posts))
                 os.makedirs(folder)
             run = Speed(os.path.abspath(args.binary), posts, free_port(args.port), 0, folder)
+            run.search = args.search
             found = run.measure(args.rounds)
         print(f'### {posts} posts\n\n| | online | answer | all done | processor | peak | files sent | removed |\n|---|---|---|---|---|---|---|---|')
         for name in STEPS:

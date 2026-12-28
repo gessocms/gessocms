@@ -20,6 +20,7 @@ pub(crate) mod draft;
 mod ends;
 mod jobs;
 mod locals;
+mod lookup;
 pub(crate) mod managed;
 pub(crate) mod media;
 mod nearby;
