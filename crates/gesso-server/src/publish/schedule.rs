@@ -426,6 +426,37 @@ pub(crate) async fn fire_due(state: &AppState, now: i64) -> Result<(), DbError> 
         .and(super::ends::fire_due(state, now).await)
 }
 
+/// What the draft says since it was planned, and who wrote that. It is not
+/// online, and whoever planned it would think that it is.
+async fn written_later(
+    conn: &mut SqliteConnection,
+    target: &Target,
+    reader: Option<&str>,
+) -> Result<String, DbError> {
+    let (mut own, mut others) = (false, Vec::new());
+    for who in gesso_db::pending::authors_in(conn, target).await? {
+        let name = match who.agent.is_empty() {
+            true if Some(who.user_id.as_str()) == reader => {
+                own = true;
+                continue;
+            }
+            true => notify::name_of(conn, &who.user_id).await?,
+            false => Some(who.agent),
+        };
+        let name = name.unwrap_or_else(|| "a former member".into());
+        if !others.contains(&name) {
+            others.push(name);
+        }
+    }
+    let who = others.join(", ");
+    Ok(match (own, others.is_empty()) {
+        (true, true) => "What you changed after that is not online yet.".into(),
+        (true, false) => format!("What you and {who} changed after that is not online yet."),
+        (false, false) => format!("What {who} changed after that is not online yet."),
+        (false, true) => String::new(),
+    })
+}
+
 async fn report(state: &AppState, outcome: &Outcome) -> Result<(), DbError> {
     let mut tx = gesso_db::begin_immediate(&state.pool).await?;
     if !schedules::mark_reported(&mut tx, outcome).await? {
@@ -438,7 +469,12 @@ async fn report(state: &AppState, outcome: &Outcome) -> Result<(), DbError> {
     let mut cause = None;
     let (kind, event, detail) = if outcome.status == "published" {
         let event = live_event(&mut tx, &about, None).await?;
-        let detail = format!("It was set for {when}.");
+        let why = written_later(&mut tx, target, outcome.actor.as_deref()).await?;
+        let detail = if why.is_empty() {
+            format!("It was set for {when}.")
+        } else {
+            format!("It was set for {when}. {why}")
+        };
         (Kind::SchedulePublished, event, detail)
     } else {
         let stale = outcome.status == "stale";

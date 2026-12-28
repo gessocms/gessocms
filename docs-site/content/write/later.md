@@ -20,6 +20,8 @@ group = "Publishing"
 
 To change the time, open the panel again. **Take it off the schedule** ends the plan.
 
+If you go on writing after that, the planned text stays as it was. A yellow line says so. **Use this version at the planned time** takes what is there now, for the same time.
+
 ## If you write on after that
 
 A plan holds the text as it was when you pressed **Schedule**. What you change later waits: the label says **without later edits**. Press **Schedule** again to take the changes along.

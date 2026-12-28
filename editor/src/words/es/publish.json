@@ -1186,12 +1186,12 @@
     "Quitar la programación de los {n}"
   ],
   "when.older": [
-    "It goes online as it was when it was planned. Schedule it again to take the changes along.",
-    "Se publica como estaba cuando se programó. Prográmalo de nuevo para incluir los cambios."
+    "It goes online as it was when it was planned, without what changed since.",
+    "Se publica como estaba cuando se programó, sin lo que cambió desde entonces."
   ],
   "when.olderBy": [
-    "It goes online as it was when {who} planned it. Schedule it again to take the changes along.",
-    "Se publica como estaba cuando {who} lo programó. Prográmalo de nuevo para incluir los cambios."
+    "It goes online as it was when {who} planned it, without what changed since.",
+    "Se publica como estaba cuando {who} lo programó, sin lo que cambió desde entonces."
   ],
   "when.other": [
     "Choose another day",
@@ -1228,6 +1228,10 @@
   "when.until": [
     "It goes online as it is now. If something changes until then, schedule it again to take that along.",
     "Se publica como está ahora. Si algo cambia hasta entonces, prográmalo de nuevo para incluirlo."
+  ],
+  "when.use": [
+    "Use this version at the planned time",
+    "Usar esta versión a la hora programada"
   ],
   "when.zone": [
     "Day and time, {place}",

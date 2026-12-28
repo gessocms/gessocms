@@ -165,6 +165,9 @@ There is no release yet. This is what the first one will contain.
 - Reviewers and a day can be chosen for a review, and a draft can be compared
   with what was approved last. Whoever may comment can suggest another text for
   a block or a field.
+- A planned draft that somebody goes on writing says that the plan is older.
+  **Use this version at the planned time** takes the new text along, and the
+  notice on Home names what was written later and is not online.
 - Releases: drafts, a new look, redirects and pages that go offline, with one
   review, one day, one button to publish and one way back.
 - A day on which a page or an item goes offline by itself, also for one that is

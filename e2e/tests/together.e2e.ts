@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { followReview, typeAtOnce, writeOnPage, writeTogether } from '../support/together.ts';
+import { followReview, typeAtOnce, writeAfterPlan, writeOnPage, writeTogether } from '../support/together.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -47,4 +47,11 @@ test('a review and a plan move on while both people look at the post', { timeout
     second: ['Since your last look', 'You asked for changes: Say on which days.', ' on Fridays'],
     online: 'View',
   });
+});
+
+test('a planned post takes the version of now for the same time, and Home names what came after it', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  const seen = await writeAfterPlan(live(), BIN);
+  expect(seen).toMatchObject({ before: [0, 0], current: true, publish_at: '2099-05-04T09:00:00.000Z', named: 1 });
+  expect(seen.warned).toContain('without what changed since');
 });

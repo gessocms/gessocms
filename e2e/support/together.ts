@@ -249,3 +249,47 @@ export function followReview(browser: Browser, bin: string, look: Look = async (
     }
   });
 }
+
+/** A planned post that somebody goes on writing: it says so, takes the new version for the same time, and names what came later. */
+export function writeAfterPlan(browser: Browser, bin: string, look: Look = async () => {}, width = 1440) {
+  return withSite(browser, bin, 'blog', async (site) => {
+    const { base, editor } = site;
+    const { write } = await drafts(site);
+    const { id } = await write(editor, 'Market days');
+    const plan = async (publish_at: string) => {
+      const { revision } = await call<{ revision: string }>(editor, 'GET', `/api/editor/items/${id}/approval`);
+      const { seen } = await call<{ seen: string }>(editor, 'GET', `/api/editor/items/${id}/checks`);
+      await call(editor, 'POST', `/api/editor/items/${id}/schedule`, { publish_at, revision, seen });
+    };
+    await plan('2099-05-04T09:00:00Z');
+    await editor.setViewportSize({ width, height: 900 });
+    await editor.goto(`${base}/editor/?item=${id}`);
+    const banner = editor.locator('.item-note').filter({ hasText: 'It goes online' });
+    const use = button(banner, 'Use this version at the planned time');
+    await banner.waitFor();
+    const before = [await use.count(), await banner.and(editor.locator('.is-warning')).count()];
+    const more = async (text: string) => {
+      await body(editor).click();
+      await editor.keyboard.press('ControlOrMeta+End');
+      await editor.keyboard.type(text, { delay: 15 });
+      await saved(editor);
+    };
+    await more(' on Fridays');
+    await use.waitFor();
+    await look(editor, `plan-behind-${width}`);
+    const warned = await banner.and(editor.locator('.is-warning')).innerText();
+    await use.click();
+    await use.waitFor({ state: 'detached' });
+    const { current, publish_at } = await call<{ current: boolean; publish_at: string }>(editor, 'GET', `/api/editor/items/${id}/schedule`);
+
+    // What comes after that is named once it is online.
+    await plan(new Date(Date.now() + 5000).toISOString());
+    await more(' at nine');
+    await banner.waitFor({ state: 'detached', timeout: 20_000 });
+    await editor.goto(`${base}/editor/`);
+    const note = editor.getByText('What you changed after that is not online yet.').first();
+    await note.waitFor();
+    await look(editor, `plan-home-${width}`);
+    return { before, warned, current, publish_at, named: await note.count() };
+  });
+}

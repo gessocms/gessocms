@@ -317,14 +317,6 @@
       "means": "Live, with a draft that is newer."
     },
     {
-      "label": "changes since it was approved",
-      "means": "How much is new in a draft since its last approval."
-    },
-    {
-      "label": "changes since it was published",
-      "means": "Opens what is new in the draft."
-    },
-    {
       "label": "Changing",
       "means": "The new details are being written into every place that has them."
     },
@@ -1685,6 +1677,14 @@
       "means": "Leave this site on this browser."
     },
     {
+      "label": "Since looked",
+      "means": "Compare the draft with what somebody else saw when they asked for changes."
+    },
+    {
+      "label": "Since your last look",
+      "means": "Compare the draft with what this reviewer saw when they asked for changes."
+    },
+    {
       "label": "Sizes",
       "means": "Text sizes, spaces and corners, by name."
     },
@@ -1951,6 +1951,10 @@
     {
       "label": "Use this version",
       "means": "Put the version in the chosen file in the place of the one that is there."
+    },
+    {
+      "label": "Use this version at the planned time",
+      "means": "Put the draft as it is now in the place of the text that was planned, at the same time."
     },
     {
       "label": "Use version again",

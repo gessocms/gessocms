@@ -432,6 +432,8 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const schedules = !item.gone && publisher && ready && !clean;
   const sends = !item.gone && !(publisher && ready) && !deciding && approval?.can_submit && !clean;
   const look = () => show({ what: 'publish' });
+  // The time comes for the text that was planned, and there is a newer one.
+  const behind = plan?.current === false || !!standing.olderPlan;
   const visible = doc.live && doc.path ? (site?.url?.replace(/\/$/, '') ?? '') + doc.path : undefined;
   // The button that published is gone, and with it the place of the keyboard.
   const seen = useRef<HTMLAnchorElement>(null);
@@ -604,8 +606,11 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
         </p>
       )}
       {plan?.status === 'pending' && (
-        <p class="item-note"><Icon path={CALENDAR} /> <span>{t('publish.said.planned', { when: plannedText(plan.publish_at, true) })} {standing.releaseId ? t('publish.Later.it_goes_online_with_a') : approval && follows(plan, approval)}</span>{' '}
-          {standing.releaseId ? everywhere() && <a href={releaseUrl(standing.releaseId)}>{t('publish.Later.open_the_release')}</a> : schedules && <Button variant="ghost" onClick={() => void publish('day')}>{t('publish.when.change')}</Button>}</p>
+        <p class={behind ? 'item-note is-warning' : 'item-note'} role="status"><Icon path={CALENDAR} /> <span>{t('publish.said.planned', { when: plannedText(plan.publish_at, true) })} {standing.releaseId ? t('publish.Later.it_goes_online_with_a') : approval && follows(behind ? { ...plan, current: false } : plan, approval)}</span>{' '}
+          {standing.releaseId ? everywhere() && <a href={releaseUrl(standing.releaseId)}>{t('publish.Later.open_the_release')}</a> : schedules && <>
+            {behind && isAhead(plan) && <Button disabled={busy} onClick={() => void keep(plan)}>{t('publish.when.use')}</Button>}{' '}
+            <Button variant="ghost" onClick={() => void publish('day')}>{t('publish.when.change')}</Button>
+          </>}</p>
       )}
       {plan?.status === 'stale' && !clean && (
         <p class="item-note is-warning" role="status">

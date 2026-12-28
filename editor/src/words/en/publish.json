@@ -309,8 +309,8 @@
   "when.now": "Now",
   "when.off": "Take it off the schedule",
   "when.offAll": "Take all {n} off the schedule",
-  "when.older": "It goes online as it was when it was planned. Schedule it again to take the changes along.",
-  "when.olderBy": "It goes online as it was when {who} planned it. Schedule it again to take the changes along.",
+  "when.older": "It goes online as it was when it was planned, without what changed since.",
+  "when.olderBy": "It goes online as it was when {who} planned it, without what changed since.",
   "when.other": "Choose another day",
   "when.past": "Choose a time that is still to come.",
   "when.planned": "It is planned for {when}.",
@@ -320,6 +320,7 @@
   "when.title": "When",
   "when.together": "Planned for the same moment:",
   "when.until": "It goes online as it is now. If something changes until then, schedule it again to take that along.",
+  "when.use": "Use this version at the planned time",
   "when.zone": "Day and time, {place}",
   "zones.busy": "Updating your site…",
   "zones.days": {
