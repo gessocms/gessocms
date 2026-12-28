@@ -773,6 +773,10 @@
     "Download",
     "Baixar"
   ],
+  "Backups.download_or_restore": [
+    "Download or restore",
+    "Baixar ou restaurar"
+  ],
   "Backups.download_the_database_and_media": [
     "Download the database and media library in one file. The newest backups also stay on this server.",
     "Baixe o banco de dados e a biblioteca de mídia em um só arquivo. Os backups mais novos também ficam neste servidor."
@@ -780,10 +784,6 @@
   "Backups.failed": [
     "The backups couldn’t be loaded.",
     "Não foi possível carregar os backups."
-  ],
-  "Backups.file": [
-    "File",
-    "Arquivo"
   ],
   "Backups.loading_backups": [
     "Loading backups…",
@@ -2052,6 +2052,10 @@
   "Host.this_part_couldnt_be_loaded": [
     "This part couldn’t be loaded.",
     "Não foi possível carregar esta parte."
+  ],
+  "Host.this_proof_was_not_right": [
+    "The password or passkey is not right. Nothing was changed.",
+    "A senha ou a chave de acesso não está certa. Nada mudou."
   ],
   "Host.type_it_as_it_is": [
     "Type it as it is in the settings.",

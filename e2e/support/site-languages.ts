@@ -122,6 +122,17 @@ export function compareMirrored(browser: Browser, bin: string, name: (typeof SIT
     for (const page of mirrored) {
       await publishAndVisit(site, page);
       if ((await site.visitor.evaluate(() => getComputedStyle(document.body).direction)) !== 'rtl') found.problems.push(`${page.slug} runs from the left`);
+      // Its groups would stand in the order of the page: "1234567 30 49+".
+      const turned = await site.visitor.locator('a[href^="tel:"]').evaluateAll((all) => all.filter((link) => {
+        const text = document.createTreeWalker(link, NodeFilter.SHOW_TEXT).nextNode();
+        const at = text?.textContent?.search(/\d/) ?? -1;
+        const last = text?.textContent?.search(/\d\D*$/) ?? -1;
+        if (!text || last <= at) return false;
+        const place = (from: number) => { const range = document.createRange(); range.setStart(text, from); range.setEnd(text, from + 1); return range.getBoundingClientRect(); };
+        const [first, end] = [place(at), place(last)];
+        return first.top === end.top && first.left > end.left;
+      }).map((link) => link.textContent));
+      if (turned.length) found.problems.push(`${page.slug} turns ${turned.join()} around`);
       await editor.goto(`${base}/editor/?page=${page.id}#design`);
       await compareOpen(site, `/${page.slug}`, found);
     }

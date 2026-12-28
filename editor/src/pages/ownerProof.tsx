@@ -20,4 +20,6 @@ export function useProof() {
 }
 
 export const refusal = (cause: unknown) => cause instanceof DOMException ? t('pages.Host.the_passkey_request_was_canceled')
+  // The sign-in still holds, or the workspace would have gone back to it.
+  : 'status' in Object(cause) && (cause as Refused).status === 401 ? t('pages.Host.this_proof_was_not_right')
   : cause instanceof Refused ? cause.message : messageOf(cause);

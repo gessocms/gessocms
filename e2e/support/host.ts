@@ -187,7 +187,7 @@ export async function moveAndBack(browser: Browser, bin: string, look: Look = as
 }
 
 export interface Restored {
-  /** Names of the pages: after the backup and a change, after restoring it, and after restoring what was there before that. */
+  /** Addresses of the pages: after the backup and a change, after restoring it, and after restoring what was there before that. */
   pages: string[][];
   /** What the dialog says before anything happens. */
   said: string;
@@ -205,11 +205,10 @@ export async function restoreHere(browser: Browser, base: string, look: Look = a
     const page = await visit(context, base);
     page.on('pageerror', (error) => errors.push(error.message));
     await call(page, 'POST', '/api/auth/setup', OWNER);
-    const add = (title: string, slug: string) => call(page, 'POST', '/api/editor/pages', { title, slug, starter: 'journal' });
-    const titles = async () => (await call<{ pages: { title: string }[] }>(page, 'GET', '/api/editor/pages')).pages.map((p) => p.title).sort();
-    await add('Home', '');
+    const titles = async () => (await call<{ pages: { slug: string }[] }>(page, 'GET', '/api/editor/pages')).pages.map((p) => `/${p.slug}`).sort();
+    await call(page, 'POST', '/api/editor/pages', { title: 'Home', slug: '', starter: 'blank' });
     await call(page, 'POST', '/api/editor/backups', {});
-    await add('Later', 'later');
+    await call(page, 'POST', '/api/editor/pages', { title: 'Later', slug: 'later' });
     const pages = [await titles()];
     await page.goto(`${base}/editor/?tab=Backups`);
     await look('list', page);

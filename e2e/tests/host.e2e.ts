@@ -33,9 +33,9 @@ test('a site moves to an empty server and back with its pictures, passwords and 
 test('an owner restores a backup in the browser, and what was there before it', { timeout: 240_000 }, async ({ app }) => {
   await app.open('/healthz');
   const { pages, said, refused, errors } = await withServer(BIN, (base) => restoreHere(theBrowser(), base));
-  expect(pages).toEqual([['Home', 'Later'], ['Home'], ['Home', 'Later']]);
+  expect(pages).toEqual([['/', '/later'], ['/'], ['/', '/later']]);
   expect(said).toContain('Before that, Gesso makes a backup of the site as it is now.');
-  expect(refused).toContain('password');
+  expect(refused).toContain('is not right. Nothing was changed.');
   expect(errors).toEqual([]);
 });
 

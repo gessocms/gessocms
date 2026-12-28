@@ -95,8 +95,22 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   const layoutDialog = screen.getByRole('dialog', 'New page');
   await expect(layoutDialog).toBeVisible();
   await browser.locator('dialog[aria-label="New page"] .layout-options .article input:checked').waitFor({ state: 'attached' });
-  await screen.getByRole('button', 'Close new page').tap();
+  // A kind that most sites call the same brings its title along, until somebody writes another one.
+  const chosen = browser.locator('dialog[aria-label="New page"] .layout-options .contact');
+  await chosen.click();
+  await expect(screen.getByLabel('Page title')).toHaveValue('Contact');
+  await screen.getByLabel('Page title').fill('Find us');
+  await browser.locator('dialog[aria-label="New page"] .layout-options .team').click();
+  await expect(screen.getByLabel('Page title')).toHaveValue('Find us');
+  await chosen.click();
+  await screen.getByLabel('Page address').fill(uniqueSlug('find-us'));
+  await browser.locator('dialog[aria-label="New page"] button[type="submit"]').click();
   await expect(layoutDialog).toBeHidden();
+  await screen.getByRole('button', 'Build').tap();
+  await expect(screen.getByRole('treeitem', 'heading · Find us')).toBeVisible();
+  await expect(screen.getByRole('treeitem', 'heading · Opening hours')).toBeVisible();
+  await screen.getByRole('button', 'Back to Home').tap();
+  await openScreen('Marketplace');
   await screen.getByRole('button', 'Content types').tap();
   await browser.locator('.catalog article:has(h2:text-is("Posts")) button:text-is("Add")').click();
   await browser.locator('.name-form input').fill(collectionName);

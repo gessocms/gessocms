@@ -99,6 +99,6 @@ it('keeps the form when the password was wrong', async () => {
   await settle();
   await ask('nope');
   await settle();
-  expect(document.querySelector('dialog')!.textContent).toContain('That password is not right.');
+  expect(document.querySelector('dialog')!.textContent).toContain('The password or passkey is not right.');
   expect(document.querySelector('dialog form')).not.toBeNull();
 });

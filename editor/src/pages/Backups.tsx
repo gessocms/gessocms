@@ -78,13 +78,12 @@ export function Backups() {
       {!rows && busy && <Skeleton label={t('pages.Backups.loading_backups')} />}
       {rows?.length === 0 && <p>{t('pages.Backups.no_backups_on_this_server')}</p>}
       {rows && rows.length > 0 && <Table caption={t('pages.Backups.recent_backups')}>
-        <thead><tr><th scope="col">{t('pages.Backups.created')}</th><th scope="col">{t('pages.Backups.file')}</th><th scope="col">{t('pages.Backups.size')}</th><th scope="col">{t('pages.Backups.download')}</th><th scope="col">{t('pages.Backups.restore')}</th></tr></thead>
+        <thead><tr><th scope="col">{t('pages.Backups.created')}</th><th scope="col">{t('pages.Backups.size')}</th><th scope="col">{t('pages.Backups.download_or_restore')}</th></tr></thead>
         <tbody>{rows.map((row) => <tr key={row.id}>
-          <td><time dateTime={new Date(row.createdAt).toISOString()}>{readable(row.createdAt)}</time></td>
-          <td><code>{row.filename}</code>{row.withKey && <small> {t('pages.Backups.with_the_key')}</small>}</td>
+          <td><time dateTime={new Date(row.createdAt).toISOString()}>{readable(row.createdAt)}</time> <code>{row.filename}</code>{row.withKey && <small> {t('pages.Backups.with_the_key')}</small>}</td>
           <td>{formatBytes(row.bytes)}</td>
-          <td><a class="g-button" href={backupDownloadHref(row.id)} download={row.filename}>{t('pages.Backups.download')}</a></td>
-          <td><Button disabled={busy} aria-label={t('pages.Backups.restore_the_backup_from', { created: readable(row.createdAt) })} onClick={() => setFrom(row)}>{t('pages.Backups.restore_2')}</Button></td>
+          <td class="backup-acts"><a class="g-button" href={backupDownloadHref(row.id)} download={row.filename}>{t('pages.Backups.download')}</a>
+            <Button disabled={busy} aria-label={t('pages.Backups.restore_the_backup_from', { created: readable(row.createdAt) })} onClick={() => setFrom(row)}>{t('pages.Backups.restore_2')}</Button></td>
         </tr>)}</tbody>
       </Table>}
     </section>

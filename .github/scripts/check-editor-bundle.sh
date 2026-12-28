@@ -474,7 +474,8 @@ declare -A ON_DEMAND=(
   # Shares the menu that knows one brand with many websites (0.1 KB).
   # Its shared files grew a little (0.1 KB).
   # Says when only this computer has the site (0.1 KB).
-  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-46720}"
+  # New page offers five kinds more, each with its name and a drawing (0.2 KB).
+  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-46912}"
   # Says when only this computer can open the site (0.1 KB).
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-19264}"
   # Mostly text: seven answers of the address check, three apps, and why one stopped. The page that
@@ -676,7 +677,8 @@ declare -A ON_DEMAND=(
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.1 KB).
   # Leads to the end date and the release of a page that is online (0.3 KB).
   # Shares the parts that know what head office keeps the same (0.1 KB).
-  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-28736}"
+  # New page offers five kinds more (0.1 KB).
+  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-28864}"
   # Renaming a page, a new address, and the choice of the home page.
   # Shares how a page is made with the first site, which sends its language (0.1 KB).
   ["${DIST}/assets/pageAddress.js"]="${PAGE_ADDRESS_BUDGET_BYTES:-2240}"
@@ -937,7 +939,8 @@ mapfile -t start < <(of "${WORKSPACE[@]}")
 gather workspace "${start[@]}"
 mapfile -t start < <(of "${PAGE[@]}")
 gather page "${start[@]}"
-for set in "workspace ${WORKSPACE_BUDGET_BYTES:-63552}" "page ${PAGE_BUDGET_BYTES:-74432}"; do
+# Both have New page, which offers five kinds more, each with its name and a drawing (0.2 KB).
+for set in "workspace ${WORKSPACE_BUDGET_BYTES:-63744}" "page ${PAGE_BUDGET_BYTES:-74560}"; do
   read -r name budget <<<"$set"
   size="$(weigh "$name")"
   printf '  %8d  all of the %s before anything opens there (budget %d)\n' "$size" "$name" "$budget"

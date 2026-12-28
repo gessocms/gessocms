@@ -98,7 +98,7 @@ export function Restore({ from, close }: { from: Backup | File; close: () => voi
     {report && away && <p role="status">{t('pages.Restore.the_server_starts_again')}</p>}
     {report && !away && <form class="settings-fields owner-proof" onSubmit={(e) => { e.preventDefault(); void restore(); }}>
       <p><strong>{report.site}</strong> {report.createdAt && <>{t('auth.Arrive.backup_made', { createdAt: readable(report.createdAt) })}. </>}
-        {people(report.people)}, {files(report.files)}, {formatBytes(report.bytes)}.</p>
+        {people(report.people)}{report.files > 0 && <>, {files(report.files)}, {formatBytes(report.bytes)}</>}.</p>
       <ul class="restore-says">
         <li>{t('pages.Restore.the_whole_site_goes_back')}</li>
         <li>{t('pages.Restore.first_the_site_as_it_is')}</li>
