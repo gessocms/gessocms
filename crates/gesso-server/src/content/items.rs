@@ -45,6 +45,7 @@ use serde_json::{json, Map, Value};
 use sqlx::{Connection, SqliteConnection};
 use std::collections::{BTreeMap, BTreeSet};
 use std::str::FromStr;
+use std::time::Instant;
 
 /// An item can hold more than one long article.
 pub(super) const ITEM_LIMIT: usize = 1024 * 1024;
@@ -1365,12 +1366,21 @@ async fn bulk(
     };
     // Every piece is stored on its own, and all of them share one rebuild.
     let owed = owe_if(&state, false);
+    // On a slow disk the answer comes before all of it is done. Cut off by the
+    // time limit instead, nobody would hear which of them are.
+    let started = Instant::now();
+    let is_late = |told: usize| told > 0 && started.elapsed() >= state.answer_after;
+    let mut more = false;
     let is_seen = !matches!(body.action, BulkAction::Set | BulkAction::Restore);
     let mut results = Vec::with_capacity(body.ids.len());
     let mut done = 0;
     let mut with = Vec::with_capacity(body.with.len());
     let site = &collection.site_id;
     for other in &body.with {
+        more = is_late(with.len());
+        if more {
+            break;
+        }
         tx = user.pass(tx, &state.pool).await?;
         let mut step = tx.begin().await.map_err(DbError::from)?;
         match publish_with(&mut step, &state, &user, &bypass, actor, site, other).await {
@@ -1387,6 +1397,10 @@ async fn bulk(
         }
     }
     for item in &body.ids {
+        more = more || is_late(with.len() + results.len());
+        if more {
+            break;
+        }
         tx = user.pass(tx, &state.pool).await?;
         let mut step = tx.begin().await.map_err(DbError::from)?;
         match one(
@@ -1422,7 +1436,7 @@ async fn bulk(
     owed.pay().await;
     let failed = results.len() - done;
     Ok(Json(
-        json!({ "done": done, "failed": failed, "results": results, "with": with }),
+        json!({ "done": done, "failed": failed, "results": results, "with": with, "more": more }),
     ))
 }
 

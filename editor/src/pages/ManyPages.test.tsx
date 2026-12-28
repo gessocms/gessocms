@@ -94,6 +94,24 @@ it('says what did not go online, and why', async () => {
   expect(document.querySelector('.many-left')!.textContent).toBe('Page b The draft has changed.');
 });
 
+it('goes on with the pages that the server did not get to in time', async () => {
+  told = { chosen: [draft('a'), draft('b')], drafts: [], languages: null };
+  await act(() => render(<PageList siteId="s" newPage={() => {}} />, host));
+  await vi.waitFor(() => expect(button('Choose several')).toBeTruthy());
+  await click(button('Choose several'));
+  await vi.waitFor(() => expect(box('Choose Page a')).toBeTruthy());
+  await click(box('Choose Page a'));
+  await click(box('Choose Page b'));
+  await click(button('Publish'));
+  await vi.waitFor(() => expect(button('Publish 2')).toBeTruthy());
+  const one = (id: string, more: boolean) => ({ done: 1, failed: 0, results: [{ id, ok: true }], with: [], more });
+  const answers = [one('a', true), one('b', false)];
+  went = { toJSON: () => answers.shift() };
+  await click(button('Publish 2'));
+  await vi.waitFor(() => expect(document.body.textContent).toContain('2 pages are online.'));
+  expect(sent.slice(1).map(([, body]) => body.ids)).toEqual([['a', 'b'], ['b']]);
+});
+
 it('offers nothing to whoever may only write', async () => {
   globalThis.__gesso!.permissions = ['edit'];
   await act(() => render(<PageList siteId="s" newPage={() => {}} />, host));

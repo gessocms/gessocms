@@ -22,6 +22,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::{Connection, SqliteConnection};
 use std::collections::BTreeMap;
+use std::time::Instant;
 
 pub(super) fn router() -> Router<AppState> {
     Router::new()
@@ -142,12 +143,20 @@ async fn bulk(
     let mut tx = user.begin(&state.pool).await?;
     // Every page is stored on its own, and all of them share one rebuild.
     let owed = owe_if(&state, false);
+    // As with many items: whoever asked hears in time which ones are done.
+    let started = Instant::now();
+    let is_late = |told: usize| told > 0 && started.elapsed() >= state.answer_after;
+    let mut more = false;
     let result = |id: &str, done: Res<bool>| match done {
         Ok(_) => json!({ "id": id, "ok": true }),
         Err(fail) => json!({ "id": id, "ok": false, "error": fail.body().1 }),
     };
     let mut with = Vec::with_capacity(body.with.len());
     for other in &body.with {
+        more = is_late(with.len());
+        if more {
+            break;
+        }
         tx = user.pass(tx, &state.pool).await?;
         let mut step = tx.begin().await.map_err(DbError::from)?;
         let went = publish_with(&mut step, &state, &user, &bypass, actor, &site, other).await;
@@ -163,6 +172,10 @@ async fn bulk(
     let mut results = Vec::with_capacity(body.ids.len());
     let mut done = 0;
     for id in &body.ids {
+        more = more || is_late(with.len() + results.len());
+        if more {
+            break;
+        }
         tx = user.pass(tx, &state.pool).await?;
         let mut step = tx.begin().await.map_err(DbError::from)?;
         let went = one(&mut step, &state, &user, &bypass, actor, &site, id, &body).await;
@@ -188,7 +201,7 @@ async fn bulk(
     owed.pay().await;
     let failed = results.len() - done;
     Ok(Json(
-        json!({ "done": done, "failed": failed, "results": results, "with": with }),
+        json!({ "done": done, "failed": failed, "results": results, "with": with, "more": more }),
     ))
 }
 

@@ -62,6 +62,7 @@
   "Bulk.they_come_back_as_drafts": "They come back as drafts.",
   "Bulk.they_leave_the_site_at": "They leave the site at once. The drafts stay.",
   "Bulk.they_leave_the_site_at_2": "They leave the site at once. You can restore them from the trash.",
+  "Bulk.unsure": "No answer came for the last {count}, and some of them may be done. The list shows how they are now.",
   "Bulk.what_to_do": "What to do",
   "Bulk.with_more": ", with {also} more {value}",
   "Collections.couldnt_open_this_screen": "Couldn’t open this screen.",

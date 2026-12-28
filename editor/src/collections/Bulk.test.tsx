@@ -106,6 +106,37 @@ it('names the plans that end before it takes anything off the site', async () =>
   vi.unstubAllGlobals();
 });
 
+it('sends the rest again when the server answered in time, and says when no answer came', async () => {
+  const sent: Record<string, unknown>[] = [];
+  const answers = [
+    { done: 0, failed: 0, results: [], with: [{ id: 'd', ok: true }], more: true },
+    { done: 1, failed: 1, results: [{ id: 'a', ok: true }, { id: 'b', ok: false, error: { message: 'It has no title.' } }], with: [], more: true },
+  ];
+  const draft = (id: string) => ({ id, seen: id + '1', title: id, kind: 'item', suggested: true, ready: true, findings: [] });
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/drafts')) return Response.json({ drafts: [draft('d'), draft('e')], chosen: ['a', 'b', 'c', 'f'].map((id) => ({ id, title: id, seen: id + '1', waiting: [], plan: null, review: false })) });
+    sent.push(JSON.parse(init!.body as string));
+    const next = answers.shift();
+    return next ? Response.json(next) : new Response(null, { status: 408 });
+  });
+  const host = document.body.appendChild(document.createElement('div'));
+  const button = (text: string) => [...host.querySelectorAll('button')].filter((b) => b.textContent === text).at(-1)!;
+  act(() => render(<BulkBar {...({
+    collection: { id: 'c', name: 'Posts', singular_name: 'Post', fields: [] }, siteId: 's', actions: ['publish'],
+    selection: { all: false, ids: new Set(['a', 'b', 'c', 'f']) }, total: 4, source: { total: 0, row: () => undefined }, clear() {}, done() {},
+  } as unknown as Parameters<typeof BulkBar>[0])} />, host));
+  await act(async () => button('Publish').click());
+  await vi.waitFor(() => expect(button('Publish all 6')).toBeTruthy());
+  await act(async () => button('Publish all 6').click());
+  await vi.waitFor(() => expect(host.textContent).toContain('1 published, with 1 more draft. 1 could not be.'));
+  const asked = (ids: string[], also: string[]) => ({ action: 'publish', ids, seen: Object.fromEntries(ids.map((id) => [id, id + '1'])), ...(also.length ? { with: also.map((id) => ({ id, seen: id + '1' })) } : {}) });
+  expect(sent).toEqual([asked(['a', 'b', 'c', 'f'], ['d', 'e']), asked(['a', 'b', 'c', 'f'], ['e']), asked(['c', 'f'], ['e'])]);
+  // Two posts and a draft: nobody can say what became of them.
+  expect(host.querySelector('[role=alert]')!.textContent).toBe('No answer came for the last 3, and some of them may be done. The list shows how they are now.');
+  expect(host.textContent).not.toContain('left as they were');
+  vi.unstubAllGlobals();
+});
+
 it('says what is still as the example has it before all of it goes online', async () => {
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (!init?.body) return Response.json({ sites: [{ timeZone: 'UTC' }] });

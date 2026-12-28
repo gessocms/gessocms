@@ -1428,6 +1428,50 @@ async fn deleting_a_field_with_many_values_lets_others_write_in_between() {
     assert!(0 < closed && closed < before, "{closed}");
 }
 
+/// On a slow disk the answer comes while there is still time for one, and says
+/// what is done. Whoever asked goes on with the rest.
+#[tokio::test]
+async fn a_change_to_many_answers_before_its_time_is_over() {
+    let app = App::new().await;
+    let app = app.changed(|state| state.answer_after = std::time::Duration::ZERO);
+    let owner = app.person("ada", "owner").await;
+    let made = json!({ "name": "Notes" });
+    let made = owner.post("/sites/s/collections", made).await.expect(201);
+    let items = format!("/collections/{}/items", id(&made.json()));
+    let mut ids = Vec::new();
+    for title in ["One", "Two", "Three"] {
+        let data = json!({ "data": { "title": title } });
+        ids.push(id(&owner.post(&items, data).await.expect(201).json()));
+    }
+    let bulk = format!("{items}/bulk");
+    let mut left = ids.clone();
+    while !left.is_empty() {
+        let ask = json!({ "action": "trash", "ids": left });
+        let said = owner.post(&bulk, ask).await.expect(200).json();
+        assert_eq!(said["results"], json!([{ "id": left[0], "ok": true }]));
+        assert_eq!(said["done"], 1);
+        left.remove(0);
+        assert_eq!(said["more"], !left.is_empty());
+        let gone = "SELECT count(*) FROM items WHERE deleted_at IS NOT NULL";
+        let gone: i64 = sqlx::query_scalar(gone).fetch_one(&app.pool).await.unwrap();
+        assert_eq!(gone, (ids.len() - left.len()) as i64);
+    }
+
+    let mut pages = Vec::new();
+    for title in ["Prices", "Hours"] {
+        let page = json!({ "title": title });
+        let page = owner.post("/pages", page).await.expect(201);
+        pages.push(id(&page.json()));
+    }
+    let ask = |ids: &[String]| json!({ "action": "trash", "ids": ids });
+    let bulk = "/sites/s/pages/bulk";
+    let said = owner.post(bulk, ask(&pages)).await.expect(200).json();
+    let first = json!([{ "id": pages[0], "ok": true }]);
+    assert_eq!((&said["results"], &said["more"]), (&first, &json!(true)));
+    let said = owner.post(bulk, ask(&pages[1..])).await.expect(200).json();
+    assert_eq!((&said["done"], &said["more"]), (&json!(1), &json!(false)));
+}
+
 /// Whoever leaves while many items change does not leave the site behind: it
 /// shows what was done until then, after one rebuild.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -1466,7 +1510,7 @@ async fn the_site_follows_a_change_to_many_items_that_is_cut_off() {
         let before = live().await;
         let builds = app.state.rebuild.asked();
         let request = tokio::spawn({
-            let (owner, path, body) = (Arc::clone(&owner), path.clone(), body.clone());
+            let (owner, path) = (Arc::clone(&owner), path.clone());
             async move { owner.post(&path, body).await.status }
         });
         while live().await == before {
@@ -1483,9 +1527,19 @@ async fn the_site_follows_a_change_to_many_items_that_is_cut_off() {
         app.same_as_a_full_build().await;
         assert_eq!(app.state.rebuild.asked(), builds + 1, "{action}");
 
-        // Then all of it. Many pieces are one rebuild.
-        owner.post(&path, body).await.expect(200);
-        assert_eq!(app.state.rebuild.asked(), builds + 2, "{action}");
+        // Then all of it, as the editor does it. Many pieces are one rebuild
+        // for each answer, and only a slow disk needs more than one.
+        let mut left = ids.clone();
+        let mut answers = 0;
+        while !left.is_empty() {
+            let rest = json!({ "action": action, "ids": left });
+            let said = owner.post(&path, rest).await.expect(200).json();
+            left.drain(..said["results"].as_array().unwrap().len());
+            assert_eq!(said["more"], !left.is_empty(), "{action}");
+            answers += 1;
+        }
+        let asked = app.state.rebuild.asked() - builds - 1;
+        assert_eq!(asked, answers, "{action}");
         assert_eq!(live().await, if action == "publish" { MANY } else { 0 });
         app.same_as_a_full_build().await;
     }

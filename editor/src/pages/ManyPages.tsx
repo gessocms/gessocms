@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { request } from '../api/request';
 import { AlsoDrafts } from '../publish/AlsoDrafts';
+import { inParts } from '../collections/parts';
 import { along, chosenAtFirst, rememberLeft, worstOf, type NamedDraft, type Planned } from '../publish/checks';
 import { loadZone, plannedText } from '../publish/siteZone';
 import { can } from '../state/role';
@@ -30,7 +31,8 @@ interface Told {
   languages: boolean | null;
 }
 interface Result { id: string; ok: boolean; error?: { message?: string } }
-interface Went { done: number; results: Result[]; with: Result[] }
+interface Went { done: number; results: Result[]; with: Result[]; more?: boolean }
+interface Outcome { done: number; also: number; failed: { id: string; title: string; item: boolean; message: string }[]; left: number; unsure: number }
 
 const post = <T,>(siteId: string, what: string, body: unknown) => request<T>(`/sites/${encodeURIComponent(siteId)}/pages/${what}`, { method: 'POST', body });
 
@@ -73,7 +75,7 @@ export function ManyDialog({ siteId, action, ids, held = {}, close, done }: {
   const [also, chooseAlso] = useState<ReadonlySet<string>>(new Set());
   const [links, link] = useState(true);
   const [progress, step] = useState<number>();
-  const [outcome, end] = useState<{ done: number; also: number; failed: { id: string; title: string; item: boolean; message: string }[] }>();
+  const [outcome, end] = useState<Outcome>();
   const publish = action === 'publish';
   const { ask, what, act, did } = WORDS[action];
 
@@ -98,35 +100,38 @@ export function ManyDialog({ siteId, action, ids, held = {}, close, done }: {
   async function run() {
     const { chosen: pages, drafts, languages } = told!;
     const now = pages.filter(({ id }) => chosen.has(id));
-    const out = { done: 0, also: 0, failed: [] as { id: string; title: string; item: boolean; message: string }[] };
+    const out: Outcome = { done: 0, also: 0, failed: [], left: 0, unsure: 0 };
     fail('');
     step(0);
     if (publish) rememberLeft(drafts, also);
-    try {
-      for (let at = 0; at < now.length; at += CHUNK) {
-        const part = now.slice(at, at + CHUNK);
-        const went = await post<Went>(siteId, 'bulk', {
-          action, ids: part.map(({ id }) => id),
+    const rest = await inParts(now.map(({ id }) => id), publish ? along(drafts, also) : [], CHUNK, {
+      send: (ids, others) => {
+        const part = now.filter(({ id }) => ids.includes(id));
+        return post<Went>(siteId, 'bulk', {
+          action, ids,
           ...(publish ? { seen: Object.fromEntries(part.map(({ id, seen }) => [id, seen])) } : { plans: Object.fromEntries(part.flatMap(({ id, plan }) => (plan ? [[id, plan.publishAt]] : []))) }),
-          ...(publish && !at && also.size ? { with: along(drafts, also) } : {}),
-          ...(publish && !at && languages === false && links ? { languages: true } : {}),
+          ...(others.length ? { with: others } : {}),
+          // They go out with the first page that does.
+          ...(publish && !out.done && languages === false && links ? { languages: true } : {}),
         });
+      },
+      heard: (went, got) => {
         out.done += went.done;
         out.also += went.with.filter(({ ok }) => ok).length;
         for (const { id, error } of [...went.with, ...went.results].filter(({ ok }) => !ok)) {
           const one = [...pages, ...drafts].find((draft) => draft.id === id);
           out.failed.push({ id, title: one?.title || t('collections.AlsoDrafts.untitled'), item: one?.kind === 'item', message: error?.message ?? t('pages.ManyPages.refused') });
         }
-        step(at + part.length);
-      }
-    } catch (cause) {
-      fail(messageOf(cause));
-    }
+        step(got);
+      },
+    });
+    Object.assign(out, { left: rest.left, unsure: rest.unsure });
+    if (rest.cause && !rest.unsure) fail(messageOf(rest.cause));
     step(undefined);
-    if (out.done || out.failed.length) {
+    if (out.done || out.also || out.failed.length || out.unsure) {
       end(out);
       // The canvas and the lists read again what visitors see.
-      if (out.done) globalThis.dispatchEvent(new Event('gesso:went'));
+      if (out.done || out.also || out.unsure) globalThis.dispatchEvent(new Event('gesso:went'));
     }
   }
 
@@ -145,7 +150,9 @@ export function ManyDialog({ siteId, action, ids, held = {}, close, done }: {
         <>
           <p role="status">{did(outcome.done)}
             {outcome.also > 0 && ' ' + t('pages.ManyPages.did_also', { count: outcome.also })}
-            {outcome.failed.length > 0 && ' ' + t('pages.ManyPages.left', { count: outcome.failed.length })}</p>
+            {outcome.failed.length > 0 && ' ' + t('pages.ManyPages.left', { count: outcome.failed.length })}
+            {outcome.left > 0 && t('collections.Bulk.left_as_they_were', { left: outcome.left.toLocaleString() })}</p>
+          {outcome.unsure > 0 && <Problem>{t('collections.Bulk.unsure', { count: outcome.unsure.toLocaleString() })}</Problem>}
           {outcome.failed.length > 0 && <ul class="many-left">
             {outcome.failed.map(({ id, title, item, message }) => <li key={id}><a href={item ? `?item=${encodeURIComponent(id)}` : editorHref(id)} target="_blank">{title}</a> <small>{message}</small></li>)}
           </ul>}

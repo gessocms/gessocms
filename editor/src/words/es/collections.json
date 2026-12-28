@@ -251,6 +251,10 @@
     "They leave the site at once. You can restore them from the trash.",
     "Salen del sitio al instante. Puedes restaurarlos desde la papelera."
   ],
+  "Bulk.unsure": [
+    "No answer came for the last {count}, and some of them may be done. The list shows how they are now.",
+    "No llegó respuesta sobre los últimos {count}, y puede que algunos ya estén hechos. La lista muestra cómo están ahora."
+  ],
   "Bulk.what_to_do": [
     "What to do",
     "Qué hacer"

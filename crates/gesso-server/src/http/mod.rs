@@ -43,6 +43,10 @@ use tower_http::timeout::TimeoutLayer;
 
 /// Every route except an AI prompt. A prompt waits on a model.
 const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long a change to many things goes on before it answers with what it did.
+/// Whoever asked sends the rest again. It leaves time for the last piece and
+/// for the site to follow, also on a slow disk.
+const ANSWER_AFTER: Duration = Duration::from_secs(10);
 /// Covers the egress read budget (60s) with room for connect and the reply.
 pub(crate) const AI_PROMPT_TIMEOUT: Duration = Duration::from_secs(75);
 /// A large video on a slow line. An upload that goes silent ends much sooner.
@@ -123,6 +127,8 @@ pub struct Shared {
     pub(crate) stream: Arc<crate::stream::Hub>,
     /// Changes for many locations that somebody looks at before making them.
     pub(crate) looks: Arc<crate::locations::Looks>,
+    /// [`ANSWER_AFTER`], which tests make shorter.
+    pub(crate) answer_after: Duration,
 }
 
 impl std::ops::Deref for AppState {
@@ -230,6 +236,7 @@ impl AppState {
             connect: Arc::new(crate::connect::Connect::new()),
             stream: Arc::default(),
             looks: Arc::default(),
+            answer_after: ANSWER_AFTER,
         }))
     }
 }

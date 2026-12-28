@@ -8,6 +8,7 @@ import { putTicked } from '../publish/moreLater';
 import { loadZone, plannedText } from '../publish/siteZone';
 import { FieldControl } from './FieldControl';
 import { countText, isEmpty, itemUrl, type Choice, type Collection, type Data, type Value } from './model';
+import { inParts } from './parts';
 import type { MediaItem } from '../media/api';
 import type { RowSource } from './rows';
 import { BULK, chosenCount, type BulkAction, type Selection } from './table';
@@ -26,8 +27,8 @@ interface Outcome {
   /** Drafts that went out with them. */
   also: number;
   failed: { id: string; title: string; message: string }[];
-  /** Nobody got to these. */
   left: number;
+  unsure: number;
 }
 
 type Asked = Exclude<BulkAction, 'release'>;
@@ -168,12 +169,10 @@ function BulkDialog({ action, items, count, collection, siteId, selection, sourc
     const stop = (abort.current = new AbortController());
     tell(0);
     fail('');
-    const out: Outcome = { done: 0, also: 0, failed: [], left: 0 };
+    const out: Outcome = { done: 0, also: 0, failed: [], left: 0, unsure: 0 };
     rememberLeft(drafts ?? [], also);
-    let ids: string[] = [];
-    let at = 0;
     try {
-      ids = await those(stop.signal);
+      const ids = await those(stop.signal);
       const body = action === 'set' ? changeOf(how, key, value) : action === 'trash' ? { detach } : {};
       // Exactly what the question was about.
       const told = (part: string[]) => {
@@ -181,25 +180,28 @@ function BulkDialog({ action, items, count, collection, siteId, selection, sourc
         return action === 'publish' ? { seen: Object.fromEntries(of.map((row) => [row.id, row.seen])) }
           : action === 'unpublish' || action === 'trash' ? { plans: Object.fromEntries(of.flatMap((row) => (row.plan ? [[row.id, row.plan.publishAt]] : []))) } : {};
       };
-      for (; at < ids.length && !stop.signal.aborted; at += CHUNK) {
-        const now = ids.slice(at, at + CHUNK);
-        const part = await bulk(collection.id, { action, ids: now, ...body, ...told(now), ...(!at && also.size ? { with: along(drafts ?? [], also) } : {}) });
-        out.done += part.done;
-        for (const { id, ok, error: why } of part.results) if (!ok) out.failed.push({ id, title: titleOf(source, id), message: why?.message ?? t('collections.Bulk.it_was_refused') });
-        for (const { id, ok, error: why } of part.with ?? []) {
-          if (ok) out.also++;
-          else out.failed.push({ id, title: drafts?.find((d) => d.id === id)?.title ?? t('collections.Bulk.a_draft'), message: why?.message ?? t('collections.Bulk.it_was_refused') });
-        }
-        tell(Math.min(at + CHUNK, ids.length));
-      }
+      const rest = await inParts(ids, along(drafts ?? [], also), CHUNK, {
+        send: (now, others) => bulk(collection.id, { action, ids: now, ...body, ...told(now), ...(others.length ? { with: others } : {}) }),
+        heard: (part, got) => {
+          out.done += part.done;
+          for (const { id, ok, error: why } of part.results) if (!ok) out.failed.push({ id, title: titleOf(source, id), message: why?.message ?? t('collections.Bulk.it_was_refused') });
+          for (const { id, ok, error: why } of part.with ?? []) {
+            if (ok) out.also++;
+            else out.failed.push({ id, title: drafts?.find((d) => d.id === id)?.title ?? t('collections.Bulk.a_draft'), message: why?.message ?? t('collections.Bulk.it_was_refused') });
+          }
+          tell(got);
+        },
+        stop: stop.signal,
+      });
+      Object.assign(out, { left: rest.left, unsure: rest.unsure });
+      if (rest.cause && !rest.unsure) fail(messageOf(rest.cause));
     } catch (cause) {
       if (!stop.signal.aborted) fail(messageOf(cause));
     }
-    out.left = Math.max(0, ids.length - at);
     abort.current = null;
     tell(undefined);
     // Nothing happened yet, so the question can stay.
-    if (out.done || out.failed.length || stop.signal.aborted) end(out);
+    if (out.done || out.also || out.failed.length || out.unsure || stop.signal.aborted) end(out);
   }
   const finish = () => (outcome ? done() : close());
   return (
@@ -211,6 +213,7 @@ function BulkDialog({ action, items, count, collection, siteId, selection, sourc
             {outcome.failed.length > 0 && t('collections.Bulk.could_not_be', { count: outcome.failed.length.toLocaleString() })}
             {outcome.left > 0 && t('collections.Bulk.left_as_they_were', { left: outcome.left.toLocaleString() })}
           </p>
+          {outcome.unsure > 0 && <Problem>{t('collections.Bulk.unsure', { count: outcome.unsure.toLocaleString() })}</Problem>}
           {outcome.failed.length > 0 && (
             <ul class="referrers">
               {outcome.failed.slice(0, 50).map((f) => <li key={f.id}><a href={drafts?.some((d) => d.id === f.id && d.kind !== 'item') ? `?page=${encodeURIComponent(f.id)}` : itemUrl(f.id)} target="_blank">{f.title}</a> <small>{f.message}</small></li>)}
