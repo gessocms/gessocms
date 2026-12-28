@@ -193,16 +193,31 @@ function clearOfBars(view: EditorView): boolean {
 /** Longest table for finding what two texts have in common: a thousand paragraphs that all differ. */
 const MAX_CELLS = 1_000_000;
 
-/** Which children of `a` became which of `b`: `[from, to, from, to]`, in order. */
-function changed(a: Node, b: Node): [number, number, number, number][] {
+/** Whether two blocks say the same, apart from spaces at the end of a line. The server stores none. */
+function alike(a: Node, b: Node): boolean {
+  if (!a.sameMarkup(b)) return false;
+  if (!a.isTextblock) return a.childCount === b.childCount && a.children.every((child, i) => alike(child, b.child(i)));
+  const bare = ({ content, lastChild }: Node) => {
+    const text = lastChild?.text ?? '';
+    return content.cut(0, content.size - text.length + text.trimEnd().length);
+  };
+  return bare(a).eq(bare(b));
+}
+
+/**
+ * Which children of `a` became which of `b`: `[from, to, from, to]`, in order. In the one at `cursor` somebody
+ * may have typed a space and not yet the next word.
+ */
+function changed(a: Node, b: Node, cursor: number): [number, number, number, number][] {
+  const equal = (i: number, j: number) => a.child(i).eq(b.child(j)) || (i === cursor && alike(a.child(i), b.child(j)));
   let head = 0;
-  while (head < a.childCount && head < b.childCount && a.child(head).eq(b.child(head))) head++;
+  while (head < a.childCount && head < b.childCount && equal(head, head)) head++;
   let [m, n] = [a.childCount, b.childCount];
-  while (m > head && n > head && a.child(m - 1).eq(b.child(n - 1))) [m, n] = [m - 1, n - 1];
+  while (m > head && n > head && equal(m - 1, n - 1)) [m, n] = [m - 1, n - 1];
   if (m === head && n === head) return [];
   const [rows, wide] = [m - head, n - head + 1];
   if (m === head || n === head || rows * wide > MAX_CELLS) return [[head, m, head, n]];
-  const same = (i: number, j: number) => a.child(head + i).eq(b.child(head + j));
+  const same = (i: number, j: number) => equal(head + i, head + j);
   const best = new Uint32Array((rows + 1) * wide);
   for (let i = rows - 1; i >= 0; i--) {
     for (let j = wide - 2; j >= 0; j--) best[i * wide + j] = same(i, j) ? best[(i + 1) * wide + j + 1]! + 1 : Math.max(best[(i + 1) * wide + j]!, best[i * wide + j + 1]!);
@@ -231,12 +246,12 @@ function changed(a: Node, b: Node): [number, number, number, number][] {
  */
 export function showValue(view: EditorView, html: string) {
   const next = parse(html);
-  const { doc, tr } = view.state;
+  const { doc, tr, selection } = view.state;
   const starts: number[] = [];
   doc.forEach((_, pos) => starts.push(pos));
   starts.push(doc.content.size);
   // From the end, so that the positions before it stay right.
-  for (const [from, to, first, last] of changed(doc, next).reverse()) {
+  for (const [from, to, first, last] of changed(doc, next, selection.$from.index(0)).reverse()) {
     const pairs = to - from === last - first;
     for (let n = pairs ? to - from - 1 : 0; n >= 0; n--) {
       const [a, b] = [pairs ? doc.child(from + n) : undefined, pairs ? next.child(first + n) : undefined];

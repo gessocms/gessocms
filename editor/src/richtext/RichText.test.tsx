@@ -327,6 +327,28 @@ describe('others in the same text', () => {
     expect(onChange).toHaveBeenLastCalledWith(theirs.replace('Two', 'Tw!o'), theirs);
   });
 
+  it('keeps the space at the end of the line that somebody writes, which the server stores without it', () => {
+    let view!: EditorView;
+    const onReady = (ready: EditorView) => void (view = ready);
+    show({ value: '<p>One</p><p>Two</p>', onReady });
+    void act(() => view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 9)).insertText(' ')));
+    // Saved, and then somebody else writes above it and below it.
+    for (const value of ['<p>One</p><p>Two</p>', '<p>New</p><p>One</p><p>Two</p><p>Three</p>']) {
+      const onChange = show({ value, onReady });
+      expect(view.state.selection.$from.parent.textContent).toBe('Two ');
+      expect(onChange).not.toHaveBeenCalled();
+    }
+    const onChange = show({ value: '<p>New</p><p>One</p><p>Two</p><p>Three</p>', onReady });
+    void act(() => view.dispatch(view.state.tr.insertText('words')));
+    expect(onChange).toHaveBeenLastCalledWith('<p>New</p><p>One</p><p>Two words</p><p>Three</p>', '<p>New</p><p>One</p><p>Two</p><p>Three</p>');
+    // Where nobody writes, the text is as it is stored.
+    void act(() => view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 2)).insertText(' ', 4, 4)));
+    void act(() => view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 9))));
+    show({ value: '<p>New</p><p>One more</p><p>Two words</p><p>Three</p>', onReady });
+    expect(view.state.doc.child(0).textContent).toBe('New');
+    expect(view.state.doc.child(1).textContent).toBe('One more');
+  });
+
   it('marks the paragraph that somebody else writes in, and says where its own cursor goes', () => {
     const onPlace = vi.fn();
     let view!: EditorView;
