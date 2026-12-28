@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { request, RequestError } from '../api/request';
 import { HERE, zoneName, zones } from '../collections/zones';
@@ -7,7 +7,7 @@ import { knowZone } from '../publish/siteZone';
 import { can } from '../state/role';
 import { Button, Input, Select } from '../ui/controls';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
-import { follow } from '../ui/route';
+import { follow, stay } from '../ui/route';
 import { useUnsaved } from '../ui/unsaved';
 import { addressDoubt, deployLine, readSite, readStatus, rebuild, saveSite, type Site as SiteRow, type Status } from './liveApi';
 import { deskChanged } from './deskChanged';
@@ -196,8 +196,16 @@ export function OtherLanguages({ site, saved }: { site: SiteRow; saved: (site: S
     wait(false);
   }
   const tags = others.map(({ lang }) => lang);
+  // Whoever came to add a language begins with it, and not at the language of the site above.
+  const card = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('part') !== 'languages') return;
+    stay('?tab=Site%20settings');
+    card.current?.scrollIntoView?.({ block: 'start' });
+    card.current?.querySelector('select')?.focus({ preventScroll: true });
+  }, []);
   const pick = (tag: string) => { errors.clear(); ask(undefined); choose(tag); };
-  return <form class="settings-card" onSubmit={e => { e.preventDefault(); void save([...tags, next.trim()]); }}>
+  return <form ref={card} class="settings-card" onSubmit={e => { e.preventDefault(); void save([...tags, next.trim()]); }}>
     <h2>{t('pages.Site.other_languages')}</h2>
     <p>{t('pages.Site.other_languages_what')}</p>
     {others.length > 0 && <>

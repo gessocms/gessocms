@@ -44,3 +44,11 @@ it('does not speak of drafts where the words go online at once', async () => {
   expect(host.textContent).not.toContain('starts as a draft');
   expect(host.textContent).toContain('Visitors see them as soon as you publish them here.');
 });
+
+it('leads from a site with one language to where others are added', async () => {
+  globalThis.__gesso!.permissions = ['manageSettings'];
+  vi.stubGlobal('fetch', async (path: string) => Response.json(/\/sites$/.test(path) ? { sites: [{ id: 's', lang: 'en', languages: [{ lang: 'en', name: 'English' }] }] } : { collections: [] }));
+  await show('/?tab=Languages');
+  await vi.waitFor(() => expect(host.querySelector('.g-button')).toBeTruthy());
+  expect(host.querySelector('.g-button')!.getAttribute('href')).toBe('?tab=Site%20settings&part=languages');
+});
