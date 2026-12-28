@@ -91,11 +91,15 @@ export default {
       });
       await tools.send("WebAuthn.addCredential", { authenticatorId, credential: {
         credentialId: CREDENTIAL.toString("base64"), isResidentCredential: true, rpId: "localhost",
-        privateKey: secret, userHandle: Buffer.from("bench").toString("base64"), signCount: 1,
+        privateKey: secret, userHandle: Buffer.from("bench").toString("base64"), // It has to be larger each time, or EmDash takes the passkey for a copy.
+        signCount: Math.floor(Date.now() / 1000),
       } });
       await page.goto(`${url}/_emdash/admin/login`);
       await page.getByRole("button", { name: /passkey/i }).first().click();
       await page.waitForURL((to) => to.pathname.startsWith("/_emdash/admin") && !to.pathname.includes("login"));
+      // It welcomes everybody, but only once.
+      await page.getByRole("button", { name: "Get Started" }).click({ timeout: 3000 }).catch(() => {});
+      await page.getByRole("dialog").waitFor({ state: "hidden" });
     },
     open: (post) => `/_emdash/admin/content/posts/${post.id}`,
     ready: (page, post) => [page.getByLabel(/^title/i), page.getByText(`End of post ${post.number}.`)],

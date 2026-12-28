@@ -10,6 +10,8 @@ FROM build-${TARGETARCH} AS zola
 
 FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 COPY --from=zola /zola.tgz /
+# Zola does not start on a computer without certificates, and asks nobody here.
+COPY --from=nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 RUN tar -xzf /zola.tgz -C /usr/local/bin zola && zola --version
 COPY site /site
 COPY publish.sh /usr/local/bin/publish

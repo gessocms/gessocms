@@ -20,7 +20,7 @@ const last = () => {
 const folder = `${given ?? last()}/`;
 const files = readdirSync(folder).filter((name) => name.endsWith(".json")).map((name) => JSON.parse(readFileSync(folder + name, "utf8")));
 const saves = files.find((r) => r.kind === "save-speed");
-const every = files.filter((r) => r.system).sort((a, b) => a.system.localeCompare(b.system));
+const every = files.filter((r) => r.pages).sort((a, b) => a.system.localeCompare(b.system));
 const measured = every.filter((r) => r.rounds.length);
 if (!measured.length) {
   console.error("No system got through a round.");

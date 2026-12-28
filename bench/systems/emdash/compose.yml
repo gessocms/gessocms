@@ -16,6 +16,9 @@ services:
     volumes:
       - ../../out:/content:ro
       - data:/app/data
+    # Where Astro keeps who is signed in. In the image this folder belongs to root, and
+    # nobody could sign in.
+    tmpfs: ["/app/node_modules/.astro:mode=1777"]
     ports: ["127.0.0.1:4907:4321"]
 volumes:
   data:
