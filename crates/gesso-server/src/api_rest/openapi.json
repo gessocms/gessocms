@@ -227,6 +227,9 @@
             "$ref": "#/components/parameters/filter"
           },
           {
+            "$ref": "#/components/parameters/anyOf"
+          },
+          {
             "$ref": "#/components/parameters/expand"
           }
         ],
@@ -452,7 +455,7 @@
         "in": "query",
         "style": "deepObject",
         "explode": true,
-        "description": "`filter[field]=value` keeps the items that have this value. `filter[field][op]=value` compares in another way: `eq`, `ne`, `contains`, `lt`, `lte`, `gt`, `gte`, `empty` or `not_empty`. Which of them a field knows is in its `filters`. `updatedAt` and `publishedAt` know `lt`, `lte`, `gt` and `gte`. At most 8 filters, all of which have to fit.",
+        "description": "`filter[field]=value` keeps the items that have this value. `filter[field][op]=value` compares in another way: `eq`, `ne`, `contains`, `lt`, `lte`, `gt`, `gte`, `empty` or `not_empty`. Which of them a field knows is in its `filters`. `updatedAt` and `publishedAt` know `lt`, `lte`, `gt` and `gte`. `filter[author.name]=value` asks for a field of the item that `author` refers to, if its collection is public. At most 3 filters of a request can do that. All filters have to fit. At most 8 filters, together with those in `anyOf`.",
         "schema": {
           "type": "object",
           "additionalProperties": {
@@ -461,6 +464,22 @@
         },
         "example": {
           "title": "Hello"
+        }
+      },
+      "anyOf": {
+        "name": "anyOf",
+        "in": "query",
+        "style": "deepObject",
+        "explode": true,
+        "description": "Groups of filters, of which one has to fit. `anyOf[1][title]=Hello&anyOf[2][price][lt]=10` finds the items with this title and those that cost less than 10. Filters with the same number belong together, and all of them have to fit. The names and operators are those of `filter`.",
+        "schema": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
         }
       },
       "expand": {

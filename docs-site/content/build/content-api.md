@@ -57,11 +57,23 @@ Only what visitors can see is in the answers. For drafts, use the [other API, wh
 | `cursor` | The next part. Take `page.nextCursor` of the answer before, until it is `null`. |
 | `sort` | A field, or `-` and a field for the other direction. |
 | `filter[field][op]` | Only what fits. The operators are below. |
+| `filter[author.name][op]` | A field of the author, not of the post. |
+| `anyOf[1][field][op]` | One of several groups has to fit. |
 | `expand` | Put the author or the cover itself into the answer, not only its id. |
 
 ```sh
 curl -sSg 'https://www.example.com/api/v1/collections/posts/items?filter[price][gte]=10&expand=author'
 ```
+
+### One or the other
+
+Filters with the same number behind `anyOf` belong together. An entry is in the answer when everything in one of the groups fits. This finds the posts with one of two titles:
+
+```sh
+curl -sSg 'https://www.example.com/api/v1/collections/posts/items?anyOf[1][title]=Opening%20hours&anyOf[2][title]=Bread'
+```
+
+What stands behind `filter` has to fit as well, whichever group does.
 
 ## The same with GraphQL
 
@@ -89,7 +101,7 @@ Every path with its answer is in the [reference](@/build/api-reference.md). To t
 | `GET`/`HEAD` | `/api/v1/pages` | `limit` (1–100, default 20), `cursor` | `{ "data": [{ "slug", "url", "title", "publishedAt" }], "page": { "limit", "nextCursor", "total" } }` |
 | `GET`/`HEAD` | `/api/v1/pages/{path}` | none | `{ "data": { "slug", "url", "title", "publishedAt", "seo", "tree" } }`. `{path}` is the address, for example `docs/setup`; `index` is the home page. |
 | `GET`/`HEAD` | `/api/v1/collections` | none | `{ "data": [{ "slug", "name", "fields": [{ "key", "name", "type", "required", "filters", "sort", "expand", "collection"?, "options"? }] }] }` |
-| `GET`/`HEAD` | `/api/v1/collections/{slug}/items` | `limit`, `cursor`, `sort`, `filter[…]`, `expand` | `{ "data": [{ "id", "slug", "url", "publishedAt", "updatedAt", "data" }], "page": { "limit", "nextCursor", "total" } }` |
+| `GET`/`HEAD` | `/api/v1/collections/{slug}/items` | `limit`, `cursor`, `sort`, `filter[…]`, `anyOf[…]`, `expand` | `{ "data": [{ "id", "slug", "url", "publishedAt", "updatedAt", "data" }], "page": { "limit", "nextCursor", "total" } }` |
 | `GET`/`HEAD` | `/api/v1/collections/{slug}/items/{item}` | `expand` | `{ "data": { "id", "slug", "url", "publishedAt", "updatedAt", "data" } }` |
 
 `url` is the public address, or `null` for an item without a page of its own. While the site has no public address it is a path. `publishedAt` is the day an item first went live, in Unix ms, and stays the same when the item is changed. `total` counts everything that matches, on all pages. A collection whose `public_api` setting is off answers 404 and is left out everywhere: in the list of collections, and behind a reference or a filter.
@@ -107,6 +119,12 @@ Every path with its answer is in the [reference](@/build/api-reference.md). To t
 | `json` | none |
 
 A reference is compared with the slug or the id of an item. For a `multiref` or a `select` with several choices, `eq` means that the value is one of them.
+
+`filter[author.name][op]` compares a field of the item that a `ref` or `multiref` leads to. It goes one step, and only to what is public: an author that is a draft matches nothing, and a collection that is not public counts as unknown. An item that refers to nothing matches no such filter, not even with `ne` or `empty`, which are about the author who is there. Of a `multiref`, one item has to fit. Two filters may be met by two different ones.
+
+`anyOf[1][field][op]` puts filters into groups, with a number from 0 to 255. Everything in one of the groups has to fit, and everything in `filter`. There are no groups in groups.
+
+To keep an answer quick, one request takes up to 8 filters, those in groups included, and up to 3 of them can be about another collection. More → 400. Every filter goes through the short values of a collection once. With 20,000 posts and 20,000 authors, three such filters took the database about 15 ms on a laptop.
 
 `expand=author,cover,author.photo` puts items and files in the place of their ids, up to 10 fields. A reference becomes an item as above, an image becomes `{ "id", "url", "type", "alt", "width", "height", "sizes" }` and a file `{ "id", "url", "type", "name", "bytes" }`. What is not published or not public becomes `null`, or is left out of a list. Without `expand` you get ids.
 
@@ -148,6 +166,15 @@ enum BlogPostsOrder { title_ASC title_DESC rank_ASC rank_DESC }
 `page(slug: "index")` and `page(slug: "")` are the home page. `Page` has `slug`, `url`, `title`, `publishedAt`, `seo`, `tree`. An item has `id`, `slug`, `url`, `publishedAt`, `updatedAt` and `data` with its fields. Connections have `items`, `nextCursor`, `hasNextPage`, `totalCount`. `orderBy` sorts by a field and wins over `sort`.
 
 Next to a field with ids stands one with what they lead to: `authorItem` for a `ref`, `tagsItems` for a `multiref`, `coverFile` for an image or file, `photosFiles` for a gallery. Filters have the operators of REST, for example `filter: { author: { eq: "ida-holm" } }`.
+
+Inside `filter`, `anyOf` has the groups and `whereRelated` the fields of what an item refers to. The limits are those of REST, and the 3 filters about other collections count for all lists of a request together.
+
+```graphql
+{ posts(filter: {
+    whereRelated: { author: { name: { eq: "Ida Holm" } } }
+    anyOf: [{ title: { contains: "bread" } }, { tags: { eq: "news" } }]
+}) { items { slug } } }
+```
 
 ```graphql
 { posts(sort: PUBLISHED_DESC, first: 5) {

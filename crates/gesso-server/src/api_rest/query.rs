@@ -14,10 +14,11 @@ use gesso_core::content::{
 };
 use gesso_core::languages::validate_item_slug;
 use gesso_db::published::{
-    self, FilterValue, ItemCursor, ItemFilter, ItemKey, ItemSort, PublishedItem, MAX_FILTERS,
-    MAX_FILTER_VALUE_LEN, MAX_PAGE_SIZE,
+    self, FilterValue, ItemCursor, ItemFilter, ItemKey, ItemSort, PublishedItem, Through,
+    MAX_FILTERS, MAX_FILTER_VALUE_LEN, MAX_PAGE_SIZE, MAX_RELATED,
 };
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 
 /// Page size when the client does not ask.
 pub const DEFAULT_PAGE_SIZE: i64 = 20;
@@ -47,13 +48,61 @@ const COLUMNS: [(&str, ItemKey<'static>); 4] = [
     ("position", ItemKey::Position),
 ];
 
+/// What a list is asked for.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Filters<'a> {
+    /// All of these hold.
+    pub all: Vec<ItemFilter<'a>>,
+    /// And all of one of these groups, if there are any.
+    pub any: Vec<Vec<ItemFilter<'a>>>,
+}
+
+impl Filters<'_> {
+    /// How many look at the items of another collection.
+    pub fn related(&self) -> usize {
+        let all = self.all.iter().chain(self.any.iter().flatten());
+        all.filter(|filter| filter.through.is_some()).count()
+    }
+
+    /// Few enough to answer.
+    pub fn check(&self) -> Result<(), &'static str> {
+        if self.all.len() + self.any.iter().map(Vec::len).sum::<usize>() > MAX_FILTERS {
+            return Err("too many filters");
+        }
+        if self.any.iter().any(Vec::is_empty) {
+            return Err("a group of filters is empty");
+        }
+        if self.related() > MAX_RELATED {
+            return Err("too many filters on fields of related items");
+        }
+        Ok(())
+    }
+}
+
+/// The way from a reference field to the items behind it, and their fields. A
+/// collection that is not in `schema`, the public ones, is not there.
+pub fn way<'a>(
+    name: &str,
+    fields: &'a [Field],
+    schema: &'a [Shape],
+) -> Option<(Through<'a>, &'a [Field])> {
+    let field = fields.iter().find(|f| f.key == name)?;
+    let to = field.refers_to()?;
+    let shape = schema.iter().find(|s| s.collection.slug == to)?;
+    let through = Through {
+        field,
+        collection_id: &shape.collection.id,
+    };
+    Some((through, &shape.fields))
+}
+
 /// Parsed `?limit&sort&filter[...]&expand` for an item list. The cursor waits
 /// for the sort it belongs to.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ListParams<'a> {
     pub limit: i64,
     pub sort: ItemSort<'a>,
-    pub filters: Vec<ItemFilter<'a>>,
+    pub filters: Filters<'a>,
     pub expand: Vec<Expand<'a>>,
     pub cursor: Option<String>,
     /// As it was sent. The site knows whether it has it.
@@ -62,13 +111,16 @@ pub struct ListParams<'a> {
 
 /// Parse REST list parameters. `fields` is the collection schema (the
 /// allow-list); `None` means the endpoint takes only a limit and a cursor.
+/// `schema` has every collection that is public.
 pub fn parse_list_params<'a>(
     pairs: &[(String, String)],
     fields: Option<&'a [Field]>,
+    schema: &'a [Shape],
 ) -> Result<ListParams<'a>, ApiError> {
     let (mut limit, mut sort, mut cursor, mut expand) = (None, None, None, None);
     let mut language = None;
-    let mut filters = Vec::new();
+    let mut filters = Filters::default();
+    let mut groups = BTreeMap::<u8, Vec<ItemFilter>>::new();
     let duplicate = || ApiError::bad_request("duplicate parameter");
     for (key, value) in pairs {
         let again = match (key.as_str(), fields) {
@@ -78,11 +130,14 @@ pub fn parse_list_params<'a>(
             ("sort", Some(fields)) => sort.replace(parse_sort(value, fields)?).is_some(),
             ("expand", Some(fields)) => expand.replace(parse_expand(value, fields)?).is_some(),
             (key, Some(fields)) if key.starts_with("filter[") => {
-                if filters.len() >= MAX_FILTERS {
-                    return Err(ApiError::bad_request("too many filters"));
-                }
-                let (key, op) = parse_filter_key(key)?;
-                filters.push(text_filter(filter_key(key, fields)?, op, value)?);
+                let name = &key["filter".len()..];
+                filters.all.push(one_filter(name, value, fields, schema)?);
+                false
+            }
+            (key, Some(fields)) if key.starts_with("anyOf[") => {
+                let (group, name) = parse_group(key)?;
+                let one = one_filter(name, value, fields, schema)?;
+                groups.entry(group).or_default().push(one);
                 false
             }
             _ => return Err(ApiError::bad_request("unknown parameter")),
@@ -91,6 +146,8 @@ pub fn parse_list_params<'a>(
             return Err(duplicate());
         }
     }
+    filters.any = groups.into_values().collect();
+    filters.check().map_err(ApiError::bad_request)?;
     Ok(ListParams {
         limit: limit.unwrap_or(DEFAULT_PAGE_SIZE),
         sort: sort.unwrap_or_default(),
@@ -186,10 +243,39 @@ pub fn expands(field: &Field) -> bool {
         )
 }
 
-/// `filter[field]` (eq) or `filter[field][op]`.
+/// `anyOf[1][field][op]`: the number of the group, and the rest.
+fn parse_group(key: &str) -> Result<(u8, &str), ApiError> {
+    let rest = key.strip_prefix("anyOf[").and_then(|r| r.split_once(']'));
+    rest.filter(|(n, _)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        .and_then(|(n, name)| Some((n.parse().ok()?, name)))
+        .ok_or(ApiError::bad_request(
+            "anyOf must look like anyOf[1][field] or anyOf[1][field][op], with a number up to 255",
+        ))
+}
+
+/// `[field][op]` and its value. `[author.name]` is a field of the item that
+/// `author` refers to.
+fn one_filter<'a>(
+    name: &str,
+    value: &str,
+    fields: &'a [Field],
+    schema: &'a [Shape],
+) -> Result<ItemFilter<'a>, ApiError> {
+    let (key, op) = parse_filter_key(name)?;
+    let Some((key, inner)) = key.split_once('.') else {
+        return text_filter(filter_key(key, fields)?, op, value);
+    };
+    let (through, fields) =
+        way(key, fields, schema).ok_or(ApiError::bad_request("unknown filter field"))?;
+    let mut filter = text_filter(filter_key(inner, fields)?, op, value)?;
+    filter.through = Some(through);
+    Ok(filter)
+}
+
+/// `[field]` (eq) or `[field][op]`.
 fn parse_filter_key(key: &str) -> Result<(&str, FilterOp), ApiError> {
     let bad = || ApiError::bad_request("filter must look like filter[field] or filter[field][op]");
-    let rest = key.strip_prefix("filter[").ok_or_else(bad)?;
+    let rest = key.strip_prefix('[').ok_or_else(bad)?;
     let (field, rest) = rest.split_once(']').ok_or_else(bad)?;
     let op = if rest.is_empty() {
         FilterOp::Eq
@@ -295,6 +381,7 @@ pub fn typed_filter<'a>(
             key,
             op,
             value: None,
+            through: None,
         });
     }
     let Some(field) = field else {
@@ -325,6 +412,7 @@ pub fn typed_filter<'a>(
         key,
         op,
         value: Some(value),
+        through: None,
     })
 }
 
@@ -347,6 +435,7 @@ fn since<'a>(key: ItemKey<'a>, op: FilterOp, raw: &str) -> Option<ItemFilter<'a>
         key,
         op,
         value: Some(FilterValue::Number(ms as f64)),
+        through: None,
     })
 }
 
@@ -355,9 +444,10 @@ fn since<'a>(key: ItemKey<'a>, op: FilterOp, raw: &str) -> Option<ItemFilter<'a>
 pub async fn find_named(
     pool: &sqlx::SqlitePool,
     schema: &[Shape],
-    filters: &mut [ItemFilter<'_>],
+    filters: &mut Filters<'_>,
 ) -> Result<(), gesso_db::DbError> {
-    for filter in filters {
+    let all = filters.all.iter_mut();
+    for filter in all.chain(filters.any.iter_mut().flatten()) {
         let ItemKey::Field(field) = filter.key else {
             continue;
         };
@@ -527,15 +617,16 @@ mod tests {
                 ("limit", "5"),
             ]),
             Some(&schema),
+            &[],
         )
         .unwrap();
-        assert_eq!(p.filters.len(), 3);
+        assert_eq!(p.filters.all.len(), 3);
         assert_eq!((p.sort.key, p.sort.desc), (ItemKey::UpdatedAt, true));
         assert_eq!(p.limit, 5);
 
         let one = |key: &str, value: &str| {
-            let p = parse_list_params(&pairs(&[(key, value)]), Some(&schema)).unwrap();
-            let f = p.filters.into_iter().next().unwrap();
+            let p = parse_list_params(&pairs(&[(key, value)]), Some(&schema), &[]).unwrap();
+            let f = p.filters.all.into_iter().next().unwrap();
             (f.op, f.value)
         };
         let ms = |n: i64| Some(FilterValue::Number(n as f64));
@@ -603,13 +694,13 @@ mod tests {
             ("status", "draft"),
         ] {
             assert!(
-                parse_list_params(&pairs(&[bad]), Some(&schema)).is_err(),
+                parse_list_params(&pairs(&[bad]), Some(&schema), &[]).is_err(),
                 "{bad:?} must be rejected"
             );
         }
         let many: Vec<_> = (0..=MAX_FILTERS).map(|_| ("filter[title]", "x")).collect();
-        assert!(parse_list_params(&pairs(&many), Some(&schema)).is_err());
+        assert!(parse_list_params(&pairs(&many), Some(&schema), &[]).is_err());
         // Pages take no filters or sort.
-        assert!(parse_list_params(&pairs(&[("sort", "slug")]), None).is_err());
+        assert!(parse_list_params(&pairs(&[("sort", "slug")]), None, &[]).is_err());
     }
 }

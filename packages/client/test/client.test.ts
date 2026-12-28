@@ -39,6 +39,8 @@ test('what is online is asked for without the key', async () => {
   answers = [list([{ id: '1' }])];
   await gesso.items('posts', { filter: { price: { gte: 10, lt: 20 }, color: 'red' }, sort: '-price', expand: ['author.photo', 'cover'] });
   assert.equal(seen[0]!.url, '/api/v1/collections/posts/items?sort=-price&expand=author.photo,cover&filter[price][gte]=10&filter[price][lt]=20&filter[color]=red');
+  await gesso.items('posts', { filter: { 'author.name': 'Ida' }, anyOf: [{ price: { lt: 10 }, color: 'red' }, { color: 'blue' }] });
+  assert.equal(seen[1]!.url, '/api/v1/collections/posts/items?filter[author.name]=Ida&anyOf[1][price][lt]=10&anyOf[1][color]=red&anyOf[2][color]=blue');
   assert.equal(seen[0]!.headers.authorization, undefined);
 });
 

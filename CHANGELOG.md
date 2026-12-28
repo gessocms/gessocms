@@ -137,6 +137,9 @@ There is no release yet. This is what the first one will contain.
   `media` and `types`, or with a client for TypeScript. A change that somebody
   else made meanwhile is not overwritten, and a request that is sent again does
   nothing twice.
+- The content API finds items by a field of what they refer to, such as the
+  posts of authors in one city, and by groups of filters of which one has to
+  fit. REST, GraphQL and the TypeScript client can do it.
 - Lists of the content API that are filtered by a field stay fast in long
   collections: the field gets an index once it is asked for often.
 - The server says no instead of overwriting: a program that writes a whole item

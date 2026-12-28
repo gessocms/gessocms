@@ -120,12 +120,12 @@ export async function* each<T>(part: (cursor?: string) => Promise<{ data: T[]; p
 export const at = (...parts: string[]): string => parts.map((part) => '/' + encodeURIComponent(part)).join('');
 
 /** `{ price: { gte: 10 } }` as `filter[price][gte]=10`. */
-export function filters(filter: object = {}): Record<string, Value> {
+export function filters(filter: object = {}, name = 'filter'): Record<string, Value> {
   const out: Record<string, Value> = {};
   for (const [field, is] of Object.entries(filter)) {
     if (is === undefined || is === null) continue;
-    if (typeof is !== 'object') out[`filter[${field}]`] = is as Value;
-    else for (const [op, value] of Object.entries(is)) out[`filter[${field}][${op}]`] = value as Value;
+    if (typeof is !== 'object') out[`${name}[${field}]`] = is as Value;
+    else for (const [op, value] of Object.entries(is)) out[`${name}[${field}][${op}]`] = value as Value;
   }
   return out;
 }

@@ -40,6 +40,9 @@ use std::collections::{HashMap, HashSet};
 pub const MAX_PAGE_SIZE: i64 = 100;
 /// Most filters one list query may carry.
 pub const MAX_FILTERS: usize = 8;
+/// Most of them that look at the items of another collection. Each goes through
+/// that collection once.
+pub const MAX_RELATED: usize = 3;
 /// Most bytes in one filter value.
 pub const MAX_FILTER_VALUE_LEN: usize = 256;
 
@@ -1441,6 +1444,16 @@ pub struct ItemFilter<'a> {
     pub op: FilterOp,
     /// `None` for the operators that take no value.
     pub value: Option<FilterValue>,
+    /// The filter is about an item that this field refers to.
+    pub through: Option<Through<'a>>,
+}
+
+/// The way to the item behind a reference.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Through<'a> {
+    pub field: &'a Field,
+    /// Of the items it refers to. Whoever asks checks that they may be read.
+    pub collection_id: &'a str,
 }
 
 /// Order of a list. Items without a value come last both ways. Of equal ones
@@ -1463,7 +1476,10 @@ pub struct ItemCursor {
 /// One page of published items.
 #[derive(Debug, Clone, Default)]
 pub struct ItemQuery<'a> {
+    /// All of these hold.
     pub filters: Vec<ItemFilter<'a>>,
+    /// And all of at least one of these groups, if there are any.
+    pub any: Vec<Vec<ItemFilter<'a>>>,
     pub sort: ItemSort<'a>,
     pub after: Option<ItemCursor>,
     /// Only those in the language with this folder, which is empty for the
@@ -1478,7 +1494,8 @@ pub struct ItemQuery<'a> {
 impl ItemQuery<'_> {
     /// The first field that an index would help to filter by.
     pub fn helped_by(&self) -> Option<&Field> {
-        self.filters.iter().find_map(|filter| {
+        let mut own = self.filters.iter().filter(|f| f.through.is_none());
+        own.find_map(|filter| {
             let text = match filter.value.as_ref()? {
                 FilterValue::Text(text) => Some(text.as_str()),
                 _ => None,
@@ -1492,7 +1509,7 @@ impl ItemQuery<'_> {
 
     /// It may look at the short values of every live item.
     pub fn looks_at_all(&self) -> bool {
-        !self.filters.is_empty() || !self.sort.key.is_column()
+        !self.filters.is_empty() || !self.any.is_empty() || !self.sort.key.is_column()
     }
 }
 
@@ -1621,14 +1638,58 @@ fn compare_sql(op: FilterOp) -> &'static str {
     }
 }
 
-fn push_filters(qb: &mut QueryBuilder<Sqlite>, filters: &[ItemFilter<'_>]) -> Result<(), DbError> {
-    if filters.len() > MAX_FILTERS {
+fn push_filters(qb: &mut QueryBuilder<Sqlite>, query: &ItemQuery<'_>) -> Result<(), DbError> {
+    let all = || query.filters.iter().chain(query.any.iter().flatten());
+    let related = all().filter(|filter| filter.through.is_some()).count();
+    if all().count() > MAX_FILTERS || related > MAX_RELATED || query.any.len() > MAX_FILTERS {
         return Err(DbError::Validation(ValidationError::TooLong("filters")));
     }
-    for filter in filters {
+    for filter in &query.filters {
         qb.push(" AND ");
         push_filter(qb, filter)?;
     }
+    for (at, group) in query.any.iter().enumerate() {
+        qb.push(if at == 0 { " AND ((" } else { ") OR (" });
+        if group.is_empty() {
+            return Err(DbError::Validation(ValidationError::ItemData(
+                "a group needs a filter",
+            )));
+        }
+        for (at, filter) in group.iter().enumerate() {
+            qb.push(if at == 0 { "" } else { " AND " });
+            push_filter(qb, filter)?;
+        }
+    }
+    qb.push(if query.any.is_empty() { "" } else { "))" });
+    Ok(())
+}
+
+/// The filter is about the item itself, or about one behind a reference. Those
+/// that match there are found once, before the items are gone through.
+fn push_filter(qb: &mut QueryBuilder<Sqlite>, filter: &ItemFilter<'_>) -> Result<(), DbError> {
+    let Some(Through {
+        field,
+        collection_id,
+    }) = filter.through
+    else {
+        return push_own(qb, filter);
+    };
+    let several = holds_list(field);
+    qb.push(if several {
+        "EXISTS (SELECT 1 FROM json_each("
+    } else {
+        "json_extract("
+    });
+    push_doc(qb, field)?;
+    qb.push(", ").push_bind(json_path(field)?).push(")");
+    qb.push(if several { " e WHERE e.value" } else { "" });
+    // Written out, since the index of a field is for one collection.
+    validate_id(collection_id)?;
+    qb.push(" IN (SELECT l.item_id FROM live_items l WHERE l.collection_id = '")
+        .push(collection_id)
+        .push("' AND ");
+    push_own(qb, filter)?;
+    qb.push(if several { "))" } else { ")" });
     Ok(())
 }
 
@@ -1657,7 +1718,7 @@ fn holds_list(field: &Field) -> bool {
     }
 }
 
-fn push_filter(qb: &mut QueryBuilder<Sqlite>, filter: &ItemFilter<'_>) -> Result<(), DbError> {
+fn push_own(qb: &mut QueryBuilder<Sqlite>, filter: &ItemFilter<'_>) -> Result<(), DbError> {
     let several = match filter.key {
         ItemKey::Field(field) if holds_list(field) => Some(field),
         _ => None,
@@ -1796,7 +1857,7 @@ fn matching_query(
         .push(collection_id)
         .push("'");
     push_folder(&mut qb, "l.slug", query.folder);
-    push_filters(&mut qb, &query.filters)?;
+    push_filters(&mut qb, query)?;
     qb.push(
         ") SELECT n.total, h.item_id FROM (SELECT count(*) AS total FROM hits) n
            LEFT JOIN hits h ON 1",
@@ -2015,6 +2076,7 @@ mod tests {
             key: ItemKey::Field(field),
             op,
             value: Some(value),
+            through: None,
         }
     }
 
@@ -2075,6 +2137,7 @@ mod tests {
         let q = ItemQuery {
             folder: None,
             filters: vec![filter(&rank, FilterOp::Gte, FilterValue::Number(2.0))],
+            any: Vec::new(),
             sort: ItemSort {
                 desc: true,
                 ..ItemSort::default()
@@ -2371,6 +2434,7 @@ mod tests {
                 key: ItemKey::Field(field),
                 op,
                 value,
+                through: None,
             }];
             let q = ItemQuery {
                 filters,
@@ -2419,6 +2483,154 @@ mod tests {
         }
     }
 
+    /// One of several groups, and fields of what an item refers to.
+    #[tokio::test]
+    async fn groups_and_related_items() {
+        let pool = test_pool().await;
+        let (site, posts) = seed(&pool).await;
+        let people = Collection {
+            id: new_id(),
+            slug: "people".into(),
+            name: "People".into(),
+            ..posts.clone()
+        };
+        assert_eq!(people.site_id, site.id);
+        let people = collections::create(&pool, people).await.unwrap();
+        let refers = |key, ty| {
+            let mut field = keyed(key, ty);
+            field.options.collection = Some("people".into());
+            field
+        };
+        let (title, city) = (
+            keyed("title", FieldType::Text),
+            keyed("city", FieldType::Text),
+        );
+        let age = keyed("age", FieldType::Number);
+        let author = refers("author", FieldType::Reference);
+        let guests = refers("guests", FieldType::MultiRef);
+        for (of, field) in [
+            (&people, &city),
+            (&people, &age),
+            (&posts, &author),
+            (&posts, &guests),
+        ] {
+            let field = Field {
+                collection_id: of.id.clone(),
+                position: 10,
+                ..field.clone()
+            };
+            create_field(&pool, field).await.unwrap();
+        }
+        let make = |c: &str, slug: &str, data: Value, status| {
+            let item = Item {
+                id: new_id(),
+                collection_id: c.to_owned(),
+                slug: slug.into(),
+                data: data.as_object().unwrap().clone(),
+                status,
+                ..Item::default()
+            };
+            items::create(&pool, item)
+        };
+        let add = |c: &str, slug: &str, data| make(c, slug, data, ItemStatus::Published);
+        let ana = add(&people.id, "ana", json!({ "city": "Recife", "age": 30 }));
+        let ana = ana.await.unwrap().id;
+        let bob = add(&people.id, "bob", json!({ "city": "Berlin", "age": 50 }));
+        let bob = bob.await.unwrap().id;
+        // Not online, so nobody finds out what is in there.
+        let eve = json!({ "city": "Recife", "age": 60 });
+        let eve = make(&people.id, "eve", eve, ItemStatus::Draft);
+        let eve = eve.await.unwrap().id;
+        for (slug, data) in [
+            (
+                "a",
+                json!({ "title": "One", "author": ana, "guests": [bob] }),
+            ),
+            (
+                "b",
+                json!({ "title": "Two", "author": bob, "guests": [ana, bob] }),
+            ),
+            ("c", json!({ "title": "Three", "guests": [] })),
+            ("d", json!({ "title": "Four", "author": eve })),
+        ] {
+            add(&posts.id, slug, data).await.unwrap();
+        }
+        let own = |value| ItemFilter {
+            key: ItemKey::Field(&title),
+            op: FilterOp::Eq,
+            value: Some(text(value)),
+            through: None,
+        };
+        let of = |way, key, op, value| ItemFilter {
+            key: ItemKey::Field(key),
+            op,
+            value: Some(value),
+            through: Some(Through {
+                field: way,
+                collection_id: &people.id,
+            }),
+        };
+        let recife = |way| of(way, &city, FilterOp::Eq, text("Recife"));
+        let old = |way| of(way, &age, FilterOp::Gt, FilterValue::Number(40.0));
+        for (filters, any, wanted) in [
+            (vec![recife(&author)], vec![], "a"),
+            (vec![recife(&guests)], vec![], "b"),
+            (vec![old(&guests)], vec![], "ab"),
+            // Nobody there is not somebody else.
+            (
+                vec![of(&author, &city, FilterOp::Ne, text("Recife"))],
+                vec![],
+                "b",
+            ),
+            (vec![], vec![vec![own("Two")], vec![own("Three")]], "bc"),
+            (
+                vec![],
+                vec![vec![own("Two"), own("Three")], vec![own("Four")]],
+                "d",
+            ),
+            (
+                vec![old(&guests)],
+                vec![vec![own("Three")], vec![recife(&author)]],
+                "a",
+            ),
+            (vec![own("One")], vec![vec![own("Two")]], ""),
+        ] {
+            let q = ItemQuery {
+                filters,
+                any,
+                limit: 10,
+                ..ItemQuery::default()
+            };
+            let found = list_items(&pool, &posts.id, &q).await.unwrap();
+            assert_eq!(slugs(&found.items).concat(), wanted, "{q:?}");
+            assert_eq!(found.total, Some(wanted.len() as i64));
+            // Who matches there is asked once and not again for every item.
+            let plan = plan_of(&pool, &posts.id, &q).await.unwrap();
+            let again = plan.lines().filter(|l| l.contains("CORRELATED LIST"));
+            assert_eq!(again.count(), 0, "{plan}");
+            let related = q.filters.iter().chain(q.any.iter().flatten());
+            let related = related.filter(|f| f.through.is_some()).count();
+            assert_eq!(plan.matches("LIST SUBQUERY").count(), related, "{plan}");
+        }
+
+        let refused = |filters, any| {
+            let q = ItemQuery {
+                filters,
+                any,
+                limit: 10,
+                ..ItemQuery::default()
+            };
+            matching_query(&posts.id, &q).is_err()
+        };
+        let four: Vec<_> = (0..4).map(|_| recife(&author)).collect();
+        assert!(refused(four[..2].to_vec(), vec![four[..2].to_vec()]));
+        assert!(!refused(four[..1].to_vec(), vec![four[..2].to_vec()]));
+        let own: Vec<_> = (0..5).map(|_| own("One")).collect();
+        assert!(refused(own.clone(), vec![own[..4].to_vec()]));
+        assert!(!refused(own.clone(), vec![own[..3].to_vec()]));
+        assert!(refused(vec![], vec![vec![]]));
+    }
+
     /// Rows of `live_items` that say something else than the items.
     async fn astray(pool: &SqlitePool) -> i64 {
         let sql = "SELECT (SELECT count(*) FROM (SELECT * FROM live_items
@@ -2453,6 +2665,7 @@ mod tests {
                 key: ItemKey::Field(&title),
                 op,
                 value: op.takes_value().then(|| text(value)),
+                through: None,
             }],
             sort: ItemSort {
                 key: ItemKey::Field(&title),

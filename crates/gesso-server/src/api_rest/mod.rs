@@ -41,7 +41,8 @@ pub(crate) use places::Turn;
 pub use places::{Busy, Places};
 pub use query::{
     check_limit, decode_item_cursor, decode_page_cursor, encode_item_cursor, encode_page_cursor,
-    expands, filter_key, find_named, ops_for, parse_op, sorts, typed_filter, DEFAULT_PAGE_SIZE,
+    expands, filter_key, find_named, ops_for, parse_op, sorts, typed_filter, way, Filters,
+    DEFAULT_PAGE_SIZE,
 };
 pub(crate) use tongues::Tongues;
 
@@ -635,7 +636,7 @@ async fn list_items(
     let pairs = query_pairs(&uri)?;
     let (schema, home) = open(&state, now, &headers).await?;
     let shape = find_collection(&schema, &slug)?;
-    let mut params = query::parse_list_params(&pairs, Some(&shape.fields))?;
+    let mut params = query::parse_list_params(&pairs, Some(&shape.fields), &schema)?;
     let folder = home.tongues.folder(params.language.as_deref());
     let folder = folder.map_err(ApiError::bad_request)?;
     let after = (params.cursor)
@@ -645,7 +646,8 @@ async fn list_items(
     find_named(&state.pool, &schema, &mut params.filters).await?;
     let id = &shape.collection.id;
     let query = ItemQuery {
-        filters: params.filters,
+        filters: params.filters.all,
+        any: params.filters.any,
         sort: params.sort,
         after,
         folder: folder.as_deref(),
@@ -697,7 +699,7 @@ async fn list_pages(
     uri: Uri,
 ) -> Result<Response, ApiError> {
     let pairs = query_pairs(&uri)?;
-    let params = query::parse_list_params(&pairs, None)?;
+    let params = query::parse_list_params(&pairs, None, &[])?;
     let after = (params.cursor)
         .map(|c| decode_page_cursor(&c))
         .transpose()
