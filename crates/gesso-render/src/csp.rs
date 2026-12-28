@@ -32,6 +32,9 @@ pub struct Outside {
     frames: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     images: bool,
+    /// Embeds of code from other services: what `code:` stands before.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    code: BTreeSet<String>,
     /// Whether it has a form that Gesso receives.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub form: bool,
@@ -54,7 +57,10 @@ impl Outside {
             ..Self::default()
         };
         each_shown(tree, &mut |shown| match shown {
-            Shown::Embed(url) => out.frame(crate::parse_embed(url).map(|e| e.provider)),
+            Shown::Embed(url) => match crate::code_embed_id(url) {
+                Some(_) => out.code.extend([url.trim().to_owned()]),
+                None => out.frame(crate::parse_embed(url).map(|e| e.provider)),
+            },
             Shown::Rich(html) => out.frame(crate::rich_text_embeds(html)),
             Shown::Image(img) => out.images |= from_outside(img),
         });
@@ -98,6 +104,19 @@ pub struct SitePolicy {
     folders: Vec<String>,
     /// Public address of the site; empty while it is not known.
     origin: String,
+    /// Scripts run from hosts that an owner named.
+    outside: bool,
+}
+
+/// The embeds of code from other services that these pages show.
+pub fn embeds_on<'a>(site: &'a RenderSite, pages: &[PageMeta]) -> Vec<&'a crate::CodeEmbed> {
+    let shown: BTreeSet<&str> = (pages.iter())
+        .flat_map(|page| page.outside.code.iter().map(String::as_str))
+        .collect();
+    shown
+        .into_iter()
+        .filter_map(|href| site.embed(href))
+        .collect()
 }
 
 impl SitePolicy {
@@ -126,25 +145,25 @@ impl SitePolicy {
         for page in pages {
             p.frame.extend(page.outside.frames.iter().cloned());
         }
+        let shown = embeds_on(site, pages);
+        p.frame
+            .extend(shown.iter().filter_map(|embed| embed.frame_source()));
         // Image hosts redirect between their own domains, so one host is not
         // enough; any https image is.
         if pages.iter().any(|page| page.outside.images) {
             p.img.insert("https:".into());
         }
         p.webfont(site);
-        for sources in site
-            .head
-            .analytics
-            .iter()
-            .filter_map(crate::AnalyticsTag::sources)
-            .chain(
-                site.head_html
-                    .as_deref()
-                    .and_then(crate::check_head_html)
-                    .map(|head| head.sources),
-            )
-        {
+        for sources in (site.head.analytics.iter()).filter_map(crate::AnalyticsTag::sources) {
             p.scripts(sources);
+        }
+        let hosts = site.code.page_hosts();
+        let head = site.head_html.as_deref();
+        if let Some(head) = head.and_then(|raw| crate::check_head_html_with(raw, hosts)) {
+            p.scripts(head.sources);
+            if head.named {
+                p.named(hosts);
+            }
         }
         if let Some(origin) = crate::ext::contact_form_action(ext)
             .and_then(|action| url::Url::parse(&action).ok())
@@ -153,6 +172,29 @@ impl SitePolicy {
             p.form.insert(origin);
         }
         p
+    }
+
+    /// Everything on a page may reach the hosts that an owner named for it.
+    fn named(&mut self, hosts: &[String]) {
+        let all = [
+            &mut self.script,
+            &mut self.connect,
+            &mut self.img,
+            &mut self.style,
+            &mut self.font,
+            &mut self.frame,
+            &mut self.form,
+        ];
+        for sources in all {
+            sources.extend(hosts.iter().map(|host| format!("https://{host}")));
+        }
+        self.outside = true;
+    }
+
+    /// Whether scripts run that an owner let in by their host.
+    #[must_use]
+    pub fn runs_outside_code(&self) -> bool {
+        self.outside
     }
 
     /// The same for a page that shows Cloudflare's bot check.
@@ -690,12 +732,13 @@ mod tests {
 
     /// Everything that puts a script into a published page, by its name on the
     /// screens. `run/hosts.md` in the docs says so to people.
-    const SCRIPTS: [&str; 5] = [
+    const SCRIPTS: [&str; 6] = [
         "Search",
         "Find a location",
         "Light and dark",
         "Count visits",
         "Count with another service",
+        "Scripts of other services",
     ];
 
     /// Where the code writes one, and what the docs say about it.
@@ -732,10 +775,11 @@ mod tests {
         }
         places.sort();
         // Two services and the visits; the finder and the search; the code for the
-        // head; and light and dark. A new place needs a line in the docs.
+        // head, with the scripts of other services; and light and dark. A new place
+        // needs a line in the docs.
         assert_eq!(
             places,
-            ["analytics.rs 3", "blocks.rs 2", "head.rs 1", "html.rs 1"]
+            ["analytics.rs 3", "blocks.rs 2", "head.rs 2", "html.rs 1"]
         );
     }
 

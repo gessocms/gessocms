@@ -600,6 +600,7 @@ impl Site {
                 webfont_href: appearance.webfont_href(),
                 webfont_family: appearance.webfont_family(),
                 head_html: appearance.head_html(),
+                code: appearance.code(),
                 head,
                 shell,
                 languages,

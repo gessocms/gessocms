@@ -319,6 +319,7 @@ impl Desk<'_> {
         let own = own.map(|s| s.collection.slug.as_str());
         let trade = self.site.trade;
         written(&tree, &page.title, &page.seo, template, trade, &mut found);
+        code_gone(&tree, &self.site.render, &mut found);
         broken_bindings(&tree, &self.site.schema, own, &mut found);
         // Where a relative address of a design leads depends on the item.
         let links = tree_paths(&tree, read.path.as_deref());
@@ -474,6 +475,18 @@ async fn others(
     }
     read.found.extend(dead_links(missing));
     Ok(())
+}
+
+/// Code from another service that an owner switched off or took away since.
+pub(super) fn code_gone(tree: &Value, site: &gesso_render::RenderSite, out: &mut Vec<Finding>) {
+    let gone = render::code_gone(tree, site);
+    let message = match gone.len() {
+        0 => return,
+        1 => "1 block shows code from another service that is switched off or no longer in the settings, so visitors do not see it.".to_owned(),
+        n => format!("{n} blocks show code from another service that is switched off or no longer in the settings, so visitors do not see them."),
+    };
+    let title = "Code from other services";
+    out.push(Finding::new(Level::Warn, "code_gone", title, message).nodes(gone));
 }
 
 /// What the blocks and the search settings of a page say by themselves.

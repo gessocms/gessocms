@@ -492,7 +492,11 @@ fn write_head(
         shell_css.push_str(shell::SKIP_CSS);
     }
     let used = Styles::of(tree);
-    let embed_css = if used.embeds { EMBED_CSS } else { "" };
+    let mut code = false;
+    each_shown(tree, &mut |shown| {
+        code |= matches!(shown, Shown::Embed(url) if site.embed(url).is_some());
+    });
+    let embed_css = if used.embeds || code { EMBED_CSS } else { "" };
     let rich_css = if used.rich {
         richtext::stylesheet()
     } else {
@@ -512,6 +516,7 @@ fn write_head(
         out.push_str(&shell_css);
         out.push_str(&ext_css);
         out.push_str(embed_css);
+        out.push_str(if code { crate::outside::CSS } else { "" });
         out.push_str(rich_css);
         if used.rich && dark.is_some() {
             out.extend(richtext::dark_stylesheet());
@@ -525,7 +530,8 @@ fn write_head(
         out.push_str("</style>");
     }
     if let Some(raw) = site.head_html.as_deref().filter(|s| !s.is_empty()) {
-        if let Some(extra) = crate::sanitize_head_html(raw).filter(|s| !s.is_empty()) {
+        let head = crate::check_head_html_with(raw, site.code.page_hosts());
+        if let Some(extra) = head.map(|head| head.html).filter(|s| !s.is_empty()) {
             out.push_str(indent);
             out.push_str(&extra);
         }
@@ -702,7 +708,7 @@ fn write_node(
         RenderNodeKind::Embed => {
             indent(out, opts, depth);
             let worn = worn_classes(node, &site.shell.design);
-            write_embed(out, &site.lang, intern, node, &worn);
+            write_embed(out, site, intern, node, &worn);
             return Ok(());
         }
         RenderNodeKind::SiteHeader => {
@@ -1036,17 +1042,30 @@ pub(crate) fn write_picture(
     }
 }
 
-fn write_embed(out: &mut String, lang: &str, intern: &CssIntern, node: &RenderNode, worn: &str) {
+fn write_embed(
+    out: &mut String,
+    site: &RenderSite,
+    intern: &CssIntern,
+    node: &RenderNode,
+    worn: &str,
+) {
     let Some(raw) = node.href.as_deref() else {
         return;
     };
-    let Some(embed) = crate::parse_embed(raw) else {
+    let code = site.embed(raw);
+    let known = crate::parse_embed(raw);
+    if code.is_none() && known.is_none() {
         return;
+    }
+    let write = |out: &mut String, classes: &str| match (code, &known) {
+        (Some(embed), _) => write_code(out, embed, classes, node.text.as_deref()),
+        (None, Some(embed)) => write_frame(out, embed, classes, node.text.as_deref()),
+        (None, None) => {}
     };
     let classes = [worn, &intern.class_attr(&node.style)].join(" ");
     let classes = classes.trim();
     if node.special != Some(Special::On) {
-        write_frame(out, &embed, classes, node.text.as_deref());
+        write(out, classes);
         return;
     }
     // A frame in text that is folded away loads nothing from the other site.
@@ -1055,13 +1074,43 @@ fn write_embed(out: &mut String, lang: &str, intern: &CssIntern, node: &RenderNo
         out.push_str(classes);
         out.push(' ');
     }
-    out.push_str("gesso-embed gesso-ask\"><details><summary><span>");
-    let name = embed.provider.name();
-    let says = crate::words(lang).show_from.replace("{name}", name);
+    out.push_str("gesso-embed gesso-ask");
+    if let Some(embed) = code {
+        let _ = write!(out, " gesso-code\" style=\"--gesso-code:{}px", embed.height);
+    }
+    out.push_str("\"><details><summary><span>");
+    let name = known.as_ref().map_or("", |embed| embed.provider.name());
+    let name = code.map_or(name, |embed| &embed.name);
+    let says = crate::words(&site.lang).show_from.replace("{name}", name);
     escape_text_into(&says, out);
     out.push_str("</span></summary>");
-    write_frame(out, &embed, "", node.text.as_deref());
+    write(out, "");
     out.push_str("</details></div>");
+}
+
+/// The frame of code from another service, which has no part in this page.
+fn write_code(out: &mut String, embed: &crate::CodeEmbed, classes: &str, title: Option<&str>) {
+    let Some((src, may)) = embed.frame() else {
+        return;
+    };
+    out.push_str("<div class=\"");
+    if !classes.is_empty() {
+        out.push_str(classes);
+        out.push(' ');
+    }
+    let _ = write!(
+        out,
+        "gesso-embed gesso-code\" style=\"--gesso-code:{}px\"><iframe src=\"",
+        embed.height
+    );
+    escape_attr_into(&src, out);
+    out.push_str("\" title=\"");
+    let title = title.filter(|s| !s.is_empty()).unwrap_or(&embed.name);
+    escape_attr_into(title, out);
+    let _ = write!(
+        out,
+        "\" loading=\"lazy\" referrerpolicy=\"strict-origin-when-cross-origin\" sandbox=\"{may}\"></iframe></div>"
+    );
 }
 
 /// The frame of an embed. Without a title it is named after its provider.

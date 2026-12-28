@@ -4,6 +4,7 @@
 use axum::http::HeaderValue;
 use gesso_render::HOST_PLACEHOLDER;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
@@ -24,6 +25,13 @@ pub(crate) struct Info {
     /// A page may ask where the visitor is.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(super) position: bool,
+    /// `csp` for the address that the editor has too: without the scripts from
+    /// hosts that an owner named, which would run beside it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) beside_editor: Option<String>,
+    /// Files that are shown in a frame and have a policy of their own.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) framed: BTreeMap<String, String>,
 }
 
 /// Stands for the address of Gesso in [`Export::headers`]. It is written only
@@ -117,6 +125,8 @@ impl Info {
             csp,
             export,
             position,
+            beside_editor: None,
+            framed: BTreeMap::new(),
         }
     }
 
@@ -156,8 +166,15 @@ impl Info {
         });
         let csp = merged.collect::<Vec<_>>().join("; ");
         let position = both.position || old.position;
-        if csp == both.csp && position == both.position {
+        let more = old
+            .framed
+            .keys()
+            .any(|file| !both.framed.contains_key(file));
+        if csp == both.csp && position == both.position && !more {
             return None;
+        }
+        for (file, policy) in old.framed {
+            both.framed.entry(file).or_insert(policy);
         }
         both.csp = csp;
         both.position = position;
@@ -165,14 +182,22 @@ impl Info {
     }
 
     /// The policy header for a page asked for on `host`.
-    pub(super) fn policy(info: Option<&Self>, host: Option<&str>) -> HeaderValue {
+    /// `editor` is the host that the editor is on.
+    pub(super) fn policy(info: Option<&Self>, host: Option<&str>, editor: &str) -> HeaderValue {
         let Some(info) = info else { return CLOSED };
-        if !info.csp.contains(HOST_PLACEHOLDER) {
-            return HeaderValue::from_str(&info.csp).unwrap_or(CLOSED);
+        let name = host.map(|host| host.split(':').next().unwrap_or(host).trim_end_matches('.'));
+        let beside = name.is_none_or(|name| {
+            name.eq_ignore_ascii_case(editor) || crate::http::is_loopback_host(name)
+        });
+        let csp = match &info.beside_editor {
+            Some(closed) if beside => closed,
+            _ => &info.csp,
+        };
+        if !csp.contains(HOST_PLACEHOLDER) {
+            return HeaderValue::from_str(csp).unwrap_or(CLOSED);
         }
         let host = host.filter(|h| host_source(h));
-        let csp = info
-            .csp
+        let csp = csp
             .split("; ")
             .map(|directive| match host {
                 Some(host) => directive.replace(HOST_PLACEHOLDER, host),
@@ -233,7 +258,12 @@ mod tests {
             None,
             false,
         );
-        let policy = |host| Info::policy(Some(&info), host).to_str().unwrap().to_owned();
+        let policy = |host| {
+            Info::policy(Some(&info), host, "cms.test")
+                .to_str()
+                .unwrap()
+                .to_owned()
+        };
         assert_eq!(
             policy(Some("north.studio:4848")),
             "default-src 'self'; connect-src north.studio:4848/metrics/s1 https://plausible.io"
@@ -252,6 +282,6 @@ mod tests {
                 "{host:?}"
             );
         }
-        assert_eq!(Info::policy(None, Some("a.test")), CLOSED);
+        assert_eq!(Info::policy(None, Some("a.test"), "cms.test"), CLOSED);
     }
 }

@@ -319,6 +319,8 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 --         --         --         --         ++         ++         --         --         --         --         PUT /api/editor/sites/{site_id}/brand/services
 --         --         --         --         ++         ++         --         --         --         --         GET /api/editor/sites/{site_id}/brand/shared
 --         --         --         --         ++         ++         --         --         --         --         PUT /api/editor/sites/{site_id}/brand/shared/{id}
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/code
+--         --         --         --         ++         ++         --         --         --         --         PUT /api/editor/sites/{site_id}/code
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/collections  asks
 --         --         --         ++         ++         ++         --         --         --         --         POST /api/editor/sites/{site_id}/collections
 --         --         --         ++         ++         ++         --         --         --         --         PUT /api/editor/sites/{site_id}/collections/order

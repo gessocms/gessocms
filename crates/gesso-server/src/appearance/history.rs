@@ -32,7 +32,10 @@ pub(super) fn router() -> Router<AppState> {
 /// Whether this part of the document comes back with an earlier look. A change
 /// of the others alone is no new look.
 pub(super) fn is_look(part: &str) -> bool {
-    !matches!(part, "links" | "languages" | "head_html" | "analytics")
+    !matches!(
+        part,
+        "links" | "languages" | "head_html" | "analytics" | "code"
+    )
 }
 
 /// Keep a document that just went online. A site from before this gets the one
@@ -88,7 +91,7 @@ impl WireBody for Seen {
 }
 
 /// Put an earlier look online again. The menu stays as it is. So do custom head
-/// tags and analytics: only owners decide about those, on screens of their own.
+/// tags, analytics and code from other services: only owners decide about those, on screens of their own.
 async fn restore(
     State(s): State<AppState>,
     Path(at): Path<In>,
@@ -110,6 +113,7 @@ async fn restore(
     next.languages = now.languages;
     next.head_html = now.head_html;
     next.analytics = now.analytics;
+    next.code = now.code;
     if approvals::required(&mut tx, &at.site_id).await? {
         let admitted = bypass.admit(&mut tx, &user, &at.site_id, "appearance.update");
         admitted.await.map_err(Fail::from)?;

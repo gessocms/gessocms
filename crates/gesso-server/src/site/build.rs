@@ -6,8 +6,8 @@ use super::info::{Export, Info, FILE, GESSO};
 use crate::appearance::Appearance;
 use crate::editor_assets::{finder_script, metrics_script, search_script};
 use gesso_render::{
-    modes_script, ExtensionRuntime, HeadAssets, MetricsTag, PageMeta, RenderSite, SitePolicy,
-    MODES_SCRIPT,
+    embeds_on, modes_script, ExtensionRuntime, HeadAssets, MetricsTag, PageMeta, RenderSite,
+    SitePolicy, MODES_SCRIPT,
 };
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
@@ -119,7 +119,19 @@ pub(crate) fn files(
         HEADERS.into(),
         headers_file(&policy.hosted(), asks).into_bytes(),
     ));
-    let info = serde_json::to_vec_pretty(&Info::new(policy.served(), export, asks))?;
+    let mut info = Info::new(policy.served(), export, asks);
+    if policy.runs_outside_code() {
+        let mut closed = site.emptied();
+        closed.code.hosts.clear();
+        info.beside_editor = Some(SitePolicy::for_site(&closed, pages, extensions).served());
+    }
+    for embed in embeds_on(site, pages) {
+        if embed.is_file() {
+            files.push((embed.file(), embed.document(&site.lang).into_bytes()));
+            info.framed.insert(embed.file(), embed.policy());
+        }
+    }
+    let info = serde_json::to_vec_pretty(&info)?;
     files.push((FILE.into(), info));
     Ok(files)
 }

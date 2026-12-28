@@ -151,6 +151,7 @@ const OPEN: &[(&str, &str)] = &[
     ("GET", "/api/editor/sites/{site_id}/analytics"),
     ("GET PUT", "/api/editor/sites/{site_id}/analytics/providers"),
     ("GET PUT", "/api/editor/sites/{site_id}/appearance"),
+    ("GET", "/api/editor/sites/{site_id}/code"),
     (
         "GET POST",
         "/api/editor/sites/{site_id}/appearance/overrides",
@@ -644,6 +645,7 @@ const SHUT: &[(&str, &str, &str)] = &[
         "/api/editor/sites/{site}/preview-address",
         words::OWNER,
     ),
+    ("PUT", "/api/editor/sites/{site_id}/code", words::OWNER),
     ("GET POST", "/api/editor/webhooks", words::OWNER),
     ("GET", "/api/editor/webhooks/events", words::OWNER),
     (

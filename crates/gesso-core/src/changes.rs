@@ -918,6 +918,13 @@ pub fn looks_like_href(s: &str) -> bool {
         || s.starts_with('#')
 }
 
+/// `code:<id>`: what an owner let in from another service, on a block that
+/// shows it. Anywhere else it leads nowhere.
+pub fn looks_like_code(s: &str) -> bool {
+    s.strip_prefix("code:")
+        .is_some_and(|id| crate::content::validate_id(id).is_ok())
+}
+
 /// Href schemes plus `data:image/…` for inline images.
 pub fn looks_like_img(s: &str) -> bool {
     href_chars_ok(s) && (looks_like_href(s) || s.to_ascii_lowercase().starts_with("data:image/"))
