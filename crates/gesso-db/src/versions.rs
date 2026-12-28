@@ -90,6 +90,7 @@ fn to_summary(row: VersionSummaryRow) -> Result<VersionSummary, DbError> {
         author_name: row.author_name,
         put_back: false,
         suggestion: None,
+        decided_by: None,
         created_at: row.created_at,
     })
 }
@@ -247,9 +248,25 @@ pub async fn list_after(
     .fetch_all(pool)
     .await?;
     let mut kept: HashMap<String, Option<String>> = kept.into_iter().collect();
+    // Who wrote right after a version that they did not choose. A version that
+    // its own author gave up names no writers.
+    let decided: Vec<(String, Option<String>)> = sqlx::query_as(
+        "SELECT v.id, (SELECT coalesce(u.display_name, u.name) FROM users u WHERE u.id =
+                         (SELECT e.actor FROM edits e
+                          WHERE e.target_id = v.target_id AND e.at >= v.created_at
+                          ORDER BY e.revision LIMIT 1) AND u.id IS NOT v.author_id)
+         FROM versions v WHERE v.target_id = ? AND v.kind = 'safety' AND v.name = ?
+           AND v.authors_json IS NOT NULL",
+    )
+    .bind(&target.id)
+    .bind(NOT_CHOSEN)
+    .fetch_all(pool)
+    .await?;
+    let mut decided: HashMap<String, Option<String>> = decided.into_iter().collect();
     for version in &mut listed {
         version.put_back = again.contains(&version.id);
         version.suggestion = kept.remove(&version.id).flatten();
+        version.decided_by = decided.remove(&version.id).flatten();
     }
     Ok(listed)
 }
@@ -441,14 +458,17 @@ async fn keep_aside_in(
 ) -> Result<(String, bool), DbError> {
     let target = &doc.target();
     let snapshot = doc.snapshot();
-    let last: Option<(String, i64, String)> = sqlx::query_as(
-        "SELECT snapshot_json, created_at, id FROM versions WHERE target_id = ?
+    let last: Option<(String, i64, String, String)> = sqlx::query_as(
+        "SELECT snapshot_json, created_at, id, name FROM versions WHERE target_id = ?
          ORDER BY created_at DESC, id DESC LIMIT 1",
     )
     .bind(&target.id)
     .fetch_optional(&mut *conn)
     .await?;
-    if let Some((_, _, id)) = (last.as_ref()).filter(|(last, ..)| same(last, &snapshot)) {
+    // Whoever was not chosen looks for a version that says so.
+    let told = |last: &str| name != NOT_CHOSEN || last == NOT_CHOSEN;
+    let there = (last.as_ref()).filter(|(last, _, _, named)| told(named) && same(last, &snapshot));
+    if let Some((_, _, id, _)) = there {
         return Ok((id.clone(), false));
     }
     let version = Version {
@@ -460,7 +480,7 @@ async fn keep_aside_in(
         name: name.to_owned(),
         snapshot,
         author_id: author_id.map(str::to_owned),
-        created_at: now_ms().max(last.map_or(0, |(_, at, _)| at + 1)),
+        created_at: now_ms().max(last.map_or(0, |(_, at, ..)| at + 1)),
     };
     version.validate()?;
     insert(conn, &version).await?;

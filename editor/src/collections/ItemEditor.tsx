@@ -547,11 +547,12 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
             <SaveStatus
               view={{
                 noun: one, status: namedStatus(queue.status, fields), offline: item.offline, editable: !readOnly, people: item.people.filter(({ you }) => !you), note: item.note,
-                waiting: queue.waiting.length, copy: () => item.copy(), sides: item.sides(),
+                waiting: queue.waiting.length, copy: () => item.copy(), sides: item.sides(), lostTo: item.lost?.by,
                 elsewhere: stuck(item.id).map(({ page, name }) => ({ href: itemUrl(page), name: name || t('collections.ItemEditor.untitled') })),
               }}
               act={{
                 retry: () => item.retry(), keepMine: () => queue.keepMine(), useTheirs: () => item.useTheirs(), discard: () => item.discard(),
+                bringBack: () => void item.bringBack(), letGo: () => item.letGo(),
               }}
             />
           )}

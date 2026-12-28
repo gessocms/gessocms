@@ -461,6 +461,10 @@
       "means": "The list of these keys, in Settings."
     },
     {
+      "label": "kept their own version",
+      "means": "Says whose words stand there after two people changed the same."
+    },
+    {
       "label": "Other sites",
       "means": "Other installations of Gesso that the same team looks after, with how each of them is and the way into it."
     },

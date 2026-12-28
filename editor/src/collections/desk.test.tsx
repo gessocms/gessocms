@@ -61,7 +61,7 @@ it('sends what waits soon after the person who wrote it is back', async () => {
 });
 
 describe('two people in one article', () => {
-  const doc = (body: string, revision: number) => ({ id: 'i2', title: 'A', revision, collection_id: 'c1', slug: 'a', data: { title: 'A', body }, seo: {}, standing: {} });
+  const doc = (body: string, revision: number) => ({ id: 'i2', title: 'A', revision, collection_id: 'c1', slug: 'a', data: { title: 'A', body }, seo: {}, standing: {}, updated_at: 5 });
   let stored = doc('<p>One</p><p>Two</p>', 1);
   const open = async () => {
     const { OpenItem } = await import('./desk');
@@ -81,6 +81,26 @@ describe('two people in one article', () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(item.content.data.body).toBe('<p>One by Ana</p><p>Two, mine</p>');
     expect(item.queue.base).toBe(3);
+  });
+
+  it('says when somebody else kept their own words, and brings back what stood here', async () => {
+    const item = await open();
+    const asked: [string, unknown][] = [];
+    let now = { ...doc('<p>One by Bea</p><p>Two</p>', 2), updated_at: 9 };
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.body) asked.push([url, JSON.parse(init.body as string)]);
+      if (url.endsWith('/versions?limit=3')) return answer(200, { versions: [{ id: 'v1', created_by: 'u1', created_at: 8, decided_by: 'Bea' }] });
+      if (url.endsWith('/restore')) now = { ...stored, revision: 3, updated_at: 10 } as never;
+      return answer(200, now);
+    }));
+    await item.pull();
+    expect(item.content.data.body).toBe('<p>One by Bea</p><p>Two</p>');
+    await vi.waitFor(() => expect(item.lost).toEqual({ version: 'v1', by: 'Bea', only: ['body'] }));
+    await item.bringBack();
+    expect(asked).toEqual([['/api/editor/sites/s/items/i2/versions/v1/restore', expect.objectContaining({ base: 2, only: ['body'] })]]);
+    expect(item.content.data.body).toBe('<p>One</p><p>Two</p>');
+    expect(item.lost).toBeUndefined();
+    expect(item.note).toBe('Your version is back. The other one is in the history.');
   });
 
   it('keeps a word that was typed meanwhile, and sends it as made on the older text', async () => {

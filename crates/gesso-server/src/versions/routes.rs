@@ -165,6 +165,9 @@ struct VersionOut {
     /// The suggestion that somebody kept after this copy was made.
     #[serde(skip_serializing_if = "Option::is_none")]
     suggestion: Option<String>,
+    /// Who kept their own words instead of the author's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    decided_by: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -202,6 +205,7 @@ fn version_out(v: Version, target: &Target, author: Option<String>) -> VersionOu
         created_at: v.created_at,
         put_back: false,
         suggestion: None,
+        decided_by: None,
     }
 }
 
@@ -543,6 +547,7 @@ async fn list_versions(
                 created_at: v.created_at,
                 put_back: v.put_back,
                 suggestion: v.suggestion,
+                decided_by: v.decided_by,
             })
             .collect(),
     }))

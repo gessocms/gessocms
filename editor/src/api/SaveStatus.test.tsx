@@ -37,3 +37,14 @@ it('leads back into a demo that started over', () => {
   show({ kind: 'stopped', problem: { reason: 'signin', message: 'You are signed out.' } });
   expect(buttons()[0]).toBe('Sign in');
 });
+
+it('tells whoever was not chosen, and has one button to get it back', () => {
+  const bringBack = vi.fn(), letGo = vi.fn();
+  const view: SaveView = { noun: 'item', status: { kind: 'saved' }, offline: false, editable: true, people: [], note: '', waiting: 0, copy: () => '', sides: [], elsewhere: [], lostTo: 'Bea' };
+  act(() => render(<SaveStatus view={view} act={{ retry, keepMine: nothing, useTheirs: nothing, discard: nothing, bringBack, letGo }} />, host));
+  expect(panel()!.getAttribute('role')).toBe('alert');
+  expect(panel()!.textContent).toContain('Bea kept their own version');
+  expect(buttons()).toEqual(['Bring mine back', 'Use theirs']);
+  act(() => panel()!.querySelector('button')!.click());
+  expect(bringBack).toHaveBeenCalledOnce();
+});

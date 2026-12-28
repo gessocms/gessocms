@@ -6,8 +6,11 @@
  * this device outlives the tab.
  */
 import { useEffect, useReducer } from 'preact/hooks';
+import { messageOf } from '../api/message';
 import { newId, OTHER_ACCOUNT, signedOut, type Problem } from '../api/queue';
 import type { Person, Side } from '../api/SaveStatus';
+import { request } from '../api/request';
+import type { Lost } from '../api/lost';
 import { Whereabouts } from '../api/whereabouts';
 import { hearDraft, hears, type Heard } from '../api/stream';
 import { abandoned, askAgain, hold, storage } from '../api/tabs';
@@ -20,7 +23,7 @@ import type { MediaItem } from '../media/api';
 import { same, startValues, type Choice, type Collection, type Content, type Data, type ItemDoc, type Value } from './model';
 import { begins, type Begins } from './own';
 import { propName, propText } from './words';
-import { itemJournals, ItemQueue, JOURNAL, valueOf, withEdits, type ItemJournal, type ItemOp, type ItemTarget } from './wire';
+import { itemJournals, ItemQueue, JOURNAL, SEO, SLUG, valueOf, withEdits, type ItemJournal, type ItemOp, type ItemTarget } from './wire';
 import { t } from '../words';
 
 /** Longest an item waits to open while edits left on this device are sent. */
@@ -46,6 +49,10 @@ export class OpenItem {
   /** Somebody moved it to the trash or deleted it. */
   gone = false;
   signedOut: Problem | undefined;
+  /** What somebody else did not choose of what this person wrote. */
+  lost: Lost | undefined;
+  /** When it was opened, by the clock of the server. */
+  private since: number;
   /** Names of the items and files that its fields point at. */
   refs = new Map<string, Choice>();
   media = new Map<string, MediaItem>();
@@ -64,6 +71,7 @@ export class OpenItem {
     left?: ConstructorParameters<typeof ItemQueue>[2],
   ) {
     this.doc = doc;
+    this.since = doc.updated_at;
     this.queue = new ItemQueue(
       { site: collection.site_id, page: doc.id, name: doc.title, user: me(), collection: collection.id, ...target },
       {
@@ -193,12 +201,54 @@ export class OpenItem {
         if (!joins) next = withEdits(next, [[{ id: this.id, prop: focused, value }]]);
       }
     }
-    const changed = others && !same(sorted(this.content), sorted(next));
+    const differs = others ? propsOf(this.content, next).filter((prop) => !same(valueOf(this.content, prop) ?? null, valueOf(next, prop) ?? null)) : [];
+    const changed = differs.length > 0;
     this.doc = doc;
     this.content = next;
     if (others || queue.base !== doc.revision) queue.synced(doc.revision);
     if (changed) this.say(this.editor && !this.editor.you ? t('collections.desk.s_changes_loaded', { name: this.editor.name }) : t('collections.desk.latest_changes_loaded'));
     else this.tell();
+    if (changed) void this.mourn(differs);
+  }
+
+  private get versions(): string {
+    return `/sites/${encodeURIComponent(this.collection.site_id)}/items/${encodeURIComponent(this.id)}/versions`;
+  }
+
+  /** Whether somebody else decided against words of this person. */
+  private async mourn(props: string[]): Promise<void> {
+    try {
+      const url = './lost.js';
+      const { lostIn }: typeof import('../api/lost') = await (import.meta.env.DEV ? import('../api/lost') : import(/* @vite-ignore */ url));
+      const lost = await lostIn(this.versions, props, this.since);
+      if (lost) this.keepLost(lost);
+    } catch {
+      // It is in the history all the same.
+    }
+  }
+
+  private keepLost(lost?: Lost): void {
+    this.lost = lost;
+    this.tell();
+  }
+
+  letGo(): void {
+    this.keepLost();
+  }
+
+  /** The fields that somebody else decided about are as this person had them. What they say now stays in the history. */
+  async bringBack(): Promise<void> {
+    const { lost } = this;
+    if (!lost) return;
+    this.keepLost();
+    this.focused = '';
+    try {
+      await this.write((seen) => request(`${this.versions}/${encodeURIComponent(lost.version)}/restore`, { method: 'POST', body: { ...seen, only: lost.only } }));
+      this.say(t('api.saves.yours_is_back'));
+    } catch (cause) {
+      this.keepLost(lost);
+      this.say(messageOf(cause));
+    }
   }
 
   /** Load what others wrote. Edits that wait to be saved go first. */
@@ -352,7 +402,9 @@ export class OpenItem {
   }
 }
 
-const sorted = ({ slug, data, seo }: Content) => [slug, ...[data, seo].map((part) => Object.entries(part).sort())];
+/** Everything that either of the two says something in. */
+const propsOf = (...both: Content[]) =>
+  [...new Set([SLUG, ...both.flatMap(({ data, seo }) => [...Object.keys(data), ...Object.keys(seo).map((key) => SEO + key)])])];
 
 function clip(text: string): string {
   let out = text.trim();

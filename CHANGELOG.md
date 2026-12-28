@@ -222,6 +222,7 @@ There is no release yet. This is what the first one will contain.
 - Two people write in one article or in one text of a page: their paragraphs are
   put together, and it says who is writing where. When both changed the same
   paragraph, one of them chooses, and the other version stays in the history.
+  Whoever was not chosen hears of it at once and can bring theirs back.
 - Changes and comments of others appear at once, on one connection for each tab
   that ends when nobody looks at the tab.
 - Preview links also lead to a website that you built yourself, once you say

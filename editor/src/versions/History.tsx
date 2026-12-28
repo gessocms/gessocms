@@ -23,6 +23,8 @@ export interface VersionRow {
   put_back?: boolean;
   /** The suggestion that somebody kept after this copy was made. */
   suggestion?: string;
+  /** Who kept their own words instead, when two people changed the same. */
+  decided_by?: string;
 }
 
 const KINDS = { published: t('versions.history.kinds.published'), safety: t('versions.history.kinds.safety'), named: t('versions.history.kinds.named'), hourly: t('versions.history.kinds.hourly') };
@@ -234,7 +236,8 @@ export function History<T>({ title = t('versions.history.title'), empty = t('ver
                       <li key={r.id} id={`${id}-${r.id}`} role="option" aria-selected={r.id === chosen} onClick={() => choose(r.id)}>
                         <strong>{titleOf(r)}</strong>
                         {gists[r.id] && <span>{gists[r.id]}</span>}
-                        <small>{clock.format(r.created_at)}{r.kind !== 'safety' && ` · ${r.author ?? t('versions.history.former')}`}</small>
+                        {r.decided_by && <span>{t('api.SaveStatus.kept_theirs', { name: r.decided_by })}</span>}
+                        <small>{clock.format(r.created_at)}{(r.kind !== 'safety' || r.decided_by) && ` · ${r.author ?? t('versions.history.former')}`}</small>
                         {r.id === seen && <Badge tone="good">{t('versions.history.now')}</Badge>}
                       </li>
                     ))}

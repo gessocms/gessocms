@@ -7,7 +7,6 @@ import { toLocal, toUtc } from '../collections/zones';
 import { Approval, isReady, type ApprovalState } from '../pages/Approval';
 import { viewUrl } from '../pages/views';
 import { isAhead, keepTime, tomorrowIn, type Plan } from '../pages/plans';
-import { placeOf } from '../languages/api';
 import { can, everywhere } from '../state/role';
 import { Button, Dialog, Input } from '../ui/controls';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
@@ -371,7 +370,7 @@ function Mend({ finding, mend, leave, mended }: { finding: Finding; mend: Mendin
   }
   if (finding.translation) {
     const { lang, kind, id } = finding.translation;
-    return <a href={placeOf(lang, { translate: { kind, id } })}>{t('publish.problems.beside')}</a>;
+    return <a href={`?tab=Languages&${new URLSearchParams({ lang, translate: `${kind}/${id}` })}`}>{t('publish.problems.beside')}</a>;
   }
   if (finding.changes) return <Many finding={finding} site={mend.site} mended={mended} />;
   if (finding.code === 'sample_frame') {

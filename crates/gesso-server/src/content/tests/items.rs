@@ -125,6 +125,40 @@ async fn two_people_write_in_one_text() {
             .any(|v| v["name"] == "Not chosen when two people changed the same"),
         "{list:?}"
     );
+    // Its author chose the other one, so nobody else decided.
+    assert!(list.iter().all(|v| v["decided_by"].is_null()), "{list:?}");
+}
+
+#[tokio::test]
+async fn the_history_names_who_kept_their_own_words() {
+    let desk = Desk::new().await;
+    let eddie = desk.app.person("eddie", "editor").await;
+    let cora = desk.app.person("cora", "contributor").await;
+    let posts = desk.collection("Posts", words()).await;
+    let item = desk.draft(&posts, json!({ "title": "One" })).await;
+    let path = format!("/items/{}", id(&item));
+    let base = item["revision"].clone();
+    let edit = |client: &str, title: &str| json!({ "base": base, "client": client, "set": { "title": title } });
+    cora.patch(&path, edit("c1", "By Cora")).await.expect(200);
+    // Kept under a name: the version that was not chosen is there all the same.
+    let list = format!("/sites/s/items/{}/versions", id(&item));
+    let keep = json!({ "name": "Mine" });
+    cora.post(&list, keep).await.expect(201);
+    let mut edit = edit("e1", "By Eddie");
+    let clash = eddie.patch(&path, edit.clone()).await;
+    let clash = clash.expect(409).json();
+    edit["accept"] = clash["revision"].clone();
+    eddie.patch(&path, edit).await.expect(200);
+    // Later edits decide nothing.
+    let after = json!({ "set": { "title": "Again" }, "client": "c2" });
+    cora.patch(&path, after).await.expect(200);
+    let listed = cora.get(&list).await.expect(200).json();
+    let listed = listed["versions"].as_array().unwrap();
+    let lost = &listed[0];
+    assert_eq!(lost["name"], "Not chosen when two people changed the same");
+    assert_eq!(lost["author"], "cora");
+    assert_eq!(lost["decided_by"], "eddie");
+    assert!(listed[1].get("decided_by").is_none());
 }
 
 #[tokio::test]

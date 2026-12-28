@@ -14,6 +14,8 @@ import type { Node, Page, Patch, Standing } from '../state/types';
 import { clipUtf8 } from '../layers/basics';
 import { textEditPatch } from '../layers/inlineEdit';
 import { withTarget } from '../layers/target';
+import type { Lost } from './lost';
+import { messageOf } from './message';
 import { copyText, sideOf } from './pageEdits';
 import { JOURNAL, overlay, readJournals, SaveQueue, type Journal } from './persist';
 import { request } from './request';
@@ -35,6 +37,8 @@ interface Live {
   revision: number;
   editedBy: Person | null;
   people: Person[];
+  /** When, by the clock of the server. */
+  editedAt: number;
 }
 
 export interface Saves {
@@ -60,6 +64,10 @@ function start(host: GessoHost): Saves {
   let seenRoot: Node | undefined;
   const whereabouts = new Whereabouts(() => (queue ? presence(queue.target.page) : undefined));
   const meet = () => whereabouts.met(!!live?.people.some(({ you }) => !you));
+  /** What somebody else did not choose of what this person wrote on `page`. */
+  let lost: (Lost & { page: string }) | undefined;
+  /** When the page was opened, by the clock of the server. */
+  let since: number | undefined;
   let note = '';
   let noteTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -94,6 +102,7 @@ function start(host: GessoHost): Saves {
             waiting: q.waiting.length,
             copy: () => copyText(q.waiting),
             sides: problem?.clash?.overlaps.map((o) => sideOf(o, q.waiting, problem.clash!.theirs.root)) ?? [],
+            lostTo: lost?.page === q.target.page ? lost.by : undefined,
             elsewhere: others.map(({ target }) => ({ href: '?page=' + encodeURIComponent(target.page), name: target.name })),
           }}
           act={{
@@ -111,6 +120,11 @@ function start(host: GessoHost): Saves {
               void poll();
             },
             discard: () => q.discard(),
+            bringBack: () => void bringBack(q),
+            letGo() {
+              lost = undefined;
+              draw();
+            },
           }}
         />,
         slot,
@@ -125,6 +139,38 @@ function start(host: GessoHost): Saves {
       draw();
     }, NOTE_MS);
     draw();
+  };
+
+  /** Whether somebody else decided against words of this person. */
+  const mourn = async (before: Node, after: Node) => {
+    if (!queue || since === undefined) return;
+    const { site, page } = queue.target;
+    try {
+      const url = './lost.js';
+      const { changedBlocks, lostIn }: typeof import('./lost') = await (import.meta.env.DEV ? import('./lost') : import(/* @vite-ignore */ url));
+      const found = await lostIn(`/sites/${encodeURIComponent(site)}/pages/${encodeURIComponent(page)}/versions`, changedBlocks(before, after), since);
+      if (!found) return;
+      lost = { ...found, page };
+      draw();
+    } catch {
+      // It is in the history all the same.
+    }
+  };
+  /** The blocks that somebody else decided about are as this person had them. What they say now stays in the history. */
+  const bringBack = async ({ target }: SaveQueue) => {
+    const mine = lost;
+    if (!mine) return;
+    lost = undefined;
+    draw();
+    try {
+      const url = './versions.js';
+      const { restoreInto }: typeof import('../versions/VersionsDialog') = await (import.meta.env.DEV ? import('../versions/VersionsDialog') : import(/* @vite-ignore */ url));
+      await restoreInto(host, target.site, target.page, mine.version, mine.only);
+      say(t('api.saves.yours_is_back'));
+    } catch (cause) {
+      lost = mine;
+      say(messageOf(cause));
+    }
   };
 
   // --- one undo step and one save per gesture -------------------------------
@@ -192,6 +238,7 @@ function start(host: GessoHost): Saves {
     if (!page || !queue || !host.isNode(raw.root)) return;
     const next = overlay(raw, queue.shown, applyPatch);
     const changed = treeStamp(page.root) !== treeStamp(next.root);
+    if (changed) void mourn(page.root, next.root);
     store.refresh(changed ? next : { ...next, root: page.root });
     seenRoot = next.root;
     queue.synced(raw.revision);
@@ -262,6 +309,7 @@ function start(host: GessoHost): Saves {
       if (other) queues.forEach((each) => each.stop(OTHER));
       else if (q === queue && known) {
         live = body as unknown as Live;
+        since ??= live.editedAt;
         meet();
         queues.forEach((each) => each.wake());
         if (q.ticks === ticks) q.notice(live.revision);
@@ -292,6 +340,7 @@ function start(host: GessoHost): Saves {
     if (!q || now.id !== q.target.page || (host.user && now.user !== host.user)) return;
     offline = false;
     live = now as unknown as Live;
+    since ??= live.editedAt;
     meet();
     if (q.idle && !q.waiting.length && now.revision === q.base && host.isRecord(now.standing)) {
       store.setStanding(now.id, now.standing as unknown as Standing);
@@ -350,6 +399,8 @@ function start(host: GessoHost): Saves {
   const open = (raw: Page): Page => {
     for (const [id, q] of queues) if (id !== raw.id && q.idle) queues.delete(id);
     live = undefined;
+    since = undefined;
+    lost = undefined;
     typing = undefined;
     if (!raw.siteId) {
       queue = undefined;

@@ -92,6 +92,10 @@ pub struct VersionSummary {
     /// The suggestion of an app that somebody kept after this copy was made.
     #[serde(default)]
     pub suggestion: Option<String>,
+    /// Who kept their own words instead, when two people changed the same.
+    /// `None` when the author of this version chose the other one.
+    #[serde(default)]
+    pub decided_by: Option<String>,
     pub created_at: i64,
 }
 
