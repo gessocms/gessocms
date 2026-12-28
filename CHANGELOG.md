@@ -124,6 +124,8 @@ There is no release yet. This is what the first one will contain.
   locations. What is different at one of them is shown for a decision.
 - After an import, each old page can be held beside the new one: lines that are
   missing, links, and how much a browser loads.
+- Guides for people who come from Drupal, Squarespace, Wix, Contentful, Sanity,
+  Strapi, Payload and Directus. A test runs what each of them shows.
 - Import of pages from AI builders: their look on computers, tablets and
   phones, questions that open, tables, lists, icons and pictures behind
   sections. A page that is empty until a script writes it is refused with
