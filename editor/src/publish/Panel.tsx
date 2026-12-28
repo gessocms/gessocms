@@ -7,6 +7,7 @@ import { toLocal, toUtc } from '../collections/zones';
 import { Approval, isReady, type ApprovalState } from '../pages/Approval';
 import { viewUrl } from '../pages/views';
 import { isAhead, keepTime, tomorrowIn, type Plan } from '../pages/plans';
+import { placeOf } from '../languages/api';
 import { can, everywhere } from '../state/role';
 import { Button, Dialog, Input } from '../ui/controls';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
@@ -349,7 +350,8 @@ function Findings({ title, rows, tone, mend, leave, mended }: {
           <li key={f.code + f.message}>
             {f.title !== rows[i - 1]?.title && <strong>{f.title}</strong>}
             <span>{f.message}</span>
-            <Mend finding={f} mend={mend} leave={leave} mended={mended} />
+            {/* Once, below everything that is not in the translation. */}
+            <Mend finding={f.translation && rows[i + 1]?.translation ? { ...f, translation: undefined } : f} mend={mend} leave={leave} mended={mended} />
           </li>
         ))}
       </ul>
@@ -366,6 +368,10 @@ function Mend({ finding, mend, leave, mended }: { finding: Finding; mend: Mendin
     return <span class="panel-places">{finding.places.map(({ id, kind, title }) => id
       ? <a key={id} href={`?${kind === 'item' ? 'item' : 'page'}=${encodeURIComponent(id)}`}>{t('publish.problems.openIt', { title })}</a>
       : can('manageAppearance') && <a key="frame" href="?tab=Navigation">{t('publish.problems.menu')}</a>)}</span>;
+  }
+  if (finding.translation) {
+    const { lang, kind, id } = finding.translation;
+    return <a href={placeOf(lang, { translate: { kind, id } })}>{t('publish.problems.beside')}</a>;
   }
   if (finding.changes) return <Many finding={finding} site={mend.site} mended={mended} />;
   if (finding.code === 'sample_frame') {

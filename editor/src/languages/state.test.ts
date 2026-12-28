@@ -30,5 +30,6 @@ describe('stateOf', () => {
     expect(stateOf({ ...at, state: 'outdated', outdated: 1 }).words).toBe('1 text changed');
     expect(stateOf({ ...at, state: 'outdated', outdated: 2 }).words).toBe('2 texts changed');
     expect(stateOf({ ...at, state: 'outdated' }).words).toBe('The original looks different');
+    expect(stateOf({ ...at, state: 'outdated', lacking: 3 })).toEqual({ tone: 'warn', words: 'Not everything is in it' });
   });
 });

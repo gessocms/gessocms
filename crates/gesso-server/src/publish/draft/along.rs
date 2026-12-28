@@ -215,6 +215,8 @@ pub(super) async fn look(
         others(&mut conn, &going, &schema, &near, read).await?;
         let open = super::left_open(&mut conn, &read.doc).await?;
         read.found.extend(open);
+        let lacks = super::translated::lacks(&mut conn, &read.doc).await?;
+        read.found.extend(lacks);
         for f in &mut read.found {
             // Any item of the collection fills its list.
             if f.code == "list_drafts" {

@@ -7,7 +7,7 @@
   "Languages.failed": "Couldn’t load the languages.",
   "Languages.forms": "Forms",
   "Languages.held_missing": "Some of its texts are not translated yet.",
-  "Languages.held_outdated": "The original has changed since it was translated.",
+  "Languages.held_outdated": "It does not match the original.",
   "Languages.into": "Language",
   "Languages.loading": "Loading the languages",
   "Languages.menu": "Menu and footer",
@@ -40,11 +40,17 @@
   "MenuWords.none_yet": "No page of the menu is translated yet.",
   "MenuWords.save": "Publish",
   "MenuWords.saved": "Published",
+  "Translate.add_blocks": "Add from the original",
   "Translate.address": "Web address",
+  "Translate.begin": "Start with the original",
+  "Translate.begin_how": "Brings the text over. Then write your words in place of the original ones.",
+  "Translate.begin_with": "Brings the text and {blocks} over. Then write your words in place of the original ones.",
+  "Translate.begun": "This is the original. It counts as translated once you change its words.",
   "Translate.empty_list": "Shown while the list is empty",
   "Translate.from": "{title}, from {from} into {to}.",
   "Translate.from_title": "Made from the title",
   "Translate.in": "{label} in {name}",
+  "Translate.lacks": "Only the original has {blocks}. Visitors do not see that here.",
   "Translate.no_texts": "There is no text to translate here.",
   "Translate.not_there": "There is no copy in this language yet. Saving makes one. A text that stays empty shows what the original says.",
   "Translate.open": "Open the translation",
@@ -68,7 +74,52 @@
   "Translate.title": "Title",
   "Translate.what_happens": "An empty text shows what the original says. Open the translation to look at it and to publish it.",
   "Translate.writing": "{done} of {of} texts",
+  "blocks.audio": {
+    "one": "{count} recording",
+    "other": "{count} recordings"
+  },
+  "blocks.button": {
+    "one": "{count} button",
+    "other": "{count} buttons"
+  },
+  "blocks.callout": {
+    "one": "{count} callout",
+    "other": "{count} callouts"
+  },
+  "blocks.code": {
+    "one": "{count} code block",
+    "other": "{count} code blocks"
+  },
+  "blocks.embed": {
+    "one": "{count} embed",
+    "other": "{count} embeds"
+  },
+  "blocks.file": {
+    "one": "{count} file",
+    "other": "{count} files"
+  },
+  "blocks.fold": {
+    "one": "{count} fold-out text",
+    "other": "{count} fold-out texts"
+  },
+  "blocks.gallery": {
+    "one": "{count} gallery",
+    "other": "{count} galleries"
+  },
+  "blocks.picture": {
+    "one": "{count} picture",
+    "other": "{count} pictures"
+  },
+  "blocks.table": {
+    "one": "{count} table",
+    "other": "{count} tables"
+  },
+  "blocks.video": {
+    "one": "{count} video",
+    "other": "{count} videos"
+  },
   "state.done": "Translated",
+  "state.lacking": "Not everything is in it",
   "state.layout": "The original looks different",
   "state.missing": "{missing} of {texts} texts to translate",
   "state.none": "Not translated",

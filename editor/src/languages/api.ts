@@ -25,6 +25,8 @@ export interface Row {
   missing: number;
   outdated: number;
   layout: boolean;
+  /** Pictures, buttons and other blocks of the original that are not in it. */
+  lacking: number;
 }
 
 export interface Overview {
@@ -73,6 +75,7 @@ export interface Version {
   texts: number;
   missing: number;
   outdated: number;
+  lacking: number;
 }
 
 export type Texts = Record<string, { text: string; seen: string }>;

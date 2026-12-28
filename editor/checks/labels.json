@@ -77,6 +77,10 @@
       "means": "Opens the list of drafts that can go into a release."
     },
     {
+      "label": "Add from the original",
+      "means": "Brings the pictures, buttons and other blocks over that only the original has."
+    },
+    {
       "label": "Add it",
       "means": "Adds what was just described."
     },
@@ -267,6 +271,10 @@
     {
       "label": "Bring it back",
       "means": "Suggests again what somebody has just discarded."
+    },
+    {
+      "label": "Bring mine back",
+      "means": "Puts back what this person wrote after somebody else kept their own version of the same text."
     },
     {
       "label": "Bring this look back",
@@ -1787,6 +1795,10 @@
     {
       "label": "Start with",
       "means": "What a new page begins with: nothing, an article, a landing page or a template of the site."
+    },
+    {
+      "label": "Start with the original",
+      "means": "Puts the text of the original with all its blocks into a translation that is empty."
     },
     {
       "label": "Statistics",

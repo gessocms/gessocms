@@ -23,6 +23,8 @@ export interface Finding {
   samples?: { text: string; what: string; at?: string }[];
   /** Other places that have to change as well. Without an id: above and below every page. */
   places?: { id: string | null; kind: string; title: string }[];
+  /** Where the translation that it is about stands beside its original. */
+  translation?: { lang: string; kind: 'page' | 'item'; id: string };
   /** Changes for many locations that it is about. */
   changes?: { id: string; title: string }[];
 }

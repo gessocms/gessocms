@@ -3,7 +3,6 @@ import { messageOf } from '../api/message';
 import { assisted } from '../assist/offer';
 import { talk, usedText, type Use } from '../assist/talk';
 import { blockName } from '../blocks/registry';
-import { sanitizeInline } from '../canvas/sanitize';
 import { RichTextField } from '../richtext/Lazy';
 import { can } from '../state/role';
 import { Button, Input } from '../ui/controls';
@@ -15,6 +14,7 @@ import { follow } from '../ui/route';
 import { Screen } from '../ui/Screen';
 import { useUnsaved } from '../ui/unsaved';
 import { editorOf, placeOf, readPair, savePair, startPair, type Kind, type Pair, type Said, type Texts } from './api';
+import { drawn, isBlank, lacking, lackText, withBlocks } from './blocks';
 import { chunks } from './chunks';
 import { stateOf } from './state';
 import { t } from '../words';
@@ -33,6 +33,8 @@ function nameOf({ key, kind, name }: Said): string {
   if (name) return name;
   return key.endsWith('.alt') ? t('languages.Translate.picture') : blockName(kind);
 }
+
+const HAS_BLOCKS = /<(p|h\d|ul|ol|table|blockquote|figure|pre|hr|aside|details)[\s>]/i;
 
 const dirOf = (rtl: boolean) => (rtl ? 'rtl' : 'ltr');
 
@@ -59,11 +61,15 @@ function Sides({ kind, id, siteId, pair, set, back }: {
   const [proposed, propose] = useState<ReadonlySet<string>>(new Set());
   const [slug, setSlug] = useState(own?.slug ?? '');
   const [busy, wait] = useState(false);
+  /** Those that began with what the original says. Until somebody writes in one, it is no translation. */
+  const [begun, begin] = useState<ReadonlySet<string>>(new Set());
   /** Formatted texts start anew with what came from somewhere else. */
   const [round, again] = useState(0);
   const errors = useFieldErrors();
   const moved = slug !== (own?.slug ?? '');
-  const changed = moved || Object.keys(draft).length > 0;
+  const untouched = ({ key, text }: Said) => begun.has(key) && draft[key] === text;
+  const written = texts.filter((one) => one.key in draft && !untouched(one));
+  const changed = moved || written.length > 0;
   useUnsaved(changed);
   const nowOf = (one: Said) => draft[one.key] ?? one.now ?? '';
   const put = (key: string, text: string) => {
@@ -72,11 +78,17 @@ function Sides({ kind, id, siteId, pair, set, back }: {
     if (proposed.has(key)) propose(new Set([...proposed].filter((one) => one !== key)));
   };
 
+  /** Something else than the person typed goes into a formatted text. */
+  const fill = (key: string, html: string) => {
+    put(key, html);
+    again((n) => n + 1);
+  };
+
   async function save(layout?: boolean) {
     if (busy || ai.stop || (own && !changed && !layout)) return;
     wait(true);
     errors.clear();
-    const said: Texts = Object.fromEntries(texts.flatMap(({ key, seen }) => (key in draft ? [[key, { text: draft[key]!, seen }]] : [])));
+    const said: Texts = Object.fromEntries(written.map(({ key, seen }) => [key, { text: draft[key]!, seen }]));
     // The server takes so many at once.
     const keys = Object.keys(said);
     const first = Object.fromEntries(keys.slice(0, 200).map((key) => [key, said[key]!]));
@@ -89,7 +101,7 @@ function Sides({ kind, id, siteId, pair, set, back }: {
         next = await savePair(kind, id, pair.lang, { revision: next.own!.revision, texts: Object.fromEntries(keys.slice(at, at + 200).map((key) => [key, said[key]!])) });
       }
       if (!layout) {
-        write({});
+        write(Object.fromEntries(texts.filter(untouched).map(({ key, text }) => [key, text])));
         propose(new Set());
         setSlug(next.own?.slug ?? '');
       }
@@ -109,7 +121,8 @@ function Sides({ kind, id, siteId, pair, set, back }: {
   const open = texts.filter((one) => one.state !== 'done' && !(one.key in draft));
   const missing = texts.filter(({ state }) => state === 'missing').length;
   const outdated = texts.filter(({ state }) => state === 'outdated').length;
-  const { tone, words } = stateOf({ own, texts: texts.length, missing, outdated, state: missing ? 'missing' : outdated || own?.layout ? 'outdated' : 'done' });
+  const lacks = texts.filter((one) => one.rich && one.now !== null && lacking(one.text, one.now).length).length;
+  const { tone, words } = stateOf({ own, texts: texts.length, missing, outdated, lacking: lacks, state: missing ? 'missing' : outdated || own?.layout || lacks ? 'outdated' : 'done' });
   const sides = { from: { lang: undefined, dir: dirOf(original.rtl) }, to: { lang: pair.lang, dir: dirOf(pair.rtl) } } as const;
   return (
     <Screen class="lang-screen" title={own?.title || original.title} back={back} actions={<>
@@ -128,7 +141,7 @@ function Sides({ kind, id, siteId, pair, set, back }: {
         {errors.rest()}
         {own?.layout && <div class="lang-note">
           <p>{t('languages.Translate.other_layout')}</p>
-          {writer && <Button disabled={busy || Object.keys(draft).length > 0} title={Object.keys(draft).length ? t('languages.Translate.save_first') : undefined} onClick={() => void save(true)}>{t('languages.Translate.take_layout')}</Button>}
+          {writer && <Button disabled={busy || written.length > 0} title={written.length ? t('languages.Translate.save_first') : undefined} onClick={() => void save(true)}>{t('languages.Translate.take_layout')}</Button>}
         </div>}
         {pair.shared.some(({ state }) => state !== 'done') && <div class="lang-note">
           <p>{t('languages.Translate.shared')}</p>
@@ -158,10 +171,11 @@ function Sides({ kind, id, siteId, pair, set, back }: {
             <li key={one.key}>
               <div class="lang-original">
                 <small>{label}</small>
-                {one.rich ? <div {...sides.from} class="lang-rich" dangerouslySetInnerHTML={{ __html: sanitizeInline(one.text) }} /> : <p {...sides.from}>{one.text}</p>}
+                {one.rich ? <div {...sides.from} class="lang-rich gesso-rich" dangerouslySetInnerHTML={{ __html: drawn(one.text) }} /> : <p {...sides.from}>{one.text}</p>}
               </div>
               <div class="lang-own">
                 <Side one={one} now={now} label={t('languages.Translate.in', { label, name: pair.name })} put={put} disabled={!writer || busy} round={`${round}`} side={sides.to} errors={errors} />
+                {one.rich && <Blocks one={one} now={now} fill={writer && !busy ? fill : undefined} begin={() => begin(new Set([...begun, one.key]))} untouched={untouched(one)} />}
                 {proposed.has(one.key) ? <Badge tone="plan">{t('languages.Translate.suggestion')}</Badge>
                   : one.state === 'outdated' && !(one.key in draft) && <span class="lang-old">
                     <Badge tone="warn">{t('languages.Translate.original_changed')}</Badge>
@@ -177,6 +191,28 @@ function Sides({ kind, id, siteId, pair, set, back }: {
   );
 }
 
+/** What stands in the original beside the words, and the way to have it here too. */
+function Blocks({ one, now, fill, begin, untouched }: { one: Said; now: string; fill?: (key: string, html: string) => void; begin: () => void; untouched: boolean }) {
+  if (untouched) return <p class="lang-lack" role="status">{t('languages.Translate.begun')}</p>;
+  const lack = lacking(one.text, now);
+  if (isBlank(now)) {
+    if (!fill || !(lack.length || HAS_BLOCKS.test(one.text))) return null;
+    return (
+      <div class="lang-lack">
+        <Button onClick={() => { begin(); fill(one.key, one.text); }}>{t('languages.Translate.begin')}</Button>
+        <small>{lack.length ? t('languages.Translate.begin_with', { blocks: lackText(lack) }) : t('languages.Translate.begin_how')}</small>
+      </div>
+    );
+  }
+  if (!lack.length) return null;
+  return (
+    <div class="lang-lack is-open" role="status">
+      <p>{t('languages.Translate.lacks', { blocks: lackText(lack) })}</p>
+      {fill && <Button onClick={() => fill(one.key, withBlocks(one.text, now))}>{t('languages.Translate.add_blocks')}</Button>}
+    </div>
+  );
+}
+
 function Side({ one, now, label, put, disabled, round, side, errors }: {
   one: Said; now: string; label: string; put: (key: string, text: string) => void; disabled: boolean; round: string;
   side: { lang: string; dir: 'ltr' | 'rtl' }; errors: ReturnType<typeof useFieldErrors>;
@@ -185,7 +221,7 @@ function Side({ one, now, label, put, disabled, round, side, errors }: {
   if (one.rich)
     return (
       <div {...side}>
-        <RichTextField key={round} label={label} value={now} bare={one.kind !== 'field' && !/<(p|h\d|ul|ol|table|blockquote|figure|pre|hr)[\s>]/i.test(one.text)} disabled={disabled} onChange={(html) => put(one.key, html)} />
+        <RichTextField key={round} label={label} value={now} bare={one.kind !== 'field' && !HAS_BLOCKS.test(one.text)} disabled={disabled} onChange={(html) => put(one.key, html)} />
         {errors.note(field)}
       </div>
     );

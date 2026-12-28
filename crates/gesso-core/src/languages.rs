@@ -417,6 +417,69 @@ pub fn state(original: &Unit, now: Option<&str>, seen: Option<&String>) -> State
     }
 }
 
+/// What somebody puts into a formatted text beside its words, and how the
+/// stored text has it. `editor/src/languages/blocks.ts` counts the same.
+const PLACED: [(&str, &str); 11] = [
+    ("gallery", "<ul data-gallery"),
+    ("picture", "<img "),
+    ("button", "<p data-button"),
+    ("video", "<video "),
+    ("audio", "<audio "),
+    ("file", "<a href=\"/media/"),
+    ("embed", "<figure data-embed"),
+    ("table", "<table"),
+    ("callout", "<aside"),
+    ("fold", "<details"),
+    ("code", "<pre"),
+];
+
+/// How many blocks of each kind `original` has and `translation` does not, for
+/// two formatted texts as they are stored.
+pub fn lacking<'a>(
+    original: &'a str,
+    translation: &'a str,
+) -> impl Iterator<Item = (&'static str, usize)> + 'a {
+    let count = |text: &str, kind: &str, start: &str| {
+        let found = text.match_indices(start);
+        // A file has a frame of its own. A link in a sentence is none, and a
+        // picture that leads to a file is a picture.
+        let own = |(at, _): &(usize, &str)| {
+            let inside = text[*at..].split_once('>').map_or("", |(_, rest)| rest);
+            let around = text[..*at].rfind('<').map_or("", |tag| &text[tag..*at]);
+            kind != "file"
+                || (around.starts_with("<figure")
+                    && around.ends_with('>')
+                    && !inside.starts_with("<img"))
+        };
+        found.filter(own).count()
+    };
+    PLACED.into_iter().filter_map(move |(kind, start)| {
+        let gone = count(original, kind, start).saturating_sub(count(translation, kind, start));
+        (gone > 0).then_some((kind, gone))
+    })
+}
+
+/// How many blocks of `original` are not in `translation`. What stands in one
+/// that is gone is gone with it, and counts once.
+#[must_use]
+pub fn blocks_gone(original: &Node, translation: &Node) -> usize {
+    fn ids<'a>(node: &'a Node, out: &mut HashSet<&'a str>) {
+        out.insert(&node.id);
+        node.children.iter().for_each(|child| ids(child, out));
+    }
+    fn count(node: &Node, there: &HashSet<&str>) -> usize {
+        let children = node.children.iter();
+        let gone = |child: &Node| match there.contains(&*child.id) {
+            true => count(child, there),
+            false => 1,
+        };
+        children.map(gone).sum()
+    }
+    let mut there = HashSet::new();
+    ids(translation, &mut there);
+    count(original, &there)
+}
+
 /// How [`Seen`] has a text that is the same in both languages on purpose.
 #[must_use]
 pub fn keep(text: &str) -> String {
@@ -1162,5 +1225,42 @@ mod tests {
         assert!(!set_field(&mut data, "steps.7.name", "x"));
         assert_eq!(data["steps"][1]["name"], "Assar");
         assert_eq!(data["title"], "Pão");
+    }
+
+    #[test]
+    fn a_translation_lacks_the_blocks_that_the_original_has_more_of() {
+        let original = concat!(
+            "<p>Hello, see <a href=\"/media/ab.pdf\">the plan</a></p>",
+            "<ul data-gallery=\"3\"><li><figure><img src=\"/media/a.jpg\" alt=\"\"></figure></li>",
+            "<li><figure><a href=\"/media/b.jpg\"><img src=\"/media/b.jpg\" alt=\"\"></a></figure></li></ul>",
+            "<figure><a href=\"/media/cd.pdf\">Plan</a></figure>",
+            "<p data-button=\"filled\"><a href=\"/\">Go</a></p><table><tbody></tbody></table>",
+        );
+        let gone = |own| lacking(original, own).collect::<Vec<_>>();
+        assert_eq!(
+            gone("<p>Olá</p>"),
+            [
+                ("gallery", 1),
+                ("picture", 2),
+                ("button", 1),
+                ("file", 1),
+                ("table", 1)
+            ]
+        );
+        assert_eq!(gone(original), []);
+        assert_eq!(lacking("<p>a</p>", original).count(), 0);
+        assert_eq!(gone(&original.replace("<table>", "<p>")), [("table", 1)]);
+    }
+
+    #[test]
+    fn blocks_that_are_gone_count_once_with_what_is_in_them() {
+        let text = |id: &str| node(id, "text", json!({ "text": "x" }), vec![]);
+        let two = node("s", "section", json!({}), vec![text("a"), text("b")]);
+        let original = node("one", "page", json!({}), vec![two.clone(), text("c")]);
+        let own = |children| node("two", "page", json!({}), children);
+        assert_eq!(blocks_gone(&original, &own(vec![two, text("c")])), 0);
+        assert_eq!(blocks_gone(&original, &own(vec![text("c")])), 1);
+        let some = node("s", "section", json!({}), vec![text("a")]);
+        assert_eq!(blocks_gone(&original, &own(vec![some])), 2);
     }
 }

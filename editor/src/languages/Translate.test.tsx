@@ -94,3 +94,36 @@ it('keeps the focus on the button that saves', async () => {
   expect(button.disabled).toBe(false);
   expect(document.activeElement).toBe(button);
 });
+
+/** A post with everything that got lost: a gallery, a button and a paragraph. */
+const PICTURE = (nr: number) => `<img src="/media/${`${nr}`.repeat(64)}.jpg" alt="">`;
+const GALLERY = `<ul data-gallery="3">${[1, 2, 3].map((nr) => `<li><figure>${PICTURE(nr)}</figure></li>`).join('')}</ul>`;
+const BUTTON = '<p data-button="filled"><a href="/">Come along</a></p>';
+const POST = `<p>On Saturday.</p>${GALLERY}<p>By train.</p>${BUTTON}`;
+const post = (more: Partial<Said> = {}) => text('body', POST, { kind: 'field', name: 'Text', rich: true, lines: false, ...more });
+const own = { id: 'q', title: 'x', path: null, live: true, slug: 'x', revision: 7, layout: false };
+
+it('says what a translation lacks, and brings it over without touching what is there', async () => {
+  pair.own = own;
+  pair.texts = [post({ now: '<p>No sábado.</p><p>De trem.</p>', state: 'done' })];
+  await show();
+  expect(host.textContent).toContain('Only the original has 1 gallery, 3 pictures, and 1 button.');
+  // It was called translated.
+  expect(host.querySelector('.lang-head')!.textContent).toContain('Not everything is in it');
+  await press('Add from the original');
+  expect(host.textContent).not.toContain('Only the original has');
+  await press('Save');
+  expect(sent).toEqual([['PUT /api/editor/pages/p/languages/pt', { revision: 7, texts: { body: { text: `<p>No sábado.</p>${GALLERY}<p>De trem.</p>${BUTTON}`, seen: `print of ${POST}` } } }]]);
+});
+
+it('starts with the original, which is no translation until somebody writes in it', async () => {
+  pair.texts = [text('$title', 'A walk', { kind: 'setting', lines: false }), post()];
+  await show();
+  expect(host.textContent).toContain('Brings the text and 1 gallery, 3 pictures, and 1 button over.');
+  await press('Start with the original');
+  expect(host.textContent).toContain('It counts as translated once you change its words.');
+  await type('Title in Português', 'Um passeio');
+  await press('Save as a draft');
+  expect(sent).toEqual([['POST /api/editor/pages/p/languages/pt', { texts: { $title: { text: 'Um passeio', seen: 'print of A walk' } } }]]);
+  expect(host.textContent).toContain('It counts as translated once you change its words.');
+});
