@@ -184,7 +184,7 @@
 .publishing-calendar ul { padding: 0; margin: 0; list-style: none; }
 .publishing-calendar li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; align-items: baseline; padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .publishing-calendar li span { color: var(--muted); font-size: var(--text-caption); }
-.publishing-calendar a { color: var(--ink); font-weight: var(--medium); text-underline-offset: 3px; }
+.publishing-calendar .screen-body a { color: var(--ink); font-weight: var(--medium); text-underline-offset: 3px; }
 @media (max-width: 750px) {
   .publishing-calendar-layout { grid-template-columns: minmax(0, 1fr); }
   .publishing-grid small { width: 6px; height: 6px; padding: 0; color: transparent; background: var(--muted); pointer-events: none; }

@@ -1,5 +1,6 @@
 .connect > .screen-body { gap: var(--space-8); }
-.connect a, .consent a:not(.g-button) { color: inherit; text-underline-offset: 3px; }
+/* Links in the text; the tabs above and what looks like a button have colours of their own. */
+.connect a:not(:where(.g-button, .parts a)), .consent a:not(.g-button) { color: inherit; text-underline-offset: 3px; }
 .connect-columns { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--space-8); align-items: start; }
 .connect-steps, .connect-apps, .connect-may, .connect-list { list-style: none; margin: 0; padding: 0; }
 .connect-steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
