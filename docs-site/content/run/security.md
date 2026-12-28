@@ -140,7 +140,7 @@ Browsers say which requests another website caused (`Sec-Fetch-Site`, or `Origin
 | Public API, per IP | People at one address | Only the share for other websites. Every website that uses the API in a browser has that share |
 | Public API, two to four answers worked out at once, by the number of processor cores | Everybody | Each visitor can add no more than the limit per IP |
 | Locks for wrong passwords, open sign-ins, places for checking a password, jobs, exports | See [Lockout](@/run/sign-in.md#lockout) | No. They need a request with a CSRF token or a session, or come from a page of Gesso |
-| 1024 connections | Everybody | Each visitor adds as many as the browser opens for one host |
+| 1024 connections | Everybody | Each visitor adds as many as the browser opens for one host. Those without a request [make room](@/run/monitor.md#many-visitors-without-a-proxy) for new ones when places get short |
 
 Older browsers send neither header with a picture or a frame. They are not turned away. A browser that opened the editor before is recognised by the cookies of Gesso, which browsers do not send with what another website loads (`SameSite=Lax`). One that never did shares a limit of its own with programs that say nothing, so a hostile page can delay its first visit, but nobody else's. In these browsers links cannot be told from typed addresses.
 

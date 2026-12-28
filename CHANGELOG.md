@@ -150,13 +150,16 @@ There is no release yet. This is what the first one will contain.
   file. `gesso addon` makes such a file, and there is a guide with two examples.
 - Docs for three kinds of readers: who writes, who runs a site, and who builds
   on it. Each page is about one thing to do, with a picture of the real editor.
-  A test runs the commands and requests in them. Old addresses lead on.
+  A test runs the commands and requests in them. Old addresses lead on. The
+  search understands everyday words, and the pictures can be read on a phone.
 
 **Going online**
 
 - Publishing as plain HTML, served by Gesso, downloaded as a zip, or sent to
   Cloudflare Pages, Cloudflare Workers, Netlify, S3 or a webhook. Only what
   changed is built again. Cloudflare Workers take files over 25 MiB from R2.
+- When many visitors come at once without a proxy in front, connections that
+  have nothing to do make room for new ones.
 - Every page says what visitors see and what is only in the draft. A page that
   went online can be put back.
 - Reviews, required approval, scheduled publishing, comments and mentions. The

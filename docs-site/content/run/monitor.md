@@ -94,6 +94,16 @@ Every limit per IP counts in four shares of the same size, so [other websites ca
 | Public `Cache-Control` | `public, max-age=60` | REST and successful GraphQL GET. `ETag` / `If-None-Match` → 304. |
 | SQLite | WAL, `--public-concurrency` and 3 more connections | Fine for a single editor team. No other database is supported. |
 
+### Many visitors without a proxy
+
+Gesso holds 1,024 connections at once. A browser keeps its connections open after a page, in case the visitor goes on, so most of them have nothing to do.
+
+- **While there is room**, a connection without a request stays for 10 seconds.
+- **When fewer than 64 places are free**, each new visitor takes the place of the connection that was idle longest. It had at least one second. An answer that is still on its way is never cut off, and a visitor who goes on reading connects again without noticing. The log says so once a minute at most: `places for connections are taken`.
+- **When everybody is busy**, new visitors wait until a place is free. Slow downloads of large files and open editors count as busy.
+
+Before idle ones made room, this limit was reached at about 100 new visitors a second, although the processor had little to do. How many it is now has not been measured. A page with several pictures takes more than one connection from each browser. If you expect more than some hundred people in the same second, put [a web server in front](@/run/proxy.md): it holds the connections of the visitors, and shares a few with Gesso. Finished files at [a host](@/run/hosts.md) need none of the places.
+
 ### Small servers
 
 One core and 512 MB of memory are enough for a site with thousands of posts, and need no settings:

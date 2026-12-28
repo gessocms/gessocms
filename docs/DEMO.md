@@ -48,7 +48,8 @@ decides.
 
 The ten seconds of the slowest visitor are not computing time. The program holds 1,024
 connections at once, and 200 browsers with six each want 1,200. The rest wait until
-idle ones are closed after 10 seconds. After all parts of this version were put
+idle ones are closed after 10 seconds. (Since then, idle ones make room after one second when places
+get short. That was not measured again.) After all parts of this version were put
 together, the release build for macOS was started directly on the same Mac, once per
 line:
 
