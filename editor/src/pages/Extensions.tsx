@@ -74,12 +74,21 @@ export function AlsoInstalled({ siteId, alone, open }: { siteId: string; alone: 
   );
 }
 
+/** What an add-on is for. The server knows five kinds. */
+const FOR: Record<string, string> = {
+  seo: t('pages.Extensions.for_search_engines'),
+  content: t('pages.Extensions.for_content'),
+  publishing: t('pages.Extensions.for_publishing'),
+  analytics: t('pages.Extensions.for_numbers'),
+  security: t('pages.Extensions.for_security'),
+};
+
 function Badge({ item }: { item: ExtensionItem }) {
   return (
     <div class="ext-meta">
       {item.verified && <span class="ext-badge ext-badge-on">{t('pages.Extensions.verified')}</span>}
       {official(item) && <span class="ext-badge">{t('pages.Extensions.official')}</span>}
-      <span class="ext-badge">{item.category}</span>
+      <span class="ext-badge">{FOR[item.category] ?? item.category}</span>
       <span class="ext-badge">v{item.version}</span>
     </div>
   );

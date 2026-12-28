@@ -336,6 +336,8 @@
     "{sources}; frame-ancestors 'self'; sandbox {ALONE}"
   ],
   "more": [
+    "Brand network",
+    "Locations",
     "Missing from the translation",
     "Google and sharing",
     "Old addresses",

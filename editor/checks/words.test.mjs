@@ -122,6 +122,15 @@ describe.each(OTHERS)('the texts in %s', (language) => {
     expect(state(language), say).toEqual({ missing: [], changed: [], left: [] });
   });
 
+  it('name every add-on that comes with Gesso', () => {
+    const catalog = readFileSync(join(SRC, '../../crates/gesso-render/src/ext/catalog.rs'), 'utf8');
+    const names = Array.from(catalog.matchAll(/Manifest::new\(\s*"[^"]+",\s*"([^"]+)"/g), ([, name]) => name);
+    expect(names).toContain('Locations');
+    const own = load('server.json');
+    // A file has the same name everywhere.
+    expect(names.filter((name) => !own[name] && !/\.\w+$/.test(name))).toEqual([]);
+  });
+
   it('use the words of the word list', () => {
     const list = readFileSync(join(SRC, 'words', language, 'GLOSSARY.md'), 'utf8');
     const never = [...list.matchAll(/^\|[^|]*\|[^|]*\|([^|]*)\|$/gm)].flatMap(([, words]) => words.split(',').map((word) => word.trim())).filter((word) => word && !/^(never|-+)$/.test(word));

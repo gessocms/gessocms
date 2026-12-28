@@ -1564,6 +1564,26 @@
     "Counts the content when a site is written out",
     "Conta o conteúdo quando um site é gerado"
   ],
+  "Extensions.for_content": [
+    "Content",
+    "Conteúdo"
+  ],
+  "Extensions.for_numbers": [
+    "Numbers",
+    "Números"
+  ],
+  "Extensions.for_publishing": [
+    "Publishing",
+    "Publicação"
+  ],
+  "Extensions.for_search_engines": [
+    "Search engines",
+    "Buscadores"
+  ],
+  "Extensions.for_security": [
+    "Security",
+    "Segurança"
+  ],
   "Extensions.head_tags_and_crawl_files": [
     "Writes what search engines read",
     "Escreve o que os buscadores leem"

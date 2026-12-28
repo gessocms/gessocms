@@ -27,6 +27,8 @@ it('leads from installing an add-on to its screen, without settings that it does
   await vi.waitFor(() => expect(host.querySelectorAll('article')).toHaveLength(2));
   const card = (name: string) => [...host.querySelectorAll('article')].find((one) => one.textContent!.includes(name))!;
   expect(host.textContent).not.toContain('render:html');
+  // What it is for stands there in words, and not as the server writes it.
+  expect(card('Reading time').querySelector('.ext-meta')!.textContent).toContain('Content');
   for (const name of ['Locations', 'Reading time']) {
     await act(async () => [...card(name).querySelectorAll('button')].find((one) => one.textContent === 'Install')!.click());
     await vi.waitFor(() => expect(card(name).textContent).not.toContain('Install'));

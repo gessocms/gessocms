@@ -68,7 +68,7 @@ const ACCENTS = 'raguaína,sunción,elém,ogotá,ancún,órdoba,uiabá,uraçao,i
 const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '');
 /** `São Paulo` or, of a whole zone, `America/São Paulo`. */
 export const zoneText = (zone: string): string =>
-  zone.replace(/_/g, ' ').replace(/([A-Z])([a-z]+)/g, (all, first, rest) => first + (ACCENTS.find((one) => plain(one) === rest) ?? rest));
+  zone.replace(/_/g, ' ').replace(/([A-Z])([a-z]+)/g, (_, first, rest) => first + (ACCENTS.find((one) => plain(one) === rest) ?? rest));
 
 /** `Europe/Berlin (GMT+1)`. */
 export function zoneName(zone: string, at = Date.now()): string {
