@@ -96,6 +96,7 @@ export function Backups() {
         }} />
       <Button disabled={busy} onClick={() => file.current?.click()}>{t('pages.Backups.choose_archive')}</Button>
     </section>
+    {can('manageSettings') && <HostPart part="Updates" />}
     {can('manageSettings') && <HostPart part="MoreBackups" made={() => void run(refresh)} />}
   </Screen>;
 }

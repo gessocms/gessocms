@@ -60,6 +60,8 @@ pub enum Feature {
     /// [`ResolverFor::person`]: super::egress::ResolverFor::person
     SignIn,
     Turnstile,
+    /// The list of releases of Gesso.
+    Updates,
     Webhooks,
 }
 
@@ -67,7 +69,7 @@ const FEATURES: [Feature; Feature::Webhooks as usize + 1] = {
     use Feature::*;
     [
         Ai, Apps, Brand, Bridge, Deploys, Fonts, FormMail, Imports, Mail, Reach, SignIn, Turnstile,
-        Webhooks,
+        Updates, Webhooks,
     ]
 };
 
@@ -88,7 +90,7 @@ impl Feature {
             // A provider can have its endpoints on different hosts.
             Self::SignIn => [4, 1],
             Self::Webhooks => [crate::webhooks::deliver::MAX_PARALLEL, 1],
-            Self::Bridge | Self::Fonts | Self::Reach | Self::Turnstile => [1, 0],
+            Self::Bridge | Self::Fonts | Self::Reach | Self::Turnstile | Self::Updates => [1, 0],
         }
     }
 }
@@ -113,6 +115,7 @@ fn is_known(host: &str) -> bool {
         crate::deploy::http::PROVIDERS,
         crate::forms::mail::RESEND_HOSTS,
         crate::forms::turnstile::HOSTS,
+        crate::host::updates::HOSTS,
     ]
     .iter()
     .any(|hosts| hosts.contains(&host))

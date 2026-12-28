@@ -6,6 +6,7 @@ use crate::testkit::{App, Person};
 use axum::http::{header, Method, StatusCode};
 use serde_json::{json, Value};
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 fn noise(seed: u8) -> Vec<u8> {
     let mut at = u32::from(seed) + 1;
@@ -631,4 +632,231 @@ async fn one_mail_that_cannot_be_delivered_does_not_make_a_server_ill_for_long()
     let (status, gone) = details(&app, key).await;
     assert_eq!(status, 503);
     assert_eq!(gone["problems"], json!(["database"]));
+}
+
+/// What GitHub answers for the releases of a repository, with notes as it writes
+/// them.
+fn feed(releases: &[(&str, &str)]) -> String {
+    let entries: String = releases
+        .iter()
+        .map(|(tag, notes)| {
+            let notes = notes.replace('<', "&lt;").replace('>', "&gt;");
+            format!(
+                r#"<entry><id>tag:github.com,2008:Repository/1/{tag}</id>
+                <updated>2027-01-10T10:00:00Z</updated>
+                <link rel="alternate" type="text/html" href="https://github.com/gessocms/gessocms/releases/tag/{tag}"/>
+                <title>Gesso {tag}</title><content type="html">{notes}</content>
+                <author><name>somebody</name></author></entry>"#
+            )
+        })
+        .collect();
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+        <feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xml:lang="en-US">
+        <id>tag:github.com,2008:https://github.com/gessocms/gessocms/releases</id>
+        <link type="application/atom+xml" rel="self" href="https://github.com/gessocms/gessocms/releases.atom"/>
+        <title>Release notes from gessocms</title>{entries}</feed>"#
+    )
+}
+
+/// Stands in for GitHub: gives this answer, and keeps what it was asked.
+struct StandIn {
+    answer: Arc<Mutex<(StatusCode, String)>>,
+    asked: Arc<Mutex<Vec<String>>>,
+    url: String,
+}
+
+impl StandIn {
+    async fn start() -> Self {
+        let answer = Arc::new(Mutex::new((StatusCode::OK, feed(&[]))));
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let (says, keeps) = (answer.clone(), asked.clone());
+        let router = axum::Router::new().fallback(move |request: axum::extract::Request| {
+            let (says, keeps) = (says.clone(), keeps.clone());
+            async move {
+                let (parts, body) = request.into_parts();
+                let body = axum::body::to_bytes(body, 1 << 20).await.unwrap();
+                let whole = format!(
+                    "{} {} {:?} {}",
+                    parts.method,
+                    parts.uri,
+                    parts.headers,
+                    String::from_utf8_lossy(&body)
+                );
+                keeps.lock().unwrap().push(whole);
+                says.lock().unwrap().clone()
+            }
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/releases.atom", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, router).await });
+        Self { answer, asked, url }
+    }
+
+    fn says(&self, status: u16, text: String) {
+        *self.answer.lock().unwrap() = (StatusCode::from_u16(status).unwrap(), text);
+    }
+
+    fn asked(&self) -> usize {
+        self.asked.lock().unwrap().len()
+    }
+}
+
+const DAY: i64 = 24 * 3_600_000;
+
+#[tokio::test]
+async fn nobody_is_asked_for_updates_until_an_owner_wants_it() {
+    let github = StandIn::start().await;
+    let url = github.url.clone();
+    let app = App::with(|c| c.host.updates_test_url = Some(url)).await;
+    let owner = app.person("olga", "owner").await;
+    let editor = app.person("ed", "editor").await;
+    let now = gesso_db::now_ms();
+    let look = |days: i64| super::chores::once(&app.state, now + days * DAY);
+
+    let view = owner.get("/updates").await.expect(200).json();
+    assert_eq!(view["on"], false);
+    assert_eq!(view["news"], Value::Null);
+    let feed_url = "https://github.com/gessocms/gessocms/releases.atom";
+    assert_eq!(view["feed"], feed_url);
+    let host = url::Url::parse(feed_url).unwrap();
+    assert!(super::updates::HOSTS.contains(&host.host_str().unwrap()));
+    for days in 0..3 {
+        look(days).await.unwrap();
+    }
+    editor.get("/updates").await.expect(403);
+    editor
+        .put("/updates", json!({ "on": true }))
+        .await
+        .expect(403);
+    assert_eq!(github.asked(), 0);
+
+    // The first answer comes with switching it on. There is no release.
+    let view = owner.put("/updates", json!({ "on": true })).await;
+    let view = view.expect(200).json();
+    assert_eq!(view["on"], true);
+    assert_eq!(view["newest"], Value::Null);
+    assert_eq!(view["problem"], Value::Null);
+    assert!(view["news"]["readAt"].as_i64().unwrap() >= now, "{view}");
+    assert_eq!(github.asked(), 1);
+
+    // One request, which says nothing about this site or its version.
+    let asked = github.asked.lock().unwrap()[0].clone();
+    assert!(asked.starts_with("GET /releases.atom "), "{asked}");
+    let told = asked.to_lowercase().replace("127.0.0.1", "");
+    for word in [gesso_core::VERSION, "cookie", "referer", "olga", "origin"] {
+        assert!(!told.contains(word), "{word} in {asked}");
+    }
+
+    // Once a day, also after many looks.
+    let due = look(0).await.unwrap().unwrap();
+    assert!(due > now + DAY / 2 && due <= gesso_db::now_ms() + DAY);
+    look(0).await.unwrap();
+    assert_eq!(github.asked(), 1);
+    look(2).await.unwrap();
+    until(|| github.asked() == 2).await;
+    look(2).await.unwrap();
+    assert_eq!(github.asked(), 2);
+
+    // Off means off.
+    let off = owner.put("/updates", json!({ "on": false })).await;
+    assert_eq!(off.expect(200).json()["on"], false);
+    look(9).await.unwrap();
+    assert_eq!(github.asked(), 2);
+    let log = owner.get("/audit").await.expect(200).json();
+    let switched = log["entries"].as_array().unwrap().iter();
+    let switched = switched.filter(|e| e["event"] == "updates.check").count();
+    assert_eq!(switched, 2, "{log}");
+}
+
+async fn until(done: impl Fn() -> bool) {
+    for _ in 0..200 {
+        if done() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("it did not happen");
+}
+
+#[tokio::test]
+async fn owners_and_monitors_hear_of_a_fix_and_only_of_what_is_newer() {
+    let github = StandIn::start().await;
+    let url = github.url.clone();
+    let app = App::with(|c| c.host.updates_test_url = Some(url)).await;
+    let owner = app.person("olga", "owner").await;
+    let editor = app.person("ed", "editor").await;
+    let home = format!("/sites/{}/home", crate::testkit::SITE);
+    let again = || async {
+        owner.put("/updates", json!({ "on": false })).await;
+        let on = owner.put("/updates", json!({ "on": true })).await;
+        on.expect(200).json()
+    };
+
+    // The one that runs, an older one, and one for trying out.
+    let own = format!("v{}", gesso_core::VERSION);
+    let fix = "<h3>Security</h3><ul><li>x</li></ul>";
+    github.says(
+        200,
+        feed(&[("v99.0.0-rc.1", fix), (own.as_str(), fix), ("v0.0.0", fix)]),
+    );
+    let view = again().await;
+    assert_eq!(view["newest"], gesso_core::VERSION);
+    assert_eq!(view["news"]["newer"], Value::Null);
+    assert_eq!(view["news"]["security"], false);
+    let shown = owner.get(&home).await.expect(200).json();
+    assert_eq!(shown["update"], Value::Null);
+
+    // A newer one without a fix is news, and no problem.
+    let talk = "<h3>Added</h3><p>Security is a word in the text.</p>";
+    github.says(200, feed(&[("v98.0.0", talk)]));
+    assert_eq!(again().await["news"]["security"], false);
+    let shown = owner.get(&home).await.expect(200).json();
+    assert_eq!(shown["update"]["newer"], "98.0.0");
+    let health = super::health::look(&app.state).await.unwrap();
+    assert!(!health.problems.contains(&"update"));
+
+    // The fix is in a version between, so whoever is behind needs it.
+    let heading =
+        r#"<div class="markdown-heading"><h3 class="heading-element">Security</h3></div>"#;
+    github.says(200, feed(&[("v98.0.0", talk), ("v97.1.0", heading)]));
+    let view = again().await;
+    assert_eq!(view["newest"], "98.0.0");
+    assert_eq!(view["news"]["security"], true);
+    let shown = owner.get(&home).await.expect(200).json();
+    assert_eq!(shown["update"]["security"], true);
+    let shown = editor.get(&home).await.expect(200).json();
+    assert_eq!(shown["update"], Value::Null);
+    let health = super::health::look(&app.state).await.unwrap();
+    assert!(health.problems.contains(&"update"));
+    assert!(super::health::gauges(&health).contains("gesso_ok{part=\"update\"} 0"));
+
+    // What was known stays when nobody answers, or something else does.
+    let later = |days: i64| super::chores::once(&app.state, gesso_db::now_ms() + days * DAY);
+    let nothing = || (404, "Not Found".to_owned(), "missing");
+    let page = "<html><p>sign in</p></html>".to_owned();
+    let cut = feed(&[]).replace("</feed>", "");
+    let answers = [
+        nothing(),
+        (200, page, "unreadable"),
+        // Each one gives another reason than the one before, so it is seen.
+        nothing(),
+        (200, cut, "unreadable"),
+        nothing(),
+        (302, String::new(), "unreadable"),
+    ];
+    for (day, (status, text, problem)) in (2..).step_by(2).zip(answers) {
+        github.says(status, text);
+        later(day).await.unwrap();
+        let mut view = Value::Null;
+        for _ in 0..200 {
+            view = owner.get("/updates").await.expect(200).json();
+            if view["problem"] == problem {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert_eq!(view["problem"], problem, "{view}");
+        assert_eq!(view["news"]["security"], true, "{view}");
+    }
 }

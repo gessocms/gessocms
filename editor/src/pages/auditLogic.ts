@@ -125,6 +125,7 @@ const NAMES: Record<string, string> = {
   'site.moved': t('pages.auditLogic.site_moved_here'),
   'site.switch': t('pages.auditLogic.site_switched'),
   'audit.keep': t('pages.auditLogic.time_the_log_is_kept'),
+  'updates.check': t('pages.auditLogic.look_for_new_versions'),
   'site.policy': t('pages.auditLogic.approval_rule_changed'),
   'site.facts': t('pages.auditLogic.details_put_in'),
   'site.facts.undo': t('pages.auditLogic.details_taken_out'),

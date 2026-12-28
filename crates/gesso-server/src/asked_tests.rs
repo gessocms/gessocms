@@ -964,6 +964,7 @@ const OWNERS_ONLY: &[(&str, &str, &str)] = &[
     ("forms/mod.rs", "remove_submissions", "`erase` asks"),
     ("forms/mod.rs", "submissions", READS),
     ("host/switch.rs", "show", READS),
+    ("host/updates.rs", "show", READS),
     ("mail.rs", "read", READS),
     ("mail.rs", "test", "writes to the address of whoever asks"),
     ("webhooks/routes.rs", "deliveries", READS),

@@ -37,6 +37,7 @@ mod xml;
 
 pub use blocks::MAX_BLOCK;
 pub use bundle::*;
+pub(crate) use feed::releases;
 pub use fetch::{
     downloads, fetch, fetch_document, unpack, Download, FetchError, FetchOptions, FileResult,
     MaxFile, OnProgress, Progress, Stored,

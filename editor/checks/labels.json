@@ -1897,6 +1897,10 @@
       "means": "Move an entry of a list in a block one place up."
     },
     {
+      "label": "Updates of Gesso",
+      "means": "The part of Backups that says which version runs and whether there is a newer one."
+    },
+    {
       "label": "Updating your site",
       "means": "The time zone is being stored."
     },

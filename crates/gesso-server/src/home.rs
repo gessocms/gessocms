@@ -63,6 +63,10 @@ struct Home {
     next: Vec<Work>,
     /// What head office planned for many locations, the next ones first.
     many: Vec<serde_json::Value>,
+    /// A newer Gesso, for those who look after the server, where an owner lets
+    /// it look for one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    update: Option<crate::host::updates::News>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -136,7 +140,12 @@ async fn home(
         drafts: Vec::new(),
         next: Vec::new(),
         many: Vec::new(),
+        update: None,
     };
+    if user.0.access().can(Permission::ManageSettings) {
+        let news = crate::host::updates::news(&mut *conn).await?;
+        out.update = news.filter(|news| news.newer.is_some());
+    }
     let most = if asked.all { MOST } else { FEW };
     for row in edited {
         if out.drafts.len() == most {

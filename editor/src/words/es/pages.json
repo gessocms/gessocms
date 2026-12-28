@@ -1877,6 +1877,10 @@
     "Everything is being deleted",
     "Se está eliminando todo"
   ],
+  "Host.fix_out": [
+    "Gesso {version} is out. It fixes a security problem, so update soon.",
+    "Ya salió Gesso {version}. Corrige un problema de seguridad, así que actualiza pronto."
+  ],
   "Host.for": [
     "For",
     "Durante"
@@ -1893,9 +1897,21 @@
     "Forms on the site take no messages in that time either.",
     "En ese tiempo, los formularios del sitio tampoco aceptan mensajes."
   ],
+  "Host.how_to_update": [
+    "How to update",
+    "Cómo actualizar"
+  ],
+  "Host.it_asks_github": [
+    "This server then asks GitHub for the list of versions. It sends nothing about your site and installs nothing. Whoever looks after the server sees a note on Home when there is one.",
+    "Este servidor le pide entonces a GitHub la lista de versiones. No envía nada sobre tu sitio y no instala nada. Quien se ocupa del servidor ve un aviso en Inicio cuando hay una."
+  ],
   "Host.keep_entries": [
     "Keep entries",
     "Guardar registros"
+  ],
+  "Host.last_looked": [
+    "Last list: {when}",
+    "Última lista: {when}"
   ],
   "Host.let_somebody_in": [
     "Let somebody in",
@@ -1920,6 +1936,10 @@
   "Host.look_and_change_nothing": [
     "look, and change nothing",
     "mirar, sin cambiar nada"
+  ],
+  "Host.look_once_a_day": [
+    "Look for a new version once a day",
+    "Buscar una versión nueva una vez al día"
   ],
   "Host.make_a_backup_for_another": [
     "Make a backup for another server",
@@ -1949,6 +1969,18 @@
     "Name of the site",
     "Nombre del sitio"
   ],
+  "Host.new_versions": [
+    "Updates of Gesso",
+    "Actualizaciones de Gesso"
+  ],
+  "Host.no_answer_from_github": [
+    "GitHub gave no list the last time. Gesso asks again tomorrow.",
+    "GitHub no dio ninguna lista la última vez. Gesso vuelve a preguntar mañana."
+  ],
+  "Host.no_release_yet": [
+    "There is no release of Gesso yet.",
+    "Todavía no hay ninguna versión publicada de Gesso."
+  ],
   "Host.nobody_can_change_anything": [
     "Nobody can change anything",
     "Nadie puede cambiar nada"
@@ -1957,6 +1989,10 @@
     "Notice",
     "Aviso"
   ],
+  "Host.only_an_owner_can_switch": [
+    "Only an owner can switch this on or off.",
+    "Solo un propietario puede activarlo o desactivarlo."
+  ],
   "Host.open_the_first_screen": [
     "Open the first screen",
     "Abrir la primera pantalla"
@@ -1964,6 +2000,10 @@
   "Host.or_leave_it_empty_and": [
     "Or leave it empty and use your passkey.",
     "O déjala vacía y usa tu clave de acceso."
+  ],
+  "Host.or_put_this_into_a": [
+    "Or follow the versions in a feed reader:",
+    "O sigue las versiones en un lector de feeds:"
   ],
   "Host.pages_pictures_people_their_passwords": [
     "Pages, pictures, people, their passwords and all settings move. Passkeys do not work at another address, and everybody signs in again.",
@@ -2021,6 +2061,10 @@
     "This cannot be undone. Download a backup first if you may need something again.",
     "Esto no se puede deshacer. Descarga antes una copia de seguridad si quizá necesites algo de nuevo."
   ],
+  "Host.this_is_version": [
+    "This is version {version}. Gesso does not update itself, and tells you about new versions only if you want that here.",
+    "Esta es la versión {version}. Gesso no se actualiza solo, y solo avisa de versiones nuevas si lo pides aquí."
+  ],
   "Host.this_part_couldnt_be_loaded": [
     "This part couldn’t be loaded.",
     "No se pudo cargar esta parte."
@@ -2028,6 +2072,10 @@
   "Host.type_it_as_it_is": [
     "Type it as it is in the settings.",
     "Escríbelo como está en los ajustes."
+  ],
+  "Host.version_out": [
+    "Gesso {version} is out.",
+    "Ya salió Gesso {version}."
   ],
   "Host.visitors_read_it_and_so": [
     "Visitors read it, and so does everybody in the editor. A copy of the site at another host stays online.",
@@ -2052,6 +2100,10 @@
   "Host.whoever_runs_this_server_has": [
     "Whoever runs this server has closed it too. Only they can open that again.",
     "Quien administra este servidor también lo cerró. Solo esa persona puede abrirlo de nuevo."
+  ],
+  "Host.you_have_the_newest": [
+    "You have the newest version.",
+    "Tienes la versión más nueva."
   ],
   "Host.your_password": [
     "Your password",
@@ -6428,6 +6480,10 @@
   "auditLogic.link_to_a_new_password": [
     "Link to a new password asked for by mail",
     "Enlace para una contraseña nueva pedido por correo"
+  ],
+  "auditLogic.look_for_new_versions": [
+    "Look for new versions switched on or off",
+    "Búsqueda de versiones nuevas activada o desactivada"
   ],
   "auditLogic.n_block": [
     {

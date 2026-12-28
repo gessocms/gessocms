@@ -257,6 +257,12 @@ There is no release yet. This is what the first one will contain.
 
 ### Security
 
+- An owner can let Gesso look for a new version once a day. It is off until then,
+  asks only GitHub for the list of releases, and says nothing about the site. Home
+  and `/healthz/details` then say when a version fixes a security problem.
+- Every crate forbids `unsafe` code, the one that reads uploaded pictures too, and
+  a test looks at each. The page about security names every request that Gesso
+  sends to another server.
 - Releases will be signed, with a list of everything that is inside the
   program. `install.sh` checks the checksum, and the signature when cosign is
   installed. It does not replace a newer Gesso with an older one.

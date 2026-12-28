@@ -35,7 +35,15 @@ docker compose -f deploy/docker-compose.yml up -d
 5. **Look at the site and at the editor**
    `gesso --version` says which one it is.
 
-Gesso never looks for updates by itself, because it contacts nobody on its own. To hear of a new version, watch the repository on GitHub.
+## Hear of a new version
+
+Security fixes come only in the newest version, so somebody has to know when there is one. There is no release of Gesso yet. Choose one of these today, and you hear of the first one too:
+
+- **Let Gesso look.** Open **Settings**, then **Backups**, and switch on **Look for a new version once a day**. Only an owner can do that, and it is off until then. When there is a newer version, a note stands on **Home** for people who may change the settings, and it says whether the version fixes a security problem. `/healthz/details` reports such a fix as well, see [What the answer says](@/run/monitor.md#what-the-answer-says).
+- **Use a feed reader.** The address is `https://github.com/gessocms/gessocms/releases.atom`. It is the same list.
+- **Let GitHub write to you.** Choose **Watch** on the [repository](https://github.com/gessocms/gessocms), then **Custom**, **Releases** and **Security alerts**. That needs an account there.
+
+With the check on, the server asks this one address once a day, and once when you switch it on. GitHub sees the internet address of your server, as with every request. The request does not say which site it is or which version you have. Gesso reads only the numbers of the versions and whether their notes have a part named **Security**. It loads and installs nothing, and it takes no text and no link from the answer. If GitHub does not answer, it asks again the next day.
 
 ## Go back to the version before
 

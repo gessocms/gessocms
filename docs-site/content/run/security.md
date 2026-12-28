@@ -117,6 +117,7 @@ Gesso contacts nobody unless somebody set up or asked for one of these. `gesso -
 | AI apps | The address that describes the app | A signed-in person opens the page that connects it |
 | Pictures and files that an app suggests | The address in the suggestion | A person asks to see the picture, or keeps the suggestion |
 | The address of your own site | Your `GESSO_ORIGIN` | Somebody opens the page that connects apps |
+| New versions of Gesso | `github.com`, for the [list of releases](@/run/update.md#hear-of-a-new-version) | Once a day, if an owner switched it on. It is off until then |
 | Brand network | Head office and its locations | The network is set up |
 
 All of them go through one place in the program, and a test looks for connections that do not. An address that somebody entered has to be public. `--allow-local-ai`, `--allow-local-sso` and `--brand-local` make an exception for one of them each, and so does a mail server that is set where Gesso is started.
@@ -203,7 +204,7 @@ The server key is `GESSO_SECRET` when you set it. Otherwise Gesso creates `{data
 
 **Egress allowlist for AI.** In the binary. A prompt is sent only to the official host for the saved provider, or to a configured custom OpenAI-compatible URL, after DNS is resolved. Private, loopback, link-local, metadata and other special-purpose addresses are rejected. Redirects are not followed. `--allow-local-ai` / `GESSO_ALLOW_LOCAL_AI` opts a self-hosted process into loopback and RFC1918 LAN for custom endpoints only; metadata and link-local stay blocked. `GESSO_AI_TEST_BASE_URL` can point tests at a loopback mock; an HTTP request cannot set it.
 
-**Import.** An import does fetch from other websites: the pictures and files that an export names, a feed, or the public pages of a WordPress site. It asks only hosts that a person confirmed or addresses they entered, and only public addresses, checked again for every redirect. Files are checked like uploads. See [Bring your old site](@/run/import.md).
+**Import.** An import does fetch from other websites: the pictures and files that an export names, a feed, or the public pages of a WordPress site. It asks only hosts that a person confirmed or addresses they entered, and only public addresses, checked again for every redirect. Files are checked like uploads. See [All about importing](@/run/import.md).
 
 **Web fonts.** Saving a web font fetches its stylesheet and files from Google Fonts, Bunny Fonts or Fontshare, over HTTPS, with the same address checks. Only WOFF2 files and checked `@font-face` values are kept. Adobe does not allow copies of its fonts, so the browsers of visitors load those from Adobe. If a font cannot be fetched, pages link to its service until it can, and the editor says so.
 

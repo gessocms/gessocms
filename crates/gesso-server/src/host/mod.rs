@@ -9,6 +9,7 @@ pub(crate) mod health;
 pub mod leave;
 pub(crate) mod moving;
 pub(crate) mod switch;
+pub(crate) mod updates;
 
 use crate::config::Secret;
 
@@ -88,6 +89,10 @@ pub struct HostConfig {
     /// you run a changed version: the licence asks you to offer its source.
     #[arg(long, env = "GESSO_SOURCE_URL", value_name = "ADDRESS")]
     pub source_url: Option<String>,
+
+    /// Ask this address for the list of releases instead of GitHub. Test-only.
+    #[arg(long, env = "GESSO_UPDATES_TEST_URL", hide = true)]
+    pub updates_test_url: Option<String>,
 }
 
 /// The mail settings of the server, complete.

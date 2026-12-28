@@ -142,6 +142,10 @@ Notes:
 
 For a server, use Docker Compose as in [Put your site on the internet](@/run/internet.md).
 
+## Hear of security fixes
+
+Gesso does not update itself. Subscribe to `https://github.com/gessocms/gessocms/releases.atom` in a feed reader, or let your Gesso look once a day: [Hear of a new version](@/run/update.md#hear-of-a-new-version) has both.
+
 ## Good to know
 
 The process binds `127.0.0.1`, which is the same machine as `localhost`, but browsers treat them as different sites. Use `http://localhost:4848`. If you later add a passkey, the default `--origin` is `http://localhost:4848` and `--rp-id` is `localhost`; a passkey created on `localhost` will not work on `127.0.0.1`.

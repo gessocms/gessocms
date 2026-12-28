@@ -227,7 +227,8 @@ declare -A ON_DEMAND=(
   # Tells about releases, end dates, due dates and texts that colleagues suggest, and hears of them at once (0.9 KB).
   # Leads to the questions of locations (0.1 KB, shared).
   # Lists planned changes for many locations with what goes live next (0.3 KB).
-  ["${DIST}/assets/home.js"]="${HOME_BUDGET_BYTES:-15488}"
+  # Leads to host.js when a newer Gesso is out (0.2 KB).
+  ["${DIST}/assets/home.js"]="${HOME_BUDGET_BYTES:-15744}"
   # Links its own styles (1.3 KB), which used to be in the initial CSS. For pages and items.
   # Deletes what a guest began, after asking (0.2 KB).
   ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-6016}"
@@ -659,7 +660,8 @@ declare -A ON_DEMAND=(
   # more about suggestions and names their places (0.7 KB).
   # The log that it shares names keys, releases, roles, languages and add-ons (0.5 KB).
   # Shares the names of all events, those of locations and a brand network too (0.4 KB).
-  ["${DIST}/assets/host.js"]="${HOST_BUDGET_BYTES:-16256}"
+  # Whether there is a newer Gesso, and the switch for that (0.7 KB).
+  ["${DIST}/assets/host.js"]="${HOST_BUDGET_BYTES:-16960}"
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-10112}"
   # Publishing asks for approval or a reason, and says when the draft changed. A new page can be
   # drafted by the AI (0.3 KB).

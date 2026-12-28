@@ -14,6 +14,12 @@ Include what you found, how to reproduce it, the version or commit, and what an 
 
 Security fixes land on `main` and in a new patch release of the newest minor version. Before 1.0 there is no second supported line. See [docs/RELEASING.md](docs/RELEASING.md).
 
+There is no release yet. To hear of the first one and of every fix after it, put this address into a feed reader:
+
+    https://github.com/gessocms/gessocms/releases.atom
+
+GitHub can also write to you: **Watch**, **Custom**, then **Releases** and **Security alerts**. And an owner can let Gesso itself [look once a day](https://docs.gessocms.com/run/update/#hear-of-a-new-version). That is off until somebody switches it on, and tells nobody anything about the site.
+
 ## How we think about security
 
 - The public site is finished files. If only those are served, from [a host](https://docs.gessocms.com/run/hosts/) or by a web server from the [published folder](https://docs.gessocms.com/run/proxy/#serve-the-finished-folder), there is very little to attack there. In the [deployment that we recommend](https://docs.gessocms.com/run/internet/), the same Gesso that gives out the files also has the editor, the forms and the API. The web server in front answers for the editor at its own name only.

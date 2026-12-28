@@ -690,11 +690,12 @@ Cloudflare: `accountId`, `project`. Workers: `accountId`, `script`, optional `bu
 
 ### Running a server
 
-Owner-only. `proof` is `{ "currentPassword" }` or `{ "assertion" }` of a passkey.
+Owner-only, except where it says otherwise. `proof` is `{ "currentPassword" }` or `{ "assertion" }` of a passkey.
 
 | Method | Path | Notes |
 | --- | --- | --- |
 | `GET`/`PUT` | `/switch` | `{ "readOnly", "offline", "message" }`. `host` has what was switched on the server. While it is read-only, writes get 503 `read_only`, except those that take access away and the visits of support, and tools of `/mcp` that change something answer with an error that begins with `read_only`; while it is offline, the site answers 503. |
+| `GET`/`PUT` | `/updates` | `{ "on" }`, for the [daily look](@/run/update.md#hear-of-a-new-version) for a newer Gesso. Reading needs `manageSettings`, and changing it an owner. Switching it on looks at once. `{ "on", "maySwitch", "feed", "version", "newest", "problem", "news": { "newer", "security", "readAt" } }`, where `problem` is `null`, `missing`, `unreachable` or `unreadable` |
 | `POST` | `/backups/with-key` | The proof as body. A backup that has the key to its saved passwords in it. |
 | `POST` | `/erase` | `{ "name", "proof" }`, with the name of the site. **202** `{ "setupToken" }`, and the server starts again, empty. |
 

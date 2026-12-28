@@ -411,6 +411,7 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
         .merge(crate::policy::routes())
         .merge(crate::audit::router())
         .merge(crate::host::switch::router())
+        .merge(crate::host::updates::router())
         .merge(crate::host::erase::router())
 }
 
