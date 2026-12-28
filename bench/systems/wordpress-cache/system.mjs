@@ -13,6 +13,7 @@ export default {
   settings: [
     ...wordpress.settings.slice(0, 3),
     "Cache Enabler writes finished pages, compressed too, and nginx sends them without PHP",
+    "384 MB of the 2 GB for nginx and 896 for PHP, and not 128 and 1,152: the kernel keeps the files of the cache",
     "a change removes the page of the post and the lists (its own setting)",
   ],
 

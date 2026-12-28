@@ -7,9 +7,14 @@ services:
     volumes:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - files:/var/www/html:ro
+    # See ../wordpress-nginx-cache/compose.yml.
+    mem_limit: 384m
+    memswap_limit: 384m
     ports: !override ["127.0.0.1:4902:80"]
   php:
     extends: { file: ../wordpress/compose.yml, service: php }
+    mem_limit: 896m
+    memswap_limit: 896m
   cli:
     extends: { file: ../wordpress/compose.yml, service: cli }
   db:

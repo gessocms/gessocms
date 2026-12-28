@@ -9,11 +9,12 @@ import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { NOWHERE, signedOut } from "./lib/offline.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const { values: flags, positionals: names } = parseArgs({ allowPositionals: true, options: { zola: { type: "string" } } });
-const nowhere = ["http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY"].flatMap((name) => ["--build-arg", `${name}=http://127.0.0.1:9`]);
-const build = (name, ...more) => execFileSync("docker", ["build", "--pull=false", ...nowhere, "--tag", `bench/${name}:local`, ...more], { cwd: `${here}systems`, stdio: "inherit" });
+signedOut();
+const build = (name, ...more) => execFileSync("docker", ["build", "--pull=false", ...NOWHERE, "--tag", `bench/${name}:local`, ...more], { cwd: `${here}systems`, stdio: "inherit" });
 const all = {
   astro: () => build("astro", "--file", "astro/Dockerfile", "."),
   emdash: () => build("emdash", "emdash"),

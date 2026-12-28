@@ -18,6 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { NOWHERE, signedOut } from "./lib/offline.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const root = path.resolve(here, "..");
@@ -37,11 +38,10 @@ const git = (...words) => execFileSync("git", words, { cwd: root, encoding: "utf
 if (flags.here && flags.lean) throw new Error("--here or --lean");
 const commit = git("rev-parse", flags.commit);
 
-// The Dockerfile until it takes the source. Names of images that are here already. A
-// dead address as proxy: a step that is not in the cache of Docker fails, and loads nothing.
+// The Dockerfile until it takes the source.
+signedOut();
 const [tools] = readFileSync(`${root}/Dockerfile`, "utf8").split("\nCOPY Cargo.toml Cargo.lock");
-const nowhere = ["http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY"].flatMap((name) => ["--build-arg", `${name}=http://127.0.0.1:9`]);
-run("docker", ["build", "--quiet", "--target", "builder", "--tag", "bench/gesso-tools:local", ...nowhere, "--file", "-", "."], { input: tools });
+run("docker", ["build", "--quiet", "--target", "builder", "--tag", "bench/gesso-tools:local", ...NOWHERE, "--file", "-", "."], { input: tools });
 
 // The files of the commit, and not what lies in the folder.
 const folder = mkdtempSync(`${here}out/source-`);

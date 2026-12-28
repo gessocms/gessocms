@@ -25,8 +25,8 @@ The real run measures every system with 500 posts, and then every system with 10
 each size all of them are filled first, and then there are three rounds, in which each
 system starts, is left alone, is asked, and stops again before the next one. Every second
 round goes backwards and another system is first each time, so that a computer that gets
-warm or busy is no advantage for one of them. It takes TIME hours, and nothing else should
-run meanwhile. `results/<time>/` then has a file for each system and size with every
+warm or busy is no advantage for one of them. It takes about six hours, and nothing else should
+run meanwhile (on a Mac, `caffeinate -i node run.mjs …` keeps it awake). `results/<time>/` then has a file for each system and size with every
 single number, `save-speed.json`, and the tables made from them in `README.md`.
 
 A run loads the images of the systems from Docker Hub, packages from npm and
@@ -46,14 +46,17 @@ line when it is ready, and ends with its input.
 would load something then says what it needs and is left out: the results name it.
 
 ```sh
-node program.mjs                          # the Gesso of this commit for Linux: out/gesso-linux
+node program.mjs [--here]                 # the Gesso of this commit for Linux: out/gesso-linux
 node offline.mjs --zola <zola-v0.23.6-….tar.gz>
 node run.mjs all --built --linux out/gesso-linux --browser <Chromium> --files <folder>
 ```
 
 - `program.mjs` builds Gesso with the tools and settings of the Dockerfile and the crates
-  that `cargo fetch` has put on this computer. Its last step needs about 8 GB of memory in
-  Docker. With `--lean` 6 GB are enough, and the results say that it is not what ships.
+  that `cargo fetch` has put on this computer. Its last step needs more than the 7.65 GB of
+  memory that Docker has on many computers. With `--here` the Rust of this computer compiles,
+  in the same version, and only the C and the last link happen in the container (arm64 only).
+  With `--lean` 6 GB are enough, and the results say that it is not what ships.
+  What it compiled stays in `out/here`, or in the Docker volumes `bench-gesso-*`, for the next time.
 - `offline.mjs` builds the other images from what Docker has kept of earlier builds. A step
   that would load something fails.
 - `--linux <gesso>` puts that program into the container of Gesso. The results have its
@@ -73,7 +76,7 @@ visitors counted meanwhile.
 | `gesso` | Gesso, built from this checkout | yes | yes |
 | `wordpress` | WordPress, no page cache | yes | yes |
 | `wordpress-cache` | The same with Cache Enabler, served by nginx | yes | |
-| `wordpress-nginx-cache` | The same with the cache of nginx, and no plugin | yes | |
+| `wordpress-nginx-cache` | The same with the cache of nginx, and no plugin from elsewhere | yes | |
 | `wordpress-mariadb` | WordPress with MariaDB and not MySQL, both as they come | yes | yes |
 | `ghost` | Ghost | yes | yes |
 | `emdash` | EmDash on Node | yes | |
@@ -163,8 +166,8 @@ data also has what `docker stats` shows (`withFilesMiB`).
 - EmDash and Directus send plain text. A server or CDN in front would pack it.
 - Docker on a Mac runs in a virtual machine. Its cores are not cores of the Mac:
   macOS decides which of its fast or slow ones they get.
-- nginx cannot forget one page of its cache without another module, so in
-  `wordpress-nginx-cache` a page counts as new for one second, and a change takes that long.
+- nginx cannot forget one page of its cache without another module. In
+  `wordpress-nginx-cache` a few lines of ours make it ask for the changed pages again.
 - `astro` and `static` measure a rebuild of the whole site on the same computer. Nobody can
   edit it in a browser, so they show what is possible and are no rivals.
 - Speed is one reason to choose a system. Plugins, themes, people who know it
@@ -199,6 +202,8 @@ Each of these made another system look worse than it is, or Gesso better:
   a container, and reading the posts from a folder of the Mac.
 - The time until an editor is open was only looked at every half second after a while, and
   an empty field counted as one with its text.
+- WordPress with the cache of nginx kept each page for one second only. With 1,000 posts
+  hardly any was asked for twice in that time, and the cache was no help.
 - The first look at an editor after a start was slower than the next, as the server had
   to load it. It is opened once before it is measured now.
 - EmDash was not in the table of the editors, as people sign in with a passkey there.
