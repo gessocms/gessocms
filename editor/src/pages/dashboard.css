@@ -222,21 +222,22 @@
 .library-tools > * { max-width: 100%; }
 .library-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-6); }
 .library-tools .search-box { position: relative; flex: 1 1 220px; max-width: 420px; margin-right: auto; }
-.library-tools .search-box svg { position: absolute; top: 12px; left: 12px; color: var(--muted); pointer-events: none; }
+.library-tools .search-box svg { position: absolute; top: 50%; left: 12px; color: var(--muted); transform: translateY(-50%); pointer-events: none; }
 .workspace .library-tools .search-box input { width: 100%; padding-left: 38px; }
 .library-tools .view-toggle button { display: grid; padding: 8px; }
 .page-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: var(--space-8) var(--space-6); }
 .page-card { position: relative; min-width: 0; }
-.page-card > a { display: block; min-width: 0; color: inherit; text-decoration: none; }
+.page-card > a { container: card / inline-size; display: block; min-width: 0; color: inherit; text-decoration: none; }
 .thumbnail { position: relative; display: grid; place-items: center; overflow: hidden; aspect-ratio: 16/10; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--wash); color: var(--muted); }
 .thumbnail iframe { position: absolute; width: 225%; height: 225%; border: 0; inset: 0 auto auto 0; transform-origin: top left; transform: scale(.444445); pointer-events: none; }
 .page-card > a:hover .thumbnail { border-color: var(--line-strong); }
 .page-card > a:hover strong { text-decoration: underline; text-underline-offset: 3px; }
-.card-meta { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px var(--space-3); padding: 10px 0 0; }
+.card-meta { display: grid; grid-template-columns: fit-content(50%) minmax(0, 1fr); align-items: center; gap: 2px var(--space-3); padding: 10px 0 0; }
 .card-meta strong { overflow: hidden; font-size: .9375rem; font-weight: var(--medium); text-overflow: ellipsis; white-space: nowrap; }
 .card-meta small, .card-meta time { overflow: hidden; color: var(--muted); font-size: var(--text-ui); text-overflow: ellipsis; white-space: nowrap; }
 .card-meta time { text-align: right; }
 .card-state { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.card-state .state { white-space: normal; }
 /* On the picture. With a mouse it comes when somebody is at the card. */
 .workspace .card-menu { position: absolute; top: 8px; right: 8px; border-color: var(--line); background: var(--surface); }
 @media (hover: hover) {
@@ -255,16 +256,25 @@
 .as-list .page-card:hover { background: var(--bg); }
 .as-list .page-card > a { flex: 1; }
 .as-list .card-pick { position: static; flex: none; }
-.as-list .card-meta { grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(120px, 1fr) 150px; padding: 0 0 0 14px; }
+.as-list .card-meta { grid-template-columns: minmax(0, 1.5fr) minmax(0, .9fr) minmax(120px, 1.4fr) 150px; padding: 0 0 0 14px; }
 .as-list .card-meta strong { font-size: var(--text-body); }
 .as-list .card-state { order: 1; justify-content: flex-start; }
 .as-list .card-meta time { order: 2; text-align: left; }
 .workspace .as-list .card-menu { position: static; border-color: transparent; background: none; opacity: 1; }
-@media (max-width: 700px) {
-  .as-list .card-meta { grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-3); padding-block: 8px; }
+/* The width is counted in letters, so that it also holds for people who read with large ones. */
+@container card (max-width: 44em) {
+  .as-list .card-meta { grid-template-columns: fit-content(50%) minmax(0, 1fr); gap: 0 var(--space-3); padding-block: 8px; }
   .as-list .card-meta small { grid-row: 2; }
   .as-list .card-state { order: 0; justify-content: flex-end; }
   .as-list .card-meta time { order: 0; text-align: right; }
+}
+@container card (max-width: 14em) {
+  .card-meta.card-meta { grid-template-columns: minmax(0, 1fr); }
+  .card-meta.card-meta small { grid-row: auto; }
+  .card-meta .card-state.card-state { justify-content: flex-start; }
+  .card-meta.card-meta time { text-align: left; }
+}
+@media (max-width: 700px) {
   .workspace :is(input, select):not([type=checkbox], [type=radio]) { font-size: var(--text-lead); }
 }
 /* Several pages at once. */

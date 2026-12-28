@@ -31,6 +31,7 @@ html:has(.item-screen) { scroll-padding: 112px 0 24px; }
 .item-main { display: grid; gap: var(--space-6); width: 100%; max-width: 760px; min-width: 0; margin-inline: auto; padding-bottom: 80px; }
 .item-side { display: grid; gap: 20px; min-width: 0; padding: 4px 0 80px clamp(0px, 2vw, 24px); border-left: 1px solid var(--line); }
 .item-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-2); }
+.item-facts .state { white-space: normal; }
 .item-facts small { color: var(--muted); font-size: var(--text-caption); }
 .item-title { margin-bottom: -8px; }
 .collections .item-title .title-input { padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none; color: var(--ink); font-size: clamp(1.75rem, 3vw, 2.375rem); font-weight: var(--heading); letter-spacing: -.035em; line-height: 1.2; }

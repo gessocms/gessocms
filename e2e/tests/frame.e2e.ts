@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { checkDays, firstRun, measureFrame, menus, oldAddresses } from '../support/frame.ts';
+import { checkDays, firstRun, largeLetters, measureFrame, menus, oldAddresses } from '../support/frame.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -80,4 +80,9 @@ test('every screen has its title at the same place and one of two widths', { tim
   const { titles, wrong } = await measureFrame(browser(), BIN);
   expect(wrong).toEqual([]);
   for (const places of Object.values(titles)) expect(places).toHaveLength(1);
+});
+
+test('letters twice as large cut no name and no column', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  expect(await largeLetters(browser(), BIN)).toEqual([]);
 });
