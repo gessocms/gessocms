@@ -265,7 +265,14 @@ fn make_pages(
             true => Status::Draft,
             false => Status::Published,
         };
-        let body = richtext::clean(&html, richtext::Options::default(), assets);
+        let body = richtext::clean(
+            &html,
+            richtext::Options {
+                titles: true,
+                autop: false,
+            },
+            assets,
+        );
         let body = table::without_title(body, &title);
         let alias = file.get(&["aliases", "redirect_from"]).cloned();
         for from in table::list(&alias.unwrap_or_default())

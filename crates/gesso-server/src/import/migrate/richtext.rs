@@ -19,6 +19,9 @@ pub struct Options {
     /// Line breaks in the source mean something: a blank line ends the
     /// paragraph. Content between WordPress block comments is exempt.
     pub autop: bool,
+    /// The title of a picture is its caption, as in Markdown. In HTML it is
+    /// mostly the name of the file.
+    pub titles: bool,
 }
 
 /// Clean `html`. Links and pictures are resolved and recorded in `assets`, as
@@ -32,6 +35,7 @@ pub fn clean_nodes(nodes: &[Node], size: usize, options: Options, assets: &mut A
     let mut cleaner = Cleaner {
         assets,
         autop: options.autop,
+        titles: options.titles,
         open_blocks: 0,
         language: None,
         button: None,
@@ -205,6 +209,7 @@ impl Flow {
 struct Cleaner<'a> {
     assets: &'a mut Assets,
     autop: bool,
+    titles: bool,
     /// WordPress block comments around the current position.
     open_blocks: usize,
     /// Language named by the block around a code sample.
@@ -694,11 +699,11 @@ impl Cleaner<'_> {
         if let Some(link) = f.line.want.iter().find(|m| m.tag == "a") {
             html = format!("<a{}>{html}</a>", link.attrs);
         }
+        let title = e.attr("title").map(one_line).unwrap_or_default();
+        let caption = (self.titles && !title.is_empty() && title != one_line(alt))
+            .then(|| markup::escape_text(&title));
         self.flush(f);
-        f.blocks.push(Block::Figure {
-            html,
-            caption: None,
-        });
+        f.blocks.push(Block::Figure { html, caption });
     }
 
     /// A box with an optional caption: picture, gallery, embed, table, quote.
@@ -819,6 +824,14 @@ impl Cleaner<'_> {
             }
         }
         let tag = &e.tag;
+        let first = e.attr("start").filter(|_| tag == "ol").map(str::trim);
+        if let Some(first) = first.filter(|n| *n != "1" && !items.is_empty()) {
+            self.assets.note(
+                NoteKind::Element,
+                &format!("start=\"{first}\""),
+                "This list did not begin with 1. Here it does.",
+            );
+        }
         (!items.is_empty()).then(|| format!("<{tag}>{}</{tag}>", items.concat()))
     }
 
@@ -1409,9 +1422,23 @@ mod tests {
             Some(Url::parse("https://old.example").unwrap()),
             &Limits::default(),
         );
-        let out = clean(html, Options { autop }, &mut assets);
+        let out = clean(
+            html,
+            Options {
+                autop,
+                titles: false,
+            },
+            &mut assets,
+        );
         check(&out).unwrap_or_else(|e| panic!("{e}\nin:  {html}\nout: {out}"));
-        let again = clean(&out, Options { autop: false }, &mut assets);
+        let again = clean(
+            &out,
+            Options {
+                autop: false,
+                titles: true,
+            },
+            &mut assets,
+        );
         assert_eq!(again, out, "not stable for {html}");
         (out, assets.finish().1.finish())
     }
@@ -1710,7 +1737,14 @@ mod tests {
             "y\n\n".repeat(100_000)
         );
         let mut assets = Assets::new(None, &Limits::default());
-        let out = clean(&source, Options { autop: true }, &mut assets);
+        let out = clean(
+            &source,
+            Options {
+                autop: true,
+                titles: true,
+            },
+            &mut assets,
+        );
         check(&out).unwrap();
         assert!(out.len() < source.len() * 5, "{}", out.len());
         assert_eq!(out.matches('y').count(), 100_000);
