@@ -661,7 +661,8 @@ declare -A ON_DEMAND=(
   # The log that it shares names keys, releases, roles, languages and add-ons (0.5 KB).
   # Shares the names of all events, those of locations and a brand network too (0.4 KB).
   # Whether there is a newer Gesso, and the switch for that (0.7 KB).
-  ["${DIST}/assets/host.js"]="${HOST_BUDGET_BYTES:-16960}"
+  # All content as Markdown and JSON to take along (0.2 KB).
+  ["${DIST}/assets/host.js"]="${HOST_BUDGET_BYTES:-17216}"
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-10112}"
   # Publishing asks for approval or a reason, and says when the draft changed. A new page can be
   # drafted by the AI (0.3 KB).

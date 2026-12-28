@@ -71,6 +71,16 @@ pub fn to_markdown(html: &str, form: Form, name: &dyn Fn(&str) -> Option<String>
     Writer::new(name).text(html, form).join("\n\n")
 }
 
+/// `html` as Markdown for other programs: what Markdown has no form for is
+/// written as HTML, and no block is left out. `name` says where a file of the
+/// library is found.
+#[must_use]
+pub fn to_open_markdown(html: &str, form: Form, name: &dyn Fn(&str) -> Option<String>) -> String {
+    let mut writer = Writer::new(name);
+    writer.open = true;
+    writer.text(html, form).join("\n\n")
+}
+
 /// `text` as rich text that may be stored, in the place of `old`. `find` knows
 /// the files of the library by what [`to_markdown`] called them.
 pub fn from_markdown(
@@ -496,6 +506,8 @@ struct Writer<'a> {
     named: RefCell<HashMap<String, Picture>>,
     kept: BTreeMap<String, (String, String)>,
     order: Vec<String>,
+    /// Write HTML where a `keep` would stand.
+    open: bool,
 }
 
 /// Something in a block that Markdown has no form for.
@@ -510,6 +522,7 @@ impl<'a> Writer<'a> {
             named: RefCell::default(),
             kept: BTreeMap::new(),
             order: Vec::new(),
+            open: false,
         }
     }
 
@@ -579,6 +592,9 @@ impl<'a> Writer<'a> {
                 }
             }
         }
+        if self.open {
+            return Some(self.as_html(copy));
+        }
         let mut html = String::new();
         write_stored(&copy, &mut html);
         let what = what_is(part);
@@ -590,6 +606,29 @@ impl<'a> Writer<'a> {
         self.kept.insert(id.clone(), (html, what));
         self.order.push(id);
         Some(text)
+    }
+
+    /// HTML that Markdown leaves alone: without an empty line, which would end
+    /// it, and with the files where they are found.
+    fn as_html(&self, mut pieces: Vec<Piece>) -> String {
+        fn rename(pieces: &mut [Piece], name: &dyn Fn(&str) -> Option<String>) {
+            for piece in pieces {
+                let Piece::Element(el) = piece else { continue };
+                for (key, value) in &mut el.attrs {
+                    if matches!(*key, "src" | "href") {
+                        if let Some(new) = name(&decode(value)) {
+                            value.clear();
+                            crate::escape::escape_attr_into(&new, value);
+                        }
+                    }
+                }
+                rename(&mut el.children, name);
+            }
+        }
+        rename(&mut pieces, self.name);
+        let mut html = String::new();
+        write_stored(&pieces, &mut html);
+        html.replace('\n', "&#10;")
     }
 
     fn blocks(&self, pieces: &[Piece], style: Style, loose: bool) -> Written {

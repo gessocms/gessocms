@@ -108,6 +108,7 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 --         --         --         --         ++         ++         --         --         --         --         GET /api/editor/connect/others
 ++         ++         ++         ++         ++         ++         ++         ++         oo         oo         POST /api/editor/connect/request
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         DELETE /api/editor/connect/{id}
+--         --         --         --         ++         ++         --         --         --         --         GET /api/editor/content.zip
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/dashboard/activity  asks
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/dashboard/calendar  asks
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/dashboard/pages  asks

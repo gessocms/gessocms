@@ -335,6 +335,7 @@ export function MoreBackups({ made: refresh }: { made?: () => void }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [token, setToken] = useState('');
+  const [packing, setPacking] = useState(false);
   const [name, setName] = useState('');
   const proof = useProof();
   const form = useRef<HTMLFormElement>(null);
@@ -360,6 +361,12 @@ export function MoreBackups({ made: refresh }: { made?: () => void }) {
     <div class="confirm-actions"><Button onClick={() => location.assign('/editor/')}>{t('pages.Host.open_the_first_screen')}</Button></div>
   </Dialog>;
   return <>
+    <section class="settings-card">
+      <h2>{t('pages.Host.take_the_content_with_you')}</h2>
+      <p>{t('pages.Host.every_page_and_every_item')}</p>
+      <div class="settings-actions"><a class="g-button" href="/api/editor/content.zip" onClick={() => setPacking(true)}>{t('pages.Host.download_the_content_zip')}</a></div>
+      <p role="status">{packing && t('pages.Host.the_content_is_being_packed')}</p>
+    </section>
     <section class="settings-card">
       <h2>{t('pages.Host.move_to_another_server')}</h2>
       <p>{t('pages.Host.make_a_backup_that_another')}</p>

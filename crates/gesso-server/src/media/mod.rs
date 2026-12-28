@@ -64,15 +64,20 @@ pub(crate) use handlers::{going, remove_files, Item};
 pub use upload::upload_router;
 pub(crate) use upload::{
     content_hash, create_spool, end_ingested, ingest_body, ingest_bytes, ingest_file, ingest_known,
-    is_awaited, rollback_ingested, Ingested,
+    is_awaited, rollback_ingested, Ingested, Spool,
 };
 
 /// The file of a row in the library, as it was stored.
 pub(crate) fn original(dir: &Path, row: &gesso_db::media::Media) -> Option<PathBuf> {
+    original_of(dir, &row.id, &row.ext)
+}
+
+/// [`original`] of the file with this id and ending.
+pub(crate) fn original_of(dir: &Path, id: &str, ext: &str) -> Option<PathBuf> {
     let name = store::FileName {
-        hash: row.id.clone(),
+        hash: id.to_owned(),
         width: None,
-        kind: sniff::Kind::from_ext(&row.ext)?,
+        kind: sniff::Kind::from_ext(ext)?,
     };
     Some(name.path(dir))
 }

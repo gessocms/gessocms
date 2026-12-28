@@ -18,7 +18,7 @@ pub(crate) mod wire;
 
 pub use error::{ApiError, ErrorBody};
 pub(crate) use gate::Source;
-pub(crate) use heavy::{Download, Turn};
+pub(crate) use heavy::Turn;
 pub(crate) use listen::{listen, serve, shutdown_signal};
 pub(crate) use rate_limit::{ip_behind, ip_of, ClientIp};
 pub use rate_limit::{FormLimiter, RateLimiter, SiteLimits};
@@ -306,7 +306,10 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
     let backups = Router::new()
         .nest(
             "/api/editor",
-            with_editor_guard(&state, crate::backup::router()),
+            with_editor_guard(
+                &state,
+                crate::backup::router().merge(crate::takeout::routes()),
+            ),
         )
         .layer(request_timeout(BACKUP_TIMEOUT));
     let uploads = Router::new()

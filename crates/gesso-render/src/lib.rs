@@ -89,7 +89,9 @@ pub use html::{
     fallback_home, page_extras, render_page, render_page_with, PageExtras, RenderOptions,
     RenderedPage, MAX_TREE_DEPTH,
 };
-pub use markdown::{from_markdown, to_markdown, without_kept, Form, MarkdownError, Picture};
+pub use markdown::{
+    from_markdown, to_markdown, to_open_markdown, without_kept, Form, MarkdownError, Picture,
+};
 pub use model::{
     Alternate, CaptionAsset, Collection, CollectionItem, Crumb, FeedLink, FieldValue, FileAsset,
     FontAsset, FontCss, HeadAssets, ImageAsset, ImageVariant, ItemInfo, PageLinks, PageMeta,

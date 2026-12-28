@@ -201,6 +201,7 @@ const NAMES: Record<string, string> = {
   'media.delete': t('pages.auditLogic.ev_media_delete'),
   'site.import': t('pages.auditLogic.ev_site_import'),
   'site.export': t('pages.auditLogic.ev_site_export'),
+  'content.export': t('pages.auditLogic.ev_content_export'),
   'site.mail': t('pages.auditLogic.ev_site_mail'),
   'import.files': t('pages.auditLogic.ev_import_files'),
   'import.start': t('pages.auditLogic.ev_import_start'),

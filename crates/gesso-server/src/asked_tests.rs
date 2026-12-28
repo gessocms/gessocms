@@ -897,6 +897,11 @@ const UNASKED: &[(&str, &str, &str)] = &[
         "asks for the connection and what its person may do",
     ),
     ("suggest/files.rs", "clear", "the server's own work"),
+    (
+        "takeout/mod.rs",
+        "download",
+        "notes a download that begins right away",
+    ),
     ("templates.rs", "apply", "no request leads here"),
     (
         "webhooks/mod.rs",
@@ -967,6 +972,7 @@ const OWNERS_ONLY: &[(&str, &str, &str)] = &[
     ("host/updates.rs", "show", READS),
     ("mail.rs", "read", READS),
     ("mail.rs", "test", "writes to the address of whoever asks"),
+    ("takeout/mod.rs", "download", READS),
     ("webhooks/routes.rs", "deliveries", READS),
     ("webhooks/routes.rs", "event_names", READS),
     ("webhooks/routes.rs", "get_one", READS),

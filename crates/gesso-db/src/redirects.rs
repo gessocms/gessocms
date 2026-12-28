@@ -330,9 +330,16 @@ pub(crate) async fn from_in(
 }
 
 pub async fn list_for_site(pool: &SqlitePool, site_id: &str) -> Result<Vec<Redirect>, DbError> {
+    list_for_site_in(&mut *pool.acquire().await?, site_id).await
+}
+
+pub async fn list_for_site_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+) -> Result<Vec<Redirect>, DbError> {
     let rows: Vec<Row> = sqlx::query_as(select!("ORDER BY r.source"))
         .bind(site_id)
-        .fetch_all(pool)
+        .fetch_all(conn)
         .await?;
     rows.into_iter().map(to_redirect).collect()
 }

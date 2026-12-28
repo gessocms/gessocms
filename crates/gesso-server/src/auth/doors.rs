@@ -269,6 +269,7 @@ const EDITOR: &[Line] = &[
     ("POST", "/deploy/{kind}/now", May(ManageSettings), Whole),
     ("POST", "/erase", Owner, Whole),
     ("GET", "/export.zip", May(Edit), Whole),
+    ("GET", "/content.zip", May(ManageSettings), Whole),
     ("PATCH DELETE", "/fields/{id}", May(ManageSchema), Whole),
     (
         "GET",

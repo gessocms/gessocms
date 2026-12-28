@@ -48,6 +48,7 @@ const OPEN: &[(&str, &str)] = &[
     ("GET", "/api/editor/dashboard/calendar"),
     ("GET", "/api/editor/dashboard/pages"),
     ("GET", "/api/editor/dashboard/summary"),
+    ("GET", "/api/editor/content.zip"),
     ("GET", "/api/editor/export.zip"),
     ("PATCH DELETE", "/api/editor/fields/{id}"),
     ("GET", "/api/editor/imports/{id}"),

@@ -2301,6 +2301,10 @@
       "means": "Go to the screen of an empty server."
     },
     {
+      "label": "Take the content with you",
+      "means": "Title above the download of all content for other systems."
+    },
+    {
       "label": "Move to another server",
       "means": "Title above the backup with the key in it."
     },

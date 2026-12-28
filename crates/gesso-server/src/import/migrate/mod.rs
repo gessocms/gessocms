@@ -19,6 +19,8 @@ mod ghost;
 mod infer;
 mod json;
 mod markdown;
+#[cfg(test)]
+pub(crate) use markdown::front_of;
 mod markup;
 mod notes;
 mod pieces;

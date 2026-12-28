@@ -218,7 +218,10 @@ pub async fn run_cli(config: &Config, args: PublishArgs) -> Result<(), Box<dyn s
     Ok(())
 }
 
-async fn resolve_site(pool: &sqlx::SqlitePool, wanted: Option<&str>) -> Result<Site, PublishError> {
+pub(crate) async fn resolve_site(
+    pool: &sqlx::SqlitePool,
+    wanted: Option<&str>,
+) -> Result<Site, PublishError> {
     let sites = gesso_db::sites::list(pool).await?;
     match wanted {
         Some(w) => sites

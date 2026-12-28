@@ -450,3 +450,31 @@ fn hostile_text_stays_cheap() {
         assert!(start.elapsed().as_secs() < 20, "{unit}");
     }
 }
+
+#[test]
+fn for_other_programs_nothing_is_a_keep() {
+    let film = format!(
+        "<p>Before</p><figure><video src=\"/media/{ID}.mp4\"></video><figcaption>A film</figcaption></figure>\
+         <table><tbody><tr><td colspan=\"2\">Wide</td></tr></tbody></table>\
+         <p><img src=\"/media/{ID}.jpg\" alt=\"A cat\"></p>\
+         <p>Read <a href=\"/media/{ID}.pdf\">the list</a>.</p>"
+    );
+    assert!(md(&film).contains("{{keep "));
+    let name = |src: &str| {
+        let ending = src.strip_prefix(&format!("/media/{ID}."))?;
+        Some(format!("../media/cat.{ending}"))
+    };
+    let text = to_open_markdown(&film, Form::Text, &name);
+    assert!(!text.contains("{{keep"), "{text}");
+    for part in [
+        "Before",
+        "src=\"../media/cat.mp4\"",
+        "A film",
+        "<td colspan=\"2\">Wide</td>",
+        "![A cat](../media/cat.jpg)",
+        "[the list](../media/cat.pdf)",
+    ] {
+        assert!(text.contains(part), "{part} is not in {text}");
+    }
+    assert!(!text.contains("/media/ab"), "{text}");
+}

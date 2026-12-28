@@ -1857,6 +1857,10 @@
     "Done",
     "Concluir"
   ],
+  "Host.download_the_content_zip": [
+    "Download the content (ZIP)",
+    "Baixar o conteúdo (ZIP)"
+  ],
   "Host.end_access_for": [
     "End access for {name}",
     "Encerrar o acesso de {name}"
@@ -1872,6 +1876,10 @@
   "Host.entries_older_than_are_deleted": [
     "Entries older than {asked} are deleted now and from then on. They cannot be brought back, except from a backup.",
     "Registros com mais de {asked} são excluídos agora e daqui em diante. Eles não podem voltar, a não ser a partir de um backup."
+  ],
+  "Host.every_page_and_every_item": [
+    "Every page and every item as Markdown and as JSON, with all pictures and files, in one ZIP that other systems can read. Drafts are in it. To move to another Gesso, make a backup instead.",
+    "Todas as páginas e todos os itens em Markdown e em JSON, com todas as imagens e arquivos, em um ZIP que outros sistemas conseguem ler. Os rascunhos vão junto. Para mudar para outro Gesso, faça um backup."
   ],
   "Host.everything_is_being_deleted": [
     "Everything is being deleted",
@@ -2033,9 +2041,17 @@
     "Setup token",
     "Token de configuração"
   ],
+  "Host.take_the_content_with_you": [
+    "Take the content with you",
+    "Levar o conteúdo com você"
+  ],
   "Host.that_didnt_work_try_again": [
     "That didn’t work. Try again.",
     "Não funcionou. Tente de novo."
+  ],
+  "Host.the_content_is_being_packed": [
+    "The content is being packed. The download begins when that is done, which can take a minute on a large site.",
+    "O conteúdo está sendo compactado. O download começa quando isso terminar, o que pode levar um minuto em um site grande."
   ],
   "Host.the_download_has_started_the": [
     "The download has started. The file is in the list above too.",
@@ -6024,6 +6040,10 @@
   "auditLogic.ev_collection_update": [
     "Content type changed",
     "Tipo de conteúdo alterado"
+  ],
+  "auditLogic.ev_content_export": [
+    "Content downloaded",
+    "Conteúdo baixado"
   ],
   "auditLogic.ev_deploy_configure": [
     "Hosting settings changed",

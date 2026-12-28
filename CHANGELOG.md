@@ -221,6 +221,9 @@ There is no release yet. This is what the first one will contain.
   files until it changes.
 - `gesso backup` and `gesso restore`. For every night there is
   `gesso backup --dir … --keep …`: files with a date, of which the newest stay.
+- All content in one ZIP for other systems: every page and item as Markdown and
+  as JSON, with the pictures and files. In **Settings → Backups**, and as
+  `gesso export`.
 - A whole site also moves to another server
   and back on the first screen, with its pictures, people, passwords and saved
   keys. Passkeys do not work at another address, and AI apps are connected

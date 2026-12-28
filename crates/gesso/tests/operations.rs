@@ -846,6 +846,55 @@ async fn the_backup_of_the_docs_works_night_after_night() {
     }
 }
 
+/// While Gesso runs, and without replacing a file that is there.
+#[tokio::test]
+async fn all_content_is_written_to_a_zip() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    published_site(&data).await.close().await;
+    let out = tmp.path().join("new/folder/content.zip");
+    let (dir, file) = (data.display().to_string(), out.display().to_string());
+    let args = ["export", "--data-dir", &dir, "--out", &file];
+    let done = run(&args);
+    assert!(done.status.success(), "{}", stderr(&done));
+    let said = String::from_utf8_lossy(&done.stdout).into_owned();
+    assert!(said.starts_with("wrote 1 page(s), 0 item(s)"), "{said}");
+    let bytes = fs::read(&out).unwrap();
+    assert!(bytes.starts_with(b"PK"));
+    let holds = |name: &str| {
+        bytes
+            .windows(name.len())
+            .any(|part| part == name.as_bytes())
+    };
+    assert!(["README.txt", "site.json", "pages.json", "media.json"]
+        .iter()
+        .all(|name| holds(name)));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(&out).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600, "drafts are in it");
+    }
+
+    let again = problem(&args);
+    assert!(again.contains("exists already"), "{again}");
+    assert_eq!(fs::read(&out).unwrap(), bytes);
+
+    let nobody = [
+        "export",
+        "--data-dir",
+        &dir,
+        "--out",
+        "x.zip",
+        "--site",
+        "other.test",
+    ];
+    assert!(problem(&nobody).contains("other.test"));
+    assert!(!Path::new("x.zip").exists());
+    let uploads = fs::read_dir(data.join("uploads")).map_or(0, Iterator::count);
+    assert_eq!(uploads, 0, "nothing unfinished stays");
+}
+
 /// A file in the media library that a compressor cannot make smaller.
 fn large_file(data: &Path, bytes: u64) {
     let mut n = 1_u64;
