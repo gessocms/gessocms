@@ -219,6 +219,10 @@
     "Move later",
     "Mover para depois"
   ],
+  "Panels.n_in_a_row": [
+    "{n} in a row",
+    "{n} por linha"
+  ],
   "Panels.name": [
     "Name",
     "Nome"

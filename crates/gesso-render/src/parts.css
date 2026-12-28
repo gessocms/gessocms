@@ -1,5 +1,5 @@
 /* Galleries, callouts, text that folds out and buttons in rich text. Only on pages that have one, after richtext.css. */
-/* The colours of a button are those of the site. The canvas gets these rules from the server: see `whole_stylesheet`. */
+/* The colours of a button are those of the site. The canvas gets these rules from the server: see `draw_shell`. */
 :where(.gesso-rich [data-gallery]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1em;margin:2em 0;padding:0;list-style:none}
 :where(.gesso-rich [data-gallery="2"]){grid-template-columns:repeat(2,minmax(0,1fr))}
 :where(.gesso-rich [data-gallery="4"]){grid-template-columns:repeat(4,minmax(0,1fr))}

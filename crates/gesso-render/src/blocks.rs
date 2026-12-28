@@ -262,15 +262,13 @@ fn waits(node: &RenderNode) -> bool {
     (node.kind == RenderNodeKind::Button && !leads) || node.children.iter().any(waits)
 }
 
-/// Styles of all of them, for the canvas, and of what rich text may show besides:
-/// the canvas has the rest of the rich text styles itself.
+/// Styles of all of them, for the canvas.
 pub(crate) fn whole_stylesheet(buttons: bool) -> String {
     let rules = CSS.lines().filter(|line| !line.starts_with("/*"));
     let rules = rules.filter(move |line| buttons || !line.contains(BUTTON));
     // No script shows them there.
     let shown = [".gesso-modes[hidden]{display:inline-flex}"];
-    let rules = rules.chain(shell::FORM_CSS.lines()).chain(shown);
-    rules.chain(crate::richtext::parts_stylesheet()).collect()
+    rules.chain(shell::FORM_CSS.lines()).chain(shown).collect()
 }
 
 /// Write `node` if it is one of these. `classes` are those of its style and

@@ -552,6 +552,15 @@ describe('styles of the site and shared parts', () => {
     tell({ type: 'gesso:site', site: { siteId: 's', root: null, before: [], after: [], extras: null } });
   });
 
+  it('has the styles of the site, of rich text and of its galleries in the order of a published page', () => {
+    const site = (extras: object | null) => tell({ type: 'gesso:site', site: { siteId: 's', root: null, before: [], after: [], extras } });
+    site({ css: '.gesso-icon{color:red}', parts: 'details{color:red}' });
+    const found = document.adoptedStyleSheets.map((one) => [...one.cssRules].map((rule) => rule.cssText).join(' '));
+    // Between them is the look of rich text, which a test page does not have, and at the end that of the states.
+    expect(found).toEqual([expect.stringContaining('.gesso-icon'), '', expect.stringContaining('details'), '']);
+    site(null);
+  });
+
   it('leaves out the element of the page around a part with one block, as published', () => {
     show(node('p', 'part', { part: 'call' }, [node('p.s', 'section', {})]));
     expect(at('page').style.display).toBe('contents');

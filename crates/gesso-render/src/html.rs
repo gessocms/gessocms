@@ -1510,7 +1510,6 @@ mod tests {
         assert!(html.contains(styled) && !html.contains("<script"), "{html}");
         // In the colours of the site, which the page then has to name.
         assert!(html.contains("--site-accent:#"), "{html}");
-        assert!(crate::blocks::whole_stylesheet(true).contains(styled));
     }
 
     #[test]

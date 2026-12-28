@@ -282,7 +282,7 @@ export function FigureBar({ view, state, editLink, replace, pictures }: Common &
             <>
               <Tool label={t('richtext.Panels.move_earlier')} icon="back" disabled={!moveBlock(-1)(state)} onClick={() => run(moveBlock(-1))} />
               <Tool label={t('richtext.Panels.move_later')} icon="on" disabled={!moveBlock(1)(state)} onClick={() => run(moveBlock(1))} />
-              <Menu label={t('richtext.Panels.pictures_in_a_row')} text={String(gallery.node.attrs.columns)} one onClose={() => view.focus()}
+              <Menu label={t('richtext.Panels.pictures_in_a_row')} text={t('richtext.Panels.n_in_a_row', { n: gallery.node.attrs.columns })} one onClose={() => view.focus()}
                 items={[2, 3, 4, 5].map((columns) => ({ id: String(columns), label: String(columns), checked: columns === gallery.node.attrs.columns, run: () => setAttrs(gallery.pos, { columns })(view.state, view.dispatch) }))} />
               {pictures && <Tool label={t('richtext.Panels.add_pictures')} icon="plus" onClick={pictures} />}
             </>

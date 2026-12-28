@@ -146,12 +146,13 @@ export function bootCanvas(
   const extras = new CSSStyleSheet();
   const after = new CSSStyleSheet();
   after.replaceSync((document.querySelector('style')?.textContent ?? '').replace(/^.*?(?=:where\(\.gesso)/s, ''));
+  const parts = new CSSStyleSheet();
   /** How blocks look while they are pointed at or focused, in the order of a published page. */
   const stateful = new CSSStyleSheet();
   let states: string[] = [];
   /** Where the blocks come from that move into place. */
   let moves: Record<string, string[]> = {};
-  document.adoptedStyleSheets = [extras, after, stateful];
+  document.adoptedStyleSheets = [extras, after, parts, stateful];
   const narrow = matchMedia('(max-width:768px)');
   const phone = matchMedia('(max-width:480px)');
 
@@ -1169,6 +1170,7 @@ export function bootCanvas(
       if (!href) fonts.remove();
       else if (fonts.getAttribute('href') !== href) fonts.setAttribute('href', href);
       extras.replaceSync(str(site?.extras?.css));
+      parts.replaceSync(str(site?.extras?.parts));
       if (tree) render();
     }
     // Labels and buttons keep their size when the page is shown smaller than it is.

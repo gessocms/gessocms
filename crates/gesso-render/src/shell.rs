@@ -430,6 +430,9 @@ pub(crate) fn write_footer(
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DrawnShell {
     pub css: String,
+    /// Of galleries, callouts, folds and buttons in rich text. They belong after
+    /// the other styles of rich text, which the canvas has itself.
+    pub parts: String,
     pub header: String,
     pub footer: String,
 }
@@ -454,6 +457,7 @@ pub fn draw_shell(
                 None,
             )
             + &crate::blocks::whole_stylesheet(shell.buttons),
+        parts: crate::richtext::parts_stylesheet().collect(),
         ..DrawnShell::default()
     };
     write_header(&mut out.header, site, (Some(slug), alternates), ext);

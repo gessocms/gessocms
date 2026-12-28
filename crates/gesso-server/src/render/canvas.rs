@@ -59,6 +59,7 @@ enum Content {
 #[derive(Serialize)]
 struct Extras {
     css: String,
+    parts: String,
     start: String,
     #[serde(rename = "afterHeading")]
     after_heading: String,
@@ -171,6 +172,7 @@ async fn around(
         after,
         extras: Extras {
             css: drawn.css + &extras.css + turn,
+            parts: drawn.parts,
             start: extras.start,
             after_heading: extras.after_heading,
             end: extras.end,
