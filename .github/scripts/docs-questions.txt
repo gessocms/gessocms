@@ -1,0 +1,70 @@
+# What people without a technical background ask, and the page that answers.
+# One of the pages named has to be among the first three that the search finds.
+# Write the question as somebody would type it, not as the page says it.
+
+how do i change the price on my website | write/change-a-text
+fix a typo | write/change-a-text
+update my phone number | write/details
+we are closed on christmas opening hours | write/details
+change a photo | write/swap-a-picture
+upload a video | write/files
+add a pdf | write/files
+how to add a new page | write/new-page
+change the order of the menu | write/new-page
+rename a page | write/address
+delete a page | write/address
+get a deleted page back | write/address write/old-version
+undo a mistake that is already online | write/old-version
+go back to yesterday's version | write/old-version
+why can't visitors see my changes | write/publish
+make my changes live | write/publish
+is my work saved | write/together write/publish
+schedule a blog post | write/later write/write-a-post
+write a new article | write/write-a-post
+make text bold | write/writing
+insert a table | write/writing
+show up on google | write/google
+picture when i share on facebook or whatsapp | write/google
+my website in spanish | write/translate
+keyboard shortcuts | write/keys
+let my boss check it before it goes live | write/review run/approval
+send a preview link to a customer | write/show-a-draft
+leave a note for my colleague | write/comments
+search for a word on all pages | write/find
+use chatgpt with my site | write/claude write/ai-help
+add a contact form | run/forms
+where are the messages from my contact form | run/forms
+stop spam messages | run/forms
+forgot my password | run/lost-access
+i can't log in | run/lost-access run/sign-in run/troubleshooting
+lost my phone two factor | run/lost-access run/sign-in
+change my password | run/sign-in
+invite a coworker | run/team
+remove an employee | run/team
+who changed this page | run/activity
+how do i make a backup | run/backup
+restore everything after a crash | run/backup
+import from wordpress | run/wordpress
+leave wix | run/wix
+start a blog | run/blog
+download gesso | run/install
+use my own domain | run/internet run/site-settings
+emails are not arriving | run/mail
+how many visitors do i have | run/statistics
+cookie banner gdpr | run/statistics
+new version of gesso | run/update
+take my website offline for a while | run/close write/later
+is it free for my business | run/license
+wrong time zone | run/site-settings
+change colours and fonts | build/design
+change my logo | build/shared-parts
+looks bad on my phone | build/phone
+what does it cost | run/license
+is it secure | run/security
+who can edit | run/roles
+put a youtube video on a page | write/files write/blocks write/writing
+add google analytics | run/statistics
+import products from excel | run/import
+wordpres import | run/wordpress
+dark mode | build/dark-mode
+api key | build/write-api build/content-api

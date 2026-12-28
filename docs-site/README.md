@@ -30,7 +30,7 @@ A page names its picture in its head, with what it shows (`picture`) and the lin
 | --- | --- |
 | `zola build` | a wrong link to a page or a heading, a missing picture |
 | `python3 .github/scripts/check-docs-links.py` | links and sections in the files, old addresses, pictures nobody uses |
-| `node .github/scripts/check-docs-search.mjs docs-site/public` | headings that are not in All topics, and words that the search has to find |
+| `node .github/scripts/check-docs-search.mjs docs-site/public` | headings that are not in All topics, and words that the search has to find. `.github/scripts/docs-questions.txt` lists what people ask, with the page that answers |
 | `cargo test -p gesso --test docs` | commands and requests that do not work |
 | `npm test` in `packages/client` | the programs in the pages about the client and webhooks |
 
@@ -41,6 +41,6 @@ Commands in a page are blocks with `sh`. The test runs them from top to bottom i
 ## The rest
 
 - Markdown is not read as a template (`skip_content_templating`), so examples stay as they are.
-- The search is `static/search.js` and `static/find.mjs`, over the index that Zola writes. It asks no other server. Cloudflare Web Analytics is the only script from elsewhere.
+- The search is `static/search.js` and `static/find.mjs`, over the index that Zola writes. Pages of Write and Run come before Build. `find.mjs` also holds the everyday words that the docs do not use; when somebody does not find a page, add their question to the list and their word there. It asks no other server. Cloudflare Web Analytics is the only script from elsewhere.
 - `favicon.*`, `wordmark*.svg` and `og.png` are written by `assets/brand/make.mjs`. Change them there.
 - `docs/ARCHITECTURE.md` decides if it and `content/build/inside.md` disagree.
