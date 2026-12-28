@@ -427,7 +427,8 @@ fn known(code: &Code<'_>, body: Option<&str>, library: &dyn Library) -> Option<S
                 ids => ids,
             };
             let pictures: Vec<String> = ids.iter().filter_map(picture).collect();
-            (!pictures.is_empty()).then(|| format!("\n\n{}\n\n", pictures.concat()))
+            let columns = code.attr(&["columns"]).unwrap_or("3");
+            (!pictures.is_empty()).then(|| gallery(&pictures, columns))
         }
         "embed" | "googlemaps" => embed(body.or_else(|| code.attr(&["", "src", "url"]))?),
         "youtube" => {
@@ -461,17 +462,17 @@ fn known(code: &Code<'_>, body: Option<&str>, library: &dyn Library) -> Option<S
         "vc_single_image" => block(picture(code.ids(&["image"]).first()?)?),
         "vc_gallery" | "vc_images_carousel" => {
             let pictures: Vec<String> = code.ids(&["images"]).iter().filter_map(picture).collect();
-            block(pictures.concat())
+            (!pictures.is_empty()).then(|| gallery(&pictures, "3"))
         }
         "et_pb_image" => block(figure(
             code.attr(&["src"])?,
             code.attr(&["alt"]).unwrap_or(""),
             "",
         )),
-        "et_pb_button" => block(link(
-            code.attr(&["button_url"])?,
-            code.attr(&["button_text"])?,
-        )),
+        "et_pb_button" => {
+            let link = link(code.attr(&["button_url"])?, code.attr(&["button_text"])?);
+            block(format!("<div class=\"wp-block-button\">{link}</div>"))
+        }
         "vc_custom_heading" => block(format!("<h2>{}</h2>", escape_text(code.attr(&["text"])?))),
         // Layout without anything to show.
         "vc_empty_space" | "vc_separator" | "et_pb_divider" | "fusion_separator" => {
@@ -490,6 +491,14 @@ fn figure(src: &str, alt: &str, caption: &str) -> String {
         "<figure><img src=\"{}\" alt=\"{}\">{caption}</figure>",
         escape_attr(src),
         escape_attr(alt)
+    )
+}
+
+fn gallery(pictures: &[String], columns: &str) -> String {
+    format!(
+        "\n\n<div class=\"gallery columns-{}\">{}</div>\n\n",
+        escape_attr(columns),
+        pictures.concat()
     )
 }
 
@@ -552,7 +561,9 @@ mod tests {
         let two = r#"<figure><img src="https://o.example/2.jpg" alt=""><figcaption>Second <em>one</em></figcaption></figure>"#;
         assert_eq!(
             html(r#"[gallery columns="2" ids="1, 2,99"]"#),
-            format!(r#"<figure><img src="https://o.example/1.jpg" alt="One"></figure>{two}"#)
+            format!(
+                r#"<ul data-gallery="2"><li><figure><img src="https://o.example/1.jpg" alt="One"></figure></li><li>{two}</li></ul>"#
+            )
         );
         assert_eq!(html("[gallery]"), two);
     }

@@ -963,7 +963,13 @@ fn finish(mut el: Element, parent: &Element) -> Vec<Piece> {
         "aside" if el.children.iter().all(Piece::is_blank) => return Vec::new(),
         "details" => return finish_details(el),
         "p" if el.attr("data-button").is_some() => finish_button(&mut el),
-        "ul" if el.attr("data-gallery").is_some() => finish_gallery(&mut el),
+        "ul" if el.attr("data-gallery").is_some() => {
+            finish_gallery(&mut el);
+            // As when its pictures did not come along with an import.
+            if el.children.is_empty() {
+                return Vec::new();
+            }
+        }
         _ => {}
     }
     vec![Piece::Element(el)]
@@ -1051,9 +1057,6 @@ fn finish_gallery(el: &mut Element) {
                 ..Element::new("li", Vec::new())
             });
         }
-    }
-    if shown.is_empty() {
-        return el.attrs.clear();
     }
     el.children = shown.into_iter().map(Piece::Element).collect();
 }

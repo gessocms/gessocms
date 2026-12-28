@@ -72,11 +72,31 @@ fn card_element(e: &Element) -> Option<Option<Node>> {
             text("kg-callout-emoji").unwrap_or_default() + " ",
         )];
         children.extend(find("kg-callout-text")?.children.iter().cloned());
+        let color = |color: &str| e.has_class(&format!("kg-callout-card-{color}"));
+        let tone = tone_of(if color("red") {
+            "red"
+        } else if color("green") {
+            "green"
+        } else {
+            ""
+        });
         return Some(Some(Node::Element(Element {
-            tag: "blockquote".into(),
-            attrs: Vec::new(),
+            tag: "aside".into(),
+            attrs: vec![("data-tone".into(), tone.into())],
             children: reduce(children),
         })));
+    }
+    if e.has_class("kg-toggle-card") {
+        let part = |tag: &str, children: &[Node]| {
+            Node::Element(Element {
+                tag: tag.into(),
+                attrs: Vec::new(),
+                children: reduce(children.to_vec()),
+            })
+        };
+        let line = part("summary", &find("kg-toggle-heading-text")?.children);
+        let inside = part("div", &find("kg-toggle-content")?.children);
+        return Some(Some(part("details", &[line, inside])));
     }
     // Forms, stars and the arrows of folded text.
     let is_control = e.tag == "button" || e.tag == "svg";
@@ -89,6 +109,15 @@ fn card_element(e: &Element) -> Option<Option<Node>> {
         return Some(None);
     }
     None
+}
+
+/// What a callout of Ghost is for, by its colour.
+fn tone_of(color: &str) -> &'static str {
+    match color {
+        "red" => "warning",
+        "green" => "tip",
+        _ => "note",
+    }
 }
 
 fn find<'a>(nodes: &'a [Node], test: &dyn Fn(&Element) -> bool) -> Option<&'a Element> {
@@ -375,6 +404,10 @@ fn card(name: &str, card: &Value, out: &mut String, assets: &mut Assets) {
             escape_text(text)
         )
     };
+    let button = |href: &str, text: &str| match href {
+        "" => String::new(),
+        _ => format!("<div class=\"wp-block-button\">{}</div>", link(href, text)),
+    };
     let first = |keys: [&str; 2]| match get(keys[0]) {
         "" => get(keys[1]).to_owned(),
         text => text.to_owned(),
@@ -382,7 +415,7 @@ fn card(name: &str, card: &Value, out: &mut String, assets: &mut Assets) {
     match name {
         "image" => out.push_str(&format!("<figure>{}{caption}</figure>", image(card))),
         "gallery" => {
-            out.push_str("<figure>");
+            out.push_str("<figure class=\"kg-gallery-card\">");
             for v in card
                 .get("images")
                 .and_then(Value::as_array)
@@ -416,18 +449,20 @@ fn card(name: &str, card: &Value, out: &mut String, assets: &mut Assets) {
                 link(get("url"), title.unwrap_or(""))
             ));
         }
-        "button" => out.push_str(&format!(
-            "<p>{}</p>",
-            link(get("buttonUrl"), get("buttonText"))
-        )),
+        "button" => out.push_str(&button(get("buttonUrl"), get("buttonText"))),
         "callout" => {
             let emoji = escape_text(get("calloutEmoji"));
             out.push_str(&format!(
-                "<blockquote><p>{emoji} {}</blockquote>",
+                "<aside data-tone=\"{}\"><p>{emoji} {}</aside>",
+                tone_of(get("backgroundColor")),
                 get("calloutText")
             ));
         }
-        "toggle" => out.push_str(&format!("<h4>{}</h4>{}", get("heading"), get("content"))),
+        "toggle" => out.push_str(&format!(
+            "<details><summary>{}</summary><div>{}</div></details>",
+            get("heading"),
+            get("content")
+        )),
         "video" => out.push_str(&format!(
             "<figure><video src=\"{}\"></video>{caption}</figure>",
             escape_attr(get("src"))
@@ -451,12 +486,7 @@ fn card(name: &str, card: &Value, out: &mut String, assets: &mut Assets) {
             let heading = first(["heading", "header"]);
             let text = first(["subheading", "subheader"]);
             out.push_str(&format!("<h2>{heading}</h2><p>{text}</p>"));
-            if !get("buttonUrl").is_empty() {
-                out.push_str(&format!(
-                    "<p>{}</p>",
-                    link(get("buttonUrl"), get("buttonText"))
-                ));
-            }
+            out.push_str(&button(get("buttonUrl"), get("buttonText")));
         }
         "product" => {
             if !get("productImageSrc").is_empty() {
@@ -470,12 +500,7 @@ fn card(name: &str, card: &Value, out: &mut String, assets: &mut Assets) {
                 get("productTitle"),
                 get("productDescription")
             ));
-            if !get("productUrl").is_empty() {
-                out.push_str(&format!(
-                    "<p>{}</p>",
-                    link(get("productUrl"), get("productButton"))
-                ));
-            }
+            out.push_str(&button(get("productUrl"), get("productButton")));
         }
         // Only seen in emails, or a mark without content.
         "email" | "email-cta" | "emailCta" | "paywall" => {}
@@ -492,6 +517,38 @@ mod tests {
     use super::*;
     use crate::import::migrate::Limits;
     use url::Url;
+
+    #[test]
+    fn cards_keep_their_form_in_both_formats() {
+        let mut assets = Assets::new(
+            Some(Url::parse("https://oak.example").unwrap()),
+            &Limits::default(),
+        );
+        let picture = |n: u8| {
+            format!("<li><figure><img src=\"https://oak.example/{n}.jpg\" alt=\"\"></figure></li>")
+        };
+        let want = format!(
+            "<aside data-tone=\"warning\"><p>🔥 Mind <strong>it</strong></p></aside>\
+             <details><summary>How long?</summary><p>An hour</p></details>\
+             <p data-button=\"filled\"><a href=\"/order/\">Order</a></p>\
+             <ul data-gallery=\"3\">{}{}</ul><p>Both</p>",
+            picture(1),
+            picture(2)
+        );
+        let rendered = r#"<div class="kg-card kg-callout-card kg-callout-card-red"><div class="kg-callout-emoji">🔥</div><div class="kg-callout-text">Mind <b>it</b></div></div>
+            <div class="kg-card kg-toggle-card" data-kg-toggle-state="close"><div class="kg-toggle-heading"><h4 class="kg-toggle-heading-text">How long?</h4><button class="kg-toggle-card-icon"><svg></svg></button></div><div class="kg-toggle-content"><p>An hour</p></div></div>
+            <div class="kg-card kg-button-card kg-align-center"><a href="/order/" class="kg-btn kg-btn-accent">Order</a></div>
+            <figure class="kg-card kg-gallery-card kg-width-wide kg-card-hascaption"><div class="kg-gallery-container"><div class="kg-gallery-row"><div class="kg-gallery-image"><img src="/1.jpg"></div><div class="kg-gallery-image"><img src="/2.jpg"></div></div></div><figcaption>Both</figcaption></figure>"#;
+        assert_eq!(clean(rendered, &mut assets), want);
+        let lexical = r#"{"root":{"children":[
+            {"type":"callout","calloutEmoji":"🔥","calloutText":"Mind <b>it</b>","backgroundColor":"red"},
+            {"type":"toggle","heading":"How long?","content":"<p>An hour</p>"},
+            {"type":"button","buttonUrl":"/order/","buttonText":"Order"},
+            {"type":"gallery","images":[{"src":"/1.jpg"},{"src":"/2.jpg"}],"caption":"Both"}
+        ]}}"#;
+        let html = from_lexical(lexical, &mut assets);
+        assert_eq!(clean(&html, &mut assets), want);
+    }
 
     #[test]
     fn players_and_files_are_kept_in_both_formats() {
