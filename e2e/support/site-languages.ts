@@ -95,7 +95,7 @@ export function translateSite(browser: Browser, bin: string, shots = ''): Promis
 
 /** The first translation brings links to it, and all others go online in one step, each with its own check. */
 export function publishTranslations(browser: Browser, bin: string): Promise<Record<string, unknown>> {
-  return withSite(browser, bin, 'journal', async (site) => {
+  return withSite(browser, bin, 'north-studio', async (site) => {
     const { base, editor, visitor, pages } = site;
     const errors: string[] = [];
     editor.on('pageerror', (error) => errors.push(error.message));
@@ -104,12 +104,12 @@ export function publishTranslations(browser: Browser, bin: string): Promise<Reco
     await call(editor, 'PATCH', `/api/editor/sites/${id}`, { publicUrl: 'https://example.org', languages: ['pt'] });
     for (const page of pages) await publishAndVisit(site, page);
     const home = pages.find((page) => !page.slug)!;
-    const own: Record<string, string> = {};
+    const own: Record<string, { id: string; slug: string }> = {};
     for (const page of pages) {
       const at = `/api/editor/pages/${page.id}/languages/pt`;
       const { texts } = await call<{ texts: { key: string }[] }>(editor, 'GET', at);
       const said = texts.map(({ key }, i) => [key, { text: i ? `Texto ${i}` : `Página ${page.slug || 'inicial'}` }]);
-      own[page.id] = (await call<{ own: { id: string } }>(editor, 'POST', at, { texts: Object.fromEntries(said) })).own.id;
+      own[page.id] = (await call<{ own: { id: string; slug: string } }>(editor, 'POST', at, { texts: Object.fromEntries(said) })).own;
     }
     const steps: Record<string, unknown> = {};
     /** The languages that the home page leads to. */
@@ -119,7 +119,7 @@ export function publishTranslations(browser: Browser, bin: string): Promise<Reco
     };
     steps.before = await links();
 
-    await editor.goto(`${base}/editor/?page=${own[home.id]}`);
+    await editor.goto(`${base}/editor/?page=${own[home.id].id}`);
     await button(editor.locator('.topbar'), 'Publish').click();
     const review = editor.getByRole('dialog', { name: 'Put this page online' });
     steps.offered = await review.getByRole('checkbox', { name: 'Links to the other languages' }).isChecked();
@@ -138,9 +138,10 @@ export function publishTranslations(browser: Browser, bin: string): Promise<Reco
     steps.went = await done.getByRole('status').innerText();
     await button(done, 'Close').first().click();
     await done.waitFor({ state: 'detached' });
-    steps.left = await button(editor, 'Publish all translated pages').count();
-    const second = pages.find((page) => page.slug)!;
-    steps.live = (await visitor.goto(`${base}/pt/${second.slug}/`))?.status();
+    // Nothing is left to publish.
+    await button(editor, 'Publish all translated pages').waitFor({ state: 'detached' });
+    steps.live = [];
+    for (const page of pages) (steps.live as unknown[]).push((await visitor.goto(`${base}/pt/${page.slug && `${own[page.id].slug}/`}`))?.status());
 
     // Several pages of the list, whatever their language.
     await editor.goto(`${base}/editor/?tab=Pages`);
