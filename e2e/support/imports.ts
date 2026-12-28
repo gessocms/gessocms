@@ -35,7 +35,8 @@ async function choose(editor: Page, base: string, name: string, mimeType: string
 
 async function run(editor: Page): Promise<void> {
   await editor.getByRole('button', { name: 'Start the import' }).click();
-  await editor.getByRole('heading', { name: 'Everything is here' }).waitFor();
+  // What is not as it was before is listed below it.
+  await editor.getByRole('heading', { name: /^(Everything is here|The import is finished)/ }).waitFor();
 }
 
 export function moveIn(browser: Browser, bin: string) {

@@ -33,7 +33,8 @@ const TOLERANCE_PX = 1;
 /**
  * Every published element under `root`, in document order. Elements the canvas adds take no part
  * in layout (`display: contents`) or are marked, and are left out. So are the landmark of the
- * content and the link that skips to it: the canvas is no page of its own.
+ * content and the link that skips to it: the canvas is no page of its own. What holds a number or
+ * a name together in a text that runs from right to left belongs to the words around it.
  */
 function drawn(surface: Surface, root: string): Promise<Drawn[]> {
   return surface.evaluate(async (selector) => {
@@ -56,9 +57,9 @@ function drawn(surface: Surface, root: string): Promise<Drawn[]> {
     // The canvas shows a card in place of what other websites play, and of the button that asks before it does.
     for (const el of document.querySelectorAll(selector + ' *')) {
       const style = getComputedStyle(el);
-      if (style.display === 'contents' || el.matches('main#site-content, .site-skip') || el.closest('script, style, [data-card], iframe, source, .gesso-ask > details')) continue;
+      if (style.display === 'contents' || el.matches('main#site-content, .site-skip, bdi') || el.closest('script, style, [data-card], iframe, source, .gesso-ask > details')) continue;
       const r = el.getBoundingClientRect();
-      const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent ?? '');
+      const own = [...el.childNodes].filter((n) => n.nodeType === 3 || n.nodeName === 'BDI').map((n) => n.textContent ?? '');
       // Published markup may be indented. Space between blocks is not text.
       const inline = el.closest('span[style*="contents"]') ? '' : own.join('').trim();
       out.push({

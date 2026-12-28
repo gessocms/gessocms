@@ -88,6 +88,7 @@ test('an app suggests through the server, a person keeps it, and only then the a
     heard: true,
     loaded: ['/tulips.png?q=words+of+a+draft'],
     between: { menu: false, old: true, page: '404' },
+    unseen: true,
     said: true,
     landed: '/workshops/',
     shown: true,

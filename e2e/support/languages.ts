@@ -108,7 +108,8 @@ export function cutOff(): string[] {
   for (const el of document.body.querySelectorAll('*')) {
     if (el.closest('script, style, noscript, [title]') || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || el.clientWidth <= 1) continue;
     const text = [...el.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent).join('');
-    if (text.trim() && el.scrollWidth > el.clientWidth + 1 && ['hidden', 'clip'].includes(getComputedStyle(el).overflowX)) found.push(tell(el, text));
+    // On a phone the calendar has a dot in the place of each name.
+    if (text.trim() && getComputedStyle(el).color !== 'rgba(0, 0, 0, 0)' && el.scrollWidth > el.clientWidth + 1 && ['hidden', 'clip'].includes(getComputedStyle(el).overflowX)) found.push(tell(el, text));
     if (el instanceof HTMLSelectElement && el.selectedOptions[0] && needs(el, el.selectedOptions[0].text) > el.clientWidth + 1) found.push(tell(el, el.selectedOptions[0].text));
     if (el instanceof HTMLInputElement && el.placeholder && !el.value && needs(el, el.placeholder) > el.clientWidth + 1) found.push(tell(el, el.placeholder));
   }
@@ -118,6 +119,8 @@ export function cutOff(): string[] {
     const node = walker.currentNode as Text;
     const el = node.parentElement?.closest('button, a, summary, label, legend, th, h1, h2, h3');
     if (!el?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || el.clientWidth === 1) continue;
+    // An address may go on in the next line anywhere.
+    if (/^https?:/.test(el.textContent!.trim())) continue;
     for (const { 0: word, index } of node.data.matchAll(/\p{L}{3,}/gu)) {
       const range = document.createRange();
       range.setStart(node, index);

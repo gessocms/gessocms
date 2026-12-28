@@ -185,6 +185,8 @@ test('gesso publish writes a static site with published content only', async ({ 
       '404.html.gz',
       '_headers',
       'about/index.html',
+      'about/index.html.br',
+      'about/index.html.gz',
       'ai-media/index.html',
       'ai-media/index.html.br',
       'ai-media/index.html.gz',

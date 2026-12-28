@@ -112,6 +112,10 @@ export function letAnAppWork(browser: Browser, bin: string, look: (page: Page, n
       await until(async () => (await styled(base)).includes('#0c6b4d'));
       const between = { menu: (await live(base, '/')).includes('Workshops'), old: (await live(base, '/prices/')).includes('€14'), page: await live(base, '/workshops/') };
 
+      // Whether visitors get a page at all is for a person to say, also after it was kept.
+      const unseen = (await use(base, key, 'publish_change', { change })).text;
+      const { pages: now } = await call<{ pages: { id: string; slug: string }[] }>(editor, 'GET', '/api/editor/pages');
+      await call(editor, 'POST', `/api/editor/pages/${now.find(({ slug }) => slug === 'workshops')!.id}/publish`);
       const said = await tool('publish_change', { change });
       await until(async () => (await live(base, '/prices/')).includes('€16') && (await live(base, '/workshops/')).includes('Saturday'));
       await visitor.goto(`${base}/courses`);
@@ -125,7 +129,7 @@ export function letAnAppWork(browser: Browser, bin: string, look: (page: Page, n
       await look(editor, 'log');
       return {
         tools, found: found.includes('/prices'), early: early.refused && early.text.startsWith('needs_person'), quiet: !before.includes('Workshops'),
-        atOnce, wide, looked, heard, loaded: other.asked, between, said: said.includes('/workshops'), landed, shown, scripts, away: outside,
+        atOnce, wide, looked, heard, loaded: other.asked, between, unseen: unseen.startsWith('needs_person: Visitors do not see /workshops yet'), said: said.includes('/prices'), landed, shown, scripts, away: outside,
       };
     } finally {
       await other.stop();

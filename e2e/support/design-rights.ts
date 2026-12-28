@@ -78,7 +78,7 @@ export function tryEveryTool(browser: Browser, bin: string, starter = 'local-bus
         await writer.goto(`${base}/editor/?page=${page.id}`);
         await writer.locator('.shell .quick-row').first().waitFor();
         const canvas = writer.frameLocator('.canvas-frame');
-        const bar = canvas.locator('#hands .bar');
+        const bar = canvas.locator('#hands .bar:not(.words)');
         const all = await inside((store) => {
           const below = (block: Block): string[] => block.children.flatMap((child) => [child.id, ...below(child)]);
           return below(store.getState().page!.root);
