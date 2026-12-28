@@ -64,7 +64,7 @@ async function filled(count) {
 
 const ITEMS = "/api/v1/collections/posts/items";
 const words = (count) => posts(Math.min(count, 200)).map((p) => p.title.split(" ")[2]);
-const every = (count, path) => Array.from({ length: count }, (_, i) => path(`post-${String(i + 1).padStart(4, "0")}`));
+const every = (count, path) => posts(count).map((p) => path(p.slug));
 const KINDS = {
   "list": () => [`${ITEMS}?limit=10&sort=-title`],
   "newest": () => [`${ITEMS}?limit=10&sort=-publishedAt`],
