@@ -418,6 +418,9 @@ async fn create(
         body.settings.unwrap_or_default(),
         &Secrets::form(state.secret.as_ref(), &id),
     )?;
+    if !Settings::default().sends_like(&settings) {
+        user.require(Permission::Messages)?;
+    }
     let mut tx = user.begin(&state.pool).await?;
     gesso_db::sites::get_in(&mut tx, &site)
         .await?
@@ -485,6 +488,9 @@ async fn update(
     let ip = ip.to_string();
     if let Some(patch) = body.settings {
         let next = before.merge(patch, &Secrets::form(state.secret.as_ref(), &form))?;
+        if !before.sends_like(&next) {
+            user.require(Permission::Messages)?;
+        }
         let changed = before.changed(&next);
         if !changed.is_empty() {
             if was_active && !before.looks_like(&next) {

@@ -345,6 +345,8 @@ There is no release yet. This is what the first one will contain.
 
 ### Security
 
+- What visitors send with a form is shown only to people who may read messages, in
+  the log of webhooks too, and only they can have it sent to another place.
 - An owner can let Gesso look for a new version once a day. It is off until then,
   asks only GitHub for the list of releases, and says nothing about the site. Home
   and `/healthz/details` then say when a version fixes a security problem.

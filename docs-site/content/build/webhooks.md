@@ -47,7 +47,7 @@ These requests have the same headers, retries and log as the ones below. The res
 | Pages | `page.published`, `page.unpublished`, `page.trashed`, `page.restored`, `page.deleted` |
 | Items | `item.created`, `item.updated`, `item.published`, `item.unpublished`, `item.trashed`, `item.restored`, `item.deleted` |
 | Drafts and design | `content.updated`, `appearance.updated` |
-| Forms | `form.submitted` |
+| Forms | `form.submitted`. Choosing it needs the right to read messages. |
 | Reviews | `review.submitted`, `review.approved`, `review.changes_requested`, `review.declined`, `review.withdrawn` |
 | Comments | `comment.created`, `comment.resolved`, `comment.reopened` |
 | Schedule | `schedule.created`, `schedule.cancelled`, `schedule.stale`, `schedule.failed` |
