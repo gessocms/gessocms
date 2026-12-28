@@ -695,12 +695,7 @@ const EDITOR: &[Line] = &[
     ),
     ("GET", "/sites/{site_id}/items", Any, Asks),
     ("GET", "/sites/{site_id}/languages/{lang}", Any, Asks),
-    (
-        "GET",
-        "/sites/{site_id}/languages/{lang}/drafts",
-        Any,
-        Asks,
-    ),
+    ("GET", "/sites/{site_id}/languages/{lang}/drafts", Any, Asks),
     ("GET", "/sites/{site_id}/locations", Any, Asks),
     ("GET", "/sites/{site_id}/locations/added", Any, Whole),
     ("GET", "/sites/{site_id}/locations/changes", Any, Whole),

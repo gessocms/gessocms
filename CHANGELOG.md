@@ -37,7 +37,8 @@ There is no release yet. This is what the first one will contain.
 **Pages**
 
 - A visual editor: click the page to change it, with layers, undo, named
-  versions and a visual comparison.
+  versions and a visual comparison. Every screen follows the text size that is
+  set in the browser.
 - 48 ready-made sections, and lists, quotes, tables, tabs, code, recordings,
   empty space, breadcrumbs, a table of contents and a search box as blocks.
   Maps, films and calendars of other websites can wait until a visitor asks for
@@ -182,7 +183,8 @@ There is no release yet. This is what the first one will contain.
   Cloudflare Pages, Cloudflare Workers, Netlify, S3 or a webhook. Only what
   changed is built again. Cloudflare Workers take files over 25 MiB from R2.
 - Every page says what visitors see and what is only in the draft. A page that
-  went online can be put back.
+  went online can be put back. **View** opens the web address from the settings
+  once it leads to the site, and the address of the editor until then.
 - Reviews, required approval, scheduled publishing, comments and mentions. The
   draft of a colleague is approved in a bar below its text, which stays open for
   corrections. **Approve and publish** is one step.
@@ -214,7 +216,8 @@ There is no release yet. This is what the first one will contain.
   for each person and for all.
 - AI apps such as Claude and ChatGPT can be connected, as far as the person who
   connects them may go. They read the site, suggest changes, and publish what
-  was kept when they are allowed to.
+  was kept when they are allowed to. The first day of a page is always the
+  decision of a person.
 - Everything from an AI is a suggestion or a draft: a person keeps or discards
   it. What an app suggests waits on **Home**. One screen shows who asked, each
   page before and after, in light and dark, and every new address outside your
@@ -236,6 +239,8 @@ There is no release yet. This is what the first one will contain.
   the identity provider can give these roles too.
 - **Forgot your password?** on the sign-in page, where the site can send mail.
   The answer does not say who has an account.
+- An invitation can say whom it is for, so that several open ones can be told
+  apart. Only the team reads it.
 - Access for support: a named person comes in for a limited time, and what they
   look at and do is listed.
 - The editor in Portuguese (Brazil) and Spanish, chosen under **Account** for

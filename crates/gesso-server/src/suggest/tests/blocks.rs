@@ -253,11 +253,17 @@ async fn a_section_begins_in_the_language_of_the_site() {
     let edit = json!([
         { "at": "/", "do": "insert", "blocks": [{ "section": "prices", "texts": said }] },
     ]);
-    let done = bench.edit(edit).await.unwrap_or_else(|no| panic!("{}", no.text()));
+    let done = bench
+        .edit(edit)
+        .await
+        .unwrap_or_else(|no| panic!("{}", no.text()));
     let page = with_change(&bench, "/", &done.set.id).await;
     let new = texts(page.children.last().unwrap());
     assert!(new.iter().any(|text| text == "Quanto custa"), "{new:?}");
-    assert!(new.iter().any(|text| text == "O que está incluído."), "{new:?}");
+    assert!(
+        new.iter().any(|text| text == "O que está incluído."),
+        "{new:?}"
+    );
     let english = sections::all()["prices"].build(&Texts::new(), std::iter::repeat_with(new_id));
     let both = |text: &String| texts(english.as_ref().unwrap()).contains(text);
     assert!(!new.iter().any(both), "{new:?}");

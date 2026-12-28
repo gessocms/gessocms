@@ -10,13 +10,13 @@ import { MoreRules, ResetLink, SiteRoles, TwoStepPolicy } from './TeamAccess';
 import { EditorAddress } from './EditorAddress';
 import { readable, shortDay } from '../ui/time';
 import { LoadError, Problem } from '../ui/loaded';
-import { Skeleton } from '../ui/kit';
+import { Field, Skeleton } from '../ui/kit';
 import { Screen } from '../ui/Screen';
 import { HostPart } from './hostParts';
 import { t } from '../words';
 
 interface Member { id: string; name: string; role: string; roleId?: string; roleName?: string; places?: Place[]; design: boolean; createdAt: number; twoFactor: boolean; passkeys: number; email?: string | null; sso?: boolean; byGroup?: boolean; hasAddress?: boolean; ties?: Tie[]; reset?: OpenReset | null }
-interface Invite { id: string; role: string; roleName?: string; design: boolean; createdAt: number; expiresAt: number; usedAt: number | null; sender: string | null }
+interface Invite { id: string; role: string; roleName?: string; design: boolean; forWhom?: string | null; createdAt: number; expiresAt: number; usedAt: number | null; sender: string | null }
 
 async function request(path: string, method = 'GET', body?: Gives & { design?: boolean }) {
   const res = await fetch('/api/auth/' + path, {
@@ -66,6 +66,8 @@ export function Team() {
   /** Where somebody works, asked before they get a role that needs it. */
   const [asking, ask] = useState<Asking>();
   const [design, setDesign] = useState(false);
+  /** Tells open invitations of one role apart. */
+  const [forWhom, setForWhom] = useState('');
   const [link, setLink] = useState('');
   const [copied, setCopied] = useState('');
   const { mayClose } = useUnsaved(!!link && link !== copied, SHOWN_ONCE);
@@ -103,7 +105,10 @@ export function Team() {
   const own = (value: string) => !!roles?.roles.some(({ id }) => id === value);
   const roleOf = (m: { role: string; roleId?: string }) => m.roleId ?? m.role;
   const change = (m: Member, gives: Gives, message: string) => request('users/' + encodeURIComponent(m.id), 'PATCH', gives).then(refresh).then(() => setNotice(message));
-  const invite = async (gives: Gives) => setLink(await createInvite(gives, design));
+  const invite = async (gives: Gives) => {
+    setLink(await createInvite({ ...gives, ...forWhom.trim() && { forWhom: forWhom.trim() } }, design));
+    setForWhom('');
+  };
   const askWhere = async (title: string, places: Place[], save: Asking['save']) => {
     const { PlacesDialog } = await loadOwnRoles();
     ask({ PlacesDialog, title, places, save });
@@ -145,6 +150,9 @@ export function Team() {
           {offered.map(r => <option key={r.value} value={r.value}>{r.label} · {r.detail}</option>)}
         </Select>
         {role === 'editor' && mayDesign && <MayDesign on={design} set={setDesign} busy={busy} />}
+        <Field label={t('pages.Team.for_whom')} help={t('pages.Team.for_whom_help')}>
+          {(field) => <Input {...field} maxLength={64} autoComplete="off" disabled={busy} value={forWhom} onInput={(e) => setForWhom(e.currentTarget.value)} />}
+        </Field>
         <Button variant="primary" disabled={busy} onClick={() => run(async () => {
           const gives = givesOf(role, roles);
           if (asksWhere(role, roles)) await askWhere(t('pages.Team.where'), [], (places) => invite({ ...gives, places }));
@@ -214,7 +222,7 @@ export function Team() {
       {invites.map(i => {
         const state = i.usedAt ? 'accepted' : i.expiresAt <= Date.now() ? 'expired' : 'pending';
         return <div class="member" key={i.id}>
-          <span><strong>{t('pages.Team.invitation', { role: i.roleName ?? roleLabel(i.role) })}{i.design && `, ${t('pages.design.short')}`}</strong>
+          <span><strong>{i.forWhom && i.forWhom + ' · '}{t('pages.Team.invitation', { role: i.roleName ?? roleLabel(i.role) })}{i.design && `, ${t('pages.design.short')}`}</strong>
             <small>{t('pages.Team.created_by', { sender: i.sender || t('pages.Team.former_member'), createdAt: readable(i.createdAt) })}</small>
             <small>{i.usedAt ? t('pages.Team.accepted_2', { when: readable(i.usedAt) }) : state === 'expired' ? t('pages.Team.expired_2', { when: readable(i.expiresAt) }) : t('pages.Team.expires', { when: readable(i.expiresAt) })}</small>
           </span>

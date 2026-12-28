@@ -86,3 +86,34 @@ it('shows links that open an account, the own one too, and ends them', async () 
   act(() => render(null, host));
   host.remove();
 });
+
+it('says whom an invitation is for, so that several of one role can be told apart', async () => {
+  const sent: unknown[] = [];
+  const invites: object[] = [];
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (init?.method === 'POST') {
+      const body = JSON.parse(init.body as string) as { role: string; forWhom?: string };
+      sent.push(body);
+      invites.push({ id: 'i' + invites.length, role: body.role, design: false, forWhom: body.forWhom ?? null, createdAt: 1, expiresAt: Date.now() + 60_000, usedAt: null, sender: 'Olga' });
+      return Response.json({ token: 't', role: body.role });
+    }
+    return Response.json(url.endsWith('/status') ? { setupRequired: false, user: { id: 'olga', name: 'Olga', role: 'owner', permissions: [] } }
+      : url.endsWith('/users') ? { users: [] } : url.endsWith('/policy') ? { roles: [] } : { invites, more: false });
+  });
+  const host = document.body.appendChild(document.createElement('div'));
+  await act(() => render(<Team />, host));
+  const press = async (name: string) => {
+    await vi.waitFor(() => expect([...host.querySelectorAll('button')].some((b) => b.textContent === name && !b.disabled)).toBe(true));
+    await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === name)!.click());
+  };
+  await vi.waitFor(() => expect(host.textContent).toContain('Create invite link'));
+  const field = host.querySelector<HTMLInputElement>('.invite-box input')!;
+  expect(host.querySelector(`label[for="${field.id}"]`)!.textContent).toBe('Who is it for? (optional)');
+  field.value = ' Ana ';
+  await act(async () => void field.dispatchEvent(new Event('input', { bubbles: true })));
+  await press('Create invite link');
+  await vi.waitFor(() => expect(sent).toEqual([{ role: 'viewer', forWhom: 'Ana', design: false }]));
+  await vi.waitFor(() => expect(host.querySelector('.member strong')!.textContent).toMatch(/^Ana · /));
+  act(() => render(null, host));
+  host.remove();
+});

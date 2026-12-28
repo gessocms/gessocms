@@ -198,6 +198,11 @@ async fn a_form_of_a_site_that_is_not_online_has_no_way_into_the_editor() {
     let body = "field0=Ana&field1=Loja&field3=ana%40a.test";
     let sent = app.visit(Method::POST, &path, body, HERE).await.expect(200);
     assert!(sent.text.contains("<h1>Thank you</h1>"));
+    // One main part, for whoever jumps to it: the frame of the site has it.
+    for page in [&shown, &sent] {
+        assert_eq!(page.text.matches("<main").count(), 1);
+        assert_eq!(page.text.matches("</main>").count(), 1);
+    }
     // `/` leads to the sign-in page until something is published.
     for page in [shown, sent] {
         assert!(!page.text.contains("href=\"/\""), "{}", page.text);

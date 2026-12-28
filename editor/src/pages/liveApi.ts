@@ -31,6 +31,8 @@ export type LivePage = {
   /** `null` while the page is not published. */
   path: string | null;
   url: string | null;
+  /** What shows it: `url` once that address leads here, `path` until then. */
+  open: string | null;
   home: boolean;
   /** Pages that could become the home page instead of this one. */
   pages: { id: string; title: string; slug: string }[];
@@ -65,6 +67,8 @@ export type Site = {
   name: string;
   publicUrl: string | null;
   effectiveUrl: string | null;
+  /** What opens the site: that address once it leads here, `/` until then. */
+  openUrl: string;
   lang: string;
   /** All of them, the main one first. Absent with only one. */
   languages?: Tongue[];

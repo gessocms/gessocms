@@ -966,6 +966,42 @@ async fn a_site_on_one_computer_does_not_say_that_visitors_see_it() {
     }
 }
 
+/// An address in the settings is a plan until the domain leads here. What shows
+/// the site opens where it is until then.
+#[tokio::test]
+async fn the_site_opens_at_the_editor_until_somebody_comes_by_its_address() {
+    let app = App::new().await;
+    let owner = app.person("ada", "owner").await;
+    let page = app.page("about").await;
+    let path = format!("/pages/{page}");
+    owner
+        .patch(
+            "/sites/s",
+            json!({ "publicUrl": "https://www.oak.example" }),
+        )
+        .await
+        .expect(200);
+    let said = owner.publish(&path).await.expect(200).json();
+    assert_eq!(said["url"], "https://www.oak.example/about/");
+    assert_eq!(said["open"], "/about/");
+    let opens = || async {
+        let live = owner.get(&format!("{path}/live")).await.expect(200).json();
+        let sites = owner.get("/sites").await.expect(200).json();
+        [live["open"].clone(), sites["sites"][0]["openUrl"].clone()]
+    };
+    assert_eq!(opens().await, ["/about/", "/"]);
+
+    // By another name, and to nothing that is there.
+    app.come_by("oak.example", "/about/").await.expect(200);
+    app.come_by("www.oak.example", "/nothing/")
+        .await
+        .expect(404);
+    assert_eq!(opens().await, ["/about/", "/"]);
+    app.come_by("www.oak.example", "/about/").await.expect(200);
+    let public = ["https://www.oak.example/about/", "https://www.oak.example"];
+    assert_eq!(opens().await, public);
+}
+
 /// A starter for one trade needs only the details of the place: what it says
 /// on its home page is ours to suggest, and its prices stand on another page.
 #[tokio::test]

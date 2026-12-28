@@ -128,7 +128,7 @@ export async function login(): Promise<void> {
 export const logoutOthers = (endConnections: boolean) => call('/logout/others', { endConnections });
 
 /** `design`: an editor who may change how the site looks. */
-export async function createInvite(gives: { role: string; roleId?: string; places?: object[] }, design = false): Promise<string> {
+export async function createInvite(gives: { role: string; roleId?: string; places?: object[]; forWhom?: string }, design = false): Promise<string> {
   const { role } = gives;
   const data = await call('/invites', { ...gives, design: role === 'editor' && design });
   if (!isRecord(data) || typeof data.token !== 'string' || !data.token || data.role !== role) {

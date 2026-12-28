@@ -132,11 +132,14 @@ async fn answers_that_are_kept_follow_every_step_of_a_suggestion() {
     let id = made["structuredContent"]["change"].as_str().unwrap();
     assert!(!both.say("a new draft").await.contains("Opening hours"));
     decide(id, "keep").await;
-    desk.call("publish_change", json!({ "change": id })).await;
-    assert!(both.say("the new page").await.contains("Opening hours"));
     let page = "SELECT id FROM pages WHERE title = 'Opening hours'";
     let page = sqlx::query_scalar::<_, String>(page);
     let page = page.fetch_one(&desk.app.pool).await.unwrap();
+    desk.owner
+        .publish(&format!("/pages/{page}"))
+        .await
+        .expect(200);
+    assert!(both.say("the new page").await.contains("Opening hours"));
     let templates = format!("/api/editor/sites/{}/page-templates", desk.site);
     let save = json!({ "name": "Hours", "page": page });
     let saved = desk.owner.post(&templates, save).await;

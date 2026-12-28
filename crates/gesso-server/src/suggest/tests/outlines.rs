@@ -204,7 +204,7 @@ async fn an_answer_says_how_a_page_stands_for_visitors() {
     assert_eq!(live, 0);
     let made = bench.create(NEW).await.unwrap();
     bench.keep(&made.set.id, &BTreeMap::new()).await;
-    bench.publish(&made.set.id).await.unwrap();
+    bench.go_live("/pricing").await;
     assert!(bench
         .read("/pricing")
         .await

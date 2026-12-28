@@ -579,7 +579,9 @@ async fn no_write_reaches_what_is_outside() {
             assert!(!reply.text.contains(SECRET), "{about}");
             // Several at once are answered one by one.
             let refused = reply.status == StatusCode::FORBIDDEN
-                || (["/items/", "/pages/bulk", "/pages/drafts"].iter().any(|at| route.contains(at))
+                || (["/items/", "/pages/bulk", "/pages/drafts"]
+                    .iter()
+                    .any(|at| route.contains(at))
                     && reply.status == StatusCode::OK);
             assert!(refused, "{about}");
             assert_eq!(outside(&world).await, before, "{about}");

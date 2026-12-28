@@ -75,7 +75,7 @@ it('says what is at the front of the site after a page went offline', () => {
 });
 
 it('says when a new address of a live page counts', () => {
-  const live = { path: '/about/', url: null, home: false, pages: [], front: null, live: 1 };
+  const live = { path: '/about/', url: null, open: '/about/', home: false, pages: [], front: null, live: 1 };
   expect(addressNote(live, 'team')).toBe('Visitors find this page at /team/ once you publish it again. /about/ will lead there.');
   expect(addressNote(live, 'about')).toBe('');
   expect(addressNote({ ...live, path: null }, 'team')).toBe('');

@@ -62,7 +62,7 @@ The real text goes on: it also says what was not searched. The place at the begi
 | `edit_site` | Another menu, other design values, redirects | Suggest changes |
 | `add_media` | A picture or document that comes with a change | Suggest changes |
 | `undo_change` | Takes its own change back while nobody has decided | Suggest changes |
-| `publish_change` | Publishes what a person has kept, now or later | Suggest, and publish what people kept |
+| `publish_change` | Publishes what a person has kept, now or later, of pages and entries that are online already. The first time, a person publishes them | Suggest, and publish what people kept |
 
 On a site with [several languages](@/write/translate.md#what-the-list-says), `find_content` with `missing: translation` lists what is not translated or not current. `create_content` with `translation_of` and `language` suggests the copy, and `edit_content` its texts. Each is a suggestion as everything else here, and a person keeps and publishes it. The menu and the forms of another language are translated by people, in the editor.
 

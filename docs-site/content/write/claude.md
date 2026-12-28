@@ -32,7 +32,7 @@ Never tried with a real account yet: connecting has been tested with programs th
 | --- | --- |
 | Look | Read the site, drafts too. |
 | Suggest changes | Suggest changes that a person keeps or discards. Chosen for you. |
-| Suggest, and publish what people kept | Also publish what a person has kept. Offered only to people who may publish. |
+| Suggest, and publish what people kept | Also publish what a person has kept, on pages and entries that visitors see already. The first time, a person publishes them. Offered only to people who may publish. |
 
 An app never gets messages from visitors, passwords, or the accounts of your team. It reads the name of a colleague only where that person answered one of its suggestions or changed the same place. It cannot delete anything for good, import, change settings or change the fields of a collection, and it does not see private comments of others.
 

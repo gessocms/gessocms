@@ -735,7 +735,9 @@ pub(crate) struct Published {
 }
 
 /// Put online what a person kept of a change, now or at `due`. Never text that
-/// did not come with it, and never past a review that the site asks for.
+/// did not come with it, never past a review that the site asks for, and never
+/// something that visitors do not see yet: whoever keeps that is told that they
+/// decide about its first day online.
 pub(crate) async fn publish(
     conn: &mut SqliteConnection,
     state: &AppState,
@@ -837,6 +839,13 @@ pub(crate) async fn publish(
         if let Some(what) = left.told().first() {
             let why = person(format!("{address}: {what}"));
             return Err(why.next(whole::UNSAID_NEXT).into());
+        }
+    }
+    for (target, (address, _)) in going.iter().zip(&docs) {
+        let standing = standing::of(conn, target).await?;
+        if !standing.is_some_and(|standing| standing.public) {
+            let why = person(whole::first_day(address));
+            return Err(why.next(whole::FIRST_DAY_NEXT).into());
         }
     }
     if going.is_empty() {

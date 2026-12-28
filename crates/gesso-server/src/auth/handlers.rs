@@ -1081,6 +1081,9 @@ struct CreateInviteBody {
     /// Where they work, for a role that leaves it to the person.
     #[serde(default)]
     places: Option<Vec<Place>>,
+    /// Whom it is for, to tell open invitations apart. Only the team reads it.
+    #[serde(default, rename = "forWhom")]
+    for_whom: Option<String>,
     #[serde(default)]
     ttl_hours: Option<u32>,
 }
@@ -1105,7 +1108,7 @@ async fn list_invites(
     let rows = gesso_db::dashboard::invitations(&state.pool, i64::from(q.offset)).await?;
     let more = rows.len() > 20;
     let invites = rows.into_iter().take(20).map(|i|json!({
-        "id":i.id,"role":i.role,"roleName":i.role_name,"design":i.design,"createdAt":i.created,"expiresAt":i.expires,"usedAt":i.used,"sender":i.sender
+        "id":i.id,"role":i.role,"roleName":i.role_name,"design":i.design,"forWhom":i.for_whom,"createdAt":i.created,"expiresAt":i.expires,"usedAt":i.used,"sender":i.sender
     })).collect::<Vec<_>>();
     Ok(Json(json!({"invites":invites,"more":more})))
 }
@@ -1137,6 +1140,9 @@ async fn create_invite(
         .ttl_hours
         .unwrap_or(DEFAULT_INVITE_HOURS)
         .clamp(1, MAX_INVITE_HOURS);
+    let for_whom = body.for_whom.as_deref().map(str::trim);
+    let for_whom = for_whom.filter(|name| !name.is_empty());
+    let for_whom = for_whom.map(valid_name).transpose()?;
     let token = session::new_token().map_err(internal)?;
     let t = now();
     let expires_at = t + i64::from(hours) * 3_600_000;
@@ -1151,6 +1157,7 @@ async fn create_invite(
             role_id: body.role_id,
             places: body.places,
         },
+        for_whom.as_deref(),
         &me.user_id,
         t,
         expires_at,

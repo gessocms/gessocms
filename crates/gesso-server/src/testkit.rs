@@ -254,6 +254,16 @@ impl App {
         reply(&self.router, request).await
     }
 
+    /// A visitor who typed the address `https://{name}{path}`.
+    pub async fn come_by(&self, name: &str, path: &str) -> Reply {
+        let request = Request::builder()
+            .uri(path)
+            .header(header::HOST, name)
+            .body(Body::empty())
+            .unwrap();
+        reply(&self.router, request).await
+    }
+
     /// Add someone named `name` and sign them in.
     pub async fn person(&self, name: &str, role: &str) -> Person {
         let session = crate::auth::test_session(&self.pool, name, role).await;

@@ -403,6 +403,7 @@ pub async fn create_invite(
     asked: Asked<'_>,
     token_hash: &[u8],
     given: Given,
+    for_whom: Option<&str>,
     created_by: &str,
     now: i64,
     expires_at: i64,
@@ -413,14 +414,15 @@ pub async fn create_invite(
     asked.may_give(&rights)?;
     let (role_id, places) = given.columns()?;
     sqlx::query(
-        "INSERT INTO invites (token_hash, role, may_design, role_id, places, created_by, created_at,
-           expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO invites (token_hash, role, may_design, role_id, places, for_whom, created_by,
+           created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(token_hash)
     .bind(role_str(given.role))
     .bind(given.design)
     .bind(role_id)
     .bind(places)
+    .bind(for_whom)
     .bind(created_by)
     .bind(now)
     .bind(expires_at)
@@ -802,9 +804,19 @@ mod tests {
             .unwrap();
         let hash = [7u8; 32];
         let viewer = plain(Role::Viewer);
-        create_invite(&pool, Asked::Here, &hash, viewer, "u1", 1000, 5000, None)
-            .await
-            .unwrap();
+        create_invite(
+            &pool,
+            Asked::Here,
+            &hash,
+            viewer,
+            None,
+            "u1",
+            1000,
+            5000,
+            None,
+        )
+        .await
+        .unwrap();
         assert!(invite_is_valid(&pool, &hash, 2000).await.unwrap());
         assert!(!invite_is_valid(&pool, &hash, 6000).await.unwrap());
         let mut a = account("u2", "Bob", "c2");
@@ -844,6 +856,7 @@ mod tests {
             Asked::Here,
             &demoted,
             owner.clone(),
+            None,
             "u1",
             1000,
             5000,
@@ -851,9 +864,19 @@ mod tests {
         )
         .await
         .unwrap();
-        create_invite(&pool, Asked::Here, &removed, owner, "u2", 1000, 5000, None)
-            .await
-            .unwrap();
+        create_invite(
+            &pool,
+            Asked::Here,
+            &removed,
+            owner,
+            None,
+            "u2",
+            1000,
+            5000,
+            None,
+        )
+        .await
+        .unwrap();
         let by = Audit::default();
         set_role(&pool, Asked::Here, "u1", plain(Role::Viewer), None, by)
             .await

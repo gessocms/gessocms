@@ -57,7 +57,7 @@ code: Lines of a program or a command, exactly as they are written. Takes text.
 collection-list: Shows posts by themselves, for example the newest three. Holds other blocks.
 columns: Boxes next to each other, and below each other on a phone. Takes anchor. Holds other blocks.
 container: Holds other blocks, side by side or below each other. Takes anchor, gap (pixels), padding (pixels). Holds other blocks.
-contents: The headings of the page as links to them. It follows the page by itself. Takes depth (number: down to which heading), here (true: only what stands in its section).
+contents: The headings of the page as links to them. It follows the page by itself. Takes depth (number: down to which heading), here (true: only what is in its section).
 divider: A thin line between two things.
 embed: Something from YouTube, Vimeo, Google Maps or Calendly. Takes href, text.
 form: One of your forms. What visitors send arrives in Messages. Takes form.
@@ -69,7 +69,7 @@ link: Words that lead to another page. Takes href, look, text.
 list: Short lines with a point, a number or a tick in front. Takes anchor, marks (points, numbers, ticks, none). Holds other blocks.
 logo: The name of your site or a picture of it. It leads to the home page. Takes look, src (a media/ address).
 menu: The links of the site menu. Takes stacked (true: below each other).
-modes: Buttons with which visitors choose light or dark colours.
+modes: Buttons with which visitors choose light or dark colors.
 quote: What somebody said, with the name below it. Takes anchor. Holds other blocks.
 search: Visitors type a word and get the pages that have it.
 section: A part of the page, as wide as the window. Takes anchor, padding (pixels). Holds other blocks.
@@ -95,12 +95,12 @@ details: Several answers in one place, of which visitors open the one they need.
 dishes: Dishes or drinks in the middle of the page, as on a printed card. Texts: dishes (a list of {name, price, text}), note, title. Such as "Say whom to ask about allergies.".
 downloads: Forms, plans and price lists that people can take with them. Texts: files (a list of {about, link, name}), title. Such as "To take with you".
 film: A film as wide as the page, with its title and a sentence beside it. Texts: film, text, title. Such as "Say what the film shows and how long it is.".
-front-page: The newest post in large type, and four older ones beside it. Texts: label, others, posts. Such as "New".
+front-page: The newest post in large type, and four older ones beside it. Texts: empty, label, older, others, posts. Such as "The first one is on its way.".
 history: What happened in which year, along a line. Texts: title, years (a list of {name, text, year}). Such as "Year by year".
 hours: The days of the week and when you are open. Texts: days (a list of {day, time}), note, title. Such as "Say when you are closed for a holiday.".
 included: The price on one side, everything that is in it on the other. Texts: button, inside (a list of {line}), inside_title, link, per, price, title. Such as "Order it".
 large-quote: What one person said, alone in the middle of the page. Texts: quote, who. Such as "Put in the best sentence a customer ever wrote to you.".
-latest: Your three newest posts. They change by themselves. Texts: posts, title. Such as "posts".
+latest: Your three newest posts. They change by themselves. Texts: empty, posts, title. Such as "The first one is on its way.".
 logos: The marks of customers, partners or newspapers in one row. Texts: logos (a list of {picture, shows}), title. Such as "We work with".
 long-text: A long text with its headings beside it, for terms, guides and instructions. Texts: text, title. Such as "<h2>First part</h2><p>Write what belongs to it. Every headin".
 notice: One line across the page, for example that you are closed for a week. Texts: button, link, text. Such as "Read more".
@@ -117,7 +117,7 @@ opening-wide: A sentence, a short text beside it, and a picture as wide as the w
 person: A round portrait next to a few words in the first person. Texts: button, link, name, picture, role, shows, words. Such as "Read more about me".
 pictures: A large picture with small ones around it. Texts: large, large_shows, pictures (a list of {picture, shows}), title. Such as "A look inside".
 places: Each of your places with its address, its hours and the way there. Texts: places (a list of {address, hours, link, name, way}), title. Such as "Where to find us".
-posts-list: Your eight newest posts as lines: the day, then the title. Texts: posts, title. Such as "posts".
+posts-list: Your eight newest posts as lines: the day, then the title. Texts: empty, posts, title. Such as "The first one is on its way.".
 price-list: Many things with their price, in two columns that are quick to read. Texts: note, prices (a list of {name, price}), title. Such as "Say what is included, and what costs extra.".
 prices: What it costs, as cards next to each other. Texts: note, prices (a list of {name, price, text}), title. Such as "Say what comes on top, for example delivery or tax.".
 questions: Questions that fold out to show the answer. Texts: questions (a list of {answer, question}), title. Such as "Questions we hear often".
@@ -515,15 +515,13 @@ media/f1  "chair.png"  waits for a person
 >>> a person keeps ch_2
 
 >>> publish_change {"change":"ch_2"}
-<<< ok {"change":"ch_2","edits":1,"problems":0,"review":"http://localhost:4848/editor/?change=ch_2","state":"published"}
-The change ch_2 is online:
-posts/the-list-on-the-fridge  "The list on the fridge"  Live
+<<< refused {"error":"needs_person"}
+needs_person: Visitors do not see posts/the-list-on-the-fridge yet, and a person decides when they do. Ask the person to publish it in the editor. After that you can publish what they keep of it. Nothing was changed.
 
 >>> find_content {"status":"live"}
 <<< ok
 authors/*  "Author page"  Live
 posts/*  "Post page"  Live
-posts/the-list-on-the-fridge  "The list on the fridge"  Live
 tags/*  "Tag page"  Live
 Not searched: menu, header and footer, form answers, comments, older versions and the trash.
 
@@ -644,7 +642,7 @@ pages (3):
 collections (3):
   authors "Authors": 2 entries, 0 live, at /authors/...
     fields: name, role, bio, photo
-  posts "Posts": 4 entries, 1 live, at /blog/...
+  posts "Posts": 4 entries, 0 live, at /blog/...
     fields: title, summary, cover, author, tags, body
   tags "Tags": 3 entries, 0 live, at /tags/...
     fields: name, description
@@ -715,7 +713,7 @@ description: (missing)
   | |---|---|---|
   | | Wooden furniture | Loose joints, scratches | Boards swollen with water |
   | | Clothes | Seams, buttons, small holes | Cloth worn thin all over |
-  | | Bicycles | Tyres, brakes, chain | A cracked frame |
+  | | Bicycles | Tires, brakes, chain | A cracked frame |
   | | Pots and pans | Loose handles and lids | A coating that comes off |
   |
   | Anything that plugs into the wall belongs to somebody who has learned it. That is not modesty. It is the one kind of mistake you do not get to correct.

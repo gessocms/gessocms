@@ -12,6 +12,7 @@ mod build;
 mod fonts;
 mod held;
 mod info;
+mod names;
 mod serve;
 #[cfg(test)]
 mod tests;
@@ -87,6 +88,7 @@ pub async fn fallback(State(state): State<AppState>, req: Request) -> Response {
         .filter(|rel| !internal(&state.public_dir, rel))
         .and_then(|rel| resolve_file(&state.public_dir, &rel));
     if let Some(found) = found {
+        state.site_cache.names.heard(req.uri(), req.headers());
         return serve::send(&state, found, method, req.headers(), false).await;
     }
     missing(&state, folder.unwrap_or_default(), method, req.headers()).await

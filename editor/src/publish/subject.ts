@@ -9,6 +9,8 @@ export interface Done {
   error: string | null;
   path: string | null;
   url: string | null;
+  /** What shows it: `url` once that address leads here, `path` until then. */
+  open?: string | null;
   standing?: Standing;
   /** The version that is online now. */
   version?: string | null;

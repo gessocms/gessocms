@@ -9,6 +9,8 @@ import { t } from '../words';
 export interface SiteInfo {
   name: string;
   url: string | null;
+  /** What opens it: that address once it leads here, `/` until then. */
+  open: string;
 }
 
 /** What search engines and social networks show, from the item, or from what the collection says to use instead. */

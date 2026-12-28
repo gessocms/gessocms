@@ -139,7 +139,7 @@ impl Frame {
             " lang=\"en\""
         };
         let mut content = format!(
-            "<main class=\"site-form\"{lang}><h1>{}</h1><p>{}</p>",
+            "<div class=\"site-form\"{lang}><h1>{}</h1><p>{}</p>",
             escape(title),
             escape(text)
         );
@@ -151,7 +151,7 @@ impl Frame {
             });
             let _ = write!(content, "<p><a href=\"{to}\">{home}</a></p>");
         }
-        content.push_str("</main>");
+        content.push_str("</div>");
         self.send(status, title, &content, &self.csp)
     }
 
@@ -182,10 +182,7 @@ impl Frame {
     ) -> Response {
         let words = self.words();
         let check = form.settings.turnstile_enabled();
-        let mut out = format!(
-            "<main class=\"site-form\"><h1>{}</h1>",
-            escape(&form.said.0)
-        );
+        let mut out = format!("<div class=\"site-form\"><h1>{}</h1>", escape(&form.said.0));
         if let Some(alert) = alert {
             let _ = write!(out, "<p role=\"alert\">{}</p>", escape(alert));
         }
@@ -217,7 +214,7 @@ impl Frame {
         }
         let _ = write!(
             out,
-            "<button type=\"submit\">{}</button></form></main>",
+            "<button type=\"submit\">{}</button></form></div>",
             escape(&words.send)
         );
         let csp = if check { &self.csp_check } else { &self.csp };
