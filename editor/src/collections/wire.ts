@@ -19,6 +19,8 @@ export interface ItemTarget extends Target {
   collection: string;
   /** The server does not know of it yet. */
   fresh?: boolean;
+  /** What a new item begins with beside the defaults of its fields. */
+  start?: Data;
 }
 
 export const JOURNAL = 'gesso:qi:';
@@ -87,7 +89,7 @@ const wire: Wire<ItemOp, ItemDoc, ItemTarget> = {
     if (target.fresh) {
       const { set, unset = [], slug, seo } = writeOf(patch);
       // Something emptied stays empty instead of getting the default of its field.
-      const data = { ...set, ...Object.fromEntries(unset.map((key) => [key, null])) };
+      const data = { ...target.start, ...set, ...Object.fromEntries(unset.map((key) => [key, null])) };
       return {
         url: `/api/editor/collections/${encodeURIComponent(target.collection)}/items`,
         method: 'POST',

@@ -33,6 +33,8 @@ import { forget, openFresh, openItem, stuck, sweepItems, useItem, type OpenItem 
 import { FieldControl, TextArea, WritingHere, type FormContext } from './FieldControl';
 import { AWAY, CALENDAR, COMMENT, EXPAND, EYE, Icon, LEFT, MORE, RIGHT } from './Icon';
 import { newItemId } from './ids';
+import { namesWriter } from './own';
+import { OwnAuthor } from './OwnAuthor';
 import { lastQuery, listUrl } from './lastList';
 import {
   collectionUrl, isWide, itemUrl, lower, sinceText, singular, titleField, type Field, type ItemDoc, type Problem as ItemProblem, type Value,
@@ -508,7 +510,14 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     // Its groups decide what a location offers, so whoever works there cannot change them.
     const grouped = collection.chain === 'locations' && (f.key === 'groups' || f.key === 'region') && !everywhere();
     return (
-      <FieldControl key={f.id} field={grouped ? { ...f, help: t('locations.Parts.set_by_head_office') } : f} path={f.key} value={content.data[f.key]} onChange={(value, before) => set(f.key, value, before)} form={grouped || doc.fixed?.includes(f.key) ? { ...form, readOnly: true } : form} />
+      <FieldControl key={f.id} field={grouped ? { ...f, help: t('locations.Parts.set_by_head_office') } : f} path={f.key} value={content.data[f.key]} onChange={(value, before) => set(f.key, value, before)} form={grouped || doc.fixed?.includes(f.key) ? { ...form, readOnly: true } : form}>
+        {namesWriter(f) && !readOnly && !doc.fixed?.includes(f.key) && (
+          <OwnAuthor siteId={siteId} collection={collection.id} field={f} value={content.data[f.key]} refs={item.refs} pick={(choice) => {
+            item.learn({ refs: [choice] });
+            set(f.key, f.type === 'multiref' ? [choice.id] : choice.id);
+          }} />
+        )}
+      </FieldControl>
     );
   };
   const address = placeOfItem(collection.route, content.slug);

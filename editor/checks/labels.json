@@ -89,6 +89,10 @@
       "means": "Put the pages of a template file on the site, as drafts."
     },
     {
+      "label": "Add yourself:",
+      "means": "Make an author with the name of this account, and use it for new items from now on."
+    },
+    {
       "label": "Add-ons",
       "means": "What can be added to the site: layouts, sets of fields and small programs."
     },
@@ -151,6 +155,10 @@
     {
       "label": "Always",
       "means": "The values being set show in light and in dark mode."
+    },
+    {
+      "label": "Always begin with",
+      "means": "New items of this account begin with this author."
     },
     {
       "label": "Another address",
@@ -359,6 +367,10 @@
     {
       "label": "Choose who looks at it, and by when",
       "means": "Opens the choice of reviewers and of the day a review is needed by."
+    },
+    {
+      "label": "Choose yourself:",
+      "means": "Take the author that stands for this account."
     },
     {
       "label": "Clear the time",

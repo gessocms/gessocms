@@ -38,6 +38,7 @@ const OPEN: &[(&str, &str)] = &[
     ("POST", "/api/editor/collections/{id}/items/bulk"),
     ("POST", "/api/editor/collections/{id}/items/drafts"),
     ("PUT", "/api/editor/collections/{id}/items/order"),
+    ("GET PUT", "/api/editor/collections/{id}/own"),
     ("GET", "/api/editor/collections/{id}/place"),
     ("GET", "/api/editor/collections/{id}/rows"),
     ("GET POST", "/api/editor/collections/{id}/templates"),

@@ -17,7 +17,8 @@ import { edited, NEW } from '../state/standing';
 import type { Standing } from '../state/types';
 import { collectionsChanged, getCollection, getItem } from './api';
 import type { MediaItem } from '../media/api';
-import { same, startValues, type Choice, type Collection, type Content, type ItemDoc, type Value } from './model';
+import { same, startValues, type Choice, type Collection, type Content, type Data, type ItemDoc, type Value } from './model';
+import { begins, type Begins } from './own';
 import { propName, propText } from './words';
 import { itemJournals, ItemQueue, JOURNAL, valueOf, withEdits, type ItemJournal, type ItemOp, type ItemTarget } from './wire';
 import { t } from '../words';
@@ -59,7 +60,7 @@ export class OpenItem {
   constructor(
     public collection: Collection,
     doc: ItemDoc,
-    target: Pick<ItemTarget, 'fresh'>,
+    target: Pick<ItemTarget, 'fresh' | 'start'>,
     left?: ConstructorParameters<typeof ItemQueue>[2],
   ) {
     this.doc = doc;
@@ -360,14 +361,14 @@ function clip(text: string): string {
 }
 
 /** An item as it looks before the first edit reaches the server. */
-export function blank(collection: Collection, id: string): ItemDoc {
+export function blank(collection: Collection, id: string, own: Begins = {}): ItemDoc {
   return {
     id,
     collection_id: collection.id,
     site_id: collection.site_id,
     slug: '',
     title: '',
-    data: startValues(collection.fields),
+    data: { ...startValues(collection.fields), ...own.start },
     seo: {},
     state: 'draft',
     status: 'draft',
@@ -379,7 +380,7 @@ export function blank(collection: Collection, id: string): ItemDoc {
     live: null,
     path: null,
     problems: [],
-    refs: [],
+    refs: own.refs ?? [],
     media: [],
   };
 }
@@ -397,9 +398,9 @@ async function adopt(item: string): Promise<ItemJournal | undefined> {
   return { ...last, fresh: left.every((journal) => journal.fresh), items: left.flatMap((journal) => journal.items) };
 }
 
-function resume(collection: Collection, journal: ItemJournal, doc: ItemDoc): OpenItem {
+function resume(collection: Collection, journal: ItemJournal, doc: ItemDoc, start?: Data): OpenItem {
   const { client, items, fresh } = journal;
-  return new OpenItem(collection, doc, { fresh }, { client, items });
+  return new OpenItem(collection, doc, { fresh, start }, { client, items });
 }
 
 const settled = (item: OpenItem) =>
@@ -409,9 +410,10 @@ const settled = (item: OpenItem) =>
 export async function openFresh(collection: Collection, id: string): Promise<OpenItem> {
   const known = open.get(id);
   if (known) return known;
-  const journal = await adopt(id);
-  if (!journal) return new OpenItem(collection, blank(collection, id), { fresh: true });
-  const item = resume(collection, journal, blank(collection, id));
+  const [journal, own] = await Promise.all([adopt(id), begins(collection)]);
+  const { start } = own;
+  if (!journal) return new OpenItem(collection, blank(collection, id, own), { fresh: true, start });
+  const item = resume(collection, journal, blank(collection, id, own), start);
   await settled(item);
   return item;
 }

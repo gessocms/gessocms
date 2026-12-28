@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { messageOf } from '../api/message';
 import { writingHere } from '../api/whereabouts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -43,6 +44,8 @@ interface Props {
   /** `before` is what an article showed until now. */
   onChange: (value: Value | undefined, before?: string) => void;
   form: FormContext;
+  /** What there is to do beside the value. */
+  children?: ComponentChildren;
 }
 
 const idOf = (path: string) => 'field-' + path.replace(/\W+/g, '-');
@@ -117,6 +120,7 @@ export function FieldControl(props: Props) {
       <label for={id}>{label}</label>
       {!alone && body}
       {notes}
+      {props.children}
     </div>
   );
 }

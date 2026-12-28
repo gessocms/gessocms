@@ -509,6 +509,7 @@ fn bodies(method: &Method, route: &str, half: &Half, at: &str) -> Vec<Value> {
             json!({ "action": "unpublish", "ids": [item] }),
         ],
         "/api/editor/collections/{id}/items/drafts" => vec![json!({ "ids": [item] })],
+        "/api/editor/collections/{id}/own" => vec![json!({ "item": item })],
         "/api/editor/media/{id}" => vec![json!({ "alt": "Changed" })],
         "/api/editor/pages" => vec![json!({ "title": "New", "slug": format!("{at}/new") })],
         "/api/editor/sites/{site_id}/ai/ask" => vec![

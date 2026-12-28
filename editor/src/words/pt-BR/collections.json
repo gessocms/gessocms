@@ -1579,6 +1579,30 @@
     "Your own",
     "O seu próprio"
   ],
+  "OwnAuthor.add": [
+    "Add yourself: {name}",
+    "Adicionar você: {name}"
+  ],
+  "OwnAuthor.added": [
+    "{name} is added. What you write next begins with that author.",
+    "{name} foi adicionado. O que você escrever a seguir começa com esse autor."
+  ],
+  "OwnAuthor.keep": [
+    "Always begin with {name}",
+    "Começar sempre com {name}"
+  ],
+  "OwnAuthor.kept": [
+    "What you write next begins with {name}.",
+    "O que você escrever a seguir começa com {name}."
+  ],
+  "OwnAuthor.me": [
+    "Choose yourself: {name}",
+    "Escolher você: {name}"
+  ],
+  "OwnAuthor.no_name": [
+    "This content type has no field for a name.",
+    "Este tipo de conteúdo não tem um campo para o nome."
+  ],
   "Palette.1_result": [
     "1 result",
     "1 resultado"
