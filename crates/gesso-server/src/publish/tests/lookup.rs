@@ -5,7 +5,7 @@ use super::items::{page_of, post_template, Blog};
 use super::*;
 use crate::http::encoding::{compress, Coding};
 use gesso_core::content::Item;
-use gesso_render::{add_words, lookup_list, room, room_of, rooms, PageMeta, Places, Room};
+use gesso_render::{lookup_list, room, room_of, rooms, Before, PageMeta, Room};
 use serde_json::Value;
 
 /// The addresses of the pages that a visitor finds by this word.
@@ -150,12 +150,14 @@ fn loads(pages: usize) -> Loads {
         .map(|nth| {
             let own = metas.iter().filter(|(m, _)| room_of(&m.slug, many) == nth);
             let own: Vec<_> = own.collect();
-            let mut places = Places::new();
-            for (at, (_, words)) in own.iter().enumerate() {
-                add_words(&mut places, at as u32, words);
-            }
+            let said = own.iter().enumerate();
+            let said: Vec<_> = said.map(|(at, (_, w))| (at as u32, w.clone())).collect();
             let own: Vec<&PageMeta> = own.iter().map(|(meta, _)| meta).collect();
-            room(&own, places)
+            let before = Before {
+                files: &[],
+                to: &[],
+            };
+            room(&own, &before, &said).unwrap()
         })
         .collect();
     let millis = started.elapsed().as_millis();

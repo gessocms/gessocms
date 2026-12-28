@@ -74,48 +74,6 @@ pub fn room_of(path: &str, rooms: usize) -> usize {
     usize::from(u16::from_le_bytes([hash[0], hash[1]])) % rooms
 }
 
-/// Words, and for each the numbers of its pages, with whether the title has it.
-pub type Places = BTreeMap<String, Vec<(u32, bool)>>;
-
-/// Add the page with this number and these [`page_words`].
-pub fn add_words(places: &mut Places, page: u32, words: &str) {
-    for line in words.lines() {
-        let (word, title) = match line.strip_suffix('!') {
-            Some(word) => (word, true),
-            None => (line, false),
-        };
-        match places.get_mut(word) {
-            Some(pages) => pages.push((page, title)),
-            None => {
-                places.insert(word.to_owned(), vec![(page, title)]);
-            }
-        }
-    }
-}
-
-/// Read a file of words back. `to` has the new number of each page, or none for
-/// one that is left out. `None` when the file is not one of ours.
-#[must_use]
-pub fn read_words(file: &str, to: &[Option<u32>], places: &mut Places) -> Option<()> {
-    for line in file.lines() {
-        let (word, pages) = line.split_once(' ')?;
-        let mut at = 0;
-        let mut here = Vec::new();
-        for page in pages.split(',') {
-            let (step, title) = match page.strip_suffix('!') {
-                Some(step) => (step, true),
-                None => (page, false),
-            };
-            at += usize::from_str_radix(step, 36).ok()?;
-            here.extend(to.get(at)?.map(|page| (page, title)));
-        }
-        if !here.is_empty() {
-            places.entry(word.to_owned()).or_default().extend(here);
-        }
-    }
-    Some(())
-}
-
 /// The files of one room, as the list names them.
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Room {
@@ -144,44 +102,101 @@ fn pages_file(name: &str) -> String {
     format!("{FOLDER}/pages-{name}.json")
 }
 
-/// Write the files of a room.
+/// The files of words that a room had, and the new number of each page in them.
+/// None for a page that is gone or says something else now.
+pub struct Before<'a> {
+    pub files: &'a [String],
+    pub to: &'a [Option<u32>],
+}
+
+/// Write the files of a room. `said` has the [`page_words`] of the pages, by
+/// their number, that are not in the files from before. `None` when one of those
+/// is not one of ours.
+///
+/// Both are in the order of the alphabet, so they are only laid side by side:
+/// a room has some hundred thousand entries.
 #[must_use]
-pub fn room(pages: &[&PageMeta], places: Places) -> (Room, Vec<(String, String)>) {
-    let mut room = Room::default();
-    let mut files = Vec::new();
-    let mut lines: Vec<(String, usize)> = Vec::with_capacity(places.len());
+pub fn room(
+    pages: &[&PageMeta],
+    before: &Before<'_>,
+    said: &[(u32, String)],
+) -> Option<(Room, Vec<(String, String)>)> {
+    let mut new: Vec<(&str, u32)> = Vec::new();
+    for (page, words) in said {
+        new.extend(words.lines().map(|line| match line.strip_suffix('!') {
+            Some(word) => (word, page * 2 + 1),
+            None => (line, page * 2),
+        }));
+    }
+    new.sort_unstable();
+    let mut new = new.into_iter().peekable();
+    let mut old = before.files.iter().flat_map(|file| file.lines()).peekable();
     let mut all = String::new();
-    for (word, mut pages) in places {
-        pages.sort_unstable();
-        let start = all.len();
-        all.push_str(&word);
-        let mut before = 0;
-        for (nth, (page, title)) in pages.into_iter().enumerate() {
+    // Where each line begins.
+    let mut lines: Vec<usize> = Vec::new();
+    let mut here: Vec<u32> = Vec::new();
+    loop {
+        let known = old
+            .peek()
+            .map(|line| line.split(' ').next().unwrap_or_default());
+        let word = match (known, new.peek().map(|(word, _)| *word)) {
+            (Some(known), Some(word)) => known.min(word),
+            (Some(word), None) | (None, Some(word)) => word,
+            (None, None) => break,
+        };
+        here.clear();
+        if known == Some(word) {
+            let numbers = &old.next()?[word.len()..];
+            let mut at = 0;
+            for one in numbers.strip_prefix(' ')?.split(',') {
+                let step = one.strip_suffix('!');
+                at += usize::from_str_radix(step.unwrap_or(one), 36).ok()?;
+                let page = before.to.get(at)?;
+                here.extend(page.map(|page| page * 2 + u32::from(step.is_some())));
+            }
+        }
+        while let Some((_, page)) = new.next_if(|(own, _)| *own == word) {
+            here.push(page);
+        }
+        if here.is_empty() {
+            continue;
+        }
+        here.sort_unstable();
+        lines.push(all.len());
+        all.push_str(word);
+        let mut last = 0;
+        for (nth, code) in here.iter().enumerate() {
             all.push(if nth == 0 { ' ' } else { ',' });
-            base36(page - before, &mut all);
-            before = page;
-            if title {
+            base36(code / 2 - last, &mut all);
+            last = code / 2;
+            if code % 2 == 1 {
                 all.push('!');
             }
         }
         all.push('\n');
-        lines.push((word, all.len() - start));
     }
-    let whole = all.len() <= WHOLE;
-    let mut rest = all.as_str();
-    let mut lines = lines.into_iter().peekable();
-    while let Some((first, mut bytes)) = lines.next() {
-        let goes_on = |bytes: usize, word: &str, more: usize| {
-            whole || bytes < PART || (!cuts(word) && bytes + more <= 2 * PART)
-        };
-        while let Some((_, more)) = lines.next_if(|(word, more)| goes_on(bytes, word, *more)) {
-            bytes += more;
-        }
-        let (part, after) = rest.split_at(bytes);
-        rest = after;
+
+    let mut room = Room::default();
+    let mut files = Vec::new();
+    let mut put = |from: usize, to: usize| {
+        let part = &all[from..to];
+        let first = part.split(' ').next().unwrap_or_default();
         let name = hash_of(part);
         files.push((words_file(&name), part.to_owned()));
-        room.words.push((first, name));
+        room.words.push((first.to_owned(), name));
+    };
+    let mut from = 0;
+    for (nth, at) in lines.iter().copied().enumerate().skip(1) {
+        let end = lines.get(nth + 1).copied().unwrap_or(all.len());
+        let word = all[at..].split(' ').next().unwrap_or_default();
+        let goes_on = at - from < PART || (!cuts(word) && end - from <= 2 * PART);
+        if all.len() > WHOLE && !goes_on {
+            put(from, at);
+            from = at;
+        }
+    }
+    if from < all.len() {
+        put(from, all.len());
     }
     for pages in pages.chunks(PAGES) {
         let rows: Vec<_> = pages.iter().map(|page| shown(page)).collect();
@@ -190,7 +205,7 @@ pub fn room(pages: &[&PageMeta], places: Places) -> (Room, Vec<(String, String)>
         files.push((pages_file(&name), body));
         room.pages.push(name);
     }
-    (room, files)
+    Some((room, files))
 }
 
 /// Whether a file may begin with this word. The word alone decides, so that a new

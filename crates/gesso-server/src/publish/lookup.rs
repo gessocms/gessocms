@@ -12,10 +12,7 @@ use super::site::hash;
 use super::steps::{Build, Fresh, Now};
 use super::texts::Texts;
 use super::{parallel, PublishError};
-use gesso_render::{
-    add_words, lookup_list, read_words, room, room_of, rooms, Html, PageMeta, Places, Room,
-    LOOKUP_FILE,
-};
+use gesso_render::{lookup_list, room, room_of, rooms, Before, Html, PageMeta, Room, LOOKUP_FILE};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
@@ -191,44 +188,43 @@ impl Build<'_> {
         let metas = plan.paths.iter();
         let metas: Vec<&PageMeta> = metas.map(|path| &now.cache.pages[path].meta).collect();
         let said = |meta: &PageMeta| meta.said.clone().unwrap_or_default();
-        let mut places = Places::new();
-        let mut there = vec![false; metas.len()];
-        if let Some(words) = self.words_before(now, old) {
-            let numbers: HashMap<&str, usize> = metas
-                .iter()
-                .enumerate()
-                .map(|(n, m)| (&*m.slug, n))
-                .collect();
-            let to = old.pages.iter().map(|(path, words)| {
-                let at = numbers.get(path.as_str()).copied()?;
-                (metas[at].said.as_ref() == Some(words)).then_some(at)
-            });
-            let to: Vec<Option<usize>> = to.collect();
-            let read = to.iter().map(|at| at.map(|at| at as u32));
-            let read: Vec<Option<u32>> = read.collect();
-            let whole = words
-                .iter()
-                .all(|file| read_words(file, &read, &mut places).is_some());
-            if whole {
-                to.into_iter().flatten().for_each(|at| there[at] = true);
-            } else {
-                places.clear();
-            }
-        }
-        let missing: Vec<usize> = (0..metas.len()).filter(|at| !there[*at]).collect();
-        for part in missing.chunks(256) {
-            let words = parallel(part, |at| {
-                let path = &*metas[*at].slug;
-                match now.said.of(path) {
-                    Some(words) => Ok(words),
-                    None => self.words_from(sources, path),
+        let numbers = metas.iter().enumerate();
+        let numbers: HashMap<&str, usize> = numbers.map(|(at, meta)| (&*meta.slug, at)).collect();
+        let to = old.pages.iter().map(|(path, words)| {
+            let at = numbers.get(path.as_str()).copied()?;
+            let same = metas[at].said.as_ref() == Some(words);
+            same.then_some(at as u32)
+        });
+        let to: Vec<Option<u32>> = to.collect();
+        let files = self.words_before(now, old).unwrap_or_default();
+        let made = match files.is_empty() {
+            true => None,
+            false => {
+                let mut missing = vec![true; metas.len()];
+                for at in to.iter().flatten() {
+                    missing[*at as usize] = false;
                 }
-            });
-            for (at, words) in part.iter().zip(words) {
-                add_words(&mut places, *at as u32, &words?);
+                let missing = (0..metas.len()).filter(|at| missing[*at]).collect();
+                let said = self.words_of(now, &metas, missing, sources)?;
+                let before = Before {
+                    files: &files,
+                    to: &to,
+                };
+                room(&metas, &before, &said)
             }
-        }
-        let (files, bodies) = room(&metas, places);
+        };
+        let made = match made {
+            Some(made) => made,
+            None => {
+                let said = self.words_of(now, &metas, (0..metas.len()).collect(), sources)?;
+                let nothing = Before {
+                    files: &[],
+                    to: &[],
+                };
+                room(&metas, &nothing, &said).unwrap_or_default()
+            }
+        };
+        let (files, bodies) = made;
         let bodies = bodies.into_iter();
         let bodies = bodies.map(|(rel, body)| Other::new(rel, body.into_bytes()));
         let kept = Kept {
@@ -237,6 +233,25 @@ impl Build<'_> {
             files,
         };
         Ok((kept, bodies.collect()))
+    }
+
+    /// What these pages say, with their numbers.
+    fn words_of(
+        &self,
+        now: &Now,
+        metas: &[&PageMeta],
+        missing: Vec<usize>,
+        sources: &HashMap<&str, usize>,
+    ) -> Result<Vec<(u32, String)>, PublishError> {
+        let said = parallel(&missing, |at| {
+            let path = &*metas[*at].slug;
+            let words = match now.said.of(path) {
+                Some(words) => words,
+                None => self.words_from(sources, path)?,
+            };
+            Ok((*at as u32, words))
+        });
+        said.into_iter().collect()
     }
 
     /// The files of words of the last publish, if all are as they were written.
