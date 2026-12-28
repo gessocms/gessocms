@@ -45,10 +45,13 @@ export function OutsideCode({ siteId }: { siteId: string }) {
   const [note, tell] = useState('');
   const errors = useFieldErrors();
   const take = (code: Code) => { store(code); setDraft(draftOf(code)); };
-  useEffect(() => { if (read) take(read); }, [read]);
+  // Everybody else hears only the names, for the blocks of a page.
+  const theirs = !!read && read.revision === undefined;
+  useEffect(() => { if (read && !theirs) take(read); }, [read]);
   const dirty = !!stored && !!draft && differs(draft, draftOf(stored));
   useUnsaved(dirty);
   const about = <>{words.intro} <a href={DOCS} target="_blank" rel="noopener noreferrer">{words.docs}</a></>;
+  if (theirs) return <Screen form class="settings-screen outside" about={about}><p role="note">{words.owners}</p></Screen>;
   if (!stored || !draft) return <Screen form class="settings-screen outside" about={about}>
     {error ? <LoadError retry={reload}>{words.failed}</LoadError> : <Skeleton label={words.loading} lines={4} />}
   </Screen>;

@@ -60,6 +60,8 @@ A role is a set of named permissions. The server checks the permission on every 
 
 An owner decides for each editor whether they **May read form messages**, under **Settings → People** and when inviting somebody. It starts switched off. With it, **Messages** is in their menu, and they can read, download and delete what visitors sent, and ask for a mail when something arrives. Where the messages are sent, and deleting a form, stays with owners. Without it, **Messages** is not in the menu.
 
+A role of your own can hold the settings without the messages. Then a delivery of a [webhook](@/build/webhooks.md) does not show what visitors wrote, and only somebody who may read messages can have them sent to another address or webhook. Whoever sets up the mail server of the site handles all of its mail, so give the settings to people you trust with that.
+
 ## May change the design
 
 An owner decides for each editor whether they **May change the design**, under **Settings → People** and when inviting somebody. Editors from before this setting have it. New invitations start without it.

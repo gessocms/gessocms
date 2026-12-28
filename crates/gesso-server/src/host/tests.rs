@@ -359,6 +359,17 @@ async fn visitors_get_a_page_in_their_language_while_it_is_offline() {
         assert!(answer.text.contains("Indisponível no momento"));
     }
     assert_eq!(look("/api/v1/pages").await.json()["error"], "unavailable");
+    // What the search box reads says what the pages say, however it is asked for.
+    for path in [
+        "/search-index.json",
+        "/media/gesso/words-ab.txt",
+        "/media/gesso/pages-ab.json",
+        "/media/gesso/%77ords-ab.txt",
+        "/media//gesso/./pages-ab.json",
+    ] {
+        assert_eq!(look(path).await.status, 503, "{path}");
+    }
+    assert_ne!(look("/media/gesso/search-ab.js").await.status, 503);
     assert_eq!(look("/healthz").await.status, 200);
     assert_eq!(look("/editor/").await.status, 200);
     owner.get("/sites").await.expect(200);

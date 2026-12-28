@@ -234,7 +234,15 @@ impl<'a> Blocks<'a> {
         if nodes.is_empty() {
             return;
         }
-        let html = richtext::clean_nodes(nodes, size, Options { autop }, self.assets);
+        let html = richtext::clean_nodes(
+            nodes,
+            size,
+            Options {
+                autop,
+                titles: false,
+            },
+            self.assets,
+        );
         let mut text = String::new();
         for piece in pieces(&html) {
             let block = match piece.starts_with("<figure") {

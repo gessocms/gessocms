@@ -959,7 +959,11 @@ const OWNERS_ONLY: &[(&str, &str, &str)] = &[
     ("backup/routes.rs", "create_with_key", "`record` asks"),
     ("backup/routes.rs", "download", "`record` asks"),
     ("backup/routes.rs", "list", READS),
-    ("backup/routes.rs", "pack", "`record` asks"),
+    (
+        "backup/routes.rs",
+        "produce",
+        "`record` or `pack_before` asks",
+    ),
     ("backup/routes.rs", "require_owner", "the question itself"),
     (
         "backup/routes.rs",
@@ -984,6 +988,7 @@ const OWNERS_ONLY: &[(&str, &str, &str)] = &[
     ("webhooks/routes.rs", "event_names", READS),
     ("webhooks/routes.rs", "get_one", READS),
     ("webhooks/routes.rs", "list", READS),
+    ("webhooks/routes.rs", "may_have", "the question itself"),
     ("webhooks/routes.rs", "one_delivery", READS),
     ("webhooks/routes.rs", "require_owner", "the question itself"),
     (

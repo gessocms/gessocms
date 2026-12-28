@@ -168,6 +168,21 @@ impl Settings {
         })
     }
 
+    /// Whether messages go to the same people by the same way. Whoever changes
+    /// that could read them.
+    pub fn sends_like(&self, next: &Self) -> bool {
+        let way = |s: &Self| {
+            json!([
+                s.notify_email,
+                s.resend_api_key,
+                s.smtp_host,
+                s.smtp_port,
+                s.smtp_username
+            ])
+        };
+        way(self) == way(next)
+    }
+
     /// Names of the settings that differ, for the audit log. Never values.
     pub fn changed(&self, next: &Self) -> String {
         let fields = |s: &Self| match json!(s) {

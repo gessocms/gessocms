@@ -8,7 +8,7 @@ import { follow } from '../ui/route';
 import { useUnsaved } from '../ui/unsaved';
 import { withApproval } from './approvals';
 import { tabUrl } from './settingsTabs';
-import { factName, fields, keyOf, type StartState } from './startLogic';
+import { isOwn, factName, fields, keyOf, type StartState } from './startLogic';
 import { t } from '../words';
 
 type Known = Pick<StartState, 'own' | 'facts'>;
@@ -23,7 +23,7 @@ export function Details({ siteId }: { siteId: string }) {
   const all = value ? fields(value) : [];
   const textOf = (fact: (typeof all)[number]) => typed[keyOf(fact)] ?? fact.now;
   // An empty field changes nothing: the example must not come back to a page that visitors read.
-  const changed = all.filter((fact) => !['', fact.now, fact.text].includes(textOf(fact).trim()));
+  const changed = all.filter((fact) => textOf(fact).trim() !== fact.now && isOwn(fact, textOf(fact).trim()));
   useUnsaved(changed.length > 0);
   if (!all.length) return null;
   async function save() {

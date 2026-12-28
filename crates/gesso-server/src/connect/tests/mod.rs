@@ -6,6 +6,7 @@ mod addresses;
 mod closed;
 mod files;
 mod fresh;
+mod messages;
 mod moved;
 mod oauth;
 mod people;

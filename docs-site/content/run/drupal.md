@@ -64,7 +64,7 @@ jq '
 "https://www.example.com" as $site
 | (.included // [] | INDEX(.id)) as $more
 | [.data[] | .relationships as $to | .attributes
-  | ($to.field_image.data // null) as $image
+  | ($to.field_image.data | if type == "array" then .[0] else . end) as $image
   | {
       title,
       body: (.body.processed // .body.value),

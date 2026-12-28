@@ -21,7 +21,7 @@ group = "The server"
 Under **Settings → Site → Close the site for a while**, an owner can switch two things on, together or each alone:
 
 - **Nobody can change anything.** The site is read-only: the editor, its API and the AI refuse every change and say why. Connected apps go on reading, and hear the reason when they try to suggest, send or publish something. Nothing goes live by itself; what was planned waits, and old suggestions do not expire in that time. Forms on the site take no messages in that time, and say so. Owners can still sign in, make backups and switch it off. An import that is running stops where it is, and goes on when changes are possible again.
-- **Visitors see a notice instead of the site.** Every page answers with status 503 and your notice, so search engines come back later and forget nothing. A copy at another host stays online: Gesso cannot close that.
+- **Visitors see a notice instead of the site.** Every page, and what the search box reads, answers with status 503 and your notice, so search engines come back later and forget nothing. A copy at another host stays online: Gesso cannot close that.
 
 Taking access away works on a read-only site too: owners can remove people, sign them out, withdraw invites and reset links, and disconnect apps, everybody can remove their own AI key, and a preview link can be withdrawn as long as its comments stay. An owner can also [delete everything](#delete-everything), for example after moving to another server. Owners can also [let support in](@/run/support.md#what-they-can-do), who can then look and change nothing.
 

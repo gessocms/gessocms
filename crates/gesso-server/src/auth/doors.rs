@@ -385,7 +385,7 @@ const EDITOR: &[Line] = &[
     ),
     ("GET", "/sites/{site_id}/appearance", Any, Anywhere),
     ("GET", "/sites/{site_id}/code", Any, Anywhere),
-    ("PUT", "/sites/{site_id}/code", May(ManageSettings), Whole),
+    ("PUT", "/sites/{site_id}/code", Owner, Whole),
     (
         "PUT",
         "/sites/{site_id}/appearance",

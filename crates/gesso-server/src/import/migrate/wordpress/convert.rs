@@ -1057,7 +1057,14 @@ impl Convert<'_> {
             attached: self.attached.get(&post.id).map_or(&[], Vec::as_slice),
         };
         let html = shortcodes::expand(&source, &library, self.assets);
-        richtext::clean(&html, Options { autop: true }, self.assets)
+        richtext::clean(
+            &html,
+            Options {
+                autop: true,
+                titles: false,
+            },
+            self.assets,
+        )
     }
 
     /// Put synced patterns and footnotes where the text refers to them.

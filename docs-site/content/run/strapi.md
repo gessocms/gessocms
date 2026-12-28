@@ -62,19 +62,22 @@ jq '
 | def html:
     if type == "string" then .
     elif type == "array" then map(html) | join("")
+    elif type != "object" then ""
     elif .type == "text" then
       reduce (["bold", "strong"], ["italic", "em"], ["underline", "u"], ["strikethrough", "s"], ["code", "code"]) as [$mark, $tag]
-        (. ; if .[$mark] then .in = "<\($tag)>\(.in // (.text | @html))</\($tag)>" else . end)
-      | .in // (.text | @html)
+        (. ; if .[$mark] then .in = "<\($tag)>\(.in // (.text // "" | @html))</\($tag)>" else . end)
+      | .in // (.text // "" | @html)
     elif .type == "image" then "<p><img src=\"\(.image.url | @html)\" alt=\"\(.image.alternativeText // "" | @html)\"></p>"
     else (.children | html) as $in
       | if .type == "link" then "<a href=\"\(.url | @html)\">\($in)</a>"
         elif .type == "heading" then ([.level, 2] | max) as $n | "<h\($n)>\($in)</h\($n)>"
         elif .type == "list" then (if .format == "ordered" then "ol" else "ul" end) as $tag | "<\($tag)>\($in)</\($tag)>"
-        else ({ "paragraph": "p", "quote": "blockquote", "code": "pre", "list-item": "li" }[.type] // "p") as $tag
+        else ({ "paragraph": "p", "quote": "blockquote", "code": "pre", "list-item": "li" }[.type // ""] // "p") as $tag
           | "<\($tag)>\($in)</\($tag)>" end
     end;
-  def one: if type == "object" and has("data") then .data else . end | if .attributes? then .attributes else . end;
+  def each: if type == "object" and has("data") then .data else . end
+    | if type == "array" then .[] else . end | .attributes? // . | objects;
+  def one: first(each) // null;
   [.data[] | one
   | (.cover | one) as $file
   | {
@@ -82,7 +85,7 @@ jq '
       body: (.body // "" | html),
       image: (if $file.url then (if $file.url | startswith("/") then $site + $file.url else $file.url end) else null end),
       image_alt: $file.alternativeText,
-      categories: (.category | one | .name?),
+      categories: [.category | each | .name // empty],
       published_at: .publishedAt,
       status: (if .publishedAt then "published" else "draft" end)
     }]

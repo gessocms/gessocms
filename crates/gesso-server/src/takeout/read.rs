@@ -1,7 +1,7 @@
 //! Reads a site and hands it on, a few hundred rows at a time.
 
 use super::words::{Front, Writer};
-use super::{Counts, Done, Texts};
+use super::{Counts, Done, Everything, Texts};
 use gesso_core::changes::{editor_page_tree, extras_into_seo, NodeExtras};
 use gesso_core::content::address::slugify;
 use gesso_core::content::value::{self, utc_from_ms, Data};
@@ -40,6 +40,7 @@ pub(super) async fn all(
     pool: &SqlitePool,
     site: &Site,
     media: &Path,
+    everything: Everything,
     texts: Texts,
     files: &Path,
 ) -> Done<Counts> {
@@ -50,7 +51,10 @@ pub(super) async fn all(
     texts.whole("README.txt", README.into()).await?;
     let mut names = Names::default();
     texts
-        .whole("site.json", pretty(&about(conn, site, &mut names).await?)?)
+        .whole(
+            "site.json",
+            pretty(&about(conn, site, everything, &mut names).await?)?,
+        )
         .await?;
     library(conn, media, &texts, files, &mut counts).await?;
     pages(conn, site, &texts, &mut names, &mut counts).await?;
@@ -115,7 +119,12 @@ impl<'a> List<'a> {
 
 /// What the site is, how it looks and what its content is made of. Neither
 /// passwords nor people are in it.
-async fn about(conn: &mut SqliteConnection, site: &Site, names: &mut Names) -> Done<Value> {
+async fn about(
+    conn: &mut SqliteConnection,
+    site: &Site,
+    Everything(owner): Everything,
+    names: &mut Names,
+) -> Done<Value> {
     let fields = collections::list_site_fields_in(conn, &site.id).await?;
     let types: Vec<Value> = collections::list_in(conn, &site.id)
         .await?
@@ -152,7 +161,10 @@ async fn about(conn: &mut SqliteConnection, site: &Site, names: &mut Names) -> D
             .bind(&site.id)
             .fetch_optional(&mut *conn)
             .await?;
-    let look: Value = look.map_or(Ok(Value::Null), |look| decode(&look))?;
+    let mut look: Value = look.map_or(Ok(Value::Null), |look| decode(&look))?;
+    if let Some(look) = look.as_object_mut().filter(|_| !owner) {
+        look.remove("code");
+    }
     let rows: Vec<(String, String, String, String, bool)> = sqlx::query_as(
         "SELECT id, title, fields, words, active FROM forms WHERE site_id = ? ORDER BY title, id",
     )

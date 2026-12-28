@@ -19,7 +19,7 @@ A newsletter, comments, a chat or a shop often come from another service, which 
    - **Code to paste** is HTML, often with a script in it. Gesso keeps it in a file of its own and shows that file in a frame. List the hosts it may reach, one in each line, such as `js.example.com`. `*.example.com` stands for all names below `example.com`. All others are blocked.
 4. Set the height, and save.
 
-Then open a page in **Build** and choose the name in the list of blocks to add, under **From other services**. Publish as usual. Whoever may change the design can place it; only an owner can change what it is. A change there reaches all pages that show it. On a site where changes need approval, this one cannot be sent for review: an owner says why it goes ahead without.
+Then open a page in **Build** and choose the name in the list of blocks to add, under **From other services**. Publish as usual. Whoever may change the design can place it; only an owner can see the code and change what it is, also where a [role of your own](@/run/roles.md) may change the settings. A change there reaches all pages that show it. On a site where changes need approval, this one cannot be sent for review: an owner says why it goes ahead without.
 
 Every change is in the [activity](@/run/activity.md), with the hosts.
 

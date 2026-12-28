@@ -41,6 +41,17 @@ fn require_owner(user: &AuthUser) -> Res<()> {
     Ok(user.require(Permission::ManageSettings)?)
 }
 
+/// The event that brings what visitors wrote with a form.
+const MESSAGE: &str = "form.submitted";
+
+/// Whoever has messages sent somewhere has to be allowed to read them.
+fn may_have(user: &AuthUser, events: &[String]) -> Res<()> {
+    match events.iter().any(|event| event == MESSAGE) {
+        true => Ok(user.require(Permission::Messages)?),
+        false => Ok(()),
+    }
+}
+
 fn check_id(id: &str) -> Res<()> {
     validate_id(id).map_err(|_| Fail::from(ApiError::not_found()))
 }
@@ -102,7 +113,8 @@ struct DeliveriesBody {
 struct DeliveryDetail {
     #[serde(flatten)]
     delivery: DeliveryOut,
-    /// The body as sent, or `null` when it is no longer kept.
+    /// The body as sent, or `null` when it is no longer kept, or has a message
+    /// that this person may not read.
     payload: serde_json::Value,
 }
 
@@ -245,6 +257,7 @@ async fn create(
     Wire(body): Wire<CreateBody>,
 ) -> Res<(StatusCode, Json<WebhookOut>)> {
     require_owner(&user)?;
+    may_have(&user, &body.events)?;
     let server = secret_of(&state)?;
     let events = serde_json::to_string(&body.events).map_err(|_| ApiError::internal())?;
     let secret = match body.secret {
@@ -289,18 +302,19 @@ async fn patch(
     require_owner(&user)?;
     check_id(&id)?;
     let server = secret_of(&state)?;
-    let address = match body.url.as_deref() {
-        Some(raw) => {
-            let hook = webhooks::get(&state.pool, &id)
-                .await?
-                .ok_or_else(ApiError::not_found)?;
-            // Sending back what was shown leaves the address alone.
-            (raw != hook.url)
-                .then(|| sealed_address(&state, server, &id, raw))
-                .transpose()?
-        }
-        None => None,
-    };
+    let hook = webhooks::get(&state.pool, &id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    // Sending back what was shown leaves the address alone.
+    let moved = body.url.as_deref().filter(|raw| *raw != hook.url);
+    let had: Vec<String> = serde_json::from_str(&hook.events).unwrap_or_default();
+    let has = body.events.as_ref().unwrap_or(&had);
+    if moved.is_some() || !had.iter().any(|event| event == MESSAGE) {
+        may_have(&user, has)?;
+    }
+    let address = moved
+        .map(|raw| sealed_address(&state, server, &id, raw))
+        .transpose()?;
     let events = match body.events.as_ref() {
         Some(ev) => Some(serde_json::to_string(ev).map_err(|_| ApiError::internal())?),
         None => None,
@@ -398,9 +412,11 @@ async fn one_delivery(
     let mut row = webhooks::delivery(&state.pool, &id, &delivery)
         .await?
         .ok_or_else(ApiError::not_found)?;
+    let hidden = row.event == MESSAGE && !user.can(Permission::Messages);
     let payload: serde_json::Value = row
         .payload
         .as_deref()
+        .filter(|_| !hidden)
         .and_then(|body| serde_json::from_str(body).ok())
         .unwrap_or_default();
     if payload.is_null() {

@@ -67,18 +67,18 @@ jq '
 def html:
   reduce .[] as $block (""; . as $before
     | if $block._type != "block" then . else
-        ([$block.children[] | reduce .marks[]? as $mark (.text // "" | @html;
+        ([$block.children[]? | reduce .marks[]? as $mark (.text // "" | @html;
             (first($block.markDefs[]? | select(._key == $mark)) // null) as $link
             | ({ "strong": "strong", "em": "em", "underline": "u", "strike-through": "s", "code": "code" }[$mark]) as $tag
             | if $link.href then "<a href=\"\($link.href | @html)\">\(.)</a>"
               elif $tag then "<\($tag)>\(.)</\($tag)>" else . end)] | join("")) as $in
         | (if $block.listItem == "number" then "ol" elif $block.listItem then "ul" else null end) as $list
-        | ({ "h1": "h2", "h2": "h2", "h3": "h3", "h4": "h4", "h5": "h5", "h6": "h6", "blockquote": "blockquote" }[$block.style] // "p") as $tag
+        | ({ "h1": "h2", "h2": "h2", "h3": "h3", "h4": "h4", "h5": "h5", "h6": "h6", "blockquote": "blockquote" }[$block.style // ""] // "p") as $tag
         | if $list == null then "\($before)<\($tag)>\($in)</\($tag)>"
           elif $before | endswith("</\($list)>") then "\($before | rtrimstr("</\($list)>"))<li>\($in)</li></\($list)>"
           else "\($before)<\($list)><li>\($in)</li></\($list)>" end
       end);
-[.result[] | .body |= (. // [] | html) | .status = "published"]
+[.result[] | .body |= (if type == "array" then html else . end) | .status = "published"]
 ' sanity.json > posts.json
 ```
 

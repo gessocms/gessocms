@@ -205,6 +205,8 @@ pub(super) struct Site {
     shared: String,
     /// Pages that went online after this moment tell more, see migration 0115.
     tells_since: i64,
+    /// Items with an older day than that, and online since.
+    tell_more: HashSet<String>,
     /// The business behind the site, from its own details that visitors can read.
     about: Option<Value>,
 }
@@ -330,6 +332,11 @@ impl Site {
             .fetch_one(pool)
             .await
             .map_err(DbError::from)?;
+        // On a site from after the update all of them do.
+        let tell_more = match tells_since > 0 {
+            true => published::tell_more(pool, &site_id).await?,
+            false => HashSet::new(),
+        };
         let about = match locals.is_none() && ask.near.is_none() {
             true => crate::start::business(pool, &site_id, found.starter()).await?,
             false => None,
@@ -650,6 +657,7 @@ impl Site {
             titles,
             shared: String::new(),
             tells_since,
+            tell_more,
             about,
         };
         site.voices.dress(
@@ -1272,6 +1280,7 @@ impl Site {
                 What::Item(subject) | What::There(subject, _) | What::Own(subject, _) => {
                     subject.item.updated_at
                         > gesso_core::content::value::utc_from_ms(self.tells_since)
+                        || self.tell_more.contains(&subject.item.id)
                 }
             };
         if let What::Item(subject) = what {

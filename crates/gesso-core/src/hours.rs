@@ -252,7 +252,12 @@ pub fn read(text: &str) -> Option<Vec<Span>> {
                     (Some(from), Some(Token::To), Some(to)) => (from, to),
                     _ => return None,
                 };
-                times.push(span(from, to)?);
+                let next = span(from, to)?;
+                // "9:00 to 12:00, 2:00 to 6:00" means the afternoon and does not say so.
+                if times.last().is_some_and(|(_, until)| next.0 < *until) {
+                    return None;
+                }
+                times.push(next);
                 at += 3;
                 let and = peek(at) == Some(Token::And);
                 if and && matches!(peek(at + 1), Some(Token::Time(..))) {
@@ -278,7 +283,11 @@ fn span(from: Token, to: Token) -> Option<(String, String)> {
     let (Token::Time(mut from, half, sure), Token::Time(to, late, sure_to)) = (from, to) else {
         return None;
     };
+    from %= 24 * 60;
     let hours = |minutes: u32| (minutes / 60 + 11) % 12;
+    // Whether this can be a time of a clock with twelve hours that does not say
+    // which half of the day it means.
+    let either = |minutes: u32| (60..13 * 60).contains(&minutes);
     match (half, late) {
         // "9 to 5 pm" begins in the morning, and "2 to 5 pm" could be either.
         (None, Some(true)) if from <= 12 * 60 => {
@@ -286,14 +295,26 @@ fn span(from: Token, to: Token) -> Option<(String, String)> {
                 return None;
             }
         }
+        // "10 to 3 am" begins in the evening, or in the morning before.
+        (None, Some(false)) if either(from) && to <= from => return None,
         (None, None) if !sure && !sure_to => return None,
+        // "9:00 to 5:00" ends at 17:00, and nobody opens for "2:00 to 5:00" at
+        // night. From 18:00 to 2:00 is a night.
+        (None, None) if either(from) && either(to) && (to < from || from < 5 * 60) => return None,
         (Some(_), None) if !sure_to => return None,
+        // "9 am to 5:00", and "1 pm to 5:00". From 6 pm to 2:00 is a night.
+        (Some(false), None) if either(to) && to < from => return None,
+        (Some(true), None) if either(to) && hours(to) > hours(from) => return None,
         _ => {}
     }
     if from == to {
         return None;
     }
-    from %= 24 * 60;
+    // From 00:00 to 00:00 would say that it is closed.
+    let to = match (from, to) {
+        (0, 1440) => 1439,
+        (_, to) => to,
+    };
     let write = |minutes: u32| format!("{:02}:{:02}", minutes / 60 % 24, minutes % 60);
     Some((write(from), write(to)))
 }
@@ -335,6 +356,14 @@ mod tests {
             ),
             ("Every day, 18:00 to 2:00", vec!["0123456 18:00-02:00"]),
             ("Friday to Monday 18:00 - 24:00", vec!["0456 18:00-00:00"]),
+            ("Every day, 0:00 to 24:00", vec!["0123456 00:00-23:59"]),
+            ("Todos os dias, das 0h às 24h", vec!["0123456 00:00-23:59"]),
+            ("Friday 6 pm to 2 am", vec!["4 18:00-02:00"]),
+            ("Friday 6 pm to 2:00", vec!["4 18:00-02:00"]),
+            ("Friday 22 to 3 am", vec!["4 22:00-03:00"]),
+            ("Monday 8 to 11 am", vec!["0 08:00-11:00"]),
+            ("Monday 5:00 to 12:00", vec!["0 05:00-12:00"]),
+            ("Monday 12:00 to 5 pm", vec!["0 12:00-17:00"]),
             ("Segunda a sexta, das 9h às 18h", vec!["01234 09:00-18:00"]),
             (
                 "Terça-feira a sábado: 9h30 às 19h; domingo fechado",
@@ -360,6 +389,15 @@ mod tests {
             "By appointment",
             "Monday to Friday, 9 to 5",
             "Monday 2 to 5 pm",
+            "Monday to Friday, 9:00 to 5:00",
+            "Mon-Fri 8:30 - 6:00",
+            "Friday 10 to 3 am",
+            "Friday 10:00 to 3 am",
+            "Monday 9 am to 5:00",
+            "Monday 1 pm to 5:00",
+            "Monday 12:30 to 5:00",
+            "Monday 2:00 to 5:00",
+            "Monday 9:00 to 12:00, 2:00 to 6:00",
             "Monday to Friday, 9:00 to 18:00, or call us",
             "Monday 9:00 to 25:00",
             "Monday 9:00 to 12:00; Monday 14:00 to 18:00",

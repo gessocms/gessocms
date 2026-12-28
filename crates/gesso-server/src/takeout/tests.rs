@@ -13,7 +13,9 @@ type Files = BTreeMap<String, Vec<u8>>;
 async fn taken(app: &App) -> (Files, Counts) {
     let site = crate::publish::resolve_site(&app.pool, None).await.unwrap();
     let (media, spool) = (app.state.config.media_dir(), &app.state.media.spool_dir);
-    let packed = pack(&app.pool, &site, &media, spool).await.unwrap();
+    let packed = pack(&app.pool, &site, &media, spool, Everything(true))
+        .await
+        .unwrap();
     let out = write_all(&packed, ZipWriter::new(Cursor::new(Vec::new()))).unwrap();
     let counts = packed.counts.clone();
     drop(packed);

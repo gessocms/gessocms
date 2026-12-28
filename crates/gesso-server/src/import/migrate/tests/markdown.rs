@@ -155,3 +155,22 @@ fn one_file_or_a_loose_folder() {
         "<p>See <a href=\"/Garden/Tulips/\">Tulips</a> and</p><figure><img src=\"archive:vault/red rose.png\" alt=\"\"></figure>"
     );
 }
+
+#[test]
+fn the_title_of_a_picture_is_its_caption_and_a_list_that_goes_on_is_named() {
+    let text = b"# Oak\n\n![A plank](https://example.com/oak.jpg \"Cut in *March* & dried\")\n\n\
+        ![Pine](https://example.com/pine.jpg \"Pine\")\n\n1. Saw\n\nThen wait.\n\n3. Oil\n4. Rub\n";
+    let b = bundle("oak.md", text);
+    let body = &b.pages[0].body;
+    let caption = "alt=\"A plank\"><figcaption>Cut in *March* &amp; dried</figcaption></figure>";
+    assert!(body.contains(caption), "{body}");
+    assert_eq!(body.matches("<figcaption>").count(), 1, "{body}");
+    assert!(body.contains("<ol><li>Oil</li><li>Rub</li></ol>"), "{body}");
+    let notes: Vec<&str> = b.notes.iter().map(|note| note.name.as_str()).collect();
+    assert_eq!(notes, ["start=\"3\""], "{:?}", b.notes);
+
+    // The title of a picture in HTML is mostly the name of its file.
+    let html = b"<html><body><main><p>Words</p><img src=\"https://example.com/oak.jpg\" alt=\"\" title=\"IMG_1\"></main></body></html>";
+    let b = bundle("site.zip", &zip(&[("index.html", html)]));
+    assert!(!format!("{:?}", b.pages).contains("IMG_1"));
+}

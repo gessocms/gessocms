@@ -248,6 +248,7 @@ fn items(
     current: &Current,
     wanted: &dyn Fn(&mut Entry, Status, Option<i64>),
 ) {
+    let now = gesso_db::now_ms();
     let order = order(plan);
     // Place of every item in the order, to find references that lead forward.
     let mut places: HashMap<(&str, &str), usize> = HashMap::new();
@@ -290,7 +291,7 @@ fn items(
             if entry.outcome != Outcome::Pending {
                 continue;
             }
-            wanted(entry, plan_of.status, item.dates.scheduled);
+            wanted(entry, plan_of.status, c.dates(source, item, now).scheduled);
             let id = entry.target_id.clone();
             let own = places
                 .get(&(c.source.as_str(), item.slug.as_str()))

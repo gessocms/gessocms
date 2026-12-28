@@ -2,7 +2,7 @@
 //! goes online at once, so every save is a published version. The menu is saved
 //! often and on a screen of its own, so it has no part in this.
 
-use super::{load_in, load_site, stale, write_in, Appearance};
+use super::{load_in, load_site, stale, write_in, Appearance, Shown};
 use crate::auth::AuthUser;
 use crate::content::live::Actor;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
@@ -72,8 +72,8 @@ async fn stored(s: &AppState, at: &In) -> Res<Appearance> {
     Ok(serde_json::from_str(&document).map_err(DbError::from)?)
 }
 
-async fn one(State(s): State<AppState>, Path(at): Path<In>) -> Res<Json<Appearance>> {
-    Ok(Json(stored(&s, &at).await?))
+async fn one(State(s): State<AppState>, Path(at): Path<In>) -> Res<Json<Shown>> {
+    Ok(Json(stored(&s, &at).await?.into()))
 }
 
 #[derive(Deserialize)]
@@ -99,7 +99,7 @@ async fn restore(
     ClientIp(ip): ClientIp,
     bypass: Bypass,
     Wire(seen): Wire<Seen>,
-) -> Res<Json<Appearance>> {
+) -> Res<Json<Shown>> {
     user.require(Permission::ManageAppearance)?;
     let was = stored(&s, &at).await?;
     load_site(&s, &at.site_id).await?;
@@ -124,5 +124,5 @@ async fn restore(
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&s);
     owed.pay().await;
-    Ok(Json(doc))
+    Ok(Json(doc.into()))
 }

@@ -69,7 +69,7 @@ Not taken along are posts and other items, which people write on the real site, 
 gesso promote undo 01K…
 ```
 
-Visitors and the drafts are as they were before. New pages go to the trash, and forms stay, because somebody may have answered them. If somebody changed one of the pages since, nothing is taken back, and you read which one it is. A site remembers its last 50.
+Visitors and the drafts are as they were before, also when somebody published one of the pages by itself or deleted the release since. New pages go offline and to the trash, and forms stay, because somebody may have answered them. If somebody changed one of the pages since, or took it off the site, nothing is taken back, and you read which one it is. A key needs the right to publish for what is online. A site remembers its last 50.
 
 ## If it went wrong
 

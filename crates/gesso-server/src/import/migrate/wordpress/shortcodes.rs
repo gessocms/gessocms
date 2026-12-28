@@ -537,7 +537,14 @@ mod tests {
         let site = url::Url::parse("https://o.example").unwrap();
         let mut assets = Assets::new(Some(site), &Limits::default());
         let html = expand(source, &Uploads, &mut assets);
-        let html = richtext::clean(&html, Options { autop: true }, &mut assets);
+        let html = richtext::clean(
+            &html,
+            Options {
+                autop: true,
+                titles: false,
+            },
+            &mut assets,
+        );
         richtext::check(&html).unwrap();
         (html, assets.finish().1.finish())
     }

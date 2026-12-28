@@ -18,6 +18,7 @@ use std::future::Future;
 use std::ops::{Deref, DerefMut};
 use std::path::PathBuf;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{ready, Context, Poll};
 use std::time::{Duration, Instant};
@@ -42,7 +43,11 @@ const PIECE: Duration = Duration::from_millis(50);
 
 /// The line of one database file. What it guards is known to whoever has the
 /// turn.
-type Line = tokio::sync::Mutex<Stretch>;
+struct Line {
+    front: Arc<tokio::sync::Mutex<Stretch>>,
+    /// See [`Shut`].
+    shut: AtomicBool,
+}
 
 /// One entry for each open database: a lock belongs to a file, however many
 /// pools have it open.
@@ -57,7 +62,10 @@ fn line_of(pool: &SqlitePool) -> Arc<Line> {
     }
     // Lines nobody stands in belong to databases that may be closed.
     lines.retain(|(_, line)| Arc::strong_count(line) > 1);
-    let line = Arc::new(Line::new(Stretch::new()));
+    let line = Arc::new(Line {
+        front: Arc::new(tokio::sync::Mutex::new(Stretch::new())),
+        shut: AtomicBool::new(false),
+    });
     lines.push((file.to_path_buf(), Arc::clone(&line)));
     line
 }
@@ -132,7 +140,7 @@ async fn is_shared(pool: &SqlitePool) -> bool {
 /// The place at the front of the line. Dropping it lets the next one in, and
 /// tells those who wait for what was written. So it goes only when SQLite is
 /// done, which is later than a request that was cut off.
-struct Place(OwnedMutexGuard<Stretch>, Arc<wake::Board>);
+struct Place(OwnedMutexGuard<Stretch>, Arc<wake::Board>, Arc<Line>);
 
 impl Drop for Place {
     fn drop(&mut self) {
@@ -221,19 +229,23 @@ impl<T: Send + 'static> Drop for ToTheEnd<T> {
 
 /// Wait for a turn to write. [`DbError::Busy`] when it does not come soon.
 pub async fn take(pool: &SqlitePool) -> Result<Turn, DbError> {
-    take_within(pool, PATIENCE).await
+    take_within(pool, PATIENCE, false).await
 }
 
-async fn take_within(pool: &SqlitePool, patience: Duration) -> Result<Turn, DbError> {
+async fn take_within(pool: &SqlitePool, patience: Duration, holds: bool) -> Result<Turn, DbError> {
     let line = line_of(pool);
-    let front = match Arc::clone(&line).try_lock_owned() {
+    let front = match Arc::clone(&line.front).try_lock_owned() {
         Ok(front) => front,
-        Err(_) => tokio::time::timeout(patience, line.lock_owned())
+        Err(_) => tokio::time::timeout(patience, Arc::clone(&line.front).lock_owned())
             .await
             .map_err(|_| DbError::Busy)?,
     };
+    // Also for whoever stood in the line when it was shut.
+    if !holds && line.shut.load(Ordering::Acquire) {
+        return Err(DbError::Shut);
+    }
     let file = pool.connect_options();
-    let mut place = Place(front, wake::board_of(file.get_filename()));
+    let mut place = Place(front, wake::board_of(file.get_filename()), line);
     // An in-memory database has one connection, so nobody can ask beside us.
     let has_more = pool.options().get_max_connections() > 1;
     if has_more {
@@ -274,7 +286,10 @@ pub struct Tx {
 
 impl Tx {
     pub(crate) async fn begin(pool: &SqlitePool) -> Result<Self, DbError> {
-        let mut turn = take(pool).await?;
+        Self::on(take(pool).await?).await
+    }
+
+    async fn on(mut turn: Turn) -> Result<Self, DbError> {
         let (conn, place) = turn.open.take().expect(OPEN);
         let begin = "BEGIN IMMEDIATE".into_sql_str();
         let tx = Transaction::begin(conn, Some(begin)).await?;
@@ -330,6 +345,36 @@ impl Tx {
     }
 }
 
+/// Nobody gets a turn while somebody holds this: they hear [`DbError::Shut`], and
+/// so nothing is stored that a copy made meanwhile would not have. What was
+/// stored before is in the file already.
+///
+/// It is about this process. A command beside the server has a line of its own.
+pub struct Shut(Arc<Line>);
+
+impl Shut {
+    /// `last` is the turn after which there is no other. It ends here.
+    pub async fn after(last: Tx) -> Result<Self, DbError> {
+        let line = last.open.as_ref().map(|(_, place)| Arc::clone(&place.2));
+        let line = line.expect(OPEN);
+        line.shut.store(true, Ordering::Release);
+        let shut = Self(line);
+        last.commit().await?;
+        Ok(shut)
+    }
+
+    /// The one who shut it may write all the same.
+    pub async fn begin(&self, pool: &SqlitePool) -> Result<Tx, DbError> {
+        Tx::on(take_within(pool, PATIENCE, true).await?).await
+    }
+}
+
+impl Drop for Shut {
+    fn drop(&mut self) {
+        self.0.shut.store(false, Ordering::Release);
+    }
+}
+
 async fn undo(tx: Transaction<'static, Sqlite>, place: Place) -> Result<(), sqlx::Error> {
     let undone = tx.rollback().await;
     place.1.undone();
@@ -368,7 +413,6 @@ impl Drop for Tx {
 mod tests {
     use super::*;
     use crate::begin_immediate;
-    use std::sync::atomic::{AtomicBool, Ordering};
     use tokio::task::JoinSet;
 
     /// A database with the connections a server has.
@@ -625,7 +669,7 @@ mod tests {
     async fn who_waits_for_too_long_is_told_to_come_back() {
         let db = Db::new().await;
         let held = begin_immediate(&db.pool).await.unwrap();
-        let refused = take_within(&db.pool, Duration::from_millis(50)).await;
+        let refused = take_within(&db.pool, Duration::from_millis(50), false).await;
         assert!(matches!(refused, Err(DbError::Busy)));
         held.commit().await.unwrap();
         db.write("again", SHORT).await.unwrap();
@@ -696,5 +740,31 @@ mod tests {
             }
         }
         assert!(wrong.is_empty(), "take a turn first: {wrong:#?}");
+    }
+
+    /// Those who wait in the line when it is shut are too late, and so is a
+    /// second pool of the same file.
+    #[tokio::test]
+    async fn nobody_writes_after_the_line_is_shut() {
+        let db = Db::new().await;
+        let mut last = begin_immediate(&db.pool).await.unwrap();
+        let waits = tokio::spawn({
+            let pool = db.pool.clone();
+            async move { write(&pool, "waits", SHORT).await }
+        });
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        insert(&mut last, "last").await.unwrap();
+        let shut = Shut::after(last).await.unwrap();
+        assert!(matches!(waits.await.unwrap(), Err(DbError::Shut)));
+        assert!(matches!(take(&db.pool).await, Err(DbError::Shut)));
+        let file = crate::Database::File(db.dir.join("gesso.db"));
+        let beside = crate::open::open(&file, false).await.unwrap();
+        assert!(matches!(take(&beside).await, Err(DbError::Shut)));
+        let mut own = shut.begin(&db.pool).await.unwrap();
+        insert(&mut own, "own").await.unwrap();
+        own.commit().await.unwrap();
+        drop(shut);
+        db.write("again", SHORT).await.unwrap();
+        assert_eq!(db.who().await, ["last", "own", "again"]);
     }
 }

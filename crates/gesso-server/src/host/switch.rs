@@ -23,7 +23,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, RwLock};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 
@@ -56,6 +57,8 @@ pub(crate) struct Switch {
     file: PathBuf,
     owners: RwLock<Flags>,
     host: Mutex<(Option<Instant>, Flags)>,
+    /// See [`Stopped`].
+    restoring: AtomicBool,
     /// Rings when something may be changed again.
     opened: Notify,
 }
@@ -65,11 +68,21 @@ pub(crate) struct Switch {
 pub(crate) struct Now {
     pub owners: Flags,
     pub host: Flags,
+    /// A backup is about to take the place of everything.
+    pub restoring: bool,
 }
 
 impl Now {
     pub(crate) fn read_only(&self) -> bool {
-        self.owners.read_only || self.host.read_only
+        self.owners.read_only || self.host.read_only || self.restoring
+    }
+
+    /// Why nothing may be changed.
+    fn refusal(&self) -> ApiError {
+        match self.restoring {
+            true => ApiError::restoring(),
+            false => ApiError::read_only(),
+        }
     }
 
     pub(crate) fn offline(&self) -> bool {
@@ -102,6 +115,7 @@ impl Switch {
             file: config.data_dir.join(FILE),
             owners: RwLock::default(),
             host: Mutex::default(),
+            restoring: AtomicBool::new(false),
             opened: Notify::new(),
         }
     }
@@ -141,6 +155,7 @@ impl Switch {
         Now {
             owners,
             host: host.1.clone(),
+            restoring: self.restoring.load(Ordering::Acquire),
         }
     }
 
@@ -158,7 +173,7 @@ impl Switch {
                 return;
             }
             // While the owners have it closed, the file changes nothing.
-            if now.owners.read_only {
+            if now.owners.read_only || now.restoring {
                 opened.await;
                 continue;
             }
@@ -173,9 +188,40 @@ impl Switch {
     /// take long: the door was open when it came in.
     pub(crate) fn still_open(&self) -> Result<(), ApiError> {
         match self.now().read_only() {
-            true => Err(ApiError::read_only()),
+            true => Err(self.now().refusal()),
             false => Ok(()),
         }
+    }
+}
+
+/// Nothing is changed any more while somebody holds this, neither by people nor by
+/// the server: a backup is made of what is here, and another one takes its
+/// place. Everything that was answered as saved is in the first one.
+pub(crate) struct Stopped {
+    switch: Arc<Switch>,
+    shut: gesso_db::Shut,
+}
+
+impl Stopped {
+    /// `last` is the last transaction before it.
+    pub(crate) async fn after(state: &AppState, last: gesso_db::Tx) -> Result<Self, DbError> {
+        // Requests that are in already wait for their turn, and find it shut.
+        let shut = gesso_db::Shut::after(last).await?;
+        let switch = Arc::clone(&state.switch);
+        switch.restoring.store(true, Ordering::Release);
+        Ok(Self { switch, shut })
+    }
+
+    /// For what has to be written down about it.
+    pub(crate) async fn begin(&self, pool: &sqlx::SqlitePool) -> Result<gesso_db::Tx, DbError> {
+        self.shut.begin(pool).await
+    }
+}
+
+impl Drop for Stopped {
+    fn drop(&mut self) {
+        self.switch.restoring.store(false, Ordering::Release);
+        self.switch.opened.notify_waiters();
     }
 }
 
@@ -185,7 +231,14 @@ impl Switch {
 pub(crate) async fn turn(state: &AppState) -> Result<gesso_db::Tx, DbError> {
     loop {
         state.switch.writable().await;
-        let tx = gesso_db::begin_immediate(&state.pool).await?;
+        let tx = match gesso_db::begin_immediate(&state.pool).await {
+            // The switch says so in a moment.
+            Err(DbError::Shut) => {
+                tokio::time::sleep(LOOK).await;
+                continue;
+            }
+            tx => tx?,
+        };
         // Switched on while this waited for its turn.
         if !state.switch.now().read_only() {
             return Ok(tx);
@@ -498,6 +551,9 @@ pub(super) fn only_asks(method: &Method, path: &str) -> bool {
 /// Pictures are among it: the page in the editor shows them, and it is a frame
 /// that nobody is signed in to.
 fn for_the_team(path: &str) -> bool {
+    if searched(path) {
+        return false;
+    }
     let below = |root: &str| {
         path.strip_prefix(root)
             .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
@@ -520,9 +576,16 @@ fn for_the_team(path: &str) -> bool {
         || path == "/metrics"
 }
 
+/// The files of the search box: they say what the pages say.
+fn searched(path: &str) -> bool {
+    let file = crate::site::safe_rel(path).filter(|_| path.starts_with("/media"));
+    let file = file.as_deref().and_then(std::path::Path::to_str);
+    file.is_some_and(gesso_render::is_lookup)
+}
+
 pub(crate) async fn guard(State(state): State<AppState>, request: Request, next: Next) -> Response {
     let now = state.switch.now();
-    if !now.owners.is_on() && !now.host.is_on() {
+    if !now.owners.is_on() && !now.host.is_on() && !now.restoring {
         return next.run(request).await;
     }
     let path = request.uri().path();
@@ -545,7 +608,7 @@ pub(crate) async fn guard(State(state): State<AppState>, request: Request, next:
         if visitor {
             return away(&state, path, &now).await;
         }
-        let refused = ApiError::read_only().into_response();
+        let refused = now.refusal().into_response();
         return match crate::manage::is_path(path) {
             true => crate::manage::shape(refused).await,
             false => refused,

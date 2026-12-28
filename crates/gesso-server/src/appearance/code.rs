@@ -3,6 +3,7 @@
 //! pages like one of the design, but no earlier look brings it back.
 
 use super::*;
+use gesso_core::roles::Role;
 use gesso_render::{CodeEmbed, OutsideCode};
 
 pub(super) fn router() -> Router<AppState> {
@@ -67,7 +68,7 @@ async fn answer(
     doc: &Appearance,
 ) -> Res<Value> {
     let code = doc.code();
-    if !user.can(Permission::ManageSettings) {
+    if user.0.role != Role::Owner {
         return Ok(json!({ "on": code.on, "embeds": placeable(&code) }));
     }
     let own = own_hosts(conn, s, id).await?;
@@ -120,7 +121,11 @@ async fn save(
     bypass: Bypass,
     Wire(body): Wire<Change>,
 ) -> Res<Json<Value>> {
-    user.require(Permission::ManageSettings)?;
+    // A role of the site's own that holds the settings is not enough: this lets
+    // code of strangers onto the pages.
+    if user.0.role != Role::Owner {
+        return Err(ApiError::not_allowed().into());
+    }
     let mut tx = user.begin(&s.pool).await?;
     let own = own_hosts(&mut tx, &s, &id).await?;
     let own: Vec<&str> = own.iter().map(String::as_str).collect();
@@ -169,3 +174,6 @@ async fn save(
     reply["staticExport"] = owed.pay().await.into();
     Ok(Json(reply))
 }
+
+#[cfg(test)]
+mod tests;

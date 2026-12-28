@@ -10,6 +10,7 @@ use super::{content, half, Carried, Line, Manifest, Over, FORMAT};
 use crate::appearance;
 use crate::auth::AuthUser;
 use crate::brand::thing::{self, What};
+use crate::content::live::Actor;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::media::store::is_hash;
@@ -26,7 +27,8 @@ use gesso_db::promotions::{self, Entry};
 use gesso_db::rights::Right;
 use gesso_db::targets::Doc;
 use gesso_db::{
-    audit, collections, pages, parts, releases, revisions, standing, translations, DbError,
+    audit, collections, pages, parts, published, releases, revisions, standing, translations,
+    DbError,
 };
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -433,6 +435,16 @@ impl Run<'_> {
         };
         let right = Right::of(self.user.0.access());
         let me = self.user.0.user_id.as_str();
+        let shown = match &over {
+            Some(over) => {
+                let target = Target::page(&over.id);
+                match published::live_version_in(self.conn, &target).await {
+                    Err(DbError::NotFound) => None,
+                    live => live?,
+                }
+            }
+            None => None,
+        };
         let entry = |before, made, slug| Entry {
             kind: "page".to_owned(),
             id: page.id.clone(),
@@ -440,6 +452,7 @@ impl Run<'_> {
             before,
             made,
             slug,
+            shown: Some(shown.clone().unwrap_or_default()),
             after: after.clone(),
         };
         if let Some(over) = over {
@@ -602,6 +615,7 @@ impl Run<'_> {
             before: None,
             made: true,
             slug: None,
+            shown: None,
             after,
         });
         Ok(())
@@ -679,6 +693,15 @@ async fn undo(
     if let Some(id) = &found.release_id {
         owed = held::take_back_in(&mut tx, &state, &user, id, &ip).await?;
     }
+    let (went, site) = (found.went()?, found.site_id.as_str());
+    if !went.is_empty() {
+        let back = held::take_back_deleted_in(&mut tx, &state, &user, site, went, &ip).await?;
+        owed = Some(back);
+    }
+    let actor = Actor {
+        user: me,
+        ip: Some(&ip),
+    };
     let mut stay = Vec::new();
     for entry in found.entries()?.iter().rev() {
         if entry.kind == "form" {
@@ -697,14 +720,14 @@ async fn undo(
             let why = "it was changed since. Go back in its history.";
             return Err(cannot(&entry.title, why));
         }
+        // Somebody can have put it online by itself, without the release.
+        if let Some(earlier) = earlier_in(&mut tx, entry, &page, touched).await? {
+            user.require(Permission::Publish)?;
+            let back = held::show_earlier_in(&mut tx, &state, actor, &target, earlier).await;
+            back.map_err(|fail| about(&entry.title, fail))?;
+            owed = Some(crate::publish::owe(&state));
+        }
         if entry.made {
-            if standing::of(&mut tx, &target)
-                .await?
-                .is_some_and(|now| now.public)
-            {
-                let why = "it was put online by itself since. Take it offline first.";
-                return Err(cannot(&entry.title, why));
-            }
             user.require(Permission::Delete)?;
             let gone = pages::trash_in(&mut tx, &entry.id).await;
             gone.map_err(|err| about(&entry.title, err.into()))?;
@@ -737,6 +760,42 @@ async fn undo(
         owed.pay().await;
     }
     Ok(Json(json!({ "undone": true, "stay": stay })))
+}
+
+/// What visitors should see instead of what came with the promotion: a version,
+/// or nothing. `None` when they see what they saw before it.
+async fn earlier_in<'e>(
+    conn: &mut SqliteConnection,
+    entry: &'e Entry,
+    page: &Page,
+    touched: bool,
+) -> Res<Option<Option<&'e str>>> {
+    let target = Target::page(&entry.id);
+    let live = published::live_version_in(conn, &target).await?;
+    let before = entry.shown.as_deref().filter(|id| !id.is_empty());
+    let same = match (&live, before) {
+        (Some(live), Some(before)) => published::shows_the_same_in(conn, live, before).await?,
+        (live, before) => live.is_none() && before.is_none(),
+    };
+    if same {
+        return Ok(None);
+    }
+    let shown = Doc::Page(Box::new(page.clone())).live_in(conn).await?;
+    let promoted = match shown {
+        Some(Doc::Page(shown)) => content(&thing::written_page(conn, *shown).await?) == entry.after,
+        _ => false,
+    };
+    // Somebody went on with it, and this left it alone.
+    if !promoted && !touched {
+        return Ok(None);
+    }
+    let why = match (live, &entry.shown) {
+        (None, _) => "somebody took it off the site since.",
+        (Some(_), _) if !promoted => "something newer was published since. Go back in its history.",
+        (Some(_), None) => "what visitors saw before is not known. Go back in its history.",
+        (Some(_), Some(_)) => return Ok(Some(before)),
+    };
+    Err(cannot(&entry.title, why))
 }
 
 fn cannot(title: &str, why: &str) -> Fail {

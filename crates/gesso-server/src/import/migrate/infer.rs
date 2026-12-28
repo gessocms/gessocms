@@ -165,6 +165,7 @@ pub fn value(raw: &str, guess: Guess, assets: &mut Assets) -> Option<FieldValue>
 pub fn rich(raw: &str, assets: &mut Assets) -> Option<String> {
     let options = Options {
         autop: !has_block_markup(raw),
+        titles: false,
     };
     Some(richtext::clean(raw, options, assets)).filter(|s| !s.is_empty())
 }

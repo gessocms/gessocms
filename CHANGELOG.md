@@ -63,7 +63,8 @@ There is no release yet. This is what the first one will contain.
   scrolling, movement into view, and what changes while a button is pressed.
 - The search box for visitors finds every word on every page. A browser loads a
   short list and the few files that hold the words asked for, not the texts of
-  the whole site.
+  the whole site. "Strasse" finds "Straße", and an Arabic word is found with and
+  without its article.
 - Every page tells chat apps and social networks its name, first text, address
   and first picture without being asked, and the front page tells search engines
   the address, phone number and hours from your own details. Pages that are
@@ -144,6 +145,8 @@ There is no release yet. This is what the first one will contain.
   before publishing names pages that still have the old number.
 - Moving in from a WordPress export, spreadsheets and other files, with a plan
   to check first and a way to take it back.
+  The title of a picture in Markdown becomes its caption, and a post of a blog
+  with a later day waits for it.
   Pictures can lie beside the export of WordPress or Ghost in one zip. Links that
   name a page by its number, such as `/?page_id=17`, lead to it. The report names
   each Ghost card that was left out or became something else.
@@ -156,7 +159,8 @@ There is no release yet. This is what the first one will contain.
 - After an import, each old page can be held beside the new one: lines that are
   missing, links, and how much a browser loads.
 - Guides for people who come from Drupal, Squarespace, Wix, Contentful, Sanity,
-  Strapi, Payload and Directus. A test runs what each of them shows.
+  Strapi, Payload and Directus. A test runs what each of them shows, also over
+  posts that nobody finished.
 - Import of pages from AI builders: their look on computers, tablets and
   phones, questions that open, tables, lists, icons and pictures behind
   sections. A page that is empty until a script writes it is refused with
@@ -235,7 +239,8 @@ There is no release yet. This is what the first one will contain.
   and backed up last, and how many drafts wait for a review.
 - Code from other services, such as a newsletter form, comments or a checkout. Off
   until an owner lets something in by name, with the hosts it may reach. It stands
-  in a frame that cannot read or change the page. Tested against stand-ins, not
+  in a frame that cannot read or change the page. Only an owner sees the code and
+  changes it. Tested against stand-ins, not
   with the real services.
 - `gesso promote` compares two installations, says what is different, and brings
   pages, parts, the menu and the design from one to the other after a yes: all of
@@ -305,7 +310,8 @@ There is no release yet. This is what the first one will contain.
   again.
 - **Restore a backup from the browser**: owners choose one of the list or a file under
   **Settings → Backups** and see what is in it. Gesso makes a backup of the present
-  state first, and puts everything back if it does not start with the old one. A
+  state first, which has everything that was saved until then, and puts everything
+  back if it does not start with the old one. A
   new, empty server takes a backup on its first screen.
 - **Close the site for a while**: nobody can change anything, or visitors see a
   notice. Also `gesso switch`.
@@ -339,6 +345,8 @@ There is no release yet. This is what the first one will contain.
 
 ### Security
 
+- What visitors send with a form is shown only to people who may read messages, in
+  the log of webhooks too, and only they can have it sent to another place.
 - An owner can let Gesso look for a new version once a day. It is off until then,
   asks only GitHub for the list of releases, and says nothing about the site. Home
   and `/healthz/details` then say when a version fixes a security problem.

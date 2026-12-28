@@ -29,6 +29,7 @@ import { Menu } from '../ui/Menu';
 import { LoadError, Problem } from '../ui/loaded';
 import { Empty, Skeleton } from '../ui/kit';
 import { Screen } from '../ui/Screen';
+import { can } from '../state/role';
 import { t } from '../words';
 
 
@@ -207,7 +208,7 @@ export function Webhooks() {
     {detail && <Dialog title={eventLabel(detail.event)} onDismiss={() => setDetail(undefined)}>
       <p>{deliveryLabel(detail)} · {t('pages.Webhooks.tried', { count: detail.attempts })}{detail.responseCode !== null && t('pages.Webhooks.http') + detail.responseCode}{detail.error && ' · ' + detail.error}</p>
       <p>{t('pages.Webhooks.delivery')} <code>{detail.id}</code></p>
-      {detail.payload === null ? <p>{t('pages.Webhooks.the_body_of_this_delivery')}</p>
+      {detail.payload === null ? <p>{detail.event === 'form.submitted' && !can('messages') ? t('pages.Forms.answers_are_for_owners') : t('pages.Webhooks.the_body_of_this_delivery')}</p>
         : <pre class="settings-payload" tabIndex={0}>{JSON.stringify(detail.payload, null, 2)}</pre>}
     </Dialog>}
     {error && (hooks ? <Problem>{error}</Problem> : <LoadError retry={() => void run(refresh)}>{t('pages.Webhooks.failed')}</LoadError>)}

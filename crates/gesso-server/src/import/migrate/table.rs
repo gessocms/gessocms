@@ -531,7 +531,14 @@ impl Prepared {
             item.body = body
                 .map(|html| {
                     let autop = !html.contains("<p");
-                    richtext::clean(&html, Options { autop }, assets)
+                    richtext::clean(
+                        &html,
+                        Options {
+                            autop,
+                            titles: false,
+                        },
+                        assets,
+                    )
                 })
                 .map(|html| without_title(html, &item.title))
                 .filter(|h| !h.is_empty());

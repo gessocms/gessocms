@@ -8,6 +8,8 @@ use super::{
 use crate::auth::AuthUser;
 use crate::auth::Proof;
 use crate::config::Config;
+use crate::host::health::LAST_BACKUP;
+use crate::host::switch::Stopped;
 use crate::http::wire::{Res, Wire};
 use crate::http::{ApiError, AppState, ClientIp};
 use axum::body::Body;
@@ -55,8 +57,17 @@ async fn record(
     user: &AuthUser,
     backup: &str,
 ) -> Result<(), ApiError> {
+    let tx = user.begin(&state.pool).await?;
+    record_in(tx, event, user, backup).await
+}
+
+async fn record_in(
+    mut tx: gesso_db::Tx,
+    event: &str,
+    user: &AuthUser,
+    backup: &str,
+) -> Result<(), ApiError> {
     let actor = Some(user.0.user_id.as_str());
-    let mut tx = Asked::By(&user.0).begin(&state.pool).await?;
     gesso_db::audit::record(&mut *tx, event, actor, None, None, Some(backup)).await?;
     tx.commit().await.map_err(gesso_db::DbError::from)?;
     Ok(())
@@ -245,6 +256,27 @@ pub(super) async fn pack(
     with_key: bool,
     prune: bool,
 ) -> Res<BackupOut> {
+    let made = produce(state, user, with_key, prune).await?;
+    record(state, "backup.create", user, &made.id).await?;
+    Ok(made)
+}
+
+/// The backup of what is here before another one takes its place.
+pub(super) async fn pack_before(
+    state: &AppState,
+    user: &AuthUser,
+    stopped: &Stopped,
+) -> Res<BackupOut> {
+    let made = produce(state, user, false, false).await?;
+    let mut tx = stopped.begin(&state.pool).await?;
+    Asked::By(&user.0).still_in(&mut tx).await?;
+    let now = made.created_at.to_string();
+    gesso_db::meta::set(&mut *tx, LAST_BACKUP, Some(&now)).await?;
+    record_in(tx, "backup.create", user, &made.id).await?;
+    Ok(made)
+}
+
+async fn produce(state: &AppState, user: &AuthUser, with_key: bool, prune: bool) -> Res<BackupOut> {
     require_owner(user)?;
     let slot = state
         .backup_slots
@@ -255,15 +287,13 @@ pub(super) async fn pack(
     let handle = tokio::runtime::Handle::current();
     // Hold the slot on the blocking worker so a cancelled/timed-out request
     // cannot start a second VACUUM while this one is still packing.
-    let produced = join(
+    Ok(join(
         tokio::task::spawn_blocking(move || {
             let _slot = slot;
             snapshot(&handle, &config, with_key, prune)
         })
         .await,
-    )?;
-    record(state, "backup.create", user, &produced.id).await?;
-    Ok(produced)
+    )?)
 }
 
 fn snapshot(

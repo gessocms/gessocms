@@ -91,7 +91,7 @@ pub use open::Database;
 pub use rights::Right;
 use sqlx::SqlitePool;
 use std::time::{SystemTime, UNIX_EPOCH};
-pub use turn::{take as turn, Tx};
+pub use turn::{take as turn, Shut, Tx};
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {
@@ -109,6 +109,10 @@ pub enum DbError {
     /// the same again a moment later should work.
     #[error("the database is busy")]
     Busy,
+    /// Somebody is about to put another database in place of this one, and
+    /// nothing more goes into it. See [`Shut`].
+    #[error("nothing may be changed while a backup is put in place")]
+    Shut,
     #[error("not found")]
     NotFound,
     #[error("unique constraint violated")]

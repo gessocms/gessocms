@@ -26,7 +26,7 @@ fn field<'a>(plan: &'a ImportPlan, key: &str) -> &'a FieldMapping {
 
 fn days(b: &ImportBundle, p: &ImportPlan) -> Vec<Option<String>> {
     let (from, to) = (&b.collections[0], &p.collections[0]);
-    let day = |i| to.dates(from, i).published.map(dates::iso_day);
+    let day = |i| to.dates(from, i, i64::MAX).published.map(dates::iso_day);
     from.items.iter().map(day).collect()
 }
 
