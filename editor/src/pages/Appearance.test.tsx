@@ -43,7 +43,11 @@ it('does not claim that visitors see a site that is not online', async () => {
 it('says that visitors see it once the site is online', async () => {
   await open('Navigation', false);
   expect(status()).toBe('Visitors see it like this');
+  // On a phone it stays in its place until there is something to publish.
+  const still = () => host.querySelector<HTMLElement>('.ap-save')!.dataset.still;
+  expect(still()).toBe('true');
   await publish();
+  expect(still()).toBeUndefined();
   await vi.waitFor(() => expect(status()).toBe('Published. Visitors see it now.'));
 });
 

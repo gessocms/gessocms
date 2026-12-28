@@ -99,6 +99,10 @@
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-4);
 }
+/* On a phone the menu is at the foot already. A second bar comes when there is something to publish. */
+@media (max-width: 900px) {
+  .ap-save[data-still] { position: static; }
+}
 .ap-save > span { flex: 1 1 200px; }
 .ap-save > span a { color: inherit; }
 .ap-save > .field-error { flex: 1 0 100%; }

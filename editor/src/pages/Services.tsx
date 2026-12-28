@@ -132,7 +132,7 @@ export function Services({ siteId }: { siteId: string }) {
           {t('pages.Services.add_service')}
         </Button>
       </fieldset>
-      <div class="ap-save">
+      <div class="ap-save" data-still={!dirty && !note || undefined}>
         {errors.rest()}
         <span role="status">{note || (dirty ? t('pages.Services.unsaved_changes') : t('pages.Services.all_changes_saved'))}</span>
         <Button type="submit" variant="primary" disabled={!owner || !dirty || busy}>

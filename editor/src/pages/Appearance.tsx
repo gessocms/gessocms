@@ -385,7 +385,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
               say(t('pages.Appearance.it_is_in_the_release'));
             }} />}
           </More>}
-          <div class="ap-save">
+          <div class="ap-save" data-still={!dirty && !notice || undefined}>
             {errors.rest()}
             <span role="status" tabIndex={-1} ref={said}>{dirty ? t('pages.look.open') : notice || (offline || tab === 'Components' ? '' : t('pages.look.live'))}{!dirty && !!left.length && <> <PartsLeft parts={left} /></>}</span>
             {designer && <Button disabled={busy || dirty} title={dirty ? t('pages.look.historyFirst') : undefined} onClick={() => void loadHistory()}>{t('pages.look.history')}</Button>}
