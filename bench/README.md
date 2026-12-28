@@ -158,6 +158,8 @@ data also has what `docker stats` shows (`withFilesMiB`).
 - Gesso, EmDash, Directus and Cache Enabler give an answer again that they have
   worked out before. The others work it out each time. That is most of the
   difference between them, and "while a title changes" shows what is left of it.
+- The screen of Payload comes with its fields filled in, before its scripts are there, and
+  counts from then on. The others show nothing before their scripts have run.
 - EmDash and Directus send plain text. A server or CDN in front would pack it.
 - Docker on a Mac runs in a virtual machine. Its cores are not cores of the Mac:
   macOS decides which of its fast or slow ones they get.
@@ -197,6 +199,8 @@ Each of these made another system look worse than it is, or Gesso better:
   a container, and reading the posts from a folder of the Mac.
 - The time until an editor is open was only looked at every half second after a while, and
   an empty field counted as one with its text.
+- The first look at an editor after a start was slower than the next, as the server had
+  to load it. It is opened once before it is measured now.
 - EmDash was not in the table of the editors, as people sign in with a passkey there.
   Chromium has one for tests.
 - A check of the database every two seconds took processor time from everybody who

@@ -93,9 +93,9 @@ function size(count, some) {
 
   if (plan.starts) {
     lines("### At rest, and starting\n");
-    table(["", "Memory, nobody there", "Memory after the load", "Processor, nobody there", "Start", "Filled in"], all.map((r) => [r.system,
+    table(["", "Memory, nobody there", "Memory after the load", "Processor, nobody there", "Start"], all.map((r) => [r.system,
       spread(of(r, (x) => x.idle?.memoryMiB), " MiB"), spread(of(r, (x) => x.afterLoadMiB), " MiB"), spread(of(r, (x) => x.idle?.cpuPercentOfOneCore), " %"),
-      spread(of(r, (x) => x.startMs), " ms"), r.fillSeconds ? `${r.fillSeconds} s` : ""]));
+      spread(of(r, (x) => x.startMs), " ms")]));
     const several = all.filter((r) => Object.keys(r.rounds[0].idle?.parts ?? {}).length > 1);
     if (several.length) lines("### Each container at rest\n");
     table(["", "Container", "Memory", "Processor"], several.flatMap((r) => Object.keys(r.rounds[0].idle.parts).map((name) =>

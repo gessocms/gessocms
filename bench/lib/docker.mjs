@@ -12,7 +12,12 @@ export const NODE = "node:24.24.0-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4
 const docker = (args, quiet = true) =>
   execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", quiet ? "pipe" : "inherit", "inherit"], maxBuffer: 1 << 26 });
 // While the load runs, this program may have something else to do.
-const later = async (args) => (await promisify(execFile)("docker", args, { maxBuffer: 1 << 26 })).stdout;
+const later = async (args, input) => {
+  const running = promisify(execFile)("docker", args, { maxBuffer: 1 << 26 });
+  running.child.stdin.on("error", () => {});
+  running.child.stdin.end(input);
+  return (await running).stdout;
+};
 
 /** `built` takes the images that are here, and builds and loads none. */
 export function inContainers(id, system, { built = false } = {}) {
@@ -117,8 +122,8 @@ export function inContainers(id, system, { built = false } = {}) {
     },
     /** From a container in the same network, on two other cores. */
     async load(options) {
-      const out = await later(["run", ...never, "--rm", "--network", `bench-${id}_default`, "--cpuset-cpus", "2,3", "--volume", `${here}:/bench:ro`,
-        NODE, "node", "/bench/load.mjs", JSON.stringify({ ...system.service, name: `localhost:${system.port}`, ...options })]);
+      const out = await later(["run", ...never, "--rm", "--interactive", "--network", `bench-${id}_default`, "--cpuset-cpus", "2,3", "--volume", `${here}:/bench:ro`,
+        NODE, "node", "/bench/load.mjs"], JSON.stringify({ ...system.service, name: `localhost:${system.port}`, ...options }));
       return JSON.parse(out);
     },
     describe: () => ({

@@ -44,9 +44,9 @@ test("the second time files come from the cache, and other hosts are counted and
       },
     });
     const { admin, "website post": seen } = found;
-    // Three people came who had nothing yet, and one of them twice.
-    assert.equal(site.asked.filter((path) => path === "/kept.js").length, 3);
-    assert.equal(site.asked.filter((path) => path === "/asked.css").length, 4);
+    // Four people came who had nothing yet, and one of them twice.
+    assert.equal(site.asked.filter((path) => path === "/kept.js").length, 4);
+    assert.equal(site.asked.filter((path) => path === "/asked.css").length, 5);
 
     assert.equal(admin.requests, 3);
     assert.equal(admin.cached, 0);

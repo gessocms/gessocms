@@ -38,6 +38,11 @@ December has no number for it any more. How much each container holds, and WordP
 with another database, were measured on the same day too: see
 [Each container at rest](#each-container-at-rest).
 
+**The scripts have changed since.** They measure 10,000 posts too, a new post until a
+visitor gets it, what the load costs, the editor over a line of 40 ms and 20 Mbit/s, and
+every system in the same run with the Gesso that ships. That run has not been made yet, so
+nothing of it is on this page. [bench/](../../bench/README.md) has the command.
+
 ## Where others do better
 
 - **Most pages per second:** nginx with finished files. The site made by Astro

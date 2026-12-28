@@ -44,7 +44,9 @@ export function asProgram(binary, port, { data = mkdtempSync(`${process.env.BENC
     },
     async load(options) {
       const script = fileURLToPath(new URL("load.mjs", import.meta.url));
-      const { stdout } = await promisify(execFile)(process.execPath, [script, JSON.stringify({ host: "127.0.0.1", port, name: `localhost:${port}`, ...options })]);
+      const running = promisify(execFile)(process.execPath, [script]);
+      running.child.stdin.end(JSON.stringify({ host: "127.0.0.1", port, name: `localhost:${port}`, ...options }));
+      const { stdout } = await running;
       return JSON.parse(stdout);
     },
     describe: () => ({ program: execFileSync(binary, ["--version"], { encoding: "utf8" }).trim() }),

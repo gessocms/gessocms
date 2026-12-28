@@ -3,6 +3,8 @@
 //   node load.mjs '{"host":"web","port":80,"name":"localhost","paths":["/"],
 //                   "seconds":10,"connections":32,"rate":200}'
 //
+// Or the same on standard input: thousands of paths are too long for a command.
+//
 // "ask" adds lines to each request, by path: {"/": "If-None-Match: \"a\""}.
 //
 // With a rate, requests start when they are due, whether or not earlier ones are
@@ -11,6 +13,7 @@
 // an answer, which shows the most a system can do. "threads" shares that work.
 //
 // Only good answers count as answers per second: refusing is quick.
+import { readFileSync } from "node:fs";
 import net from "node:net";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -224,5 +227,5 @@ export async function load({ connections = 32, rate = null, threads = 1, ...opti
 if (!isMainThread && workerData?.load) {
   parentPort.postMessage(await part(workerData.load));
 } else if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  console.log(JSON.stringify(await load(JSON.parse(process.argv[2]))));
+  console.log(JSON.stringify(await load(JSON.parse(process.argv[2] ?? readFileSync(0, "utf8")))));
 }

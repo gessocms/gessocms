@@ -1,8 +1,11 @@
 // node --test lib/   (starts nothing but a small server of its own)
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import http from "node:http";
 import net from "node:net";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { load } from "./load.mjs";
 
 async function against(answer, options, settings = {}) {
@@ -90,4 +93,21 @@ test("an answer in pieces counts when it is complete", async () => {
   const run = await against((_, res) => { res.write("one"); setTimeout(() => res.end("two"), 30); }, { rate: 50 });
   assert.equal(run.failed, 0);
   assert.ok(run.p50 >= 29, `p50 is ${run.p50}`);
+});
+
+test("ten thousand addresses reach it as a program", async () => {
+  const seen = new Set();
+  const server = http.createServer((req, res) => { seen.add(req.url); res.end("fine"); });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const paths = Array.from({ length: 10_000 }, (_, i) => `/a-post-with-a-longer-address-${i}`);
+    const running = promisify(execFile)(process.execPath, [fileURLToPath(new URL("load.mjs", import.meta.url))]);
+    running.child.stdin.end(JSON.stringify({ host: "127.0.0.1", port: server.address().port, name: "localhost", paths, seconds: 0.5, connections: 4 }));
+    const run = JSON.parse((await running).stdout);
+    assert.equal(run.failed, 0);
+    assert.ok(seen.size > 100);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
 });

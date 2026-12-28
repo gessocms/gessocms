@@ -255,7 +255,7 @@ that somebody saw as saved. On macOS that needs a flush of the drive itself
 (`fullfsync`), which Linux does with every `fsync` already and macOS does not.
 
 ```bash
-scripts/save-speed.py NEW --versus OLD
+scripts/save-speed.py NEW --versus OLD          # --json FILE keeps every round
 cargo test --release -p gesso-db --lib what_a_flush_costs -- --ignored --nocapture
 ```
 
@@ -275,7 +275,8 @@ without a flush of the drive, 4.0 ms with it.
 
 **Linux is not measured.** There every save waits for an `fsync` that it did not wait for
 before (`synchronous` is `FULL` instead of `NORMAL`), and how long that takes depends on
-the drive: run both commands on the server you mean to use.
+the drive: run both commands on the server you mean to use. The comparison in
+[bench/](../bench/README.md) runs the first one in a container too, at its end.
 
 ## Footprint: memory, processor time and size
 
@@ -446,8 +447,8 @@ nothing grey stands for them:
 | a click on Design / Settings / Home | 848 / 331 / 148 | 232 / 169 / 133 |
 
 `e2e/tests/slow-line.e2e.ts` fails above 800 and 400 ms for a screen and 300 ms for
-a click. `bench/lib/browser.mjs` shows more, since it looks only every half second
-after a while.
+a click. `bench/lib/browser.mjs` looked only every half second after a while then, and
+showed more. It looks every 10 ms now.
 
 ### Photos of phones
 

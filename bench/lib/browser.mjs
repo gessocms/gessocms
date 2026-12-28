@@ -85,6 +85,9 @@ export async function browse(executablePath, { system, url, post, pages = true, 
     if (system.admin) {
       const first = await person();
       await system.admin.enter(first.page, { url });
+      // Once before it is measured, as with every address: the server may have to load it.
+      await first.page.goto(url + system.admin.open(post), { waitUntil: "commit" });
+      await seen(system.admin.ready(first.page, post));
       const state = await first.context.storageState();
       await first.context.close();
 
