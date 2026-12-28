@@ -346,6 +346,7 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 ++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/sites/{site_id}/items/{target}/versions/{version_id}
 --         --         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/sites/{site_id}/items/{target}/versions/{version_id}/restore
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/languages/{lang}  asks
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/languages/{lang}/drafts  asks
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/locations  asks
 ++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site_id}/locations/added
 ++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site_id}/locations/changes
@@ -377,6 +378,8 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 --         --         --         ++         ++         ++         ++         --         oo         --         POST /api/editor/sites/{site_id}/page-templates
 --         --         --         ++         ++         ++         ++         --         oo         --         DELETE /api/editor/sites/{site_id}/page-templates/{id}
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/pages  asks
+--         --         ++         ++         ++         ++         ++         --         ++         --         POST /api/editor/sites/{site_id}/pages/bulk  asks
+--         --         ++         ++         ++         ++         ++         --         ++         --         POST /api/editor/sites/{site_id}/pages/drafts  asks
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/pages/trashed  asks
 ++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/sites/{site_id}/pages/{page_id}/ai/prompts
 ++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/sites/{site_id}/pages/{target}/changes

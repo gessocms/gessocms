@@ -180,8 +180,8 @@ export async function sendForReview(id: string, note = ''): Promise<ApprovalStat
   return post<ApprovalState>(path, { action: 'submit', revision, note });
 }
 /** Publish a draft, and the drafts in `also` in the same step, as somebody was shown them. */
-export const publishItem = (id: string, { seen, also, menu }: With, extra?: Extra) =>
-  post<Done>(`/items/${at(id)}/publish`, { seen, with: also, menu }, extra);
+export const publishItem = (id: string, { seen, also, menu, languages }: With, extra?: Extra) =>
+  post<Done>(`/items/${at(id)}/publish`, { seen, with: also, menu, languages }, extra);
 /** `plan` is the date it is planned for, as somebody was told. That ends. */
 const planned = (plan?: string) => (plan ? 'plan=' + encodeURIComponent(plan) : '');
 export const unpublishItem = (id: string, plan?: string, extra?: Extra) => post<Done>(`/items/${at(id)}/unpublish?${planned(plan)}`, {}, extra);

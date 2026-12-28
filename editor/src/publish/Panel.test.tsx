@@ -161,6 +161,20 @@ it('publishes the drafts that stay chosen, and the place in the menu', async () 
   expect(close).toHaveBeenCalled();
 });
 
+it('leads to the other languages with the first translation, unless somebody says no', async () => {
+  await show(checks([], [], { languages: false }));
+  const links = host.querySelector<HTMLInputElement>('.panel-menu input')!;
+  expect(host.textContent).toContain('Links to the other languages');
+  expect(links.checked).toBe(true);
+  await click(button('Publish'));
+  expect(publish).toHaveBeenLastCalledWith({ seen: '1.0.0.0', also: [], languages: true }, undefined);
+  render(null, host);
+  await show(checks([], [], { languages: false }));
+  await click(host.querySelector<HTMLInputElement>('.panel-menu input')!);
+  await click(button('Publish'));
+  expect(publish).toHaveBeenLastCalledWith({ seen: '1.0.0.0', also: [] }, undefined);
+});
+
 it('never chooses what an agent wrote, and says so', async () => {
   await show(checks([], [{ ...ada, unreadBy: 'Claude' }, home]));
   expect([...host.querySelectorAll('.named-drafts label')].map((l) => [l.textContent, l.querySelector('input')!.checked])).toEqual([

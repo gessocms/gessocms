@@ -130,6 +130,10 @@ There is no release yet. This is what the first one will contain.
   phone numbers, mail addresses and the site name keep their order. The AI and AI
   apps can suggest the texts.
   A translation can go online before its original, and its menu leads to it then.
+  **Publish all translated pages** takes them online together, and the first one
+  brings the links to the other languages into the header, if you like.
+- Several pages can be published, unpublished or moved to the trash at once, with
+  **Choose several** in **Pages**. Each page keeps its own checks and reviews.
 - **Your own details** in the settings: a phone number, opening hours or an
   address changes everywhere at once, also when the site is online. The panel
   before publishing names pages that still have the old number.

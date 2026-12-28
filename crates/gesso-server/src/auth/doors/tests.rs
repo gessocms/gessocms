@@ -509,6 +509,10 @@ fn bodies(method: &Method, route: &str, half: &Half, at: &str) -> Vec<Value> {
             json!({ "action": "unpublish", "ids": [item] }),
         ],
         "/api/editor/collections/{id}/items/drafts" => vec![json!({ "ids": [item] })],
+        "/api/editor/sites/{site_id}/pages/bulk" => ["trash", "publish", "unpublish"]
+            .map(|action| json!({ "action": action, "ids": [page] }))
+            .to_vec(),
+        "/api/editor/sites/{site_id}/pages/drafts" => vec![json!({ "ids": [page] })],
         "/api/editor/media/{id}" => vec![json!({ "alt": "Changed" })],
         "/api/editor/pages" => vec![json!({ "title": "New", "slug": format!("{at}/new") })],
         "/api/editor/sites/{site_id}/ai/ask" => vec![
@@ -575,7 +579,8 @@ async fn no_write_reaches_what_is_outside() {
             assert!(!reply.text.contains(SECRET), "{about}");
             // Several at once are answered one by one.
             let refused = reply.status == StatusCode::FORBIDDEN
-                || (route.contains("/items/") && reply.status == StatusCode::OK);
+                || (["/items/", "/pages/bulk", "/pages/drafts"].iter().any(|at| route.contains(at))
+                    && reply.status == StatusCode::OK);
             assert!(refused, "{about}");
             assert_eq!(outside(&world).await, before, "{about}");
             count += 1;
@@ -627,6 +632,13 @@ async fn what_is_theirs_does_not_lead_outside() {
         let reply = bea.post(&path, body).await;
         assert!(!reply.text.contains(SECRET), "{}", reply.text);
         assert_eq!(outside(&world).await, before, "{with}: {}", reply.text);
+        for ids in [&world.mine.page, &world.other.page] {
+            let body = json!({ "action": "publish", "ids": [ids], "with": with });
+            let path = "/sites/s/pages/bulk".to_owned();
+            let reply = bea.post(&path, body).await;
+            assert!(!reply.text.contains(SECRET), "{}", reply.text);
+            assert_eq!(outside(&world).await, before, "{with}: {}", reply.text);
+        }
     }
     // What was planned for the same moment by somebody else stays planned.
     let off = bea.delete(&format!("{page}/schedule?with=true")).await;

@@ -739,7 +739,7 @@ async fn looked_at(
     let mut waiting = waiting::of(state, user, &facts, after).await?;
     // The menu is not theirs to change, and its page not theirs to publish.
     if reach.is_limited() {
-        (waiting.menu, waiting.list) = (None, None);
+        (waiting.menu, waiting.list, waiting.languages) = (None, None, None);
     }
     // Putting the page together once more is only worth it when there is
     // something to compare.
@@ -779,6 +779,7 @@ async fn looked_at(
         "release": waiting.release,
         "review": waiting.review,
         "menu": waiting.menu,
+        "languages": waiting.languages,
         "list": waiting.list,
         "shownOn": waiting.shown_on,
         "lays": waiting.lays,
@@ -1533,6 +1534,81 @@ pub(crate) async fn offers(
         unnamed(state, &reach, &mut offer.findings).await?;
     }
     Ok(json!({ "drafts": offers.0, "chosen": chosen }))
+}
+
+/// The same for pages of a site: `chosen` has what to look at in each of them,
+/// as when it goes out alone, and `drafts` what visitors would miss then.
+pub(crate) async fn offers_of_pages(
+    state: &AppState,
+    user: &AuthUser,
+    site: &str,
+    ids: &[String],
+    known: &[String],
+) -> Res<Value> {
+    let me = user.0.user_id.as_str();
+    let reach = user.0.reach();
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let own = own_roles::within_in(&mut conn, &reach, ids).await?;
+    let mut offers = Offers::default();
+    let mut pages = Vec::new();
+    for id in ids.iter().filter(|id| own.contains(*id)) {
+        let page = gesso_db::pages::get_in(&mut conn, id).await?;
+        if let Some(page) = page.filter(|page| page.site_id == site && page.has_address()) {
+            offers.page_or(&mut conn, id, true, true).await?;
+            pages.push(page);
+        }
+    }
+    let ids: Vec<String> = offers.0.iter().map(|offer| offer.id.clone()).collect();
+    for (offer, page) in offers.0.iter_mut().zip(&pages) {
+        // What a page with nothing new links to is no business of this step.
+        let settled = gesso_db::standing::settled_in(&mut conn, &Target::page(&page.id)).await?;
+        offer.suggested = !settled;
+    }
+    for page in &pages {
+        offers.parts_on(&mut conn, page).await?;
+    }
+    offers.onward(&mut conn, site, None).await?;
+    let first = !crate::home::is_public(&mut conn, site).await?;
+    drop(conn);
+    offers.0.retain(|offer| !known.contains(&offer.id));
+    offers.only(state, &reach).await?;
+    let going = along::Going {
+        site,
+        ids: &ids,
+        collection: None,
+    };
+    along::look(state, user, going, None, &mut offers.0).await?;
+    for offer in &mut offers.0 {
+        unnamed(state, &reach, &mut offer.findings).await?;
+    }
+    let (mut chosen, drafts): (Vec<_>, Vec<_>) =
+        (offers.0.into_iter()).partition(|offer| ids.contains(&offer.id));
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    // What stands on every page is read for the first time with these.
+    if let Some(front) = chosen.first_mut().filter(|_| first) {
+        let trade = crate::start::trade(&mut conn, site).await?;
+        let left = crate::samples::on_every_page(&mut conn, site, trade).await?;
+        front.findings.extend(samples::around(&left));
+        front.findings.sort_by_key(|f| f.level);
+    }
+    let all = translations::languages_in(&mut conn, site).await?;
+    let translated = |page: &gesso_core::content::Page| all.folder(all.at(&page.slug)).is_some();
+    let languages = match pages.iter().any(translated) && !reach.is_limited() {
+        true => waiting::links_to_languages(&mut conn, site, &ids).await?,
+        false => None,
+    };
+    let mut out = Vec::with_capacity(chosen.len());
+    for offer in chosen {
+        let target = Target::page(&offer.id);
+        let plan = seen::planned(&mut conn, me, &target).await?;
+        let settled = gesso_db::standing::settled_in(&mut conn, &target).await?;
+        let mut said = serde_json::to_value(&offer).map_err(DbError::from)?;
+        said["plan"] = json!(plan);
+        // Visitors see all of it already.
+        said["settled"] = json!(settled);
+        out.push(said);
+    }
+    Ok(json!({ "drafts": drafts, "chosen": out, "languages": languages }))
 }
 
 /// What to say about each of the items that somebody chose to publish.

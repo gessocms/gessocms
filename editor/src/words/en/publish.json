@@ -176,6 +176,8 @@
   "ends.by": "{who} planned it for {when}. That plan ends.",
   "ends.own": "It is planned for {when}. That plan ends.",
   "google": "Google and sharing",
+  "languages.hint": "In the header of every page. Without them visitors do not find the translation. You can change it in Menu and footer.",
+  "languages.label": "Links to the other languages",
   "later": "Publish on a day you choose…",
   "menu.hint": "At the end. You can move it later.",
   "menu.label": "Show in the menu",

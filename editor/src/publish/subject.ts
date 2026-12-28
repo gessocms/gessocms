@@ -27,6 +27,8 @@ export interface With {
   also?: Along[];
   /** Put the page at the end of the menu. */
   menu?: boolean;
+  /** Lead to the other languages from the header. */
+  languages?: boolean;
 }
 
 /** What is about to be published, for everything that both pages and items need. */

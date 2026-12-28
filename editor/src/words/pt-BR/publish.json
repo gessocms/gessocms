@@ -671,6 +671,14 @@
     "Google and sharing",
     "Google e compartilhamento"
   ],
+  "languages.hint": [
+    "In the header of every page. Without them visitors do not find the translation. You can change it in Menu and footer.",
+    "No cabeçalho de todas as páginas. Sem eles, os visitantes não encontram a tradução. Você pode mudar isso em Menu e rodapé."
+  ],
+  "languages.label": [
+    "Links to the other languages",
+    "Links para os outros idiomas"
+  ],
   "later": [
     "Publish on a day you choose…",
     "Publicar em um dia que você escolhe…"

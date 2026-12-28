@@ -524,6 +524,8 @@
   "Host.whoever_runs_this_server_has": "Whoever runs this server has closed it too. Only they can open that again.",
   "Host.your_password": "Your password",
   "Library.all_activity": "← All activity",
+  "Library.choose": "Choose {name}",
+  "Library.choose_several": "Choose several",
   "Library.close": "Close",
   "Library.couldnt_load_history": "Couldn’t load history.",
   "Library.couldnt_load_pages": "Couldn’t load pages.",
@@ -626,6 +628,60 @@
   "Mail.username": "Username",
   "Mail.waiting_a_failed_mail_is": "{waiting} {value} waiting. A failed mail is tried again for about nine hours.",
   "Mail.when": "When",
+  "ManyPages.ask_publish": "Publish these pages?",
+  "ManyPages.ask_trash": "Move these pages to the trash?",
+  "ManyPages.ask_unpublish": "Unpublish these pages?",
+  "ManyPages.back": "Close",
+  "ManyPages.busy": "One page after the other…",
+  "ManyPages.choose_some": "Choose pages above",
+  "ManyPages.chosen": {
+    "one": "{count} page chosen",
+    "other": "{count} pages chosen"
+  },
+  "ManyPages.chosen_pages": "Chosen pages",
+  "ManyPages.did_also": {
+    "one": "{count} more draft went online with it.",
+    "other": "{count} more drafts went online with it."
+  },
+  "ManyPages.did_publish": {
+    "one": "{count} page is online.",
+    "other": "{count} pages are online."
+  },
+  "ManyPages.did_trash": {
+    "one": "{count} page is in the trash.",
+    "other": "{count} pages are in the trash."
+  },
+  "ManyPages.did_unpublish": {
+    "one": "{count} page is off the site.",
+    "other": "{count} pages are off the site."
+  },
+  "ManyPages.do_publish": {
+    "one": "Publish {count}",
+    "other": "Publish {count}"
+  },
+  "ManyPages.do_trash": {
+    "one": "Move {count} page to the trash",
+    "other": "Move {count} pages to the trash"
+  },
+  "ManyPages.do_unpublish": {
+    "one": "Unpublish {count} page",
+    "other": "Unpublish {count} pages"
+  },
+  "ManyPages.done": "Done",
+  "ManyPages.each": "What there is to look at stands below each page.",
+  "ManyPages.left": {
+    "one": "{count} stayed as it was:",
+    "other": "{count} stayed as they were:"
+  },
+  "ManyPages.more": "More for these pages",
+  "ManyPages.none_online": "None of these pages is online.",
+  "ManyPages.nothing_new": "Visitors already see these pages as they are.",
+  "ManyPages.pages": "Pages",
+  "ManyPages.plan_ends": "Planned for {when}. That plan ends.",
+  "ManyPages.refused": "It was refused.",
+  "ManyPages.stop": "Stop choosing",
+  "ManyPages.stopped": "Something here cannot go online as it is. That page stays as it was, and the others are published.",
+  "ManyPages.what_publish": "Visitors see each page as its draft is now. What you leave out stays as it is.",
   "Messages.answer": "Answer by mail",
   "Messages.arrive_here": "What visitors write in your forms arrives here.",
   "Messages.call": "Call {number}",

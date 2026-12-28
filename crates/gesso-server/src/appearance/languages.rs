@@ -8,10 +8,11 @@
 
 use super::menu::MENU;
 use super::{
-    commit, is_offline, label, load_site, menu, menu_link, page_slug, stale, Appearance,
-    HeaderButton, MenuEntry, MAX_FOOTER_TEXT, MAX_LINKS,
+    commit, is_offline, label, load_in, load_site, menu, menu_link, page_slug, stale, write_in,
+    Appearance, HeaderButton, MenuEntry, MAX_FOOTER_TEXT, MAX_LINKS,
 };
 use crate::auth::AuthUser;
+use crate::content::live::Actor;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::policy::Bypass;
@@ -235,6 +236,35 @@ async fn other(conn: &mut SqliteConnection, site: &str, lang: &str) -> Res<(Lang
     let found = all.find(lang).filter(|found| *found != all.main());
     let found = found.map(str::to_owned);
     Ok((all, found.ok_or_else(ApiError::not_found)?))
+}
+
+/// Whether the header leads to the other languages. Absent on a site without a
+/// header, or with one that is a shared part: that has blocks for it.
+pub(crate) async fn linked_in(conn: &mut SqliteConnection, site: &str) -> Res<Option<bool>> {
+    let doc = load_in(conn, site).await?;
+    let own = doc.around.as_ref().is_some_and(|at| !at.header.is_empty());
+    let header = doc.header.as_ref().filter(|header| header.show);
+    let header = header.filter(|_| doc.is_current() && !own);
+    Ok(header.map(|header| header.languages))
+}
+
+/// Lead to the other languages from the header, if it does not. Visitors see a
+/// link once something is online in that language.
+pub(crate) async fn link_in(conn: &mut SqliteConnection, actor: Actor<'_>, site: &str) -> Res<()> {
+    match linked_in(conn, site).await? {
+        Some(true) => return Ok(()),
+        Some(false) => {}
+        None => {
+            let message = "The header of this site has no place for them.";
+            return Err(Fail::field("languages", message));
+        }
+    }
+    let mut doc = load_in(conn, site).await?;
+    if let Some(header) = &mut doc.header {
+        header.languages = true;
+    }
+    write_in(conn, actor, site, doc).await?;
+    Ok(())
 }
 
 async fn answer(s: &AppState, doc: &Appearance, site: &str, lang: &str) -> Res<Json<Value>> {

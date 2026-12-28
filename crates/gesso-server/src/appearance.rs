@@ -38,7 +38,7 @@ mod around;
 mod brand;
 mod design;
 mod history;
-mod languages;
+pub(crate) mod languages;
 mod menu;
 mod moved;
 mod named;

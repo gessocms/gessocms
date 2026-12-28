@@ -85,6 +85,9 @@ const pathOf = (kind: Kind, at: string, lang: string) => `/${kind}s/${id(at)}/la
 
 export const readOverview = (site: string, lang: string, of: string, after: string, signal?: AbortSignal) =>
   request<Overview>(`/sites/${id(site)}/languages/${id(lang)}?${new URLSearchParams({ of, ...(after && { after }) })}`, { signal });
+/** The translated pages that visitors do not see as they are. */
+export const readWaiting = (site: string, lang: string, signal?: AbortSignal) =>
+  request<{ pages: { id: string; title: string; state: State }[]; more: boolean }>(`/sites/${id(site)}/languages/${id(lang)}/drafts`, { signal });
 export const readVersions = (kind: Kind, at: string, signal?: AbortSignal) =>
   request<{ original: string; languages: Version[] }>(`/${kind}s/${id(at)}/languages`, { signal });
 export const readPair = (kind: Kind, at: string, lang: string, signal?: AbortSignal) => request<Pair>(pathOf(kind, at, lang), { signal });

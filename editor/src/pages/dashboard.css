@@ -237,12 +237,17 @@
 @media (hover: hover) {
   .page-card:not(:hover, :focus-within, :has(:popover-open)) .card-menu { opacity: 0; }
 }
+/* Choosing several. The box stands on the picture, and before the name in the list. */
+.card-pick { position: absolute; z-index: 1; top: 0; left: 0; display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; }
+.workspace .card-pick input { width: 20px; height: 20px; margin: 0; accent-color: var(--ink); }
+.page-card.picked .thumbnail { border-color: var(--ink); }
 /* As a list, the rows are those of the posts. */
 .page-cards.as-list { gap: 0; grid-template-columns: 1fr; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); }
 .as-list .page-card { display: flex; align-items: center; min-height: 46px; }
 .as-list .page-card + .page-card { border-top: 1px solid var(--line); }
 .as-list .page-card:hover { background: var(--bg); }
 .as-list .page-card > a { flex: 1; }
+.as-list .card-pick { position: static; flex: none; }
 .as-list .card-meta { grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(120px, 1fr) 150px; padding: 0 0 0 14px; }
 .as-list .card-meta strong { font-size: var(--text-body); }
 .as-list .card-state { order: 1; justify-content: flex-start; }
@@ -255,3 +260,8 @@
   .as-list .card-meta time { order: 0; text-align: right; }
   .workspace :is(input, select):not([type=checkbox], [type=radio]) { font-size: var(--text-lead); }
 }
+/* Several pages at once. */
+.many-pages .many-left { max-height: 260px; margin: var(--space-3) 0; padding: 0; overflow: auto; list-style: none; font-size: var(--text-ui); }
+.many-left li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px var(--space-3); padding: 7px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.many-left a { color: var(--ink); }
+.many-left small { color: var(--muted); }

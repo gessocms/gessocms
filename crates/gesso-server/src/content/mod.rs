@@ -10,6 +10,7 @@ mod items;
 pub(crate) mod kits;
 pub(crate) mod languages;
 pub(crate) mod live;
+mod many;
 mod page_templates;
 pub(crate) mod pages;
 pub(crate) mod parts;
@@ -31,6 +32,7 @@ use serde_json::{json, Value};
 pub fn router() -> axum::Router<crate::http::AppState> {
     editor_routes::router()
         .merge(items::router())
+        .merge(many::router())
         .merge(schema::router())
         .merge(parts::router())
         .merge(page_templates::router())

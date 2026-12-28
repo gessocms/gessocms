@@ -33,6 +33,10 @@ The site needs a second language first. An owner adds it under **Settings**, the
 
 With your own [key for AI](@/write/ai-help.md), **Suggest texts with AI**, with their number, fills in what is not translated or not current. The suggestions stand in the fields until you save them, and can be changed there.
 
+## Publish the translated pages together
+
+While there are translated pages that visitors do not see as they are now, the list of pages has the button **Publish all translated pages**. It shows each page with what there is to look at. Pages with texts that nobody has translated yet are not chosen until you choose them. Each page needs the same rights and the same review as when it goes online alone.
+
 ## What else to translate
 
 The other parts of the site are in the same list:
@@ -45,7 +49,7 @@ The other parts of the site are in the same list:
 
 ## Let visitors change the language
 
-To let visitors change the language, turn on **Links to the other languages** under **Design → Menu and footer**, or put the block **Languages** on a page. Each link leads to the same page in that language, or to its home page while the page has no translation. Nobody is sent anywhere by their browser or their address.
+When the first translation goes online, the publish panel offers **Links to the other languages**, which puts them into the header of every page. To let visitors change the language later, turn on **Links to the other languages** under **Design → Menu and footer**, or put the block **Languages** on a page. Each link leads to the same page in that language, or to its home page while the page has no translation. Nobody is sent anywhere by their browser or their address.
 
 ## If it went wrong
 

@@ -65,8 +65,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub use build::publish_site;
 pub(crate) use draft::{
-    but_me_in, checks_if, draft_html, held, offers, page_path, preview_as, samples as whole, shown,
-    with_change, Others,
+    but_me_in, checks_if, draft_html, held, offers, offers_of_pages, page_path, preview_as,
+    samples as whole, shown, with_change, Others,
 };
 pub(crate) use jobs::last_build;
 pub use jobs::Rebuild;
@@ -379,6 +379,9 @@ struct PublishBody {
     /// unless it is there.
     #[serde(default)]
     menu: bool,
+    /// Lead to the other languages from the header.
+    #[serde(default)]
+    languages: bool,
     /// Everything of the example that the screen named on these pages. More
     /// than that does not go online.
     example: Option<Vec<Sample>>,
@@ -475,8 +478,8 @@ async fn publish(
     if body.with.len() > MAX_WITH {
         return Err(too_many());
     }
-    // The menu belongs to the whole site.
-    if body.menu && user.0.reach().is_limited() {
+    // The menu and the header belong to the whole site.
+    if (body.menu || body.languages) && user.0.reach().is_limited() {
         return Err(ApiError::outside().into());
     }
     let mut tx = user.begin(&state.pool).await?;
@@ -509,6 +512,9 @@ async fn publish(
     if body.menu {
         menu_too(&mut tx, &user, &bypass, actor, &about).await?;
     }
+    if body.languages {
+        languages_too(&mut tx, &user, &bypass, actor, &about.site).await?;
+    }
     // What was public until now can go back online with one step.
     let before = Went::default();
     let before = versions::keep_live_in(&mut tx, &about.site, &target, before).await?;
@@ -530,7 +536,8 @@ async fn publish(
         _ => false,
     };
     let standing = gesso_db::standing::of(&mut tx, &target).await?;
-    let live = version.is_some() || body.menu || !body.with.is_empty();
+    let around = body.menu || body.languages;
+    let live = version.is_some() || around || !body.with.is_empty();
     let owed = owe_if(&state, live);
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
@@ -652,6 +659,21 @@ async fn menu_too(
     }
     let (title, slug, online) = page;
     crate::appearance::add_to_menu_in(conn, actor, &about.site, (title, slug), !online).await
+}
+
+/// Lead to the other languages from the header in the same step. Like the menu,
+/// it is for whoever may publish.
+pub(crate) async fn languages_too(
+    conn: &mut sqlx::SqliteConnection,
+    user: &AuthUser,
+    bypass: &Bypass,
+    actor: Actor<'_>,
+    site: &str,
+) -> Res<()> {
+    if gesso_db::approvals::required(conn, site).await? {
+        bypass.admit(conn, user, site, "appearance.update").await?;
+    }
+    crate::appearance::languages::link_in(conn, actor, site).await
 }
 
 /// Publish a draft, end its schedule, record it and tell the webhooks. An item

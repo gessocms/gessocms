@@ -107,6 +107,8 @@ export interface Checks {
   review: boolean;
   /** Whether the menu leads there, or to `list`. `null`: it cannot be put there with this. */
   menu: boolean | null;
+  /** `false` for the first translation that goes online while nothing leads to the other languages. */
+  languages?: boolean | null;
   /** The page that lists these items, while the first of them goes online. */
   list?: { id: string; title: string; online: boolean } | null;
   /** Where visitors see this shared part. `null` for everything else. */

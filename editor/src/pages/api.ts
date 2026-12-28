@@ -35,13 +35,13 @@ export async function postPublish(
   id: string,
   cookie: string,
   post: typeof fetch,
-  { seen, also, menu }: With,
+  { seen, also, menu, languages }: With,
   extra?: Record<string, string>,
 ): Promise<Outcome> {
   const res = await post(`/api/editor/pages/${encodeURIComponent(id)}/publish`, {
     method: 'POST',
     headers: { ...headers(cookie), ...extra },
-    body: JSON.stringify({ seen, with: also?.length ? also : undefined, menu: menu || undefined }),
+    body: JSON.stringify({ seen, with: also?.length ? also : undefined, menu: menu || undefined, languages: languages || undefined }),
   });
   if (!res.ok) throw await failure(res);
   const data: unknown = await res.json();

@@ -27,6 +27,14 @@
     "Forms",
     "Formulários"
   ],
+  "Languages.held_missing": [
+    "Some of its texts are not translated yet.",
+    "Alguns dos textos ainda não foram traduzidos."
+  ],
+  "Languages.held_outdated": [
+    "The original has changed since it was translated.",
+    "O original mudou desde que foi traduzido."
+  ],
   "Languages.into": [
     "Language",
     "Idioma"
@@ -71,6 +79,10 @@
     "Original",
     "Original"
   ],
+  "Languages.publish_all": [
+    "Publish all translated pages",
+    "Publicar todas as páginas traduzidas"
+  ],
   "Languages.settings": [
     "Open the settings",
     "Abrir as configurações"
@@ -94,6 +106,20 @@
   "Languages.untitled": [
     "Untitled",
     "Sem título"
+  ],
+  "Languages.waiting": [
+    {
+      "one": "Visitors do not see {count} translated page as it is now.",
+      "other": "Visitors do not see {count} translated pages as they are now."
+    },
+    {
+      "one": "Os visitantes não veem {count} página traduzida como ela está agora.",
+      "other": "Os visitantes não veem {count} páginas traduzidas como elas estão agora."
+    }
+  ],
+  "Languages.waiting_more": [
+    "Visitors do not see more than {count} translated pages as they are now. These are the first {count}.",
+    "Os visitantes não veem mais de {count} páginas traduzidas como elas estão agora. Estas são as primeiras {count}."
   ],
   "Languages.what": [
     "What to translate",

@@ -6,12 +6,12 @@ import { tabUrl } from '../pages/settingsTabs';
 import { can, everywhere } from '../state/role';
 import { Button, Dialog, Select } from '../ui/controls';
 import { Badge, Empty, Skeleton } from '../ui/kit';
-import { LoadError, useLoaded } from '../ui/loaded';
+import { LoadError, Problem, useLoaded } from '../ui/loaded';
 import { follow, go, useSearch } from '../ui/route';
 import { Screen } from '../ui/Screen';
 import { FormWords } from './FormWords';
 import { MenuWords } from './MenuWords';
-import { editorOf, placeOf, readOverview, readVersions, shownPath, type Kind, type Row } from './api';
+import { editorOf, placeOf, readOverview, readVersions, readWaiting, shownPath, type Kind, type Row } from './api';
 import { stateOf } from './state';
 import { Translate } from './Translate';
 import './languages.css';
@@ -68,6 +68,38 @@ export function Languages({ siteId }: { siteId: string }) {
   );
 }
 
+function loadMany(): Promise<typeof import('../pages/ManyPages')> {
+  const url = './manyPages.js';
+  return import.meta.env.DEV ? import('../pages/ManyPages') : import(/* @vite-ignore */ url);
+}
+
+/** Publish every translated page that visitors do not see as it is. */
+function PublishAll({ siteId, lang, done }: { siteId: string; lang: string; done: () => void }) {
+  const { value, reload } = useLoaded((signal) => readWaiting(siteId, lang, signal), [siteId, lang]);
+  const [failed, fail] = useState(false);
+  if (!value?.pages.length) return null;
+  const open = async () => {
+    fail(false);
+    try {
+      const { openMany } = await loadMany();
+      const held = value.pages.filter(({ state }) => state !== 'done').map(({ id, state }) => [id, state === 'missing' ? t('languages.Languages.held_missing') : t('languages.Languages.held_outdated')]);
+      openMany({ siteId, action: 'publish', ids: value.pages.map(({ id }) => id), held: Object.fromEntries(held), done: () => {
+        reload();
+        done();
+      } });
+    } catch {
+      fail(true);
+    }
+  };
+  return (
+    <div class="lang-all">
+      <p>{value.more ? t('languages.Languages.waiting_more', { count: value.pages.length }) : t('languages.Languages.waiting', { count: value.pages.length })}</p>
+      <Button onClick={() => void open()}>{t('languages.Languages.publish_all')}</Button>
+      {failed && <Problem>{t('pages.Library.couldnt_open_this_reload_and')}</Problem>}
+    </div>
+  );
+}
+
 /** Everything of one kind in the main language, with where its translation stands. */
 function List({ siteId, tongue: { lang, name }, of }: { siteId: string; tongue: Tongue; of: string }) {
   const { value, error, reload, set } = useLoaded((signal) => readOverview(siteId, lang, of, '', signal), [siteId, lang, of]);
@@ -89,6 +121,7 @@ function List({ siteId, tongue: { lang, name }, of }: { siteId: string; tongue: 
   if (!value.rows.length) return <p>{t('languages.Languages.nothing')}</p>;
   return (
     <>
+      {of === 'pages' && can('publish') && <PublishAll siteId={siteId} lang={lang} done={reload} />}
       <ul class="rows">
         {value.rows.map((row) => <Line key={row.id} row={row} name={name} url={placeOf(lang, { of, translate: row })} />)}
       </ul>

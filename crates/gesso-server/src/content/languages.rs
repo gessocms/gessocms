@@ -52,6 +52,7 @@ pub(super) fn router() -> Router<AppState> {
     let pair = || get(pair).post(start).put(save);
     Router::new()
         .route("/sites/{site_id}/languages/{lang}", get(overview))
+        .route("/sites/{site_id}/languages/{lang}/drafts", get(drafts))
         .route("/pages/{id}/languages", get(group))
         .route("/items/{id}/languages", get(group))
         .route("/pages/{id}/languages/{lang}", pair())
@@ -422,6 +423,44 @@ async fn some(
         });
     }
     Ok(next)
+}
+
+/// `GET /sites/{site}/languages/{lang}/drafts`: the translated pages with
+/// something that visitors do not see yet, and how far each is translated.
+async fn drafts(
+    State(app): State<AppState>,
+    Part(reach): Part,
+    _turn: Turn,
+    Path((site, lang)): Path<(String, String)>,
+) -> Res<Json<Value>> {
+    super::editor_routes::check_id(&site)?;
+    let mut conn = app.pool.acquire().await.map_err(DbError::from)?;
+    let all = translations::languages_in(&mut conn, &site).await?;
+    let lang = other(&all, &lang)?;
+    let mut waiting = translations::unseen_in(&mut conn, &site, &lang).await?;
+    let ids: Vec<String> = waiting.iter().map(|one| one.target.id.clone()).collect();
+    let own = own_roles::within_in(&mut conn, &reach, &ids).await?;
+    waiting.retain(|one| own.contains(&one.target.id));
+    let more = waiting.len() > crate::publish::MAX_WITH;
+    waiting.truncate(crate::publish::MAX_WITH);
+    let mut pages = Vec::with_capacity(waiting.len());
+    for one in waiting {
+        let Some(text) = Text::read(&mut conn, &one.target).await? else {
+            continue;
+        };
+        // What was written in this language first lacks nothing.
+        let original = match &one.original {
+            Some(id) => Text::read(&mut conn, &Target::page(id)).await?,
+            None => None,
+        };
+        let link = translations::get_in(&mut conn, &one.target.id).await?;
+        let state = match (original, link) {
+            (Some(original), Some(link)) => Count::of(&original, &text, &link.seen).state(),
+            _ => Worth::Done,
+        };
+        pages.push(json!({ "id": one.target.id, "title": text.title(), "state": state }));
+    }
+    Ok(Json(json!({ "pages": pages, "more": more })))
 }
 
 /// `GET /pages/{id}/languages`: the same page or item in every language of the

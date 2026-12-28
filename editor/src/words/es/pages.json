@@ -2093,6 +2093,14 @@
     "← All activity",
     "← Toda la actividad"
   ],
+  "Library.choose": [
+    "Choose {name}",
+    "Elegir {name}"
+  ],
+  "Library.choose_several": [
+    "Choose several",
+    "Elegir varias"
+  ],
   "Library.close": [
     "Close",
     "Cerrar"
@@ -2500,6 +2508,168 @@
   "Mail.when": [
     "When",
     "Cuándo"
+  ],
+  "ManyPages.ask_publish": [
+    "Publish these pages?",
+    "¿Publicar estas páginas?"
+  ],
+  "ManyPages.ask_trash": [
+    "Move these pages to the trash?",
+    "¿Mover estas páginas a la papelera?"
+  ],
+  "ManyPages.ask_unpublish": [
+    "Unpublish these pages?",
+    "¿Retirar estas páginas del sitio?"
+  ],
+  "ManyPages.back": [
+    "Close",
+    "Cerrar"
+  ],
+  "ManyPages.busy": [
+    "One page after the other…",
+    "Una página tras otra…"
+  ],
+  "ManyPages.choose_some": [
+    "Choose pages above",
+    "Elige páginas arriba"
+  ],
+  "ManyPages.chosen": [
+    {
+      "one": "{count} page chosen",
+      "other": "{count} pages chosen"
+    },
+    {
+      "one": "{count} página elegida",
+      "other": "{count} páginas elegidas"
+    }
+  ],
+  "ManyPages.chosen_pages": [
+    "Chosen pages",
+    "Páginas elegidas"
+  ],
+  "ManyPages.did_also": [
+    {
+      "one": "{count} more draft went online with it.",
+      "other": "{count} more drafts went online with it."
+    },
+    {
+      "one": "{count} borrador más se publicó a la vez.",
+      "other": "{count} borradores más se publicaron a la vez."
+    }
+  ],
+  "ManyPages.did_publish": [
+    {
+      "one": "{count} page is online.",
+      "other": "{count} pages are online."
+    },
+    {
+      "one": "{count} página está en línea.",
+      "other": "{count} páginas están en línea."
+    }
+  ],
+  "ManyPages.did_trash": [
+    {
+      "one": "{count} page is in the trash.",
+      "other": "{count} pages are in the trash."
+    },
+    {
+      "one": "{count} página está en la papelera.",
+      "other": "{count} páginas están en la papelera."
+    }
+  ],
+  "ManyPages.did_unpublish": [
+    {
+      "one": "{count} page is off the site.",
+      "other": "{count} pages are off the site."
+    },
+    {
+      "one": "{count} página ya no está en el sitio.",
+      "other": "{count} páginas ya no están en el sitio."
+    }
+  ],
+  "ManyPages.do_publish": [
+    {
+      "one": "Publish {count}",
+      "other": "Publish {count}"
+    },
+    {
+      "one": "Publicar {count}",
+      "other": "Publicar {count}"
+    }
+  ],
+  "ManyPages.do_trash": [
+    {
+      "one": "Move {count} page to the trash",
+      "other": "Move {count} pages to the trash"
+    },
+    {
+      "one": "Mover {count} página a la papelera",
+      "other": "Mover {count} páginas a la papelera"
+    }
+  ],
+  "ManyPages.do_unpublish": [
+    {
+      "one": "Unpublish {count} page",
+      "other": "Unpublish {count} pages"
+    },
+    {
+      "one": "Retirar {count} página del sitio",
+      "other": "Retirar {count} páginas del sitio"
+    }
+  ],
+  "ManyPages.done": [
+    "Done",
+    "Listo"
+  ],
+  "ManyPages.each": [
+    "What there is to look at stands below each page.",
+    "Lo que hay que revisar aparece debajo de cada página."
+  ],
+  "ManyPages.left": [
+    {
+      "one": "{count} stayed as it was:",
+      "other": "{count} stayed as they were:"
+    },
+    {
+      "one": "{count} se quedó como estaba:",
+      "other": "{count} se quedaron como estaban:"
+    }
+  ],
+  "ManyPages.more": [
+    "More for these pages",
+    "Más para estas páginas"
+  ],
+  "ManyPages.none_online": [
+    "None of these pages is online.",
+    "Ninguna de estas páginas está en línea."
+  ],
+  "ManyPages.nothing_new": [
+    "Visitors already see these pages as they are.",
+    "Los visitantes ya ven estas páginas como están."
+  ],
+  "ManyPages.pages": [
+    "Pages",
+    "Páginas"
+  ],
+  "ManyPages.plan_ends": [
+    "Planned for {when}. That plan ends.",
+    "Planificada para {when}. Ese plan termina."
+  ],
+  "ManyPages.refused": [
+    "It was refused.",
+    "Se rechazó."
+  ],
+  "ManyPages.stop": [
+    "Stop choosing",
+    "Dejar de elegir"
+  ],
+  "ManyPages.stopped": [
+    "Something here cannot go online as it is. That page stays as it was, and the others are published.",
+    "Algo aquí no puede publicarse como está. Esa página se queda como estaba y las otras se publican."
+  ],
+  "ManyPages.what_publish": [
+    "Visitors see each page as its draft is now. What you leave out stays as it is.",
+    "Los visitantes ven cada página como está ahora su borrador. Lo que dejes fuera se queda como está."
   ],
   "Messages.answer": [
     "Answer by mail",

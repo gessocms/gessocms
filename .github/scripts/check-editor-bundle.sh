@@ -51,6 +51,7 @@
 # assets/share.js, loaded by "Share a preview" in the menus of pages and items,
 # and assets/links.js, loaded by Settings for every link of the site;
 # assets/languages.js, loaded on a site with several languages to translate it;
+# assets/manyPages.js, loaded to publish or take away several pages at once;
 # assets/ai.js, loaded by the AI tab, and assets/assist.js, loaded by every button that
 # asks the AI of the editor for something; assets/content.js, loaded by the Pages
 # tab; assets/collections.js, items.js, item.js, itemPanels.js and schema.js, loaded
@@ -682,6 +683,9 @@ declare -A ON_DEMAND=(
   # Renaming a page, a new address, and the choice of the home page.
   # Shares how a page is made with the first site, which sends its language (0.1 KB).
   ["${DIST}/assets/pageAddress.js"]="${PAGE_ADDRESS_BUDGET_BYTES:-2240}"
+  # Several pages at once: what there is to look at in each, publish, unpublish and the trash. Loads with
+  # "Choose several" in the list of pages and with "Publish all translated pages".
+  ["${DIST}/assets/manyPages.js"]="${MANY_PAGES_BUDGET_BYTES:-4096}"
   # Pages in the trash: restore, delete forever, and the way there.
   ["${DIST}/assets/trash.js"]="${TRASH_BUDGET_BYTES:-1792}"
   # Everything that a suggestion of the built-in AI changes, each with what is there now, and the marks for

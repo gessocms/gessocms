@@ -119,6 +119,7 @@ const ENTRIES = {
   pages: 'src/pages/entry.tsx',
   pageAddress: 'src/pages/PageAddress.tsx',
   trash: 'src/pages/Trash.tsx',
+  manyPages: 'src/pages/ManyPages.tsx',
   changes: 'src/pages/Changes.tsx',
   compared: 'src/panels/ai/Compared.tsx',
   deploy: 'src/pages/Deploy.tsx',
