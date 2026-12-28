@@ -23,3 +23,5 @@ dist-e2e
 LICENSE
 assets
 bench
+
+deploy/sites/

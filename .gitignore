@@ -26,3 +26,6 @@ test-results/
 
 # Docs site
 docs-site/public/
+
+# What deploy/new-site.sh writes: the keys of each site.
+/deploy/sites/

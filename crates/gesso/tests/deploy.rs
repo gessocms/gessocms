@@ -184,3 +184,65 @@ fn the_key_of_a_site_is_written_down_once() {
     }
     assert!(!shown("run/internet.md", "sh").concat().contains("export "));
 }
+
+/// Each client gets a port, data and keys of its own, and nothing that is there
+/// is written over.
+#[test]
+fn one_more_installation_shares_nothing_with_the_others() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("new-site.sh");
+    fs::copy(format!("{REPO}/deploy/new-site.sh"), &script).unwrap();
+    let run = |names: &[&str]| Command::new(&script).args(names).output().unwrap();
+    for wrong in [
+        &["cms.one.example"][..],
+        &["cms.one.example", "cms.one.example"],
+        &["../one", "www.one.example"],
+        &["cms.one.example", "https://www.one.example"],
+        &["cms.one.example", "www.one.example {"],
+    ] {
+        assert_eq!(run(wrong).status.code(), Some(2), "{wrong:?}");
+    }
+    assert!(!dir.path().join("sites").exists());
+
+    // The second and the third differ only in where the dot is.
+    let hosts = ["cms.one.example", "cms.a-b.example", "cms-a.b.example"];
+    let mut seen = std::collections::BTreeSet::new();
+    for (at, host) in hosts.iter().enumerate() {
+        let made = run(&[host, &format!("www{at}.example")]);
+        assert!(made.status.success(), "{made:?}");
+        let said = String::from_utf8(made.stdout).unwrap();
+        let folder = dir.path().join("sites").join(host);
+        let env = folder.join(".env");
+        assert_eq!(
+            fs::metadata(&env).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        let env = fs::read_to_string(env).unwrap();
+        let value = |name: &str| {
+            let line = env.lines().find_map(|line| line.strip_prefix(name));
+            line.and_then(|line| line.strip_prefix('='))
+                .unwrap()
+                .to_owned()
+        };
+        assert_eq!(value("GESSO_ORIGIN"), format!("https://{host}"));
+        assert_eq!(value("GESSO_RP_ID"), *host);
+        // 4848 is the port of a site that was set up with make-env.sh.
+        assert_eq!(value("GESSO_PORT"), (4849 + at).to_string());
+        for own in ["COMPOSE_PROJECT_NAME", "GESSO_SECRET", "GESSO_SETUP_TOKEN"] {
+            assert!(seen.insert(value(own)), "{own}");
+        }
+        assert!(said.contains(&value("GESSO_SECRET")));
+        assert!(!said.contains(&value("GESSO_METRICS_TOKEN")));
+        let caddy = fs::read_to_string(folder.join("Caddyfile")).unwrap();
+        let to = format!("reverse_proxy 127.0.0.1:{}\n", 4849 + at);
+        assert_eq!(caddy.matches(&to).count(), 2);
+
+        assert_eq!(run(&[host, "www.example"]).status.code(), Some(1));
+        assert_eq!(fs::read_to_string(folder.join(".env")).unwrap(), env);
+    }
+
+    // The Compose file reads what the script writes, and git leaves it out.
+    let compose = read("deploy/docker-compose.yml");
+    assert!(compose.contains("127.0.0.1:${GESSO_PORT:-4848}:4848"));
+    assert!(read(".gitignore").contains("\n/deploy/sites/\n"));
+}
