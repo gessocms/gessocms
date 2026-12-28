@@ -65,6 +65,10 @@
       "means": "Put one more shadow over the others."
     },
     {
+      "label": "Add button",
+      "means": "Puts the button that was written into the text."
+    },
+    {
       "label": "Add from a file",
       "means": "Choose the file of an add-on that somebody else made."
     },
@@ -79,6 +83,10 @@
     {
       "label": "Add it at the cursor",
       "means": "Put what the AI wrote into the text, beside what is there."
+    },
+    {
+      "label": "Add pictures",
+      "means": "Chooses more pictures for a gallery."
     },
     {
       "label": "Add something here",
@@ -323,6 +331,10 @@
     {
       "label": "Change this text with AI",
       "means": "Heading of the window that asks the AI about a whole text."
+    },
+    {
+      "label": "Change where it leads",
+      "means": "Opens the address of a button."
     },
     {
       "label": "Changes not published",
@@ -627,6 +639,10 @@
     {
       "label": "Files to download",
       "means": "A ready-made section: links to files."
+    },
+    {
+      "label": "Filled",
+      "means": "A button in the accent colour."
     },
     {
       "label": "Fit",
@@ -1053,12 +1069,20 @@
       "means": "One place further to the bottom."
     },
     {
+      "label": "Move earlier",
+      "means": "Moves a picture of a gallery one place towards the start."
+    },
+    {
       "label": "Move forward",
       "means": "One place further to the front."
     },
     {
       "label": "Move it",
       "means": "Give something planned the day and time that were typed."
+    },
+    {
+      "label": "Move later",
+      "means": "Moves a picture of a gallery one place towards the end."
     },
     {
       "label": "Move out from under it",
@@ -1139,6 +1163,10 @@
     {
       "label": "Not yet",
       "means": "Close the panel without publishing."
+    },
+    {
+      "label": "Note",
+      "means": "A callout that adds something worth knowing."
     },
     {
       "label": "Notice",
@@ -1245,6 +1273,10 @@
       "means": "The part of the site settings where languages are added to the main one."
     },
     {
+      "label": "Outline",
+      "means": "A button with only a line around it."
+    },
+    {
       "label": "over its box",
       "means": "A block lies over the box it is in."
     },
@@ -1279,6 +1311,10 @@
     {
       "label": "Pictures and texts by turns",
       "means": "A ready-made section: pictures and texts that change sides."
+    },
+    {
+      "label": "Pictures in a row",
+      "means": "How many pictures of a gallery stand beside each other."
     },
     {
       "label": "Post",
@@ -1475,6 +1511,10 @@
     {
       "label": "Remove",
       "means": "Take it out of here. The thing itself stays."
+    },
+    {
+      "label": "Remove button",
+      "means": "Takes a button out of the text."
     },
     {
       "label": "Remove key",
@@ -1829,6 +1869,10 @@
       "means": "Remove the picture that fills a box."
     },
     {
+      "label": "Take the text out",
+      "means": "Removes a callout or a fold and leaves its text."
+    },
+    {
       "label": "Team",
       "means": "A ready-made section with the people of a team."
     },
@@ -1875,6 +1919,10 @@
     {
       "label": "Tiles",
       "means": "A ready-made section: boxes of different sizes."
+    },
+    {
+      "label": "Tip",
+      "means": "A callout with advice."
     },
     {
       "label": "to the right",
@@ -2007,6 +2055,10 @@
     {
       "label": "Waiting for you",
       "means": "What this person has to decide, answer or read."
+    },
+    {
+      "label": "Warning",
+      "means": "A callout about something that can go wrong."
     },
     {
       "label": "Web address",

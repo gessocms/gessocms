@@ -80,7 +80,7 @@ const hints = (first: () => string) =>
         const line = $from.parent;
         if (!empty || !$from.depth || line.content.size) return null;
         if (line.type === schema.nodes.heading) return hint($from.before(), 2, t('richtext.view.heading'));
-        return line.type === schema.nodes.paragraph && $from.depth === 1 ? hint($from.before(), 2, t('richtext.view.write_or_type_to_add')) : null;
+        return line.type === schema.nodes.paragraph && ($from.depth === 1 || $from.node(-1).type === schema.nodes.details) ? hint($from.before(), 2, t('richtext.view.write_or_type_to_add')) : null;
       },
     },
   });

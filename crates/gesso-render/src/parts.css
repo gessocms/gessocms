@@ -1,0 +1,24 @@
+/* Galleries, callouts, text that folds out and buttons in rich text. Only on pages that have one, after richtext.css. */
+/* The colours of a button are those of the site. The canvas gets these rules from the server: see `whole_stylesheet`. */
+:where(.gesso-rich [data-gallery]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1em;margin:2em 0;padding:0;list-style:none}
+:where(.gesso-rich [data-gallery="2"]){grid-template-columns:repeat(2,minmax(0,1fr))}
+:where(.gesso-rich [data-gallery="4"]){grid-template-columns:repeat(4,minmax(0,1fr))}
+:where(.gesso-rich [data-gallery="5"]){grid-template-columns:repeat(5,minmax(0,1fr))}
+:where(.gesso-rich [data-gallery]>li){margin:0}
+:where(.gesso-rich [data-gallery] figure){width:100%;margin:0}
+:where(.gesso-rich [data-gallery] img){width:100%;aspect-ratio:1;object-fit:cover}
+:where(.gesso-rich [data-tone]){--tone:#2563eb;position:relative;margin:0 0 1.25em;padding:1em 1.2em 1em 3.2em;border-radius:.4em;background:color-mix(in srgb,var(--tone) 10%,transparent)}
+:where(.gesso-rich [data-tone=tip]){--tone:#15803d}
+:where(.gesso-rich [data-tone=warning]){--tone:#b45309}
+:where(.gesso-rich [data-tone])::before{content:"i";content:"i"/"";position:absolute;inset-inline-start:1.2em;top:1.3em;width:1.6em;border-radius:50%;background:var(--tone);color:#fff;font:700 .8em/1.6 system-ui,sans-serif;text-align:center}
+:where(.gesso-rich [data-tone=tip])::before{content:"\2713";content:"\2713"/""}
+:where(.gesso-rich [data-tone=warning])::before{content:"!";content:"!"/""}
+:where(.gesso-rich details){margin:0 0 1.25em;padding:0 1em;border:1px solid var(--rich-line);border-radius:.4em}
+:where(.gesso-rich summary){margin:0 -1em;padding:.8em 1em;font-weight:600;cursor:pointer}
+:where(.gesso-rich :is([data-tone],details)>:first-child){margin-top:0}
+:where(.gesso-rich [data-tone]>:last-child){margin-bottom:0}
+:where(.gesso-rich details>:last-child:not(summary)){margin-bottom:1em}
+:where(.gesso-rich [data-button]>a){display:inline-block;padding:.7em 1.4em;border:1px solid var(--site-accent,currentColor);border-radius:.4em;background:var(--site-accent,#18181b);color:var(--site-on-accent,#fff);font-weight:600;line-height:1.3;text-decoration:none}
+:where(.gesso-rich [data-button=outline]>a){border-color:currentColor;background:none;color:inherit}
+:where(.gesso-rich [data-button]>a:hover){opacity:.85}
+@media (max-width:600px){:where(.gesso-rich [data-gallery]){grid-template-columns:repeat(2,minmax(0,1fr))}}

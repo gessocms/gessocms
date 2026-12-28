@@ -1,5 +1,5 @@
 import { chainCommands, createParagraphNear, exitCode, lift, setBlockType, toggleMark, wrapIn } from 'prosemirror-commands';
-import type { Attrs, MarkType, Node, NodeType } from 'prosemirror-model';
+import { Fragment, type Attrs, MarkType, Node, NodeType } from 'prosemirror-model';
 import { liftListItem, sinkListItem, splitListItem, wrapInList } from 'prosemirror-schema-list';
 import { NodeSelection, Selection, TextSelection, type Command, type EditorState, type Transaction } from 'prosemirror-state';
 import { TableMap, addRowAfter, deleteTable, goToNextCell, isInTable } from 'prosemirror-tables';
@@ -99,6 +99,8 @@ export function setBlock(type: NodeType, attrs: Record<string, unknown> | null =
 /** Put a block at the cursor: in place of an empty line, else after the current one. */
 export function insertBlock(node: Node, into?: (pos: number, tr: Transaction) => Selection | null): Command {
   return (state, dispatch) => {
+    // A picture that comes while one of a gallery is selected goes beside it.
+    if (node.type === n.figure && galleryAt(state) && state.selection instanceof NodeSelection) return insertPictures([node.attrs])(state, dispatch);
     const { $from } = state.selection;
     const depth = $from.depth;
     const line = depth > 0 && $from.parent.isTextblock ? $from.parent : null;
@@ -121,6 +123,48 @@ export function insertBlock(node: Node, into?: (pos: number, tr: Transaction) =>
     return true;
   };
 }
+
+/** A box around the selected lines, or an empty one after a line that cannot stand in it. */
+export const insertCallout: Command = chainCommands(wrapIn(n.callout), insertBlock(n.callout.create(null, n.paragraph.create()), (pos, tr) => TextSelection.create(tr.doc, pos + 2)));
+
+export const insertFold = insertBlock(n.details.create(null, [n.summary.create(), n.paragraph.create()]), (pos, tr) => TextSelection.create(tr.doc, pos + 2));
+
+export const insertButton = (link: Link, label: string) => insertBlock(n.button.create(link, schema.text(label)));
+
+export const isPart = (node: Node) => [n.callout, n.details, n.button].includes(node.type);
+
+/** Take the callout or the fold away and leave what is in it. A button becomes a line with a link. */
+export function takeOut(pos: number): Command {
+  return (state, dispatch) => {
+    const node = state.doc.nodeAt(pos);
+    if (!node || !isPart(node)) return false;
+    if (!dispatch) return true;
+    const line = (words: Fragment) => n.paragraph.create(null, words);
+    const { href, target, rel } = node.attrs;
+    const inside = node.type === n.button
+      ? [line(node.textContent ? Fragment.from(schema.text(node.textContent, [m.link.create({ href, target, rel })])) : Fragment.empty)]
+      : node.content.content.flatMap((one) => (one.type !== n.summary ? [one] : one.content.size ? [line(one.content)] : []));
+    const tr = state.tr.replaceWith(pos, pos + node.nodeSize, inside);
+    const at = state.selection.from - (node.type === n.button ? 0 : 1);
+    dispatch(tr.setSelection(Selection.near(tr.doc.resolve(Math.min(Math.max(at, pos), tr.doc.content.size)))).scrollIntoView());
+    return true;
+  };
+}
+
+/** The gallery that the selected picture, or the caption with the cursor, is in. */
+export const galleryAt = (state: EditorState) => around(state, (node) => node.type === n.gallery);
+
+/** Pictures beside each other: behind the last one of the gallery at the cursor, or in a new one. */
+export const insertPictures = (pictures: Attrs[]): Command => (state, dispatch) => {
+  const figures = pictures.map((attrs) => n.figure.create(attrs));
+  if (!figures.length) return false;
+  const gallery = galleryAt(state);
+  if (!gallery) return insertBlock(n.gallery.create(null, figures), (pos, tr) => NodeSelection.create(tr.doc, pos + 1))(state, dispatch);
+  const end = gallery.pos + gallery.node.nodeSize - 1;
+  const tr = state.tr.insert(end, figures);
+  dispatch?.(tr.setSelection(NodeSelection.create(tr.doc, end)).scrollIntoView());
+  return true;
+};
 
 export const insertRule = insertBlock(n.horizontal_rule.create());
 
@@ -238,25 +282,38 @@ export const softenLine: Command = (state, dispatch, view) => {
   if ($from.parent.type === n.heading || ($from.parent.type === n.code_block && !$from.parent.content.size)) {
     return setBlockType(n.paragraph)(state, dispatch, view);
   }
+  if ($from.parent.type === n.summary || $from.parent.type === n.button) return takeOut($from.before($from.parent.type === n.summary ? -1 : undefined))(state, dispatch);
+  // The line that is always there stays apart from what it opens.
+  if ($from.depth > 1 && $from.index(-1) === 1 && $from.node(-1).type === n.details) {
+    dispatch?.(state.tr.setSelection(TextSelection.create(state.doc, $from.before() - 1)).scrollIntoView());
+    return true;
+  }
   if ($from.depth > 1 && $from.index(-1) === 0 && $from.node(-1).type === n.list_item) {
     return liftListItem(n.list_item)(state, dispatch, view);
   }
   return false;
 };
 
-/** Enter in the caption of a picture or a file goes on after it. */
+/** Enter in the caption of a picture or a file, or on a button, goes on after it. In a line that folds out, it goes into what that opens. */
 const leaveCaption: Command = (state, dispatch, view) => {
   const { selection } = state;
   const { parent } = selection.$from;
-  if (selection instanceof NodeSelection && selection.node.isBlock) return createParagraphNear(state, dispatch, view);
-  if (parent.type !== n.figure && parent.type !== n.embed && parent.type !== n.file) return false;
-  if (dispatch) {
-    const after = selection.$from.after();
-    const tr = state.tr.insert(after, n.paragraph.create());
-    dispatch(tr.setSelection(TextSelection.create(tr.doc, after + 1)).scrollIntoView());
+  if (parent.type === n.summary) {
+    dispatch?.(state.tr.setSelection(Selection.near(state.doc.resolve(selection.$to.after() + 1))).scrollIntoView());
+    return true;
   }
-  return true;
+  const gallery = galleryAt(state);
+  if (gallery) return dispatch ? after(state, dispatch, gallery.pos + gallery.node.nodeSize) : true;
+  if (selection instanceof NodeSelection && selection.node.isBlock) return createParagraphNear(state, dispatch, view);
+  if (![n.figure, n.embed, n.file, n.button].includes(parent.type)) return false;
+  return dispatch ? after(state, dispatch, selection.$from.after()) : true;
 };
+
+function after(state: EditorState, dispatch: (tr: Transaction) => void, pos: number): true {
+  const tr = state.tr.insert(pos, n.paragraph.create());
+  dispatch(tr.setSelection(TextSelection.create(tr.doc, pos + 1)).scrollIntoView());
+  return true;
+}
 
 export const enter = chainCommands(leaveCaption, splitItem);
 
@@ -283,9 +340,10 @@ export const shiftTab = chainCommands(goToNextCell(-1), liftListItem(n.list_item
 export function moveBlock(by: 1 | -1): Command {
   return (state, dispatch) => {
     const { $from, $to } = state.selection;
-    // An item moves in its list, anything else as a whole.
+    // An item moves in its list and a picture in its gallery, anything else as a whole.
     let depth = 1;
-    for (let d = $from.depth; d > 0; d--) {
+    if (state.selection instanceof NodeSelection && $from.parent.type === n.gallery) depth = $from.depth + 1;
+    else for (let d = $from.depth; d > 0; d--) {
       if ($from.node(d).type === n.list_item) {
         depth = d;
         break;
@@ -338,6 +396,9 @@ export function setAttrs(pos: number, attrs: Record<string, unknown>): Command {
 
 export function removeAt(pos: number): Command {
   return (state, dispatch) => {
+    const $pos = state.doc.resolve(pos);
+    // With its last picture a gallery goes too.
+    if ($pos.parent.type === n.gallery && $pos.parent.childCount === 1) pos = $pos.before();
     const node = state.doc.nodeAt(pos);
     if (!node) return false;
     dispatch?.(state.tr.delete(pos, pos + node.nodeSize).scrollIntoView());

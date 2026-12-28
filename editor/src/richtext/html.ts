@@ -1,4 +1,4 @@
-import { DOMParser as Reader, type Mark, type Node } from 'prosemirror-model';
+import { DOMParser as Reader, Fragment, type Mark, type Node } from 'prosemirror-model';
 import { EditorState } from 'prosemirror-state';
 import { fixTables } from 'prosemirror-tables';
 import { fileKind, mediaId } from './allow';
@@ -28,12 +28,34 @@ export function flattenTable(table: Element) {
   table.replaceWith(box);
 }
 
+/**
+ * Text that folds out begins with one line that is always there, and only it has one. A heading
+ * in that line is its words.
+ */
+export function foldOuts(body: HTMLElement) {
+  const make = (tag: string, from?: Element) => {
+    const el = body.ownerDocument.createElement(tag);
+    if (from) {
+      el.append(...from.childNodes);
+      from.replaceWith(el);
+    }
+    return el;
+  };
+  for (const line of body.querySelectorAll('summary')) {
+    const first = line.parentElement?.localName === 'details' && line.parentElement.querySelector(':scope > summary') === line;
+    if (!first) make('p', line);
+    else for (const block of line.querySelectorAll('p,h1,h2,h3,h4,h5,h6')) block.replaceWith(...block.childNodes, ' ');
+  }
+  for (const details of body.querySelectorAll('details')) details.prepend(details.querySelector(':scope > summary') ?? make('summary'));
+}
+
 /** The document for saved HTML. Anything the editor cannot hold is left out. */
 export function parse(html: string): Node {
   // The document is inert: nothing in it runs or loads.
   const { body } = new DOMParser().parseFromString(html, 'text/html');
   // The innermost first. A table has no tables inside, at any depth.
   for (const table of [...body.querySelectorAll('table table')].reverse()) flattenTable(table);
+  foldOuts(body);
   return repair(reader.parse(body));
 }
 
@@ -101,11 +123,19 @@ function inline(parent: Node): string {
 /** Whether what a figure is about is in the library. */
 const inLibrary = ({ type, attrs }: Node) =>
   type.name === 'figure' ? !!mediaId(attrs.src)
+    : type.name !== 'file' ? false
     : attrs.kind === 'file' ? !!attrs.name.trim() && !!fileKind(attrs.src.split(/[?#]/)[0]) : fileKind(attrs.src) === attrs.kind;
 
 /** Blocks that are saved. Of a picture or a file that is not in the library, only the caption is. */
 const saved = (parent: Node): Node[] =>
   parent.content.content.flatMap((node) => {
+    if (node.type.name === 'button') return node.textContent.trim() ? [node] : [];
+    if (node.type.name === 'gallery') {
+      if (node.content.content.every(inLibrary)) return [node];
+      const kept = saved(node);
+      const figures = kept.filter(inLibrary);
+      return [...(figures.length ? [node.copy(Fragment.from(figures))] : []), ...kept.filter((one) => !figures.includes(one))];
+    }
     if (!['figure', 'file'].includes(node.type.name) || inLibrary(node)) return [node];
     return inline(node) ? [schema.nodes.paragraph.create(null, node.content)] : [];
   });
@@ -157,8 +187,8 @@ function table(node: Node): string {
   return `<table>${part('thead', rows.slice(0, head))}${part('tbody', rows.slice(head))}</table>`;
 }
 
-function figure(node: Node): string {
-  const { size, href, url } = node.attrs;
+function figure(node: Node, size = node.attrs.size): string {
+  const { href, url } = node.attrs;
   const words = inline(node);
   const caption = words && `<figcaption>${words}</figcaption>`;
   if (url) return `${open('figure', [['data-embed', url], ['data-size', size]])}${caption}</figure>`;
@@ -181,6 +211,16 @@ function block(node: Node): string {
       return `<h${attrs.level}>${inline(node)}</h${attrs.level}>`;
     case 'blockquote':
       return `<blockquote>${blocks(saved(node)) || '<p></p>'}</blockquote>`;
+    case 'callout':
+      return `${open('aside', [['data-tone', attrs.tone]])}${blocks(saved(node)) || '<p></p>'}</aside>`;
+    case 'details':
+      return `<details>${blocks(saved(node))}${saved(node).length > 1 ? '' : '<p></p>'}</details>`;
+    case 'summary':
+      return `<summary>${inline(node)}</summary>`;
+    case 'button':
+      return `${open('p', [['data-button', attrs.look]])}${link(node)}${inline(node)}</a></p>`;
+    case 'gallery':
+      return `${open('ul', [['data-gallery', attrs.columns]])}${node.content.content.map((one) => `<li>${figure(one, null)}</li>`).join('')}</ul>`;
     case 'code_block':
       return `<pre>${open('code', [['class', attrs.language && `language-${attrs.language}`]])}${text(node.textContent)}</code></pre>`;
     case 'bullet_list':

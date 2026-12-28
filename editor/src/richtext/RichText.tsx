@@ -7,10 +7,12 @@ import { isDark } from '../ui/themeChoice';
 import type { MediaKind } from '../media/formats';
 import { blocksFor } from './blocks';
 import { addFiles } from './clipboard';
-import { insertMedia, linkRange, setAttrs, shownAs } from './commands';
+import { around as nodeAround, insertMedia, insertPictures, linkRange, setAttrs, shownAs } from './commands';
 import { serialize } from './html';
 import { atSelection, closeFind, EmbedForm, FigureBar, FindBar, LinkCard, LinkForm, SlashMenu, TableBar, type PickLink } from './Panels';
 import { Float } from './Float';
+import { PartBar, partAt } from './PartBar';
+import { schema } from './schema';
 import { slash } from './slash';
 import { Tool, Toolbar } from './Toolbar';
 import { Uploads, type Picture } from './uploads';
@@ -42,6 +44,8 @@ export type RichTextProps = {
   onUpload?: (file: File) => Promise<Picture>;
   /** Let the person choose a file of one kind from the library. */
   pickMedia?: (kind: MediaKind) => Promise<Picture | null>;
+  /** The same for several pictures at once. Without it, they are chosen one by one. */
+  pickMany?: () => Promise<Picture[] | null>;
   /** Let the person choose a page to link to. */
   pickLink?: PickLink;
   /** Let the person ask the AI about the whole text, or the selected part of it. */
@@ -64,7 +68,7 @@ export type RichTextProps = {
   onEscape?: () => void;
 };
 
-type Panel = { kind: 'link'; pos: number | null } | { kind: 'embed' } | null;
+type Panel = { kind: 'link'; pos: number | null } | { kind: 'embed' | 'button' } | null;
 
 const THEME = 'gesso.writing.theme';
 function savedTheme(): 'light' | 'dark' {
@@ -115,6 +119,14 @@ export function RichText(props: RichTextProps) {
     }
     v.focus();
   };
+  const pictures = async () => {
+    const { pickMany, pickMedia } = latest.current;
+    const found = await (pickMany ? pickMany() : pickMedia!('image').then((one) => one && [one])).catch(() => setNotice(t('richtext.RichText.the_media_library_could_not')));
+    const v = view.current;
+    if (!v || v.isDestroyed) return;
+    if (found) insertPictures(found.map(shownAs))(v.state, v.dispatch);
+    v.focus();
+  };
   const another = (pos: number) => {
     const node = view.current?.state.doc.nodeAt(pos);
     if (node) void library(pos, node.type.name === 'figure' ? 'image' : node.attrs.kind === 'file' ? 'document' : node.attrs.kind);
@@ -124,14 +136,20 @@ export function RichText(props: RichTextProps) {
     () => blocksFor({
       upload: props.onUpload ? () => file.current?.click() : null,
       library: props.pickMedia ? (kind) => void library(null, kind) : null,
+      pictures: props.pickMedia ? () => void pictures() : null,
       embed: () => setPanel({ kind: 'embed' }),
+      button: () => setPanel({ kind: 'button' }),
     }),
     [!props.onUpload, !props.pickMedia],
   );
   const latestBlocks = useRef(blocks);
   latestBlocks.current = blocks;
 
-  const openLink = (pos: number | null = null) => setPanel({ kind: 'link', pos });
+  const openLink = (pos: number | null = null) => {
+    // The words of a button are all one link.
+    const button = view.current && nodeAround(view.current.state, (node) => node.type === schema.nodes.button);
+    setPanel({ kind: 'link', pos: pos ?? button?.pos ?? null });
+  };
   const askAi = async () => {
     const v = view.current!;
     const { from, to, empty } = v.state.selection;
@@ -369,9 +387,10 @@ export function RichText(props: RichTextProps) {
         v?.focus();
       }} />
       {editing && panel?.kind === 'link' && <LinkForm view={v} pos={panel.pos} pickLink={pickLink} close={() => setPanel(null)} />}
+      {editing && panel?.kind === 'button' && <LinkForm button view={v} pos={null} pickLink={pickLink} close={() => setPanel(null)} />}
       {editing && panel?.kind === 'embed' && <EmbedForm view={v} close={() => setPanel(null)} />}
-      {idle && onFigure && <FigureBar view={v} state={state} editLink={openLink} replace={replace} />}
-      {idle && !onFigure && !onText && !onLink && <TableBar view={v} state={state} />}
+      {idle && onFigure && <FigureBar view={v} state={state} editLink={openLink} replace={replace} pictures={props.pickMedia ? () => void pictures() : null} />}
+      {idle && !onFigure && !onText && !onLink && (partAt(state) ? <PartBar view={v} state={state} editLink={openLink} /> : <TableBar view={v} state={state} />)}
       {idle && onLink && <LinkCard view={v} state={state} edit={() => openLink()} />}
       {idle && onText && mode_ !== 'field' && (
         <Float at={atSelection(v)} class="rt-tools" side={window.matchMedia?.('(pointer: coarse)').matches ? 'bottom' : 'top'}>

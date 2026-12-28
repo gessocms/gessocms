@@ -14,7 +14,7 @@ use crate::richtext::{
     Piece,
 };
 use crate::sanitize::{sanitize_url, UrlKind};
-use pulldown_cmark::{html, Event, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{html, BlockQuoteKind, Event, Options, Parser, Tag, TagEnd};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::fmt::Write as _;
@@ -63,7 +63,8 @@ const TASK: char = '\u{e002}';
 
 const OPTIONS: Options = Options::ENABLE_TABLES
     .union(Options::ENABLE_TASKLISTS)
-    .union(Options::ENABLE_STRIKETHROUGH);
+    .union(Options::ENABLE_STRIKETHROUGH)
+    .union(Options::ENABLE_GFM);
 
 /// `html` as Markdown. `name` says how a file of the library is called.
 #[must_use]
@@ -259,7 +260,7 @@ fn part_shape(tag: &str, inside: &[Piece], part: &Part<'_>, out: &mut String) {
                 return;
             }
             let start = out.len();
-            out.push_str("<p>");
+            let _ = write!(out, "<p{}>", attr("data-button"));
             let from = out.len();
             words_shape(inside, out);
             if out.len() == from {
@@ -309,7 +310,14 @@ fn part_shape(tag: &str, inside: &[Piece], part: &Part<'_>, out: &mut String) {
         "hr" => out.push_str("<hr>"),
         _ => {
             let _ = write!(out, "<{tag}");
-            for name in ["start", "data-checked", "colspan", "rowspan"] {
+            for name in [
+                "start",
+                "data-checked",
+                "data-gallery",
+                "data-tone",
+                "colspan",
+                "rowspan",
+            ] {
                 let _ = write!(out, " {}", attr(name));
             }
             out.push('>');
@@ -623,7 +631,23 @@ impl<'a> Writer<'a> {
             Part::Block(el) => *el,
         };
         Ok(match el.tag {
+            "p" if el.attr("data-button").is_some() => tagged(el),
             "p" => self.line(&el.children, style, "\\\n")?,
+            "aside" => {
+                let tone = el.attr("data-tone").unwrap_or_default();
+                let inside = self.blocks(&el.children, style, true)?;
+                let text = format!("[!{}]\n{inside}", tone.to_uppercase());
+                prefixed(&text, "> ", "> ")
+            }
+            // Between tags on lines of their own, text is Markdown again.
+            "details" => {
+                let (line, rest) = el.children.split_first().ok_or(NoForm)?;
+                let mut first = String::new();
+                write_stored(std::slice::from_ref(line), &mut first);
+                let inside = self.blocks(rest, style, true)?;
+                format!("<details>{first}\n\n{inside}\n\n</details>")
+            }
+            "ul" if el.attr("data-gallery").is_some() => self.gallery(el, style)?,
             "blockquote" => prefixed(&self.blocks(&el.children, style, true)?, "> ", "> "),
             "pre" => {
                 let (language, code) = code_of(&el.children);
@@ -657,6 +681,19 @@ impl<'a> Writer<'a> {
             }
             _ => return Err(NoForm),
         })
+    }
+
+    /// Its pictures, each on a line of its own.
+    fn gallery(&self, el: &Element, style: Style) -> Written {
+        let mut out = String::new();
+        crate::richtext::write_tag(el.tag, &el.attrs, &mut out);
+        for item in &el.children {
+            let Piece::Element(item) = item else { continue };
+            out.push_str("\n\n");
+            out.push_str(&self.blocks(&item.children, style, true)?);
+        }
+        out.push_str("\n\n</ul>");
+        Ok(out)
     }
 
     fn list(&self, el: &Element, style: Style) -> Written {
@@ -884,6 +921,12 @@ impl<'a> Writer<'a> {
     }
 }
 
+fn tagged(el: &Element) -> String {
+    let mut out = String::new();
+    write_stored(&[Piece::Element(el.clone())], &mut out);
+    out
+}
+
 /// Blocks where only a line belongs, as an import may have left them.
 fn flat(pieces: Vec<Piece>) -> Vec<Piece> {
     let mut out: Vec<Piece> = Vec::new();
@@ -1082,7 +1125,15 @@ fn what_is(part: &Part<'_>) -> String {
                 format!("{kind} {}", crate::rich_text_plain(&html))
             }
         }
+        "ul" if el.attr("data-gallery").is_some() => format!("gallery {}", el.children.len()),
         "ul" | "ol" => "list".into(),
+        "aside" => "callout".into(),
+        "details" => format!("fold-out text {}", {
+            let line = el.children.first().cloned();
+            let mut html = String::new();
+            write_stored(line.as_slice(), &mut html);
+            crate::rich_text_plain(&html)
+        }),
         "blockquote" => "quote".into(),
         "pre" => "code".into(),
         _ => "text".into(),
@@ -1221,6 +1272,16 @@ impl Reader<'_> {
                 Event::InlineHtml(tag.into())
             }
             Event::End(TagEnd::Link) => Event::InlineHtml("</a>".into()),
+            // `> [!TIP]` is what others write for a callout.
+            Event::Start(Tag::BlockQuote(Some(kind))) => {
+                let tone = match kind {
+                    BlockQuoteKind::Note | BlockQuoteKind::Important => "note",
+                    BlockQuoteKind::Tip => "tip",
+                    BlockQuoteKind::Warning | BlockQuoteKind::Caution => "warning",
+                };
+                Event::InlineHtml(format!("<aside data-tone=\"{tone}\">").into())
+            }
+            Event::End(TagEnd::BlockQuote(Some(_))) => Event::InlineHtml("</aside>".into()),
             other => other,
         });
         html::push_html(&mut out, events);
@@ -1330,7 +1391,8 @@ fn only_known(raw: &str) -> Result<(), MarkdownError> {
         }
         let link = name.eq_ignore_ascii_case("a") && !tag.starts_with('/');
         let one = &raw[at..raw[at..].find('>').map_or(raw.len(), |end| at + end + 1)];
-        if link && !crate::sanitize_rich_text(one).contains(" href=") {
+        // With a word in it: a link without one is left out.
+        if link && !crate::sanitize_rich_text(&format!("{one}a")).contains(" href=") {
             return Err(MarkdownError::Link(shown()));
         }
     }

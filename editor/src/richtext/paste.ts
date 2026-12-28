@@ -424,7 +424,8 @@ export function cleanHtml(html: string, rtf = ''): { html: string; images: Paste
   headings(body);
   stylesToMarks(body);
   lists(body);
-  for (const el of all(body, 'aside')) rename(el, 'blockquote');
+  // Notion writes its callouts like this.
+  for (const el of all(body, 'aside:not([data-tone])')) el.setAttribute('data-tone', 'note');
   for (const el of all(body, 'dt')) wrapText(el, 'strong');
   // Empty lines are how other programs make space.
   for (const el of all(body, 'p,div,h1,h2,h3,h4,h5,h6').reverse()) {

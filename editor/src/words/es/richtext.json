@@ -79,6 +79,10 @@
     "Untitled page",
     "Página sin título"
   ],
+  "Panels.add_a_button": [
+    "Add a button",
+    "Añadir un botón"
+  ],
   "Panels.add_a_column_after": [
     "Add a column after",
     "Añadir una columna después"
@@ -103,6 +107,10 @@
     "Add an embed",
     "Añadir contenido incrustado"
   ],
+  "Panels.add_button": [
+    "Add button",
+    "Añadir botón"
+  ],
   "Panels.add_embed": [
     "Add embed",
     "Incrustar"
@@ -110,6 +118,10 @@
   "Panels.add_link": [
     "Add link",
     "Añadir enlace"
+  ],
+  "Panels.add_pictures": [
+    "Add pictures",
+    "Añadir imágenes"
   ],
   "Panels.address_of_the_video_map": [
     "Address of the video, map or calendar",
@@ -199,6 +211,14 @@
     "More table tools",
     "Más herramientas de tabla"
   ],
+  "Panels.move_earlier": [
+    "Move earlier",
+    "Mover antes"
+  ],
+  "Panels.move_later": [
+    "Move later",
+    "Mover después"
+  ],
   "Panels.name": [
     "Name",
     "Nombre"
@@ -247,6 +267,10 @@
     "Paste or type an address",
     "Pega o escribe una dirección"
   ],
+  "Panels.pictures_in_a_row": [
+    "Pictures in a row",
+    "Imágenes por fila"
+  ],
   "Panels.play": [
     "Play",
     "Reproducir"
@@ -258,6 +282,10 @@
   "Panels.previous_match": [
     "Previous match",
     "Coincidencia anterior"
+  ],
+  "Panels.read_more": [
+    "Read more",
+    "Leer más"
   ],
   "Panels.read_out_to_people_who": [
     "Read out to people who cannot see the {noun}.",
@@ -354,6 +382,62 @@
   "Panels.what_visitors_read_on_the": [
     "What visitors read on the link.",
     "Lo que los visitantes leen en el enlace."
+  ],
+  "PartBar.button": [
+    "Button",
+    "Botón"
+  ],
+  "PartBar.callout": [
+    "Callout",
+    "Destacado"
+  ],
+  "PartBar.change_where_it_leads": [
+    "Change where it leads",
+    "Cambiar adónde lleva"
+  ],
+  "PartBar.filled": [
+    "Filled",
+    "Relleno"
+  ],
+  "PartBar.fold": [
+    "Fold-out text",
+    "Texto desplegable"
+  ],
+  "PartBar.look_of_the_button": [
+    "Look of the button",
+    "Aspecto del botón"
+  ],
+  "PartBar.note": [
+    "Note",
+    "Nota"
+  ],
+  "PartBar.outline": [
+    "Outline",
+    "Contorno"
+  ],
+  "PartBar.remove_button": [
+    "Remove button",
+    "Quitar botón"
+  ],
+  "PartBar.take_out": [
+    "Take out",
+    "Sacar del cuadro"
+  ],
+  "PartBar.take_the_text_out": [
+    "Take the text out",
+    "Sacar el texto del cuadro"
+  ],
+  "PartBar.tip": [
+    "Tip",
+    "Consejo"
+  ],
+  "PartBar.warning": [
+    "Warning",
+    "Aviso"
+  ],
+  "PartBar.what_the_callout_is_for": [
+    "What the callout is for",
+    "Para qué sirve el destacado"
   ],
   "RichText.a_file": [
     "a file",
@@ -555,9 +639,17 @@
     "Write in full screen",
     "Escribir a pantalla completa"
   ],
+  "blocks.a_box_for_a_note": [
+    "A box for a note, a tip or a warning",
+    "Un cuadro para una nota, un consejo o un aviso"
+  ],
   "blocks.a_line_across": [
     "A line across",
     "Una línea de lado a lado"
+  ],
+  "blocks.a_link_that_stands_out": [
+    "A link that stands out",
+    "Un enlace que destaca"
   ],
   "blocks.a_pdf_or_another_file": [
     "A PDF or another file to open or save",
@@ -587,6 +679,14 @@
     "bullets unordered ul points",
     "viñetas sin orden ul puntos"
   ],
+  "blocks.button": [
+    "Button",
+    "Botón"
+  ],
+  "blocks.callout": [
+    "Callout",
+    "Destacado"
+  ],
   "blocks.code_block": [
     "Code block",
     "Bloque de código"
@@ -611,6 +711,14 @@
     "film movie clip media",
     "película video clip medios"
   ],
+  "blocks.fold": [
+    "Fold-out text",
+    "Texto desplegable"
+  ],
+  "blocks.gallery": [
+    "Gallery",
+    "Galería"
+  ],
   "blocks.heading": [
     "Heading",
     "Título"
@@ -631,6 +739,10 @@
     "Picture from library",
     "Imagen de la biblioteca"
   ],
+  "blocks.images_photos_grid": [
+    "images photos pictures grid",
+    "imágenes fotos cuadrícula"
+  ],
   "blocks.in_any_order": [
     "In any order",
     "En cualquier orden"
@@ -647,6 +759,10 @@
     "Keeps every space",
     "Conserva todos los espacios"
   ],
+  "blocks.link_call_to_action": [
+    "link call action order",
+    "enlace llamada acción pedir"
+  ],
   "blocks.media_picture_photo": [
     "media picture photo",
     "medios imagen foto"
@@ -655,9 +771,17 @@
     "MP4 or WebM, with its captions",
     "MP4 o WebM, con sus subtítulos"
   ],
+  "blocks.note_tip_warning_box": [
+    "note tip warning box info",
+    "nota consejo aviso cuadro"
+  ],
   "blocks.numbered_list": [
     "Numbered list",
     "Lista numerada"
+  ],
+  "blocks.opens_with_a_click": [
+    "One line that opens the rest",
+    "Una línea que abre el resto"
   ],
   "blocks.ordered_ol_steps": [
     "ordered ol steps",
@@ -670,6 +794,10 @@
   "blocks.picture_photo_upload": [
     "picture photo upload",
     "imagen foto subir"
+  ],
+  "blocks.pictures_side_by_side": [
+    "Pictures side by side",
+    "Imágenes una al lado de otra"
   ],
   "blocks.plain_paragraph": [
     "Plain paragraph",
@@ -730,6 +858,10 @@
   "blocks.todo_checklist_checkbox": [
     "todo checklist checkbox",
     "tareas lista de comprobación casilla"
+  ],
+  "blocks.toggle_details_accordion": [
+    "toggle details accordion questions",
+    "detalles acordeón preguntas"
   ],
   "blocks.upload_from_this_device": [
     "Upload from this device",
@@ -839,6 +971,10 @@
     "Add a caption",
     "Añadir un pie de foto"
   ],
+  "views.button_text": [
+    "Text on the button",
+    "Texto del botón"
+  ],
   "views.choose_from_library": [
     "Choose from library",
     "Elegir de la biblioteca"
@@ -858,6 +994,10 @@
   "views.file": [
     "file",
     "archivo"
+  ],
+  "views.fold_line": [
+    "The line that opens the rest",
+    "La línea que abre el resto"
   ],
   "views.not_included": [
     "{noun}{noun2} not included",

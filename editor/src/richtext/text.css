@@ -50,3 +50,12 @@
 @keyframes rt-wait { from { opacity: .45; } }
 /* One paragraph alone is published without its tag. */
 .rt .rt-text.rt-text.rt-line > p { margin: 0; }
+/* A gallery, text that folds out and a button, while they are written. The rest of their look is in parts.css. */
+.rt .rt-text.rt-text [data-gallery] .rt-figure { min-width: 0; }
+.rt .rt-text.rt-text .rt-fold { margin: 0 0 1.25em; padding: 0 1em; border: 1px solid var(--rich-line); border-radius: .4em; }
+.rt .rt-text.rt-text .rt-fold-line { position: relative; margin: 0 -1em; padding: .8em 1em .8em 2.2em; font-weight: 600; }
+.rt .rt-text.rt-text .rt-fold-line::after { content: ''; position: absolute; top: 1.35em; inset-inline-start: 1.05em; border: .3em solid transparent; border-top-color: currentColor; }
+.rt .rt-text.rt-text .rt-fold > :last-child { margin-bottom: 1em; }
+.rt .rt-text.rt-text :is(.rt-fold-line, [data-button] > a).is-empty::before { content: attr(data-placeholder); opacity: .6; pointer-events: none; }
+.rt .rt-text.rt-text :is(.rt-fold-line, [data-button] > a).is-empty > br { display: none; }
+.rt .rt-text.rt-text [data-button] > a { cursor: text; opacity: 1; }

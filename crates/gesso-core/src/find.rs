@@ -740,7 +740,8 @@ fn known(name: &str) -> Option<Known> {
         | b"code" | b"span" | b"small" => Known::Inline,
         b"p" | b"li" | b"ul" | b"ol" | b"h1" | b"h2" | b"h3" | b"h4" | b"h5" | b"h6" | b"br"
         | b"img" | b"figure" | b"figcaption" | b"blockquote" | b"table" | b"thead" | b"tbody"
-        | b"tr" | b"td" | b"th" | b"hr" | b"pre" | b"div" | b"video" | b"audio" => Known::Block,
+        | b"tr" | b"td" | b"th" | b"hr" | b"pre" | b"div" | b"video" | b"audio" | b"aside"
+        | b"details" | b"summary" => Known::Block,
         _ => return None,
     })
 }

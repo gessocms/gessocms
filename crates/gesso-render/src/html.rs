@@ -481,17 +481,21 @@ fn write_head(
     let has = |kind| shell::has(tree, kind);
     let mut ext_css = ext::stylesheet(ext);
     ext_css.push_str(&blocks::stylesheet(tree, site.shell.buttons, ext));
+    let used = Styles::of(tree);
+    let parts_css: String = match used.parts {
+        true => richtext::parts_stylesheet().collect(),
+        false => String::new(),
+    };
     let mut shell_css = shell::stylesheet(
         site,
         &page.alternates,
         site.shell.header.is_some() && has(RenderNodeKind::SiteHeader),
         site.shell.footer.is_some() && has(RenderNodeKind::SiteFooter),
-        Some(&[css, &ext_css]),
+        Some(&[css, &ext_css, &parts_css]),
     );
     if shell::leads_up(tree) {
         shell_css.push_str(shell::SKIP_CSS);
     }
-    let used = Styles::of(tree);
     let embed_css = if used.embeds { EMBED_CSS } else { "" };
     let rich_css = if used.rich {
         richtext::stylesheet()
@@ -519,6 +523,7 @@ fn write_head(
         if used.files {
             out.extend(richtext::files_stylesheet());
         }
+        out.push_str(&parts_css);
         if paged {
             out.extend(pager::stylesheet());
         }
@@ -1269,6 +1274,7 @@ fn write_rich_text(
         images,
         first_image,
         ids,
+        columns: 0,
     }
     .write(html, out);
 }
@@ -1322,6 +1328,8 @@ struct Styles {
     rich: bool,
     embeds: bool,
     files: bool,
+    /// A gallery, a callout, text that folds out or a button.
+    parts: bool,
 }
 
 impl Styles {
@@ -1332,6 +1340,7 @@ impl Styles {
                 used.rich = used.rich || richtext::has_blocks(html);
                 used.embeds = used.embeds || !richtext::rich_text_embeds(html).is_empty();
                 used.files = used.files || richtext::has_files(html);
+                used.parts = used.parts || richtext::has_parts(html);
             }
             Shown::Embed(url) => used.embeds = used.embeds || crate::parse_embed(url).is_some(),
             Shown::Image(_) => {}
@@ -1474,6 +1483,34 @@ mod tests {
                 "{raw:?}"
             );
         }
+    }
+
+    /// Pages that are online already keep their styles to the letter.
+    #[test]
+    fn only_a_page_with_a_gallery_a_callout_a_fold_or_a_button_has_their_styles() {
+        let drawn = |html: &str| {
+            let mut text = RenderNode::new("t", RenderNodeKind::Text).with_text(html);
+            text.rich = true;
+            let site = RenderSite::single(RenderPage::new("p", "", "Home", text));
+            render_page(&site, &site.pages[0], &RenderOptions::default())
+                .unwrap()
+                .html
+        };
+        let styled = "details>:last-child";
+        for without in ["<p>data-tone</p>", "<ul><li>a</li></ul>"] {
+            assert!(!drawn(without).contains(styled), "{without}");
+        }
+        for with in [
+            "<aside data-tone=\"tip\"><p>a</p></aside>",
+            "<details><summary>a</summary><p>b</p></details>",
+        ] {
+            assert!(drawn(with).contains(styled), "{with}");
+        }
+        let html = drawn("<p data-button=\"filled\"><a href=\"/x\">a</a></p>");
+        assert!(html.contains(styled) && !html.contains("<script"), "{html}");
+        // In the colours of the site, which the page then has to name.
+        assert!(html.contains("--site-accent:#"), "{html}");
+        assert!(crate::blocks::whole_stylesheet(true).contains(styled));
     }
 
     #[test]
