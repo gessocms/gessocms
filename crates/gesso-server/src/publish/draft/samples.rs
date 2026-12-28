@@ -8,10 +8,11 @@ use crate::samples as facts;
 use crate::templates::{Picture, Template, TemplateNode};
 use gesso_core::content::value::plain_text;
 use gesso_core::content::{made_at, validate_id};
+use gesso_core::languages::SPOKEN;
 use gesso_core::sections::{self, Fact, Sample};
 use serde::Serialize;
 use serde_json::Value;
-use std::collections::hash_map::DefaultHasher;
+use std::collections::hash_map::{DefaultHasher, Entry};
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::LazyLock;
@@ -198,8 +199,17 @@ static BOOK: LazyLock<Book> = LazyLock::new(|| {
         titles: HashMap::new(),
     };
     let mut bit: Bits = 1;
-    for starter in crate::templates::list().unwrap_or_default() {
-        (book.starters).insert(starter.id.clone(), (bit, starter.trade));
+    let langs = || [None].into_iter().chain(SPOKEN.map(Some));
+    // A starter is the same one in every language, so they share its bit.
+    for starter in langs().flat_map(|lang| crate::templates::list(lang).unwrap_or_default()) {
+        let next = (bit, starter.trade);
+        let bit = match book.starters.entry(starter.id.clone()) {
+            Entry::Occupied(known) => known.get().0,
+            Entry::Vacant(place) => {
+                bit <<= 1;
+                place.insert(next).0
+            }
+        };
         for collection in &starter.collections {
             let key = collection.title_field.as_deref().unwrap_or(TITLE);
             let titles = collection
@@ -226,11 +236,18 @@ static BOOK: LazyLock<Book> = LazyLock::new(|| {
                 book.hear(value, bit);
             }
         }
-        bit <<= 1;
     }
     let all: Value = serde_json::from_str(sections::source()).unwrap_or_default();
     for (name, section) in sections::all() {
-        book.add(&section.samples, bit);
+        for lang in langs() {
+            let own = section.samples.iter().map(|sample| Sample {
+                text: sections::say(lang, &sample.text).to_owned(),
+                what: sample.what,
+            });
+            book.add(&own.collect::<Vec<_>>(), bit);
+            let said = serde_json::to_value(section.texts_in(lang)).unwrap_or_default();
+            book.surround(&said, bit);
+        }
         book.surround(&all[name], bit);
         book.sections |= bit;
         bit <<= 1;
@@ -706,7 +723,7 @@ mod tests {
             let near = BOOK.around.get(&mark(text)).copied().unwrap_or_default();
             near & all & !chosen.from != 0 && near & chosen.from != 0
         };
-        let shop = crate::templates::load("local-business").unwrap();
+        let shop = crate::templates::load("local-business", None).unwrap();
         let sentence = (shop.samples.iter().map(|s| s.text.as_str()))
             .chain(BOOK.by_text.keys().map(String::as_str))
             .find(shared)
@@ -730,7 +747,7 @@ mod tests {
     #[test]
     fn a_price_in_a_block_that_somebody_added_is_their_own() {
         let chosen = Trade::of(Some("local-business"), "01MAPRRME2H2TQK6567NBK57QJ");
-        let shop = crate::templates::load("local-business").unwrap();
+        let shop = crate::templates::load("local-business", None).unwrap();
         let price = shop.samples.iter().find(|s| s.what == Fact::Price);
         let price = &*price.unwrap().text;
         let words = "Red, white or mixed";
@@ -763,7 +780,7 @@ mod tests {
     #[test]
     fn a_text_with_the_name_of_the_site_is_found_too() {
         let of = |name: &str| {
-            let studio = crate::templates::load("north-studio").unwrap();
+            let studio = crate::templates::load("north-studio", None).unwrap();
             let mut texts = studio.samples.into_iter().map(|s| s.text);
             let text = texts.find(|text| text.contains(SITE)).unwrap();
             text.replace(SITE, name)
@@ -783,7 +800,7 @@ mod tests {
             see(node);
             node.children.iter().for_each(|child| walk(child, see));
         }
-        for starter in crate::templates::list().unwrap() {
+        for starter in crate::templates::list(None).unwrap() {
             let picture = |name: &str| {
                 let spec = starter
                     .pictures
@@ -864,7 +881,7 @@ mod tests {
     /// The words under a picture are about that picture, and wrong below another.
     #[test]
     fn a_picture_counts_once_and_its_words_until_they_are_changed() {
-        let shop = crate::templates::load("local-business").unwrap();
+        let shop = crate::templates::load("local-business", None).unwrap();
         let spec = &shop.pictures[0];
         let src = Picture::load(spec).unwrap().src;
         let said = message(&[&src, &spec.alt]);
@@ -876,7 +893,7 @@ mod tests {
     /// Whoever keeps the words of a section gets told about each of them.
     #[test]
     fn every_sample_of_a_starter_and_a_section_is_found() {
-        let of_starters = crate::templates::list().unwrap().into_iter();
+        let of_starters = crate::templates::list(None).unwrap().into_iter();
         let samples = of_starters.flat_map(|t| t.samples);
         let of_sections = sections::all().values().flat_map(|s| s.samples.clone());
         for sample in samples.chain(of_sections) {

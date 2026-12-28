@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Somebody works in Spanish, and every example is in English. */
+/** Somebody works in Spanish, which the examples speak too. */
 import { render } from 'preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -31,13 +31,21 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('asks for the language of a new site, and says that the examples are in English', async () => {
+it('asks for the language of a new site, shows the examples in it, and says when they are in English', async () => {
   answers = { '/api/editor/sites': { sites: [] } };
   await act(() => render(<Dashboard />, host));
   await vi.waitFor(() => expect(host.querySelector('.first-site')).not.toBeNull());
-  expect(host.textContent).toContain('The examples below are in English for now.');
   const select = host.querySelector<HTMLSelectElement>('.first-site select')!;
   expect(select.value).toBe('es');
+  const shown = () => host.querySelector('.sample iframe')!.getAttribute('src');
+  const note = 'The examples below are in English for now.';
+  expect(host.textContent).not.toContain(note);
+  expect(shown()).toContain('&lang=es');
+  const speak = (tag: string) => act(() => { select.value = tag; select.dispatchEvent(new Event('change', { bubbles: true })); });
+  await speak('de');
+  expect(host.textContent).toContain(note);
+  expect(shown()).toContain('&lang=de');
+  await speak('es');
   const name = host.querySelector<HTMLInputElement>('.first-site input')!;
   await act(() => { name.value = 'Flores Lucía'; name.dispatchEvent(new Event('input', { bubbles: true })); });
   await act(() => host.querySelector<HTMLInputElement>('.starter.blank input')!.click());

@@ -1892,10 +1892,12 @@ async fn is_placeholder(tx: &mut Tx, id: &str, site: &str) -> Result<bool, DbErr
 }
 
 fn starter(id: &str) -> Result<StarterLook, Stop> {
-    crate::templates::load(id).map(|t| t.look).map_err(|e| {
-        tracing::error!(error = ?e, "starter cannot be read");
-        Stop::problem("The look of the site could not be set up.")
-    })
+    crate::templates::load(id, None)
+        .map(|t| t.look)
+        .map_err(|e| {
+            tracing::error!(error = ?e, "starter cannot be read");
+            Stop::problem("The look of the site could not be set up.")
+        })
 }
 
 /// Write the look of a site and return its new revision.

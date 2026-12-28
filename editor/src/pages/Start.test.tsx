@@ -22,6 +22,7 @@ const START: StartState = {
   pages: [page('h', 'Rosa', '', PHONE, HOURS, ...OURS), page('p', 'Prices', 'prices', left('price', '$8'), left('price', '$9'), left('text', 'Haircut', false)), page('c', 'Contact', 'contact', PHONE)],
   map: true,
   mapOn: false,
+  inEnglish: true,
   more: false,
   exampleItems: 0,
   filled: null,

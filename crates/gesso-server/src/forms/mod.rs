@@ -370,12 +370,17 @@ pub(crate) fn sample(id: &str, lang: &str) -> String {
         required: true,
         options: Vec::new(),
     };
+    let [title, name, mail, message] = match gesso_core::languages::spoken(lang) {
+        Some("pt-BR") => ["Contato", "Nome", "E-mail", "Mensagem"],
+        Some("es") => ["Contacto", "Nombre", "Correo", "Mensaje"],
+        _ => ["Contact", "Name", "Email", "Message"],
+    };
     let fields = [
-        field("Name", Kind::Text),
-        field("Email", Kind::Email),
-        field("Message", Kind::Textarea),
+        field(name, Kind::Text),
+        field(mail, Kind::Email),
+        field(message, Kind::Textarea),
     ];
-    page::fields_of(Some((id, "Contact", &fields)), &fields, (lang, ""))
+    page::fields_of(Some((id, title, &fields)), &fields, (lang, ""))
 }
 
 /// Start or stop accepting responses.

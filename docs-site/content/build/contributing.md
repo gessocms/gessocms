@@ -46,7 +46,7 @@ Editor changes also need `npm run lint`, `npm test` and `npm run build` in `edit
 
 ## Languages of the editor
 
-The editor is in English, Portuguese (Brazil) and Spanish. The two translations have not been read by a native speaker yet, and we would be glad if you did. Correct the second text of a pair in `editor/src/words/pt-BR/` or `editor/src/words/es/`. `GLOSSARY.md` in the same folder has the word for each thing. If a word is wrong everywhere, change it there too.
+The editor is in English, Portuguese (Brazil) and Spanish. The two translations have not been read by a native speaker yet, and we would be glad if you did. Correct the second text of a pair in `editor/src/words/pt-BR/` or `editor/src/words/es/`. `GLOSSARY.md` in the same folder has the word for each thing. If a word is wrong everywhere, change it there too. The first texts of a new site are in `templates/words/` and in `crates/gesso-core/src/sections.pt-BR.json` and `sections.es.json`: English on the left, the translation on the right.
 
 A change that adds or rewrites an English text also needs its translations, or `npm test` fails. In `editor/`:
 

@@ -690,7 +690,7 @@
     "name": "Latest posts",
     "about": "Your three newest posts. They change by themselves.",
     "search": "blog news articles list recent updates",
-    "texts": { "title": { "name": "Title", "default": "Latest posts" }, "posts": { "name": "Which list of posts", "default": "posts" } },
+    "texts": { "title": { "name": "Title", "default": "Latest posts" }, "posts": { "name": "Which list of posts", "default": "posts" }, "empty": { "name": "While there is none", "default": "The first one is on its way." } },
     "tree": {
       "kind": "section",
       "style": {
@@ -712,7 +712,7 @@
           },
           "binding": {
             "collection": "{posts}",
-            "list": { "sort": [{ "field": "$published_at", "dir": "desc" }], "limit": 3, "empty": "The first one is on its way." }
+            "list": { "sort": [{ "field": "$published_at", "dir": "desc" }], "limit": 3, "empty": "{empty}" }
           },
           "children": [
             {
@@ -2641,7 +2641,7 @@
     "name": "Posts line by line",
     "about": "Your eight newest posts as lines: the day, then the title.",
     "search": "blog archive index news list titles journal",
-    "texts": { "title": { "name": "Title", "default": "All posts" }, "posts": { "name": "Which list of posts", "default": "posts" } },
+    "texts": { "title": { "name": "Title", "default": "All posts" }, "posts": { "name": "Which list of posts", "default": "posts" }, "empty": { "name": "While there is none", "default": "The first one is on its way." } },
     "tree": {
       "kind": "section",
       "style": {
@@ -2656,7 +2656,7 @@
         {
           "kind": "collection-list",
           "style": { "display": "flex", "flex-direction": "column", "gap": "0", "border-top": "1px solid var(--site-line)" },
-          "binding": { "collection": "{posts}", "list": { "sort": [{ "field": "$published_at", "dir": "desc" }], "limit": 8, "empty": "The first one is on its way." } },
+          "binding": { "collection": "{posts}", "list": { "sort": [{ "field": "$published_at", "dir": "desc" }], "limit": 8, "empty": "{empty}" } },
           "children": [
             {
               "kind": "container",
@@ -2697,7 +2697,7 @@
     "texts": {
       "label": { "name": "Word above the newest", "default": "New" },
       "others": { "name": "Heading of the others", "default": "More to read" },
-      "posts": { "name": "Which list of posts", "default": "posts" }
+      "posts": { "name": "Which list of posts", "default": "posts" }, "empty": { "name": "While there is none", "default": "The first one is on its way." }, "older": { "name": "While there are no older ones", "default": "Older ones will stand here." }
     },
     "tree": {
       "kind": "section",
@@ -2730,7 +2730,7 @@
             {
               "kind": "collection-list",
               "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-m)" },
-              "binding": { "collection": "{posts}", "list": { "sort": [{ "field": "$published_at", "dir": "desc" }], "limit": 1, "empty": "The first one is on its way." } },
+              "binding": { "collection": "{posts}", "list": { "sort": [{ "field": "$published_at", "dir": "desc" }], "limit": 1, "empty": "{empty}" } },
               "children": [
                 {
                   "kind": "container",
@@ -2764,7 +2764,7 @@
               "style": { "display": "flex", "flex-direction": "column", "gap": "var(--site-space-l)" },
               "binding": {
                 "collection": "{posts}",
-                "list": { "sort": [{ "field": "$published_at", "dir": "desc" }], "limit": 4, "offset": 1, "empty": "Older ones will stand here." }
+                "list": { "sort": [{ "field": "$published_at", "dir": "desc" }], "limit": 4, "offset": 1, "empty": "{older}" }
               },
               "children": [
                 {

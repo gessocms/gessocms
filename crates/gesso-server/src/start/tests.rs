@@ -184,7 +184,7 @@ async fn hours_that_an_example_has_too_are_ones_own_once_they_are_given() {
 /// What the check before publishing calls made up is what this list says.
 #[tokio::test]
 async fn every_starter_says_what_is_made_up_on_its_pages() {
-    for starter in crate::templates::list().unwrap() {
+    for starter in crate::templates::list(None).unwrap() {
         let (_app, owner) = of(&starter.id).await;
         let start = owner.get("/sites/s/start").await.expect(200).json();
         for page in start["pages"].as_array().unwrap() {
@@ -448,7 +448,7 @@ fn free(start: &Value) -> Vec<&str> {
 /// promises that nobody has looked at. The panel says the same of each page.
 #[tokio::test]
 async fn only_the_words_of_the_chosen_trade_go_online_by_themselves() {
-    for starter in crate::templates::list().unwrap() {
+    for starter in crate::templates::list(None).unwrap() {
         let id = &starter.id;
         let (app, owner, path) = made_from(id).await;
         let mut start = owner.get(&path).await.expect(200).json();

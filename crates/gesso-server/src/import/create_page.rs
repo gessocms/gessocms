@@ -17,6 +17,7 @@ use gesso_core::changes::{extras_from_seo, extras_into_seo};
 use gesso_core::content::{
     address, new_id, validate_id, Node, Page, Site, Target, MAX_NAME_LEN, STARTER_KEY, ZONE_KEY,
 };
+use gesso_core::languages;
 use gesso_core::reach::Reach;
 use gesso_core::repeat::OPTIONAL;
 use gesso_core::roles::Permission;
@@ -258,6 +259,7 @@ async fn insert(
     own: Own,
 ) -> Res<Page> {
     let mut files = Vec::new();
+    let lang = own.lang.as_deref().and_then(languages::spoken);
     if let Some(starter) = &from.0 {
         if gesso_db::sites::first_id_in(
             &mut *state
@@ -271,7 +273,7 @@ async fn insert(
         {
             return Err(ApiError::conflict("a site already exists").into());
         }
-        for picture in crate::templates::pictures(starter)
+        for picture in crate::templates::pictures(starter, lang)
             .map_err(|_| Fail::field("starter", "invalid template"))?
         {
             let kept = crate::media::ingest_bytes(
@@ -349,16 +351,16 @@ async fn write(
         Some(Layout::Landing) => "product-launch",
         _ => "blank",
     });
-    let site_name = gesso_db::sites::get_in(&mut tx, &site_id)
-        .await?
-        .map_or_else(String::new, |site| site.name);
+    let site = gesso_db::sites::get_in(&mut tx, &site_id).await?;
+    let lang = (site.as_ref()).and_then(|site| crate::templates::spoken(&site.settings));
+    let site_name = site.map_or_else(String::new, |site| site.name);
     let invalid = |_| Fail::field("starter", "invalid template");
     let mut instance =
-        crate::templates::instantiate(template, &site_id, &site_name).map_err(invalid)?;
+        crate::templates::instantiate(template, &site_id, &site_name, lang).map_err(invalid)?;
     if starter.is_some() {
         crate::appearance::start_in(&mut tx, actor, &site_id, &site_name, &instance.look).await?;
     } else if new_site {
-        let look = crate::templates::load("blank").map_err(invalid)?.look;
+        let look = crate::templates::load("blank", None).map_err(invalid)?.look;
         crate::appearance::start_in(&mut tx, actor, &site_id, &site_name, &look).await?;
     }
     let home_i = instance

@@ -4,13 +4,18 @@
 //!
 //! The editor builds the same tree from the same file, to show it at once. See
 //! `editor/src/sections/build.ts`; `sections.cases.json` holds both to it.
+//!
+//! What a section says is English there. `sections.pt-BR.json` and
+//! `sections.es.json` have the same words in the other languages, by the
+//! English ones. A site in one of them gives them as the texts of the section.
 
 use crate::changes::{Node, Op, Patch, MAX_OPS};
 use crate::content::{new_id, Binding};
+use crate::languages::SPOKEN;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::LazyLock;
 
 /// Entries of one list in a section, such as questions.
@@ -87,6 +92,22 @@ pub enum Said {
     Entries(Vec<BTreeMap<String, String>>),
 }
 
+impl Said {
+    fn within(&self, lang: Option<&str>) -> Self {
+        match self {
+            Self::Words(words) => Self::Words(say(lang, words).to_owned()),
+            Self::Entries(entries) => {
+                let own = |entry: &BTreeMap<String, String>| {
+                    let all = entry.iter();
+                    all.map(|(key, words)| (key.clone(), say(lang, words).to_owned()))
+                        .collect()
+                };
+                Self::Entries(entries.iter().map(own).collect())
+            }
+        }
+    }
+}
+
 pub type Texts = BTreeMap<String, Said>;
 
 /// One block of a section.
@@ -101,8 +122,8 @@ pub struct Blueprint {
     /// Property → name of the text it shows.
     #[serde(default)]
     pub says: BTreeMap<String, String>,
-    /// What it takes from a list of posts. The name of the list may be `{text}`,
-    /// which stands for a text of the section.
+    /// What it takes from a list of posts. The name of the list and what an
+    /// empty one says may be `{text}`, which stands for a text of the section.
     #[serde(default)]
     pub binding: Option<Binding>,
     /// Name of a text with entries: the children are there once for each.
@@ -137,6 +158,28 @@ static SECTIONS: LazyLock<BTreeMap<String, Section>> = LazyLock::new(|| {
     serde_json::from_str(SOURCE).unwrap_or_default()
 });
 
+type Words = HashMap<String, String>;
+
+/// English words of the sections → their own, in the order of [`SPOKEN`].
+static WORDS: LazyLock<[Words; SPOKEN.len()]> = LazyLock::new(|| {
+    [
+        include_str!("sections.pt-BR.json"),
+        include_str!("sections.es.json"),
+    ]
+    .map(|words| serde_json::from_str(words).unwrap_or_default())
+});
+
+/// What a section says in `lang`, one of [`SPOKEN`]. English without one.
+#[must_use]
+pub fn say<'a>(lang: Option<&str>, english: &'a str) -> &'a str
+where
+    'static: 'a,
+{
+    let at = lang.and_then(|lang| SPOKEN.iter().position(|own| *own == lang));
+    let own = at.and_then(|at| WORDS[at].get(english));
+    own.map_or(english, String::as_str)
+}
+
 pub fn all() -> &'static BTreeMap<String, Section> {
     &SECTIONS
 }
@@ -162,6 +205,7 @@ static EXAMPLES: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
             }
         }
     }
+    all.extend(WORDS.iter().flat_map(HashMap::values).map(String::as_str));
     for (_, block) in crate::blocks::all() {
         all.extend(block.start.props.values().filter_map(Value::as_str));
     }
@@ -188,6 +232,17 @@ struct Builder<'a, I> {
 }
 
 impl Section {
+    /// Its examples in `lang`, one of [`SPOKEN`], to build it with. Only what
+    /// differs from English, so nothing for an English site.
+    #[must_use]
+    pub fn texts_in(&self, lang: Option<&str>) -> Texts {
+        let own = self.texts.iter().filter_map(|(name, text)| {
+            let own = text.default.within(lang);
+            (own != text.default).then(|| (name.clone(), own))
+        });
+        own.collect()
+    }
+
     /// The blocks of this section with `texts` in place of its examples. Ids
     /// come from `ids`, from top to bottom, and are new ones after that.
     pub fn build(
@@ -217,6 +272,11 @@ impl Section {
         };
         builder.build(&self.tree, None)
     }
+}
+
+/// `{posts}` → `posts`, a text of the section.
+fn named(value: &str) -> Option<&str> {
+    value.strip_prefix('{')?.strip_suffix('}')
 }
 
 type Entry<'a> = (
@@ -265,9 +325,11 @@ impl<'a, I: Iterator<Item = String>> Builder<'a, I> {
         }
         let mut binding = from.binding.clone();
         if let Some(binding) = &mut binding {
-            let name = binding.collection.strip_prefix('{');
-            if let Some(name) = name.and_then(|name| name.strip_suffix('}')) {
-                binding.collection = self.words(name, entry)?.to_owned();
+            let empty = binding.list.as_mut().and_then(|list| list.empty.as_mut());
+            for own in [Some(&mut binding.collection), empty].into_iter().flatten() {
+                if let Some(name) = named(own) {
+                    *own = self.words(name, entry)?.to_owned();
+                }
             }
         }
         let mut children = Vec::new();
@@ -424,12 +486,66 @@ mod tests {
         }
     }
 
+    /// Whoever starts in Portuguese or Spanish gets no English sentence, and no
+    /// translation is left of a text that is gone.
+    #[test]
+    fn every_section_speaks_every_language() {
+        let mut texts: HashSet<&str> = HashSet::new();
+        for (name, text) in all().values().flat_map(|section| &section.texts) {
+            match &text.default {
+                // The slug of a list, which `Has` in the server finds.
+                Said::Words(_) if name == "posts" => {}
+                Said::Words(words) => drop(texts.insert(words)),
+                Said::Entries(entries) => {
+                    let said = entries.iter().flatten().filter(|(key, _)| *key != "icon");
+                    texts.extend(said.map(|(_, words)| words.as_str()));
+                }
+            }
+        }
+        texts.remove("");
+        let marks = |text: &str| text.matches('<').count();
+        for (lang, words) in SPOKEN.into_iter().zip(WORDS.iter()) {
+            for text in &texts {
+                let own = words.get(*text);
+                let own = own.unwrap_or_else(|| panic!("{lang}: nobody translated {text:?}"));
+                assert_eq!(marks(own), marks(text), "{lang}: {text}");
+            }
+            for english in words.keys() {
+                assert!(
+                    texts.contains(&**english),
+                    "{lang}: no section says {english:?}"
+                );
+            }
+        }
+        for (id, section) in all() {
+            assert_eq!(section.texts_in(None), Texts::new(), "{id}");
+            for lang in SPOKEN {
+                let node = section.build(&section.texts_in(Some(lang)), std::iter::empty());
+                stored(node.unwrap()).unwrap_or_else(|err| panic!("{id} in {lang}: {err}"));
+            }
+        }
+        // Nothing of a section is said outside its texts.
+        fn silent(id: &str, from: &Blueprint) {
+            for key in ["text", "label", "alt", "placeholder"] {
+                let said = from.props.get(key).and_then(Value::as_str);
+                assert!(said.is_none_or(str::is_empty), "{id}: {said:?}");
+            }
+            let list = from.binding.as_ref().and_then(|b| b.list.as_ref());
+            let empty = list.and_then(|list| list.empty.as_deref());
+            assert!(empty.is_none_or(|text| named(text).is_some()), "{id}");
+            from.children.iter().for_each(|child| silent(id, child));
+        }
+        all().iter().for_each(|(id, own)| silent(id, &own.tree));
+    }
+
     fn names(from: &Blueprint, out: &mut Vec<String>) {
         out.extend(from.says.values().cloned());
         out.extend(from.each.clone());
-        let list = from.binding.as_ref().map(|b| b.collection.as_str());
-        let list = list.and_then(|list| list.strip_prefix('{')?.strip_suffix('}'));
-        out.extend(list.map(str::to_owned));
+        if let Some(binding) = &from.binding {
+            let empty = binding.list.as_ref().and_then(|list| list.empty.as_deref());
+            let used = [Some(&*binding.collection), empty].into_iter().flatten();
+            out.extend(used.filter_map(named).map(str::to_owned));
+        }
         for child in &from.children {
             names(child, out);
         }
