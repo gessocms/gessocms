@@ -59,6 +59,8 @@ pub enum Feature {
     /// [`ResolverFor::feature`]: super::egress::ResolverFor::feature
     /// [`ResolverFor::person`]: super::egress::ResolverFor::person
     SignIn,
+    /// Other installations that this team looks after.
+    Sites,
     Turnstile,
     Webhooks,
 }
@@ -66,8 +68,8 @@ pub enum Feature {
 const FEATURES: [Feature; Feature::Webhooks as usize + 1] = {
     use Feature::*;
     [
-        Ai, Apps, Brand, Bridge, Deploys, Fonts, FormMail, Imports, Mail, Reach, SignIn, Turnstile,
-        Webhooks,
+        Ai, Apps, Brand, Bridge, Deploys, Fonts, FormMail, Imports, Mail, Reach, SignIn, Sites,
+        Turnstile, Webhooks,
     ]
 };
 
@@ -88,7 +90,7 @@ impl Feature {
             // A provider can have its endpoints on different hosts.
             Self::SignIn => [4, 1],
             Self::Webhooks => [crate::webhooks::deliver::MAX_PARALLEL, 1],
-            Self::Bridge | Self::Fonts | Self::Reach | Self::Turnstile => [1, 0],
+            Self::Bridge | Self::Fonts | Self::Reach | Self::Sites | Self::Turnstile => [1, 0],
         }
     }
 }

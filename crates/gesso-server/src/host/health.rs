@@ -193,6 +193,20 @@ pub(crate) async fn look(state: &AppState) -> Result<Health, DbError> {
 }
 
 /// The latest of these times. One from the future only when there is no other.
+/// When the last backup was made, by the note of it or a file that is there.
+pub(crate) async fn last_backup(state: &AppState) -> Result<Option<i64>, DbError> {
+    let noted: Option<String> = sqlx::query_scalar("SELECT value FROM meta WHERE key = ?")
+        .bind(LAST_BACKUP)
+        .fetch_optional(&state.pool)
+        .await?;
+    let backups = crate::backup::backups_dir(&state.config);
+    let kept = tokio::task::spawn_blocking(move || crate::backup::list_stored(&backups));
+    let kept = kept.await.ok().and_then(Result::ok).unwrap_or_default();
+    let kept = kept.iter().map(|one| one.created_at);
+    let noted = noted.and_then(|at| at.parse().ok());
+    Ok(newest(noted.into_iter().chain(kept), now_ms()))
+}
+
 fn newest(all: impl IntoIterator<Item = i64>, now: i64) -> Option<i64> {
     let known = |at: i64| at <= now + CLOCKS_DIFFER_MS;
     all.into_iter().max_by_key(|at| (known(*at), *at))

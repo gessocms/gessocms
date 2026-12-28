@@ -254,6 +254,8 @@ const EDITOR: &[Line] = &[
     ("PUT", "/connect/limits", May(ManageSettings), Whole),
     ("GET", "/connect/others", May(ManageTeam), Whole),
     ("POST", "/connect/request", Any, Whole),
+    // Only people on the list of that installation.
+    ("POST", "/connect/visit", Any, Anywhere),
     ("DELETE", "/connect/{id}", Any, Anywhere),
     ("GET", "/dashboard/activity", Any, Asks),
     ("GET", "/dashboard/calendar", Any, Asks),
@@ -289,6 +291,12 @@ const EDITOR: &[Line] = &[
     ("POST", "/imports/{id}/resume", May(ManageSchema), Whole),
     ("POST", "/imports/{id}/run", May(ManageSchema), Whole),
     ("POST", "/imports/{id}/undo", May(ManageSchema), Whole),
+    // Owners look after the list. The others see what they are on the list of.
+    ("GET", "/installations", Any, Anywhere),
+    ("POST", "/installations", Owner, Whole),
+    ("PATCH DELETE", "/installations/{id}", Owner, Whole),
+    ("POST DELETE", "/installations/{id}/sign-in", Owner, Whole),
+    ("GET", "/installations/{id}/state", Any, Anywhere),
     ("GET", "/items/{id}", Any, Doc),
     ("PATCH", "/items/{id}", May(Edit), Doc),
     ("DELETE", "/items/{id}", May(Delete), Doc),

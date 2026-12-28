@@ -44,6 +44,7 @@ pub use guard::{editor_api as editor_guard, AuthUser, Need};
 pub(crate) use guest::{demo_guest, demo_key, demo_owner, demo_pass, demo_session, demo_ticket};
 pub use handlers::{callback_router, moving_router, router};
 pub(crate) use handlers::{hash_for_link, opens_link, prove, reset_letter, Proof};
+pub(crate) use oidc::provider::{read_elsewhere, Elsewhere};
 pub(crate) use reset::owner;
 pub use reset::{run_cli as reset_owner, ResetOwnerArgs};
 pub(crate) use session::token_from_headers as session_token;

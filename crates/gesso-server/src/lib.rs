@@ -42,6 +42,7 @@ mod home;
 mod host;
 pub mod http;
 pub mod import;
+mod installations;
 mod locations;
 mod logs;
 mod mail;

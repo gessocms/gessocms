@@ -209,7 +209,8 @@ pub struct Config {
     pub brand_local: bool,
 
     /// Allow an identity provider on loopback or a private network, such as a
-    /// Keycloak next to Gesso. Plain http only on loopback.
+    /// Keycloak next to Gesso, and other installations there under Other sites.
+    /// Plain http only on loopback.
     #[arg(long, env = "GESSO_ALLOW_LOCAL_SSO")]
     pub allow_local_sso: bool,
 

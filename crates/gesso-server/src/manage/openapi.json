@@ -5411,12 +5411,38 @@
     "type": "object",
     "description": "Whether the files of the site are up to date.",
     "required": [
-     "state"
+     "state",
+     "version",
+     "lastPublishedAt",
+     "lastBackupAt",
+     "waitingReviews"
     ],
     "properties": {
      "state": {
       "type": "string",
       "description": "How the files of the site are: `ok`, `building`, `failed` or `no_site`."
+     },
+     "version": {
+      "type": "string",
+      "description": "Version of Gesso."
+     },
+     "lastPublishedAt": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "When a page or an entry went online last, in milliseconds since 1970."
+     },
+     "lastBackupAt": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "When the last backup was made here, in milliseconds since 1970. `null` when there is none."
+     },
+     "waitingReviews": {
+      "type": "integer",
+      "description": "How many drafts and releases wait for a review."
      }
     }
    },

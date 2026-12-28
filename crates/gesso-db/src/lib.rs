@@ -34,6 +34,7 @@ pub mod extensions;
 pub mod field_indexes;
 pub mod glance;
 pub mod imports;
+pub mod installations;
 mod item_path;
 pub mod items;
 pub mod lifetimes;

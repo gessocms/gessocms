@@ -1761,7 +1761,11 @@ Whether the files of the site are up to date.
 
 | Key | Type | What it is |
 | --- | --- | --- |
+| `lastBackupAt` | integer or null | When the last backup was made here, in milliseconds since 1970. `null` when there is none. |
+| `lastPublishedAt` | integer or null | When a page or an entry went online last, in milliseconds since 1970. |
 | `state` | string | How the files of the site are: `ok`, `building`, `failed` or `no_site`. |
+| `version` | string | Version of Gesso. |
+| `waitingReviews` | integer | How many drafts and releases wait for a review. |
 
 ### ValueProblem
 

@@ -20,6 +20,10 @@ const NO_SESSION: &[&str] = &[
     "/api/auth/login/finish",
     "/api/auth/move",
     "/api/auth/move/finish",
+    "/api/auth/oidc/.well-known/openid-configuration",
+    "/api/auth/oidc/authorize",
+    "/api/auth/oidc/keys",
+    "/api/auth/oidc/token",
     "/api/auth/password/forgot",
     "/api/auth/password/login",
     "/api/auth/password/recover",
@@ -378,6 +382,8 @@ async fn no_answer_shows_what_is_outside() {
         "/api/auth/keys/change",
         // Never ends. Its own tests ask it.
         "/api/editor/stream",
+        // Nobody has added another installation.
+        "/api/editor/installations/{id}/state",
     ];
     let world = World::new().await;
     world.with_locations().await;

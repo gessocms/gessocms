@@ -40,7 +40,7 @@ impl Says {
 }
 
 /// A new pair: the public half, and the other one to be sealed.
-pub(super) fn new_keys() -> Option<(String, String)> {
+pub(crate) fn new_keys() -> Option<(String, String)> {
     let secret = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).ok()?;
     let pair = Ed25519KeyPair::from_pkcs8(secret.as_ref()).ok()?;
     let public = URL_SAFE_NO_PAD.encode(pair.public_key().as_ref());
@@ -48,10 +48,19 @@ pub(super) fn new_keys() -> Option<(String, String)> {
 }
 
 pub(super) fn sign(secret: &str, says: Says, text: &str) -> Option<String> {
+    sign_bytes(secret, &says.message(text))
+}
+
+/// Without a first line of ours, for a key that signs nothing but one kind of
+/// message.
+pub(crate) fn sign_plain(secret: &str, text: &str) -> Option<String> {
+    sign_bytes(secret, text.as_bytes())
+}
+
+fn sign_bytes(secret: &str, message: &[u8]) -> Option<String> {
     let secret = zeroize::Zeroizing::new(URL_SAFE_NO_PAD.decode(secret).ok()?);
     let pair = Ed25519KeyPair::from_pkcs8(&secret).ok()?;
-    let signature = pair.sign(&says.message(text));
-    Some(URL_SAFE_NO_PAD.encode(signature.as_ref()))
+    Some(URL_SAFE_NO_PAD.encode(pair.sign(message).as_ref()))
 }
 
 pub(super) fn is_signed(public: &str, says: Says, text: &str, signature: &str) -> bool {

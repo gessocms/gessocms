@@ -431,6 +431,7 @@ fn signed_in_router() -> Router<AppState> {
         .merge(crate::mail::preference_routes())
         .merge(crate::connect::router())
         .merge(crate::manage::key_routes())
+        .merge(crate::installations::router())
 }
 
 async fn healthz() -> &'static str {

@@ -107,6 +107,7 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 --         --         --         --         ++         ++         --         --         --         --         PUT /api/editor/connect/limits
 --         --         --         --         ++         ++         --         --         --         --         GET /api/editor/connect/others
 ++         ++         ++         ++         ++         ++         ++         ++         oo         oo         POST /api/editor/connect/request
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         POST /api/editor/connect/visit
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         DELETE /api/editor/connect/{id}
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/dashboard/activity  asks
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/dashboard/calendar  asks
@@ -136,6 +137,13 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 --         --         --         ++         ++         ++         --         --         --         --         POST /api/editor/imports/{id}/resume
 --         --         --         ++         ++         ++         --         --         --         --         POST /api/editor/imports/{id}/run
 --         --         --         ++         ++         ++         --         --         --         --         POST /api/editor/imports/{id}/undo
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/installations
+--         --         --         --         ++         --         --         --         --         --         POST /api/editor/installations
+--         --         --         --         ++         --         --         --         --         --         DELETE /api/editor/installations/{id}
+--         --         --         --         ++         --         --         --         --         --         PATCH /api/editor/installations/{id}
+--         --         --         --         ++         --         --         --         --         --         DELETE /api/editor/installations/{id}/sign-in
+--         --         --         --         ++         --         --         --         --         --         POST /api/editor/installations/{id}/sign-in
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/installations/{id}/state
 --         --         --         ++         ++         ++         ++         --         +o         --         DELETE /api/editor/items/{id}
 ++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/items/{id}
 --         --         ++         ++         ++         ++         ++         --         +o         --         PATCH /api/editor/items/{id}

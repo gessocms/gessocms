@@ -190,6 +190,8 @@ pub(super) fn page(path: &str) -> bool {
         || path == "/metrics"
         // An app sends the browser here, to ask the person.
         || path == connect::AUTHORIZE
+        // The same from another installation, to ask who the person is.
+        || path == crate::installations::AUTHORIZE
 }
 
 /// Where AI apps read about this site, and begin. The other addresses they

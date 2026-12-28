@@ -109,14 +109,49 @@ pub(in crate::auth) struct Metadata {
     pub secret_in_body: bool,
 }
 
+/// Why another installation could not be read.
+pub(crate) enum Elsewhere {
+    /// A network address only reachable from this computer or its network.
+    Local,
+    Silent,
+    Late,
+    /// Too many names were being looked up here.
+    Busy,
+    /// It does not accept the key.
+    Refused,
+    /// Something else answered.
+    Other,
+}
+
+/// Read one address of another installation, under the rules for providers.
+pub(crate) async fn read_elsewhere(
+    url: &str,
+    names: &ResolverFor,
+    allow_local: bool,
+    authorization: &str,
+) -> Result<Vec<u8>, Elsewhere> {
+    get_json(url, names, allow_local, Some(authorization))
+        .await
+        .map_err(|problem| match problem {
+            Problem::Local => Elsewhere::Local,
+            Problem::Address | Problem::Unreachable => Elsewhere::Silent,
+            Problem::Timeout => Elsewhere::Late,
+            Problem::Busy => Elsewhere::Busy,
+            Problem::Status(401 | 403) => Elsewhere::Refused,
+            _ => Elsewhere::Other,
+        })
+}
+
 /// Plain `http` is for a provider on this computer only.
 fn check(raw: &str, allow_local: bool) -> Result<Url, Problem> {
     let url = Url::parse(raw).map_err(|_| Problem::Address)?;
     let host = url.host_str().unwrap_or_default();
-    let loopback = host
-        .trim_matches(['[', ']'])
-        .parse::<IpAddr>()
-        .is_ok_and(|ip| ip.is_loopback());
+    // What the name leads to is looked at in [`resolve`].
+    let loopback = host == "localhost"
+        || host
+            .trim_matches(['[', ']'])
+            .parse::<IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback());
     let scheme = url.scheme() == "https" || (url.scheme() == "http" && allow_local && loopback);
     if raw.len() > MAX_URL
         || !scheme
@@ -139,6 +174,10 @@ async fn resolve(url: &Url, names: &ResolverFor, allow_local: bool) -> Result<De
     };
     // The address that was checked is the one that is connected to.
     let ip = *ips.first().ok_or(Problem::Unreachable)?;
+    let tls = url.scheme() == "https";
+    if !tls && !ips.iter().all(IpAddr::is_loopback) {
+        return Err(Problem::Address);
+    }
     if ips.iter().any(|ip| !custom_ip_allowed(*ip, allow_local)) {
         let private = ips.iter().all(|ip| custom_ip_allowed(*ip, true));
         return Err(if private {
@@ -151,7 +190,7 @@ async fn resolve(url: &Url, names: &ResolverFor, allow_local: bool) -> Result<De
         host: host.to_owned(),
         ip,
         port,
-        tls: url.scheme() == "https",
+        tls,
     })
 }
 
