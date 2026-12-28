@@ -6332,6 +6332,10 @@
     "Password set",
     "Senha definida"
   ],
+  "auditLogic.ev_profile_author": [
+    "Own author chosen",
+    "Autor próprio escolhido"
+  ],
   "auditLogic.ev_profile_updated": [
     "Profile changed",
     "Perfil alterado"

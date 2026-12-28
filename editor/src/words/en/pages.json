@@ -1600,6 +1600,7 @@
   "auditLogic.ev_passkey_renamed": "Passkey renamed",
   "auditLogic.ev_password_disabled": "Password removed",
   "auditLogic.ev_password_set": "Password set",
+  "auditLogic.ev_profile_author": "Own author chosen",
   "auditLogic.ev_profile_updated": "Profile changed",
   "auditLogic.ev_review_withdraw": "Change withdrawn",
   "auditLogic.ev_session_revoked": "Device signed out",

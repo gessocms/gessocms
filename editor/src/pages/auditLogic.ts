@@ -146,6 +146,7 @@ const NAMES: Record<string, string> = {
   passkey_renamed: t('pages.auditLogic.ev_passkey_renamed'),
   password_set: t('pages.auditLogic.ev_password_set'),
   password_disabled: t('pages.auditLogic.ev_password_disabled'),
+  profile_author: t('pages.auditLogic.ev_profile_author'),
   profile_updated: t('pages.auditLogic.ev_profile_updated'),
   invite_created: t('pages.auditLogic.ev_invite_created'),
   invite_redeemed: t('pages.auditLogic.ev_invite_redeemed'),

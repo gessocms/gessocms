@@ -178,7 +178,7 @@ async fn save(
     }
     let ip = ip.to_string();
     let chosen = own.as_ref().map(|one| one.id.as_str());
-    audit::record(&mut *tx, "account.entry", Some(me), chosen, Some(&ip), None).await?;
+    audit::record(&mut *tx, "profile_author", Some(me), chosen, Some(&ip), None).await?;
     tx.commit().await.map_err(DbError::from)?;
     Ok(Json(json!({ "item": own })))
 }
