@@ -105,6 +105,28 @@ it('reads the review again when somebody wrote in the meantime, and publishes no
   expect(sent.at(-1)).toMatchObject({ revision: 'r2' });
 });
 
+it('begins the next round by itself when the text is sent again', async () => {
+  const round = (round: number) => act(() => void dispatchEvent(new CustomEvent('gesso:draft', { detail: { id: 'i', round } })));
+  await show();
+  await round(1);
+  const note = host.querySelector('textarea')!;
+  await act(() => { note.value = 'Not yet.'; note.dispatchEvent(new Event('input', { bubbles: true })); });
+  await press('Ask for changes');
+  // Their own answer moved the review on as well.
+  answer = { ...waiting, status: 'changes_requested', can_approve: false, can_request_changes: false };
+  await round(2);
+  await settle();
+  expect(host.textContent).toContain('You asked for changes.');
+  answer = { ...waiting, revision: 'r3', note: 'Now with the day.' };
+  await round(3);
+  await settle();
+  expect(host.textContent).not.toContain('You asked for changes.');
+  expect(host.textContent).toContain('Now with the day.');
+  expect(document.activeElement).toBe(host.querySelector('.review-bar'));
+  await press('Approve');
+  expect(sent.at(-1)).toMatchObject({ action: 'approve', revision: 'r3' });
+});
+
 it('offers to send it on after a correction', async () => {
   await show();
   answer = { ...waiting, status: 'draft', can_approve: false, can_request_changes: false, can_submit: true, reviewers: ['Cat'], outside: undefined };

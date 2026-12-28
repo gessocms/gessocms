@@ -282,7 +282,6 @@ export function followReview(browser: Browser, bin: string, look: Look = async (
         await bar.locator('textarea').fill(note);
         await button(bar, 'Ask for changes').click();
         await line(writer).filter({ hasText: note }).waitFor({ timeout: 5000 });
-        await button(bar, 'Close the review').click();
       };
 
       await button(writer, 'Send for review').click();
@@ -295,14 +294,15 @@ export function followReview(browser: Browser, bin: string, look: Look = async (
       await writer.keyboard.press('ControlOrMeta+End');
       await writer.keyboard.type(' on Fridays', { delay: 15 });
       await button(writer, 'Send for review').click();
-      await line(editor).filter({ hasText: 'Cora Writer' }).waitFor({ timeout: 5000 });
-      await main(editor).click();
+      // The next round begins in the same place, without closing what was said in the first one.
+      await bar.getByText('Cora Writer asks you to look at this.').waitFor({ timeout: 5000 });
       await button(bar, 'See what changed').click();
       const panel = editor.getByRole('dialog');
       await panel.locator('.changes-asked').waitFor();
       await look(editor, 'review-second');
       const second = [await panel.locator('[role=tab][aria-selected=true]').innerText(), await panel.locator('.changes-asked').innerText(), await panel.locator('ins').first().innerText()];
       await button(panel, 'Close').click();
+      await button(bar, 'Close the review').click();
 
       // It is planned, and its time comes while both look on.
       const { revision } = await call<{ revision: string }>(editor, 'GET', `/api/editor/items/${id}/approval`);
