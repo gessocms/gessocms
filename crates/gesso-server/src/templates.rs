@@ -1192,7 +1192,11 @@ async fn preview_template(
     let name: String = ask.name.chars().filter(|c| !c.is_control()).collect();
     let name = name.trim();
     let name = if name.is_empty() || name.len() > MAX_NAME_LEN {
-        "Your site"
+        match gesso_core::languages::spoken(&ask.lang) {
+            Some("pt-BR") => "Seu site",
+            Some("es") => "Tu sitio",
+            _ => "Your site",
+        }
     } else {
         name
     };
@@ -1808,6 +1812,15 @@ mod tests {
             .expect(200)
             .text
             .contains("Your site"));
+        for (lang, name) in [
+            ("pt-BR", "Seu site"),
+            ("es", "Tu sitio"),
+            ("de", "Your site"),
+        ] {
+            let path = format!("/templates/blank/preview?lang={lang}");
+            let reply = owner.get(&path).await.expect(200);
+            assert!(reply.text.contains(name), "{lang}");
+        }
     }
 
     /// What sits side by side on a starter page can stack or wrap on a phone.
