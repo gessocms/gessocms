@@ -10,6 +10,7 @@ import { extraText } from '../layers/label';
 import type { Node } from '../state/types';
 import tokens from '../tokens.css?inline';
 import { t } from '../words';
+import { format, link } from './format';
 import { ours } from './keys';
 import { blockLabel } from './kinds';
 import sheet from './hands.css?inline';
@@ -32,6 +33,9 @@ const ICONS = {
   turn: 'M3 4.5v-1.5h10v1.5M8 3v10M6 13h4',
   align: 'M2.5 3.5h11M4.5 6.5h7M2.5 9.5h11M4.5 12.5h7',
   twice: 'M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3M9.5 7.5v4M7.5 9.5h4',
+  bold: 'M5 3h4a2.4 2.4 0 0 1 0 5H5zM5 8h4.6a2.5 2.5 0 0 1 0 5H5z',
+  italic: 'M7 3h4.5M4.5 13H9M9.3 3 6.7 13',
+  link: 'M6.7 9.3a2.7 2.7 0 0 0 3.8 0l2-2a2.7 2.7 0 0 0-3.8-3.8l-.7.7M9.3 6.7a2.7 2.7 0 0 0-3.8 0l-2 2a2.7 2.7 0 0 0 3.8 3.8l.7-.7',
 };
 const NS = 'http://www.w3.org/2000/svg';
 /** Between the entries of a box and "Add another price". */
@@ -188,6 +192,16 @@ export function hands(stage: Stage): Hands {
     return b;
   }
 
+  /** Bold, italic and a link, beside the words that are selected in a line. */
+  const words = format(stage, (name, label, act) => button(name, label, name, act), zoom);
+  root.append(words.bar);
+  document.addEventListener('selectionchange', () => {
+    const was = words.bar.hidden;
+    words.paint(pressed);
+    // One set of tools at a time.
+    if (words.bar.hidden !== was) putBar();
+  });
+
   /** What people read near `around`: the words themselves, and buttons as a whole. */
   function read(around: Rect, rim = 6): Rect[] {
     const far = 240 * zoom();
@@ -326,7 +340,7 @@ export function hands(stage: Stage): Hands {
     const { tree, id, writing, editable, design, direct } = stage.now();
     typing &&= writing === 'line';
     if (id !== unfolded || !writing) unfolded = '';
-    const at = tree && editable && writing !== 'text' && !typing && !drag?.on && id ? placeOf(tree, id) : undefined;
+    const at = tree && editable && writing !== 'text' && !typing && words.bar.hidden && !drag?.on && id ? placeOf(tree, id) : undefined;
     const el = at && stage.find(at.node.id);
     bar.hidden = !el;
     if (!at || !el) return void (reasons.hidden = true);
@@ -598,6 +612,7 @@ export function hands(stage: Stage): Hands {
     const forward = (keys: string) => (e.preventDefault(), send({ what: 'key', keys }));
     if (writing) {
       if (ours(e, 'field', false) === 'mod+s') return forward('mod+s');
+      if (writing === 'line' && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') return e.preventDefault(), void link(stage);
       const beside = e.key === 'Tab' && !e.altKey && !e.metaKey && !e.ctrlKey && id ? cellBeside(tree, id, e.shiftKey ? -1 : 1) : null;
       if (beside?.cell) return e.preventDefault(), stage.write(beside.cell.id);
       if (beside?.row) return e.preventDefault(), send({ what: 'again', id: beside.row.id });
@@ -762,6 +777,7 @@ export function hands(stage: Stage): Hands {
   });
 
   function paint(): void {
+    words.paint(pressed);
     putBar();
     putMore();
     crafts?.paint();

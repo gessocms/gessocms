@@ -9,7 +9,7 @@ group = "Pages and posts"
 +++
 
 1. **Click into the text**
-   In a post the writing editor is open already. On a page, choose **Add formatting** in the panel for a text that is still plain.
+   In a post the writing editor is open already. On a page, click a text. For lists, tables and pictures in a text that is still plain, choose **Add formatting** in the panel.
 2. **Type / to add something**
    Keep typing to search the list, then press Enter.
 
@@ -49,7 +49,7 @@ The line below the text counts words and estimates reading time at 228 words a m
 
 A text block on a page with formatting opens in the same editor, in its own place on the canvas. Click into it in **Edit**, or double-click it in **Build**. The tools float above the selected words. It is saved while you write like everything on the canvas, and Ctrl/Cmd+Z steps back through the text and the rest of the page in one history. Escape leaves the text.
 
-A paragraph is plain until you format it. Double-click it on the canvas and use Ctrl/Cmd+B, I or K for bold, italic or a link, or choose **Add formatting** in the panel to open the [writing editor](#what-you-can-do), with headings, lists, tables, pictures and embeds. Text that has any of those is edited in the panel; a text of one paragraph can be edited on the canvas too. One block holds up to 32 KB of text with its formatting. For longer articles use a content type with a `richtext` field.
+A paragraph is plain until you format it. Click it on the page and select some words: **Bold**, **Italic** and **Link** stand beside them, also on a phone. Ctrl/Cmd+B, I and K do the same. **Link** opens the chooser for the pages, items and files of your site, and **Type an address** is for everything else. Or choose **Add formatting** in the panel to open the [writing editor](#what-you-can-do), with headings, lists, tables, pictures and embeds. Text that has any of those is edited in the panel; a text of one paragraph can be edited on the canvas too. One block holds up to 32 KB of text with its formatting. For longer articles use a content type with a `richtext` field.
 
 ## If it went wrong
 

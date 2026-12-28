@@ -29,6 +29,8 @@ export interface Stage {
   write(id: string): void;
   /** Ask the editor around the canvas to do it. */
   send(act: Act): void;
+  /** The same, with an answer. */
+  ask(what: string, more?: Record<string, unknown>): Promise<Record<string, unknown>>;
 }
 
 export interface Hands {

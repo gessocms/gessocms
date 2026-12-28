@@ -41,6 +41,10 @@
       "means": "Give every row of a table one more cell."
     },
     {
+      "label": "Add a link",
+      "means": "Put a link on the words that are selected."
+    },
+    {
       "label": "Add a question",
       "means": "Puts one more thing to answer into a form."
     },

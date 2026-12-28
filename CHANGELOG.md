@@ -34,7 +34,8 @@ There is no release yet. This is what the first one will contain.
 **Pages**
 
 - A visual editor: click the page to change it, with layers, undo, named
-  versions and a visual comparison.
+  versions and a visual comparison. Words that are selected in any text or
+  heading become bold, italic or a link right there, also on a phone.
 - 48 ready-made sections, and lists, quotes, tables, tabs, code, recordings,
   empty space, breadcrumbs, a table of contents and a search box as blocks.
   Maps, films and calendars of other websites can wait until a visitor asks for

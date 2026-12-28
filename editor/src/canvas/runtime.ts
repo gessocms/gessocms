@@ -94,7 +94,6 @@ export function bootCanvas(
   let echo = false;
   let last = { at: 0, way: 0, size: 0, text: '' };
   const waiting = new Map<number, (answer: Fields) => void>();
-  let linkR: Range | 1 | null = null;
 
   type Fields = Record<string, unknown>;
   type Writing = import('../richtext/inPlace').Writing;
@@ -837,26 +836,6 @@ export function bootCanvas(
     into.replaceChildren(richNodes(html, { rules, blocks, publishedUrl, embedOf }, drawFrame));
   }
 
-  function applyLink(v?: unknown): void {
-    if (!editing?.rich) return;
-    if (v === undefined) {
-      const s = getSelection();
-      const n = s?.anchorNode;
-      linkR = (s && s.rangeCount && s.getRangeAt(0).cloneRange()) || 1;
-      parent.postMessage({ type: 'gesso:link', href: (n instanceof Element ? n : n?.parentElement)?.closest('a')?.getAttribute('href') || '' }, '*');
-      return;
-    }
-    const r = linkR;
-    linkR = null;
-    editing.el.focus();
-    const s = getSelection();
-    if (r && r !== 1 && s) s.removeAllRanges(), s.addRange(r);
-    if (typeof v !== 'string') return;
-    const href = publishedUrl(v);
-    if (!v.trim()) document.execCommand('unlink');
-    else if (href) document.execCommand('createLink', false, href);
-  }
-
   function paintMarks(): void {
     const want = new Set(marks);
     page.querySelectorAll('[data-node-id]').forEach((el) => {
@@ -1026,6 +1005,7 @@ export function bootCanvas(
         },
         write: begin,
         send: (act) => parent.postMessage({ type: 'gesso:act', ...act }, '*'),
+        ask,
       }) ?? null;
       hands?.changed();
       paint();
@@ -1239,7 +1219,6 @@ export function bootCanvas(
     } else if (type === 'gesso:done') stopEdit(), paint();
     else if (type === 'gesso:scroll') moveBy(num(d.by) ?? 0);
     else if (type === 'gesso:focus') hands?.focus();
-    else if (type === 'gesso:link') applyLink((d as { href?: unknown }).href);
     else if (type === 'gesso:answer') {
       const n = num(d.n) ?? 0;
       waiting.get(n)?.(d as Fields);
@@ -1367,15 +1346,6 @@ export function bootCanvas(
         if (!e.isComposing && atEnd(editing.el) && (editing.el.textContent ?? '').trim() && inLines(editing.id)) {
           parent.postMessage({ type: 'gesso:act', what: 'again', id: editing.id }, '*');
         }
-      } else if (editing.rich && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
-        const k = e.key.toLowerCase();
-        if (k === 'b' || k === 'i') {
-          e.preventDefault();
-          document.execCommand(k === 'b' ? 'bold' : 'italic');
-        } else if (k === 'k') {
-          e.preventDefault();
-          applyLink();
-        }
       }
     },
     true,
@@ -1383,7 +1353,8 @@ export function bootCanvas(
   page.addEventListener(
     'focusout',
     (e) => {
-      if (linkR) return;
+      // Somebody chooses where a link goes.
+      if (waiting.size) return;
       // The focus may be on its way to the tools, or back.
       if (editing?.writer) setTimeout(leaveText);
       else if (editing && e.target === editing.el) stopEdit();
