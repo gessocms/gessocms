@@ -176,7 +176,7 @@ pub(super) async fn of(
     // The menu of another language is the one of the main language, translated.
     let slug = slug.filter(|_| !translated);
     let languages = match translated && !standing.public {
-        true => links_to_languages(&mut conn, &facts.site, &[target.id.clone()]).await?,
+        true => links_to_languages(&mut conn, &facts.site, std::slice::from_ref(&target.id)).await?,
         false => None,
     };
     let menu = match slug {
