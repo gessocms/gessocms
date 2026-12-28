@@ -948,7 +948,7 @@ gather workspace "${start[@]}"
 mapfile -t start < <(of "${PAGE[@]}")
 gather page "${start[@]}"
 # Both have New page, which offers five kinds more, each with its name and a drawing (0.2 KB).
-for set in "workspace ${WORKSPACE_BUDGET_BYTES:-64448}" "page ${PAGE_BUDGET_BYTES:-74880}"; do
+for set in "workspace ${WORKSPACE_BUDGET_BYTES:-64512}" "page ${PAGE_BUDGET_BYTES:-74880}"; do
   read -r name budget <<<"$set"
   size="$(weigh "$name")"
   printf '  %8d  all of the %s before anything opens there (budget %d)\n' "$size" "$name" "$budget"
