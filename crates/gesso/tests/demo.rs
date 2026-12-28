@@ -43,10 +43,13 @@ impl Demo {
             .stderr(Stdio::null())
             .spawn()
             .unwrap();
-        let demo = Self { child, addr };
+        let mut demo = Self { child, addr };
         let started = Instant::now();
         while !demo.ask("GET", "/healthz", "", "").ends_with("ok") {
-            assert!(started.elapsed() < Duration::from_secs(30), "no answer");
+            // It builds a whole site first, which takes long beside other tests.
+            let ended = demo.child.try_wait().unwrap();
+            assert!(ended.is_none(), "it ended: {ended:?}");
+            assert!(started.elapsed() < Duration::from_secs(120), "no answer");
             std::thread::sleep(Duration::from_millis(30));
         }
         demo
