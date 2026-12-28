@@ -1030,6 +1030,53 @@ async fn what_was_scheduled_keeps_its_day() {
 
 /// Pictures that did not come at first are put in later, and what somebody has
 /// changed since stays.
+/// One post that waits for its day is no reason to take the days of all others
+/// for those of events.
+#[tokio::test]
+async fn a_blog_with_a_post_for_later_keeps_the_days_of_all() {
+    use std::io::Write;
+    let app = app().await;
+    let owner = app.person("ada", "owner").await;
+    let mut zip = ::zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, text) in [
+        ("hugo.toml", "title = \"Oak\"\n"),
+        (
+            "content/posts/first.md",
+            "---\ntitle: First\ndate: 2020-02-03\n---\nOne.\n",
+        ),
+        (
+            "content/posts/second.md",
+            "---\ntitle: Second\ndate: 2021-02-03\n---\nTwo.\n",
+        ),
+        (
+            "content/posts/later.md",
+            "---\ntitle: Later\ndate: 2090-02-03\n---\nThree.\n",
+        ),
+    ] {
+        let how = ::zip::write::SimpleFileOptions::default();
+        zip.start_file(name, how).unwrap();
+        zip.write_all(text.as_bytes()).unwrap();
+    }
+    let id = upload(&app, &owner, "oak.zip", &zip.finish().unwrap().into_inner()).await;
+    assert_eq!(plan_of(&owner, &id).await["scheduled"], 1);
+    go(&app, &owner, &id).await;
+    let days: Vec<(String, Option<String>)> = sqlx::query_as(
+        "SELECT slug, date(first_published_at / 1000, 'unixepoch') FROM items
+         WHERE published_at IS NOT NULL ORDER BY slug",
+    )
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    let day = |slug: &str, day: &str| (slug.to_owned(), Some(day.to_owned()));
+    assert_eq!(
+        days,
+        [day("first", "2020-02-03"), day("second", "2021-02-03")]
+    );
+    let waits = "SELECT count(*) FROM schedules s JOIN items i ON i.id = s.target_id
+         WHERE i.slug = 'later' AND s.status = 'pending' AND s.publish_at LIKE '2090-02-03%'";
+    assert_eq!(count(&app, waits).await, 1);
+}
+
 #[tokio::test]
 async fn files_that_failed_can_be_fetched_again() {
     let (app, old) = (app().await, Old::start().await);

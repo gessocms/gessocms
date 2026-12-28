@@ -27,7 +27,7 @@ You have to be an owner or an editor. If you may not publish, or the site asks f
 | Several locations, each with a website | Export every site and pack the `.xml` files into one `.zip`. See [Many locations](#many-locations). |
 | Ghost | **Settings → Import/Export → Export content**. You get a `.json` file. |
 | Webflow | **Export** in each CMS content type gives a `.csv`. For the pages, export the code as a `.zip`. |
-| Hugo, Jekyll, Astro, Eleventy | Pack the folder with the Markdown files and pictures into a `.zip`. Alerts such as `> [!TIP]` become callouts. |
+| Hugo, Jekyll, Astro, Eleventy | Pack the folder with the Markdown files and pictures into a `.zip`. Alerts such as `> [!TIP]` become callouts, and the title of a picture becomes its caption. A post with a later `date` waits for that day. |
 | Web pages | Pack the folder with the `.html` files, styles and pictures into a `.zip`. It does not matter if they all sit in one folder inside it. |
 | A site that an AI made | Ask for finished HTML pages and pack them as above. See [Pages from an AI builder](#pages-from-an-ai-builder). |
 | Another system | There is a guide: [Move from Drupal](@/run/drupal.md), [Move from Squarespace](@/run/squarespace.md), [Move from Wix](@/run/wix.md), [Move from Contentful](@/run/contentful.md), [Move from Sanity](@/run/sanity.md), [Move from Strapi](@/run/strapi.md), [Move from Payload](@/run/payload.md) and [Move from Directus](@/run/directus.md). |
@@ -42,7 +42,7 @@ If the old site is gone, or slow, pack its pictures and the export of WordPress 
 
 ## Look at the plan
 
-- **What visitors see.** Publish what was public, or bring everything in as drafts. Drafts, private and password-protected posts are never published. The start page of the old site can become your home page. Items that were waiting for their day go online on that day, if you like.
+- **What visitors see.** Publish what was public, or bring everything in as drafts. Drafts, private and password-protected posts are never published. The start page of the old site can become your home page. Items that were waiting for their day, or that have a day of publication still to come, go online on that day, if you like.
 - **Menu.** A site without a menu gets a header with the menu of the old site, a footer, and colors that go with them. When the export has no menu, Gesso makes one that leads to the lists and pages. If your site has a menu, you choose whether the old one takes its place.
 - **Colors, fonts and sizes.** When the export says what the old theme used, those become colors and sizes of this site with the names they had, so that the pages look much like before. A site without a menu gets them unless you say no; on any other site you have to ask for it, because its colors and fonts change too. Fonts are not copied: the one most like it stands in, and you can choose another under **Design**. Without the look, the imported pages keep their colors as plain values.
 - **Forms** of Contact Form 7, WPForms and Gravity Forms, and those that Elementor, Divi and Bricks draw on a page, become forms of this site at the same place. What people sent through the old ones stays there. Questions that a form here does not know, such as a file or a payment, are left out and listed. Because a form takes messages the moment it exists, this needs the right to publish.

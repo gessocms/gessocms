@@ -955,9 +955,9 @@ impl<'a> Run<'a> {
     fn dates_of(&self, e: &Entry, item: &BundleItem) -> (Dates, Option<i64>) {
         let pairs = self.plan.collections.iter().zip(&self.bundle.collections);
         let mut own = pairs.filter(|(plan, _)| plan.source == e.collection);
-        let dates = own
-            .next()
-            .map_or(item.dates, |(plan, source)| plan.dates(source, item));
+        let dates = own.next().map_or(item.dates, |(plan, source)| {
+            plan.dates(source, item, gesso_db::now_ms())
+        });
         let first = first_day(&dates, is_public(e));
         let is_day = first.is_some_and(migrate::dates::is_day);
         let dates = self.dates_here(dates);
@@ -1444,10 +1444,11 @@ impl<'a> Run<'a> {
         }
         let bundle = Arc::clone(&self.bundle);
         let pairs = bundle.collections.iter().zip(&self.plan.collections);
+        let now = gesso_db::now_ms();
         let items = pairs.flat_map(|(c, plan)| {
             c.items
                 .iter()
-                .map(move |i| ((c.key.as_str(), i.slug.as_str()), plan.dates(c, i)))
+                .map(move |i| ((c.key.as_str(), i.slug.as_str()), plan.dates(c, i, now)))
         });
         let pages = bundle
             .pages

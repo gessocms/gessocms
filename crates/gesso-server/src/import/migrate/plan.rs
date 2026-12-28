@@ -405,8 +405,9 @@ pub enum FieldTarget {
 }
 
 impl CollectionPlan {
-    /// The dates of an item, as its fields are mapped.
-    pub fn dates(&self, of: &BundleCollection, item: &BundleItem) -> Dates {
+    /// The dates of an item, as its fields are mapped. A day of publication after
+    /// `now` is one that it still waits for.
+    pub fn dates(&self, of: &BundleCollection, item: &BundleItem, now: i64) -> Dates {
         let mut out = item.dates;
         let day = self
             .fields
@@ -425,6 +426,9 @@ impl CollectionPlan {
             }
         } else if of.fields.iter().any(|f| f.day != Day::No) {
             out.published = None;
+        }
+        if out.scheduled.is_none() && out.published.is_some_and(|day| day > now) {
+            out.scheduled = out.published.take();
         }
         out
     }
@@ -1304,7 +1308,7 @@ fn collection(
         })
         .map(|f| f.key.clone())
         .collect();
-    CollectionPlan {
+    let mut plan = CollectionPlan {
         source: c.key.clone(),
         name: or(named.map(|n| &n.name), &c.name),
         singular: or(named.map(|n| &n.singular), &c.singular),
@@ -1315,7 +1319,15 @@ fn collection(
         fields,
         missing_required,
         items,
+    };
+    if site.at > 0 {
+        let waits = |item| plan.dates(c, item, site.at).scheduled > Some(site.at);
+        let waits: Vec<bool> = c.items.iter().map(waits).collect();
+        for (item, _) in plan.items.iter_mut().zip(waits).filter(|(_, waits)| *waits) {
+            item.status = Status::Draft;
+        }
     }
+    plan
 }
 
 /// Other names for the fields nearly every article has.
@@ -1519,7 +1531,7 @@ fn day<'a>(
     let mut named = c.fields.iter().filter(|f| f.day != Day::No);
     let f = named.find(|f| choice(f).is_none()).filter(is_date)?;
     // `date` may be the day of an event: one that is still to come, or one the
-    // site has a field for.
+    // site has a field for. A post with such a day waits for it.
     let is_event = || {
         let has_field = existing.is_some_and(|s| s.fields.iter().any(|s| s.key == f.key));
         let is_later = |i: &BundleItem| match i.value(&f.key) {
@@ -1527,8 +1539,8 @@ fn day<'a>(
             Some(FieldValue::DateTime(ms)) => ms > input.site.at,
             _ => false,
         };
-        (has_field && c.kind != CollectionKind::Posts)
-            || (input.site.at > 0 && c.items.iter().any(is_later))
+        c.kind != CollectionKind::Posts
+            && (has_field || input.site.at > 0 && c.items.iter().any(is_later))
     };
     (f.day == Day::Yes || !is_event()).then_some(f.key.as_str())
 }

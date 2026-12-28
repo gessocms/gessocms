@@ -178,10 +178,15 @@ fn scheduled(bundle: &ImportBundle, plan: &ImportPlan) -> usize {
     let pages = bundle.pages.iter().zip(&plan.pages);
     let pages = pages.filter(|(p, to)| to.action.writes() && waits(&p.dates));
     let items = bundle.collections.iter().zip(&plan.collections);
-    let items = items.flat_map(|(c, to)| c.items.iter().zip(&to.items));
+    let items = items.flat_map(|(c, to)| {
+        c.items
+            .iter()
+            .zip(&to.items)
+            .map(move |(i, own)| (c, to, i, own))
+    });
     pages.count()
         + items
-            .filter(|(i, to)| to.action.writes() && waits(&i.dates))
+            .filter(|(c, to, i, own)| own.action.writes() && waits(&to.dates(c, i, now)))
             .count()
 }
 
