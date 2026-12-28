@@ -123,6 +123,7 @@ const NAMES: Record<string, string> = {
   'support.look': t('pages.auditLogic.support_looked_at'),
   'support.end': t('pages.auditLogic.support_visit_ended'),
   'site.moved': t('pages.auditLogic.site_moved_here'),
+  'site.restored': t('pages.auditLogic.backup_restored'),
   'site.switch': t('pages.auditLogic.site_switched'),
   'audit.keep': t('pages.auditLogic.time_the_log_is_kept'),
   'site.policy': t('pages.auditLogic.approval_rule_changed'),

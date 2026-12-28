@@ -944,10 +944,11 @@ const OWNERS_ONLY: &[(&str, &str, &str)] = &[
     ("audit.rs", "export", READS),
     ("audit.rs", "kept", READS),
     ("audit.rs", "list", READS),
+    ("backup/here.rs", "may", "`restore` asks after it"),
     ("backup/routes.rs", "create_with_key", "`record` asks"),
     ("backup/routes.rs", "download", "`record` asks"),
     ("backup/routes.rs", "list", READS),
-    ("backup/routes.rs", "make", "`record` asks"),
+    ("backup/routes.rs", "pack", "`record` asks"),
     ("backup/routes.rs", "require_owner", "the question itself"),
     (
         "backup/routes.rs",

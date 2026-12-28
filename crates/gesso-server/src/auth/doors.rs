@@ -196,6 +196,9 @@ const EDITOR: &[Line] = &[
     ("GET", "/backups/{id}", Owner, Whole),
     ("POST", "/backups/verify", Owner, Whole),
     ("POST", "/backups/with-key", Owner, Whole),
+    ("POST", "/backups/restore", Owner, Whole),
+    ("POST", "/backups/restore/look", Owner, Whole),
+    ("POST", "/backups/restore/file", Owner, Whole),
     // Its fields and names belong to no entry, and pages show lists of them.
     ("GET", "/collections/{id}", Any, Anywhere),
     (

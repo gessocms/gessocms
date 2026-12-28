@@ -729,6 +729,10 @@
     "Who",
     "Quem"
   ],
+  "Backups.an_empty_server_takes_a": [
+    "A new, empty server takes a backup on its first screen: “Move a site here or restore a backup”.",
+    "Um servidor novo e vazio aceita um backup na primeira tela: “Trazer um site para cá ou restaurar um backup”."
+  ],
   "Backups.archive_is_valid": [
     "Archive is valid · {files} files · {size}.",
     "O arquivo é válido · {files} arquivos · {size}."
@@ -741,6 +745,10 @@
     "Backup downloaded.",
     "Backup baixado."
   ],
+  "Backups.backup_to_restore": [
+    "Backup to restore",
+    "Backup a restaurar"
+  ],
   "Backups.check_checksums_without_replacing_anythi": [
     "Check checksums without replacing anything. Use this before you restore.",
     "Confere as somas de verificação sem substituir nada. Use antes de restaurar."
@@ -748,6 +756,10 @@
   "Backups.choose_archive": [
     "Choose archive…",
     "Escolher arquivo…"
+  ],
+  "Backups.choose_restore_beside_a_backup": [
+    "Choose Restore beside a backup above, or take a file from your computer. You see what is in it before anything changes.",
+    "Escolha Restaurar ao lado de um backup acima ou use um arquivo do seu computador. Você vê o que há nele antes de qualquer mudança."
   ],
   "Backups.create_download_backup": [
     "Create and download",
@@ -761,6 +773,10 @@
     "Download",
     "Baixar"
   ],
+  "Backups.download_or_restore": [
+    "Download or restore",
+    "Baixar ou restaurar"
+  ],
   "Backups.download_the_database_and_media": [
     "Download the database and media library in one file. The newest backups also stay on this server.",
     "Baixe o banco de dados e a biblioteca de mídia em um só arquivo. Os backups mais novos também ficam neste servidor."
@@ -768,10 +784,6 @@
   "Backups.failed": [
     "The backups couldn’t be loaded.",
     "Não foi possível carregar os backups."
-  ],
-  "Backups.file": [
-    "File",
-    "Arquivo"
   ],
   "Backups.loading_backups": [
     "Loading backups…",
@@ -781,6 +793,10 @@
     "No backups on this server yet.",
     "Ainda não há backups neste servidor."
   ],
+  "Backups.on_the_server_with_a": [
+    "On the server, with a command",
+    "No servidor, com um comando"
+  ],
   "Backups.recent_backups": [
     "Recent backups",
     "Backups recentes"
@@ -788,6 +804,18 @@
   "Backups.restore": [
     "Restore",
     "Restaurar"
+  ],
+  "Backups.restore_2": [
+    "Restore…",
+    "Restaurar…"
+  ],
+  "Backups.restore_from_a_file": [
+    "Restore from a file…",
+    "Restaurar de um arquivo…"
+  ],
+  "Backups.restore_the_backup_from": [
+    "Restore the backup from {created}",
+    "Restaurar o backup de {created}"
   ],
   "Backups.size": [
     "Size",
@@ -798,8 +826,8 @@
     "Este servidor guarda os {keep} mais recentes."
   ],
   "Backups.use_the_same_as_this": [
-    "Use the same {code} as this process ({dataDir}). Gesso does not restore from the browser.",
-    "Use o mesmo {code} deste processo ({dataDir}). O Gesso não restaura pelo navegador."
+    "Use the same {code} as this process ({dataDir}).",
+    "Use o mesmo {code} deste processo ({dataDir})."
   ],
   "Backups.verify_an_archive": [
     "Verify an archive",
@@ -2025,6 +2053,10 @@
     "This part couldn’t be loaded.",
     "Não foi possível carregar esta parte."
   ],
+  "Host.this_proof_was_not_right": [
+    "The password or passkey is not right. Nothing was changed.",
+    "A senha ou a chave de acesso não está certa. Nada mudou."
+  ],
   "Host.type_it_as_it_is": [
     "Type it as it is in the settings.",
     "Digite como está nas configurações."
@@ -3157,6 +3189,38 @@
     "Withdraw request",
     "Cancelar o pedido"
   ],
+  "Restore.everybody_signs_in_again": [
+    "Everybody signs in again, with the password they had when this backup was made. Meanwhile nobody can work here.",
+    "Todos entram de novo, com a senha que tinham quando este backup foi feito. Enquanto isso, ninguém pode trabalhar aqui."
+  ],
+  "Restore.first_the_site_as_it_is": [
+    "Before that, Gesso makes a backup of the site as it is now. You find it in this list if you want to go back.",
+    "Antes disso, o Gesso faz um backup do site como está agora. Ele fica nesta lista, caso você queira voltar atrás."
+  ],
+  "Restore.key_of_the_server_that_made": [
+    "Key of the server that made it",
+    "Chave do servidor que o criou"
+  ],
+  "Restore.only_if_no_owner_knows": [
+    "Only if no owner knows the password from that time.",
+    "Só se nenhum proprietário souber a senha daquela época."
+  ],
+  "Restore.restore_it": [
+    "Restore the whole site",
+    "Restaurar o site inteiro"
+  ],
+  "Restore.restore_this_backup": [
+    "Restore this backup?",
+    "Restaurar este backup?"
+  ],
+  "Restore.the_server_starts_again": [
+    "Restoring. The server starts again, which can take some minutes. Leave this window open.",
+    "Restaurando. O servidor reinicia, o que pode levar alguns minutos. Deixe esta janela aberta."
+  ],
+  "Restore.the_whole_site_goes_back": [
+    "The whole site goes back to this backup: pages, posts, pictures, people and settings. What was changed since then is gone from the site.",
+    "O site inteiro volta a este backup: páginas, posts, imagens, pessoas e configurações. O que mudou desde então sai do site."
+  ],
   "SavedTemplates.a_copy_of_the_draft": [
     "This keeps a copy of the page as you see it now. You find it under “New page”. Later changes to the page do not change the template.",
     "Isto guarda uma cópia da página como você a vê agora. Você a encontra em “Nova página”. Alterações posteriores na página não mudam o modelo."
@@ -3832,8 +3896,8 @@
     "Neste site, {code} depois do endereço de uma página ou de um post a abre aqui. Isso não funciona em um host que só guarda os arquivos exportados."
   ],
   "Site.puts_the_titles_and_texts": [
-    "Only needed for a search box on this site or in another app: puts the titles and texts of everything public in one file, {code}. Pages hidden from search engines and private content types are left out.",
-    "Só é preciso para uma caixa de pesquisa neste site ou em outro app: coloca os títulos e textos de tudo o que é público em um arquivo, {code}. Páginas ocultas dos buscadores e tipos de conteúdo privados ficam de fora."
+    "Only needed for a search box of your own making or in another app: puts the titles of everything public and the first 1,000 characters of each text in one file, {code}. The block Search box works without it. Pages hidden from search engines and private content types are left out.",
+    "Só é preciso para uma caixa de pesquisa feita por você ou em outro app: coloca os títulos de tudo o que é público e os primeiros 1.000 caracteres de cada texto em um arquivo, {code}. O bloco Caixa de pesquisa funciona sem ele. Páginas ocultas dos buscadores e tipos de conteúdo privados ficam de fora."
   ],
   "Site.remove": [
     "Remove",
@@ -5725,6 +5789,10 @@
     "Approval skipped",
     "Aprovação dispensada"
   ],
+  "auditLogic.backup_restored": [
+    "Backup restored",
+    "Backup restaurado"
+  ],
   "auditLogic.before": [
     "Before: {text}",
     "Antes: {text}"
@@ -7595,6 +7663,10 @@
     "Couldn’t load this. Try again.",
     "Não foi possível carregar isto. Tente de novo."
   ],
+  "google.firstPicture": [
+    "The first large picture of the page",
+    "A primeira imagem grande da página"
+  ],
   "google.hidden": [
     "The draft asks search engines to leave this page out.",
     "O rascunho pede aos buscadores para deixar esta página de fora."
@@ -7823,6 +7895,10 @@
       "other": "{count} coisas esperam por você."
     }
   ],
+  "layouts.about": [
+    "About",
+    "Sobre"
+  ],
   "layouts.article": [
     "Article",
     "Artigo"
@@ -7830,6 +7906,22 @@
   "layouts.blank": [
     "Blank",
     "Em branco"
+  ],
+  "layouts.contact": [
+    "Contact",
+    "Contato"
+  ],
+  "layouts.gallery": [
+    "Gallery",
+    "Galeria"
+  ],
+  "layouts.prices": [
+    "Prices",
+    "Preços"
+  ],
+  "layouts.team": [
+    "Team",
+    "Equipe"
   ],
   "liveApi.an_owner_can_see_why": [
     "An owner can see why in Settings.",

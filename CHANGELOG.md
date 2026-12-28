@@ -28,6 +28,9 @@ There is no release yet. This is what the first one will contain.
   links on a translated page to translations that are online. Only pages with such
   links change, or all pages if one is in the menu. See the
   [notes for upgrading](docs-site/content/run/update.md#links-to-pages-that-moved-and-to-translations).
+- `search.json` is only written if **Publish a search file** is on in the
+  settings. A search box used to bring it along, and has files of its own now.
+  See the [notes for upgrading](docs-site/content/run/update.md#the-search-file).
 
 ### Added
 
@@ -55,6 +58,20 @@ There is no release yet. This is what the first one will contain.
   for every action. All of it works with the keyboard; `?` shows the keys.
 - **All settings** of a block: gradients, filters, layers, places that stay while
   scrolling, movement into view, and what changes while a button is pressed.
+- The search box for visitors finds every word on every page. A browser loads a
+  short list and the few files that hold the words asked for, not the texts of
+  the whole site.
+- Every page tells chat apps and social networks its name, first text, address
+  and first picture without being asked, and the front page tells search engines
+  the address, phone number and hours from your own details. Pages that are
+  online start with it once they are published again.
+- Pictures in columns are loaded in the size of the column.
+- New pages for **About**, **Contact**, **Prices**, **Gallery** and **Team** begin
+  with ready-made sections, which have your phone number, address and opening
+  hours in them if you gave them. If a page says other hours than yours, the
+  check before publishing names both.
+- The list and the layout of a new content type begin and end where the header
+  does, in the text styles of the site.
 - A media library for pictures, documents, audio and video. Photos of current
   phones with 24 or 48 megapixels are taken as JPEG, turned the right way and
   kept in a smaller size. HEIC becomes a JPEG in browsers that can read it, such
@@ -108,14 +125,18 @@ There is no release yet. This is what the first one will contain.
 - A site can have several languages: pages, posts, shared parts, the menu and
   forms are translated beside their originals, with what is missing and what
   changed since. Each language has its own addresses, feeds, search file and
-  sitemap, and languages written from right to left turn the design around. The
-  AI and AI apps can suggest the texts.
+  sitemap, and languages written from right to left turn the design around, while
+  phone numbers, mail addresses and the site name keep their order. The AI and AI
+  apps can suggest the texts.
   A translation can go online before its original, and its menu leads to it then.
 - **Your own details** in the settings: a phone number, opening hours or an
   address changes everywhere at once, also when the site is online. The panel
   before publishing names pages that still have the old number.
 - Moving in from a WordPress export, spreadsheets and other files, with a plan
   to check first and a way to take it back.
+  Pictures can lie beside the export of WordPress or Ghost in one zip. Links that
+  name a page by its number, such as `/?page_id=17`, lead to it. The report names
+  each Ghost card that was left out or became something else.
 - Pages made with Gutenberg, Elementor, Divi, WPBakery and Bricks come in as
   sections and blocks. Custom fields, forms, redirects of three plugins, and the
   colors and fonts of the old theme come along. A WordPress site can also be read
@@ -225,6 +246,10 @@ There is no release yet. This is what the first one will contain.
   and back on the first screen, with its pictures, people, passwords and saved
   keys. Passkeys do not work at another address, and AI apps are connected
   again.
+- **Restore a backup from the browser**: owners choose one of the list or a file under
+  **Settings → Backups** and see what is in it. Gesso makes a backup of the present
+  state first, and puts everything back if it does not start with the old one. A
+  new, empty server takes a backup on its first screen.
 - **Close the site for a while**: nobody can change anything, or visitors see a
   notice. Also `gesso switch`.
 - **Delete everything**, also as `gesso erase`, and a time after which the audit

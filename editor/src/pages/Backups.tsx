@@ -13,19 +13,30 @@ import {
   type RestoreHelp,
 } from './backupsApi';
 import { readable } from '../ui/time';
-import { LoadError, Problem } from '../ui/loaded';
+import { LoadError, Problem, startAgain, useScreen } from '../ui/loaded';
 import { Skeleton } from '../ui/kit';
 import { Screen } from '../ui/Screen';
 import { HostPart } from './hostParts';
 import { can } from '../state/role';
 import { t } from '../words';
 
+function RestoreDialog(props: { from: Backup | File; close: () => void }) {
+  const { screen, failed } = useScreen<typeof import('./Restore')>(() => {
+    const url = './restore.js';
+    return import.meta.env.DEV ? import('./Restore') : import(/* @vite-ignore */ url);
+  });
+  if (failed) return <LoadError retry={startAgain}>{t('pages.Backups.failed')}</LoadError>;
+  return screen ? <screen.Restore {...props} /> : null;
+}
 
 export function Backups() {
   const file = useRef<HTMLInputElement>(null);
+  const archive = useRef<HTMLInputElement>(null);
+  const [from, setFrom] = useState<Backup | File>();
   const [rows, setRows] = useState<Backup[]>();
   const [restore, setRestore] = useState<RestoreHelp>();
   const [keep, setKeep] = useState(20);
+  const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -35,6 +46,7 @@ export function Backups() {
     setRows(data.backups);
     setRestore(data.restore);
     setKeep(data.keep);
+    setProblem(data.problem ?? '');
   }
 
   async function run(action: () => Promise<void>) {
@@ -66,20 +78,33 @@ export function Backups() {
       {!rows && busy && <Skeleton label={t('pages.Backups.loading_backups')} />}
       {rows?.length === 0 && <p>{t('pages.Backups.no_backups_on_this_server')}</p>}
       {rows && rows.length > 0 && <Table caption={t('pages.Backups.recent_backups')}>
-        <thead><tr><th scope="col">{t('pages.Backups.created')}</th><th scope="col">{t('pages.Backups.file')}</th><th scope="col">{t('pages.Backups.size')}</th><th scope="col">{t('pages.Backups.download')}</th></tr></thead>
+        <thead><tr><th scope="col">{t('pages.Backups.created')}</th><th scope="col">{t('pages.Backups.size')}</th><th scope="col">{t('pages.Backups.download_or_restore')}</th></tr></thead>
         <tbody>{rows.map((row) => <tr key={row.id}>
-          <td><time dateTime={new Date(row.createdAt).toISOString()}>{readable(row.createdAt)}</time></td>
-          <td><code>{row.filename}</code>{row.withKey && <small> {t('pages.Backups.with_the_key')}</small>}</td>
+          <td><time dateTime={new Date(row.createdAt).toISOString()}>{readable(row.createdAt)}</time> <code>{row.filename}</code>{row.withKey && <small> {t('pages.Backups.with_the_key')}</small>}</td>
           <td>{formatBytes(row.bytes)}</td>
-          <td><a class="g-button" href={backupDownloadHref(row.id)} download={row.filename}>{t('pages.Backups.download')}</a></td>
+          <td class="backup-acts"><a class="g-button" href={backupDownloadHref(row.id)} download={row.filename}>{t('pages.Backups.download')}</a>
+            <Button disabled={busy} aria-label={t('pages.Backups.restore_the_backup_from', { created: readable(row.createdAt) })} onClick={() => setFrom(row)}>{t('pages.Backups.restore_2')}</Button></td>
         </tr>)}</tbody>
       </Table>}
     </section>
     {restore && <section class="settings-card">
       <h2>{t('pages.Backups.restore')}</h2>
-      <p>{restore.stop}</p>
-      <pre><code>{restore.command}</code></pre>
-      <p>{t('pages.Backups.use_the_same_as_this', { code: <code>--data-dir</code>, dataDir: restore.dataDir })}</p>
+      {problem && <Problem>{problem}</Problem>}
+      <p>{t('pages.Backups.choose_restore_beside_a_backup')}</p>
+      <input ref={archive} class="sr-only" type="file" accept=".tar.gz,.tgz,application/gzip" aria-label={t('pages.Backups.backup_to_restore')} tabIndex={-1}
+        onChange={(event) => {
+          const chosen = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (chosen) setFrom(chosen);
+        }} />
+      <div class="settings-actions"><Button disabled={busy} onClick={() => archive.current?.click()}>{t('pages.Backups.restore_from_a_file')}</Button></div>
+      <p>{t('pages.Backups.an_empty_server_takes_a')}</p>
+      <details>
+        <summary>{t('pages.Backups.on_the_server_with_a')}</summary>
+        <p>{restore.stop}</p>
+        <pre><code>{restore.command}</code></pre>
+        <p>{t('pages.Backups.use_the_same_as_this', { code: <code>--data-dir</code>, dataDir: restore.dataDir })}</p>
+      </details>
     </section>}
     <section class="settings-card">
       <h2>{t('pages.Backups.verify_an_archive')}</h2>
@@ -96,6 +121,7 @@ export function Backups() {
         }} />
       <Button disabled={busy} onClick={() => file.current?.click()}>{t('pages.Backups.choose_archive')}</Button>
     </section>
+    {from && <RestoreDialog from={from} close={() => setFrom(undefined)} />}
     {can('manageSettings') && <HostPart part="MoreBackups" made={() => void run(refresh)} />}
   </Screen>;
 }

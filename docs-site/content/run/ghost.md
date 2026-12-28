@@ -8,7 +8,7 @@ caption = "Drafts of Ghost stay drafts here."
 group = "Move to Gesso"
 +++
 
-Leave the old site online until you are done. The export only names the pictures, and Gesso fetches them from there.
+Leave the old site online until you are done. The export only names the pictures, and Gesso fetches them from there. If you have the pictures, you can pack them with the export instead: see [Pictures in the same file](@/run/import.md#pictures-in-the-same-file).
 
 1. **Get the export from Ghost**
    Choose **Settings**, **Import/Export**, **Export content**. You get a file that ends in `.json`.
@@ -39,6 +39,6 @@ Gesso has no members, paid subscriptions or newsletters. If you live on those, s
 
 - **Take this import back** in the report removes everything it made.
 - **Pictures are missing:** the old site did not answer. Choose **Try again** in the report.
-- **A post looks bare:** cards that Gesso does not know, such as a call to sign up, are listed in the report.
+- **A post looks bare:** the report names every card that was left out, such as a call to sign up, and every one that became something else, such as a button that is a link now.
 
 Everything else is in [All about importing](@/run/import.md).

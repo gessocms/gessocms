@@ -77,6 +77,8 @@ pub struct Shared {
     pub metrics_token_hash: Option<[u8; 32]>,
     /// Unix time when this process built `AppState`.
     pub started_at: i64,
+    /// The name of this start.
+    pub(crate) run: Arc<str>,
     pub auth: Arc<crate::auth::Auth>,
     pub media: Arc<crate::media::Media>,
     pub public: crate::api_rest::PublicState,
@@ -196,6 +198,7 @@ impl AppState {
                 .and_then(|s| s.expose())
                 .map(crate::auth::hash_secret),
             started_at: gesso_db::now_ms() / 1000,
+            run: gesso_core::content::new_id().into(),
             auth: Arc::new(crate::auth::Auth::new(config)),
             media: Arc::new(media),
             public: crate::api_rest::PublicState::new(config, pool.clone(), switch.clone()),
@@ -315,6 +318,7 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
             with_editor_guard(
                 &state,
                 crate::media::upload_router(&state)
+                    .merge(crate::backup::here::upload_router())
                     .merge(crate::import::jobs::upload_router())
                     .merge(crate::locations::upload_router()),
             ),

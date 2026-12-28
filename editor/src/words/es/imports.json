@@ -737,6 +737,10 @@
     "files",
     "archivos"
   ],
+  "Outcome.finished_with_differences": [
+    "The import is finished. Some things are not as they were",
+    "La importación ha terminado. Algunas cosas no están como antes"
+  ],
   "Outcome.imported_except_for": [
     "Imported, except for {failed}",
     "Importado, excepto {failed}"
@@ -780,6 +784,10 @@
   "Outcome.start_page": [
     "Start page",
     "Página de inicio"
+  ],
+  "Outcome.the_import_is_finished": [
+    "The import is finished",
+    "La importación ha terminado"
   ],
   "Outcome.them": [
     "them",
@@ -880,6 +888,14 @@
   "Pages.pages_to_look_at": [
     "{pages} lines or links that did not make it. They come first.",
     "{pages} líneas o enlaces que no llegaron. Aparecen primero."
+  ],
+  "Pages.part_is_different": [
+    "part was left out or is different",
+    "parte se omitió o es distinta"
+  ],
+  "Pages.parts_are_different": [
+    "parts were left out or are different",
+    "partes se omitieron o son distintas"
   ],
   "Pages.the_comparison_couldnt_be": [
     "The comparison couldn’t be loaded.",

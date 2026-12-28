@@ -86,6 +86,7 @@ pub fn site_with(pages: Vec<RenderPage>) -> RenderSite {
         shell: Default::default(),
         feeds: vec![],
         search: false,
+        lookup: false,
     }
 }
 

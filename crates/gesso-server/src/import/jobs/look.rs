@@ -5,8 +5,8 @@ use super::site::Current;
 use super::{write, Rights};
 use crate::appearance::{MenuEntry, MAX_LINKS};
 use crate::import::migrate::{
-    Action, Choices, CollectionKind, ImportBundle, ImportPlan, ListPlace, MenuItem, PagePlan,
-    Status, Target, Theme,
+    is_page_query, Action, Choices, CollectionKind, ImportBundle, ImportPlan, ListPlace, MenuItem,
+    PagePlan, Status, Target, Theme,
 };
 use serde::Serialize;
 
@@ -185,8 +185,10 @@ fn address(plan: &ImportPlan, target: &Target) -> Option<String> {
         }
         Target::Url(url) if url.starts_with('/') && !url.starts_with("//") => {
             plan.resolve(url).or_else(|| {
+                // A page by its number that the export does not have.
+                let is_numbered = is_page_query(url.split_once('?').map_or("", |(_, q)| q));
                 let path = url.split(['#', '?']).next().unwrap_or(url);
-                page(path.trim_matches('/'))
+                page(path.trim_matches('/')).filter(|_| !is_numbered)
             })
         }
         Target::Url(url) => url.starts_with("https://").then(|| url.clone()),

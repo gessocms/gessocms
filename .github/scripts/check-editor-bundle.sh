@@ -39,7 +39,8 @@
 # assets/password.js, loaded on demand for password access;
 # assets/arrive.js, loaded by the first screen to take a site in, and for somebody
 # from support, and assets/host.js, loaded by Settings for closing a site, access
-# for support, the time of the audit log, a backup for another server and deleting;
+# for support, the time of the audit log, a backup for another server and deleting,
+# and assets/restore.js, loaded there to put a backup in place of the site;
 # assets/twofactor.js, loaded for two-step sign-in settings and enrolment;
 # assets/brushPanel.js, the brush next to the name of the first site, and
 # assets/brush.js, which brings the brush to life once the form works;
@@ -319,7 +320,9 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/services.js"]="${SERVICES_BUDGET_BYTES:-1792}"
   ["${DIST}/assets/metrics.js"]="${METRICS_BUDGET_BYTES:-2624}"
   # Not of the editor: the script behind a search box on a published page.
-  ["${DIST}/assets/search.js"]="${SEARCH_BUDGET_BYTES:-1152}"
+  # Finds every word of every page and loads only the files that a question needs, instead of one
+  # large file with the beginnings of all pages (0.5 KB more, some hundred KB less behind it).
+  ["${DIST}/assets/search.js"]="${SEARCH_BUDGET_BYTES:-1664}"
   # The same for the search for a location, which only pages with one have.
   ["${DIST}/assets/finder.js"]="${FINDER_BUDGET_BYTES:-1472}"
   # A tab for the add-ons of others, which loads addonFiles.js (0.1 KB).
@@ -386,7 +389,8 @@ declare -A ON_DEMAND=(
   # leads to the locations that it made, and tells the menu (0.4 KB).
   # Says when something since then keeps an import from being taken back: a change for many, or who offers what (0.2 KB).
   # Shows Messages in the menu after an import with a form, and the feeds that wait (0.1 KB).
-  ["${DIST}/assets/imports.js"]="${IMPORTS_BUDGET_BYTES:-47104}"
+  # Says whether anything differs from the old site before it says that everything is here (0.1 KB).
+  ["${DIST}/assets/imports.js"]="${IMPORTS_BUDGET_BYTES:-47232}"
   # The plan with its choices and what stays behind. Counts the styles and lists it
   # shares with the entry above (8 KB), which a browser loads once.
   # Asks about the old look, forms, and what is different at one location (1.3 KB).
@@ -417,7 +421,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/audit.js"]="${AUDIT_BUDGET_BYTES:-9408}"
   # Says how many are kept and which hold a key, and leads to host.js (0.6 KB).
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.1 KB).
-  ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-2688}"
+  # Offers to restore each of them, and a file (0.3 KB).
+  ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-3008}"
   # The frame of every screen: the menu that is sorted by role and content, the tabs,
   # what waits, the page list with its previews, the activity, and the settings, which
   # used to load as a file of their own (6 KB).
@@ -469,7 +474,8 @@ declare -A ON_DEMAND=(
   # Shares the menu that knows one brand with many websites (0.1 KB).
   # Its shared files grew a little (0.1 KB).
   # Says when only this computer has the site (0.1 KB).
-  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-46720}"
+  # New page offers five kinds more, each with its name and a drawing (0.2 KB).
+  ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-46912}"
   # Says when only this computer can open the site (0.1 KB).
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-19264}"
   # Mostly text: seven answers of the address check, three apps, and why one stopped. The page that
@@ -652,14 +658,18 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/mediaDetails.js"]="${MEDIA_DETAILS_BUDGET_BYTES:-32896}"
   # Also asks for a link by mail (0.3 KB).
   # A site that moves here from another server, on the first screen, and the door for somebody from support.
-  ["${DIST}/assets/arrive.js"]="${ARRIVE_BUDGET_BYTES:-10176}"
+  # Shares the upload with restore.js, in a file of its own, and says that it takes any backup (0.3 KB).
+  ["${DIST}/assets/arrive.js"]="${ARRIVE_BUDGET_BYTES:-10496}"
   # What only an owner needs who also looks after the server: closing the site, support, how long the audit log
   # goes back, a backup for another server and deleting everything. Loads where one of them is shown.
   # 4.5 KB are its own, the rest is shared with the log, the backups and the forms of Settings. The log says
   # more about suggestions and names their places (0.7 KB).
   # The log that it shares names keys, releases, roles, languages and add-ons (0.5 KB).
   # Shares the names of all events, those of locations and a brand network too (0.4 KB).
-  ["${DIST}/assets/host.js"]="${HOST_BUDGET_BYTES:-16256}"
+  # Shares the question for the password with restore.js, in a file of its own (0.2 KB).
+  ["${DIST}/assets/host.js"]="${HOST_BUDGET_BYTES:-16576}"
+  # What is in a backup, and putting it in place of the site. Loads when an owner chooses one.
+  ["${DIST}/assets/restore.js"]="${RESTORE_BUDGET_BYTES:-8000}"
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-10112}"
   # Publishing asks for approval or a reason, and says when the draft changed. A new page can be
   # drafted by the AI (0.3 KB).
@@ -667,7 +677,8 @@ declare -A ON_DEMAND=(
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.1 KB).
   # Leads to the end date and the release of a page that is online (0.3 KB).
   # Shares the parts that know what head office keeps the same (0.1 KB).
-  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-28736}"
+  # New page offers five kinds more (0.1 KB).
+  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-28864}"
   # Renaming a page, a new address, and the choice of the home page.
   # Shares how a page is made with the first site, which sends its language (0.1 KB).
   ["${DIST}/assets/pageAddress.js"]="${PAGE_ADDRESS_BUDGET_BYTES:-2240}"
@@ -928,7 +939,8 @@ mapfile -t start < <(of "${WORKSPACE[@]}")
 gather workspace "${start[@]}"
 mapfile -t start < <(of "${PAGE[@]}")
 gather page "${start[@]}"
-for set in "workspace ${WORKSPACE_BUDGET_BYTES:-63552}" "page ${PAGE_BUDGET_BYTES:-74432}"; do
+# Both have New page, which offers five kinds more, each with its name and a drawing (0.2 KB).
+for set in "workspace ${WORKSPACE_BUDGET_BYTES:-63744}" "page ${PAGE_BUDGET_BYTES:-74560}"; do
   read -r name budget <<<"$set"
   size="$(weigh "$name")"
   printf '  %8d  all of the %s before anything opens there (budget %d)\n' "$size" "$name" "$budget"

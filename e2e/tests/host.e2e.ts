@@ -4,7 +4,8 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { moveAndBack, runAServer } from '../support/host.ts';
+import { moveAndBack, restoreHere, runAServer } from '../support/host.ts';
+import { withServer } from '../support/parity.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN = process.env.GESSO_BIN ?? join(process.env.CARGO_TARGET_DIR ?? join(ROOT, 'target'), 'debug', 'gesso');
@@ -26,6 +27,15 @@ test('a site moves to an empty server and back with its pictures, passwords and 
   expect(said).toContain('Passwords keep working.');
   expect(passkey).toBe(true);
   expect(emptied).toEqual({ setupRequired: true, picture: 404 });
+  expect(errors).toEqual([]);
+});
+
+test('an owner restores a backup in the browser, and what was there before it', { timeout: 240_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  const { pages, said, refused, errors } = await withServer(BIN, (base) => restoreHere(theBrowser(), base));
+  expect(pages).toEqual([['/', '/later'], ['/'], ['/', '/later']]);
+  expect(said).toContain('Before that, Gesso makes a backup of the site as it is now.');
+  expect(refused).toContain('is not right. Nothing was changed.');
   expect(errors).toEqual([]);
 });
 

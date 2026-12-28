@@ -56,7 +56,7 @@ www.example.com {
 ```
 
 5. **Open `https://cms.example.com/editor/`**
-   Enter the setup token from step 2 and make your account, or choose **Move a site here from another server** to bring [the site from your computer](@/run/move.md).
+   Enter the setup token from step 2 and make your account, or choose **Move a site here or restore a backup** to bring [the site from your computer](@/run/move.md).
 6. **Enter the address of the website**
    Under **Settings**, then **Site**: `https://www.example.com`. Publish, and look at it from a phone.
 7. **Make sure that you get your data back**

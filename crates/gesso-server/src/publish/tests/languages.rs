@@ -623,14 +623,14 @@ async fn a_search_box_finds_pages_in_its_own_language() {
         paper.read(&format!("media/gesso/search-{name}"))
     };
     let main = paper.read("about/index.html");
-    assert!(script(&main).contains("`/search.json`"));
+    assert!(script(&main).contains("`/search-index.json`"));
     paper.speak(json!(["pt-BR"])).await;
     assert_eq!(paper.read("about/index.html"), main);
     let texts = json!({ "$title": "Sobre", "01J0000000000000000000000T.text": "Quem somos" });
     paper.say(&about, "pt-BR", texts).await;
     let own = script(&paper.read("pt-br/sobre/index.html"));
-    assert!(own.contains("`/pt-br/search.json`"), "{own}");
-    assert!(script(&paper.read("about/index.html")).contains("`/search.json`"));
+    assert!(own.contains("`/pt-br/search-index.json`"), "{own}");
+    assert!(script(&paper.read("about/index.html")).contains("`/search-index.json`"));
     paper.app.same_as_a_full_build().await;
 }
 

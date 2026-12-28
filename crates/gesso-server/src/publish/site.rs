@@ -203,6 +203,10 @@ pub(super) struct Site {
     titles: HashMap<String, String>,
     /// Hash of what every page shares.
     shared: String,
+    /// Pages that went online after this moment tell more, see migration 0115.
+    tells_since: i64,
+    /// The business behind the site, from its own details that visitors can read.
+    about: Option<Value>,
 }
 
 /// Something with a page of its own on the new site.
@@ -321,6 +325,15 @@ impl Site {
         let tried = locals.as_ref().and_then(Locals::trial_uses).cloned();
         let all: Vec<&Uses> = all.into_iter().chain(&tried).collect();
         let schema = published::site_schema(pool, &site_id).await?;
+        let tells_since = sqlx::query_scalar("SELECT tells_since FROM sites WHERE id = ?")
+            .bind(&site_id)
+            .fetch_one(pool)
+            .await
+            .map_err(DbError::from)?;
+        let about = match locals.is_none() && ask.near.is_none() {
+            true => crate::start::business(pool, &site_id, found.starter()).await?,
+            false => None,
+        };
         let mut wanted: BTreeSet<&str> = all
             .iter()
             .flat_map(|u| u.collections.iter().map(String::as_str))
@@ -582,14 +595,18 @@ impl Site {
             Some(near) => near.opens(folder) == Some(true),
             None => titles.contains_key(folder),
         });
+        let trade = super::whole::Trade::of(found.starter(), &found.id);
+        let mut conn = pool.acquire().await.map_err(DbError::from)?;
+        let trade = crate::start::own_hours(&mut conn, trade, &site_id).await?;
+        drop(conn);
         let mut site = Self {
             id: site_id,
             voices,
-            trade: super::whole::Trade::of(found.starter(), &found.id),
+            trade,
             render: RenderSite {
                 feeds,
-                // A search box needs it, whatever the settings say.
-                search: origin::searchable(&found) || all.iter().any(|uses| uses.search),
+                search: origin::searchable(&found),
+                lookup: all.iter().any(|uses| uses.search),
                 base_url,
                 lang,
                 zone: found.time_zone(),
@@ -631,6 +648,8 @@ impl Site {
             templates,
             titles,
             shared: String::new(),
+            tells_since,
+            about,
         };
         site.voices.dress(
             &site.render,
@@ -1100,9 +1119,16 @@ impl Site {
         gesso_render::SitePolicy::for_site(&self.render, &pages, &self.extensions).preview()
     }
 
+    /// The front page, or that of a language.
+    fn is_front(&self, path: &str) -> bool {
+        path.is_empty() || self.voices.all.iter().any(|voice| voice.folder == path)
+    }
+
     fn page_key(&self, row: &Row) -> String {
         let shared = self.shared_at(&row.row.slug).to_owned();
         let mut parts = vec![shared, row.hash.clone()];
+        let about = self.about.as_ref().filter(|_| self.is_front(&row.row.slug));
+        parts.extend(about.map(Value::to_string));
         parts.extend(self.same_key(&row.row.id, &row.row.slug));
         parts.extend(row.uses.found(&self.media, &self.extensions.blocks));
         parts.push(self.crumbs_key(&self.crumbs(&row.row.slug)));
@@ -1239,6 +1265,22 @@ impl Site {
                 (page, &subject.item.id)
             }
         };
+        page.tells = self.near.is_some()
+            || match what {
+                What::Page(row) => row.row.published_at > self.tells_since,
+                What::Item(subject) | What::There(subject, _) | What::Own(subject, _) => {
+                    subject.item.updated_at
+                        > gesso_core::content::value::utc_from_ms(self.tells_since)
+                }
+            };
+        if let What::Item(subject) = what {
+            if page.tells {
+                subject.once(&mut page.tree);
+            }
+        }
+        if page.tells && self.is_front(path) {
+            page.about.clone_from(&self.about);
+        }
         page.alternates = match what {
             What::Page(_) | What::Item(_) => self.voices.alternates(id, path),
             What::There(subject, place) => self.alternates_there(subject, place, path),

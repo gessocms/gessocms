@@ -517,15 +517,15 @@ pub(crate) fn counts_at(script: &str, origin: &str) -> Vec<u8> {
 pub(crate) fn search_script(folder: &str) -> Option<Vec<u8>> {
     let script = script("assets/search.js");
     #[cfg(test)]
-    let script = script.or_else(|| Some(b"fetch(`/search.json`)".to_vec()));
+    let script = script.or_else(|| Some(b"fetch(`/search-index.json`)".to_vec()));
     let script = script?;
     if folder.is_empty() {
         return Some(script);
     }
     let script = String::from_utf8(script).ok()?;
-    let main = "`/search.json`";
+    let main = "`/search-index.json`";
     debug_assert_eq!(script.matches(main).count(), 1);
-    let own = script.replace(main, &format!("`/{folder}/search.json`"));
+    let own = script.replace(main, &format!("`/{folder}/search-index.json`"));
     Some(own.into_bytes())
 }
 

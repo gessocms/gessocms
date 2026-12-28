@@ -7,7 +7,7 @@ import { Compare } from './Compare';
 import { Pages } from './Pages';
 
 const page = (id: string, part: Partial<PageBeside> = {}): PageBeside =>
-  ({ id, kind: 'page', title: id, old: `https://old.example/${id}/`, path: `/${id}/`, missing: [], broken: 0, ...part });
+  ({ id, kind: 'page', title: id, old: `https://old.example/${id}/`, path: `/${id}/`, missing: [], broken: 0, changed: 0, ...part });
 const settle = () => act(async () => { await new Promise((done) => setTimeout(done)); });
 let box: HTMLElement;
 let asked: unknown[];

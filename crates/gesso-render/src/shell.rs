@@ -458,6 +458,14 @@ pub fn draw_shell(
     };
     write_header(&mut out.header, site, (Some(slug), alternates), ext);
     write_footer(&mut out.footer, site, Some(slug), ext);
+    if gesso_core::languages::is_rtl(&site.lang) {
+        out.css.push_str(crate::sides::DRAWN);
+    }
+    if let Some(sides) = crate::sides::Sides::of(site) {
+        for part in [&mut out.header, &mut out.footer] {
+            sides.write(&std::mem::take(part), part);
+        }
+    }
     out
 }
 

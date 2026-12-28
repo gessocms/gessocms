@@ -1,4 +1,5 @@
-//! `search.json`: what a visitor can search for, in one small file.
+//! `search.json`: the site in one small file, for a search box somebody makes.
+//! The one of Gesso looks in [`crate::lookup`].
 //!
 //! ```json
 //! {"version":1,"language":"en","fields":["url","title","section","description","text"],
@@ -15,37 +16,41 @@ const MAX_TEXT: usize = 1000;
 /// Characters shared by all pages, so that a large site still loads quickly.
 const BUDGET: usize = 1_000_000;
 
-/// The words on a page. Lists are left out: what they show has pages of its own.
+/// The first words on a page, at most [`MAX_TEXT`] characters.
 pub(crate) fn words_of(tree: &RenderNode) -> String {
     let mut out = String::new();
-    collect(crate::ext::own_content(tree), &mut out);
+    texts_of(tree, &mut |text| {
+        if out.len() <= 8 * MAX_TEXT {
+            out.push_str(text);
+            out.push(' ');
+        }
+    });
     excerpt(&out, MAX_TEXT)
 }
 
-fn collect(node: &RenderNode, out: &mut String) {
+/// Every text on a page. Lists are left out: what they show has pages of its own.
+pub(crate) fn texts_of(tree: &RenderNode, found: &mut dyn FnMut(&str)) {
+    collect(crate::ext::own_content(tree), found);
+}
+
+fn collect(node: &RenderNode, found: &mut dyn FnMut(&str)) {
     if matches!(
         node.kind,
         RenderNodeKind::CollectionList | RenderNodeKind::SiteHeader | RenderNodeKind::SiteFooter
-    ) || out.len() > 8 * MAX_TEXT
-    {
+    ) {
         return;
     }
     if let Some(text) = node.text.as_deref() {
-        if node.rich {
-            out.push_str(&crate::rich_text_plain(text));
-        } else {
-            out.push_str(text);
+        match node.rich {
+            true => found(&crate::rich_text_plain(text)),
+            false => found(text),
         }
-        out.push(' ');
     }
     if let Some(crate::Special::Addon(given)) = &node.special {
-        given.words(&mut |text| {
-            out.push_str(text);
-            out.push(' ');
-        });
+        given.words(found);
     }
     for child in &node.children {
-        collect(child, out);
+        collect(child, found);
     }
 }
 

@@ -92,6 +92,20 @@ On a site made before 27 December 2026 the first start also corrects links. That
 
 A site where no page moved keeps its pages, but for the translated ones with such links. If you pointed a link on a translated page at the original on purpose, it leads to the translation now.
 
+## What pages tell about themselves
+
+On a site made before 28 December 2026 nothing changes by itself. Each page, post or item gets these when somebody publishes it again:
+
+- **Its name, first text, address and first picture for chat apps and social networks**, where you left the fields under **Google and sharing** empty. If a page should not share its first picture, [choose another one](@/write/google.md) first.
+- **On the front page, the address, phone number and opening hours for search engines**, from [your own details](@/write/details.md).
+- **Smaller pictures in columns.** Browsers load the size that fits the column. Before, they loaded one as wide as the window.
+- **Phone numbers, mail addresses and the name of the site in their own order** on pages that are read from right to left.
+- **No summary above a post that only repeats its beginning.** Imports made such summaries for posts that had none. Lists still show them.
+
+## The search file
+
+The [search box](@/write/blocks.md) finds every word now and has files of its own. `search.json` is only written if **Settings → Publish a search file** is on. If a program of yours reads that file and the setting was off, because a search box brought the file along, turn the setting on.
+
 ## From the first public version
 
 This is for sites made with the code of 21 December 2026 (commit `ed2ef9e`). The first start builds every published page again, and the HTML differs from before. Sites from later code keep their files byte for byte, but for [the pages of long lists](#pages-of-long-lists) and [links to pages that moved](#links-to-pages-that-moved-and-to-translations).

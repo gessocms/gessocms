@@ -608,7 +608,7 @@ fn normal(address: &str) -> String {
 
 /// WordPress names pages by number: `?p=12`. Other queries, such as the ones
 /// newsletters add, do not name a page.
-fn is_page_query(query: &str) -> bool {
+pub fn is_page_query(query: &str) -> bool {
     let mut parts = query.split('&');
     parts.next().is_some_and(|first| {
         first.split_once('=').is_some_and(|(k, v)| {

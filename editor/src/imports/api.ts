@@ -218,6 +218,8 @@ export interface PageBeside {
   missing: string[];
   /** Links on it that lead nowhere here. */
   broken: number;
+  /** Parts of it that were left out or became something else. */
+  changed: number;
 }
 
 export interface Weight { bytes: number; files: number; unknown: number }

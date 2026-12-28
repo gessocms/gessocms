@@ -53,9 +53,18 @@ const MODES = {
   build: { name: t('pages.design.modes.build.name'), hint: t('pages.design.modes.build.hint') },
   ai: { name: t('pages.design.modes.ai.name'), hint: t('pages.design.modes.ai.hint') },
 };
-const LAYOUTS: Record<string, string> = { blank: t('pages.layouts.blank'), article: t('pages.layouts.article'), landing: t('pages.Workspace.landing_page') };
+const LAYOUTS: Record<string, string> = {
+  blank: t('pages.layouts.blank'), article: t('pages.layouts.article'), landing: t('pages.Workspace.landing_page'),
+  about: t('pages.layouts.about'), contact: t('pages.layouts.contact'), prices: t('pages.layouts.prices'), gallery: t('pages.layouts.gallery'), team: t('pages.layouts.team'),
+};
 /** What each of them begins with, as a small drawing. */
-const DRAWN: Record<string, string[]> = { blank: [], article: ['title', 'line', 'second', 'third', 'short'], landing: ['title', 'short', 'button', 'picture'] };
+const DRAWN: Record<string, string[]> = {
+  blank: [], article: ['title', 'line', 'second', 'third', 'short'], landing: ['title', 'short', 'button', 'picture'],
+  about: ['title', 'line', 'short', 'picture'], contact: ['title', 'field', 'field-b', 'button'], prices: ['title', 'line', 'second', 'third', 'fourth'],
+  gallery: ['title', 'box', 'box-b', 'box-c', 'box-d'], team: ['title', 'box', 'box-b', 'line', 'second'],
+};
+/** Most sites call a page of these kinds so. */
+const isNamed = (layout: string) => !['blank', 'article', 'landing'].includes(layout);
 
 export function PageActions({ dashboard = false }: { dashboard?: boolean } = {}) {
   const h = host();
@@ -583,7 +592,7 @@ export function NewPageDialog({ onClose, dashboard, siteId, initialLayout = 'bla
   const [edited, setEdited] = useState(false);
   const errors = useFieldErrors();
   const [busy, setBusy] = useState(false);
-  const { mayClose, done } = useUnsaved(!!title.trim() || edited);
+  const { mayClose, done } = useUnsaved((!!title.trim() && title !== LAYOUTS[layout]) || edited);
   const shown = edited ? slug : slugify(title);
   const spelled = !edited && !shown && !!title.trim();
   const slugProblem = edited ? slugError(shown.trim()) : null;
@@ -596,6 +605,11 @@ export function NewPageDialog({ onClose, dashboard, siteId, initialLayout = 'bla
     return () => open.close();
   }, []);
 
+  const choose = (value: string) => {
+    // Until somebody writes a title of their own.
+    if (!title.trim() || title === LAYOUTS[layout]) setTitle(isNamed(value) ? LAYOUTS[value] : '');
+    setLayout(value);
+  };
   const dismiss = () => {
     if (!busy && mayClose()) onClose();
   };
@@ -678,8 +692,8 @@ export function NewPageDialog({ onClose, dashboard, siteId, initialLayout = 'bla
           <AskAi want={() => ({ what: 'page' })}>{t('pages.entry.draft_with_ai')}</AskAi>
           <fieldset class="layout-options" disabled={busy}>
             <legend>{t('pages.entry.starting_layout')}</legend>
-            {['blank', 'article', 'landing'].map(value => <label key={value} class={value}>
-              <input type="radio" name="layout" checked={layout === value} onChange={() => setLayout(value)} />
+            {Object.keys(LAYOUTS).map(value => <label key={value} class={value}>
+              <input type="radio" name="layout" checked={layout === value} onChange={() => choose(value)} />
               <span class="layout-drawing" aria-hidden="true">{DRAWN[value].map(part => <i key={part} class={part} />)}</span>
               <span>{LAYOUTS[value]}</span>
             </label>)}

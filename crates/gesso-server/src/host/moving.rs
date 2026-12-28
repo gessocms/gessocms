@@ -1,20 +1,43 @@
-//! A site that moves here from another server: a backup of it, opened and
-//! looked through beside the live files, until somebody says yes.
+//! A backup that takes the place of what is here: a site that moves here from
+//! another server, or an earlier state of the same one. It is opened and looked
+//! through beside the live files, until somebody says yes.
 
 use crate::backup::restore::{self, size, Staged};
-use crate::backup::BackupError;
+use crate::backup::{BackupError, RemoveOnDrop, DAMAGED, NO_SPACE};
 use crate::config::Config;
-use crate::http::origin_host;
+use crate::http::{origin_host, ApiError, AppState};
 use crate::secretbox;
 use crate::startup;
+use axum::extract::Request;
+use axum::http::header;
+use axum::response::{IntoResponse, Response};
+use axum::Json;
 use gesso_core::roles::Role;
 use gesso_db::sessions::Asked;
 use gesso_db::Database;
 use serde::Serialize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::io::AsyncWriteExt;
+use tokio::sync::{Mutex, OwnedMutexGuard};
+use tokio_stream::StreamExt;
 
 /// How long the one-time password works that an owner gets on arrival.
 const RESET_MS: i64 = 24 * 60 * 60 * 1000;
+
+/// An upload that says nothing for this long has ended.
+const IDLE: Duration = Duration::from_secs(60);
+/// What nobody decided about is deleted again.
+const WAITS: Duration = Duration::from_secs(60 * 60);
+
+/// What the log of the site says about it.
+pub(crate) const MOVED: &str = "site.moved";
+pub(crate) const RESTORED: &str = "site.restored";
+
+/// The one that waits for a yes. Locked while one is on its way.
+pub(crate) type Waiting = Arc<Mutex<Option<Arrived>>>;
+pub(crate) type Slot = OwnedMutexGuard<Option<Arrived>>;
 
 pub(crate) struct Arrived {
     pub staged: Staged,
@@ -67,6 +90,106 @@ pub(crate) struct Owner {
 
 fn message(text: &str) -> BackupError {
     BackupError::Message(text.into())
+}
+
+pub(crate) fn busy() -> ApiError {
+    ApiError::conflict("Another backup is on its way to this server.")
+}
+
+pub(crate) fn waiting(state: &AppState) -> Result<Slot, ApiError> {
+    let slot = state.auth.arrived.clone();
+    slot.try_lock_owned().map_err(|_| busy())
+}
+
+/// The one that somebody looked at and says yes to.
+pub(crate) fn found<'s>(slot: &'s mut Slot, id: &str) -> Result<&'s mut Arrived, ApiError> {
+    let found = slot.as_mut().filter(|arrived| arrived.report.id == id);
+    found.ok_or(ApiError::missing(
+        "This backup is not here any more. Choose the file again.",
+    ))
+}
+
+/// Keep the body of `request`, which is an archive.
+pub(crate) async fn receive(state: &AppState, request: Request) -> Result<RemoveOnDrop, ApiError> {
+    fn internal(error: impl std::fmt::Display) -> ApiError {
+        tracing::error!(%error, "could not keep a backup that arrives");
+        ApiError::internal()
+    }
+    let path = crate::backup::child_temp(&state.config.data_dir, "arriving").map_err(internal)?;
+    let archive = RemoveOnDrop(path);
+    let file = crate::datadir::create_private_file(&archive.0).map_err(internal)?;
+    let mut file = tokio::fs::File::from_std(file);
+    let mut body = request.into_body().into_data_stream();
+    let gone = || ApiError::bad_request("the upload stopped before its end");
+    while let Some(chunk) = tokio::time::timeout(IDLE, body.next())
+        .await
+        .map_err(|_| gone())?
+    {
+        let chunk = chunk.map_err(|_| gone())?;
+        file.write_all(&chunk).await.map_err(|_| NO_SPACE)?;
+    }
+    file.sync_all().await.map_err(|_| NO_SPACE)?;
+    Ok(archive)
+}
+
+/// Look through the archive at `path` and say what is in it. It waits in `slot`
+/// for a yes. `upload` goes once it is unpacked.
+pub(crate) async fn look(
+    state: &AppState,
+    mut slot: Slot,
+    path: PathBuf,
+    upload: Option<RemoveOnDrop>,
+) -> Result<Response, ApiError> {
+    let config = state.config.clone();
+    let here = tokio::runtime::Handle::current();
+    let arrived = tokio::task::spawn_blocking(move || {
+        let _upload = upload;
+        here.block_on(arrive(&config, &path))
+    })
+    .await
+    .map_err(|_| ApiError::internal())?
+    .map_err(|error| refused(&error))?;
+    let answer = Json(&arrived.report).into_response();
+    let id = arrived.report.id.clone();
+    *slot = Some(arrived);
+    drop(slot);
+    let slot = Arc::downgrade(&state.auth.arrived);
+    tokio::spawn(async move {
+        tokio::time::sleep(WAITS).await;
+        if let Some(slot) = slot.upgrade() {
+            let mut slot = slot.lock().await;
+            if slot.as_ref().is_some_and(|a| a.report.id == id) {
+                *slot = None;
+            }
+        }
+    });
+    Ok(([(header::CACHE_CONTROL, "no-store")], answer).into_response())
+}
+
+fn refused(error: &BackupError) -> ApiError {
+    let text = match error {
+        BackupError::Message(text) | BackupError::Damaged(text) => text,
+        _ => {
+            tracing::error!(%error, "could not look through a backup");
+            return ApiError::unprocessable(DAMAGED);
+        }
+    };
+    tracing::warn!(%error, "refused a backup");
+    let has = |part: &str| text.contains(part);
+    if has("not enough disk space") {
+        return NO_SPACE;
+    }
+    ApiError::unprocessable(if has("not a Gesso backup") || has("copy of a database") {
+        "This is not a backup of Gesso. Choose the .tar.gz file you downloaded there."
+    } else if has("newer Gesso") {
+        "This backup comes from a newer version of Gesso. Install that version here first."
+    } else if has("storage limit") {
+        "The pictures and files in this backup are larger than the storage limit of this server."
+    } else if has("nobody owns") {
+        "Nobody owns the site in this backup, so nobody could sign in."
+    } else {
+        DAMAGED
+    })
 }
 
 /// Unpack and look through the archive. Blocks for as long as that takes.
@@ -145,12 +268,23 @@ pub(crate) enum Stop {
     WhichOwner,
 }
 
+impl Stop {
+    pub fn said(self) -> ApiError {
+        ApiError::unprocessable(match self {
+            Self::WrongKey => "This key does not open the saved passwords of this backup.",
+            Self::WhichOwner => "Choose the owner who gets a new password.",
+        })
+    }
+}
+
 /// Make ready what [`arrive`] unpacked. `key` opens the saved passwords.
-/// `owner` gets a one-time key for a new password, which is returned.
+/// `owner` gets a one-time key for a new password, which is returned. The log in
+/// the backup gets a line with the event and the name of who did it.
 pub(crate) async fn settle(
     arrived: &mut Arrived,
     key: Option<&str>,
     owner: Option<&str>,
+    (event, by): (&str, Option<&str>),
     ip: &str,
 ) -> Result<Result<Option<String>, Stop>, BackupError> {
     let report = &arrived.report;
@@ -208,16 +342,11 @@ pub(crate) async fn settle(
     if let Some(owner) = who {
         detail.push_str(&format!(", new password for {}", owner.name));
     }
+    if let Some(by) = by {
+        detail.push_str(&format!(", by {by}"));
+    }
     let mut turn = gesso_db::turn(&pool).await?;
-    gesso_db::audit::record(
-        &mut *turn,
-        "site.moved",
-        None,
-        None,
-        Some(ip),
-        Some(&detail),
-    )
-    .await?;
+    gesso_db::audit::record(&mut *turn, event, None, None, Some(ip), Some(&detail)).await?;
     drop(turn);
     pool.close().await;
     arrived.report.key = if lost { Key::Missing } else { Key::Here };

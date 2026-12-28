@@ -21,6 +21,7 @@ mod items;
 mod languages;
 mod linked_files;
 mod live;
+mod lookup;
 mod panel;
 mod steps;
 mod two_people;
@@ -1847,6 +1848,11 @@ async fn a_site_from_before_starter_themes_keeps_its_exact_pages() {
             .await
             .unwrap();
         published::publish_page(&pool, &id).await.unwrap();
+        // What the update to pages that tell more leaves behind on such a site.
+        sqlx::query("UPDATE sites SET tells_since = CAST(unixepoch() + 60 AS INTEGER) * 1000")
+            .execute(&pool)
+            .await
+            .unwrap();
         let tmp = tempfile::tempdir().unwrap();
         let out = tmp.path().join("dist");
         publish_site(&pool, request(&out, &tmp.path().join("data")))

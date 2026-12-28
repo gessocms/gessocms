@@ -11,7 +11,9 @@ use crate::model::{
 };
 use crate::modes::modes_script;
 use crate::paths::{metadata_url, page_url, site_href, validate_base_url};
+use crate::room::Room;
 use crate::sanitize::{sanitize_url, UrlKind};
+use crate::sides::Sides;
 use crate::{data, pager, richtext, shell, theme};
 use gesso_core::blocks::Looks;
 use gesso_core::design::{Design, Look};
@@ -244,6 +246,7 @@ fn write_document(
     out.push_str("</head>");
     nl(out, opts);
     out.push_str("<body>");
+    let body = out.len();
     let mut first_image = true;
     let depth = usize::from(opts.pretty);
     if opts.pretty {
@@ -275,12 +278,18 @@ fn write_document(
         headings,
         words,
         below,
+        // Older pages keep their bytes until somebody publishes them again.
+        page.tells.then(Room::window),
     )?;
     if whole {
         let timed = slug.is_none() || below.is_some();
         ext::write_end(out, &site.lang, ext, opts, words, timed);
         nl(out, opts);
         out.push_str(shell::MAIN_END);
+    }
+    if let Some(sides) = Sides::of(site).filter(|_| page.tells) {
+        let written = out.split_off(body);
+        sides.write(&written, out);
     }
     if opts.pretty {
         out.push('\n');
@@ -367,7 +376,8 @@ fn write_head(
             }
         }
     }
-    if page.seo.metadata_enabled
+    if page.tells
+        || page.seo.metadata_enabled
         || page.seo.title.is_some()
         || page.seo.social_title.is_some()
         || page.seo.social_description.is_some()
@@ -380,8 +390,14 @@ fn write_head(
             .social_description
             .as_deref()
             .or(page.seo.description.as_deref())
-            .filter(|description| !description.is_empty());
-        let social_image = data::social_image(site, page);
+            .filter(|description| !description.is_empty())
+            .map(Cow::Borrowed)
+            .or_else(|| {
+                data::first_words(tree)
+                    .filter(|_| page.tells)
+                    .map(Cow::Owned)
+            });
+        let social_image = data::social_image(site, page, tree);
         let article = page.item.as_ref().filter(|item| item.article);
 
         let kind = if article.is_some() {
@@ -401,7 +417,7 @@ fn write_head(
         };
         write_meta(out, indent, "name", "twitter:card", card);
         write_meta(out, indent, "name", "twitter:title", social_title);
-        if let Some(description) = social_description {
+        if let Some(description) = social_description.as_deref() {
             write_meta(out, indent, "property", "og:description", description);
             write_meta(out, indent, "name", "twitter:description", description);
         }
@@ -423,8 +439,10 @@ fn write_head(
             }
             write_meta(out, indent, "name", "twitter:image", &image);
         }
-        if let Some(article) = article {
+        if (article.is_some() || page.tells) && !site.name.is_empty() {
             write_meta(out, indent, "property", "og:site_name", &site.name);
+        }
+        if let Some(article) = article {
             for (key, at) in [
                 ("article:published_time", &article.published_at),
                 ("article:modified_time", &article.updated_at),
@@ -472,7 +490,7 @@ fn write_head(
         }
     }
     ext::write_head_extras(out, site, page, ext, opts);
-    if let Some(json) = data::json_ld(site, page) {
+    if let Some(json) = data::json_ld(site, page, tree) {
         let _ = write!(
             out,
             "{indent}<script type=\"application/ld+json\">{json}</script>"
@@ -686,6 +704,7 @@ fn write_node(
     headings: &[Heading],
     words: u32,
     below: Option<&RenderNode>,
+    room: Option<Room>,
 ) -> Result<(), RenderError> {
     if level >= MAX_TREE_DEPTH {
         return Err(RenderError::MaxDepth);
@@ -696,7 +715,14 @@ fn write_node(
         RenderNodeKind::Image => {
             indent(out, opts, depth);
             let worn = worn_classes(node, &site.shell.design);
-            write_image(out, node, intern, &worn, first_image);
+            write_image(
+                out,
+                node,
+                intern,
+                &worn,
+                first_image,
+                (room, &site.shell.design),
+            );
             return Ok(());
         }
         RenderNodeKind::Embed => {
@@ -753,7 +779,8 @@ fn write_node(
             out.push_str(shell::MAIN);
             nl(out, opts);
             ext::write_start(out, slug, ext, opts);
-            for child in &node.children {
+            let rooms = rooms_of(node, room, &site.shell.design);
+            for (at, child) in node.children.iter().enumerate() {
                 write_node(
                     out,
                     site,
@@ -768,6 +795,7 @@ fn write_node(
                     headings,
                     words,
                     below,
+                    rooms.get(at).copied(),
                 )?;
             }
             let timed = slug.is_none() || below.is_some();
@@ -836,6 +864,9 @@ fn write_node(
     blocks::write_attrs(out, node);
     out.push('>');
 
+    let words_room = room
+        .filter(|_| node.rich)
+        .and_then(|room| room.within(node, design));
     let inner_depth = depth.saturating_add(usize::from(opts.pretty));
     let has_block_children = !node.children.is_empty();
     if has_block_children && opts.pretty {
@@ -848,14 +879,14 @@ fn write_node(
                 let _ = write!(out, " class=\"{look}\"");
             }
             out.push('>');
-            write_inner_text(out, node, first_image, headings);
+            write_inner_text(out, node, first_image, headings, words_room);
             out.push_str("</summary>");
         }
         _ if node.kind == RenderNodeKind::Table => {
             out.push_str("<table>");
             if node.text.as_deref().is_some_and(|t| !t.is_empty()) {
                 out.push_str("<caption>");
-                write_inner_text(out, node, first_image, headings);
+                write_inner_text(out, node, first_image, headings, words_room);
                 out.push_str("</caption>");
             }
             out.push_str("<tbody>");
@@ -864,13 +895,14 @@ fn write_node(
             out.push_str("<a style=\"color:inherit;text-decoration:inherit\"");
             write_href(out, site, ext, href);
             out.push('>');
-            write_inner_text(out, node, first_image, headings);
+            write_inner_text(out, node, first_image, headings, words_room);
             out.push_str("</a>");
         }
-        _ => write_inner_text(out, node, first_image, headings),
+        _ => write_inner_text(out, node, first_image, headings, words_room),
     }
     let mut tabs = blocks::Tabs::of(node, out.len());
-    for child in &node.children {
+    let rooms = rooms_of(node, room, design);
+    for (at, child) in node.children.iter().enumerate() {
         let start = out.len();
         write_node(
             out,
@@ -886,6 +918,7 @@ fn write_node(
             headings,
             words,
             below,
+            rooms.get(at).copied(),
         )?;
         if let Some(tabs) = &mut tabs {
             tabs.join(out, start, child);
@@ -940,12 +973,19 @@ pub(crate) fn write_href(out: &mut String, site: &RenderSite, ext: &ExtensionRun
     }
 }
 
+/// The room for each child, as long as there are pictures to come.
+fn rooms_of(node: &RenderNode, room: Option<Room>, design: &Design) -> Vec<Room> {
+    let room = room.and_then(|room| room.within(node, design));
+    room.map_or_else(Vec::new, |room| room.children(node, design))
+}
+
 fn write_image(
     out: &mut String,
     node: &RenderNode,
     intern: &CssIntern,
     worn: &str,
     first_image: &mut bool,
+    (room, design): (Option<Room>, &Design),
 ) {
     let Some(img) = &node.image else {
         return;
@@ -953,7 +993,10 @@ fn write_image(
     let Some(src) = sanitize_url(&img.src, UrlKind::Resource) else {
         return;
     };
-    let sizes = sizes_attr(node, img);
+    let sizes = match room {
+        Some(room) => room.picture(node, img, design),
+        None => sizes_attr(node, img),
+    };
     let mut alt = String::with_capacity(img.alt.len());
     escape_attr_into(&img.alt, &mut alt);
     let class = [worn, &intern.class_attr(&node.style)].join(" ");
@@ -1176,6 +1219,7 @@ fn write_inner_text(
     node: &RenderNode,
     first_image: &mut bool,
     headings: &[Heading],
+    room: Option<Room>,
 ) {
     let Some(text) = node.text.as_deref() else {
         return;
@@ -1188,7 +1232,7 @@ fn write_inner_text(
     }
     if node.rich {
         let mut ids = ext::ids_in(headings, &node.id);
-        write_rich_text(out, text, &node.text_images, first_image, &mut ids);
+        write_rich_text(out, text, &node.text_images, first_image, &mut ids, room);
     } else {
         escape_text_into(text, out);
     }
@@ -1264,11 +1308,13 @@ fn write_rich_text(
     images: &BTreeMap<String, ImageAsset>,
     first_image: &mut bool,
     ids: &mut dyn Iterator<Item = Option<&str>>,
+    room: Option<Room>,
 ) {
     richtext::Publisher {
         images,
         first_image,
         ids,
+        room,
     }
     .write(html, out);
 }
@@ -1484,7 +1530,7 @@ mod tests {
             let [name, html, want] = [0, 1, 2].map(|i| row[i].as_str().unwrap());
             let mut out = String::new();
             let mut ids = std::iter::empty();
-            write_rich_text(&mut out, html, &BTreeMap::new(), &mut false, &mut ids);
+            write_rich_text(&mut out, html, &BTreeMap::new(), &mut false, &mut ids, None);
             // The canvas loads pictures at once and has a card for a frame.
             let mut out = out.replace(" loading=\"lazy\" decoding=\"async\"", "");
             if let Some((before, rest)) = out.split_once("<iframe") {

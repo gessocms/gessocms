@@ -307,3 +307,43 @@ fn metadata_uses_page_title_and_rejects_non_web_urls() {
     assert!(!html.contains("mailto:"));
     assert!(!html.contains("javascript:"));
 }
+
+#[test]
+fn a_page_shares_its_first_picture_that_is_made_for_looking_at() {
+    let picture = |src: &str, width: u32| {
+        let mut node = RenderNode::new(src, RenderNodeKind::Image);
+        node.image = Some(ImageAsset {
+            width: Some(width),
+            ..ImageAsset::new(src, "")
+        });
+        node
+    };
+    let list = RenderNode::new("l", RenderNodeKind::CollectionList)
+        .with_children(vec![picture("/media/other.jpg", 1200)]);
+    let said = "We bake with four things: flour, water, salt and time.";
+    let tree = RenderNode::new("root", RenderNodeKind::Section).with_children(vec![
+        RenderNode::new("k", RenderNodeKind::Text).with_text("Since 1901"),
+        RenderNode::new("t", RenderNodeKind::Text).with_text(said),
+        picture("/media/icon.png", 64),
+        picture("/media/logo.svg", 900),
+        list,
+        picture("/media/bread.jpg", 1200),
+    ]);
+    let mut site = RenderSite::single(RenderPage::new("p", "about", "About", tree));
+    let html = render_page(&site, &site.pages[0], &pretty()).unwrap().html;
+    assert!(!html.contains("og:"), "{html}");
+    site.pages[0].tells = true;
+    let html = render_page(&site, &site.pages[0], &pretty()).unwrap().html;
+    let image = "property=\"og:image\" content=\"https://example.com/media/bread.jpg\"";
+    assert!(html.contains(image), "{html}");
+    let words = format!("property=\"og:description\" content=\"{said}\"");
+    assert!(html.contains(&words), "{html}");
+    assert!(!html.contains("name=\"description\""), "{html}");
+    site.pages[0].seo.description = Some("Bread".into());
+    let html = render_page(&site, &site.pages[0], &pretty()).unwrap().html;
+    assert!(html.contains("og:description\" content=\"Bread\""));
+    site.pages[0].seo.social_image = Some("/media/own.png".into());
+    let html = render_page(&site, &site.pages[0], &pretty()).unwrap().html;
+    assert!(html.contains("content=\"https://example.com/media/own.png\""));
+    assert!(!html.contains("og:image\" content=\"https://example.com/media/bread.jpg"));
+}

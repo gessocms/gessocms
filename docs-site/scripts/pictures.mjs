@@ -174,7 +174,7 @@ await on(['run-move'], undefined, async ({ base, dir, shot }) => {
   });
   await shot('run-move', async (page) => {
     await page.goto(`${base}/editor/`);
-    await page.getByText('Move a site here from another server').click();
+    await page.getByText('Move a site here or restore a backup').click();
     await page.locator('input[type=file]').setInputFiles(file);
     await page.getByRole('button', { name: 'Move it here' }).waitFor();
   });

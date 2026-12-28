@@ -24,7 +24,7 @@ const SHOWN = 20;
 export function Pages({ job, pages }: { job: Job; pages: PageBeside[] }) {
   const [shown, show] = useState(SHOWN);
   const [at, open] = useState<number>();
-  const open_ = (page: PageBeside) => page.missing.length * 2 + page.broken;
+  const open_ = (page: PageBeside) => page.missing.length * 2 + page.broken + page.changed;
   const list = [...pages].sort((a, b) => open_(b) - open_(a));
   const touched = pages.filter(open_).length;
   const minutes = job.next?.minutes;
@@ -38,6 +38,7 @@ export function Pages({ job, pages }: { job: Job; pages: PageBeside[] }) {
           page.path,
           page.missing.length > 0 && count(page.missing.length, t('imports.Pages.line_is_missing'), t('imports.Pages.lines_are_missing')),
           page.broken > 0 && count(page.broken, t('imports.parts.link_leads_nowhere'), t('imports.parts.links_lead_nowhere')),
+          page.changed > 0 && count(page.changed, t('imports.Pages.part_is_different'), t('imports.Pages.parts_are_different')),
         ].filter(Boolean).join(' · ')}</small></span>
       <Button aria-label={t('imports.Pages.compare_page', { title: page.title || t('imports.parts.untitled') })} onClick={() => open(i)}>{t('imports.Pages.compare')}</Button>
     </li>)}</ul>

@@ -91,6 +91,11 @@ fn nothing_hidden_becomes_public() {
     assert_eq!(
         note_lines(&b),
         [
+            "Block/bookmark ×1",
+            "Block/button ×1",
+            "Block/callout ×1",
+            "Block/header ×1",
+            "Block/toggle ×1",
             "Element/code injection ×1",
             "Element/form ×1",
             "ContentType/internal tag ×1",
@@ -153,5 +158,41 @@ fn pictures_in_the_same_archive_are_used() {
         note_lines(&b).iter().any(|n| n.starts_with("Media/")),
         "{:?}",
         note_lines(&b)
+    );
+}
+
+#[test]
+fn cards_that_are_not_the_same_here_are_named_also_with_html() {
+    let one = |post: serde_json::Value| {
+        let post = serde_json::json!({
+            "id": "1", "title": "Mail", "slug": "mail", "status": "published", "type": "post",
+            "visibility": "public", "html": post["html"], "lexical": post["lexical"],
+        });
+        let file = serde_json::json!({ "db": [{ "about": { "exported_on": 1 }, "meta": { "version": "6.85.0" }, "data": {
+            "posts": [post], "settings": [{ "key": "title", "value": "Oak" }],
+        } }] });
+        let b = bundle("ghost.json", file.to_string().as_bytes());
+        let notes = b.notes.iter().filter(|n| n.kind == NoteKind::Block);
+        let notes: Vec<(String, usize)> = notes.map(|n| (n.name.clone(), n.items.len())).collect();
+        notes
+    };
+    let html = r#"<p>First words.</p>
+        <div class="kg-card kg-signup-card kg-width-wide"><h2>Join</h2><form><button>Subscribe</button></form></div>
+        <div class="kg-card kg-toggle-card"><div class="kg-toggle-heading"><h4>More</h4><button class="kg-toggle-card-icon"><svg></svg></button></div><div class="kg-toggle-content"><p>Text</p></div></div>
+        <div class="kg-card kg-button-card"><a href="/go/" class="kg-btn">Go</a></div>
+        <figure class="kg-card kg-image-card"><img class="kg-image" src="https://oak.example/a.jpg"></figure>"#;
+    let named = |names: &[&str]| -> Vec<(String, usize)> {
+        names.iter().map(|name| ((*name).to_owned(), 1)).collect()
+    };
+    assert_eq!(
+        one(serde_json::json!({ "html": html })),
+        named(&["button", "signup", "toggle"])
+    );
+    let lexical = r#"{"root":{"children":[
+        {"type":"signup","header":"Join"},{"type":"callout","calloutText":"Mind"},{"type":"email-cta","html":"<p>Hi</p>"},
+        {"type":"image","src":"https://oak.example/a.jpg"}]}}"#;
+    assert_eq!(
+        one(serde_json::json!({ "lexical": lexical })),
+        named(&["callout", "email-cta", "signup"])
     );
 }

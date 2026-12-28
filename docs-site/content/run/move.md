@@ -10,7 +10,7 @@ group = "The server"
 
 1. On the old server, open **Settings → Site** and turn on **Nobody can change anything**, so that nothing is lost on the way.
 2. Open **Settings → Backups** and choose **Make a backup for another server**. It asks for your password or passkey, because the file has the key to the saved passwords in it. Keep it like a password, and delete it afterwards.
-3. Start Gesso on the new server with an empty data directory. On its first screen, choose **Move a site here from another server** and pick the file. Gesso checks it and shows what is in it before anything happens.
+3. Start Gesso on the new server with an empty data directory. On its first screen, choose **Move a site here or restore a backup** and pick the file. Gesso checks it and shows what is in it before anything happens.
 4. Choose **Move it here**. Gesso puts the site in place and starts again, which takes a moment. Sign in with the password you had.
 5. Under **Settings → Site**, correct the public address if it has changed.
 6. On the old server, [delete everything](@/run/close.md#delete-everything). That works while it is closed. Or leave it closed, which costs next to nothing. Do not open it again: what was planned there would go live there too, and it would send the site to the same hosts and webhooks as the new one.

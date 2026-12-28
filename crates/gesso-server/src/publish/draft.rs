@@ -1779,7 +1779,7 @@ fn content(draft: &Draft, drafts: &[Choice], out: &mut Vec<Finding>) {
                 .drafts(id.into_iter().map(str::to_owned).collect()),
         );
     }
-    quality(&subject, draft.path.is_some(), out);
+    quality(&subject, draft.path.is_some(), draft.filled.as_ref(), out);
     out.extend(along::made_up(
         &subject.shape.collection,
         &item.data,
@@ -1788,7 +1788,12 @@ fn content(draft: &Draft, drafts: &[Choice], out: &mut Vec<Finding>) {
 }
 
 /// What an item shows, and what others show of it.
-fn quality(subject: &render::Subject<'_>, has_page: bool, out: &mut Vec<Finding>) {
+fn quality(
+    subject: &render::Subject<'_>,
+    has_page: bool,
+    page: Option<&Filled>,
+    out: &mut Vec<Finding>,
+) {
     let fields = &subject.shape.fields;
     let bare = |value: &FieldValue| match value {
         FieldValue::Image(image) => image.alt.trim().is_empty(),
@@ -1814,6 +1819,7 @@ fn quality(subject: &render::Subject<'_>, has_page: bool, out: &mut Vec<Finding>
     }
     let seo = subject.seo(&Zone::default());
     let blank = |text: &Option<String>| text.as_deref().is_none_or(|t| t.trim().is_empty());
+    let shown = page.and_then(|page| gesso_render::shown_image(&page.page.tree));
     if seo.noindex {
         let message = "This page asks Google not to show it.";
         out.push(Finding::new(
@@ -1832,7 +1838,7 @@ fn quality(subject: &render::Subject<'_>, has_page: bool, out: &mut Vec<Finding>
             message,
         ));
     }
-    if blank(&seo.social_image) && seo.image.is_none() {
+    if blank(&seo.social_image) && seo.image.is_none() && shown.is_none() {
         let message = "Links to this page in chats and social media have no picture.";
         out.push(Finding::new(
             Level::Note,

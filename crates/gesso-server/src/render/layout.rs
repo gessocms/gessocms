@@ -18,6 +18,9 @@ pub(crate) struct Layout<'a> {
     /// Leave out what this item has nothing for. Without it, every field has
     /// its place.
     pub item: Option<&'a CollectionItem>,
+    /// Begins and ends where the header does, in the text styles of the site.
+    /// Items that still have no design keep the look they had: visitors see it.
+    pub aligned: bool,
 }
 
 fn is_day(ty: FieldType) -> bool {
@@ -51,6 +54,11 @@ fn plain(kind: &str, css: &[(&str, &str)], children: Vec<Node>) -> Node {
     node
 }
 
+/// One of the text styles of the site.
+fn look(node: &mut Node, name: &str) {
+    node.props.insert("look".into(), json!(name));
+}
+
 impl Layout<'_> {
     /// The tree in the shape of the editor. `id` names its nodes.
     pub(crate) fn tree(&self, id: &mut dyn FnMut() -> String) -> Node {
@@ -63,17 +71,8 @@ impl Layout<'_> {
             .collect();
         let of = |ty: FieldType| fields.iter().copied().filter(move |f| f.field_type == ty);
 
-        let mut heading = self.bound("heading", Some("$title"), &[]);
-        heading.props.insert("level".into(), json!(1));
-        style(
-            &mut heading,
-            &[
-                ("font-size", "44px"),
-                ("line-height", "1.15"),
-                ("mobile:font-size", "32px"),
-            ],
-        );
-        let mut head = vec![heading];
+        let heading = self.bound("heading", Some("$title"), &[]);
+        let mut head = vec![self.title(heading)];
         let day = fields.iter().copied().find(|f| is_day(f.field_type));
         let mut meta: Vec<Node> = Vec::new();
         if let Some(field) = day {
@@ -118,7 +117,10 @@ impl Layout<'_> {
         body.extend(of(FieldType::LongText).enumerate().map(|(n, f)| {
             let mut text = self.bound("text", Some(&f.key), &[]);
             if n == 0 && article {
-                style(&mut text, &[("font-size", "20px"), ("line-height", "1.5")]);
+                match self.aligned {
+                    true => look(&mut text, "lead"),
+                    false => style(&mut text, &[("font-size", "20px"), ("line-height", "1.5")]),
+                }
             }
             text
         }));
@@ -132,19 +134,7 @@ impl Layout<'_> {
             let css = [("border-top", "1px solid var(--site-line)")];
             body.push(plain("container", &css, facts));
         }
-        let inner = plain(
-            "container",
-            &[
-                ("display", "flex"),
-                ("flex-direction", "column"),
-                ("gap", "32px"),
-                ("max-width", "720px"),
-                ("margin", "0 auto"),
-            ],
-            body,
-        );
-        let css = [("padding", "64px 24px"), ("mobile:padding", "40px 20px")];
-        let mut root = plain("section", &css, vec![inner]);
+        let mut root = self.frame("32px", Some("720px"), body);
         name(&mut root, id);
         root
     }
@@ -152,34 +142,62 @@ impl Layout<'_> {
     /// A page that lists every item, some at a time.
     pub(crate) fn list_page(&self, id: &mut dyn FnMut() -> String) -> Node {
         let collection = &self.shape.collection;
-        let mut heading = plain(
-            "heading",
-            &[
-                ("font-size", "44px"),
-                ("line-height", "1.15"),
-                ("mobile:font-size", "32px"),
-            ],
-            Vec::new(),
-        );
-        heading.props.insert("level".into(), json!(1));
+        let mut heading = self.title(plain("heading", &[], Vec::new()));
         heading.content = Some(collection.name.clone());
         let list = ListConfig {
             per_page: Some(if self.is_stream() { 10 } else { 12 }),
             ..ListConfig::default()
         };
-        let width = if self.is_stream() { "720px" } else { "1080px" };
+        let width = match (self.is_stream(), self.aligned) {
+            (true, _) => Some("720px"),
+            // A shelf is as wide as the header.
+            (false, true) => None,
+            (false, false) => Some("1080px"),
+        };
+        let mut root = self.frame("40px", width, vec![heading, self.cards(2, list)]);
+        name(&mut root, id);
+        root
+    }
+
+    /// The heading of a page.
+    fn title(&self, mut heading: Node) -> Node {
+        heading.props.insert("level".into(), json!(1));
+        if self.aligned {
+            look(&mut heading, "title");
+            style(&mut heading, &[("margin", "0")]);
+        } else {
+            let css = [
+                ("font-size", "44px"),
+                ("line-height", "1.15"),
+                ("mobile:font-size", "32px"),
+            ];
+            style(&mut heading, &css);
+        }
+        heading
+    }
+
+    /// One column with everything in it.
+    fn frame(&self, gap: &str, width: Option<&str>, children: Vec<Node>) -> Node {
         let css = [
             ("display", "flex"),
             ("flex-direction", "column"),
-            ("gap", "40px"),
-            ("max-width", width),
-            ("margin", "0 auto"),
+            ("gap", gap),
         ];
-        let inner = plain("container", &css, vec![heading, self.cards(2, list)]);
-        let css = [("padding", "64px 24px"), ("mobile:padding", "40px 20px")];
-        let mut root = plain("section", &css, vec![inner]);
-        name(&mut root, id);
-        root
+        let mut inner = plain("container", &css, children);
+        if let Some(width) = width {
+            style(&mut inner, &[("max-width", width)]);
+        }
+        let css = match self.aligned {
+            true => [
+                ("padding", "var(--site-space-xxl) var(--site-gutter)"),
+                ("mobile:padding", "var(--site-space-xl) var(--site-gutter)"),
+            ],
+            false => {
+                style(&mut inner, &[("margin", "0 auto")]);
+                [("padding", "64px 24px"), ("mobile:padding", "40px 20px")]
+            }
+        };
+        plain("section", &css, vec![inner])
     }
 
     /// [`Layout::tree`] for something that groups others, such as a tag or a
@@ -235,8 +253,12 @@ impl Layout<'_> {
         };
         let mut title = self.bound("heading", Some("$title"), linked);
         title.props.insert("level".into(), json!(level));
-        let size = if self.is_stream() { "26px" } else { "20px" };
-        style(&mut title, &[("font-size", size), ("line-height", "1.3")]);
+        if self.aligned {
+            look(&mut title, "subheading");
+        } else {
+            let size = if self.is_stream() { "26px" } else { "20px" };
+            style(&mut title, &[("font-size", size), ("line-height", "1.3")]);
+        }
         let mut fields = self.shape.fields.iter();
         let day = match fields.find(|f| is_day(f.field_type)) {
             Some(field) => Some(self.date(&field.key)),
@@ -349,6 +371,7 @@ impl Layout<'_> {
                     schema: self.schema,
                     shape: target,
                     item: None,
+                    aligned: self.aligned,
                 };
                 let one = match has_pages {
                     true => of.bound("link", Some("$title"), &[("href", "$url")]),

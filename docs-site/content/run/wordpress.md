@@ -8,7 +8,7 @@ caption = "Nothing has changed on your site yet."
 group = "Every site"
 +++
 
-Leave the old site online until you are done. Gesso fetches the pictures from there, and changes nothing on it.
+Leave the old site online until you are done. Gesso fetches the pictures from there, and changes nothing on it. If the old site is gone and you have its `uploads` folder, see [Pictures in the same file](@/run/import.md#pictures-in-the-same-file).
 
 1. **Get the export from WordPress**
    In its dashboard choose **Tools**, **Export**, **All content**. You get a file that ends in `.xml`.
@@ -43,7 +43,7 @@ Tried with exports that have the form of WordPress 6 and with a WordPress on the
 ## If it went wrong
 
 - **It is not right at all.** Choose **Take this import back** in the report. Everything it made goes away, and what was there before stays.
-- **Pictures are missing.** The old site did not answer. **Try again** in the report asks it once more.
+- **Pictures are missing.** The old site did not answer. **Try again** in the report asks it once more. Or import again with the [pictures in the same file](@/run/import.md#pictures-in-the-same-file).
 - **You cannot get into the dashboard.** Choose **From an address** and enter the address of the site. Gesso then reads what any visitor can read, which is less.
 - **A page looks different.** Parts of page builders without a counterpart are listed in the report, with their words where they had any.
 

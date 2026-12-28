@@ -10,19 +10,52 @@ use serde_json::Value;
 /// Clean the HTML Ghost rendered. Cards come with players and buttons around
 /// the one thing that matters, so those are reduced first.
 pub fn clean(html: &str, assets: &mut Assets) -> String {
-    let nodes = reduce(markup::parse(html));
+    let nodes = reduce(markup::parse(html), assets);
     richtext::clean_nodes(&nodes, html.len(), Options::default(), assets)
 }
 
-fn reduce(nodes: Vec<Node>) -> Vec<Node> {
+/// What a card became when it is not the same here, by its name.
+fn differs(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "callout" => "It came in as a quote.",
+        "toggle" => "It came in open: a heading with the text below it.",
+        "button" => "It came in as a link.",
+        "header" => "It came in as a heading with its text.",
+        "product" => "It came in as a heading, a text and a link. Its stars were left out.",
+        "bookmark" => "It came in as a link, without the preview.",
+        "email" | "email-cta" => "Only readers of the newsletter saw this card. It was left out.",
+        "signup" => LEFT_OUT,
+        _ => return None,
+    })
+}
+
+const LEFT_OUT: &str = "This card has no equivalent and was left out.";
+
+fn say(name: &str, assets: &mut Assets) {
+    if let Some(detail) = differs(name) {
+        assets.note(NoteKind::Block, name, detail);
+    }
+}
+
+fn reduce(nodes: Vec<Node>, assets: &mut Assets) -> Vec<Node> {
     nodes
         .into_iter()
         .filter_map(|node| match node {
             Node::Element(mut e) => {
-                if let Some(card) = card_element(&e) {
+                // `kg-toggle-card` on the outermost element of a card.
+                let classes = e.attr("class").unwrap_or_default();
+                let name = classes.split_whitespace().find_map(|class| {
+                    let name = class.strip_prefix("kg-")?;
+                    name.strip_suffix("-card")
+                        .or((name == "email-cta").then_some(name))
+                });
+                if let Some(name) = name {
+                    say(name, assets);
+                }
+                if let Some(card) = card_element(&e, assets) {
                     return card;
                 }
-                e.children = reduce(e.children);
+                e.children = reduce(e.children, assets);
                 Some(Node::Element(e))
             }
             other => Some(other),
@@ -31,7 +64,7 @@ fn reduce(nodes: Vec<Node>) -> Vec<Node> {
 }
 
 /// `None` for anything that is not such a card, `Some(None)` to drop it.
-fn card_element(e: &Element) -> Option<Option<Node>> {
+fn card_element(e: &Element, assets: &mut Assets) -> Option<Option<Node>> {
     let find = |class: &str| find(&e.children, &|e| e.has_class(class));
     let tag = |tag: &str| find_tag(&e.children, tag);
     let text = |class: &str| find(class).map(|e| markup::text_of(&e.children).trim().to_owned());
@@ -75,7 +108,7 @@ fn card_element(e: &Element) -> Option<Option<Node>> {
         return Some(Some(Node::Element(Element {
             tag: "blockquote".into(),
             attrs: Vec::new(),
-            children: reduce(children),
+            children: reduce(children, assets),
         })));
     }
     // Forms, stars and the arrows of folded text.
@@ -379,6 +412,13 @@ fn card(name: &str, card: &Value, out: &mut String, assets: &mut Assets) {
         "" => get(keys[1]).to_owned(),
         text => text.to_owned(),
     };
+    say(
+        match name {
+            "emailCta" => "email-cta",
+            name => name,
+        },
+        assets,
+    );
     match name {
         "image" => out.push_str(&format!("<figure>{}{caption}</figure>", image(card))),
         "gallery" => {
@@ -477,12 +517,12 @@ fn card(name: &str, card: &Value, out: &mut String, assets: &mut Assets) {
                 ));
             }
         }
-        // Only seen in emails, or a mark without content.
-        "email" | "email-cta" | "emailCta" | "paywall" => {}
+        // Named above, or a mark without content.
+        "email" | "email-cta" | "emailCta" | "paywall" | "signup" => {}
         name => assets.note(
             NoteKind::Block,
             if name.is_empty() { "card" } else { name },
-            "This card has no equivalent and was left out.",
+            LEFT_OUT,
         ),
     }
 }

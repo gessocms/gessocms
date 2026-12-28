@@ -14,6 +14,7 @@
 //! The result is byte for byte what a full build would write, because a page
 //! is only reused when nothing it is made from differs.
 
+use super::lookup::Rooms;
 use super::media::Copies;
 use super::out_dir::{self, Stamp};
 use super::precompress::Packed;
@@ -63,6 +64,9 @@ pub(super) struct Cache {
     pub others: HashMap<String, (String, Stamp)>,
     #[serde(default)]
     pub packed: Packed,
+    /// Of the search boxes. Their files are among the others.
+    #[serde(default)]
+    pub lookup: Rooms,
 }
 
 /// A file besides pages and media.

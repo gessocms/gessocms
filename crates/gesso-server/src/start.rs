@@ -25,7 +25,7 @@ use gesso_db::{audit, sites, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::SqliteConnection;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// A site that an import made can hold thousands of pages. The first ones are
 /// enough to begin with, and the list of pages has them all.
@@ -153,7 +153,9 @@ async fn ids(conn: &mut SqliteConnection, site: &str, kind: &str) -> Result<Vec<
 
 async fn trade(conn: &mut SqliteConnection, site: &str) -> Res<Trade> {
     let site = (sites::get_in(conn, site).await?).ok_or_else(ApiError::not_found)?;
-    Ok(Trade::of(site.starter(), &site.id))
+    own_hours(conn, Trade::of(site.starter(), &site.id), &site.id)
+        .await
+        .map_err(Into::into)
 }
 
 async fn read(conn: &mut SqliteConnection, site: &str, me: &str) -> Res<Start> {
@@ -321,6 +323,140 @@ async fn last_fill(
         return Ok(None);
     };
     Ok(Some((id, serde_json::from_str(&places)?)))
+}
+
+/// `trade` for a site that gave its own opening hours: they are no example,
+/// also when one has the same.
+pub(crate) async fn own_hours(
+    conn: &mut SqliteConnection,
+    trade: Trade,
+    site: &str,
+) -> Result<Trade, DbError> {
+    let own = last_fill(conn, site).await?.map(|(_, last)| last.own);
+    let own = own.unwrap_or_default().into_iter();
+    let given = own.filter(|put| put.sample.what == Fact::Hours && put.now != put.sample.text);
+    Ok(given.fold(trade, |trade, put| trade.open_at(&put.now)))
+}
+
+/// One's own details, each once, as long as the site still says them: a ready-made
+/// section that asks for one gets it. The hours of several places are one line.
+pub(crate) async fn known(
+    conn: &mut SqliteConnection,
+    site: &str,
+) -> Result<BTreeMap<Fact, String>, DbError> {
+    let mut known: BTreeMap<Fact, Vec<String>> = BTreeMap::new();
+    let Some((_, last)) = last_fill(conn, site).await? else {
+        return Ok(BTreeMap::new());
+    };
+    let frame = serde_json::to_string(&appearance::load_in(conn, site).await?)?;
+    for Put { sample, now } in last.own {
+        let of = known.entry(sample.what).or_default();
+        if !sample.what.is_one() || now == sample.text || of.contains(&now) {
+            continue;
+        }
+        let stored = serde_json::to_string(&now)?;
+        let stored = &stored[1..stored.len() - 1];
+        let on_a_page: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pages WHERE site_id = ? AND deleted_at IS NULL
+               AND instr(tree_json, ?) > 0)",
+        )
+        .bind(site)
+        .bind(stored)
+        .fetch_one(&mut *conn)
+        .await?;
+        if on_a_page || frame.contains(stored) {
+            of.push(now);
+        }
+    }
+    let line = |(what, mut said): (Fact, Vec<String>)| {
+        if what != Fact::Hours {
+            said.truncate(1);
+        }
+        (!said.is_empty()).then(|| (what, said.join("; ")))
+    };
+    Ok(known.into_iter().filter_map(line).collect())
+}
+
+/// How many changes of the details are looked through for the one that visitors
+/// can read: whoever changes a number publishes the pages later.
+const FILLS: i64 = 10;
+
+/// The business behind a site for search engines, from its own details. Only what
+/// a page shows that is online, so that both say the same.
+pub(crate) async fn business(
+    pool: &sqlx::SqlitePool,
+    site: &str,
+    starter: Option<&str>,
+) -> Result<Option<serde_json::Value>, DbError> {
+    let fills: Vec<String> = sqlx::query_scalar(
+        "SELECT places_json FROM fact_fills WHERE site_id = ? ORDER BY at DESC, id DESC LIMIT ?",
+    )
+    .bind(site)
+    .bind(FILLS)
+    .fetch_all(pool)
+    .await?;
+    let mut own: Vec<Put> = Vec::new();
+    for places in fills {
+        let places: Places = serde_json::from_str(&places)?;
+        own.extend(
+            places
+                .own
+                .into_iter()
+                .filter(|put| put.now != put.sample.text),
+        );
+    }
+    let mut about = serde_json::Map::new();
+    for (what, key) in [
+        (Fact::Address, "address"),
+        (Fact::Phone, "telephone"),
+        (Fact::Mail, "email"),
+        (Fact::Hours, "openingHoursSpecification"),
+    ] {
+        let mut tried: Vec<&str> = Vec::new();
+        for put in own.iter().filter(|put| put.sample.what == what) {
+            if tried.contains(&&*put.now) {
+                continue;
+            }
+            tried.push(&put.now);
+            if !is_read(pool, site, &put.now).await? {
+                continue;
+            }
+            let value = match what {
+                Fact::Hours => gesso_render::local::spans(&put.now),
+                _ => Some(json!(put.now)),
+            };
+            about.extend(value.map(|value| (key.to_owned(), value)));
+            break;
+        }
+    }
+    if about.is_empty() {
+        return Ok(None);
+    }
+    // An event or a club has an address too, and is no shop.
+    let kind = match starter {
+        Some("restaurant") if about.contains_key("address") => "Restaurant",
+        Some("club" | "event" | "handbook") => "Organization",
+        _ if about.contains_key("address") => "LocalBusiness",
+        _ => "Organization",
+    };
+    if kind == "Organization" {
+        about.remove("openingHoursSpecification");
+    }
+    about.insert("@type".into(), json!(kind));
+    Ok(Some(about.into()))
+}
+
+/// Whether something that is online has this text.
+async fn is_read(pool: &sqlx::SqlitePool, site: &str, text: &str) -> Result<bool, DbError> {
+    let stored = serde_json::to_string(text)?;
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM pages WHERE site_id = ? AND deleted_at IS NULL
+           AND published_at IS NOT NULL AND instr(published_tree_json, ?) > 0)",
+    )
+    .bind(site)
+    .bind(&stored[1..stored.len() - 1])
+    .fetch_one(pool)
+    .await?)
 }
 
 fn publisher(user: &AuthUser, site: &str) -> Result<(), ApiError> {

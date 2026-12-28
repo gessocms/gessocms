@@ -53,6 +53,28 @@ docker compose -f deploy/docker-compose.yml cp gesso:/data/backups ./
 
 ## Get everything back
 
+1. **Open Settings, then Backups, and choose Restore… beside a backup**
+   **Restore from a file…** takes one from your computer. Gesso shows what is in it before anything changes.
+2. **Choose Restore the whole site**
+   Only an owner can do this, with their password or passkey. The whole site goes back: what was changed since the backup is gone from it, also what others did meanwhile. First Gesso makes a backup of the site as it is now. It is in the same list, so you can go back.
+3. **Sign in again**
+   Gesso starts again, which can take some minutes on a large site. Until then nobody can work, and visitors may see an error for a moment. Everybody signs in with the password they had when the backup was made.
+
+If something goes wrong on the way, or Gesso does not start with the backup, the site is as it was, and the screen says why.
+
+### On a new, empty server
+
+1. **Start Gesso with an empty data folder and open its address**
+2. **Choose Move a site here or restore a backup, and pick the file**
+   Gesso shows what is in it and asks for the key if the backup has none.
+3. **Choose Move it here, and sign in**
+
+It does not matter whether the old server still runs. If it does, read [Move to another server](@/run/move.md) first.
+
+### On the server, with a command
+
+This needs no browser and works also when Gesso does not start any more.
+
 1. **Stop Gesso**
 2. **Restore the file**
    Gesso checks it first, shows what is in it and asks. What was there moves to a folder with the date.
@@ -88,7 +110,9 @@ Mails that were waiting in the backup are dropped, because most of them went out
 - **It says that Gesso is running.** Stop it first. Two programs never use one data folder.
 - **`the backup is damaged or incomplete`** Nothing was changed. Copy the file from the other computer again. If that does not help, take the one before, or one from `backups` in the data folder.
 - **`the disk that holds … is full`** There is no new backup, and nothing was changed. Meanwhile a backup needs room for a second copy of the database in the data folder, and for itself where it is written.
-- **You restored the wrong one.** What was there is in `pre-restore-<date>` in the data folder.
+- **You restored the wrong one.** In the browser: the backup that Gesso made just before is in the list. After a command: what was there is in `pre-restore-<date>` in the data folder.
+- **The file is too large for the web server in front.** Raise its limit for `/api/editor/backups/restore/file`, or copy the file to the server and use the command.
+- **It says that whoever runs this server has closed it to changes.** They used [`gesso switch`](@/run/close.md), and only they open it again.
 - **Saved passwords do not work.** The key is missing or another one. See the table below.
 
 ## With or without the key
@@ -97,8 +121,8 @@ Mail passwords, webhook secrets and addresses, deploy credentials, AI keys, the 
 
 | Restoring | What to do |
 | --- | --- |
-| On the same data directory | Nothing. `gesso restore` keeps the `secret.key` that is there. |
-| On a new machine | Start with the same `GESSO_SECRET`, or put your copy of `secret.key` in the data directory before the first start. |
+| On the same data directory | Nothing. The `secret.key` that is there stays. |
+| On a new machine | Enter the key on the first screen when it asks. Or start with the same `GESSO_SECRET`, or put your copy of `secret.key` in the data directory before the first start. |
 | Without the key | Content, people and settings work. Enter the saved passwords and API keys again. People with two-step sign-in use a recovery code, or a [reset](@/run/lost-access.md#good-to-know) that also turns it off. |
 
 For a self-contained archive, for example one that goes straight into encrypted storage, run `gesso backup --include-key`. A backup made with **Create and download** never contains the key.
@@ -118,20 +142,20 @@ Everything durable is under the data directory (`./data` or `/data`):
 | `imports/` | Uploaded exports until their import is done. **Not in backups.** |
 | `backups/` | Archives created from **Settings → Backups**, those of `gesso backup --dir` if you name this folder, and database copies from before upgrades. |
 | `public/` | The published site. Not in backups: Gesso builds it again from the database. Beside it `.public.gesso-cache`, what each page was made from. While a large change is under way there are also a folder `.public.gesso-new-…` and the mark `.public.gesso-unfinished`. |
-| `pre-restore-<date>/` | What a restore replaced. Delete it once you are happy with the result. |
+| `pre-restore-<date>/` | What a restore replaced, in the browser or with the command. It takes as much room as the site did. Delete it once you are happy with the result. |
 | `gesso.lock` | Held while Gesso runs. |
 
 On Linux and macOS, Gesso gives the data directory mode `0700` and the database files `0600`. If another program reads the published files directly, such as Nginx with its own user, point `--public-dir` at a folder outside the data directory. Two servers cannot use one data directory: the second one stops and says so.
 
 `gesso backup` (and **Settings → Backups → Create and download**) uses SQLite `VACUUM INTO`, so a live WAL database can be snapshotted without stopping the server. The archive is a `.tar.gz` of `gesso.db`, `media/`, and a SHA-256 manifest. While it works there are hidden files with `.gesso-` in their names, in the data folder and beside the archive. They go when it ends or is stopped. If it was killed, the next backup or the next start of Gesso removes them.
 
-Stop Gesso before `gesso restore`; it refuses while a server is using the data directory. What it does:
+Stop Gesso before `gesso restore`; it refuses while a server is using the data directory. The browser does the same work: the server stops for it by itself and starts again. What happens:
 
 1. Unpacks the archive next to your data and checks everything: checksums, paths, symlinks, and that the database opens. Nothing of yours has changed yet.
-2. Shows what the backup contains and asks. Pass `--yes` in scripts.
+2. Shows what the backup contains and asks. Pass `--yes` in scripts. In the browser, a backup of the present state follows here.
 3. Moves the current database and `media/` to `pre-restore-<date>/` and puts the backup in their place. It does not touch `backups/` or any other file.
 
-If the computer loses power in the middle, the next start finishes the job. If a step fails, the finished steps are undone. The public site is rebuilt at the next start.
+If the computer loses power in the middle, the next start finishes the job. If a step fails, the finished steps are undone. When a server that restored from the browser does not start with the backup, it puts back what was there. The public site is rebuilt at the next start.
 
 Restore also reads backups made with an older version; the database is upgraded at the next start. The editor can verify an archive without restoring it.
 

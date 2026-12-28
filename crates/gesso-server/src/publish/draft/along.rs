@@ -337,7 +337,7 @@ impl Desk<'_> {
         let Some(subject) = self.site.find(&item.id) else {
             return Ok((found, BTreeSet::new()));
         };
-        quality(&subject, read.path.is_some(), &mut found);
+        quality(&subject, read.path.is_some(), filled, &mut found);
         let samples = sample_values(&subject.shape.fields, &item.data);
         found.extend(sample_note(samples));
         found.extend(made_up(
@@ -633,8 +633,9 @@ pub(super) fn written(
     // What search engines read has no block.
     let told = seo.iter().filter(|(key, _)| *key != "import");
     let told = told.filter_map(|(_, value)| Some(("", value.as_str()?)));
-    let words = words.chain(told);
-    let (found, nodes) = samples::find(words, None, trade);
+    let words: Vec<_> = words.chain(told).collect();
+    let (found, nodes) = samples::find(words.iter().copied(), None, trade);
+    out.extend((found.as_ref()).and_then(|found| samples::two_hours(found, &words)));
     out.extend(found.map(|found| found.nodes(nodes)));
 }
 

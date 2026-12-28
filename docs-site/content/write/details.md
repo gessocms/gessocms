@@ -18,6 +18,14 @@ group = "Pages and posts"
 3. **Publish the pages that changed**
    Visitors see the old detail until then. The publish panel offers the other pages that changed, too.
 
+## What search engines read
+
+Gesso also tells search engines these details, so that they can show the address and the hours beside your name. They stand in the front page, where visitors do not see them. Write hours as days and times, such as `Tuesday to Saturday, 9:00 to 18:00`. Gesso leaves out what it cannot read for certain. See [Google and sharing](@/write/google.md#what-gesso-writes-by-itself).
+
+## In a ready-made section
+
+A section that you add later, such as **Opening hours**, **Contact** or **How to find us**, comes with these details already in it. Hours that Gesso can read become one line for each group of days. If it cannot, they stay as you wrote them, and you enter the times. If a page still says other hours than yours, from an example, the publish panel names both.
+
 ## When you changed it on one page only
 
 If you change a phone number or a mail address that people can press, and another page still has the old one, **The same elsewhere** names those pages with a link to each. It does not hold you up.

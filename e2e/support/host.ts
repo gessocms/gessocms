@@ -75,8 +75,8 @@ async function inventory(page: Page, picture: string) {
 
 /** Everything on the first screen, up to the sign-in at the new place. */
 async function moveIn(page: Page, archive: string, look: Look, name: string) {
-  await button(page, 'Move a site here from another server').click();
-  await page.getByRole('heading', { name: 'Move a site here' }).waitFor();
+  await button(page, 'Move a site here or restore a backup').click();
+  await page.getByRole('heading', { name: 'Move a site here or restore a backup' }).waitFor();
   await look(name + '-start', page);
   await page.getByLabel('Backup', { exact: true }).setInputFiles(archive);
   await page.getByRole('heading', { name: /^Move .* here\?$/ }).waitFor();
@@ -182,6 +182,68 @@ export async function moveAndBack(browser: Browser, bin: string, look: Look = as
     }));
   } finally {
     for (const context of contexts) await context.close();
+    rmSync(files, { recursive: true, force: true });
+  }
+}
+
+export interface Restored {
+  /** Addresses of the pages: after the backup and a change, after restoring it, and after restoring what was there before that. */
+  pages: string[][];
+  /** What the dialog says before anything happens. */
+  said: string;
+  /** After a wrong password. */
+  refused: string;
+  errors: string[];
+}
+
+/** On a server with nothing on it: a backup, a change, back to the backup in the browser, and back to the change from a file. */
+export async function restoreHere(browser: Browser, base: string, look: Look = async () => {}): Promise<Restored> {
+  const files = mkdtempSync(join(tmpdir(), 'gesso-restoring-'));
+  const errors: string[] = [];
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+  try {
+    const page = await visit(context, base);
+    page.on('pageerror', (error) => errors.push(error.message));
+    await call(page, 'POST', '/api/auth/setup', OWNER);
+    const titles = async () => (await call<{ pages: { slug: string }[] }>(page, 'GET', '/api/editor/pages')).pages.map((p) => `/${p.slug}`).sort();
+    await call(page, 'POST', '/api/editor/pages', { title: 'Home', slug: '', starter: 'blank' });
+    await call(page, 'POST', '/api/editor/backups', {});
+    await call(page, 'POST', '/api/editor/pages', { title: 'Later', slug: 'later' });
+    const pages = [await titles()];
+    await page.goto(`${base}/editor/?tab=Backups`);
+    await look('list', page);
+    await page.getByRole('button', { name: /^Restore the backup from/ }).click();
+    const dialog = page.getByRole('dialog');
+    const password = dialog.getByLabel('Your password');
+    await password.fill('not-the-password');
+    const said = await dialog.innerText();
+    await look('dialog', page);
+    await button(dialog, 'Restore the whole site').click();
+    const refused = await dialog.getByRole('alert').innerText();
+    await look('refused', page);
+    await password.fill(OWNER.password);
+    await button(dialog, 'Restore the whole site').click();
+    await dialog.getByText('The server starts again').waitFor();
+    await look('away', page);
+    await page.getByRole('heading', { name: 'Welcome back' }).waitFor({ timeout: 60_000 });
+    await signIn(page, OWNER.password);
+    pages.push(await titles());
+
+    // The newest of the two is what was there before.
+    await page.goto(`${base}/editor/?tab=Backups`);
+    await page.getByRole('button', { name: /^Restore the backup from/ }).nth(1).waitFor();
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Download' }).first().click()]);
+    const path = join(files, 'now.tar.gz');
+    await download.saveAs(path);
+    await page.getByLabel('Backup to restore').setInputFiles(path);
+    await password.fill(OWNER.password);
+    await button(dialog, 'Restore the whole site').click();
+    await page.getByRole('heading', { name: 'Welcome back' }).waitFor({ timeout: 60_000 });
+    await signIn(page, OWNER.password);
+    pages.push(await titles());
+    return { pages, said, refused, errors };
+  } finally {
+    await context.close();
     rmSync(files, { recursive: true, force: true });
   }
 }

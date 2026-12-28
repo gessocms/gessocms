@@ -9,6 +9,7 @@
 
 mod dated;
 pub(crate) mod erase;
+pub(crate) mod here;
 #[cfg(test)]
 mod http_tests;
 pub(crate) mod restore;
