@@ -22,7 +22,7 @@ use axum::response::Response;
 use axum::routing::get;
 use axum::{Extension, Router};
 use gesso_core::content::Site;
-use gesso_core::roles::Permission;
+use gesso_core::roles::{Permission, Role};
 use gesso_db::DbError;
 use serde::Deserialize;
 use sqlx::SqlitePool;
@@ -124,14 +124,25 @@ fn write_texts(path: &Path, mut steps: mpsc::Receiver<Step>) -> io::Result<()> {
     file.into_inner().map_err(|e| e.into_error())?.sync_data()
 }
 
+/// Whether whoever takes it along may see what only owners see: code from other
+/// services.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Everything(bool);
+
 /// Read all of `site`. Unfinished files are kept in `spool` and go with the result.
-async fn pack(pool: &SqlitePool, site: &Site, media: &Path, spool: &Path) -> Done<Pack> {
+async fn pack(
+    pool: &SqlitePool,
+    site: &Site,
+    media: &Path,
+    spool: &Path,
+    all: Everything,
+) -> Done<Pack> {
     let (texts, _) = create_spool(spool).await?;
     let (files, _) = create_spool(spool).await?;
     let (tx, rx) = mpsc::channel(8);
     let path = texts.path().to_path_buf();
     let writer = tokio::task::spawn_blocking(move || write_texts(&path, rx));
-    let read = read::all(pool, site, media, Texts(tx), files.path()).await;
+    let read = read::all(pool, site, media, all, Texts(tx), files.path()).await;
     let written = writer.await.map_err(io::Error::other)?;
     // Why the thread stopped says more than that it did.
     written?;
@@ -194,7 +205,8 @@ async fn download(
     let site = crate::publish::resolve_site(&state.pool, ask.site.as_deref()).await;
     let site = site.map_err(|_| ApiError::not_found())?;
     let (media, spool) = (state.config.media_dir(), &state.media.spool_dir);
-    let packed = pack(&state.pool, &site, &media, spool).await;
+    let all = Everything(user.0.role == Role::Owner);
+    let packed = pack(&state.pool, &site, &media, spool, all).await;
     let packed = packed.map_err(|e| {
         tracing::error!(error = %e, "packing the content failed");
         ApiError::internal()
@@ -319,7 +331,14 @@ async fn export(
         _ => of_out(e),
     })?;
     let mut partial = Partial(Some(out.clone()));
-    let packed = pack(&pool, &site, &config.media_dir(), &config.uploads_dir()).await?;
+    let packed = pack(
+        &pool,
+        &site,
+        &config.media_dir(),
+        &config.uploads_dir(),
+        Everything(true),
+    )
+    .await?;
     pool.close().await;
     let counts = packed.counts.clone();
     let file = Until(BufWriter::new(file), Arc::clone(gone));

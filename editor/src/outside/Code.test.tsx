@@ -81,3 +81,10 @@ it('says when scripts of the pages do not run beside the editor', async () => {
   await show();
   expect(box.querySelector('[role=note]')!.textContent).toContain('These scripts do not run now');
 });
+
+it('says to whom the code belongs, for somebody who is no owner', async () => {
+  stored = { on: true, embeds: [{ id: letter.id, name: 'Newsletter' }] } as unknown as typeof stored;
+  act(() => render(<OutsideCode siteId="site" />, box));
+  await vi.waitFor(() => expect(box.textContent).toContain('Only an owner can see the code and change it.'));
+  expect(box.querySelector('form')).toBeNull();
+});

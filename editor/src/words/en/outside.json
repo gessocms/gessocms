@@ -21,6 +21,7 @@
   "words.on_a_page_you_find": "On a page, you find each of these in the list of blocks to add. It stands in a frame that cannot read or change your page.",
   "words.one_host_in_each_line": "One host in each line. Then paste the script under Design, Icon and web font, Code for the head of every page.",
   "words.one_in_each_line_such": "One in each line, such as js.example.com. The service names them in its help. All others are blocked.",
+  "words.only_an_owner_sees_it": "Only an owner can see the code and change it. You can place on a page what they let in.",
   "words.remove": "Remove",
   "words.remove_2": "Remove {name}",
   "words.save": "Save",

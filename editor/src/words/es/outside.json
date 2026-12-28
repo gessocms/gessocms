@@ -87,6 +87,10 @@
     "One in each line, such as js.example.com. The service names them in its help. All others are blocked.",
     "Uno en cada línea, como js.example.com. El servicio los indica en su ayuda. Todos los demás se bloquean."
   ],
+  "words.only_an_owner_sees_it": [
+    "Only an owner can see the code and change it. You can place on a page what they let in.",
+    "Solo un propietario puede ver el código y cambiarlo. Tú puedes poner en una página lo que haya permitido."
+  ],
   "words.remove": [
     "Remove",
     "Quitar"

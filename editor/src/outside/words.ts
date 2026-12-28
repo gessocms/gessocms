@@ -31,6 +31,7 @@ export const words = {
   pagesHosts: t('outside.words.hosts_of_these_scripts'),
   pagesHint: t('outside.words.one_host_in_each_line'),
   beside: t('outside.words.these_scripts_do_not_run'),
+  owners: t('outside.words.only_an_owner_sees_it'),
   save: t('outside.words.save'),
   saving: t('outside.words.saving'),
   unsaved: t('outside.words.unsaved_changes'),

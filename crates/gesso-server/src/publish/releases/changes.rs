@@ -54,12 +54,14 @@ fn map_of(look: &Appearance) -> Map<String, Value> {
     json!(look).as_object().cloned().unwrap_or_default()
 }
 
-/// The parts of the look that `after` has another value for.
+/// The parts of the look that `after` has another value for. Code from other
+/// services is none of them: only an owner changes it, and at once.
 fn moved(before: &Map<String, Value>, after: &Map<String, Value>) -> Vec<String> {
     let mut names: Vec<String> = before
         .keys()
         .chain(after.keys())
-        .filter(|key| *key != "revision" && before.get(*key) != after.get(*key))
+        .filter(|key| !matches!(key.as_str(), "revision" | "code"))
+        .filter(|key| before.get(*key) != after.get(*key))
         .cloned()
         .collect();
     names.sort();

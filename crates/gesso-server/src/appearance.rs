@@ -148,6 +148,19 @@ pub(crate) struct Appearance {
     several: bool,
 }
 
+/// The document as the editor gets it, in every answer that has all of it. Code
+/// from other services is for owners, on a screen of its own.
+#[derive(Serialize)]
+#[serde(transparent)]
+struct Shown(Appearance);
+
+impl From<Appearance> for Shown {
+    fn from(mut doc: Appearance) -> Self {
+        doc.code = None;
+        Self(doc)
+    }
+}
+
 /// Where the web font's files come from.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1088,16 +1101,14 @@ pub(crate) async fn make_parts(pool: &SqlitePool) -> Result<(), DbError> {
     Ok(())
 }
 
-async fn read(State(s): State<AppState>, Path(id): Path<String>) -> Res<Json<Appearance>> {
+async fn read(State(s): State<AppState>, Path(id): Path<String>) -> Res<Json<Shown>> {
     let mut doc = load_site(&s, &id).await?;
     let mut conn = s.pool.acquire().await.map_err(DbError::from)?;
-    // On a screen of its own, and long.
-    doc.code = None;
     doc.offline = !crate::home::is_public(&mut conn, &id).await?;
     doc.several = gesso_db::translations::languages_in(&mut conn, &id)
         .await?
         .several();
-    Ok(Json(doc))
+    Ok(Json(doc.into()))
 }
 impl Appearance {
     /// Normalize a change before it is stored. `trusted` people may also change
@@ -1285,13 +1296,13 @@ async fn save(
     ClientIp(ip): ClientIp,
     bypass: Bypass,
     Wire(mut doc): Wire<Appearance>,
-) -> Res<Json<Appearance>> {
+) -> Res<Json<Shown>> {
     user.require(Permission::ManageAppearance)?;
     let removed = prepare(&s, &user, &id, &mut doc).await?;
     let (mut doc, owed) = commit(&s, &user, ip, Some(&bypass), &id, doc).await?;
     owed.pay().await;
     doc.removed = removed;
-    Ok(Json(doc))
+    Ok(Json(doc.into()))
 }
 
 /// Returns the tags that were left out.
@@ -1440,7 +1451,7 @@ async fn store_webfont_again(
     Path(id): Path<String>,
     Extension(user): Extension<AuthUser>,
     ClientIp(ip): ClientIp,
-) -> Res<Json<Appearance>> {
+) -> Res<Json<Shown>> {
     user.require(Permission::ManageAppearance)?;
     let mut doc = load_site(&s, &id).await?;
     if doc.webfont_href().is_none() {
@@ -1450,7 +1461,7 @@ async fn store_webfont_again(
     // Pages look the same, so there is nothing to approve.
     let (doc, owed) = commit(&s, &user, ip, None, &id, doc).await?;
     owed.pay().await;
-    Ok(Json(doc))
+    Ok(Json(doc.into()))
 }
 
 async fn load_site(s: &AppState, id: &str) -> Res<Appearance> {
