@@ -145,6 +145,10 @@ pub(crate) async fn page_of(
         let built = section.build(&has.texts(section), std::iter::empty());
         children.push(built.map_err(|_| ApiError::internal())?);
     }
+    // It says more about the page that this one is.
+    if let Some(first) = children.first_mut() {
+        without_link(first, "/about");
+    }
     if let Some(heading) = children.first_mut().and_then(first_heading) {
         heading.props.insert("text".into(), json!(title));
         heading.props.insert("level".into(), json!(1));
@@ -166,6 +170,14 @@ fn first_heading(node: &mut Node) -> Option<&mut Node> {
         return Some(node);
     }
     node.children.iter_mut().find_map(first_heading)
+}
+
+fn without_link(node: &mut Node, to: &str) {
+    let leads = |child: &Node| child.props.get("href").is_some_and(|href| href == to);
+    node.children.retain(|child| !leads(child));
+    for child in &mut node.children {
+        without_link(child, to);
+    }
 }
 
 /// The address of a link with this detail.

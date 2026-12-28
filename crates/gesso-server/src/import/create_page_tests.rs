@@ -748,6 +748,8 @@ async fn pages_for_common_purposes_begin_with_ready_made_sections() {
         let title = json!({ "text": "What we call it", "level": 1, "look": "title" });
         assert_eq!(titles, [&title], "{kind}");
         assert!(all.iter().any(|n| n["kind"] == has), "{kind}");
+        let itself = all.iter().any(|n| n["props"]["href"] == "/about");
+        assert!(!itself, "{kind} leads to a page about this one");
         let sections: Vec<_> = all.iter().filter(|n| n["kind"] == "section").collect();
         assert!(sections.len() > 1, "{kind}");
         for section in sections {

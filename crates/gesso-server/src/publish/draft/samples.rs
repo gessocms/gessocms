@@ -46,6 +46,8 @@ struct Book {
     around: HashMap<u64, Bits>,
     /// Address of a picture in the library → its place in `known`.
     pictures: HashMap<String, usize>,
+    /// Places in `known` of the opening hours.
+    hours: Vec<usize>,
     /// Telephone numbers, hours and addresses. Whoever writes a sentence around
     /// one has still not given the real one.
     facts: Vec<Sample>,
@@ -67,6 +69,9 @@ pub(crate) struct Trade {
     from: Bits,
     /// When the site was made, with everything that came with the starter.
     begun: Option<i64>,
+    /// The hours of an example that are the site's own too, as places in
+    /// `Book::hours`: many a shop is open from 9:00 to 18:00.
+    own_hours: Bits,
 }
 
 /// What was made this close together came in one go.
@@ -106,7 +111,32 @@ impl Trade {
             words: if *trade { *bit } else { 0 },
             from: *bit,
             begun: made_at(site),
+            own_hours: 0,
         })
+    }
+
+    /// The same for somebody who gave these opening hours.
+    pub(crate) fn open_at(mut self, hours: &str) -> Self {
+        for (at, bit) in BOOK.hours.iter().zip((0..Bits::BITS).map(|n| 1 << n)) {
+            if hours.contains(&BOOK.known[*at].sample.text) {
+                self.own_hours |= bit;
+            }
+        }
+        self
+    }
+
+    fn is_own(self, sample: &Sample) -> bool {
+        let same = |(n, at): (usize, &usize)| {
+            self.own_hours >> n & 1 == 1 && BOOK.known[*at].sample.text == sample.text
+        };
+        self.own_hours != 0
+            && sample.what == Fact::Hours
+            && BOOK
+                .hours
+                .iter()
+                .enumerate()
+                .take(Bits::BITS as usize)
+                .any(same)
     }
 
     pub(crate) fn is_chosen(self) -> bool {
@@ -161,6 +191,7 @@ static BOOK: LazyLock<Book> = LazyLock::new(|| {
         named: Vec::new(),
         around: HashMap::new(),
         pictures: HashMap::new(),
+        hours: Vec::new(),
         facts: Vec::new(),
         starters: HashMap::new(),
         sections: 0,
@@ -204,6 +235,8 @@ static BOOK: LazyLock<Book> = LazyLock::new(|| {
         book.sections |= bit;
         bit <<= 1;
     }
+    let hours = |at: &usize| book.known[*at].sample.what == Fact::Hours;
+    book.hours = (0..book.known.len()).filter(hours).collect();
     // A long text comes before one that it contains.
     book.facts
         .sort_by_key(|sample| std::cmp::Reverse(sample.text.len()));
@@ -384,7 +417,7 @@ pub(crate) fn places<'a>(
                 sample,
                 holds: true,
             };
-            if !is_one && !facts.contains(&one) {
+            if !is_one && !trade.is_own(&one.sample) && !facts.contains(&one) {
                 facts.push(one);
             }
         }
@@ -403,7 +436,9 @@ pub(crate) fn places<'a>(
     found.retain(|(place, _, at)| {
         let Known { sample, from } = &book.known[*at];
         let told = sample.what == Fact::Text && pictures.contains(&(*place, sample.text.as_str()));
-        !told && (is_long(&sample.text) || trade.may_hold(*from, place, &around))
+        !told
+            && !trade.is_own(sample)
+            && (is_long(&sample.text) || trade.may_hold(*from, place, &around))
     });
     let of = |(place, text, at): (&'a str, &'a str, usize)| {
         let Known { sample, from } = &book.known[at];
@@ -567,6 +602,7 @@ mod tests {
         words: 0,
         from: 0,
         begun: None,
+        own_hours: 0,
     };
 
     fn message(texts: &[&str]) -> Option<String> {
@@ -622,6 +658,12 @@ mod tests {
         assert_eq!(nodes, ["time", "own"]);
         assert_eq!(said(&section[1..]), None);
         assert_eq!(said(&[own]), None);
+
+        // Who gave these hours as their own has nothing left of the example.
+        let open = |hours: &str| find([section[2]].into_iter(), None, NONE.open_at(hours)).0;
+        assert!(open("Monday to Friday, 9:00 to 18:00").is_none());
+        assert!(open("Monday to Friday, 8:00 to 17:00").is_some());
+        assert!(BOOK.hours.len() <= Bits::BITS as usize);
     }
 
     /// A price that people chose themselves is nobody's sample.

@@ -595,10 +595,14 @@ impl Site {
             Some(near) => near.opens(folder) == Some(true),
             None => titles.contains_key(folder),
         });
+        let trade = super::whole::Trade::of(found.starter(), &found.id);
+        let mut conn = pool.acquire().await.map_err(DbError::from)?;
+        let trade = crate::start::own_hours(&mut conn, trade, &site_id).await?;
+        drop(conn);
         let mut site = Self {
             id: site_id,
             voices,
-            trade: super::whole::Trade::of(found.starter(), &found.id),
+            trade,
             render: RenderSite {
                 feeds,
                 search: origin::searchable(&found),

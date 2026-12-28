@@ -84,7 +84,7 @@ impl Unsaid {
 pub(crate) async fn trade_in(conn: &mut SqliteConnection, site: &str) -> Result<Trade, DbError> {
     let found = sites::get_in(conn, site).await?;
     let starter = found.as_ref().and_then(|site| site.starter());
-    Ok(Trade::of(starter, site))
+    crate::start::own_hours(conn, Trade::of(starter, site), site).await
 }
 
 fn examples(doc: &Doc, trade: Trade) -> Vec<(Fact, String)> {

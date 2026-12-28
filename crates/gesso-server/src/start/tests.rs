@@ -151,6 +151,36 @@ async fn three_facts_go_everywhere_in_a_local_business() {
     assert_eq!(now.matches(map).count(), 1);
 }
 
+/// The ready-made section with the opening hours says the same time as many a
+/// shop. Whoever gave it as their own is not asked for it again.
+#[tokio::test]
+async fn hours_that_an_example_has_too_are_ones_own_once_they_are_given() {
+    let (_app, owner) = of("local-business").await;
+    let page = |slug: &str| json!({ "title": "Find us", "slug": slug, "layout": "contact" });
+    let hours = |checks: &Value| {
+        let found = checks["findings"].as_array().unwrap().iter();
+        let samples = found.filter_map(|f| f["samples"].as_array()).flatten();
+        samples.filter(|sample| sample["what"] == "hours").count()
+    };
+    let checks = |made: Value| {
+        let owner = &owner;
+        async move {
+            let path = format!("/pages/{}/checks", made["id"].as_str().unwrap());
+            owner.get(&path).await.expect(200).json()
+        }
+    };
+    let made = owner.post("/pages", page("before")).await.expect(201);
+    assert_eq!(hours(&checks(made.json()).await), 2);
+
+    let was = "Tuesday to Saturday, 9:00 to 18:00";
+    let own = json!({ "what": "hours", "was": was, "now": "Monday to Friday, 9:00 to 18:00" });
+    let filled = owner.post("/sites/s/start/facts", json!({ "facts": [own] }));
+    filled.await.expect(200);
+    let made = owner.post("/pages", page("after")).await.expect(201).json();
+    assert!(made["root"].to_string().contains("9:00 to 18:00"));
+    assert_eq!(hours(&checks(made).await), 0);
+}
+
 /// What the check before publishing calls made up is what this list says.
 #[tokio::test]
 async fn every_starter_says_what_is_made_up_on_its_pages() {

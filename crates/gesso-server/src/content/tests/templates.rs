@@ -436,3 +436,40 @@ async fn a_kit_brings_the_pages_that_show_its_items() {
     let work = desk.owner.post("/sites/s/collections", kit).await;
     assert!(work.expect(201).json()["template_page_id"].is_string());
 }
+
+/// The header of a starter begins at the gutter, and so do these pages. A
+/// design made for items that are there already looks like they did without it.
+#[tokio::test]
+async fn pages_of_a_new_collection_begin_where_the_header_does() {
+    let desk = Desk::new().await;
+    let kit = json!({ "name": "News", "kit": "posts", "pages": true, "route": "news" });
+    let made = desk.owner.post("/sites/s/collections", kit).await;
+    let news = made.expect(201).json();
+    let design = news["template_page_id"].as_str().unwrap().to_owned();
+    let page = |id: String| {
+        let owner = &desk.owner;
+        async move {
+            let page = owner.get(&format!("/pages/{id}")).await;
+            page.expect(200).json()["root"]["children"][0].to_string()
+        }
+    };
+    let all = desk.owner.get("/pages").await.expect(200).json();
+    let all = all["pages"].as_array().unwrap().iter();
+    let list = id(all.clone().find(|page| page["slug"] == "news").unwrap());
+    for id in [design, list] {
+        let first = page(id).await;
+        assert!(first.contains("var(--site-gutter)"), "{first}");
+        assert!(!first.contains("0 auto"), "{first}");
+        assert!(first.contains("\"look\":\"title\""), "{first}");
+    }
+
+    let posts = posts(&desk).await;
+    let path = format!("/collections/{posts}/templates");
+    let made = desk.owner.post(&path, json!({})).await.expect(201).json();
+    let first = page(id(&made)).await;
+    assert!(
+        first.contains("64px 24px") && first.contains("0 auto"),
+        "{first}"
+    );
+    assert!(!first.contains("--site-gutter"), "{first}");
+}

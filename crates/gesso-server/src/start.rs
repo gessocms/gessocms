@@ -153,7 +153,9 @@ async fn ids(conn: &mut SqliteConnection, site: &str, kind: &str) -> Result<Vec<
 
 async fn trade(conn: &mut SqliteConnection, site: &str) -> Res<Trade> {
     let site = (sites::get_in(conn, site).await?).ok_or_else(ApiError::not_found)?;
-    Ok(Trade::of(site.starter(), &site.id))
+    own_hours(conn, Trade::of(site.starter(), &site.id), &site.id)
+        .await
+        .map_err(Into::into)
 }
 
 async fn read(conn: &mut SqliteConnection, site: &str, me: &str) -> Res<Start> {
@@ -321,6 +323,19 @@ async fn last_fill(
         return Ok(None);
     };
     Ok(Some((id, serde_json::from_str(&places)?)))
+}
+
+/// `trade` for a site that gave its own opening hours: they are no example,
+/// also when one has the same.
+pub(crate) async fn own_hours(
+    conn: &mut SqliteConnection,
+    trade: Trade,
+    site: &str,
+) -> Result<Trade, DbError> {
+    let own = last_fill(conn, site).await?.map(|(_, last)| last.own);
+    let own = own.unwrap_or_default().into_iter();
+    let given = own.filter(|put| put.sample.what == Fact::Hours && put.now != put.sample.text);
+    Ok(given.fold(trade, |trade, put| trade.open_at(&put.now)))
 }
 
 /// One's own details, each once, as long as the site still says them: a ready-made
