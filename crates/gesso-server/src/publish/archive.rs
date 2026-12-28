@@ -12,7 +12,7 @@
 use super::out_dir;
 use super::PublishError;
 use crate::auth::AuthUser;
-use crate::http::{ApiError, AppState, Download};
+use crate::http::{ApiError, AppState};
 use crate::site::{is_copy, Export};
 use axum::body::{Body, Bytes};
 use axum::extract::State;
@@ -207,24 +207,37 @@ async fn download(
         None,
     )
     .await?;
-    let mut res = Response::new(zip_body(site, held));
+    // `held` goes last: whoever has the whole file may ask for the next one.
+    let body = stream((site, held), |(site, _), out| write_zip(site, out));
+    Ok(attachment(body, "gesso-site.zip"))
+}
+
+/// A ZIP to keep as `name`, which holds nothing but letters, digits, `-` and `.`.
+pub(crate) fn attachment(body: Body, name: &str) -> Response {
+    let mut res = Response::new(body);
     let h = res.headers_mut();
     h.insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/zip"),
     );
+    let disposition = format!("attachment; filename=\"{name}\"");
+    let disposition = HeaderValue::from_str(&disposition);
     h.insert(
         header::CONTENT_DISPOSITION,
-        HeaderValue::from_static("attachment; filename=\"gesso-site.zip\""),
+        disposition.unwrap_or(HeaderValue::from_static("attachment")),
     );
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    Ok(res)
+    res
 }
 
 const CHUNK: usize = 64 * 1024;
 
-/// Pack on a blocking thread that waits whenever the download is slower.
-fn zip_body(site: Snapshot, held: Download) -> Body {
+/// What `write` writes, on a thread that waits whenever the download is slower.
+/// `from` is let go of before the download ends.
+pub(crate) fn stream<T: Send + 'static>(
+    from: T,
+    write: impl FnOnce(&T, Chunks) -> io::Result<()> + Send + 'static,
+) -> Body {
     let (tx, rx) = mpsc::channel::<io::Result<Bytes>>(8);
     tokio::task::spawn_blocking(move || {
         let out = Chunks {
@@ -233,14 +246,13 @@ fn zip_body(site: Snapshot, held: Download) -> Body {
         };
         // An error ends the response early, so the browser reports a failed
         // download instead of keeping half an archive.
-        if let Err(e) = write_zip(&site, out) {
+        if let Err(e) = write(&from, out) {
             if e.kind() != io::ErrorKind::BrokenPipe {
                 tracing::error!(error = %e, "site download failed");
             }
             let _ = tx.blocking_send(Err(e));
         }
-        // Before `tx`: whoever has the whole file may ask for the next one.
-        drop((site, held));
+        drop(from);
     });
     Body::from_stream(ReceiverStream::new(rx))
 }
@@ -264,7 +276,7 @@ fn write_zip(site: &Snapshot, out: Chunks) -> io::Result<()> {
     zip.finish().map_err(io::Error::other)?.into_inner().flush()
 }
 
-struct Chunks {
+pub(crate) struct Chunks {
     tx: mpsc::Sender<io::Result<Bytes>>,
     buf: Vec<u8>,
 }

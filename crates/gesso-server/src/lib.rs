@@ -66,6 +66,7 @@ pub mod startup;
 mod stream;
 mod subject;
 mod suggest;
+mod takeout;
 mod template_files;
 pub mod templates;
 #[cfg(test)]
@@ -86,6 +87,7 @@ pub async fn run(mut config: Config) -> Result<(), Box<dyn std::error::Error>> {
     match config.command.take() {
         Some(config::Command::Publish(args)) => publish::run_cli(&config, args).await,
         Some(config::Command::Backup(args)) => backup::run_cli(&config, args).await,
+        Some(config::Command::Export(args)) => takeout::run_cli(&config, args).await,
         Some(config::Command::Restore(args)) => backup::restore::run_cli(&config, args).await,
         Some(config::Command::ResetOwner(args)) => auth::reset_owner(&config, args).await,
         Some(config::Command::Erase(args)) => backup::erase::run_cli(&config, &args),

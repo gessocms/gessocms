@@ -5,6 +5,9 @@ mod columns;
 mod fetch;
 mod fuzz;
 mod ghost;
+// The commands of the guides are for bash.
+#[cfg(unix)]
+mod guides;
 mod markdown;
 mod nesting;
 mod plan;

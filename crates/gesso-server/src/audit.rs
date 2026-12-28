@@ -141,6 +141,7 @@ const CATEGORIES: &[(&str, &[&str])] = &[
             "site.policy",
             "site.mail",
             "site.metrics",
+            "updates.check",
             "appearance.*",
             "extension.*",
             "webhook.*",
@@ -166,6 +167,7 @@ const CATEGORIES: &[(&str, &[&str])] = &[
         "data",
         &[
             "site.export",
+            "content.export",
             "form.export",
             "item.export",
             "form.submissions.*",

@@ -66,7 +66,7 @@ fn make_env(dir: &Path, host: &[&str]) -> Output {
 /// what it takes, and there is a way for less.
 #[test]
 fn a_page_that_lets_people_build_says_what_it_needs() {
-    let mut pages = vec!["README.md".to_owned(), "website/src/page.mjs".to_owned()];
+    let mut pages = vec!["README.md".to_owned()];
     for entry in fs::read_dir(Path::new(REPO).join("docs-site/content/run")).unwrap() {
         let name = entry.unwrap().file_name().into_string().unwrap();
         pages.push(format!("docs-site/content/run/{name}"));
@@ -88,7 +88,14 @@ fn a_page_that_lets_people_build_says_what_it_needs() {
             found.push(page);
         }
     }
-    assert!(found.len() >= 5, "{found:?}");
+    assert!(found.len() >= 4, "{found:?}");
+    // The website shows the commands from one file, and its words from one for each language.
+    assert!(read("website/src/page.mjs").contains("cargo build --release"));
+    for language in ["en", "pt-BR", "es"] {
+        let words = read(&format!("website/src/words/{language}.mjs"));
+        let note = words.lines().find(|line| line.contains("buildNote:"));
+        assert!(note.unwrap().contains("8 GB"), "{language}");
+    }
 
     let lean = read("deploy/lean.toml");
     assert!(lean.contains("lto = \"thin\""));

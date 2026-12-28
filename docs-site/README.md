@@ -22,7 +22,7 @@ When a page or a heading is renamed or removed, its old address goes into `stati
 
 `node docs-site/scripts/pictures.mjs` in the main folder starts `target/debug/gesso`, carries out the steps of the pages in a browser, and takes every picture in light and dark. It stops at a step that does not work. Names after the command take only those pictures. It needs the packages of `e2e/` and the editor built into the program.
 
-A page names its picture in its head, with what it shows (`picture`) and the line below it (`caption`), both under `[extra]`. It stands where the page says `<!-- picture -->`. Its file is `static/pictures/<folder>-<page>-light.webp`, and `-dark` for the dark one. A picture that is not there ends the build.
+A page names its picture in its head, with what it shows (`picture`) and the line below it (`caption`), both under `[extra]`. It stands where the page says `<!-- picture -->`. Its file is `static/pictures/<folder>-<page>-light.webp`, and `-dark` for the dark one. Those with `-phone-` show the part that matters, 480 pixels wide, because nobody can read the whole window on a phone. The script finds that part itself; `near` names another one. `node assets/pictures.mjs` takes these pictures and those of the website. A picture that is not there ends the build.
 
 ## What is checked
 
@@ -30,7 +30,8 @@ A page names its picture in its head, with what it shows (`picture`) and the lin
 | --- | --- |
 | `zola build` | a wrong link to a page or a heading, a missing picture |
 | `python3 .github/scripts/check-docs-links.py` | links and sections in the files, old addresses, pictures nobody uses |
-| `node .github/scripts/check-docs-search.mjs docs-site/public` | headings that are not in All topics, and words that the search has to find |
+| `node .github/scripts/check-docs-search.mjs docs-site/public` | headings that are not in All topics, and words that the search has to find. `.github/scripts/docs-questions.txt` lists what people ask, with the page that answers |
+| `node scripts/look.mjs <folder> <port>` | on a phone and on a desk: words or pictures too small to read, boxes that the keyboard cannot reach or scroll, contrast. The script says how to build the folder |
 | `cargo test -p gesso --test docs` | commands and requests that do not work |
 | `npm test` in `packages/client` | the programs in the pages about the client and webhooks |
 
@@ -41,6 +42,6 @@ Commands in a page are blocks with `sh`. The test runs them from top to bottom i
 ## The rest
 
 - Markdown is not read as a template (`skip_content_templating`), so examples stay as they are.
-- The search is `static/search.js` and `static/find.mjs`, over the index that Zola writes. It asks no other server. Cloudflare Web Analytics is the only script from elsewhere.
+- The search is `static/search.js` and `static/find.mjs`, over the index that Zola writes. Pages of Write and Run come before Build. `find.mjs` also holds the everyday words that the docs do not use; when somebody does not find a page, add their question to the list and their word there. It asks no other server. Cloudflare Web Analytics is the only script from elsewhere.
 - `favicon.*`, `wordmark*.svg` and `og.png` are written by `assets/brand/make.mjs`. Change them there.
 - `docs/ARCHITECTURE.md` decides if it and `content/build/inside.md` disagree.

@@ -86,6 +86,10 @@ Tags, releases and images are published by the maintainer only.
    `Cargo.lock` follows, and rename "Unreleased" in `CHANGELOG.md` to the
    version and date, with a new empty "Unreleased" above it. The release fails
    without such a section.
+   Does it close a security hole? Then it needs a part `### Security`, with exactly
+   that name. The daily check of Gesso and people with a feed reader find the fix
+   by it: `https://github.com/gessocms/gessocms/releases.atom`. The check does not
+   show pre-releases. Its address comes from `repository` in `Cargo.toml`.
 3. `bash .github/scripts/check-release.sh`
 4. After the merge, tag that commit: `git tag -s v0.1.0 && git push origin v0.1.0`.
    A commit that is not on `main` is refused.

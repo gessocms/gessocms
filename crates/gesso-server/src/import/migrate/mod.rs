@@ -19,6 +19,8 @@ mod ghost;
 mod infer;
 mod json;
 mod markdown;
+#[cfg(test)]
+pub(crate) use markdown::front_of;
 mod markup;
 mod notes;
 mod pieces;
@@ -37,6 +39,7 @@ mod xml;
 
 pub use blocks::MAX_BLOCK;
 pub use bundle::*;
+pub(crate) use feed::releases;
 pub use fetch::{
     downloads, fetch, fetch_document, unpack, Download, FetchError, FetchOptions, FileResult,
     MaxFile, OnProgress, Progress, Stored,

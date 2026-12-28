@@ -7,7 +7,7 @@ import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } 
 import { fileURLToPath } from 'node:url';
 import { wordmark } from '../../assets/brand/mark.mjs';
 import { INK, still } from '../../editor/src/auth/brushShape.ts';
-import { home, missing, plain as words } from '../src/page.mjs';
+import { home, LANGUAGES, missing, plain as words } from '../src/page.mjs';
 
 const at = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 const read = (path) => JSON.parse(readFileSync(at(path), 'utf8'));
@@ -47,8 +47,13 @@ const stamp = (name) => {
   return `/${to}`;
 };
 /** A picture in the look of the reader's device, in two sizes. Where the screen is too narrow to read it there is one of a phone or a tablet. */
-function picture(name, alt, { phone, phoneSizes = '92vw', tablet, sizes, eager }) {
+function picture(name, alt, { phone, phoneSizes = '92vw', tablet, sizes, eager, plain }) {
   const files = (id) => `${stamp(`${id}-small`)} ${size(`${id}-small`)[0]}w, ${stamp(id)} ${size(id)[0]}w`;
+  // What looks the same by day and by night, such as an example site, is there once.
+  if (plain) {
+    const [width, height] = size(`${name}-small`);
+    return `<img src="${stamp(`${name}-small`)}" srcset="${files(name)}" sizes="${sizes}" width="${width}" height="${height}" alt="${alt}" loading="lazy" decoding="async">`;
+  }
   const [width, height] = size(`${name}-light-small`);
   const source = (id, media, wide) => {
     const [w, h] = size(`${id}-small`);
@@ -61,16 +66,21 @@ function picture(name, alt, { phone, phoneSizes = '92vw', tablet, sizes, eager }
 
 const plain = (svg, more) => svg.replace(/\n\s*/g, '').replace('<svg ', `<svg ${more} `);
 const data = {
-  site, speed: read('data/speed.json'), hash, picture,
+  site, speed: read('data/speed.json'), examples: read('data/examples.json'), hash, picture,
   // In the colors of the page around them.
   wordmark: plain(wordmark('currentColor'), 'aria-hidden="true"').replace(/ role="img" aria-label="[^"]*"/, '').replace(/<title>.*?<\/title>/, ''),
   brush: plain(still(), '').replaceAll(`stroke="${INK}"`, 'stroke="currentColor"'),
 };
-writeFileSync(out + 'index.html', home(data));
-writeFileSync(out + '404.html', missing(data));
+for (const t of LANGUAGES) {
+  mkdirSync(out + t.path, { recursive: true });
+  writeFileSync(`${out}${t.path}index.html`, home({ ...data, t }));
+  // Cloudflare sends the one that is nearest to the address.
+  writeFileSync(`${out}${t.path}404.html`, missing({ ...data, t }));
+}
 writeFileSync(out + 'llms.txt', words(data));
 writeFileSync(out + 'robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${site.url}/sitemap.xml\n`);
-writeFileSync(out + 'sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${site.url}/</loc></url></urlset>\n`);
+writeFileSync(out + 'sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${LANGUAGES.map(({ path }) => `<url><loc>${site.url}${path}</loc></url>`).join('')}</urlset>\n`);
+cpSync(at('examples'), `${out}examples`, { recursive: true });
 cpSync(at('public'), out, { recursive: true });
 // Answers from the first deploy on, and says itself that there is no release. The page prints it once data/site.json names it.
 copyFileSync(at('../install.sh'), out + 'install.sh');

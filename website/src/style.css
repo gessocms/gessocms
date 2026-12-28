@@ -65,6 +65,8 @@ summary path { stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 footer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 28px; padding-block: 26px 34px; position: relative; }
 footer::before { content: ''; position: absolute; inset: 0 calc(50% - 50vw) auto; border-top: 1px solid var(--line); }
 footer nav { display: flex; flex-wrap: wrap; gap: 0 28px; color: var(--muted); }
+footer .languages { margin-left: auto; }
+footer [aria-current] { color: var(--ink); font-weight: 550; }
 footer .name svg { height: 22px; }
 
 /* The first screen */
@@ -102,6 +104,14 @@ main > section:not(.dark, .hero) { padding-top: var(--gap); }
 .rows > div:first-child { border-top-color: var(--ink); }
 .rows dt { font-size: 1.125rem; font-weight: 550; }
 .rows dd { color: var(--muted); }
+
+.sites { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 36px 28px; margin: 0; padding: 0; list-style: none; }
+.sites a { display: block; text-decoration: none; }
+.sites img { width: 100%; height: auto; border: 1px solid var(--edge); border-radius: 14px; }
+.sites a:hover img { border-color: var(--ink); }
+.sites strong { display: block; margin-top: 14px; font-size: 1.125rem; font-weight: 550; }
+.sites a:hover strong { text-decoration: underline; text-underline-offset: 4px; }
+.sites span { color: var(--muted); }
 
 .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
 .card { display: flex; flex-direction: column; justify-content: space-between; gap: 34px; border-radius: 20px; overflow: hidden; padding: clamp(24px, 3.4vw, 44px); }
@@ -153,13 +163,14 @@ code { font: inherit; }
   .brush .air { --air: 24px; }
   .hero figure { margin-top: 0; }
 }
+@media (max-width: 62em) { .sites { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 32.5em) {
   .button { padding-inline: 18px; }
   .lead { gap: 20px; }
   /* Small, and the picture close below it, so that the first screen of a phone shows some of the editor. */
   .brush { max-width: 280px; margin-top: 4px; }
   .hero figure { margin-top: -14px; }
-  .rows > div { grid-template-columns: minmax(0, 1fr); }
+  .rows > div, .sites { grid-template-columns: minmax(0, 1fr); }
   th, td { padding-right: 12px; font-size: 0.9375rem; }
   .panel { width: auto; margin-inline: -14px; }
   .code pre { font-size: 0.875rem; }

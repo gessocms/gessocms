@@ -272,6 +272,7 @@ const EDITOR: &[Line] = &[
     ("POST", "/deploy/{kind}/now", May(ManageSettings), Whole),
     ("POST", "/erase", Owner, Whole),
     ("GET", "/export.zip", May(Edit), Whole),
+    ("GET", "/content.zip", May(ManageSettings), Whole),
     ("PATCH DELETE", "/fields/{id}", May(ManageSchema), Whole),
     (
         "GET",
@@ -925,6 +926,9 @@ const EDITOR: &[Line] = &[
     ("GET", "/templates", Any, Anywhere),
     ("GET", "/templates/{id}", Any, Anywhere),
     ("GET", "/templates/{id}/preview", Any, Anywhere),
+    ("GET", "/updates", May(ManageSettings), Whole),
+    // It lets this server speak to another one.
+    ("PUT", "/updates", Owner, Whole),
     ("PATCH DELETE", "/views/{id}", Any, Anywhere),
     ("GET POST", "/webhooks", May(ManageSettings), Whole),
     ("GET", "/webhooks/events", May(ManageSettings), Whole),

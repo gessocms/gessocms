@@ -284,7 +284,7 @@ pub(crate) async fn serve(config: Config) -> Result<(), Box<dyn std::error::Erro
     let result = crate::http::serve(
         &listener,
         front::router(demo.clone()),
-        &Leaving::default(),
+        &std::sync::Arc::new(Leaving::default()),
         up,
     )
     .await;

@@ -1,5 +1,6 @@
 //! What this server clears away by itself: rows of the activity log that are
-//! older than the owners want, and accounts of support whose time is over.
+//! older than the owners want, and accounts of support whose time is over. And
+//! the look for a newer Gesso, where somebody switched that on.
 
 use crate::alarm::Alarm;
 use crate::http::AppState;
@@ -34,5 +35,6 @@ pub(crate) async fn once(state: &AppState, now: i64) -> Result<Option<i64>, DbEr
     let log = gesso_db::audit::purge(&state.pool, now).await?;
     // The log goes by the hour, not row by row.
     let log = log.map(|due| due.max(now + HOUR_MS));
-    Ok([visits, log].into_iter().flatten().min())
+    let updates = super::updates::once(state, now).await?;
+    Ok([visits, log, updates].into_iter().flatten().min())
 }

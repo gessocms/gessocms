@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Takes the pictures of these docs. It starts a gesso of its own and carries out the steps of each
+// Takes the pictures of these docs: the window, and for phones the part of it that matters. It starts a gesso of its own and carries out the steps of each
 // page in it, with the names of buttons and menus that the page says. A step that no longer works stops
 // it, so the pictures are also the test of the steps. It contacts nothing but this computer.
 //
@@ -19,6 +19,7 @@ import { all, blockAt, canvasOf, openEditor, saved, treeOf, wordsOf } from '../.
 import { call, withServer } from '../../e2e/support/parity.ts';
 import { payload, pdf, send } from '../../e2e/support/samples.ts';
 import { addHere, button, join } from '../../e2e/support/screens.ts';
+import { presser } from '../../website/scripts/press.mjs';
 
 const at = (path) => fileURLToPath(new URL(`../../${path}`, import.meta.url));
 const { chromium } = createRequire(at('e2e/package.json'))('playwright-core');
@@ -32,20 +33,35 @@ const wanted = (names) => !only.length || names.some((name) => only.includes(nam
 const failed = [], done = new Set();
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
-const press = await browser.newPage();
+const press = await presser(browser);
 
 async function keep(name, png) {
-  const data = await press.evaluate(async (data) => {
-    const picture = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
-    const canvas = new OffscreenCanvas(picture.width, picture.height);
-    canvas.getContext('2d').drawImage(picture, 0, 0);
-    const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/webp', quality: 0.8 })).arrayBuffer());
-    let text = '';
-    for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192));
-    return btoa(text);
-  }, png.toString('base64'));
+  const [{ bytes }] = await press(png, 0.8);
   mkdirSync(OUT, { recursive: true });
-  writeFileSync(`${OUT}${name}.webp`, Buffer.from(data, 'base64'));
+  writeFileSync(`${OUT}${name}.webp`, bytes);
+}
+
+/** On a phone the window would be too small to read. There the page shows this much of it, in CSS pixels. */
+const PART = { width: 480, height: 460 };
+/** The part that matters: what `near` names in the middle, or else from the edge of an open dialog, of what has the cursor, or of the heading. */
+async function partOf(page, near) {
+  const { width, height } = page.viewportSize();
+  const last = async (list) => {
+    for (const one of (await list.all()).reverse()) {
+      const box = await one.boundingBox().catch(() => null);
+      if (box && box.width > 40 && box.height > 8 && box.y < height && box.x < width) return box;
+    }
+  };
+  const within = (from, room, size) => Math.round(Math.max(0, Math.min(from, room - size)));
+  const put = (x, y) => ({ x: within(x, width, PART.width), y: within(y, height, PART.height), ...PART });
+  if (near) {
+    const box = await near(page).first().boundingBox();
+    return put(box.width > PART.width - 40 ? box.x - 40 : box.x + box.width / 2 - PART.width / 2, box.y + box.height / 2 - PART.height / 2);
+  }
+  const open = await last(page.locator('dialog[open], [role=dialog], [role=menu], .action-list'));
+  if (open) return put(open.width > PART.width ? open.x - 8 : open.x + open.width / 2 - PART.width / 2, open.y - 8);
+  const box = await last(page.locator('main :is(input, textarea, select):focus')) ?? await last(page.locator('main h1, h1')) ?? { x: 0, y: 0 };
+  return put(box.x - 16, box.y - 24);
 }
 
 /** A window that reaches only this computer. */
@@ -79,6 +95,12 @@ async function on(names, starter, use, more = []) {
           const what = (await steps(page, look)) ?? page;
           await page.waitForTimeout(500);
           await keep(`${name}-${look}`, await what.screenshot());
+          // A finished website has a look for phones of its own.
+          if (options.site) await page.setViewportSize({ width: 390, height: 440 });
+          const clip = options.site ? undefined : await partOf(page, options.near), devtools = await page.context().newCDPSession(page);
+          // Phones have two or three dots where this window has one.
+          await devtools.send('Emulation.setDeviceMetricsOverride', { ...page.viewportSize(), deviceScaleFactor: 2, mobile: false });
+          await keep(`${name}-phone-${look}`, await page.screenshot({ clip }));
           done.add(name);
         } catch (cause) {
           failed.push(`${name} (${look}): ${String(cause.message).split('\n').slice(0, 4).join(' ')}`);
@@ -124,7 +146,7 @@ for (const [name, starter, label] of [['run-portfolio', 'portfolio', 'Portfolio'
     await editor.locator('.home h1').waitFor();
     const { pages } = await call(editor, 'GET', '/api/editor/pages');
     for (const { id } of pages) await call(editor, 'POST', `/api/editor/pages/${id}/publish`, {});
-    await shot(name, async (page) => { await page.goto(`${base}/`); });
+    await shot(name, async (page) => { await page.goto(`${base}/`); }, { site: true });
   });
 }
 await on(['run-blog'], '', async ({ base, shot, editor }) => {
@@ -147,7 +169,7 @@ await on(['run-blog'], '', async ({ base, shot, editor }) => {
   await shot('run-blog', async (page) => {
     await page.goto(`${base}/`);
     await page.getByText('Why peonies wait until May').first().waitFor();
-  });
+  }, { site: true });
 });
 await on(['run-first-site'], 'local-business', async ({ base, shot }) => {
   await shot('run-first-site', async (page) => {
@@ -251,7 +273,7 @@ await on(SHOP, 'local-business', async ({ base, editor, shot }) => {
     await page.locator('.page-card').filter({ hasText: '/prices' }).getByRole('link').first().click();
     await canvasOf(page).locator('#hands').waitFor({ state: 'attached' });
     await type(page, '€15');
-  });
+  }, { near: (page) => blockAt(page, roses) });
   await shot('write-old-version', async (page, look) => {
     await openEditor(page, base, prices, '#edit');
     await type(page, look === 'light' ? '€15' : '€16');
@@ -306,18 +328,18 @@ await on(SHOP, 'local-business', async ({ base, editor, shot }) => {
   });
   await shot('write-files', async (page) => {
     await home(page, base);
-    await nav(page, 'Media');
     await send(page, payload('Price list 2027.pdf', 'application/pdf', pdf('Price list 2027')));
+    await nav(page, 'Media');
     await page.getByText('Price list 2027.pdf').first().waitFor();
     await page.getByText('roses.jpg').first().click();
-  });
+  }, { near: (page) => page.getByText('Price list 2027.pdf') });
   await shot('write-address', async (page) => {
     await home(page, base);
     await nav(page, 'Pages');
     const card = page.locator('.page-card').filter({ hasText: '/prices' });
     await card.hover();
     await card.getByRole('button', { name: /^More/ }).click();
-  });
+  }, { near: (page) => page.getByText('Save as template') });
   await shot('write-publish', async (page, look) => {
     const { id } = await call(editor, 'POST', '/api/editor/pages', { title: 'Opening party', slug: `opening-party-${look}` });
     await openEditor(page, base, id, '#edit');
@@ -381,7 +403,7 @@ await on(SHOP, 'local-business', async ({ base, editor, shot }) => {
     await page.getByRole('combobox').first().selectOption({ label: 'Editor · Edit and publish' }).catch(() => page.locator('main select').first().selectOption('editor'));
     await button(page, 'Create invite link').click();
     await page.getByRole('button', { name: 'Copy link' }).first().waitFor();
-  });
+  }, { near: (page) => page.getByRole('button', { name: 'Copy link' }) });
   const ana = await join(browser, { base, editor }, 'editor', 'Ana');
   await button(ana, 'I’ve saved my key').click();
   const ben = await join(browser, { base, editor }, 'contributor', 'Ben');
@@ -396,7 +418,7 @@ await on(SHOP, 'local-business', async ({ base, editor, shot }) => {
     await home(page, base);
     await page.getByRole('link', { name: 'Review' }).or(page.getByRole('button', { name: 'Review' })).first().click();
     await page.getByRole('button', { name: 'Approve', exact: true }).waitFor();
-  }, { state: await ana.context().storageState() });
+  }, { near: (page) => page.getByRole('button', { name: 'Approve', exact: true }), state: await ana.context().storageState() });
   await reset();
   await shot('write-together', async (page, look) => {
     await openEditor(page, base, prices, '#edit');
@@ -461,7 +483,7 @@ await on(SHOP, 'local-business', async ({ base, editor, shot }) => {
     await page.getByLabel(/password/i).first().fill(OWNER.password);
     await page.keyboard.press('Enter');
     await page.getByLabel(/code/i).first().waitFor();
-  });
+  }, { near: (page) => page.getByLabel(/code/i) });
   await shot('run-lost-access', async (page) => {
     await page.goto(`${base}/editor/`);
     await page.getByRole('button', { name: /recovery key/ }).or(page.getByRole('link', { name: /recovery key/ })).first().click();
@@ -475,7 +497,7 @@ await on(SHOP, 'local-business', async ({ base, editor, shot }) => {
   await shot('run-approval', async (page) => {
     await settings(page, base, 'Site');
     await page.getByLabel('Require approval before publishing').evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  });
+  }, { near: (page) => page.getByLabel('Require approval before publishing') });
   await shot('run-identity-provider', async (page) => {
     await settings(page, base, 'People');
     await page.getByText('Sessions and identity provider').first().click();
@@ -498,13 +520,13 @@ await on(SHOP, 'local-business', async ({ base, editor, shot }) => {
     const close = page.getByText('Close the site for a while').first();
     await close.click();
     await page.getByText('Nobody can change anything').first().evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  });
+  }, { near: (page) => page.getByText('Nobody can change anything') });
   await shot('run-hosts', async (page) => {
     await settings(page, base, 'Site');
     const deploy = page.getByText('Deploy', { exact: true }).first();
     await deploy.click();
     await page.getByText('Cloudflare Pages').first().waitFor();
-  });
+  }, { near: (page) => page.getByText('Cloudflare Pages') });
   await shot('run-addons', async (page) => {
     await settings(page, base, 'Add-ons');
     await page.getByRole('button', { name: 'Tools', exact: true }).or(page.getByRole('radio', { name: 'Tools' })).or(page.getByRole('tab', { name: 'Tools' })).first().click();
@@ -512,20 +534,20 @@ await on(SHOP, 'local-business', async ({ base, editor, shot }) => {
   await shot('build-design', async (page) => {
     await openEditor(page, base, prices, '#design');
     await blockAt(page, roses).click();
-  });
+  }, { near: (page) => blockAt(page, roses) });
   await shot('build-phone', async (page) => {
     await openEditor(page, base, prices, '#design');
     await menu(page, 'Phone (390px)');
     await page.keyboard.press('Escape');
     await blockAt(page, roses).click();
-  });
+  }, { near: (page) => blockAt(page, roses) });
   await shot('build-dark-mode', async (page) => {
     await home(page, base);
     await nav(page, 'Design');
     await tab(page, 'Colors and fonts');
     await page.getByLabel('Visitors see dark colors').selectOption({ label: 'When their device is dark' });
     await page.getByRole('heading', { name: 'Dark mode' }).evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  });
+  }, { near: (page) => page.getByLabel('Visitors see dark colors') });
   await shot('build-shared-parts', async (page) => {
     await home(page, base);
     await nav(page, 'Design');
@@ -584,7 +606,7 @@ await on(['write-write-a-post', 'write-writing', 'write-long-list', 'write-relea
     await page.locator('.ProseMirror').first().click();
     await page.keyboard.type('Peonies need a cold winter. Without it they make leaves and no flowers.');
     await page.waitForTimeout(800);
-  });
+  }, { near: (page) => page.locator('.ProseMirror') });
   await shot('write-writing', async (page) => {
     await fresh(page, 'How to keep tulips upright');
     await page.locator('.ProseMirror').first().click();
@@ -592,7 +614,7 @@ await on(['write-write-a-post', 'write-writing', 'write-long-list', 'write-relea
     await page.keyboard.press('Enter');
     await page.keyboard.type('/');
     await page.waitForTimeout(500);
-  });
+  }, { near: (page) => page.locator('.ProseMirror') });
   await shot('write-releases', async (page, look) => {
     await home(page, base);
     await nav(page, 'Posts');

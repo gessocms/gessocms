@@ -40,6 +40,9 @@ pub(crate) struct Health {
     pub deploy: Vec<Deploy>,
     pub backup: Backup,
     pub mail: Mail,
+    /// Only where an owner lets this server look for a newer Gesso.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    update: Option<Update>,
     #[serde(skip_serializing_if = "Option::is_none")]
     switch: Option<Value>,
 }
@@ -103,6 +106,14 @@ pub(crate) struct Mail {
     oldest_waiting_at: Option<i64>,
 }
 
+/// A newer version is no problem of this server, unless it closes a hole.
+#[derive(Serialize)]
+struct Update {
+    ok: bool,
+    #[serde(flatten)]
+    news: super::updates::News,
+}
+
 pub(crate) async fn look(state: &AppState) -> Result<Health, DbError> {
     let now = now_ms();
     let config = &state.config;
@@ -127,6 +138,7 @@ pub(crate) async fn look(state: &AppState) -> Result<Health, DbError> {
     )
     .fetch_all(&state.pool)
     .await?;
+    let update = super::updates::news(&state.pool).await?;
     let file = config.database().file();
     let (folder, backups) = (config.data_dir.clone(), crate::backup::backups_dir(config));
     let on_disk = tokio::task::spawn_blocking(move || {
@@ -177,6 +189,10 @@ pub(crate) async fn look(state: &AppState) -> Result<Health, DbError> {
             failed,
             oldest_waiting_at: oldest,
         },
+        update: update.map(|news| Update {
+            ok: !news.security,
+            news,
+        }),
         switch: state.switch.now().told(),
     };
     let parts = [
@@ -186,6 +202,7 @@ pub(crate) async fn look(state: &AppState) -> Result<Health, DbError> {
         ("deploy", health.deploy.iter().all(|d| d.ok)),
         ("backup", health.backup.ok),
         ("mail", health.mail.ok),
+        ("update", health.update.as_ref().is_none_or(|u| u.ok)),
     ];
     health.problems = parts.iter().filter(|p| !p.1).map(|p| p.0).collect();
     health.ok = health.problems.is_empty();
@@ -245,10 +262,16 @@ pub(crate) fn gauges(health: &Health) -> String {
     };
     let seconds = |ms: Option<i64>| one(ms.map(|ms| (ms / 1000).to_string()));
     let parts = ["disk", "storage", "publish", "deploy", "backup", "mail"];
-    let well = parts.map(|part| {
-        let ok = u8::from(!health.problems.contains(&part));
-        (format!("{{part=\"{part}\"}}"), ok.to_string())
-    });
+    // The look for updates is one only where somebody wants it.
+    let parts = parts
+        .into_iter()
+        .chain(health.update.as_ref().map(|_| "update"));
+    let well: Vec<_> = parts
+        .map(|part| {
+            let ok = u8::from(!health.problems.contains(&part));
+            (format!("{{part=\"{part}\"}}"), ok.to_string())
+        })
+        .collect();
     gauge("gesso_ok", "1 while this part has no problem.", &well);
     gauge(
         "gesso_database_bytes",

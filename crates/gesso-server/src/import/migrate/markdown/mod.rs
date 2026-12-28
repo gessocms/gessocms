@@ -6,6 +6,14 @@ mod front;
 mod site;
 mod text;
 
+/// The settings of a Markdown file and its text, for tests of what writes one.
+#[cfg(test)]
+pub(crate) fn front_of(text: &str) -> (serde_json::Map<String, serde_json::Value>, &str) {
+    let front = front::split(text);
+    assert!(!front.repaired, "{text}");
+    (front.values, front.body)
+}
+
 pub use site::is_markdown;
 pub use text::to_html;
 

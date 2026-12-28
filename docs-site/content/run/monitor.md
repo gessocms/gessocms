@@ -50,11 +50,13 @@ curl -fsS -H "Authorization: Bearer $GESSO_METRICS_TOKEN" \
 
 `switch` is there only while the site is [closed](@/run/close.md#what-the-switches-do), which is no problem by itself. `byHost` says that it was closed with `gesso switch`, and not only by an owner.
 
+`update` is there only while Gesso [looks for new versions](@/run/update.md#hear-of-a-new-version): `{ "ok", "newer", "security", "readAt" }`. `newer` is the newest version, or `null` when you have it. A newer version is a problem only when it, or one between, fixes a security problem.
+
 The status is 200 while Gesso can read its database, also when `ok` is false: look at `problems`. A part has a problem when less than 256 MB or twice the size of the database is free on the disk, when 95 % of the [storage limit](#limits) is used, when the last publish or deploy failed, when the last backup is older than `GESSO_BACKUP_MAX_AGE_HOURS` or dated in the future, or when a mail could not be sent in the last 24 hours or has waited for six hours. The same numbers are gauges in `/metrics`, with `gesso_ok{part="backup"}` and so on. Free space is not known on Windows.
 
 `GET /healthz` returns `ok` with status 200. It is unauthenticated, not rate-limited, and includes no version or paths. Keep it that way.
 
-`GET /metrics` is Prometheus text exposition (`gesso_up`, `gesso_build_info`, `gesso_process_start_time_seconds`, `gesso_users`, `gesso_sessions`). It is **not** public. Access is a matching `GESSO_METRICS_TOKEN` (`Authorization: Bearer` or `X-Gesso-Metrics-Token`), a loopback TCP peer with no `X-Forwarded-For`, `Forwarded`, or `X-Real-IP` header, or an owner session. Editors receive 403. Distinct from `POST /metrics/{site}` (Web Vitals ingest). Reverse proxies on the same host make internet clients look like loopback, so those headers disable the loopback shortcut.
+`GET /metrics` is Prometheus text exposition (`gesso_up`, `gesso_build_info`, `gesso_process_start_time_seconds`, `gesso_users`, `gesso_sessions`). It is **not** public. Access is a matching `GESSO_METRICS_TOKEN` (`Authorization: Bearer` or `X-Gesso-Metrics-Token`), a loopback TCP peer with no `X-Forwarded-For`, `Forwarded`, or `X-Real-IP` header, or the session of somebody who may change the settings. Editors receive 403. Distinct from `POST /metrics/{site}` (Web Vitals ingest). Reverse proxies on the same host make internet clients look like loopback, so those headers disable the loopback shortcut.
 
 The image HEALTHCHECK runs `gesso --healthcheck`, which GETs `http://127.0.0.1:<port>/healthz` over loopback (distroless has no curl). Exit 0 only if the status is 200 and the body is `ok`.
 
@@ -91,6 +93,16 @@ Every limit per IP counts in four shares of the same size, so [other websites ca
 | `--media-memory-mib` | 512, or half of the memory when that is less | Decode budget. An image reserves 14 bytes for each pixel and 6 for each byte of its file: a 12 MP JPEG of 4 MB takes 184 MiB, a 24 MP one of 10 MB 378 MiB, and a 4 MP cut-out saved as a PNG of 11 MB 118 MiB. |
 | Public `Cache-Control` | `public, max-age=60` | REST and successful GraphQL GET. `ETag` / `If-None-Match` → 304. |
 | SQLite | WAL, `--public-concurrency` and 3 more connections | Fine for a single editor team. No other database is supported. |
+
+### Many visitors without a proxy
+
+Gesso holds 1,024 connections at once. A browser keeps its connections open after a page, in case the visitor goes on, so most of them have nothing to do.
+
+- **While there is room**, a connection without a request stays for 10 seconds.
+- **When fewer than 64 places are free**, each new visitor takes the place of the connection that was idle longest. It had at least one second. An answer that is still on its way is never cut off, and a visitor who goes on reading connects again without noticing. The log says so once a minute at most: `places for connections are taken`.
+- **When everybody is busy**, new visitors wait until a place is free. Slow downloads of large files and open editors count as busy.
+
+Before idle ones made room, this limit was reached at about 100 new visitors a second, although the processor had little to do. How many it is now has not been measured. A page with several pictures takes more than one connection from each browser. If you expect more than some hundred people in the same second, put [a web server in front](@/run/proxy.md): it holds the connections of the visitors, and shares a few with Gesso. Finished files at [a host](@/run/hosts.md) need none of the places.
 
 ### Small servers
 

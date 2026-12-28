@@ -119,6 +119,56 @@ pub fn read<R: Read>(
     parts.finish(assets)
 }
 
+/// The releases in a feed of GitHub, by the names of their tags, and whether the
+/// notes of each have a heading "Security". The newest ones come first.
+pub(crate) fn releases(feed: &[u8]) -> Result<Vec<(String, bool)>, ParseError> {
+    let limits = Limits {
+        max_input: 8 << 20,
+        max_text: 4 << 20,
+        ..Limits::default()
+    };
+    let mut xml = Xml::new(feed, &limits);
+    loop {
+        match xml.next()? {
+            Token::Start(tag) if local(&tag.name) == "feed" => break,
+            Token::Start(_) | Token::Eof => return Err(ParseError::Unknown),
+            Token::End | Token::Text(_) => {}
+        }
+    }
+    let mut found = Vec::new();
+    loop {
+        match xml.next()? {
+            Token::Start(tag) if local(&tag.name) == "entry" => {
+                let entry = read_entry(&mut xml)?;
+                if let Some((_, tag)) = entry.link.rsplit_once("/releases/tag/") {
+                    found.push((tag.to_owned(), has_heading(&entry.content, "security")));
+                }
+            }
+            Token::Start(_) => xml.skip()?,
+            Token::Eof => return Ok(found),
+            Token::End | Token::Text(_) => {}
+        }
+    }
+}
+
+fn has_heading(html: &str, name: &str) -> bool {
+    let mut rest = html;
+    while let Some((_, after)) = rest.split_once("<h") {
+        rest = after;
+        let Some((words, _)) = after
+            .strip_prefix(['1', '2', '3', '4', '5', '6'])
+            .and_then(|tag| tag.split_once('>'))
+            .and_then(|(_, inside)| inside.split_once("</h"))
+        else {
+            continue;
+        };
+        if markup::plain(words).trim().eq_ignore_ascii_case(name) {
+            return true;
+        }
+    }
+    false
+}
+
 fn href(tag: &Tag) -> Option<&str> {
     tag.attr("href").filter(|h| !h.is_empty())
 }

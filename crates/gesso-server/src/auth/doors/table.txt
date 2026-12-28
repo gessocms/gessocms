@@ -111,6 +111,7 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 --         --         --         --         ++         ++         --         --         --         --         GET /api/editor/connect/others
 ++         ++         ++         ++         ++         ++         ++         ++         oo         oo         POST /api/editor/connect/request
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         DELETE /api/editor/connect/{id}
+--         --         --         --         ++         ++         --         --         --         --         GET /api/editor/content.zip
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/dashboard/activity  asks
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/dashboard/calendar  asks
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/dashboard/pages  asks
@@ -439,6 +440,8 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/templates
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/templates/{id}
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/templates/{id}/preview
+--         --         --         --         ++         ++         --         --         --         --         GET /api/editor/updates
+--         --         --         --         ++         --         --         --         --         --         PUT /api/editor/updates
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         DELETE /api/editor/views/{id}
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         PATCH /api/editor/views/{id}
 --         --         --         --         ++         ++         --         --         --         --         GET /api/editor/webhooks

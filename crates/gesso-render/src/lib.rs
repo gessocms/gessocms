@@ -94,7 +94,9 @@ pub use html::{
     RenderedPage, MAX_TREE_DEPTH,
 };
 pub use lookup::{lookup_list, page_words, room, room_of, rooms, Before, Room, LOOKUP_FILE};
-pub use markdown::{from_markdown, to_markdown, without_kept, Form, MarkdownError, Picture};
+pub use markdown::{
+    from_markdown, to_markdown, to_open_markdown, without_kept, Form, MarkdownError, Picture,
+};
 pub use model::{
     Alternate, CaptionAsset, Collection, CollectionItem, Crumb, FeedLink, FieldValue, FileAsset,
     FontAsset, FontCss, HeadAssets, ImageAsset, ImageVariant, ItemInfo, PageLinks, PageMeta,

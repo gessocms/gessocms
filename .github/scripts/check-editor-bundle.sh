@@ -228,7 +228,8 @@ declare -A ON_DEMAND=(
   # Tells about releases, end dates, due dates and texts that colleagues suggest, and hears of them at once (0.9 KB).
   # Leads to the questions of locations (0.1 KB, shared).
   # Lists planned changes for many locations with what goes live next (0.3 KB).
-  ["${DIST}/assets/home.js"]="${HOME_BUDGET_BYTES:-15488}"
+  # Leads to host.js when a newer Gesso is out (0.2 KB).
+  ["${DIST}/assets/home.js"]="${HOME_BUDGET_BYTES:-15744}"
   # Links its own styles (1.3 KB), which used to be in the initial CSS. For pages and items.
   # Deletes what a guest began, after asking (0.2 KB).
   ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-6016}"
@@ -667,9 +668,12 @@ declare -A ON_DEMAND=(
   # The log that it shares names keys, releases, roles, languages and add-ons (0.5 KB).
   # Shares the names of all events, those of locations and a brand network too (0.4 KB).
   # Shares the question for the password with restore.js, in a file of its own (0.2 KB).
-  ["${DIST}/assets/host.js"]="${HOST_BUDGET_BYTES:-16576}"
+  # Whether there is a newer Gesso, and the switch for that (0.7 KB).
+  # All content as Markdown and JSON to take along (0.2 KB).
+  ["${DIST}/assets/host.js"]="${HOST_BUDGET_BYTES:-17536}"
   # What is in a backup, and putting it in place of the site. Loads when an owner chooses one.
-  ["${DIST}/assets/restore.js"]="${RESTORE_BUDGET_BYTES:-8000}"
+  # Shares the styles of host.js, which know the look for a newer Gesso too (24 bytes).
+  ["${DIST}/assets/restore.js"]="${RESTORE_BUDGET_BYTES:-8064}"
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-10112}"
   # Publishing asks for approval or a reason, and says when the draft changed. A new page can be
   # drafted by the AI (0.3 KB).

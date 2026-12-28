@@ -280,6 +280,9 @@ pub enum Command {
     Publish(crate::publish::PublishArgs),
     /// Write a consistent SQLite + media archive.
     Backup(crate::backup::BackupArgs),
+    /// Write every page, every item and every file of a site into one ZIP, as
+    /// JSON and as Markdown, to move on with. Works while Gesso is running.
+    Export(crate::takeout::ExportArgs),
     /// Replace the database and media in `--data-dir` with a backup. The
     /// replaced data is kept in a dated folder.
     Restore(crate::backup::RestoreArgs),

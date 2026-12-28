@@ -104,6 +104,10 @@ Passkeys, webhooks, publishing targets and saved keys are back as well: look thr
 
 Mails that were waiting in the backup are dropped, because most of them went out long ago. Webhook deliveries that were waiting are listed as failed with the reason "a backup was restored". If a receiver never got one, send it again from the list.
 
+## For another system
+
+Only Gesso reads a backup. For all pages, posts and pictures as Markdown and JSON, see [Take your content with you](@/run/take-along.md).
+
 ## If it went wrong
 
 - **`already exists`** The command had `--out` with the name of a file that is there, and Gesso replaces no backup. Use `--dir` and `--keep` as above.

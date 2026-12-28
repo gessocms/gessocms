@@ -145,6 +145,8 @@ There is no release yet. This is what the first one will contain.
   locations. What is different at one of them is shown for a decision.
 - After an import, each old page can be held beside the new one: lines that are
   missing, links, and how much a browser loads.
+- Guides for people who come from Drupal, Squarespace, Wix, Contentful, Sanity,
+  Strapi, Payload and Directus. A test runs what each of them shows.
 - Import of pages from AI builders: their look on computers, tablets and
   phones, questions that open, tables, lists, icons and pictures behind
   sections. A page that is empty until a script writes it is refused with
@@ -169,13 +171,16 @@ There is no release yet. This is what the first one will contain.
   file. `gesso addon` makes such a file, and there is a guide with two examples.
 - Docs for three kinds of readers: who writes, who runs a site, and who builds
   on it. Each page is about one thing to do, with a picture of the real editor.
-  A test runs the commands and requests in them. Old addresses lead on.
+  A test runs the commands and requests in them. Old addresses lead on. The
+  search understands everyday words, and the pictures can be read on a phone.
 
 **Going online**
 
 - Publishing as plain HTML, served by Gesso, downloaded as a zip, or sent to
   Cloudflare Pages, Cloudflare Workers, Netlify, S3 or a webhook. Only what
   changed is built again. Cloudflare Workers take files over 25 MiB from R2.
+- When many visitors come at once without a proxy in front, connections that
+  have nothing to do make room for new ones.
 - Every page says what visitors see and what is only in the draft. A page that
   went online can be put back.
 - Reviews, required approval, scheduled publishing, comments and mentions. The
@@ -242,6 +247,9 @@ There is no release yet. This is what the first one will contain.
   files until it changes.
 - `gesso backup` and `gesso restore`. For every night there is
   `gesso backup --dir … --keep …`: files with a date, of which the newest stay.
+- All content in one ZIP for other systems: every page and item as Markdown and
+  as JSON, with the pictures and files. In **Settings → Backups**, and as
+  `gesso export`.
 - A whole site also moves to another server
   and back on the first screen, with its pictures, people, passwords and saved
   keys. Passkeys do not work at another address, and AI apps are connected
@@ -282,6 +290,12 @@ There is no release yet. This is what the first one will contain.
 
 ### Security
 
+- An owner can let Gesso look for a new version once a day. It is off until then,
+  asks only GitHub for the list of releases, and says nothing about the site. Home
+  and `/healthz/details` then say when a version fixes a security problem.
+- Every crate forbids `unsafe` code, the one that reads uploaded pictures too, and
+  a test looks at each. The page about security names every request that Gesso
+  sends to another server.
 - Releases will be signed, with a list of everything that is inside the
   program. `install.sh` checks the checksum, and the signature when cosign is
   installed. It does not replace a newer Gesso with an older one.

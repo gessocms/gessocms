@@ -460,6 +460,19 @@ impl Person {
         self.send(request.body(Body::empty()).unwrap()).await
     }
 
+    /// The bytes that `path` answers with, such as a download.
+    pub async fn bytes(&self, path: &str) -> Vec<u8> {
+        let request = Request::get(format!("/api/editor{path}"))
+            .header(header::HOST, "localhost:4848")
+            .header(header::COOKIE, &self.cookie)
+            .body(Body::empty())
+            .unwrap();
+        let reply = self.router.clone().oneshot(request).await.unwrap();
+        assert_eq!(reply.status(), StatusCode::OK);
+        let all = axum::body::to_bytes(reply.into_body(), usize::MAX).await;
+        all.unwrap().to_vec()
+    }
+
     /// Every address of the application with the methods it takes.
     pub async fn addresses(&self) -> BTreeMap<String, String> {
         crate::demo::addresses(self.router.clone(), &self.cookie).await

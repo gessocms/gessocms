@@ -1,7 +1,7 @@
 // Serves dist/ as Cloudflare does, headers included: for a look at it (node scripts/serve.mjs [port]) and for the checks.
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { extname, join, normalize } from 'node:path';
+import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
@@ -33,7 +33,10 @@ export function serve(port = 0) {
     const path = pathOf(request.url);
     const wanted = join(dist, path.endsWith('/') ? path + 'index.html' : path);
     const found = wanted.startsWith(dist) && path !== '/_headers' && existsSync(wanted) && statSync(wanted).isFile();
-    const file = found ? wanted : dist + '404.html';
+    // Like Cloudflare: the page for a wrong address that is nearest to it.
+    let near = found ? wanted : join(wanted, '404.html');
+    while (!existsSync(near)) near = join(dirname(dirname(near)), '404.html');
+    const file = wanted.startsWith(dist) ? near : dist + '404.html';
     const type = TYPES[extname(file)] ?? 'application/octet-stream';
     for (const { path: at, headers } of all) {
       // On localhost there is no https to upgrade to.

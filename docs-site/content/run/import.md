@@ -30,6 +30,7 @@ You have to be an owner or an editor. If you may not publish, or the site asks f
 | Hugo, Jekyll, Astro, Eleventy | Pack the folder with the Markdown files and pictures into a `.zip`. |
 | Web pages | Pack the folder with the `.html` files, styles and pictures into a `.zip`. It does not matter if they all sit in one folder inside it. |
 | A site that an AI made | Ask for finished HTML pages and pack them as above. See [Pages from an AI builder](#pages-from-an-ai-builder). |
+| Another system | There is a guide: [Move from Drupal](@/run/drupal.md), [Move from Squarespace](@/run/squarespace.md), [Move from Wix](@/run/wix.md), [Move from Contentful](@/run/contentful.md), [Move from Sanity](@/run/sanity.md), [Move from Strapi](@/run/strapi.md), [Move from Payload](@/run/payload.md) and [Move from Directus](@/run/directus.md). |
 | A spreadsheet or a script | `.csv` with the names of the columns in the first row, or `.json` with a list of objects. |
 | A feed | Enter the address of the site or of its RSS or Atom feed under **From an address**. Feeds usually hold only the newest posts. |
 

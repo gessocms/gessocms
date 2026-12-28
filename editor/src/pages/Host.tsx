@@ -15,6 +15,7 @@ import { detailText, eventName, subjectName } from './auditLogic';
 import { downloadBackup, type Backup } from './backupsApi';
 import { refusal, useProof } from './ownerProof';
 import './host.css';
+import type { News } from './hostParts';
 import { t } from '../words';
 
 const FAILED = t('pages.Host.that_didnt_work_try_again');
@@ -68,6 +69,73 @@ export function SiteSwitch() {
       {notice && <span role="status">{notice}</span>}
     </div>
   </form>;
+}
+
+interface Updating {
+  on: boolean;
+  /** Owners may. */
+  maySwitch: boolean;
+  feed: string;
+  version: string;
+  newest: string | null;
+  problem: 'missing' | 'unreachable' | 'unreadable' | null;
+  news: { newer: string | null; security: boolean; readAt: number | null } | null;
+}
+
+const HOW_TO_UPDATE = 'https://docs.gessocms.com/run/update/';
+const isOut = ({ newer, security }: News) => (security ? t('pages.Host.fix_out', { version: newer }) : t('pages.Host.version_out', { version: newer }));
+
+/** The line on Home. */
+export function NewVersion({ news }: { news?: News }) {
+  return news ? <section class="home-asks home-asks--line" aria-label={t('pages.Host.new_versions')}>
+    <div class="home-ask">
+      <p>{isOut(news)}</p>
+      <a class="g-button" href={HOW_TO_UPDATE}>{t('pages.Host.how_to_update')}</a>
+    </div>
+  </section> : null;
+}
+
+/** What the last look found, in one sentence. */
+function found({ news, newest, problem }: Updating): string {
+  if (news?.newer) return isOut(news as News);
+  if (news?.readAt) return newest ? t('pages.Host.you_have_the_newest') : t('pages.Host.no_release_yet');
+  return problem === 'missing' ? t('pages.Host.no_release_yet') : '';
+}
+
+/** Hear of new versions: a look once a day, or the address for a feed reader. */
+export function Updates() {
+  const { value, error, reload, set } = useLoaded(() => request<Updating>('/updates'), []);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState('');
+  if (!value) return error ? <LoadError retry={reload}>{t('pages.Host.this_part_couldnt_be_loaded')}</LoadError> : null;
+  const save = async (on: boolean) => {
+    setBusy(true);
+    setFailed('');
+    try {
+      set(await request<Updating>('/updates', { method: 'PUT', body: { on } }));
+    } catch (cause) {
+      setFailed(messageOf(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const { news, problem } = value;
+  return <section class="settings-card">
+    <h2>{t('pages.Host.new_versions')}</h2>
+    <p>{t('pages.Host.this_is_version', { version: value.version })}</p>
+    <label class="check"><input type="checkbox" checked={value.on} disabled={busy || !value.maySwitch} onChange={(e) => void save(e.currentTarget.checked)} /> {t('pages.Host.look_once_a_day')}</label>
+    <p>{t('pages.Host.it_asks_github')}{!value.maySwitch && <> {t('pages.Host.only_an_owner_can_switch')}</>}</p>
+    <div role="status">
+      {busy && <p>{t('pages.Host.please_wait')}</p>}
+      {!busy && value.on && <>
+        {found(value) && <p><strong>{found(value)}</strong> {news?.newer && <a href={HOW_TO_UPDATE}>{t('pages.Host.how_to_update')}</a>}</p>}
+        {problem && problem !== 'missing' && <p>{t('pages.Host.no_answer_from_github')}</p>}
+        {news?.readAt ? <p>{t('pages.Host.last_looked', { when: readable(news.readAt) })}</p> : null}
+      </>}
+    </div>
+    {failed && <Problem>{failed}</Problem>}
+    <p>{t('pages.Host.or_put_this_into_a')} <a href={value.feed}>{value.feed}</a></p>
+  </section>;
 }
 
 interface Visit {
@@ -250,6 +318,7 @@ export function MoreBackups({ made: refresh }: { made?: () => void }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [token, setToken] = useState('');
+  const [packing, setPacking] = useState(false);
   const [name, setName] = useState('');
   const proof = useProof();
   const form = useRef<HTMLFormElement>(null);
@@ -275,6 +344,12 @@ export function MoreBackups({ made: refresh }: { made?: () => void }) {
     <div class="confirm-actions"><Button onClick={() => location.assign('/editor/')}>{t('pages.Host.open_the_first_screen')}</Button></div>
   </Dialog>;
   return <>
+    <section class="settings-card">
+      <h2>{t('pages.Host.take_the_content_with_you')}</h2>
+      <p>{t('pages.Host.every_page_and_every_item')}</p>
+      <div class="settings-actions"><a class="g-button" href="/api/editor/content.zip" onClick={() => setPacking(true)}>{t('pages.Host.download_the_content_zip')}</a></div>
+      <p role="status">{packing && t('pages.Host.the_content_is_being_packed')}</p>
+    </section>
     <section class="settings-card">
       <h2>{t('pages.Host.move_to_another_server')}</h2>
       <p>{t('pages.Host.make_a_backup_that_another')}</p>

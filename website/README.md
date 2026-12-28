@@ -1,14 +1,16 @@
 # website
 
-The website at [gessocms.com](https://gessocms.com): one page of plain HTML and CSS. It loads nothing from another host and counts nobody. Its only script (`src/page.ts`) moves the brush, copies the commands, closes the menu on a phone and lets the keyboard scroll what is too wide.
+The website at [gessocms.com](https://gessocms.com): one page of plain HTML and CSS, in English, Portuguese (`/pt-br/`) and Spanish (`/es/`). It loads nothing from another host and counts nobody. Its only script (`src/page.ts`) moves the brush, copies the commands, closes the menu on a phone and lets the keyboard scroll what is too wide.
 
 | | |
 | --- | --- |
-| `src/page.mjs` | The words and the structure. |
+| `src/words/` | The words, one file for each language. A test holds them against the English ones. No native speaker has read the Portuguese and Spanish ones yet. |
+| `src/page.mjs` | The structure. |
 | `src/style.css`, `src/page.ts` | The look, and the script. The brush is the one of the sign-in page (`editor/src/auth/brush.ts`). |
 | `data/site.json` | Addresses, and what exists already. |
 | `data/speed.json` | What the speed tables show. `scripts/speed.mjs` writes it. |
-| `pictures/` | Photographs of the app. `scripts/pictures.mjs` takes them. |
+| `examples/` | Finished sites, published by Gesso from its own starters. `scripts/examples.mjs` makes them from the list in `data/examples.json`. |
+| `pictures/` | Photographs of the app (`scripts/pictures.mjs`) and of the examples (`scripts/examples.mjs`). |
 | `public/` | Copied as it is: the font, and the headers for Cloudflare. |
 | `dist/` | The finished website, written by `scripts/build.mjs`. Not committed. |
 
@@ -42,16 +44,19 @@ The page does not name what does not exist yet. `data/site.json` turns it on:
 
 ## New pictures
 
-Whenever the editor looks different:
+Whenever the editor or a starter looks different, `node assets/pictures.mjs` in the main folder makes everything again that shows them: the examples, the pictures here, and those of the docs. Only for the website:
 
 ```sh
 (cd editor && npm ci && npm run build) && cargo build -p gesso
 (cd e2e && npm ci)
-node website/scripts/pictures.mjs            # all of them
+node website/scripts/examples.mjs            # the example sites and their pictures
+node website/scripts/pictures.mjs            # all pictures of the editor
 node website/scripts/pictures.mjs edit       # only this one
 ```
 
-The script starts a Gesso of its own, makes the site of a flower shop, changes a price and opens the publish panel, and photographs that in the light and the dark look. It contacts nothing but this computer. Look at the pictures before you commit them. The README shows `edit`.
+Both start a Gesso of their own. The second one makes the site of a flower shop, changes a price and opens the publish panel, and photographs that in the light and the dark look. It contacts nothing but this computer. Look at the pictures before you commit them. The README shows `edit`.
+
+The examples stand in folders of this website, so `examples.mjs` puts the folder in front of their addresses and their styles into files, keeps only the WebP pictures, and switches off their forms. The rest is what Gesso wrote. Search engines are asked to leave them out.
 
 ## The speed tables
 

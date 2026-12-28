@@ -575,7 +575,11 @@ fn uses_paths(posts: &[RawPost]) -> bool {
 
 /// Path and query of an address at the old site.
 fn relative(link: &str) -> Option<String> {
-    let url = Url::parse(link).ok()?;
+    // Squarespace writes the same export with paths in place of addresses.
+    let url = match link.starts_with('/') && !link.starts_with("//") {
+        true => Url::parse("http://localhost").ok()?.join(link).ok()?,
+        false => Url::parse(link).ok()?,
+    };
     Some(match url.query() {
         Some(query) => format!("{}?{query}", url.path()),
         None => url.path().to_owned(),

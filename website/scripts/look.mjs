@@ -7,11 +7,14 @@ import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { inspect } from '../../e2e/support/axe.ts';
+import { LANGUAGES } from '../src/page.mjs';
 import { serve } from './serve.mjs';
 
 const { chromium } = createRequire(fileURLToPath(new URL('../../e2e/package.json', import.meta.url)))('playwright-core');
 const shots = process.argv[2];
 if (shots) mkdirSync(shots, { recursive: true });
+/** Each start page, and one for a wrong address. */
+const PATHS = [...LANGUAGES.map(({ path }) => path), '/nothing'];
 const WIDTHS = [320, 390, 640, 768, 861, 1024, 1360, 1920];
 const problems = [];
 const check = (right, what) => { if (!right) problems.push(what); };
@@ -70,7 +73,7 @@ const frames = (page) => page.evaluate(() => new Promise((done) => {
 try {
   for (const width of WIDTHS) {
     for (const colorScheme of ['light', 'dark']) {
-      for (const path of ['/', '/nothing']) {
+      for (const path of PATHS) {
         const where = `${path} ${width} ${colorScheme}`;
         await open({ viewport: { width, height: 900 }, colorScheme, reducedMotion: 'reduce' }, async (page) => {
           // Pictures further down load when they are near.
@@ -80,7 +83,7 @@ try {
           });
           check(!pictures.length, `${where}: no picture at ${pictures}`);
           // The width in the page is that of the app when the picture was taken, so this says how much smaller its words are.
-          const tiny = await page.evaluate(() => [...document.querySelectorAll('figure picture')].flatMap((picture) => {
+          const tiny = await page.evaluate(() => [...document.querySelectorAll('figure picture, .sites a')].flatMap((picture) => {
             const image = picture.querySelector('img'), used = [...picture.querySelectorAll('source')].find((one) => matchMedia(one.media).matches) ?? image;
             const scale = image.getBoundingClientRect().width / used.getAttribute('width');
             return scale < 0.7 ? [`${image.currentSrc.split('/').at(-1)} at ${Math.round(scale * 100)} %`] : [];
@@ -88,10 +91,33 @@ try {
           check(!tiny.length, `${where}: too small to read: ${tiny}`);
           check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${where}: scrolls sideways`);
           for (const found of await inspect(page, { headings: true })) problems.push(`${where}: ${typeof found === 'string' ? found : JSON.stringify(found)}`);
-          if (shots) await page.screenshot({ path: `${shots}/${path === '/' ? 'home' : 'missing'}-${width}-${colorScheme}.png`, fullPage: true });
+          if (shots) await page.screenshot({ path: `${shots}/${path === '/' ? 'home' : path.replaceAll('/', '')}-${width}-${colorScheme}.png`, fullPage: true });
         }, path);
       }
     }
+  }
+
+  // Every page of the examples, as the website serves them.
+  const { default: examples } = await import('../data/examples.json', { with: { type: 'json' } });
+  for (const width of [390, 1360]) {
+    await open({ viewport: { width, height: 900 }, reducedMotion: 'reduce' }, async (page) => {
+      const waiting = examples.map(({ id }) => `/examples/${id}/`), seen = new Set();
+      while (waiting.length) {
+        const path = waiting.pop();
+        if (seen.has(path)) continue;
+        seen.add(path);
+        check((await page.goto(base + path)).ok(), `${path} is not there`);
+        waiting.push(...await page.evaluate(() => [...document.links].map((one) => new URL(one.href)).filter((to) => to.origin === location.origin && to.pathname.startsWith('/examples/')).map((to) => to.pathname)));
+        check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${path} ${width}: scrolls sideways`);
+        check(await page.evaluate(async () => {
+          for (const image of document.images) image.loading = 'eager';
+          return (await Promise.all([...document.images].map((image) => image.decode().then(() => true, () => false)))).every(Boolean);
+        }), `${path}: a picture is missing`);
+        check(await page.evaluate(() => getComputedStyle(document.querySelector('.gesso-example')).backgroundColor) === 'rgb(20, 21, 19)', `${path}: has no styles`);
+        if (shots && examples.some(({ id }) => path === `/examples/${id}/`)) await page.screenshot({ path: `${shots}/${path.split('/')[2]}-${width}.png` });
+      }
+      check(seen.size > 20, `only ${seen.size} pages of examples`);
+    }, '/examples/blog/');
   }
 
   // With the brush alive, whose canvas is larger than its place.

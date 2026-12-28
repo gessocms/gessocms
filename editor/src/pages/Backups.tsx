@@ -122,6 +122,7 @@ export function Backups() {
       <Button disabled={busy} onClick={() => file.current?.click()}>{t('pages.Backups.choose_archive')}</Button>
     </section>
     {from && <RestoreDialog from={from} close={() => setFrom(undefined)} />}
+    {can('manageSettings') && <HostPart part="Updates" />}
     {can('manageSettings') && <HostPart part="MoreBackups" made={() => void run(refresh)} />}
   </Screen>;
 }

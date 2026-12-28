@@ -89,7 +89,7 @@ for old, ends in moved.items():
 # Pictures are taken by docs-site/scripts/pictures.mjs, one for each look.
 wanted = {
     f"{name.removesuffix('.md').replace('/', '-')}-{look}.webp"
-    for name, text in pages.items() if re.search(r"^picture = ", text, re.M) for look in ("light", "dark")
+    for name, text in pages.items() if re.search(r"^picture = ", text, re.M) for look in ("light", "dark", "phone-light", "phone-dark")
 }
 there = {path.name for path in (static / "pictures").glob("*")}
 wrong += [f"docs-site/static/pictures/{name}: missing" for name in sorted(wanted - there)]

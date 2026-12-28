@@ -1909,6 +1909,10 @@
       "means": "Move an entry of a list in a block one place up."
     },
     {
+      "label": "Updates of Gesso",
+      "means": "The part of Backups that says which version runs and whether there is a newer one."
+    },
+    {
       "label": "Updating your site",
       "means": "The time zone is being stored."
     },
@@ -2299,6 +2303,10 @@
     {
       "label": "Open the first screen",
       "means": "Go to the screen of an empty server."
+    },
+    {
+      "label": "Take the content with you",
+      "means": "Title above the download of all content for other systems."
     },
     {
       "label": "Move to another server",

@@ -23,7 +23,7 @@ Flags and env vars are equivalent unless noted. The Docker image sets the first 
 | `--site-rate-limit-burst` | `GESSO_SITE_RATE_LIMIT_BURST` | `4000` | Published pages, media and hosted forms, per IP. Separate from the editor. |
 | `--site-rate-limit-refill` | `GESSO_SITE_RATE_LIMIT_REFILL` | `1000` | Tokens added per IP per second for the published site. |
 | `--trusted-proxy` | `GESSO_TRUSTED_PROXY` | unset | Comma-separated IPs and CIDR ranges allowed to set `X-Forwarded-For`. |
-| `--metrics-token` | `GESSO_METRICS_TOKEN` | unset | Shared secret for `GET /metrics`. At least 16 characters when set. Never logged. Direct loopback scrapes (no forwarded-client headers) and owner sessions also work. |
+| `--metrics-token` | `GESSO_METRICS_TOKEN` | unset | Shared secret for `GET /metrics` and `GET /healthz/details`. At least 16 characters when set. Never logged. Direct loopback scrapes (no forwarded-client headers) and sessions of people who may change the settings also work. |
 | `--rp-id` | `GESSO_RP_ID` | `localhost` | WebAuthn relying-party ID for optional passkeys. Never taken from request headers. |
 | `--origin` | `GESSO_ORIGIN` | `http://localhost:4848` | Exact browser origin. `https` except localhost. No path. The editor answers only to this host name and to loopback names. When unset, the port follows a loopback `--addr`. |
 | `--media-max-bytes` | `GESSO_MEDIA_MAX_BYTES` | `26214400` | Largest image, in bytes. All three limits hold while a file is still arriving. |
@@ -72,6 +72,7 @@ Without a subcommand, `gesso` serves the editor and APIs. `gesso --version` prin
 | --- | --- |
 | `gesso publish --out <dir>` | Writes the static site. See [Publish, and see what is online](@/write/publish.md). |
 | `gesso backup [--out <file>]` | Writes the database and media to one archive. Works while Gesso runs. A file that is there is not replaced. For [every night](@/run/backup.md#every-night-by-itself) there is `--dir <folder> --keep <count>`: each file has the date in its name, and only the newest stay. |
+| `gesso export [--out <file>]` | Writes all content and files to one ZIP, as Markdown and as JSON, for another system. Works while Gesso runs. `--site` as for `publish`. See [Take your content with you](@/run/take-along.md). |
 | `gesso restore [--yes] <file>` | Puts a backup in place and keeps what was there. See [Back up and restore](@/run/backup.md#what-a-backup-holds). |
 | `gesso switch --read-only on --offline on` | Closes the site to changes or to visitors, and ends that again with `off`. What an owner closed in the settings stays closed, and the command tells you. Works while Gesso runs. See [Close or delete the site](@/run/close.md#what-the-switches-do). |
 | `gesso mcp [--url <address>]` | Connects a desktop AI app on this computer to the Gesso that runs. See [Work with Claude or ChatGPT](@/write/claude.md). |

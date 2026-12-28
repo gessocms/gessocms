@@ -1885,6 +1885,10 @@
     "Done",
     "Concluir"
   ],
+  "Host.download_the_content_zip": [
+    "Download the content (ZIP)",
+    "Baixar o conteúdo (ZIP)"
+  ],
   "Host.end_access_for": [
     "End access for {name}",
     "Encerrar o acesso de {name}"
@@ -1901,9 +1905,17 @@
     "Entries older than {asked} are deleted now and from then on. They cannot be brought back, except from a backup.",
     "Registros com mais de {asked} são excluídos agora e daqui em diante. Eles não podem voltar, a não ser a partir de um backup."
   ],
+  "Host.every_page_and_every_item": [
+    "Every page and every item as Markdown and as JSON, with all pictures and files, in one ZIP that other systems can read. Drafts are in it. To move to another Gesso, make a backup instead.",
+    "Todas as páginas e todos os itens em Markdown e em JSON, com todas as imagens e arquivos, em um ZIP que outros sistemas conseguem ler. Os rascunhos vão junto. Para mudar para outro Gesso, faça um backup."
+  ],
   "Host.everything_is_being_deleted": [
     "Everything is being deleted",
     "Tudo está sendo excluído"
+  ],
+  "Host.fix_out": [
+    "Gesso {version} is out. It fixes a security problem, so update soon.",
+    "O Gesso {version} saiu. Ele corrige um problema de segurança, então atualize logo."
   ],
   "Host.for": [
     "For",
@@ -1921,9 +1933,21 @@
     "Forms on the site take no messages in that time either.",
     "Nesse tempo, os formulários do site também não aceitam mensagens."
   ],
+  "Host.how_to_update": [
+    "How to update",
+    "Como atualizar"
+  ],
+  "Host.it_asks_github": [
+    "This server then asks GitHub for the list of versions. It sends nothing about your site and installs nothing. Whoever looks after the server sees a note on Home when there is one.",
+    "Este servidor então pede ao GitHub a lista de versões. Não envia nada sobre o seu site e não instala nada. Quem cuida do servidor vê um aviso no Início quando houver uma."
+  ],
   "Host.keep_entries": [
     "Keep entries",
     "Guardar registros"
+  ],
+  "Host.last_looked": [
+    "Last list: {when}",
+    "Última lista: {when}"
   ],
   "Host.let_somebody_in": [
     "Let somebody in",
@@ -1948,6 +1972,10 @@
   "Host.look_and_change_nothing": [
     "look, and change nothing",
     "olhar, sem alterar nada"
+  ],
+  "Host.look_once_a_day": [
+    "Look for a new version once a day",
+    "Procurar uma versão nova uma vez por dia"
   ],
   "Host.make_a_backup_for_another": [
     "Make a backup for another server",
@@ -1977,6 +2005,18 @@
     "Name of the site",
     "Nome do site"
   ],
+  "Host.new_versions": [
+    "Updates of Gesso",
+    "Atualizações do Gesso"
+  ],
+  "Host.no_answer_from_github": [
+    "GitHub gave no list the last time. Gesso asks again tomorrow.",
+    "O GitHub não deu nenhuma lista da última vez. O Gesso pergunta de novo amanhã."
+  ],
+  "Host.no_release_yet": [
+    "There is no release of Gesso yet.",
+    "Ainda não há nenhuma versão publicada do Gesso."
+  ],
   "Host.nobody_can_change_anything": [
     "Nobody can change anything",
     "Ninguém pode alterar nada"
@@ -1985,6 +2025,10 @@
     "Notice",
     "Aviso"
   ],
+  "Host.only_an_owner_can_switch": [
+    "Only an owner can switch this on or off.",
+    "Só um proprietário pode ligar ou desligar isso."
+  ],
   "Host.open_the_first_screen": [
     "Open the first screen",
     "Abrir a primeira tela"
@@ -1992,6 +2036,10 @@
   "Host.or_leave_it_empty_and": [
     "Or leave it empty and use your passkey.",
     "Ou deixe em branco e use sua chave de acesso."
+  ],
+  "Host.or_put_this_into_a": [
+    "Or follow the versions in a feed reader:",
+    "Ou acompanhe as versões em um leitor de feeds:"
   ],
   "Host.pages_pictures_people_their_passwords": [
     "Pages, pictures, people, their passwords and all settings move. Passkeys do not work at another address, and everybody signs in again.",
@@ -2021,9 +2069,17 @@
     "Setup token",
     "Token de configuração"
   ],
+  "Host.take_the_content_with_you": [
+    "Take the content with you",
+    "Levar o conteúdo com você"
+  ],
   "Host.that_didnt_work_try_again": [
     "That didn’t work. Try again.",
     "Não funcionou. Tente de novo."
+  ],
+  "Host.the_content_is_being_packed": [
+    "The content is being packed. The download begins when that is done, which can take a minute on a large site.",
+    "O conteúdo está sendo compactado. O download começa quando isso terminar, o que pode levar um minuto em um site grande."
   ],
   "Host.the_download_has_started_the": [
     "The download has started. The file is in the list above too.",
@@ -2049,6 +2105,10 @@
     "This cannot be undone. Download a backup first if you may need something again.",
     "Isso não pode ser desfeito. Baixe um backup antes, se talvez precisar de algo de novo."
   ],
+  "Host.this_is_version": [
+    "This is version {version}. Gesso does not update itself, and tells you about new versions only if you want that here.",
+    "Esta é a versão {version}. O Gesso não se atualiza sozinho, e só avisa sobre versões novas se você quiser isso aqui."
+  ],
   "Host.this_part_couldnt_be_loaded": [
     "This part couldn’t be loaded.",
     "Não foi possível carregar esta parte."
@@ -2060,6 +2120,10 @@
   "Host.type_it_as_it_is": [
     "Type it as it is in the settings.",
     "Digite como está nas configurações."
+  ],
+  "Host.version_out": [
+    "Gesso {version} is out.",
+    "O Gesso {version} saiu."
   ],
   "Host.visitors_read_it_and_so": [
     "Visitors read it, and so does everybody in the editor. A copy of the site at another host stays online.",
@@ -2084,6 +2148,10 @@
   "Host.whoever_runs_this_server_has": [
     "Whoever runs this server has closed it too. Only they can open that again.",
     "Quem cuida deste servidor também o fechou. Só essa pessoa pode abrir isso de novo."
+  ],
+  "Host.you_have_the_newest": [
+    "You have the newest version.",
+    "Você tem a versão mais nova."
   ],
   "Host.your_password": [
     "Your password",
@@ -6041,6 +6109,10 @@
     "Content type changed",
     "Tipo de conteúdo alterado"
   ],
+  "auditLogic.ev_content_export": [
+    "Content downloaded",
+    "Conteúdo baixado"
+  ],
   "auditLogic.ev_deploy_configure": [
     "Hosting settings changed",
     "Configurações de hospedagem alteradas"
@@ -6496,6 +6568,10 @@
   "auditLogic.link_to_a_new_password": [
     "Link to a new password asked for by mail",
     "Link para nova senha pedido por e-mail"
+  ],
+  "auditLogic.look_for_new_versions": [
+    "Look for new versions switched on or off",
+    "Procura por versões novas ligada ou desligada"
   ],
   "auditLogic.n_block": [
     {
