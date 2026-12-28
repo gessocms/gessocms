@@ -85,6 +85,8 @@ describe('two people in one article', () => {
 
   it('says when somebody else kept their own words, and brings back what stood here', async () => {
     const item = await open();
+    // It loads when it is first needed, and the clock of this test does not wait for that.
+    await import('../api/lost');
     const asked: [string, unknown][] = [];
     let now = { ...doc('<p>One by Bea</p><p>Two</p>', 2), updated_at: 9 };
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
