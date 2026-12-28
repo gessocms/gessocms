@@ -116,7 +116,10 @@ impl RenderSite {
     #[must_use]
     pub fn embed(&self, href: &str) -> Option<&crate::CodeEmbed> {
         let embed = self.code.embed(href)?;
-        let source = embed.frame_source()?;
+        if embed.is_file() {
+            return Some(embed);
+        }
+        let source = embed.frame_sources().pop()?;
         let own = url::Url::parse(&self.base_url).ok();
         let own = own.as_ref().and_then(url::Url::host_str);
         (source

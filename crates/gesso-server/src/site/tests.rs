@@ -752,6 +752,9 @@ async fn code_from_another_service_is_let_in_by_an_owner_only() {
     let seen = seen.await.json();
     assert_eq!(seen["embeds"][0]["name"], "Newsletter");
     assert!(!seen.to_string().contains(".test"), "{seen}");
+    let to_add = env.call(Role::Editor, Method::GET, "/addon-blocks", Value::Null);
+    let to_add = to_add.await.json();
+    assert_eq!(to_add["outside"], seen["embeds"], "{to_add}");
     assert!(env.appearance().await.get("code").is_none());
 
     // Nothing shows it yet, so nothing is different.
@@ -773,7 +776,8 @@ async fn code_from_another_service_is_let_in_by_an_owner_only() {
     let news = env.get("/news/").await;
     let file = format!("/embeds/{}.html", id(0));
     assert!(news.text().contains(&format!("<iframe src=\"{file}\"")));
-    assert_eq!(news.sources("frame-src"), ["'self'", "https://talk.test"]);
+    let frames = ["'self'", "https://news.test", "https://talk.test"];
+    assert_eq!(news.sources("frame-src"), frames);
     assert_eq!(news.sources("script-src"), ["'none'"]);
     let framed = env.get(&file).await;
     assert_eq!(framed.status, StatusCode::OK);
@@ -793,6 +797,8 @@ async fn code_from_another_service_is_let_in_by_an_owner_only() {
     let off = env.call(Role::Owner, Method::PUT, "/code", off).await;
     assert_eq!(off.status, StatusCode::OK, "{}", off.text());
     assert_eq!(off.json()["embeds"], saved["embeds"]);
+    let to_add = env.call(Role::Editor, Method::GET, "/addon-blocks", Value::Null);
+    assert!(to_add.await.json().get("outside").is_none());
     assert!(!env.get("/news/").await.text().contains("<iframe"));
     assert_eq!(env.get(&file).await.status, StatusCode::NOT_FOUND);
 }

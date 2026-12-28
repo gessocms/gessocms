@@ -338,5 +338,9 @@
   "OwnFields.you_have_no_forms_yet": [
     "You have no forms yet.",
     "Você ainda não tem formulários."
+  ],
+  "addons.from_another_service": [
+    "From another service",
+    "De outro serviço"
   ]
 }

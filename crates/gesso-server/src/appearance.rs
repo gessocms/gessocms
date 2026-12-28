@@ -37,6 +37,7 @@ use std::net::IpAddr;
 mod around;
 mod brand;
 mod code;
+pub(crate) use code::placeable_in;
 mod design;
 mod history;
 mod languages;

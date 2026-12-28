@@ -39,6 +39,10 @@
     "From add-ons",
     "De complementos"
   ],
+  "EditTools.from_other_services": [
+    "From other services",
+    "De otros servicios"
+  ],
   "EditTools.gesso_not_booted": [
     "gesso not booted",
     "gesso no se ha iniciado"

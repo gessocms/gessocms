@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { request } from '../api/request';
+import { forgetAddonBlocks } from '../blocks/addons';
 import { withApproval } from '../pages/approvals';
 import { exportNote } from '../pages/exportNote';
 import { Button, Input } from '../ui/controls';
@@ -64,6 +65,7 @@ export function OutsideCode({ siteId }: { siteId: string }) {
       const saved = await withApproval('manageSettings', null, (headers) => request<Code>(path, { method: 'PUT', headers, body: bodyOf(draft!, stored!.revision) }));
       if (saved) {
         take(saved.value);
+        forgetAddonBlocks();
         tell(exportNote(saved.value.staticExport));
       }
     } catch (cause) {
@@ -88,7 +90,7 @@ export function OutsideCode({ siteId }: { siteId: string }) {
           const kind = (pasted: boolean, label: string, hint: string) => <label>
             <input type="radio" name={at} checked={one.pasted === pasted} onChange={() => edit(i, { pasted })} /><span>{label}<small>{hint}</small></span>
           </label>;
-          return <fieldset key={one.id || i} class="settings-card" disabled={busy}>
+          return <fieldset key={one.id || i} class="settings-card outside-one" disabled={busy}>
             <legend class="sr-only">{one.name || words.fresh}</legend>
             <label>{words.name}
               <Input class="plain" required maxLength={60} value={one.name} onInput={(e) => edit(i, { name: e.currentTarget.value })} {...errors.at(`${at}.name`)} />
@@ -127,7 +129,7 @@ export function OutsideCode({ siteId }: { siteId: string }) {
         <h2>{words.pages}</h2>
         <p>{words.pagesText}</p>
         {stored.besideEditor && draft.hosts.trim() && <p class="outside-beside" role="note">{words.beside}</p>}
-        <label class="outside-hosts">{words.hosts}
+        <label class="outside-hosts">{words.pagesHosts}
           <textarea class="g-input outside-code" rows={3} spellcheck={false} disabled={busy} value={draft.hosts} onInput={(e) => change({ hosts: e.currentTarget.value })} {...errors.at('hosts', 'outside-hosts')} />
           {errors.note('hosts')}
           <small id="outside-hosts">{words.pagesHint}</small>

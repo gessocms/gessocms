@@ -202,7 +202,13 @@ async fn blocks(State(state): State<AppState>, Path(site): Path<String>) -> Res<
             }));
         }
     }
-    Ok(Json(json!({ "blocks": all })))
+    let mut out = json!({ "blocks": all });
+    // What an owner let in from other services is chosen in the same list.
+    let outside = crate::appearance::placeable_in(&mut conn, &site).await?;
+    if !outside.is_empty() {
+        out["outside"] = outside.into();
+    }
+    Ok(Json(out))
 }
 
 /// What the fields of a new block say.

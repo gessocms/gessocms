@@ -147,7 +147,7 @@ impl SitePolicy {
         }
         let shown = embeds_on(site, pages);
         p.frame
-            .extend(shown.iter().filter_map(|embed| embed.frame_source()));
+            .extend(shown.iter().flat_map(|embed| embed.frame_sources()));
         // Image hosts redirect between their own domains, so one host is not
         // enough; any https image is.
         if pages.iter().any(|page| page.outside.images) {

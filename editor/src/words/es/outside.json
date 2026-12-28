@@ -3,9 +3,9 @@
     "A frame does not grow with what is in it.",
     "Un marco no crece con lo que tiene dentro."
   ],
-  "words.a_newsletter_form_comments_a": [
-    "A newsletter form, comments, a booking or a payment button of another service. You decide what comes in, and everybody who edits pages can then place it.",
-    "Un formulario de boletín, comentarios, una reserva o un botón de pago de otro servicio. Tú decides qué entra, y todos los que editan páginas pueden colocarlo."
+  "words.a_newsletter_form_comments_a_2": [
+    "A newsletter form, comments, a booking or a payment button of another service. You decide what comes in. Whoever may change the design can then place it.",
+    "Un formulario de boletín, comentarios, una reserva o un botón de pago de otro servicio. Tú decides qué entra. Quien puede cambiar el diseño puede entonces colocarlo."
   ],
   "words.a_whole_page_of_the": [
     "A whole page of the service, such as a form, a calendar or a checkout.",
@@ -43,6 +43,10 @@
     "Hosts it may reach",
     "Hosts a los que puede acceder"
   ],
+  "words.hosts_of_these_scripts": [
+    "Hosts of these scripts",
+    "Hosts de estos scripts"
+  ],
   "words.how_this_works_with_examples": [
     "How this works, with examples",
     "Cómo funciona, con ejemplos"
@@ -71,9 +75,9 @@
     "Nothing yet",
     "Nada todavía"
   ],
-  "words.on_a_page_add_the": [
-    "On a page, add the block Map or video and choose one of these. Each stands in a frame that cannot read or change your page.",
-    "En una página, añade el bloque Mapa o video y elige uno de estos. Cada uno está en un marco que no puede leer ni cambiar tu página."
+  "words.on_a_page_you_find": [
+    "On a page, you find each of these in the list of blocks to add. It stands in a frame that cannot read or change your page.",
+    "En una página, encuentras cada uno en la lista de bloques para añadir. Está en un marco que no puede leer ni cambiar tu página."
   ],
   "words.one_host_in_each_line": [
     "One host in each line. Then paste the script under Design, Icon and web font, Code for the head of every page.",

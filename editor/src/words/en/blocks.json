@@ -83,5 +83,6 @@
   "OwnFields.without_a_picture_visitors_read": "Without a picture, visitors read the name of your site.",
   "OwnFields.words": "Words",
   "OwnFields.write_only_the_street_and": "Write only the street and the town.",
-  "OwnFields.you_have_no_forms_yet": "You have no forms yet."
+  "OwnFields.you_have_no_forms_yet": "You have no forms yet.",
+  "addons.from_another_service": "From another service"
 }

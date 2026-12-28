@@ -338,7 +338,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/extensions.js"]="${EXTENSIONS_BUDGET_BYTES:-15744}"
   # Add-ons of others: a file to look at, its blocks, what its program may do, its versions. Loads with their tab.
   # Shares the way to the server with the list of what is installed (0.2 KB).
-  ["${DIST}/assets/addonFiles.js"]="${ADDON_FILES_BUDGET_BYTES:-7296}"
+  ["${DIST}/assets/addonFiles.js"]="${ADDON_FILES_BUDGET_BYTES:-7360}"
   # Themes also lists pages that hide the theme and shows what its colors give; Navigation sets up header and footer and says when a link leads nowhere.
   # Chooses the logo of the header (1.3 KB with the notice when the library does not open).
   # With the links to the other languages in the header, and the fields of the menu in a file of their own, which the languages share (0.4 KB).
@@ -377,7 +377,7 @@ declare -A ON_DEMAND=(
   # 320 bytes more for the choice of what an owner let in from other services.
   ["${DIST}/assets/ownFields.js"]="${OWN_FIELDS_BUDGET_BYTES:-22976}"
   # The fields and options that the block of an add-on names. Loads when somebody selects such a block.
-  ["${DIST}/assets/addonFields.js"]="${ADDON_FIELDS_BUDGET_BYTES:-22656}"
+  ["${DIST}/assets/addonFields.js"]="${ADDON_FIELDS_BUDGET_BYTES:-22720}"
   # The other looks of a shared part, and what its blocks leave to pages. Loads above a shared part in Build.
   # Shares the names of screens, with the one for other sites.
   ["${DIST}/assets/partLooks.js"]="${PART_LOOKS_BUDGET_BYTES:-32832}"
@@ -501,7 +501,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/sites.js"]="${SITES_BUDGET_BYTES:-10624}"
   # What an owner lets in from other services: frames to place, and hosts for scripts.
   # Loaded only by whoever opens that screen.
-  ["${DIST}/assets/outside.js"]="${OUTSIDE_BUDGET_BYTES:-3584}"
+  ["${DIST}/assets/outside.js"]="${OUTSIDE_BUDGET_BYTES:-4096}"
   # Explains a request that cannot be answered, a full list, and what the app has already.
   # Names the tools of an app in the language of the editor, with what translates the answers of the server (1.1 KB).
   # Its shared files grew a little.
@@ -583,7 +583,7 @@ declare -A ON_DEMAND=(
   # Knows ten more kinds of blocks, and counts the entries of the new sections (0.5 KB).
   # Counts every group of a section, and knows the lines of a table (0.4 KB).
   # Knows the names of blocks from add-ons and the places of locations, and how many of them have something there (1.6 KB, half of it shared).
-  ["${DIST}/assets/quick.js"]="${QUICK_BUDGET_BYTES:-22336}"
+  ["${DIST}/assets/quick.js"]="${QUICK_BUDGET_BYTES:-22400}"
   # Includes the list of what formatted text may hold, which cleans text edited on the canvas,
   # and the ready-made sections (1 KB).
   # With 32 kinds of blocks and what each starts with.
@@ -594,7 +594,7 @@ declare -A ON_DEMAND=(
   # Weighed with what the other work on the editor added to the parts it shares (0.8 KB).
   # With the block that leads to the other languages.
   # Offers the blocks of add-ons too, and asks for them when the list opens (0.3 KB).
-  ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-43968}"
+  ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-44096}"
   ["${DIST}/assets/move.js"]="${MOVE_BUDGET_BYTES:-1472}"
   # Undo, the save queue, its status and conflict panel, and presence. Loads with every page.
   # The queue also keeps items, and goes on with the others when one edit is refused.
@@ -638,7 +638,7 @@ declare -A ON_DEMAND=(
   # Keeps the lines of a table equally long, whatever is moved, copied or taken out (0.4 KB).
   # Offers the blocks of add-ons too, and asks for them when the list opens (0.3 KB).
   # Names what the panel does to an approved draft (0.02 KB).
-  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-57664}"
+  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-57728}"
   # What Build adds in the sandbox of the canvas: a frame around several blocks, handles for spaces, columns and
   # widths with their snapping, "+" between blocks and rulers. Never loads in Edit or without the design permission.
   # 6.4 KB are its own, the rest is shared with hands.js.
@@ -955,8 +955,9 @@ mapfile -t start < <(of "${WORKSPACE[@]}")
 gather workspace "${start[@]}"
 mapfile -t start < <(of "${PAGE[@]}")
 gather page "${start[@]}"
-# 128 bytes more for the line of the menu that leads to other sites, which nobody sees who has none.
-for set in "workspace ${WORKSPACE_BUDGET_BYTES:-63680}" "page ${PAGE_BUDGET_BYTES:-74432}"; do
+# 128 bytes more for the line of the menu that leads to other sites, which nobody sees who has none, and in the
+# page for what an owner let in from other services, in the list of blocks to add.
+for set in "workspace ${WORKSPACE_BUDGET_BYTES:-63680}" "page ${PAGE_BUDGET_BYTES:-74560}"; do
   read -r name budget <<<"$set"
   size="$(weigh "$name")"
   printf '  %8d  all of the %s before anything opens there (budget %d)\n' "$size" "$name" "$budget"

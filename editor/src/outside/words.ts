@@ -2,14 +2,14 @@ import { t } from '../words';
 
 /** Every word of the screen with code from other services. */
 export const words = {
-  intro: t('outside.words.a_newsletter_form_comments_a'),
+  intro: t('outside.words.a_newsletter_form_comments_a_2'),
   docs: t('outside.words.how_this_works_with_examples'),
   loading: t('outside.words.loading_the_code_from_other'),
   failed: t('outside.words.could_not_load_the_code'),
   on: t('outside.words.let_code_from_other_services'),
   onHint: t('outside.words.visitors_then_load_it_from'),
   embeds: t('outside.words.to_place_on_a_page'),
-  embedsText: t('outside.words.on_a_page_add_the'),
+  embedsText: t('outside.words.on_a_page_you_find'),
   none: t('outside.words.nothing_yet'),
   add: t('outside.words.add_one'),
   fresh: t('outside.words.new'),
@@ -28,6 +28,7 @@ export const words = {
   removeOne: (name: string) => t('outside.words.remove_2', { name }),
   pages: t('outside.words.scripts_on_every_page'),
   pagesText: t('outside.words.for_what_has_to_run'),
+  pagesHosts: t('outside.words.hosts_of_these_scripts'),
   pagesHint: t('outside.words.one_host_in_each_line'),
   beside: t('outside.words.these_scripts_do_not_run'),
   save: t('outside.words.save'),

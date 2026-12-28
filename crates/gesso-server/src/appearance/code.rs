@@ -46,6 +46,17 @@ async fn own_hosts(conn: &mut SqliteConnection, s: &AppState, id: &str) -> Res<V
     Ok(own.map(str::to_ascii_lowercase).collect())
 }
 
+/// What somebody can put on a page, by its name. Nothing while it is off.
+fn placeable(code: &OutsideCode) -> Vec<Value> {
+    let named = |embed: &CodeEmbed| json!({ "id": embed.id, "name": embed.name });
+    code.embeds.iter().filter(|_| code.on).map(named).collect()
+}
+
+/// The same for the list of blocks to add.
+pub(crate) async fn placeable_in(conn: &mut SqliteConnection, site: &str) -> Res<Vec<Value>> {
+    Ok(placeable(&load_in(conn, site).await?.code()))
+}
+
 /// Everybody who puts blocks on a page needs the names. The code itself, and
 /// what it may reach, is for owners.
 async fn answer(
@@ -57,9 +68,7 @@ async fn answer(
 ) -> Res<Value> {
     let code = doc.code();
     if !user.can(Permission::ManageSettings) {
-        let named = |embed: &CodeEmbed| json!({ "id": embed.id, "name": embed.name });
-        let embeds = code.embeds.iter().filter(|_| code.on).map(named);
-        return Ok(json!({ "on": code.on, "embeds": embeds.collect::<Vec<_>>() }));
+        return Ok(json!({ "on": code.on, "embeds": placeable(&code) }));
     }
     let own = own_hosts(conn, s, id).await?;
     let mut out = json!(code);

@@ -98,7 +98,7 @@ impl OutsideCode {
     /// Ready to be stored. `own` are the hosts of the site and of the editor: a
     /// frame that shows one of them would not be apart from it.
     pub fn checked(mut self, own: &[&str]) -> Result<Self, Wrong> {
-        self.hosts = hosts(&self.hosts).map_err(|(i, why)| (format!("hosts.{i}"), why))?;
+        self.hosts = hosts(&self.hosts).map_err(|why| ("hosts".into(), why))?;
         if self.hosts.iter().any(|host| covers(host, own)) {
             return Err(("hosts".into(), OWN));
         }
@@ -157,7 +157,7 @@ impl CodeEmbed {
         if self.html.len() > MAX_CODE_HTML || self.html.contains('\0') {
             return no("html", "The code can have at most 16 KB.");
         }
-        self.hosts = hosts(&self.hosts).map_err(|(i, why)| (format!("hosts.{i}"), why))?;
+        self.hosts = hosts(&self.hosts).map_err(|why| ("hosts".into(), why))?;
         if self.hosts.iter().any(|host| covers(host, own)) {
             return no("hosts", OWN);
         }
@@ -184,12 +184,16 @@ impl CodeEmbed {
         self.elsewhere().map(|(address, _)| (address, ELSEWHERE))
     }
 
-    /// `frame-src` of the page it is on.
-    pub(crate) fn frame_source(&self) -> Option<String> {
+    /// `frame-src` of the page it is on. A form in pasted code leads its frame to
+    /// the service, and the page has a say in where its frames go.
+    pub(crate) fn frame_sources(&self) -> Vec<String> {
+        let https = |host: &String| format!("https://{host}");
         if self.address.is_empty() {
-            return Some("'self'".into());
+            let own = std::iter::once("'self'".to_owned());
+            return own.chain(self.hosts.iter().map(https)).collect();
         }
-        self.elsewhere().map(|(_, host)| format!("https://{host}"))
+        let host = self.elsewhere().map(|(_, host)| https(&host));
+        host.into_iter().collect()
     }
 
     /// Whether it is pasted code, which is a file of the site.
@@ -265,9 +269,9 @@ fn is_id(id: &str) -> bool {
 }
 
 /// Hosts as they are written into a policy: `a.example` or `*.a.example`.
-fn hosts(raw: &[String]) -> Result<Vec<String>, (usize, &'static str)> {
+fn hosts(raw: &[String]) -> Result<Vec<String>, &'static str> {
     let mut out: Vec<String> = Vec::new();
-    for (i, raw) in raw.iter().enumerate() {
+    for raw in raw {
         let raw = raw.trim();
         if raw.is_empty() {
             continue;
@@ -275,20 +279,20 @@ fn hosts(raw: &[String]) -> Result<Vec<String>, (usize, &'static str)> {
         let (star, name) = match raw.strip_prefix("*.") {
             // `*.com` would be half of the web.
             Some(name) if !name.contains('.') => {
-                return Err((i, "Name more of the address: *.example.com."))
+                return Err("Name more of the address: *.example.com.")
             }
             Some(name) => ("*.", name),
             None => ("", raw),
         };
         let name = domain(name).filter(|name| name.parse::<std::net::Ipv4Addr>().is_err());
-        let name = name.ok_or((i, "Write only the host, such as js.example.com."))?;
+        let name = name.ok_or("Write only the host, such as js.example.com.")?;
         let host = format!("{star}{name}");
         if !out.contains(&host) {
             out.push(host);
         }
     }
     if out.len() > MAX_CODE_HOSTS {
-        return Err((MAX_CODE_HOSTS, "At most 20 hosts can be named."));
+        return Err("At most 20 hosts can be named.");
     }
     Ok(out)
 }
@@ -385,8 +389,10 @@ mod tests {
         assert!(!page.contains("allow-same-origin") && !page.contains("news.test"));
         assert!(page.contains("--gesso-code:300px"));
         let own = policy(&site);
-        assert!(own.served().contains("frame-src 'self';"));
-        assert!(!own.served().contains("news.test") && !own.runs_outside_code());
+        assert!(own
+            .served()
+            .contains("frame-src 'self' https://*.cdn.test https://news.test;"));
+        assert!(own.served().contains("script-src 'none'") && !own.runs_outside_code());
 
         let embed = &site.code.embeds[0];
         let opened = "https://news.test https://*.cdn.test";
@@ -480,13 +486,11 @@ mod tests {
         let html = "x".repeat(MAX_CODE_HTML + 1);
         type Change<'a> = &'a dyn Fn(&mut OutsideCode);
         let cases: [(&str, Change); 14] = [
-            ("hosts.0", &|c| c.hosts = vec!["*.test".into()]),
-            ("hosts.0", &|c| c.hosts = vec!["*".into()]),
-            ("hosts.0", &|c| {
-                c.hosts = vec!["a.test; script-src *".into()]
-            }),
-            ("hosts.0", &|c| c.hosts = vec!["10.0.0.1".into()]),
-            ("hosts.0", &|c| c.hosts = vec!["localhost".into()]),
+            ("hosts", &|c| c.hosts = vec!["*.test".into()]),
+            ("hosts", &|c| c.hosts = vec!["*".into()]),
+            ("hosts", &|c| c.hosts = vec!["a.test; script-src *".into()]),
+            ("hosts", &|c| c.hosts = vec!["10.0.0.1".into()]),
+            ("hosts", &|c| c.hosts = vec!["localhost".into()]),
             ("hosts", &|c| c.hosts = vec!["cms.acme.test".into()]),
             ("embeds.0.hosts", &|c| {
                 c.embeds[0].hosts = vec!["*.acme.test".into()]
