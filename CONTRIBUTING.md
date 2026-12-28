@@ -25,13 +25,20 @@ npm run dev
 2. Branch from `main` and open a pull request.
 3. Keep PRs small and focused on one thing.
 4. Add tests. Rust unit tests go next to the code. Browser tests use [e2e](https://github.com/e2e-inc/e2e), see `e2e/`.
-5. Before pushing, run:
+5. While you work, run the checks that your change needs:
 
 ```sh
-cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+scripts/check.py --plan   # only says which
+scripts/check.py
 ```
+
+6. Before a merge, everything has to pass, with the browser tests:
+
+```sh
+scripts/check.py --all
+```
+
+It needs Python 3.11, and `npm ci` once in `editor/`, `e2e/`, `website/` and `packages/client/`.
 
 Performance: [docs/BENCHMARKS.md](docs/BENCHMARKS.md). Pull requests run `scripts/bench.sh --mode ci` and `scripts/footprint.py`.
 

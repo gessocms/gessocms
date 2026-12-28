@@ -12,6 +12,9 @@ bash .github/scripts/check-pins.sh
 echo "== scripts"
 while IFS= read -r file; do bash -n "$file"; done < <(git ls-files '*.sh')
 
+echo "== what scripts/check.py runs for a change"
+python3 scripts/check_test.py
+
 echo "== installer"
 bash .github/scripts/test-install.sh sh
 

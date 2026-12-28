@@ -29,3 +29,4 @@ docs-site/public/
 
 # What deploy/new-site.sh writes: the keys of each site.
 /deploy/sites/
+__pycache__/
