@@ -1522,16 +1522,16 @@
     "Endpoint indisponível. Confira a configuração do site público."
   ],
   "Extensions.export_time_content_stats": [
-    "— export-time content stats",
-    "— estatísticas de conteúdo ao exportar"
+    "Counts the content when a site is written out",
+    "Conta o conteúdo quando um site é gerado"
   ],
   "Extensions.head_tags_and_crawl_files": [
-    "— head tags and crawl files",
-    "— tags do head e arquivos para robôs"
+    "Writes what search engines read",
+    "Escreve o que os buscadores leem"
   ],
   "Extensions.insert_markup_into_published_pages": [
-    "— insert markup into published pages",
-    "— inserir marcação nas páginas publicadas"
+    "Adds code to published pages",
+    "Acrescenta código às páginas publicadas"
   ],
   "Extensions.install": [
     "Install",
@@ -1561,10 +1561,6 @@
     "Official",
     "Oficial"
   ],
-  "Extensions.permission_scopes": [
-    "Permission scopes",
-    "Permissões"
-  ],
   "Extensions.request_failed": [
     "That did not work. Try again.",
     "Não deu certo. Tente de novo."
@@ -1590,12 +1586,16 @@
     "Mostrar"
   ],
   "Extensions.static_form_actions": [
-    "— static form actions",
-    "— ações de formulário estático"
+    "Receives what visitors send with forms",
+    "Recebe o que os visitantes enviam com formulários"
   ],
   "Extensions.test_endpoint": [
     "Test endpoint",
     "Testar endpoint"
+  ],
+  "Extensions.test_of": [
+    "Test endpoint {path}",
+    "Testar endpoint {path}"
   ],
   "Extensions.uninstall": [
     "Uninstall",
@@ -2848,6 +2848,18 @@
   "NewForm.type": [
     "Answer",
     "Resposta"
+  ],
+  "NoPage.all_pages": [
+    "All pages",
+    "Todas as páginas"
+  ],
+  "NoPage.gone": [
+    "This page is not here. It is in the trash, was deleted, or never existed.",
+    "Esta página não está aqui. Ela está na lixeira, foi excluída ou nunca existiu."
+  ],
+  "NoPage.outside": [
+    "This page is outside the part of the site you work on.",
+    "Esta página está fora da parte do site em que você trabalha."
   ],
   "OwnRoles.add_all": [
     "Add every page",
@@ -4308,6 +4320,14 @@
   "Team.failed": [
     "The team couldn’t be loaded.",
     "Não foi possível carregar a equipe."
+  ],
+  "Team.for_whom": [
+    "Who is it for? (optional)",
+    "Para quem é? (opcional)"
+  ],
+  "Team.for_whom_help": [
+    "Only your team sees this. It tells open invitations apart.",
+    "Só a sua equipe vê isto. Assim você distingue os convites abertos."
   ],
   "Team.former_member": [
     "former member",

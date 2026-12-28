@@ -1,5 +1,6 @@
 import { Fragment, type ComponentChildren } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { useArrived } from '../ui/arrived';
 import { messageOf } from '../api/message';
 import { request } from '../api/request';
 import { toLocal, toUtc } from '../collections/zones';
@@ -99,6 +100,8 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
 
   const leave = () => void (!busy && mayClose() && close());
   const again = () => retry((n) => n + 1);
+  // The edits it waited for are saved, so it goes on by itself.
+  useArrived(failed, again);
 
   /** Run something the buttons do, and say here what went wrong. */
   async function run(what: 'go' | 'other', work: () => Promise<void>) {

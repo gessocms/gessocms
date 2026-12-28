@@ -88,13 +88,27 @@ function Badge({ item }: { item: ExtensionItem }) {
 /** Those that have a screen of their own, where work with them begins. */
 const opens = (item: ExtensionItem) => ['locations', 'brand'].includes(item.id) && item.enabled;
 
+/** What an add-on may do, in words. */
+const MAY: Record<string, string> = {
+  'render:html': t('pages.Extensions.insert_markup_into_published_pages'),
+  'seo:meta': t('pages.Extensions.head_tags_and_crawl_files'),
+  'forms:hook': t('pages.Extensions.static_form_actions'),
+  'analytics:read': t('pages.Extensions.export_time_content_stats'),
+};
+
+/** The addresses below one, to try out. `ask` is what makes them answer. */
+const ADDRESSES: Record<string, { path: string; ask?: string }[]> = {
+  '/api/v1': [{ path: '/api/v1/pages' }, { path: '/api/v1/collections' }],
+  '/graphql': [{ path: '/graphql', ask: '?query=%7B__typename%7D' }],
+};
+
 function Pills({ item }: { item: ExtensionItem }) {
   // Those that come with Gesso do what they say. What they may do is of interest where somebody else wrote them.
   if (official(item)) return null;
   return (
     <div class="ext-pills">
       {item.permissions.map((p) => (
-        <span key={p}>{p}</span>
+        <span key={p}>{MAY[p] ?? p}</span>
       ))}
     </div>
   );
@@ -278,7 +292,7 @@ export function Extensions({
   const [attempt, load] = useState(0);
   const [actionErr, setActionErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [probe, setProbe] = useState('');
+  const [probe, setProbe] = useState<{ path: string; answer: string }>();
 
   useEffect(() => {
     dispatch({ type: 'tab', tab: fromWorkspace(tab) });
@@ -325,14 +339,14 @@ export function Extensions({
     menuChanged();
   };
 
-  async function test(path: string) {
+  async function test(path: string, ask: string) {
     setBusy('probe');
     try {
-      const res = await fetch(path, { credentials: 'omit' });
+      const res = await fetch(path + ask, { credentials: 'omit' });
       if (!res.ok) throw Error();
-      setProbe(JSON.stringify(await res.json(), null, 2).slice(0, 4000));
+      setProbe({ path, answer: JSON.stringify(await res.json(), null, 2).slice(0, 4000) });
     } catch {
-      setProbe(t('pages.Extensions.endpoint_unavailable_check_the_public'));
+      setProbe({ path, answer: t('pages.Extensions.endpoint_unavailable_check_the_public') });
     } finally {
       setBusy(null);
     }
@@ -438,43 +452,22 @@ export function Extensions({
       )}
       {catalog && state.tab === 'integrations' && (
         <>
-          <p>{t('pages.Extensions.connect_apps_to_published_content')}</p>
+          <p class="ext-about">{t('pages.Extensions.connect_apps_to_published_content')}</p>
           {catalog.integrations.map((row) => (
             <article key={row.id}>
               <h2>{row.name}</h2>
               <p>{row.summary}</p>
-              <code>{location.origin + row.path}</code>
+              {(ADDRESSES[row.path] ?? [{ path: row.path }]).map(({ path, ask = '' }) => (
+                <div class="ext-address" key={path}>
+                  <code>{location.origin + path}</code>
+                  <Button disabled={busy === 'probe'} aria-label={t('pages.Extensions.test_of', { path })} onClick={() => test(path, ask)}>
+                    {t('pages.Extensions.test_endpoint')}
+                  </Button>
+                  {probe?.path === path && <pre role="status">{probe.answer}</pre>}
+                </div>
+              ))}
             </article>
           ))}
-          {['/api/v1/pages', '/api/v1/collections', '/graphql'].map((path) => (
-            <article key={path}>
-              <code>{location.origin + path}</code>
-              <Button
-                disabled={busy === 'probe'}
-                onClick={() => test(path === '/graphql' ? path + '?query=%7B__typename%7D' : path)}
-              >
-                {t('pages.Extensions.test_endpoint')}
-              </Button>
-            </article>
-          ))}
-          {probe && <pre aria-live="polite">{probe}</pre>}
-          <article>
-            <h2>{t('pages.Extensions.permission_scopes')}</h2>
-            <ul class="ext-scopes">
-              <li>
-                <code>render:html</code> {t('pages.Extensions.insert_markup_into_published_pages')}
-              </li>
-              <li>
-                <code>seo:meta</code> {t('pages.Extensions.head_tags_and_crawl_files')}
-              </li>
-              <li>
-                <code>forms:hook</code> {t('pages.Extensions.static_form_actions')}
-              </li>
-              <li>
-                <code>analytics:read</code> {t('pages.Extensions.export_time_content_stats')}
-              </li>
-            </ul>
-          </article>
         </>
       )}
     </section>

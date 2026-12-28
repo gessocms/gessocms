@@ -1,3 +1,4 @@
+import { useArrived } from '../ui/arrived';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { request, RequestError } from '../api/request';
@@ -75,6 +76,7 @@ export function ReviewBar({ subject, stamp, gist = () => gistOfPage(subject.id),
     })().catch((cause: unknown) => live && fail(messageOf(cause)));
     return () => void (live = false);
   }, [stamp, attempt]);
+  useArrived(failed, () => retry((n) => n + 1));
 
   // The text ends above the bar, however many lines the bar has.
   useLayoutEffect(() => {

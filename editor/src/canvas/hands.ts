@@ -153,7 +153,7 @@ export function hands(stage: Stage): Hands {
   let order: Node[] = [];
   let boxes: { box: Node; outer: boolean; button: HTMLButtonElement }[] = [];
   let drawn = '';
-  let asked: { tree: Node | null; id: string; design: boolean; wide: number; item?: string; folded: boolean; several: number } | undefined;
+  let asked: { tree: Node | null; id: string; design: boolean; direct: boolean; wide: number; item?: string; folded: boolean; several: number } | undefined;
   let drag: { place: Place; x: number; y: number; on: boolean; drop: Drop | null; frame: number; dx: number; dy: number } | null = null;
   /** The box of entries that the pointer is in. */
   let over: Node | null = null;
@@ -231,8 +231,8 @@ export function hands(stage: Stage): Hands {
     const wide = innerWidth;
     const from = stage.from();
     // Asked with every step of the scrollbar.
-    if (asked?.tree === tree && asked?.id === id && asked.design === design && asked.wide === wide && asked.item === from?.item && asked.folded === folded && asked.several === also.length) return;
-    asked = { tree, id, design, wide, item: from?.item, folded, several: also.length };
+    if (asked?.tree === tree && asked?.id === id && asked.design === design && asked.direct === direct && asked.wide === wide && asked.item === from?.item && asked.folded === folded && asked.several === also.length) return;
+    asked = { tree, id, design, direct, wide, item: from?.item, folded, several: also.length };
     const up = shiftOp(tree!, id, 'up');
     const down = shiftOp(tree!, id, 'down');
     const cell = isCell(at);

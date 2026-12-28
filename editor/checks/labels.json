@@ -361,6 +361,10 @@
       "means": "Move something planned to another time."
     },
     {
+      "label": "Choose several",
+      "means": "Tick pages in the list to do something with all of them."
+    },
+    {
       "label": "Choose where they work.",
       "means": "No part of the site is chosen yet for the people of a group. It opens the choice."
     },
@@ -1307,6 +1311,10 @@
     {
       "label": "Publish",
       "means": "Visitors see what is saved now."
+    },
+    {
+      "label": "Publish all translated pages",
+      "means": "Take every page of a language online that visitors do not see yet."
     },
     {
       "label": "Publish changes",
@@ -3216,7 +3224,6 @@
     "Password and recovery",
     "Pause",
     "Permanently delete",
-    "Permission scopes",
     "Personal access token",
     "Picture descriptions",
     "Pictures",

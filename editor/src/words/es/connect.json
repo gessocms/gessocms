@@ -524,8 +524,8 @@
     "Pide volver a"
   ],
   "words.it_can_also_publish_changes": [
-    "It can also publish changes that a person has kept. Nothing goes live that nobody looked at.",
-    "También puede publicar cambios que una persona haya conservado. No se publica nada que nadie haya mirado."
+    "It can also publish changes that a person has kept, on pages that visitors see already. The first time, a person publishes a page.",
+    "También puede publicar cambios que una persona haya conservado, en páginas que los visitantes ya ven. La primera vez, la página la publica una persona."
   ],
   "words.it_can_also_suggest_changes": [
     "It can also suggest changes. Nothing changes until a person keeps them. A text is then in the draft, and visitors read it once somebody publishes it. A menu, a design or a page for the trash changes your site as soon as somebody keeps it.",

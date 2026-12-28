@@ -130,7 +130,7 @@
   "words.if_an_app_still_cannot": "If an app still cannot reach it, a firewall may let only some visitors in.",
   "words.is_disconnected": "{app} is disconnected.",
   "words.it_asks_you_to_go": "It asks you to go back to",
-  "words.it_can_also_publish_changes": "It can also publish changes that a person has kept. Nothing goes live that nobody looked at.",
+  "words.it_can_also_publish_changes": "It can also publish changes that a person has kept, on pages that visitors see already. The first time, a person publishes a page.",
   "words.it_can_also_suggest_changes": "It can also suggest changes. Nothing changes until a person keeps them. A text is then in the draft, and visitors read it once somebody publishes it. A menu, a design or a page for the trash changes your site as soon as somebody keeps it.",
   "words.it_can_read_your_site": "It can read your site, drafts too. It cannot change anything.",
   "words.it_may_have_ended_or": "It may have ended, or belong to another name. Ask the person who set up this site to renew it.",

@@ -6,6 +6,7 @@
  */
 import { isRecord } from '../state/guards';
 import { csrfFromCookie } from './csrf';
+import { ARRIVED } from '../ui/arrived';
 import { t } from '../words';
 
 /** A pause this long after the last edit sends it. */
@@ -238,6 +239,8 @@ export class Queue<O, D, T extends Target = Target> {
   private retryAt = 0;
   private offline = false;
   private why?: string;
+  /** What somebody who waited was told, while the edits had to be sent again. */
+  private told?: string;
   private timer?: ReturnType<typeof setTimeout>;
   private waiters: { resolve(): void; reject(e: Error): void }[] = [];
 
@@ -576,7 +579,9 @@ export class Queue<O, D, T extends Target = Target> {
       this.why = outcome.why;
       const backoff = Math.min(1000 * 2 ** this.tries++, MAX_BACKOFF_MS) * (0.75 + Math.random() / 2);
       this.retryAt = Date.now() + Math.max(backoff, outcome.after);
-      this.fail(outcome.why ?? t('api.queue.your_edits_arent_saved_yet'));
+      const message = outcome.why ?? t('api.queue.your_edits_arent_saved_yet');
+      if (this.waiters.length) this.told = message;
+      this.fail(message);
     } else if (outcome.problem.reason === 'rejected' && item.patch.length > 1) {
       // Close in on the edit that is refused, so the others in the batch are still saved.
       this.items.splice(0, 1, ...this.halves(item.patch, outcome.problem).map((patch) => ({ ...item, patch, batch: newId() })));
@@ -640,6 +645,11 @@ export class Queue<O, D, T extends Target = Target> {
     if (this.busy) return;
     if (this.refused.length) return this.fail(this.refused[0].problem.message);
     this.waiters.splice(0).forEach((w) => w.resolve());
+    if (this.told) {
+      const detail = this.told;
+      this.told = undefined;
+      globalThis.dispatchEvent?.(new CustomEvent(ARRIVED, { detail }));
+    }
     if (this.behind) this.env.behind();
   }
 

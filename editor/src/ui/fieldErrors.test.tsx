@@ -36,6 +36,12 @@ it('says beside the button that nobody answers', async () => {
   await act(async () => render(<Form />, host));
   await act(async () => host.querySelector('button')!.click());
   await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toBe(NO_ANSWER));
+  // It goes away once what it is about has reached the server, and only then.
+  const arrived = (detail: string) => act(async () => void dispatchEvent(new CustomEvent('gesso:arrived', { detail })));
+  await arrived('Something else');
+  expect(host.querySelector('[role=alert]')).not.toBeNull();
+  await arrived(NO_ANSWER);
+  expect(host.querySelector('[role=alert]')).toBeNull();
   render(null, host);
   vi.unstubAllGlobals();
 });

@@ -7,7 +7,8 @@ import { along, chosenAtFirst, rememberLeft, worstOf, type NamedDraft, type Plan
 import { loadZone, plannedText } from '../publish/siteZone';
 import { can } from '../state/role';
 import { Button, Close, Dialog } from '../ui/controls';
-import { Problem } from '../ui/loaded';
+import { Skeleton } from '../ui/kit';
+import { LoadError, Problem } from '../ui/loaded';
 import { Menu } from '../ui/Menu';
 import { editorHref } from './activity';
 import { t } from '../words';
@@ -157,7 +158,7 @@ export function ManyDialog({ siteId, action, ids, held = {}, close, done }: {
           <progress aria-label={title} value={progress} max={count} />
         </>
       ) : !told ? (
-        failed ? <p role="alert">{failed} <Button onClick={() => again((n) => n + 1)}>{t('publish.panel.again')}</Button></p> : <p role="status">{t('publish.bulk.loading')}</p>
+        failed ? <LoadError retry={() => again((n) => n + 1)}>{failed}</LoadError> : <Skeleton label={t('publish.bulk.loading')} />
       ) : !pages.length ? (
         <>
           <p>{publish ? t('pages.ManyPages.nothing_new') : t('pages.ManyPages.none_online')}</p>
