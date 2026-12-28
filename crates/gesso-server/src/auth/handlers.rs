@@ -299,7 +299,8 @@ fn valid_name(raw: &str) -> Res<String> {
 
 fn user_json(u: &users::User) -> Value {
     let mut out = json!({ "id": u.id, "name": u.name, "role": u.role,
-        "design": u.access().can(Permission::Design), "createdAt": u.created_at });
+        "design": u.access().can(Permission::Design),
+        "messages": u.access().can(Permission::Messages), "createdAt": u.created_at });
     own_json(&mut out, u.own.as_ref());
     out
 }
@@ -1076,6 +1077,9 @@ struct CreateInviteBody {
     /// An editor who may change the design.
     #[serde(default)]
     design: bool,
+    /// An editor who may read what visitors sent.
+    #[serde(default)]
+    messages: bool,
     /// Which one, for a role of the site's own.
     #[serde(default, rename = "roleId")]
     role_id: Option<String>,
@@ -1106,7 +1110,7 @@ async fn list_invites(
     let rows = gesso_db::dashboard::invitations(&state.pool, i64::from(q.offset)).await?;
     let more = rows.len() > 20;
     let invites = rows.into_iter().take(20).map(|i|json!({
-        "id":i.id,"role":i.role,"roleName":i.role_name,"design":i.design,"createdAt":i.created,"expiresAt":i.expires,"usedAt":i.used,"sender":i.sender
+        "id":i.id,"role":i.role,"roleName":i.role_name,"design":i.design,"messages":i.messages,"createdAt":i.created,"expiresAt":i.expires,"usedAt":i.used,"sender":i.sender
     })).collect::<Vec<_>>();
     Ok(Json(json!({"invites":invites,"more":more})))
 }
@@ -1149,6 +1153,7 @@ async fn create_invite(
         Given {
             role: body.role,
             design: body.design,
+            messages: body.messages,
             role_id: body.role_id,
             places: body.places,
         },
@@ -1160,7 +1165,7 @@ async fn create_invite(
     .await?;
     // The plaintext token is shown once; only its hash is stored.
     Ok(Json(
-        json!({ "token": token, "role": body.role, "design": body.design, "expiresAt": expires_at }),
+        json!({ "token": token, "role": body.role, "design": body.design, "messages": body.messages, "expiresAt": expires_at }),
     ))
 }
 
@@ -1191,6 +1196,7 @@ async fn invite_look(
         "role": found.role,
         "roleName": found.role_name,
         "design": found.may_design,
+        "messages": found.may_read_messages,
     })))
 }
 
@@ -1288,6 +1294,8 @@ struct RoleBody {
     role: Role,
     /// Whether an editor may change the design. Stays as it is without it.
     design: Option<bool>,
+    /// The same for reading what visitors sent.
+    messages: Option<bool>,
     #[serde(default, rename = "roleId")]
     role_id: Option<String>,
     #[serde(default)]
@@ -1317,10 +1325,15 @@ async fn set_role(
     let to = Given {
         role: body.role,
         design: false,
+        messages: false,
         role_id: body.role_id,
         places: body.places,
     };
-    users::set_role(&state.pool, asked, &id, to, body.design, by).await?;
+    let switches = users::Switches {
+        design: body.design,
+        messages: body.messages,
+    };
+    users::set_role(&state.pool, asked, &id, to, switches, by).await?;
     Ok(Json(json!({ "ok": true })))
 }
 

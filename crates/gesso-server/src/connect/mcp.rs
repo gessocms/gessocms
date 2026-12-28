@@ -207,6 +207,7 @@ async fn caller(
             name: seen.user_name,
             role: seen.rights.role,
             design: seen.rights.design,
+            messages: false,
             own: seen.rights.own,
             strong: seen.strong,
             needs_two_factor: false,

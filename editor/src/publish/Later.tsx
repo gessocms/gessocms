@@ -266,7 +266,7 @@ export function TickedDialog({ siteId, items, ids, close }: Ticked & { close: (d
   }, []);
   const most = 100;
   return (
-    <Dialog title={t('publish.Later.put_items_in_a_release', { items })} class="later-dialog" onDismiss={() => mayClose() && close(done)}>
+    <Dialog title={t('publish.Later.put_items_in_a_release', { items })} class="later-dialog put-in" onDismiss={() => mayClose() && close(done)}>
       {error ? <Problem>{error}</Problem> : !chosen ? <Skeleton label={t('publish.Later.loading')} lines={2} />
         : chosen.length > most ? <p>{t('publish.Later.at_most', { most })}</p>
         : <PutIn siteId={siteId} entries={() => ({ ticked: chosen })} put={() => finish(true)} said={(a, left) => <>

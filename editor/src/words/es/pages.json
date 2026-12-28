@@ -1697,8 +1697,8 @@
     "Abierto"
   ],
   "Forms.answers_are_for_owners": [
-    "Owners can read the messages.",
-    "Los propietarios pueden leer los mensajes."
+    "Owners can read the messages, and can let you read them too.",
+    "Los propietarios pueden leer los mensajes y pueden permitir que tú también los leas."
   ],
   "Forms.close_form": [
     "Close form",
@@ -4154,6 +4154,14 @@
     "Your site runs only on this computer, so the link works only here. Try it in a private window.",
     "Tu sitio solo funciona en este equipo, así que el enlace solo sirve aquí. Pruébalo en una ventana privada."
   ],
+  "Team.may_read_messages": [
+    "May read form messages",
+    "Puede leer los mensajes de los formularios"
+  ],
+  "Team.may_read_messages_what": [
+    "Read, download and delete what visitors sent. Without it, Messages is not in the menu.",
+    "Leer, descargar y eliminar lo que enviaron los visitantes. Sin ello, Mensajes no aparece en el menú."
+  ],
   "Team.member_removed": [
     "Member removed.",
     "Miembro quitado."
@@ -4161,6 +4169,18 @@
   "Team.members": [
     "Members · {count}",
     "Miembros · {count}"
+  ],
+  "Team.messages_given": [
+    "{name} may read form messages from now on.",
+    "{name} puede leer los mensajes de los formularios de ahora en adelante."
+  ],
+  "Team.messages_short": [
+    "with messages",
+    "con los mensajes"
+  ],
+  "Team.messages_taken": [
+    "{name} does not read form messages any more.",
+    "{name} ya no lee los mensajes de los formularios."
   ],
   "Team.no_invitations_yet": [
     "No invitations yet.",

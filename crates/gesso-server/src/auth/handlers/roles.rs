@@ -42,7 +42,8 @@ pub(super) async fn list(
             let access = Access::of(role, false);
             json!({ "role": role, "holds": access.permissions(),
                     "mayGive": mine.may_give(access),
-                    "mayGiveDesign": mine.may_give(Access::of(role, true)) })
+                    "mayGiveDesign": mine.may_give(Access::of(role, true)),
+                    "mayGiveMessages": mine.may_give(access.reading_messages(true)) })
         })
         .collect();
     let all: Vec<Value> = Permission::ALL.into_iter().map(permission).collect();

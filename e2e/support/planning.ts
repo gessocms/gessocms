@@ -1,6 +1,7 @@
 // What somebody plans from the list of posts: who wrote a new one, several into one release, and all of it in the calendar.
 import type { Browser, Page } from 'playwright-core';
 import { drafts } from './releases.ts';
+import { button, join } from './screens.ts';
 import { call, withSite } from './parity.ts';
 
 type Look = (page: Page, name: string) => Promise<unknown>;
@@ -58,5 +59,45 @@ export function planPosts(browser: Browser, bin: string, look: Look = async () =
     const today = (await list.allInnerTexts()).map((text) => text.replace(/\s+/g, ' '));
     const stored = await call<Item>(editor, 'GET', `/api/editor/items/${two!.id}`);
     return { begins, said, release: !!release, today, title: stored.data.title };
+  });
+}
+
+/** An owner lets one editor read what visitors sent. Until then nothing in the menu of the editor leads there. */
+export function letRead(browser: Browser, bin: string, look: Look = async () => {}, width = 1440) {
+  return withSite(browser, bin, 'blog', async (site) => {
+    const { base, editor } = site;
+    const { site: siteId } = await drafts(site);
+    const form = await call<{ id: string }>(editor, 'POST', `/api/editor/sites/${siteId}/forms`, { title: 'Contact', fields: [{ label: 'Question', kind: 'text', required: true }] });
+    const visitor = await (await browser.newContext()).newPage();
+    await visitor.goto(`${base}/forms/${form.id}`);
+    await visitor.getByLabel('Question').fill('Are you open on Sunday?');
+    await visitor.waitForTimeout(3000);
+    await visitor.locator('form button').last().click();
+    await visitor.waitForLoadState();
+    await visitor.context().close();
+    const other = await join(browser, site, 'editor', 'Bea Second', width);
+    try {
+      await button(other, 'I’ve saved my key').click();
+      await editor.setViewportSize({ width, height: 900 });
+      const menu = async () => {
+        await other.goto(`${base}/editor/`);
+        await other.locator('.site-nav a').filter({ hasText: 'Pages' }).first().waitFor({ state: 'attached' });
+        return (await other.locator('.site-nav a .nav-label').allTextContents()).includes('Messages');
+      };
+      const before = await menu();
+      await editor.goto(`${base}/editor/?tab=Team`);
+      const may = editor.getByRole('checkbox', { name: 'May read form messages: Bea Second' });
+      await may.waitFor();
+      await may.click();
+      await editor.getByText('Bea Second may read form messages from now on.').waitFor();
+      await look(editor, 'may-read');
+      const after = await menu();
+      await other.goto(`${base}/editor/?tab=Forms`);
+      await other.getByText('Are you open on Sunday?').first().waitFor();
+      await look(other, 'reads-messages');
+      return { before, after };
+    } finally {
+      await other.context().close();
+    }
   });
 }

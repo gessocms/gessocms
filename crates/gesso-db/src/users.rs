@@ -18,6 +18,8 @@ pub struct User {
     pub role: Role,
     /// An editor who may change the design.
     pub design: bool,
+    /// An editor who may read what visitors sent.
+    pub messages: bool,
     /// The role, when it is one of the site's own.
     pub own: Option<OwnRole>,
     pub created_at: i64,
@@ -28,6 +30,7 @@ impl User {
         Rights {
             role: self.role,
             design: self.design,
+            messages: self.messages,
             own: self.own.clone(),
         }
     }
@@ -52,12 +55,18 @@ struct UserRow {
 
 impl From<UserRow> for User {
     fn from(row: UserRow) -> Self {
-        let Rights { role, design, own } = row.rights.into();
+        let Rights {
+            role,
+            design,
+            messages,
+            own,
+        } = row.rights.into();
         Self {
             id: row.id,
             name: row.name,
             role,
             design,
+            messages,
             own,
             created_at: row.created_at,
         }
@@ -150,14 +159,18 @@ pub(crate) async fn give_in(
     given: &Given,
 ) -> Result<(), DbError> {
     let (role_id, places) = given.columns()?;
-    sqlx::query("UPDATE users SET role = ?, may_design = ?, role_id = ?, places = ? WHERE id = ?")
-        .bind(role_str(given.role))
-        .bind(given.design)
-        .bind(role_id)
-        .bind(places)
-        .bind(id)
-        .execute(conn)
-        .await?;
+    sqlx::query(
+        "UPDATE users SET role = ?, may_design = ?, may_read_messages = ?, role_id = ?, places = ?
+         WHERE id = ?",
+    )
+    .bind(role_str(given.role))
+    .bind(given.design)
+    .bind(given.messages)
+    .bind(role_id)
+    .bind(places)
+    .bind(id)
+    .execute(conn)
+    .await?;
     Ok(())
 }
 
@@ -166,6 +179,7 @@ pub(crate) async fn give_in(
 pub(crate) struct GivenRow {
     role: String,
     may_design: bool,
+    may_read_messages: bool,
     role_id: Option<String>,
     places: Option<String>,
 }
@@ -177,6 +191,7 @@ impl TryFrom<GivenRow> for Given {
         Ok(Self {
             role: role_from_db(&row.role)?,
             design: row.may_design,
+            messages: row.may_read_messages,
             role_id: row.role_id,
             places: row
                 .places
@@ -196,7 +211,7 @@ pub(crate) async fn redeem_in(
     let row: Option<GivenRow> = sqlx::query_as(
         "UPDATE invites SET used_at = ?1
          WHERE token_hash = ?2 AND used_at IS NULL AND expires_at > ?1
-         RETURNING role, may_design, role_id, places",
+         RETURNING role, may_design, may_read_messages, role_id, places",
     )
     .bind(now)
     .bind(token_hash)
@@ -413,12 +428,13 @@ pub async fn create_invite(
     asked.may_give(&rights)?;
     let (role_id, places) = given.columns()?;
     sqlx::query(
-        "INSERT INTO invites (token_hash, role, may_design, role_id, places, created_by, created_at,
-           expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO invites (token_hash, role, may_design, may_read_messages, role_id, places, created_by,
+           created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(token_hash)
     .bind(role_str(given.role))
     .bind(given.design)
+    .bind(given.messages)
     .bind(role_id)
     .bind(places)
     .bind(created_by)
@@ -440,6 +456,7 @@ pub struct Invitation {
     /// What the site calls the role, when it is one of its own.
     pub role_name: Option<String>,
     pub may_design: bool,
+    pub may_read_messages: bool,
     /// Who sent it. `None` when nobody by that name is left.
     pub sender: Option<String>,
     pub site: Option<String>,
@@ -452,7 +469,7 @@ pub async fn invitation(
     now: i64,
 ) -> Result<Option<Invitation>, DbError> {
     let found = sqlx::query_as(
-        "SELECT i.role, i.may_design,
+        "SELECT i.role, i.may_design, i.may_read_messages,
                 (SELECT name FROM roles r WHERE r.id = i.role_id) AS role_name, coalesce(u.display_name, u.name) AS sender,
                 (SELECT name FROM sites ORDER BY created_at, id LIMIT 1) AS site
          FROM invites i LEFT JOIN users u ON u.id = i.created_by
@@ -502,15 +519,21 @@ pub(crate) async fn end_links_by(tx: &mut crate::Tx, user_id: &str) -> Result<()
     passwords::end_resets_by(tx, user_id).await
 }
 
-/// Change a role, and whether an editor may change the design; without
-/// `design` that stays as it is. Refuses to demote the last owner
+/// What an owner switches on for one editor. What is left out stays as it is.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Switches {
+    pub design: Option<bool>,
+    pub messages: Option<bool>,
+}
+
+/// Change a role, and what is switched on for an editor. Refuses to demote the last owner
 /// ([`DbError::LastOwner`]).
 pub async fn set_role(
     pool: &SqlitePool,
     asked: Asked<'_>,
     id: &str,
     to: Given,
-    design: Option<bool>,
+    switches: Switches,
     by: Audit<'_>,
 ) -> Result<(), DbError> {
     let mut tx = asked.begin(pool).await?;
@@ -520,7 +543,8 @@ pub async fn set_role(
     let is = get(&mut *tx, id).await?.ok_or(DbError::NotFound)?;
     let was = own_roles::given_in(&mut tx, id).await?;
     let given = Given {
-        design: design.unwrap_or(is.design),
+        design: switches.design.unwrap_or(is.design),
+        messages: switches.messages.unwrap_or(is.messages),
         ..to
     };
     let (to, rights) = given.check_in(&mut tx).await?;
@@ -548,11 +572,10 @@ pub async fn set_role(
     .bind(id)
     .execute(&mut *tx)
     .await?;
-    // Given by hand from now on, unless only the switch for the design was
-    // moved. A group they are in still decides at the next sign-in with the
+    // Given by hand from now on, unless only a switch was moved. A group they are in still decides at the next sign-in with the
     // provider.
     let same = (was.role, &was.role_id, &was.places) == (role, &to.role_id, &to.places);
-    if !same || design.is_none() {
+    if !same || (switches.design, switches.messages) == (None, None) {
         sqlx::query("UPDATE sso_identities SET by_group = 0 WHERE user_id = ?")
             .bind(id)
             .execute(&mut *tx)
@@ -771,7 +794,15 @@ mod tests {
             .unwrap();
         let by = Audit::default();
         assert!(matches!(
-            set_role(&pool, Asked::Here, "u1", plain(Role::Editor), None, by).await,
+            set_role(
+                &pool,
+                Asked::Here,
+                "u1",
+                plain(Role::Editor),
+                Default::default(),
+                by
+            )
+            .await,
             Err(DbError::LastOwner)
         ));
         assert!(matches!(
@@ -784,9 +815,16 @@ mod tests {
         let mut tx = begin_immediate(&pool).await.unwrap();
         insert_account(&mut tx, &second).await.unwrap();
         tx.commit().await.unwrap();
-        set_role(&pool, Asked::Here, "u1", plain(Role::Viewer), None, by)
-            .await
-            .unwrap();
+        set_role(
+            &pool,
+            Asked::Here,
+            "u1",
+            plain(Role::Viewer),
+            Default::default(),
+            by,
+        )
+        .await
+        .unwrap();
         assert_eq!(get(&pool, "u1").await.unwrap().unwrap().role, Role::Viewer);
         assert!(matches!(
             remove(&pool, Asked::Here, "u2", by).await,
@@ -855,13 +893,27 @@ mod tests {
             .await
             .unwrap();
         let by = Audit::default();
-        set_role(&pool, Asked::Here, "u1", plain(Role::Viewer), None, by)
-            .await
-            .unwrap();
+        set_role(
+            &pool,
+            Asked::Here,
+            "u1",
+            plain(Role::Viewer),
+            Default::default(),
+            by,
+        )
+        .await
+        .unwrap();
         // Promote u1 back so u2 is not the last owner, then remove u2.
-        set_role(&pool, Asked::Here, "u1", plain(Role::Owner), None, by)
-            .await
-            .unwrap();
+        set_role(
+            &pool,
+            Asked::Here,
+            "u1",
+            plain(Role::Owner),
+            Default::default(),
+            by,
+        )
+        .await
+        .unwrap();
         remove(&pool, Asked::Here, "u2", by).await.unwrap();
         for (hash, id) in [(demoted, "u3"), (removed, "u4")] {
             assert!(!invite_is_valid(&pool, &hash, 2000).await.unwrap());

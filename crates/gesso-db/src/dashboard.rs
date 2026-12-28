@@ -579,10 +579,12 @@ pub async fn ready(
     .await?)
 }
 
+#[derive(sqlx::FromRow)]
 pub struct Invitation {
     pub id: String,
     pub role: String,
     pub design: bool,
+    pub messages: bool,
     /// What the site calls the role, when it is one of its own.
     pub role_name: Option<String>,
     pub created: i64,
@@ -592,18 +594,15 @@ pub struct Invitation {
 }
 
 pub async fn invitations(pool: &SqlitePool, offset: i64) -> Result<Vec<Invitation>, DbError> {
-    Ok(sqlx::query_as!(
-        Invitation,
-        r#"
-        SELECT i.public_id AS "id!", i.role AS "role!", i.may_design AS "design!: bool",
-               (SELECT name FROM roles r WHERE r.id = i.role_id) AS "role_name?: String", i.created_at AS "created!",
-               i.expires_at AS "expires!", i.used_at AS "used?",
-               coalesce(u.display_name,u.name) AS "sender?: String"
-        FROM invites i LEFT JOIN users u ON u.id=i.created_by
-        ORDER BY i.created_at DESC, i.public_id DESC LIMIT 21 OFFSET ?
-    "#,
-        offset
+    Ok(sqlx::query_as(
+        "SELECT i.public_id AS id, i.role, i.may_design AS design, i.may_read_messages AS messages,
+                (SELECT name FROM roles r WHERE r.id = i.role_id) AS role_name,
+                i.created_at AS created, i.expires_at AS expires, i.used_at AS used,
+                coalesce(u.display_name, u.name) AS sender
+         FROM invites i LEFT JOIN users u ON u.id = i.created_by
+         ORDER BY i.created_at DESC, i.public_id DESC LIMIT 21 OFFSET ?",
     )
+    .bind(offset)
     .fetch_all(pool)
     .await?)
 }
@@ -617,7 +616,7 @@ pub async fn cancel_invite(
 ) -> Result<Option<String>, DbError> {
     let mut tx = asked.begin(pool).await?;
     let given: Option<crate::users::GivenRow> = sqlx::query_as(
-        "SELECT role, may_design, role_id, places FROM invites
+        "SELECT role, may_design, may_read_messages, role_id, places FROM invites
          WHERE public_id = ? AND used_at IS NULL AND expires_at > ?",
     )
     .bind(id)

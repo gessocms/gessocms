@@ -127,10 +127,10 @@ export async function login(): Promise<void> {
 
 export const logoutOthers = (endConnections: boolean) => call('/logout/others', { endConnections });
 
-/** `design`: an editor who may change how the site looks. */
-export async function createInvite(gives: { role: string; roleId?: string; places?: object[] }, design = false): Promise<string> {
+/** `may`: what is switched on for an editor, the look of the site and reading messages. */
+export async function createInvite(gives: { role: string; roleId?: string; places?: object[] }, may: { design?: boolean; messages?: boolean } = {}): Promise<string> {
   const { role } = gives;
-  const data = await call('/invites', { ...gives, design: role === 'editor' && design });
+  const data = await call('/invites', { ...gives, design: role === 'editor' && !!may.design, ...(role === 'editor' && may.messages && { messages: true }) });
   if (!isRecord(data) || typeof data.token !== 'string' || !data.token || data.role !== role) {
     throw new Error(t('auth.api.unexpected_invite'));
   }

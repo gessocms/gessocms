@@ -15,10 +15,10 @@ import { Screen } from '../ui/Screen';
 import { HostPart } from './hostParts';
 import { t } from '../words';
 
-interface Member { id: string; name: string; role: string; roleId?: string; roleName?: string; places?: Place[]; design: boolean; createdAt: number; twoFactor: boolean; passkeys: number; email?: string | null; sso?: boolean; byGroup?: boolean; hasAddress?: boolean; ties?: Tie[]; reset?: OpenReset | null }
-interface Invite { id: string; role: string; roleName?: string; design: boolean; createdAt: number; expiresAt: number; usedAt: number | null; sender: string | null }
+interface Member { id: string; name: string; role: string; roleId?: string; roleName?: string; places?: Place[]; design: boolean; messages?: boolean; createdAt: number; twoFactor: boolean; passkeys: number; email?: string | null; sso?: boolean; byGroup?: boolean; hasAddress?: boolean; ties?: Tie[]; reset?: OpenReset | null }
+interface Invite { id: string; role: string; roleName?: string; design: boolean; messages?: boolean; createdAt: number; expiresAt: number; usedAt: number | null; sender: string | null }
 
-async function request(path: string, method = 'GET', body?: Gives & { design?: boolean }) {
+async function request(path: string, method = 'GET', body?: Gives & { design?: boolean; messages?: boolean }) {
   const res = await fetch('/api/auth/' + path, {
     method, headers: { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(document.cookie) },
     body: body && JSON.stringify(body),
@@ -29,17 +29,23 @@ async function request(path: string, method = 'GET', body?: Gives & { design?: b
 
 const INVITED = { accepted: t('pages.Team.accepted'), expired: t('pages.Team.expired'), pending: t('pages.Team.pending') };
 
-/** Whether an editor sees the screens for the look of the site. */
-export function MayDesign({ on, set, busy, who }: { on: boolean; set: (on: boolean) => void; busy: boolean; who?: string }) {
+/** What can be switched on for one editor: the screens for the look of the site, and what visitors sent. */
+const SWITCHES = {
+  design: { name: t('pages.design.may'), hint: t('pages.design.mayHint'), given: (name: string) => t('pages.design.given', { name }), taken: (name: string) => t('pages.design.taken', { name }) },
+  messages: { name: t('pages.Team.may_read_messages'), hint: t('pages.Team.may_read_messages_what'), given: (name: string) => t('pages.Team.messages_given', { name }), taken: (name: string) => t('pages.Team.messages_taken', { name }) },
+};
+
+export function MaySwitch({ of, on, set, busy, who }: { of: keyof typeof SWITCHES; on: boolean; set: (on: boolean) => void; busy: boolean; who?: string }) {
+  const { name, hint } = SWITCHES[of];
   const id = useId();
   return <label class="access-choice may-design">
-    <input type="checkbox" checked={on} disabled={busy} aria-describedby={who ? 'may-design-hint' : id} aria-label={who && `${t('pages.design.may')}: ${who}`} onChange={e => {
+    <input type="checkbox" checked={on} disabled={busy} aria-describedby={who ? `may-${of}-hint` : id} aria-label={who && `${name}: ${who}`} onChange={e => {
       const next = e.currentTarget.checked;
       // The server decides; show its answer, not the click.
       if (who) e.currentTarget.checked = on;
       set(next);
     }} />
-    <span>{t('pages.design.may')}{!who && <small id={id}>{t('pages.design.mayHint')}</small>}</span>
+    <span>{name}{!who && <small id={id}>{hint}</small>}</span>
   </label>;
 }
 
@@ -65,7 +71,7 @@ export function Team() {
   const [mine, setMine] = useState('');
   /** Where somebody works, asked before they get a role that needs it. */
   const [asking, ask] = useState<Asking>();
-  const [design, setDesign] = useState(false);
+  const [switched, setSwitched] = useState({ design: false, messages: false });
   const [link, setLink] = useState('');
   const [copied, setCopied] = useState('');
   const { mayClose } = useUnsaved(!!link && link !== copied, SHOWN_ONCE);
@@ -103,7 +109,7 @@ export function Team() {
   const own = (value: string) => !!roles?.roles.some(({ id }) => id === value);
   const roleOf = (m: { role: string; roleId?: string }) => m.roleId ?? m.role;
   const change = (m: Member, gives: Gives, message: string) => request('users/' + encodeURIComponent(m.id), 'PATCH', gives).then(refresh).then(() => setNotice(message));
-  const invite = async (gives: Gives) => setLink(await createInvite(gives, design));
+  const invite = async (gives: Gives) => setLink(await createInvite(gives, switched));
   const askWhere = async (title: string, places: Place[], save: Asking['save']) => {
     const { PlacesDialog } = await loadOwnRoles();
     ask({ PlacesDialog, title, places, save });
@@ -112,7 +118,8 @@ export function Team() {
   const gives = (m: Member) => (m.roleId ? roles?.roles.find(({ id }) => id === m.roleId)
     : roles?.builtIn.find(({ role: one }) => one === m.role))?.mayGive !== false;
   const offered = choices(roles);
-  const mayDesign = roles?.builtIn.find((one) => one.role === 'editor')?.mayGiveDesign !== false;
+  const editors = roles?.builtIn.find((one) => one.role === 'editor');
+  const switches = (['design', 'messages'] as const).filter((of) => (of === 'design' ? editors?.mayGiveDesign : editors?.mayGiveMessages) !== false);
 
   return <Screen><div class="team-view">
     {pending && <Dialog title={pending.title} onDismiss={() => setPending(undefined)}>
@@ -144,7 +151,7 @@ export function Team() {
           onChange={e => setRole(e.currentTarget.value)}>
           {offered.map(r => <option key={r.value} value={r.value}>{r.label} · {r.detail}</option>)}
         </Select>
-        {role === 'editor' && mayDesign && <MayDesign on={design} set={setDesign} busy={busy} />}
+        {role === 'editor' && switches.map((of) => <MaySwitch key={of} of={of} on={switched[of]} set={(on) => setSwitched({ ...switched, [of]: on })} busy={busy} />)}
         <Button variant="primary" disabled={busy} onClick={() => run(async () => {
           const gives = givesOf(role, roles);
           if (asksWhere(role, roles)) await askWhere(t('pages.Team.where'), [], (places) => invite({ ...gives, places }));
@@ -158,7 +165,7 @@ export function Team() {
       {error && (me ? <Problem>{error}</Problem> : <LoadError retry={() => void run(refresh, '', false)}>{t('pages.Team.failed')}</LoadError>)}
       {!me && !error && <Skeleton rows label={t('pages.Team.loading')} />}
       {!!me && <h2>{t('pages.Team.members', { count: members.length })}</h2>}
-      {members.some(m => m.role === 'editor') && <p id="may-design-hint" class="muted">{t('pages.design.may')}: {t('pages.design.mayHint')}</p>}
+      {members.some(m => m.role === 'editor') && switches.map((of) => <p key={of} id={`may-${of}-hint`} class="muted">{SWITCHES[of].name}: {SWITCHES[of].hint}</p>)}
       {members.map(m => <div class="member" key={m.id}>
         <span class="initial" aria-hidden="true">{Array.from(m.name)[0]}</span>
         <span><strong>{m.name}{m.id === me && t('pages.Team.you')}</strong><small>{t('pages.Team.joined', { value: shortDay(m.createdAt) })}
@@ -192,9 +199,9 @@ export function Team() {
             {m.byGroup && <option value="">{MEMBER.fromGroup(m.roleName ?? roleLabel(m.role))}</option>}
             {choices(roles, { owner: true, with: roleOf(m) }).map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
           </Select>
-          {m.role === 'editor' && mayDesign && <MayDesign on={m.design} busy={busy} who={m.name} set={on => void run(
-            () => request('users/' + encodeURIComponent(m.id), 'PATCH', { role: m.role, design: on }),
-            on ? t('pages.design.given', { name: m.name }) : t('pages.design.taken', { name: m.name }))} />}
+          {m.role === 'editor' && <div class="may-switches">{switches.map((of) => <MaySwitch key={of} of={of} on={!!m[of]} busy={busy} who={m.name} set={on => void run(
+            () => request('users/' + encodeURIComponent(m.id), 'PATCH', { role: m.role, [of]: on }),
+            on ? SWITCHES[of].given(m.name) : SWITCHES[of].taken(m.name))} />)}</div>}
           <Button disabled={busy} aria-label={t('pages.Team.reset_sign_in_for', { name: m.name })} onClick={() => setReset(m)}>{t('pages.Team.reset_sign_in')}</Button>
           <Button disabled={busy} onClick={() => {
             setPending({
@@ -214,7 +221,7 @@ export function Team() {
       {invites.map(i => {
         const state = i.usedAt ? 'accepted' : i.expiresAt <= Date.now() ? 'expired' : 'pending';
         return <div class="member" key={i.id}>
-          <span><strong>{t('pages.Team.invitation', { role: i.roleName ?? roleLabel(i.role) })}{i.design && `, ${t('pages.design.short')}`}</strong>
+          <span><strong>{t('pages.Team.invitation', { role: i.roleName ?? roleLabel(i.role) })}{i.design && `, ${t('pages.design.short')}`}{i.messages && `, ${t('pages.Team.messages_short')}`}</strong>
             <small>{t('pages.Team.created_by', { sender: i.sender || t('pages.Team.former_member'), createdAt: readable(i.createdAt) })}</small>
             <small>{i.usedAt ? t('pages.Team.accepted_2', { when: readable(i.usedAt) }) : state === 'expired' ? t('pages.Team.expired_2', { when: readable(i.expiresAt) }) : t('pages.Team.expires', { when: readable(i.expiresAt) })}</small>
           </span>

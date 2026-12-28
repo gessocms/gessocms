@@ -50,7 +50,8 @@ pub enum Permission {
     /// Site settings, mail, webhooks, plugins, deploys and the audit log.
     /// Backups hold everything, also keys and passwords: they are for owners.
     ManageSettings,
-    /// Read, download and delete what visitors sent with forms.
+    /// Read, download and delete what visitors sent with forms. A switch on the
+    /// person for editors: ask [`Access::can`].
     Messages,
     /// Skip a required approval. Every use is recorded.
     BypassApproval,
@@ -226,6 +227,8 @@ pub struct Access {
     /// "May change the design". Only editors need it: owners always may, and
     /// it does not lift the other roles.
     pub design: bool,
+    /// "May read form messages", a switch for editors like the one above.
+    pub messages: bool,
     /// What a role of the site's own holds. Nothing for the others.
     pub own: Permissions,
 }
@@ -236,8 +239,15 @@ impl Access {
         Self {
             role,
             design,
+            messages: false,
             own: Permissions::NONE,
         }
+    }
+
+    /// The same person with the other switch as it is given.
+    #[must_use]
+    pub fn reading_messages(self, messages: bool) -> Self {
+        Self { messages, ..self }
     }
 
     pub fn can(self, permission: Permission) -> bool {
@@ -245,6 +255,7 @@ impl Access {
         match (self.role, permission) {
             (Role::Custom, permission) => self.own.has(permission),
             (Role::Editor, Design) => self.design,
+            (Role::Editor, Messages) => self.messages,
             (Role::Editor, ManageSchema | ManageAppearance) if !self.design => false,
             (role, permission) => role.can(permission),
         }
@@ -283,6 +294,22 @@ mod tests {
         assert_eq!(access(Role::Editor, true), all);
         for role in [Role::Contributor, Role::Reviewer, Role::Viewer] {
             assert_eq!(access(role, true), role.permissions());
+        }
+    }
+
+    #[test]
+    fn an_editor_reads_messages_when_an_owner_says_so() {
+        let editor = Access::of(Role::Editor, true);
+        assert!(!editor.can(Permission::Messages));
+        let reads = editor.reading_messages(true);
+        assert!(reads.can(Permission::Messages));
+        // Only somebody who has it gives it.
+        assert!(!editor.may_give(reads));
+        assert!(reads.may_give(editor));
+        assert!(Access::of(Role::Owner, false).may_give(reads));
+        for role in [Role::Contributor, Role::Reviewer, Role::Viewer] {
+            let access = Access::of(role, false).reading_messages(true);
+            assert!(!access.can(Permission::Messages), "{role:?}");
         }
     }
 
@@ -341,6 +368,7 @@ mod tests {
         let own = |all: &[Permission]| Access {
             role: Role::Custom,
             design: true,
+            messages: false,
             own: all.iter().copied().collect(),
         };
         assert_eq!(own(&[Edit, Messages]).permissions(), [Edit, Messages]);
@@ -365,6 +393,7 @@ mod tests {
         let people = Access {
             role: Role::Custom,
             design: false,
+            messages: false,
             own: [Edit, Comment, ManageTeam].into_iter().collect(),
         };
         let everything = Access {

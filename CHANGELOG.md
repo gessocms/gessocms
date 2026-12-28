@@ -219,6 +219,8 @@ There is no release yet. This is what the first one will contain.
   on the whole site or for some pages, content types and items only. The manager
   of a branch then writes and publishes that branch and nothing else. Groups of
   the identity provider can give these roles too.
+- An owner can let an editor read form messages. For everybody else **Messages**
+  is not in the menu.
 - **Forgot your password?** on the sign-in page, where the site can send mail.
   The answer does not say who has an account.
 - Access for support: a named person comes in for a limited time, and what they

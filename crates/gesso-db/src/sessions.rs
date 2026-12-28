@@ -46,6 +46,8 @@ pub struct SessionUser {
     pub role: Role,
     /// An editor who may change the design.
     pub design: bool,
+    /// An editor who may read what visitors sent.
+    pub messages: bool,
     /// The role, when it is one of the site's own.
     pub own: Option<OwnRole>,
     /// Signed in with a passkey, with a password and a second step, or with a
@@ -63,6 +65,7 @@ impl SessionUser {
         Rights {
             role: self.role,
             design: self.design,
+            messages: self.messages,
             own: self.own.clone(),
         }
     }
@@ -186,6 +189,25 @@ pub async fn lookup(
     Ok(find(pool, token_hash, now).await?.map(|(user, _)| user))
 }
 
+/// What [`find`] reads about a session and whose it is.
+#[derive(sqlx::FromRow)]
+struct Found {
+    id: String,
+    name: String,
+    role: String,
+    design: bool,
+    messages: bool,
+    visits_until: Option<i64>,
+    role_id: Option<String>,
+    role_name: Option<String>,
+    holds: Option<String>,
+    places: Option<String>,
+    strong: bool,
+    seen: i64,
+    idle: Option<String>,
+    policy: Option<String>,
+}
+
 /// Hot path: one indexed query joining the user. Expired sessions miss, and
 /// those nobody used for too long. Also says whether it is time to [`touch`].
 pub async fn find(
@@ -193,24 +215,19 @@ pub async fn find(
     token_hash: &[u8],
     now: i64,
 ) -> Result<Option<(SessionUser, bool)>, DbError> {
-    let row = sqlx::query!(
-        r#"SELECT u.id AS "id!", u.name AS "name!", u.role AS "role!",
-                  u.may_design AS "design!: bool",
-                  u.visits_until AS "visits_until?: i64",
-                  r.role_id AS "role_id?: String", r.role_name AS "role_name?: String",
-                  r.holds AS "holds?: String", r.places AS "places?: String",
-                  s.strong AS "strong!: bool",
-                  COALESCE(s.seen_at, s.created_at) AS "seen!: i64",
-                  (SELECT value FROM meta WHERE key = 'session_idle_ms') AS "idle?: String",
-                  (SELECT value FROM meta WHERE key = 'two_factor_roles') AS "policy?: String"
-           FROM sessions s JOIN users u ON u.id = s.user_id
-                JOIN person_rights r ON r.user_id = u.id
-           WHERE s.token_hash = ? AND s.expires_at > ?
-             AND (u.visits_until IS NULL OR u.visits_until > ?)"#,
-        token_hash,
-        now,
-        now
+    let row: Option<Found> = sqlx::query_as(
+        "SELECT u.id, u.name, u.role, r.design, r.messages, u.visits_until,
+                r.role_id, r.role_name, r.holds, r.places, s.strong,
+                COALESCE(s.seen_at, s.created_at) AS seen,
+                (SELECT value FROM meta WHERE key = 'session_idle_ms') AS idle,
+                (SELECT value FROM meta WHERE key = 'two_factor_roles') AS policy
+         FROM sessions s JOIN users u ON u.id = s.user_id
+              JOIN person_rights r ON r.user_id = u.id
+         WHERE s.token_hash = ?1 AND s.expires_at > ?2
+           AND (u.visits_until IS NULL OR u.visits_until > ?2)",
     )
+    .bind(token_hash)
+    .bind(now)
     .fetch_optional(db)
     .await?;
     Ok(row.and_then(|r| {
@@ -225,6 +242,7 @@ pub async fn find(
             name: r.name,
             role,
             design: r.design,
+            messages: r.messages,
             own: own_roles::own_role(
                 r.role_id,
                 r.role_name,

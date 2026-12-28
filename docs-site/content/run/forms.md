@@ -30,13 +30,13 @@ To limit how long you keep personal data, set **Delete messages after (days)** i
 - **Visitors do not see the form?** No form is chosen in the block, or it is closed.
 - **It says that the message cannot be sent?** The website is on another host than Gesso. Add its address to the allowed origins in the settings of the form.
 - **Too much spam?** Every form has a hidden trap. You can also turn on Cloudflare Turnstile in its settings.
-- **You do not see the messages?** Only owners can read them.
+- **You do not see the messages?** Owners read them, and [editors whom an owner lets do it](@/run/roles.md#may-read-form-messages).
 
 ## Read, export and delete
 
-**Messages** shows what came in through all forms, the newest first. A dot marks what you have not read, and the number in the menu says how many those are. It is your own: what another owner reads stays new for you. Open a message to read it whole, to answer by mail or to delete it. **Mark all as read** clears the number. Tick messages to mark or delete several.
+**Messages** shows what came in through all forms, the newest first. A dot marks what you have not read, and the number in the menu says how many those are. It is your own: what somebody else reads stays new for you. Open a message to read it whole, to answer by mail or to delete it. **Mark all as read** clears the number. Tick messages to mark or delete several.
 
-Below the messages are the forms. **Read messages** beside a form shows only what came in through it. Its **⋯** menu has the settings, **Download as a table** for a CSV file, **Delete all messages** and **Delete form**, which removes the form with its messages. Only owners can read and delete messages. A deleted message is also removed from webhook deliveries that Gesso still stores. Exports and deletions are in the audit log.
+Below the messages are the forms. **Read messages** beside a form shows only what came in through it. Its **⋯** menu has the settings, **Download as a table** for a CSV file, **Delete all messages** and **Delete form**, which removes the form with its messages. Only owners and [editors whom an owner lets do it](@/run/roles.md#may-read-form-messages) can read and delete messages. A deleted message is also removed from webhook deliveries that Gesso still stores. Exports and deletions are in the audit log.
 
 ## Details
 
@@ -46,7 +46,7 @@ The form, its error messages and the thank-you page have the theme, header, menu
 
 Fields that may stay empty are marked as optional. A drop-down list starts without a choice, and number fields take decimals. If something is wrong, the form comes back with everything that was typed and a message at each field.
 
-Only the **owner** can read messages and **Download as a table**, a CSV file. A static export cannot receive responses; keep Gesso reachable (behind your proxy) if you need the inbox.
+Whoever can read messages can **Download as a table**, a CSV file. A static export cannot receive responses; keep Gesso reachable (behind your proxy) if you need the inbox.
 
 Field limits: text 500 characters, email 254, textarea 1000, select option 80, tel 32, URL 2048, number 40. Public POST is `application/x-www-form-urlencoded` with `field0`…`fieldN`. CSRF tokens are not required. `Origin` (or `Referer` if Origin is absent) must match `GESSO_ORIGIN`, this Host, the site domain, or origins listed in form settings.
 

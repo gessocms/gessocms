@@ -42,13 +42,22 @@ fn own(role_id: &str, places: Option<Vec<Place>>) -> Given {
     Given {
         role: Role::Custom,
         design: false,
+        messages: false,
         role_id: Some(role_id.into()),
         places,
     }
 }
 
 async fn give(pool: &SqlitePool, who: &str, to: Given) -> Result<(), DbError> {
-    users::set_role(pool, Asked::Here, who, to, None, Audit::default()).await
+    users::set_role(
+        pool,
+        Asked::Here,
+        who,
+        to,
+        Default::default(),
+        Audit::default(),
+    )
+    .await
 }
 
 /// A session of this person, as the server has it.
@@ -204,7 +213,15 @@ async fn nobody_gives_or_takes_more_than_they_have() {
         // To give it.
         person(&pool, &format!("to{n}"), "viewer").await;
         let new = format!("to{n}");
-        let to = users::set_role(&pool, Asked::By(&me), &new, given.clone(), None, by).await;
+        let to = users::set_role(
+            &pool,
+            Asked::By(&me),
+            &new,
+            given.clone(),
+            Default::default(),
+            by,
+        )
+        .await;
         // To invite with it.
         let invite = [n; 32];
         let invited = users::create_invite(
@@ -226,7 +243,8 @@ async fn nobody_gives_or_takes_more_than_they_have() {
         let by_me = Asked::By(&me);
         let reset = crate::passwords::create_reset(&pool, by_me, &who, &key, false, 1, 9).await;
         let viewer = built_in(Role::Viewer);
-        let taken = users::set_role(&pool, Asked::By(&me), &who, viewer, None, by).await;
+        let taken =
+            users::set_role(&pool, Asked::By(&me), &who, viewer, Default::default(), by).await;
         // Taken away or not, the account is what it was for the last step.
         let removed = if allowed {
             users::remove(&pool, Asked::By(&me), &who, by).await

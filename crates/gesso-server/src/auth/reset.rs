@@ -168,6 +168,7 @@ mod tests {
             name: name.into(),
             role: Role::Owner,
             design: false,
+            messages: false,
             own: None,
             created_at: 0,
         };

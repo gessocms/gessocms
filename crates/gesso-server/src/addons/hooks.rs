@@ -726,6 +726,7 @@ async fn person(conn: &mut SqliteConnection, id: Option<&str>) -> Result<AuthUse
         name: user.name,
         role: user.role,
         design: user.design,
+        messages: false,
         own: user.own,
         strong: false,
         needs_two_factor: false,

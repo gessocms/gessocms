@@ -846,6 +846,7 @@ pub enum ByGroup {
 const VIEWER: Given = Given {
     role: Role::Viewer,
     design: false,
+    messages: false,
     role_id: None,
     places: None,
 };
@@ -1365,9 +1366,10 @@ impl Entry<'_> {
     /// `false` when it cannot be: nobody else could let people in any more.
     async fn give_role(&mut self, user: &str, to: &Given) -> Result<bool, DbError> {
         let is = own_roles::given_in(&mut self.tx, user).await?;
-        // A group says nothing about the switch for the design.
+        // A group says nothing about what is switched on for a person.
         let to = Given {
             design: is.design && to.role != Role::Custom,
+            messages: is.messages && to.role != Role::Custom,
             ..to.clone()
         };
         if is == to {

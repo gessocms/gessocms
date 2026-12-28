@@ -15,6 +15,8 @@ const ROLES: Record<string, Permission[]> = {
   owner: ALL,
   designer: [...EDITOR, 'manageSchema', 'manageAppearance', 'design'],
   editor: EDITOR,
+  /** An editor whom an owner lets read the messages. */
+  reader: [...EDITOR, 'messages'],
   contributor: ['edit', 'comment'],
   reviewer: ['comment', 'approve'],
   viewer: [],
@@ -26,8 +28,9 @@ const names = (role: string, all = blog, forms = true) =>
 describe('the menu', () => {
   it('has for each role what that role can do', () => {
     expect(names('owner')).toEqual(['Home', 'Posts', 'Pages', 'Media', 'Messages', 'Design', 'Settings']);
-    expect(names('designer')).toEqual(['Home', 'Posts', 'Pages', 'Media', 'Messages', 'Design']);
-    expect(names('editor')).toEqual(['Home', 'Posts', 'Pages', 'Media', 'Messages', 'Menu']);
+    expect(names('designer')).toEqual(['Home', 'Posts', 'Pages', 'Media', 'Design']);
+    expect(names('editor')).toEqual(['Home', 'Posts', 'Pages', 'Media', 'Menu']);
+    expect(names('reader')).toEqual(['Home', 'Posts', 'Pages', 'Media', 'Messages', 'Menu']);
     expect(names('contributor')).toEqual(['Home', 'Posts', 'Pages', 'Media']);
     expect(names('reviewer')).toEqual(['Home', 'Posts', 'Pages']);
     expect(names('viewer')).toEqual(['Home', 'Posts', 'Pages']);

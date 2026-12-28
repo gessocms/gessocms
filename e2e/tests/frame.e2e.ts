@@ -20,7 +20,7 @@ test('the menu holds what a role can use, and messages once there is a form', { 
   expect(await menus(browser(), BIN)).toEqual({
     withoutForm: ['Home', 'Posts', 'Pages', 'Media', 'Design', 'Settings', 'Parity'],
     owner: ['Home', 'Posts', 'Pages', 'Media', 'Messages', 'Design', 'Settings', 'Parity'],
-    editor: ['Home', 'Posts', 'Pages', 'Media', 'Messages', 'Menu', 'Ada'],
+    editor: ['Home', 'Posts', 'Pages', 'Media', 'Menu', 'Ada'],
     contributor: ['Home', 'Posts', 'Pages', 'Media', 'Ada'],
     reviewer: ['Home', 'Posts', 'Pages', 'Ada'],
     viewer: ['Home', 'Posts', 'Pages', 'Ada'],

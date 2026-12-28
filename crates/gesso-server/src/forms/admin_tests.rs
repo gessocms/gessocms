@@ -377,3 +377,60 @@ async fn a_notice_waits_for_a_lookup_and_is_not_lost() {
     }
     panic!("the mail server was never looked up");
 }
+
+/// An owner lets one editor read what visitors sent, and takes it back. The
+/// switch for the design stays as it is.
+#[tokio::test]
+async fn an_owner_lets_an_editor_read_the_messages() {
+    let app = App::new().await;
+    let (owner, editor) = (
+        app.person("olive", "owner").await,
+        app.person("ed", "editor").await,
+    );
+    let other = app.person("eva", "editor").await;
+    let form = form(&owner).await;
+    respond(&app, &form, "Hello", 1).await;
+    let person = format!("/api/auth/users/{}", editor.id);
+    let give = |on: bool| json!({ "role": "editor", "messages": on });
+    editor.get("/sites/s/messages").await.expect(403);
+    editor.patch(&person, give(true)).await.expect(403);
+
+    owner.patch(&person, give(true)).await.expect(200);
+    let read = editor.get("/sites/s/messages").await.expect(200);
+    assert!(read.text.contains("Hello"), "{}", read.text);
+    other.get("/sites/s/messages").await.expect(403);
+    // Where the messages go is still for owners only.
+    let to = json!({ "settings": { "notifyEmail": "ed@studio.test" } });
+    let path = format!("/sites/s/forms/{form}");
+    editor.patch(&path, to).await.expect(403);
+    let all = owner.get("/api/auth/users").await.expect(200).json();
+    let of = |id: &str| {
+        let all = all["users"].as_array().unwrap();
+        all.iter().find(|one| one["id"] == id).unwrap().clone()
+    };
+    assert_eq!(of(&editor.id)["messages"], true);
+    assert_eq!(of(&other.id)["messages"], false);
+    let design = json!({ "role": "editor", "design": true });
+    owner.patch(&person, design).await.expect(200);
+    editor.get("/sites/s/messages").await.expect(200);
+
+    owner.patch(&person, give(false)).await.expect(200);
+    editor.get("/sites/s/messages").await.expect(403);
+    let told = app.audit("role_changed").await;
+    let told: Vec<_> = told
+        .iter()
+        .filter_map(|(_, _, detail)| detail.as_deref())
+        .collect();
+    assert!(
+        told.iter()
+            .any(|one| one.contains("may read form messages")),
+        "{told:?}"
+    );
+
+    // An invitation carries it.
+    let invite = json!({ "role": "editor", "messages": true });
+    let made = owner.post("/api/auth/invites", invite).await.expect(200);
+    let look = json!({ "token": made.json()["token"] });
+    let look = owner.post("/api/auth/invite/look", look).await;
+    assert_eq!(look.expect(200).json()["messages"], true);
+}
