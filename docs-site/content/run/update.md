@@ -116,7 +116,7 @@ The [search box](@/write/blocks.md) finds every word now and has files of its ow
 
 ## From the first public version
 
-This is for sites made with the code of 21 December 2026 (commit `ed2ef9e`). The first start builds every published page again, and the HTML differs from before. Sites from later code keep their files byte for byte, but for [the pages of long lists](#pages-of-long-lists) and [links to pages that moved](#links-to-pages-that-moved-and-to-translations).
+This is for sites made with the code of 21 December 2026 (commit `ed2ef9e`). The first start builds every published page again, and the HTML differs from before. Sites from later code keep their files byte for byte, but for [the pages of long lists](#pages-of-long-lists), pages with a [search box](#the-search-file) and [links to pages that moved](#links-to-pages-that-moved-and-to-translations).
 
 What a visitor can see:
 
