@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { serve } from '../scripts/serve.mjs';
-import { table } from '../scripts/speed.mjs';
+import { read, table } from '../scripts/speed.mjs';
 import { home, SYSTEMS } from '../src/page.mjs';
 
 const at = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
@@ -228,9 +228,28 @@ test('started through a link to its folder, a script still does its work', () =>
   }
 });
 
+test('of a run it takes the results with 500 posts, and the commit of the program', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'gesso-website-'));
+  try {
+    for (const { id, result } of every()) {
+      writeFileSync(join(folder, `${id}-500.json`), JSON.stringify(id === 'gesso' ? { ...result, commit: `${COMMIT} with changes`, program: { commit: COMMIT, profile: 'release' } } : result));
+      writeFileSync(join(folder, `${id}-10000.json`), JSON.stringify({ ...result, posts: 10_000 }));
+    }
+    writeFileSync(join(folder, 'save-speed.json'), '{}');
+    writeFileSync(join(folder, 'README.md'), '');
+    const { place, systems } = table(read(folder));
+    assert.equal(place.posts, 500);
+    assert.equal(systems.find((one) => one.system === 'gesso').version, COMMIT.slice(0, 8));
+    const lean = every('gesso', { ...OWN, program: { commit: COMMIT, profile: 'LEAN_BUILD=1, as in deploy/lean.toml' } });
+    assert.throws(() => table(lean), /gesso\.json: this is not the program that ships/);
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});
+
 test('the systems of the table are those of bench/', () => {
-  // Zola (static) does the same as Astro, and nobody has run it yet.
-  assert.deepEqual([...SYSTEMS.map(([id]) => id), 'static'].sort(), readdirSync(at('../bench/systems'), { withFileTypes: true }).filter((one) => one.isDirectory()).map((one) => one.name).sort());
+  // Zola (static) does the same as Astro, and wordpress-nginx-cache the same as WordPress with a cache.
+  assert.deepEqual([...SYSTEMS.map(([id]) => id), 'static', 'wordpress-nginx-cache'].sort(), readdirSync(at('../bench/systems'), { withFileTypes: true }).filter((one) => one.isDirectory()).map((one) => one.name).sort());
 });
 
 test('it is served with its headers, and a wrong address gets the page for that', async () => {

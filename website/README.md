@@ -58,10 +58,10 @@ The script starts a Gesso of its own, makes the site of a flower shop, changes a
 Until the systems of [`bench/`](../bench/README.md) have been measured on one machine, the page says what will be measured, and shows no table:
 
 ```sh
-node website/scripts/speed.mjs     # reads bench/results/
+node website/scripts/speed.mjs     # reads the last run in bench/results/
 ```
 
-It writes all systems or none, with the machine and the date. Each number is the median of all rounds of `bench/run.mjs`. It refuses results with a number or a round missing, of a commit with changes, or more than two weeks apart. Systems that are only an API get a table of their own, with Gesso measured by its API too. Write down a system that is faster than Gesso like any other.
+It writes all systems or none, with the machine and the date. Each number is the median of all rounds of `bench/run.mjs` with 500 posts. It refuses results with a number or a round missing, of a commit with changes, or more than two weeks apart. Systems that are only an API get a table of their own, with Gesso measured by its API too. Write down a system that is faster than Gesso like any other.
 
 ## Deploy
 

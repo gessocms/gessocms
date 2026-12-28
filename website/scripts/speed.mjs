@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Fills the speed table of the website from the results of bench/:
 //
-//   node website/scripts/speed.mjs [folder with the results, otherwise bench/results]
+//   node website/scripts/speed.mjs [folder of a run, otherwise the last one in bench/results]
+//
+// It takes the results with 500 posts, as the page says that number.
 //
 // The rules of bench/README.md hold here too: full runs in containers on one machine, and all
 // systems or none. The number in a table is the median of all rounds. If one is missing, nothing is written.
@@ -29,7 +31,10 @@ function middle(id, { rounds, plan }, name, of) {
   return values.length % 2 ? values[half] : (values[half - 1] + values[half]) / 2;
 }
 
-function version(id, { version, commit }) {
+function version(id, { version, commit: scripts, program }) {
+  // A program that was built before is of its own commit, and the scripts may be newer.
+  const commit = program?.commit ?? scripts;
+  if (program?.profile?.startsWith('LEAN_BUILD')) throw new Error(`${id}.json: this is not the program that ships. Build it without --lean.`);
   if (version !== 'this checkout') {
     if (typeof version !== 'string' || !version) throw new Error(`${id}.json: version is missing.`);
     return version;
@@ -80,11 +85,20 @@ const parse = (file) => {
   }
 };
 
+/** The results with 500 posts in the folder of a run. Files of older runs do not say the number in their name. */
+export function read(folder) {
+  return readdirSync(folder).map((name) => ({ name, id: /^([a-z-]+?)(-500)?\.json$/.exec(name)?.[1] }))
+    .filter(({ id }) => id && id !== 'save-speed')
+    .map(({ name, id }) => ({ id, result: parse(join(folder, name)) }));
+}
+
 if (import.meta.main) {
-  const folder = process.argv[2] ?? fileURLToPath(new URL('../../bench/results/', import.meta.url));
+  const all = fileURLToPath(new URL('../../bench/results/', import.meta.url));
+  let folder = process.argv[2] ?? all;
   try {
-    const results = readdirSync(folder).filter((name) => name.endsWith('.json'))
-      .map((name) => ({ id: name.slice(0, -5), result: parse(join(folder, name)) }));
+    // Named after their time, so the last one is the newest.
+    if (!process.argv[2]) folder = join(all, readdirSync(all).filter((name) => /^\d[\d-]+$/.test(name)).sort().at(-1) ?? 'none');
+    const results = read(folder);
     writeFileSync(new URL('../data/speed.json', import.meta.url), JSON.stringify(table(results), null, 2) + '\n');
     console.log('data/speed.json is filled. Look at the page before you publish it.');
   } catch (error) {
