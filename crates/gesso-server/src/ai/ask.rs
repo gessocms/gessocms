@@ -16,6 +16,7 @@ use super::provider::{self, Picture, Provider, ProviderError, Turn, Used};
 use super::routes::{check_id, open_key, token_ok, PROPOSAL_CAP_MESSAGE};
 use super::team::WHOSE;
 use crate::auth::AuthUser;
+use crate::content::own;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::media::{self, sniff::Kind};
@@ -35,15 +36,18 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use gesso_core::blocks::Looks;
 use gesso_core::changes::Patch;
-use gesso_core::content::{Page, PageSummary, Target};
+use gesso_core::content::{FieldType, Page, PageSummary, Target};
 use gesso_core::design::{Design, Group};
+use gesso_core::local::is_blank;
 use gesso_core::reach::Reach;
 use gesso_core::roles::Permission;
 use gesso_db::ai::{self, Credential, NewPrompt, Use};
 use gesso_db::ai_team::{self, Full, Terms};
 use gesso_db::changes::Change;
 use gesso_db::targets::Doc;
-use gesso_db::{audit, change_sets, own_roles, pages, revisions, sites, targets, DbError};
+use gesso_db::{
+    audit, change_sets, collections, own_roles, pages, revisions, sites, targets, DbError,
+};
 use gesso_render::{to_markdown, Form as Markdown};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -1198,20 +1202,30 @@ impl Asking {
             slug: address.as_deref(),
             ..new
         };
+        let mut fields;
         let (new, which) = match &self.ask {
             Ask::Entry { collection, .. } => {
-                let fields = said.get("fields").and_then(Value::as_object);
-                let slug: Option<String> =
-                    sqlx::query_scalar("SELECT slug FROM collections WHERE id = ? AND site_id = ?")
-                        .bind(collection)
-                        .bind(&self.site)
-                        .fetch_optional(&mut *tx)
-                        .await
-                        .map_err(DbError::from)?;
-                (
-                    (slug.ok_or(DbError::NotFound)?, New { fields, ..new }),
-                    "item",
-                )
+                let of = collections::get_in(&mut tx, collection).await?;
+                let of = of.filter(|of| of.site_id == self.site);
+                let of = of.ok_or(DbError::NotFound)?;
+                fields = said.get("fields").and_then(Value::as_object).cloned();
+                let fields = fields.get_or_insert_default();
+                // Whoever asked for it wrote it, as with a new entry of theirs.
+                let (me, reach) = (&self.user.0.user_id, self.user.0.reach());
+                let name = crate::notify::name_of(&mut tx, me).await?;
+                let name = name.unwrap_or_default();
+                for (field, own) in own::fields_in(&mut tx, &of, me, &name, &reach).await? {
+                    let named = fields
+                        .get(&field.key)
+                        .is_some_and(|said| !is_blank(Some(said)));
+                    if let Some(item) = own.item.filter(|_| !named) {
+                        let it = json!(item.slug);
+                        let many = field.field_type == FieldType::MultiRef;
+                        fields.insert(field.key, if many { json!([it]) } else { it });
+                    }
+                }
+                let fields = Some(&*fields);
+                ((of.slug, New { fields, ..new }), "item")
             }
             _ => {
                 let blocks = said.get("blocks").and_then(Value::as_array);

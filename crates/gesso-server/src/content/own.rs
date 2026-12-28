@@ -9,7 +9,7 @@ use crate::notify;
 use axum::extract::{Path, State};
 use axum::routing::get;
 use axum::{Extension, Json, Router};
-use gesso_core::content::Target;
+use gesso_core::content::{Collection, Field, Target};
 use gesso_core::reach::Reach;
 use gesso_db::listing::{self, Choice};
 use gesso_db::{audit, collections, own_roles, DbError};
@@ -36,11 +36,11 @@ pub(super) fn router() -> Router<AppState> {
 }
 
 #[derive(Serialize)]
-struct Own {
+pub(crate) struct Own {
     /// The content type that the field points into.
     collection: String,
     /// The entry of this account there, if it has one.
-    item: Option<Choice>,
+    pub item: Option<Choice>,
 }
 
 /// For each field of this content type that names a writer, the entry that
@@ -58,29 +58,35 @@ async fn read(
         .ok_or_else(ApiError::not_found)?;
     let name = notify::name_of(&mut tx, &user.user_id).await?;
     let name = name.unwrap_or_default();
-    let mut fields = BTreeMap::new();
-    for field in collections::list_fields_on(&mut tx, &id).await? {
+    let fields = fields_in(&mut tx, &collection, &user.user_id, &name, &reach).await?;
+    let fields: BTreeMap<_, _> = fields.into_iter().map(|(f, own)| (f.key, own)).collect();
+    Ok(Json(json!({ "name": name, "fields": fields })))
+}
+
+/// The fields of a content type that name a writer, each with the entry that
+/// stands for this account.
+pub(crate) async fn fields_in(
+    conn: &mut SqliteConnection,
+    collection: &Collection,
+    user: &str,
+    name: &str,
+    reach: &Reach,
+) -> Result<Vec<(Field, Own)>, DbError> {
+    let mut fields = Vec::new();
+    for field in collections::list_fields_on(conn, &collection.id).await? {
         if !field.field_type.refers() || !WRITERS.contains(&field.key.as_str()) {
             continue;
         }
         let Some(slug) = field.options.collection.as_deref() else {
             continue;
         };
-        let people = collections::by_slug_in(&mut tx, &collection.site_id, slug).await?;
+        let people = collections::by_slug_in(conn, &collection.site_id, slug).await?;
         let Some(people) = people else { continue };
-        let item = own_in(
-            &mut tx,
-            &people.id,
-            &people.site_id,
-            &user.user_id,
-            &name,
-            &reach,
-        );
-        let item = item.await?;
+        let item = own_in(conn, &people.id, &people.site_id, user, name, reach).await?;
         let collection = people.id;
-        fields.insert(field.key, Own { collection, item });
+        fields.push((field, Own { collection, item }));
     }
-    Ok(Json(json!({ "name": name, "fields": fields })))
+    Ok(fields)
 }
 
 /// The entry that was chosen, or the only one with the name of the account.

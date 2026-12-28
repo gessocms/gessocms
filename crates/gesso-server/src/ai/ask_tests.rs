@@ -641,10 +641,37 @@ async fn a_post_is_drafted_with_the_fields_of_its_collection() {
     let body = item.data["body"].as_str().unwrap();
     assert!(body.contains("<strong>ten</strong>"), "{body}");
     assert!(heard.wish(0).contains("body"));
+    // Nobody asks here who wrote it.
+    assert!(item.data.get("author").is_none());
     // Another site's collection is none of this one.
     let ask = json!({ "do": "entry", "collection": "nope", "prompt": "x" });
     let reply = client.post(&env.ask(), ask).await;
     assert_eq!(reply.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_drafted_post_names_whoever_asked_for_it_as_its_author() {
+    let answer = json!({ "title": "Autumn hours", "fields": { "body": "From ten." } });
+    let (env, client, _) = says(&[&answer.to_string()]).await;
+    let site = format!("/api/editor/sites/{}/collections", env.site_id);
+    let kit = json!({ "kit": "posts", "name": "Posts", "related": true });
+    let owner = env.authed(Role::Owner).await;
+    let posts = owner.post(&site, kit).await;
+    let posts = posts.body["id"].as_str().expect(&posts.text).to_owned();
+    let own = format!("/api/editor/collections/{posts}/own");
+    let own = client.get(&own).await.body;
+    let people = own["fields"]["author"]["collection"].as_str().unwrap();
+    let me = json!({ "data": { "name": own["name"] } });
+    let people = format!("/api/editor/collections/{people}/items");
+    let me = client.post(&people, me).await;
+    let me = me.body["id"].as_str().expect(&me.text).to_owned();
+
+    let ask = json!({ "do": "entry", "collection": posts, "prompt": "Autumn hours." });
+    let reply = client.post(&env.ask(), ask).await;
+    let id = reply.body["done"]["item"].as_str();
+    let id = id.unwrap_or_else(|| panic!("{}", reply.text));
+    let item = items::get(&env.pool, id).await.unwrap().unwrap();
+    assert_eq!(item.data["author"], json!(me));
 }
 
 #[tokio::test]

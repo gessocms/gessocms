@@ -11,7 +11,7 @@ pub(crate) mod kits;
 pub(crate) mod languages;
 pub(crate) mod live;
 mod many;
-mod own;
+pub(crate) mod own;
 mod page_templates;
 pub(crate) mod pages;
 pub(crate) mod parts;
