@@ -323,6 +323,88 @@ async fn last_fill(
     Ok(Some((id, serde_json::from_str(&places)?)))
 }
 
+/// How many changes of the details are looked through for the one that visitors
+/// can read: whoever changes a number publishes the pages later.
+const FILLS: i64 = 10;
+
+/// The business behind a site for search engines, from its own details. Only what
+/// a page shows that is online, so that both say the same.
+pub(crate) async fn business(
+    pool: &sqlx::SqlitePool,
+    site: &str,
+    starter: Option<&str>,
+) -> Result<Option<serde_json::Value>, DbError> {
+    let fills: Vec<String> = sqlx::query_scalar(
+        "SELECT places_json FROM fact_fills WHERE site_id = ? ORDER BY at DESC, id DESC LIMIT ?",
+    )
+    .bind(site)
+    .bind(FILLS)
+    .fetch_all(pool)
+    .await?;
+    let mut own: Vec<Put> = Vec::new();
+    for places in fills {
+        let places: Places = serde_json::from_str(&places)?;
+        own.extend(
+            places
+                .own
+                .into_iter()
+                .filter(|put| put.now != put.sample.text),
+        );
+    }
+    let mut about = serde_json::Map::new();
+    for (what, key) in [
+        (Fact::Address, "address"),
+        (Fact::Phone, "telephone"),
+        (Fact::Mail, "email"),
+        (Fact::Hours, "openingHoursSpecification"),
+    ] {
+        let mut tried: Vec<&str> = Vec::new();
+        for put in own.iter().filter(|put| put.sample.what == what) {
+            if tried.contains(&&*put.now) {
+                continue;
+            }
+            tried.push(&put.now);
+            if !is_read(pool, site, &put.now).await? {
+                continue;
+            }
+            let value = match what {
+                Fact::Hours => gesso_render::local::spans(&put.now),
+                _ => Some(json!(put.now)),
+            };
+            about.extend(value.map(|value| (key.to_owned(), value)));
+            break;
+        }
+    }
+    if about.is_empty() {
+        return Ok(None);
+    }
+    // An event or a club has an address too, and is no shop.
+    let kind = match starter {
+        Some("restaurant") if about.contains_key("address") => "Restaurant",
+        Some("club" | "event" | "handbook") => "Organization",
+        _ if about.contains_key("address") => "LocalBusiness",
+        _ => "Organization",
+    };
+    if kind == "Organization" {
+        about.remove("openingHoursSpecification");
+    }
+    about.insert("@type".into(), json!(kind));
+    Ok(Some(about.into()))
+}
+
+/// Whether something that is online has this text.
+async fn is_read(pool: &sqlx::SqlitePool, site: &str, text: &str) -> Result<bool, DbError> {
+    let stored = serde_json::to_string(text)?;
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM pages WHERE site_id = ? AND deleted_at IS NULL
+           AND published_at IS NOT NULL AND instr(published_tree_json, ?) > 0)",
+    )
+    .bind(site)
+    .bind(&stored[1..stored.len() - 1])
+    .fetch_one(pool)
+    .await?)
+}
+
 fn publisher(user: &AuthUser, site: &str) -> Result<(), ApiError> {
     user.require(Permission::Publish)?;
     validate_id(site).map_err(|_| ApiError::not_found())

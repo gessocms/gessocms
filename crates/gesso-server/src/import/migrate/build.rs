@@ -88,8 +88,9 @@ pub fn drop_unused_fields(collection: &mut BundleCollection) {
 /// Characters of an excerpt made from the text.
 const EXCERPT_CHARS: usize = 180;
 
-/// Posts without an excerpt get the first words of their text, as WordPress
-/// and Ghost show them. Lists of posts would look half empty otherwise.
+/// Posts without an excerpt get the first words of their first paragraph. Lists
+/// of posts would look half empty otherwise. The page of the post itself leaves
+/// them out, see `render::item_page`.
 fn fill_excerpts(collection: &mut BundleCollection) {
     let has_words = |f: &FieldSpec| matches!(f.key.as_str(), "description" | "summary");
     if collection.kind != CollectionKind::Posts || collection.fields.iter().any(has_words) {
@@ -110,13 +111,21 @@ fn fill_excerpts(collection: &mut BundleCollection) {
     }
 }
 
+/// Texts are looked through for a paragraph up to here.
+const MAX_LOOK: usize = 64 * 1024;
+
 fn first_words(html: &str) -> Option<String> {
-    // Tags take room as well, and pictures often come first.
-    let mut end = html.len().min(8 * 1024);
-    while !html.is_char_boundary(end) {
-        end -= 1;
+    // Pictures have no address of this site yet, so their captions would be left
+    // over as paragraphs.
+    let mut pieces = html.split("<figure");
+    let mut plain = pieces.next().unwrap_or_default().to_owned();
+    for piece in pieces {
+        plain.push_str(piece.split_once("</figure>").map_or("", |(_, after)| after));
+        if plain.len() > MAX_LOOK {
+            break;
+        }
     }
-    let text = gesso_core::content::value::plain_text(&html[..end]);
+    let text = gesso_render::first_paragraph(&plain)?;
     let mut out = String::new();
     let mut chars = 0;
     for word in text.split_whitespace() {
@@ -363,7 +372,7 @@ mod tests {
             body: Some(html.into()),
             ..BundleItem::default()
         };
-        let long = "<p>Rye &amp; oats, </p>".repeat(30);
+        let long = format!("<p>{}</p>", "Rye &amp; oats, ".repeat(30));
         let own = BundleItem {
             excerpt: Some("Mine".into()),
             ..body("<p>Text</p>")
@@ -387,12 +396,15 @@ mod tests {
                 body("<h2>One</h2><p>two</p>"),
                 body(&long),
                 body(picture),
+                body("<figure><img src=\"a.jpg\" alt=\"\"><figcaption>Late light</figcaption></figure><blockquote><p>Said</p></blockquote><ul><li><p>Clay</p></li></ul><p><a href=\"/x\">Read</a></p><p> </p><p>We <b>walked</b> on.</p><p>More</p>"),
+                body("<h2>Only</h2><ul><li>Lists</li></ul>"),
             ],
         };
         let mut other = posts.clone();
         fill_excerpts(&mut posts);
         let of = |i: usize| posts.items[i].excerpt.as_deref();
-        assert_eq!((of(0), of(1), of(3)), (Some("Mine"), Some("One two"), None));
+        assert_eq!((of(0), of(1), of(3)), (Some("Mine"), Some("two"), None));
+        assert_eq!((of(4), of(5)), (Some("We walked on."), None));
         let cut = of(2).unwrap();
         assert!(cut.starts_with("Rye & oats, Rye") && cut.chars().count() <= 180);
         assert!(

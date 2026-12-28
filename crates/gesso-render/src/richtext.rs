@@ -1165,6 +1165,8 @@ pub(crate) struct Publisher<'a, 'i> {
     pub first_image: &'a mut bool,
     /// The `id` of each heading in it, on a page that lists its headings.
     pub ids: &'a mut dyn Iterator<Item = Option<&'i str>>,
+    /// The room of the text itself, where that is worked out.
+    pub room: Option<crate::room::Room>,
 }
 
 /// The level and the words of the headings in rich text, in order.
@@ -1375,12 +1377,17 @@ impl Publisher<'_, '_> {
             width = Some(shown);
             height = Some(u32::try_from(scaled.max(1)).unwrap_or(h));
         }
-        let share = match size {
+        let share: u8 = match size {
             "small" => 50,
             "medium" => 75,
             _ => 100,
         };
+        let room = self.room.map(|room| match share {
+            100 => room,
+            share => room.part_of_text(f32::from(share) / 100.0),
+        });
         let sizes = match width {
+            _ if room.is_some() => room.map(|room| room.sizes(width)).unwrap_or_default(),
             None => "100vw".to_owned(),
             Some(w) if share < 100 => format!("(max-width:600px) 100vw,min({share}vw,{w}px)"),
             Some(w) => format!("(max-width:{w}px) 100vw,{w}px"),
@@ -1706,6 +1713,33 @@ pub fn rich_text_plain(input: &str) -> String {
     let text: String = parse(input).iter().map(plain).collect();
     let words: Vec<&str> = text.split_whitespace().collect();
     words.join(" ")
+}
+
+/// A first paragraph is near the start, whatever comes after it.
+const FIRST: usize = 32 * 1024;
+
+/// The words of the first paragraph that is one: not a heading, a caption, a
+/// quote, a list or a line that is only a link.
+#[must_use]
+pub fn first_paragraph(input: &str) -> Option<String> {
+    let mut end = input.len().min(FIRST);
+    while !input.is_char_boundary(end) {
+        end -= 1;
+    }
+    let all = parse(&input[..end]);
+    all.iter().find_map(|piece| {
+        let Piece::Element(el) = piece else {
+            return None;
+        };
+        let text = |piece: &Piece| plain(piece).contains(char::is_alphanumeric);
+        let link = |piece: &Piece| matches!(piece, Piece::Element(el) if el.tag == "a");
+        let mut said = el.children.iter().filter(|piece| text(piece));
+        if el.tag != "p" || said.clone().next().is_none() || said.all(link) {
+            return None;
+        }
+        let words = plain(piece);
+        Some(words.split_whitespace().collect::<Vec<_>>().join(" "))
+    })
 }
 
 /// Whether `input` has a film, a recording or a file in a figure of its own.
@@ -2187,6 +2221,7 @@ mod tests {
                 images: &BTreeMap::new(),
                 first_image: &mut first,
                 ids: &mut std::iter::empty(),
+                room: None,
             }
             .write(&input, &mut published);
             // With the text and the values gone, only our own words are left.
@@ -2246,6 +2281,7 @@ mod tests {
             images,
             first_image: &mut first,
             ids: &mut std::iter::empty(),
+            room: None,
         }
         .write(html, &mut out);
         out

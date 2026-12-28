@@ -54,6 +54,22 @@ pub(crate) struct Subject<'a> {
     pub template: Option<&'a Template>,
 }
 
+/// Take out the texts of the current item whose field `is_gone`.
+fn without(node: &mut RenderNode, slug: &str, is_gone: &mut dyn FnMut(&str) -> bool) {
+    node.children.retain(|child| {
+        let bound = child.binding.as_ref();
+        let field = bound.filter(|bound| {
+            child.kind == RenderNodeKind::Text && bound.collection == slug && bound.list.is_none()
+        });
+        let field = field.and_then(|bound| bound.field.as_deref());
+        !field.is_some_and(&mut *is_gone)
+    });
+    let children = node.children.iter_mut();
+    for child in children.filter(|child| child.kind != RenderNodeKind::CollectionList) {
+        without(child, slug, is_gone);
+    }
+}
+
 impl<'a> Subject<'a> {
     /// The page before its bindings are filled in.
     pub(crate) fn page(&self, slug: String, resolver: &Resolver<'_>) -> RenderPage {
@@ -88,6 +104,40 @@ impl<'a> Subject<'a> {
             format!("item-{n}")
         });
         root(&layout::json(&tree), &super::NoMedia)
+    }
+
+    /// Take the summary off its own page where it only repeats how the text
+    /// begins. An import makes one like that for a post that has none, and lists
+    /// need it.
+    pub(crate) fn once(&self, tree: &mut RenderNode) {
+        let text = |value: &FieldValue| match value {
+            FieldValue::RichText(text) => gesso_render::first_paragraph(&text.html.get()),
+            _ => None,
+        };
+        let mut firsts: Option<Vec<String>> = None;
+        let mut repeats = |key: &str| {
+            let long = |f: &gesso_core::content::Field| {
+                f.key == key && f.field_type == FieldType::LongText
+            };
+            if !self.shape.fields.iter().any(long) {
+                return false;
+            }
+            let Some(FieldValue::LongText(summary)) = self.item.data.get(key) else {
+                return false;
+            };
+            let summary: Vec<&str> = summary.split_whitespace().collect();
+            let summary = summary.join(" ");
+            let whole = summary.trim_end_matches('\u{2026}');
+            let firsts = firsts.get_or_insert_with(|| {
+                self.item.data.values().filter_map(text).collect::<Vec<_>>()
+            });
+            let mut firsts = firsts.iter();
+            !whole.is_empty()
+                && firsts.any(|first| {
+                    *first == summary || (whole != summary && first.starts_with(whole))
+                })
+        };
+        without(tree, &self.shape.collection.slug, &mut repeats);
     }
 
     /// Something to read, not a product or a person.

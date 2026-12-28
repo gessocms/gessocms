@@ -337,7 +337,7 @@ impl Desk<'_> {
         let Some(subject) = self.site.find(&item.id) else {
             return Ok((found, BTreeSet::new()));
         };
-        quality(&subject, read.path.is_some(), &mut found);
+        quality(&subject, read.path.is_some(), filled, &mut found);
         let samples = sample_values(&subject.shape.fields, &item.data);
         found.extend(sample_note(samples));
         found.extend(made_up(

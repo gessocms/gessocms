@@ -35,6 +35,10 @@ You have to be an owner or an editor. If you may not publish, or the site asks f
 
 Files can have up to 512 MB. **Leave the old site online until the import is done.** Most exports only name the pictures, and Gesso fetches them from there.
 
+### Pictures in the same file
+
+If the old site is gone, or slow, pack its pictures and the export of WordPress or Ghost into one `.zip`. The names of the folders have to be those of the old site, as far as you have them: `wp-content/uploads/2024/05/oven.jpg`, or only `2024/05/oven.jpg`. Pictures in one folder without the year and month work too, if no name is there twice. Gesso takes what it finds in the `.zip` and asks the old site for the rest.
+
 ## Look at the plan
 
 - **What visitors see.** Publish what was public, or bring everything in as drafts. Drafts, private and password-protected posts are never published. The start page of the old site can become your home page. Items that were waiting for their day go online on that day, if you like.
@@ -53,7 +57,9 @@ Files can have up to 512 MB. **Leave the old site online until the import is don
 - **Old addresses** such as `/2024/03/my-post/` lead to the new page. Some cannot, such as `/?p=12`: the plan lists them, so that a server in front of the site can redirect them. A Webflow export holds no old addresses. A spreadsheet or JSON file holds them if it has a column `permalink`, `path` or `aliases`. Without them nothing is redirected. If the old site had its posts at `/blog/`, change the address of the new content type to `blog` after the import, and links such as `/blog/my-post/` work again.
 - **What does not come along** lists shortcodes, blocks, settings of plugins and themes and comments, with the posts they are in. Other menus of the old site are listed with their new addresses, in case you want to build them under **Design → Menu and footer**.
 
-Dates stay as they were. Links between the pages of the old site lead to their new addresses.
+Dates stay as they were. Links between the pages of the old site lead to their new addresses, also those of WordPress that name a page or a picture by its number, such as `/?page_id=17`.
+
+A post without a summary gets the beginning of its first paragraph as one, for lists. Its own page does not show it.
 
 ## While it runs
 

@@ -7595,6 +7595,10 @@
     "Couldn’t load this. Try again.",
     "No se pudo cargar esto. Inténtalo de nuevo."
   ],
+  "google.firstPicture": [
+    "The first large picture of the page",
+    "La primera imagen grande de la página"
+  ],
   "google.hidden": [
     "The draft asks search engines to leave this page out.",
     "El borrador pide a los buscadores que dejen fuera esta página."

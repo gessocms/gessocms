@@ -233,6 +233,13 @@ pub struct RenderPage {
     /// Where it is in every language that has it, itself too.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub alternates: Vec<Alternate>,
+    /// It tells social networks about itself without being asked, also with a
+    /// picture that it shows. Not on a page that went online before Gesso did so.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tells: bool,
+    /// The business behind the site as search engines read it, on the front page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<serde_json::Value>,
 }
 
 /// What a page about an item says about it to search engines.
@@ -302,6 +309,8 @@ impl RenderPage {
             crumbs: Vec::new(),
             paging: None,
             alternates: Vec::new(),
+            tells: false,
+            about: None,
         }
     }
 

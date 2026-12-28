@@ -52,7 +52,7 @@ pub use slug::is_path;
 pub use theme::{without_names, Theme, ThemeName};
 
 use super::zip::{self, Index, ZipError};
-use assets::Assets;
+use assets::{Assets, Packed};
 use build::Budget;
 use std::collections::BTreeMap;
 use std::io::{Read, Seek, SeekFrom};
@@ -286,7 +286,7 @@ pub fn parse<R: Read + Seek>(
                 Kind::WordPress => export.read(input, limits, &mut budget)?,
                 _ => export.read_public(input, limits, &mut budget)?,
             }
-            let mut bundle = wordpress::convert(export, limits)?;
+            let mut bundle = wordpress::convert(export, limits, Packed::default())?;
             places::recognise(&mut bundle);
             places::plain_addresses(&mut bundle);
             Ok(bundle)
@@ -371,8 +371,10 @@ fn parse_archive<R: Read + Seek>(
         let mut read = Vec::new();
         for (folder, mut export) in sites {
             beside.give(&mut export, folder);
+            let files = names.iter().filter(|n| !n.to_lowercase().ends_with(".xml"));
+            let packed = Packed::new(files, folder);
             let network = export.network();
-            match wordpress::convert(export, limits) {
+            match wordpress::convert(export, limits, packed) {
                 Ok(bundle) => read.push(places::Site { network, bundle }),
                 // One empty website does not stop the others.
                 Err(ParseError::Empty) => {}
@@ -397,6 +399,7 @@ fn parse_archive<R: Read + Seek>(
             .filter_map(|n| Some((n.strip_prefix(&prefix)?.to_lowercase(), n.clone())))
             .collect();
         files.roots = vec![String::new()];
+        *assets.packed() = Packed::new(names.iter(), root);
         let input = index.reader(i).map_err(ParseError::Zip)?;
         return ghost::read(input, limits, budget, assets).map_err(|e| e.in_file(&names[i]));
     }

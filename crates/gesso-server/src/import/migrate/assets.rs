@@ -7,7 +7,7 @@ use super::slug::percent_decode;
 use super::Limits;
 use base64::Engine as _;
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use url::Url;
 
 const MAX_URL: usize = 2048;
@@ -27,6 +27,10 @@ pub struct Assets {
     max_media: usize,
     inline_bytes: usize,
     files: Files,
+    packed: Packed,
+    /// What the old site also answered at `/?p=12`: the address of a page, or
+    /// the file of an entry of the media library.
+    numbers: BTreeMap<u64, String>,
 }
 
 /// Names in an uploaded archive.
@@ -40,6 +44,89 @@ pub struct Files {
     pub pages: BTreeMap<String, String>,
     /// Folder of the file being read.
     pub dir: String,
+}
+
+/// Files that lie in the archive beside an export, which names them by where they
+/// were at the old site. People pack the uploads folder, what is in it, or only
+/// the pictures.
+#[derive(Default)]
+pub struct Packed {
+    /// Name in lower case → paths as stored.
+    by_name: BTreeMap<String, Vec<String>>,
+    /// Folder of the export.
+    folder: String,
+    /// Names that more than one upload of the old site has.
+    shared: BTreeSet<String>,
+}
+
+impl Packed {
+    pub fn new<'a>(paths: impl Iterator<Item = &'a String>, folder: &str) -> Self {
+        let mut by_name: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for path in paths {
+            let name = plain(path.rsplit('/').next().unwrap_or(path));
+            by_name.entry(name).or_default().push(path.clone());
+        }
+        Self {
+            by_name,
+            folder: folder.to_owned(),
+            shared: BTreeSet::new(),
+        }
+    }
+
+    /// Tell the names of all uploads, before any of them is looked for.
+    pub fn uploads<'a>(&mut self, addresses: impl Iterator<Item = &'a str>) {
+        if self.by_name.is_empty() {
+            return;
+        }
+        let mut seen = BTreeSet::new();
+        for address in addresses {
+            let name = plain(&percent_decode(address.rsplit('/').next().unwrap_or("")));
+            if self.by_name.contains_key(&name) && !seen.insert(name.clone()) {
+                self.shared.insert(name);
+            }
+        }
+    }
+
+    /// The file that was at `path` of the old site. `is_ours` is false for
+    /// another host, where only the whole path of an upload is proof enough.
+    fn find(&self, path: &str, is_ours: bool) -> Option<&String> {
+        let path = plain(&percent_decode(path));
+        let old: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
+        let found = self.by_name.get(*old.last()?)?;
+        let root = |p: &&str| matches!(*p, "uploads" | "images" | "media" | "files");
+        let below = old[..old.len() - 1].iter().rposition(root);
+        let own = below.map_or(old.len(), |at| old.len() - 1 - at);
+        let near = |path: &str| {
+            let rest = path.strip_prefix(&*self.folder);
+            self.folder.is_empty() || rest.is_some_and(|rest| rest.starts_with('/'))
+        };
+        let fits = found.iter().filter_map(|file| {
+            let lower = plain(file);
+            let mut here = lower.rsplit('/');
+            let common = old
+                .iter()
+                .rev()
+                .zip(here.by_ref())
+                .take_while(|(a, b)| **a == *b)
+                .count();
+            let folder = lower.rsplit('/').nth(1).unwrap_or_default();
+            let is_dated = !folder.is_empty() && folder.bytes().all(|b| b.is_ascii_digit());
+            let is_whole = common >= own && (own > 1 && (is_ours || own > 2));
+            // All pictures in one folder: the name alone has to be enough.
+            let is_only = is_ours
+                && found.len() == 1
+                && !self.shared.contains(*old.last()?)
+                && (!is_dated || own == 1);
+            (is_whole || is_only).then_some((common, near(file), file))
+        });
+        fits.max_by_key(|(common, near, _)| (*common, *near))
+            .map(|(_, _, file)| file)
+    }
+}
+
+/// One spelling: some computers write `é` in file names as two letters.
+fn plain(name: &str) -> String {
+    gesso_core::terms::composed(name).to_lowercase()
 }
 
 impl Assets {
@@ -57,7 +144,35 @@ impl Assets {
             max_media: limits.max_media,
             inline_bytes: 0,
             files: Files::default(),
+            packed: Packed::default(),
+            numbers: BTreeMap::new(),
         }
+    }
+
+    pub fn packed(&mut self) -> &mut Packed {
+        &mut self.packed
+    }
+
+    pub fn numbers(&mut self) -> &mut BTreeMap<u64, String> {
+        &mut self.numbers
+    }
+
+    /// What `/?p=12`, `/?page_id=12` or `/?attachment_id=12` stands for.
+    fn numbered(&self, url: &Url) -> Option<&String> {
+        if self.numbers.is_empty() || !self.is_internal(url) {
+            return None;
+        }
+        let root = |url: &Url| {
+            let path = url.path().trim_end_matches("index.php");
+            path.trim_matches('/').to_lowercase()
+        };
+        if root(url) != self.site.as_ref().map(root).unwrap_or_default() {
+            return None;
+        }
+        let is_number = |key: &str| matches!(key, "p" | "page_id" | "attachment_id");
+        let mut pairs = url.query_pairs();
+        let (_, number) = pairs.find(|(key, _)| is_number(key))?;
+        self.numbers.get(&number.parse().ok()?)
     }
 
     pub fn files(&mut self) -> &mut Files {
@@ -131,6 +246,14 @@ impl Assets {
             }
         }
         let url = self.absolute(href);
+        let known = url.as_ref().and_then(|url| self.numbered(url)).cloned();
+        if let (Some(known), Some(url)) = (known, &url) {
+            if !known.starts_with('/') {
+                return self.media(&known, "", "");
+            }
+            let anchor = url.fragment().map(|at| format!("#{at}"));
+            return clean_url(&(known + &anchor.unwrap_or_default()));
+        }
         let path = href.split(['?', '#']).next().unwrap_or("");
         let internal = scheme.is_none() || url.as_ref().is_some_and(|u| self.is_internal(u));
         if internal && is_document(path) {
@@ -215,12 +338,22 @@ impl Assets {
             self.note(NoteKind::Media, "address", "The address is too long.");
             return None;
         }
+        if self.media.contains_key(src) {
+            return Some(src.to_owned());
+        }
         if let Some(path) = self.file(src) {
             let key = format!("archive:{path}");
             return self.insert(key, MediaSource::Archive(path));
         }
-        let Some(url) = self.absolute(src).filter(|u| !is_unknown(u)) else {
-            let detail = if self.files.paths.is_empty() {
+        let url = self.absolute(src);
+        if let Some(url) = url.as_ref().filter(|u| is_unknown(u)) {
+            if let Some(path) = self.packed.find(url.path(), true) {
+                let path = path.clone();
+                return self.insert(format!("archive:{path}"), MediaSource::Archive(path));
+            }
+        }
+        let Some(url) = url.filter(|u| !is_unknown(u)) else {
+            let detail = if self.files.paths.is_empty() && self.packed.by_name.is_empty() {
                 "The address of the old site is needed to find this file."
             } else {
                 "This file is not in the archive."
@@ -230,7 +363,31 @@ impl Assets {
         };
         let url = self.original(url);
         let key = clean_url(url.as_str())?;
+        if self.media.contains_key(&key) {
+            return Some(key);
+        }
+        if let Some((url, path)) = self.beside(&url) {
+            return self.insert(clean_url(url.as_str())?, MediaSource::Archive(path));
+        }
         self.insert(key.clone(), MediaSource::Url(key))
+    }
+
+    /// The file in the archive for an address of the old site. The upload itself
+    /// goes before a smaller copy of it.
+    fn beside(&self, url: &Url) -> Option<(Url, String)> {
+        if self.packed.by_name.is_empty() {
+            return None;
+        }
+        let is_ours = self.is_internal(url);
+        let whole = without_size(url.path()).map(|(stem, ext)| {
+            let mut whole = url.clone();
+            whole.set_path(&format!("{stem}{ext}"));
+            whole
+        });
+        whole.into_iter().chain([url.clone()]).find_map(|url| {
+            let path = self.packed.find(url.path(), is_ours)?.clone();
+            Some((url, path))
+        })
     }
 
     fn insert(&mut self, key: String, source: MediaSource) -> Option<String> {

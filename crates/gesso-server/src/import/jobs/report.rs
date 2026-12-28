@@ -54,6 +54,8 @@ struct Beside<'a> {
     missing: Vec<&'a str>,
     /// Links that lead nowhere here.
     broken: usize,
+    /// Parts of the page that were left out or became something else.
+    changed: usize,
 }
 
 #[derive(Serialize)]
@@ -153,6 +155,19 @@ pub(super) fn report<'a>(
     }
 }
 
+/// Whether a remark is about something that stood on the page.
+fn is_part(kind: NoteKind) -> bool {
+    matches!(
+        kind,
+        NoteKind::Shortcode
+            | NoteKind::Block
+            | NoteKind::Element
+            | NoteKind::Embed
+            | NoteKind::Media
+            | NoteKind::Reference
+    )
+}
+
 fn beside<'a>(
     bundle: &'a ImportBundle,
     plan: &'a ImportPlan,
@@ -180,6 +195,12 @@ fn beside<'a>(
         let at = (link.origin.collection.as_str(), link.origin.id.as_str());
         *broken.entry(at).or_default() += 1;
     }
+    let mut changed: HashMap<(&str, &str), usize> = HashMap::new();
+    for note in plan.notes.iter().filter(|n| is_part(n.kind)) {
+        for at in &note.items {
+            *changed.entry((&at.collection, &at.id)).or_default() += 1;
+        }
+    }
     let mut out = Vec::new();
     let mut add = |at: (&'a str, &'a str), title: &'a str, old: Option<&String>, path: &str| {
         let Some((kind, id)) = places.0.get(&at).filter(|_| out.len() < MAX_BESIDE) else {
@@ -196,6 +217,7 @@ fn beside<'a>(
             },
             missing: missing.remove(&at).unwrap_or_default(),
             broken: broken.get(&at).copied().unwrap_or(0),
+            changed: changed.get(&at).copied().unwrap_or(0),
         });
     };
     for (page, planned) in bundle.pages.iter().zip(&plan.pages) {

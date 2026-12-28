@@ -295,3 +295,116 @@ fn damaged_and_hostile_files_are_refused() {
     assert_eq!(few.media.len(), 1);
     check(&few).unwrap();
 }
+
+/// A small export: pages, posts and uploads as `(kind, number, address, text)`.
+fn export(entries: &[(&str, u64, &str, &str)]) -> Vec<u8> {
+    let items: String = entries
+        .iter()
+        .map(|(kind, id, at, text)| {
+            let file = match *kind {
+                "attachment" => format!("<wp:attachment_url>{at}</wp:attachment_url>"),
+                _ => String::new(),
+            };
+            let link = match *kind {
+                "attachment" => format!("https://old.example/?attachment_id={id}"),
+                _ => format!("https://old.example{at}"),
+            };
+            format!(
+                "<item><title>Entry {id}</title><link>{link}</link><content:encoded><![CDATA[{text}]]></content:encoded>\
+                 <wp:post_id>{id}</wp:post_id><wp:post_date>2024-05-01 10:00:00</wp:post_date><wp:post_name>entry-{id}</wp:post_name>\
+                 <wp:status>{}</wp:status><wp:post_parent>0</wp:post_parent><wp:post_type>{kind}</wp:post_type>{file}</item>",
+                if file.is_empty() { "publish" } else { "inherit" }
+            )
+        })
+        .collect();
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><rss version=\"2.0\" xmlns:content=\"http://purl.org/rss/1.0/modules/content/\" \
+         xmlns:wp=\"http://wordpress.org/export/1.2/\"><channel><title>Old</title><link>https://old.example</link>\
+         <wp:wxr_version>1.2</wp:wxr_version><wp:base_site_url>https://old.example</wp:base_site_url>\
+         <wp:base_blog_url>https://old.example</wp:base_blog_url>{items}</channel></rss>"
+    )
+    .into_bytes()
+}
+
+#[test]
+fn numbers_of_pages_posts_and_files_lead_to_them() {
+    let up = "https://old.example/wp-content/uploads/2024/05/plan.jpg";
+    let text = "<p><a href=\"http://old.example/?page_id=17\">Services</a> \
+        <a href=\"/?p=5#day\">Post</a> <a href=\"/index.php?utm=x&amp;p=17\">Again</a> \
+        <a href=\"https://old.example/?attachment_id=9\">Plan</a> \
+        <a href=\"/?page_id=99\">Gone</a> <a href=\"/shop/?p=17\">Shop</a> \
+        <a href=\"https://other.example/?p=17\">Other</a></p>\
+        <!-- wp:buttons --><div class=\"wp-block-buttons\"><!-- wp:button --><div class=\"wp-block-button\">\
+        <a class=\"wp-block-button__link\" href=\"/?page_id=17\">Ask</a></div><!-- /wp:button --></div><!-- /wp:buttons -->";
+    let bytes = export(&[
+        ("page", 17, "/what-we-do/", "<p>Services</p>"),
+        ("attachment", 9, up, ""),
+        ("post", 5, "/2024/05/entry-5/", text),
+    ]);
+    let b = bundle("export.xml", &bytes);
+    let body = item(&b, "posts", "entry-5").body.as_deref().unwrap();
+    for (name, to) in [
+        ("Services", "/what-we-do/"),
+        ("Post", "/2024/05/entry-5/#day"),
+        ("Again", "/what-we-do/"),
+        ("Plan", up),
+        ("Gone", "/?page_id=99"),
+        ("Shop", "/shop/?p=17"),
+        ("Other", "https://other.example/?p=17"),
+        ("Ask", "/what-we-do/"),
+    ] {
+        let link = format!("<a href=\"{to}\">{name}</a>");
+        assert!(body.contains(&link), "{link} in {body}");
+    }
+    let plan = plan(&b, &SiteSnapshot::default());
+    let broken: Vec<&str> = plan.links.broken_list.iter().map(|l| &*l.href).collect();
+    assert_eq!(broken, ["/?page_id=99", "/shop/?p=17"]);
+    assert_eq!(plan.resolve("/what-we-do/").as_deref(), Some("/entry-17/"));
+}
+
+/// People pack the uploads folder, what is in it, or only the pictures.
+#[test]
+fn pictures_beside_the_export_are_used() {
+    let at = |rest: &str| format!("https://old.example/wp-content/uploads/{rest}");
+    let (barn, field, twin) = (
+        at("2024/05/barn.jpg"),
+        at("2024/06/Field%20n%C3%A9.jpg"),
+        at("2023/01/barn.jpg"),
+    );
+    let text = format!(
+        "<p>Text</p><img src=\"{}\"><img src=\"{field}\"><img src=\"{twin}\"><img src=\"https://cdn.example/barn.jpg\">",
+        at("2024/05/barn-300x200.jpg")
+    );
+    let xml = export(&[
+        ("attachment", 9, &barn, ""),
+        ("attachment", 10, &twin, ""),
+        ("post", 5, "/entry-5/", &text),
+    ]);
+    let jpg = b"\xff\xd8\xff\xe0 not checked here";
+    // `é` as two letters, as some computers write it.
+    let near = "Field ne\u{301}.jpg";
+    for (barn_at, field_at) in [
+        (
+            "wp-content/uploads/2024/05/barn.jpg",
+            format!("wp-content/uploads/2024/06/{near}"),
+        ),
+        (
+            "uploads/2024/05/barn.jpg",
+            format!("uploads/2024/06/{near}"),
+        ),
+        ("old/2024/05/Barn.JPG", format!("old/2024/06/{near}")),
+        ("2024/05/barn.jpg", format!("pictures/{near}")),
+    ] {
+        let zip = super::zip(&[("export.xml", &xml), (barn_at, jpg), (&field_at, jpg)]);
+        let b = bundle("export.zip", &zip);
+        let source = |key: &str| b.media.iter().find(|m| m.key == key).map(|m| &m.source);
+        let archive = |path: &str| Some(MediaSource::Archive(path.to_owned()));
+        assert_eq!(source(&barn).cloned(), archive(barn_at));
+        assert_eq!(source(&field).cloned(), archive(&field_at));
+        assert_eq!(source(&twin).cloned(), Some(MediaSource::Url(twin.clone())));
+        let other = "https://cdn.example/barn.jpg";
+        assert_eq!(source(other).cloned(), Some(MediaSource::Url(other.into())));
+        let plan = plan(&b, &SiteSnapshot::default());
+        assert_eq!((plan.media.archive, plan.media.download), (2, 2));
+    }
+}

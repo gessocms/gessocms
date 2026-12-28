@@ -270,7 +270,7 @@ export function Metadata({
           <legend>{t('pages.google.sharing')}</legend>
           {field('social_title', t('pages.google.socialTitle'), 160, false, title)}
           {field('social_description', t('pages.google.socialDescription'), 500, true, draft.description)}
-          {field('social_image', t('pages.google.socialImage'), 2048, false, 'https://')}
+          {field('social_image', t('pages.google.socialImage'), 2048, false, t('pages.google.firstPicture'))}
         </fieldset>
         <div class="seo-preview">
           <div class="seo-social-card">

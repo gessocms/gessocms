@@ -974,3 +974,94 @@ async fn details_are_enough_for_the_home_page_of_a_trade() {
         }
     }
 }
+
+/// What a page tells other websites about itself, and search engines about the
+/// business. A page that went online before Gesso did so says it once somebody
+/// publishes it again.
+#[tokio::test]
+async fn pages_tell_what_they_are_and_the_front_page_whose_they_are() {
+    let (app, owner) = of("local-business").await;
+    let site = json!({ "publicUrl": "https://rosa.test", "name": "Rosa" });
+    owner.patch("/sites/s", site).await.expect(200);
+    let facts = json!({ "facts": [
+        { "what": "phone", "was": "+1 555 0100", "now": "+351 21 000 00 00" },
+        { "what": "hours", "was": "Tuesday to Saturday, 9:00 to 18:00", "now": "Monday to Friday, 8:00 to 17:00" },
+        { "what": "address", "was": "12 Garden Street", "now": "Rua do \"Sol\" 7, Porto" },
+    ] });
+    let start = owner.get("/sites/s/start").await.expect(200).json();
+    let was = |what: &str| {
+        let facts = start["facts"].as_array().unwrap().iter();
+        let mut facts = facts.filter(|fact| fact["what"] == what);
+        facts.next().unwrap()["text"].clone()
+    };
+    let mut facts = facts;
+    for fact in facts["facts"].as_array_mut().unwrap() {
+        fact["was"] = was(fact["what"].as_str().unwrap());
+    }
+    owner.post("/sites/s/start/facts", facts).await.expect(200);
+
+    let all = "SELECT id FROM pages WHERE page_kind IN ('page', 'part') ORDER BY slug <> '', slug";
+    let all: Vec<String> = sqlx::query_scalar(all).fetch_all(&app.pool).await.unwrap();
+    let online = async |ids: &[String]| {
+        for id in ids {
+            gesso_db::published::publish_page(&app.pool, id)
+                .await
+                .unwrap();
+        }
+        assert_eq!(crate::publish::owe(&app.state).pay().await, "ok");
+        app.same_as_a_full_build().await;
+        std::fs::read_to_string(app.state.public_dir.join("index.html")).unwrap()
+    };
+    let old = "UPDATE sites SET tells_since = ?";
+    let since = async |ms: i64| {
+        sqlx::query(old).bind(ms).execute(&app.pool).await.unwrap();
+    };
+    since(gesso_db::now_ms() + 60_000).await;
+    let home = online(&all).await;
+    assert!(!home.contains("og:") && !home.contains("ld+json"), "{home}");
+    since(gesso_db::now_ms()).await;
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    let home = online(&all[..1]).await;
+    for tag in [
+        "<meta property=\"og:url\" content=\"https://rosa.test/\">",
+        "<meta property=\"og:title\" content=\"",
+        "<meta property=\"og:description\" content=\"",
+        "<meta property=\"og:site_name\" content=\"Rosa\">",
+        "<meta name=\"twitter:card\" content=\"summary\">",
+    ] {
+        assert!(home.contains(tag), "{tag} in {home}");
+    }
+    let (_, data) = home
+        .split_once("<script type=\"application/ld+json\">")
+        .unwrap();
+    let data: Value = serde_json::from_str(data.split_once("</script>").unwrap().0).unwrap();
+    let about = &data["@graph"][0];
+    assert_eq!(about["@type"], "LocalBusiness");
+    assert_eq!(about["name"], "Rosa");
+    assert_eq!(about["url"], "https://rosa.test/");
+    assert_eq!(about["telephone"], "+351 21 000 00 00");
+    assert_eq!(about["address"], "Rua do \"Sol\" 7, Porto");
+    let hours = &about["openingHoursSpecification"][0];
+    assert_eq!(
+        (&hours["opens"], &hours["closes"]),
+        (&json!("08:00"), &json!("17:00"))
+    );
+    assert_eq!(hours["dayOfWeek"].as_array().unwrap().len(), 5);
+    let contact = std::fs::read_to_string(app.state.public_dir.join("contact/index.html"));
+    assert!(
+        !contact.unwrap().contains("og:"),
+        "nobody published it again"
+    );
+
+    // A new number is not told before visitors can read it.
+    let phone = json!({ "what": "phone", "was": was("phone"), "now": "+351 22 111 11 11" });
+    let facts = json!({ "facts": [phone] });
+    owner.post("/sites/s/start/facts", facts).await.expect(200);
+    let home = online(&[]).await;
+    assert!(home.contains("+351 21 000 00 00") && !home.contains("+351 22"));
+    let home = online(&all).await;
+    assert!(
+        home.contains("\"telephone\":\"+351 22 111 11 11\""),
+        "{home}"
+    );
+}

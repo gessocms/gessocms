@@ -14,6 +14,7 @@ pub mod css;
 pub mod design;
 pub mod find;
 pub mod guard;
+pub mod hours;
 pub mod icons;
 pub mod languages;
 pub mod local;

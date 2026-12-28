@@ -1937,6 +1937,7 @@
   "google.canonical": "Original address, when this page is a copy",
   "google.description": "Short description",
   "google.failed": "Couldn’t load this. Try again.",
+  "google.firstPicture": "The first large picture of the page",
   "google.hidden": "The draft asks search engines to leave this page out.",
   "google.hide": "Keep this page out of search results",
   "google.intro": "How this page looks in search results and when somebody shares it. Visitors get it once you publish. The pictures here come close to what those sites show.",

@@ -28,6 +28,9 @@ There is no release yet. This is what the first one will contain.
   links on a translated page to translations that are online. Only pages with such
   links change, or all pages if one is in the menu. See the
   [notes for upgrading](docs-site/content/run/update.md#links-to-pages-that-moved-and-to-translations).
+- `search.json` is only written if **Publish a search file** is on in the
+  settings. A search box used to bring it along, and has files of its own now.
+  See the [notes for upgrading](docs-site/content/run/update.md#the-search-file).
 
 ### Added
 
@@ -55,6 +58,14 @@ There is no release yet. This is what the first one will contain.
   for every action. All of it works with the keyboard; `?` shows the keys.
 - **All settings** of a block: gradients, filters, layers, places that stay while
   scrolling, movement into view, and what changes while a button is pressed.
+- The search box for visitors finds every word on every page. A browser loads a
+  short list and the few files that hold the words asked for, not the texts of
+  the whole site.
+- Every page tells chat apps and social networks its name, first text, address
+  and first picture without being asked, and the front page tells search engines
+  the address, phone number and hours from your own details. Pages that are
+  online start with it once they are published again.
+- Pictures in columns are loaded in the size of the column.
 - A media library for pictures, documents, audio and video. Photos of current
   phones with 24 or 48 megapixels are taken as JPEG, turned the right way and
   kept in a smaller size. HEIC becomes a JPEG in browsers that can read it, such
@@ -116,6 +127,9 @@ There is no release yet. This is what the first one will contain.
   before publishing names pages that still have the old number.
 - Moving in from a WordPress export, spreadsheets and other files, with a plan
   to check first and a way to take it back.
+  Pictures can lie beside the export of WordPress or Ghost in one zip. Links that
+  name a page by its number, such as `/?page_id=17`, lead to it. The report names
+  each Ghost card that was left out or became something else.
 - Pages made with Gutenberg, Elementor, Divi, WPBakery and Bricks come in as
   sections and blocks. Custom fields, forms, redirects of three plugins, and the
   colors and fonts of the old theme come along. A WordPress site can also be read

@@ -896,3 +896,46 @@ async fn films_in_long_texts_of_items_keep_their_captions() {
         assert_eq!(blog.read(&src[1..]), format!("file {n}"));
     }
 }
+
+/// An import gives a post without a summary the beginning of its text. Lists show
+/// it, and the page of the post does not say it twice.
+#[tokio::test]
+async fn a_summary_that_only_repeats_the_text_is_left_to_the_lists() {
+    let mut blog = Blog::new(2).await;
+    let said = |id: &str, field: &str| {
+        node(
+            id,
+            "text",
+            json!({ "collection": "articles", "field": field }),
+        )
+    };
+    let tree = page_of(&[said("i", "intro"), said("b", "body")]);
+    blog.template(&blog.posts, tree).await;
+    let mut entry = list("all", "articles", json!({}));
+    entry["children"] = json!([said("n", "intro")]);
+    blog.design(&blog.index, page_of(&[entry])).await;
+    let write = |intro: &str| {
+        let intro = json!(intro);
+        move |item: &mut Item| {
+            item.data.insert("intro".into(), intro);
+            let body = "<h2>Late</h2><p>We walked the whole site, twice.</p><p>And more</p>";
+            item.data.insert("body".into(), json!(body));
+        }
+    };
+    let first = blog.id(&blog.posts, "post-0").await;
+    // The text itself says the second one.
+    for (intro, times) in [
+        ("We walked the whole\u{2026}", 0),
+        ("We walked the whole site, twice.", 1),
+        ("We walked", 1),
+        ("A day outside\u{2026}", 1),
+    ] {
+        blog.edit(&first, write(intro), true).await;
+        blog.env.check(intro).await;
+        let page = blog.read("blog/post-0/index.html");
+        let own = page.split_once("<body").unwrap().1;
+        assert_eq!(own.matches(&format!(">{intro}<")).count(), times, "{own}");
+        assert!(own.contains("And more"));
+        assert!(blog.read("blog/index.html").contains(intro), "{intro}");
+    }
+}

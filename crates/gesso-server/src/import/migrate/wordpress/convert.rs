@@ -5,7 +5,7 @@ use super::fields::{self, Context, Definitions, Links, MetaFields, Upload, Uploa
 use super::forms::Forms;
 use super::shortcodes::{self, Library};
 use super::{look, menus, Export, RawAuthor, RawPost, RawTerm};
-use crate::import::migrate::assets::Assets;
+use crate::import::migrate::assets::{Assets, Packed};
 use crate::import::migrate::build::{
     article_fields, authors_collection, common_route, field_key, label, some, Parts,
 };
@@ -49,7 +49,11 @@ struct Kind {
     posts: Vec<usize>,
 }
 
-pub fn convert(mut export: Export, limits: &Limits) -> Result<ImportBundle, ParseError> {
+pub fn convert(
+    mut export: Export,
+    limits: &Limits,
+    packed: Packed,
+) -> Result<ImportBundle, ParseError> {
     let address = if export.blog_url.is_empty() {
         &export.link
     } else {
@@ -57,6 +61,7 @@ pub fn convert(mut export: Export, limits: &Limits) -> Result<ImportBundle, Pars
     };
     let site = Url::parse(address).ok().filter(Url::has_host);
     let mut assets = Assets::new(site.clone(), limits);
+    *assets.packed() = packed;
     let mut parts = Parts::new(Format::WordPress);
     parts.site = SiteInfo {
         title: markup::plain(&export.title),
@@ -74,6 +79,7 @@ pub fn convert(mut export: Export, limits: &Limits) -> Result<ImportBundle, Pars
     }
     let kinds = kinds(&export.posts, &mut keys);
     let uploads = uploads(&mut export.posts, &mut assets);
+    number(&export.posts, &uploads, &mut assets);
     let attached = attached(&export.posts);
     let definitions = Definitions::read(&export.posts);
     let mut links = Links::default();
@@ -318,6 +324,8 @@ fn plural(word: &str) -> String {
 /// The media library, known before any text is read, so that resized copies in
 /// the text lead back to it.
 fn uploads(posts: &mut [RawPost], assets: &mut Assets) -> Uploads {
+    let of = posts.iter().filter(|p| p.kind == "attachment");
+    assets.packed().uploads(of.map(|p| &*p.upload));
     let mut uploads = Uploads::new();
     for post in posts.iter_mut().filter(|p| p.kind == "attachment") {
         if post.upload.is_empty() {
@@ -340,6 +348,20 @@ fn uploads(posts: &mut [RawPost], assets: &mut Assets) -> Uploads {
         uploads.insert(post.id, Upload { url, alt, caption });
     }
     uploads
+}
+
+/// WordPress answers at the number of every page, post and upload too, and links
+/// made with its editor often use that. From here on they have the real address.
+fn number(posts: &[RawPost], uploads: &Uploads, assets: &mut Assets) {
+    for post in posts.iter().filter(|p| p.kind != "nav_menu_item") {
+        let address = match uploads.get(&post.id) {
+            Some(upload) => Some(upload.url.clone()),
+            None => relative(&post.link).filter(|to| to.starts_with('/')),
+        };
+        if let Some(address) = address {
+            assets.numbers().insert(post.id, address);
+        }
+    }
 }
 
 /// Uploads by the post they were made for.

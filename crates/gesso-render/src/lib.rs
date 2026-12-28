@@ -59,6 +59,7 @@ mod phrases;
 mod redirects;
 mod resolve;
 mod richtext;
+mod room;
 mod sanitize;
 mod search;
 mod shelf;
@@ -75,6 +76,7 @@ pub use blocks::{Drawing, Marks, Place, Special};
 pub use closed::closed;
 pub use csp::{Outside, SitePolicy, HOST_PLACEHOLDER};
 pub use dark::{night, NightStyles};
+pub use data::shown_image;
 pub use embed::{map_place, parse_embed, EmbedProvider, SafeEmbed};
 pub use error::RenderError;
 pub use ext::{
@@ -90,9 +92,7 @@ pub use html::{
     fallback_home, page_extras, render_page, render_page_with, PageExtras, RenderOptions,
     RenderedPage, MAX_TREE_DEPTH,
 };
-pub use lookup::{
-    add_words, lookup_list, page_words, read_words, room, room_of, rooms, Places, Room, LOOKUP_FILE,
-};
+pub use lookup::{lookup_list, page_words, room, room_of, rooms, Before, Room, LOOKUP_FILE};
 pub use markdown::{from_markdown, to_markdown, without_kept, Form, MarkdownError, Picture};
 pub use model::{
     Alternate, CaptionAsset, Collection, CollectionItem, Crumb, FeedLink, FieldValue, FileAsset,
@@ -109,8 +109,8 @@ pub use resolve::{
     Resolver, Tongue, View, MAX_RESOLVED_BYTES, MAX_RESOLVED_NODES, MAX_VIEW_BYTES,
 };
 pub use richtext::{
-    linked_file, player_of, relink_rich_text, rich_text_embeds, rich_text_lacks_alt,
-    rich_text_media, rich_text_plain, TextMedia,
+    first_paragraph, linked_file, player_of, relink_rich_text, rich_text_embeds,
+    rich_text_lacks_alt, rich_text_media, rich_text_plain, TextMedia,
 };
 pub use sanitize::sanitize_rich_text;
 pub use search::excerpt;

@@ -176,6 +176,20 @@ pub(super) fn route(place: &CollectionItem) -> Option<String> {
     Some(url.into())
 }
 
+/// Opening hours in a line as search engines read them, if they are clear.
+#[must_use]
+pub fn spans(text: &str) -> Option<Value> {
+    let spans = gesso_core::hours::read(text)?;
+    let spans = spans.iter().flat_map(|span| {
+        let days: Vec<&str> = span.days.iter().map(|day| NAMES[*day]).collect();
+        let times = span.times.iter();
+        times.map(move |(opens, closes)| json!({
+            "@type": "OpeningHoursSpecification", "dayOfWeek": days, "opens": opens, "closes": closes,
+        }))
+    });
+    Some(spans.collect())
+}
+
 /// The location as search engines read it, without its address on the web.
 #[must_use]
 pub fn about(place: &CollectionItem, priced: &[Priced], today: &str) -> Value {

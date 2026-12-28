@@ -22,7 +22,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, LazyLock};
 
 mod about;
-pub use about::{about, address_of, clock, hours_of, position_of, Hours, OtherDay};
+pub use about::{about, address_of, clock, hours_of, position_of, spans, Hours, OtherDay};
 
 /// Whether a location may change a block and what is in it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

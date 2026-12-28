@@ -26,8 +26,8 @@ group = "Publishing"
 | Short description | `description` | Max 500 characters. Emitted as `<meta name="description">`. |
 | Original address | `canonical` | Absolute `http://` or `https://`, no credentials, no fragment. Empty uses the public page URL. |
 | Keep this page out of search results | `noindex` | Emits `noindex,nofollow`. The page stays reachable. |
-| Name / Description when shared | `social_title`, `social_description` | Fall back to the search fields. |
-| Picture when shared | `social_image` | Absolute HTTP(S) URL. Export writes Open Graph and Twitter card tags. |
+| Name / Description when shared | `social_title`, `social_description` | Fall back to the search fields. A page without a description shares the beginning of its first text. |
+| Picture when shared | `social_image` | Absolute HTTP(S) URL. Empty uses the first large picture of the page. |
 
 ## Check all pages
 
@@ -40,6 +40,12 @@ group = "Publishing"
 - **Two addresses show the same page.** Enter the better one as **Original address**.
 
 ## What Gesso writes by itself
+
+Every page tells chat apps and social networks its name, description, address and picture (Open Graph and Twitter tags). For what you leave empty, a page takes its title, its first text and its first picture that is at least 300 pixels wide. Pictures in lists belong to other pages and are not used.
+
+The front page also says what kind of business this is, for the box beside the search results (`LocalBusiness`, `Restaurant` or `Organization`): the name of the site with the address, phone number, mail address and opening hours from [your own details](@/write/details.md). A detail is told once a page shows it to visitors. Hours are left out when Gesso cannot read the days and times in them for certain.
+
+A page that went online with an older version starts with this when you publish it again: see the [notes for upgrading](@/run/update.md#what-pages-tell-about-themselves).
 
 An item has its own title, description, image and indexing setting. For what you leave empty, Gesso takes the fields named in the settings of the content type, then the first text and the first picture of the item. Item pages carry a canonical link, Open Graph and Twitter tags, and structured data (`Article` and `BreadcrumbList`).
 

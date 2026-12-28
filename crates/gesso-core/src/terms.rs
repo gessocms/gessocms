@@ -18,6 +18,13 @@ fn unspaced(c: char) -> bool {
         | '\u{20000}'..='\u{3ffff}')
 }
 
+/// The same text with every letter in one piece. Some computers keep `é` in file
+/// names as an `e` and an accent.
+#[must_use]
+pub fn composed(text: &str) -> String {
+    text.nfc().collect()
+}
+
 /// Hand every word of `text` to `found`, without capitals, accents and vowel
 /// signs. The same word comes as often as it is there.
 pub fn terms(text: &str, found: &mut dyn FnMut(&str)) {
