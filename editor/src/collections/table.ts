@@ -1,7 +1,7 @@
 /** What the list of items shows: its address, columns, filters and selection. */
 import { besideIt, stateLine } from '../publish/standing';
 import { FILTERS } from '../publish/filters';
-import { can } from '../state/role';
+import { can, everywhere } from '../state/role';
 import type { Counts, Filter, ListQuery, Op, View, ViewQuery } from './api';
 import {
   dayText, isEmpty, momentText, NO_NAMES, sinceText, titleField, valueText,
@@ -241,13 +241,14 @@ export function visibleRows(top: number, bottom: number, height: number, total: 
   return from < to ? [from, to] : [0, 0];
 }
 
-export type BulkAction = 'publish' | 'unpublish' | 'set' | 'trash' | 'restore' | 'delete';
+export type BulkAction = 'publish' | 'unpublish' | 'set' | 'release' | 'trash' | 'restore' | 'delete';
 /** What this person can do with several items at once. */
 export function bulkActions(state: string): BulkAction[] {
   if (state === 'trashed') return [...(can('delete') ? ['restore' as const] : []), ...(can('purge') ? ['delete' as const] : [])];
   return [
     ...(can('publish') ? ['publish' as const, 'unpublish' as const] : []),
     ...(can('edit') ? ['set' as const] : []),
+    ...(can('edit') && everywhere() ? ['release' as const] : []),
     ...(can('delete') ? ['trash' as const] : []),
   ];
 }
@@ -255,6 +256,8 @@ export const BULK: Record<BulkAction, { name: string; doing: string; done: strin
   publish: { name: t('collections.table.publish'), doing: t('collections.table.publishing'), done: t('collections.table.published') },
   unpublish: { name: t('collections.table.unpublish'), doing: t('collections.table.unpublishing'), done: t('collections.table.taken_off_the_site') },
   set: { name: t('collections.table.change_a_field'), doing: t('collections.table.changing'), done: t('collections.table.changed') },
+  // Its dialog says the rest.
+  release: { name: t('collections.table.put_in_a_release'), doing: '', done: '' },
   trash: { name: t('collections.table.move_to_trash'), doing: t('collections.table.moving_to_the_trash'), done: t('collections.table.moved_to_the_trash') },
   restore: { name: t('collections.table.restore'), doing: t('collections.table.restoring'), done: t('collections.table.restored_as_drafts') },
   delete: { name: t('collections.table.delete_forever'), doing: t('collections.table.deleting'), done: t('collections.table.deleted') },

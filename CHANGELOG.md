@@ -169,7 +169,10 @@ There is no release yet. This is what the first one will contain.
   **Use this version at the planned time** takes the new text along, and the
   notice on Home names what was written later and is not online.
 - Releases: drafts, a new look, redirects and pages that go offline, with one
-  review, one day, one button to publish and one way back.
+  review, one day, one button to publish and one way back. Posts that are ticked
+  in their list go in together.
+- A new post begins with the author who has the name of the account, and the
+  calendar shows what went online and by when a review is wanted.
 - A day on which a page or an item goes offline by itself, also for one that is
   online and has nothing to publish. The calendar moves
   what is planned to another day, by dragging or with the keyboard, and shows

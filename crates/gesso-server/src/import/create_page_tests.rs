@@ -597,6 +597,7 @@ async fn publishing_calendar_limits_schedules_to_a_site_and_window() {
     assert_eq!(
         response.body,
         json!({
+            "online": [], "moreOnline": false, "wanted": [],
             "schedules": [{
                 "kind": "page", "id": ids[0], "collectionId": null, "title": "Opening",
                 "at": 100, "status": "pending", "standing": waits

@@ -4,6 +4,7 @@ import { Button, Close, Dialog, Select } from '../ui/controls';
 import { AlsoDrafts } from '../publish/AlsoDrafts';
 import { bulk, draftsFor, type Chosen } from './api';
 import { along, chosenAtFirst, rememberLeft, type NamedDraft } from '../publish/checks';
+import { putTicked } from '../publish/moreLater';
 import { loadZone, plannedText } from '../publish/siteZone';
 import { FieldControl } from './FieldControl';
 import { countText, isEmpty, itemUrl, type Choice, type Collection, type Data, type Value } from './model';
@@ -12,6 +13,7 @@ import type { RowSource } from './rows';
 import { BULK, chosenCount, type BulkAction, type Selection } from './table';
 import { Problem } from '../ui/loaded';
 import { Menu } from '../ui/Menu';
+import { announce } from '../ui/notice';
 import { t } from '../words';
 
 /** The most the server takes at once. */
@@ -28,22 +30,28 @@ interface Outcome {
   left: number;
 }
 
+type Asked = Exclude<BulkAction, 'release'>;
+
 /** What can be done with the rows that are chosen. */
 export function BulkBar({ collection, siteId, actions, selection, total, source, clear, done }: {
   collection: Collection; siteId: string; actions: BulkAction[]; selection: Selection; total: number; source: RowSource; clear: () => void; done: () => void;
 }) {
-  const [asking, ask] = useState<BulkAction>();
+  const [asking, ask] = useState<Asked>();
   const count = chosenCount(selection, total);
   const items = countText(count, collection);
   const [first, ...rest] = actions;
+  // A release has its own dialog, which the publish panel uses as well.
+  const start = (action: BulkAction) => (action !== 'release' ? ask(action) : void putTicked({
+    siteId, items, ids: () => idsOf(selection, source), closed: (put) => put && done(),
+  }).catch((cause: unknown) => announce(messageOf(cause))));
   return (
     <div class="bulk-bar" role="region" aria-label={t('collections.Bulk.chosen_items')}>
       <strong role="status">{t('collections.Bulk.chosen', { items })}</strong>
       <span>
-        {first && <Button onClick={() => ask(first)}>{BULK[first].name}</Button>}
+        {first && <Button onClick={() => start(first)}>{BULK[first].name}</Button>}
         {rest.length > 0 && (
           <Menu label={t('collections.Bulk.more')} aria-label={t('collections.Bulk.more_to_do', { items })}>
-            {rest.map((action) => <button type="button" key={action} class={action === 'trash' || action === 'delete' ? 'danger' : undefined} onClick={() => ask(action)}>{BULK[action].name}</button>)}
+            {rest.map((action) => <button type="button" key={action} class={action === 'trash' || action === 'delete' ? 'danger' : undefined} onClick={() => start(action)}>{BULK[action].name}</button>)}
           </Menu>
         )}
         <Close label={t('collections.Bulk.choose_nothing')} onClick={clear} />
@@ -56,7 +64,10 @@ export function BulkBar({ collection, siteId, actions, selection, total, source,
   );
 }
 
-const QUESTIONS: Record<Exclude<BulkAction, 'set'>, (n: number) => string> = {
+const idsOf = async (selection: Selection, source: RowSource, signal?: AbortSignal) =>
+  (selection.all ? (await source.idsOf(0, Infinity, signal)).filter((id) => !selection.ids.has(id)) : [...selection.ids]);
+
+const QUESTIONS: Record<Exclude<Asked, 'set'>, (n: number) => string> = {
   publish: () => t('collections.Bulk.each_of_them_goes_on'),
   unpublish: () => t('collections.Bulk.they_leave_the_site_at'),
   trash: () => t('collections.Bulk.they_leave_the_site_at_2'),
@@ -100,7 +111,7 @@ export function changeOf(how: How, key: string, value: Value | undefined): { set
 }
 
 function BulkDialog({ action, items, count, collection, siteId, selection, source, close, done }: {
-  action: BulkAction; items: string; count: number; collection: Collection; siteId: string; selection: Selection; source: RowSource; close: () => void; done: () => void;
+  action: Asked; items: string; count: number; collection: Collection; siteId: string; selection: Selection; source: RowSource; close: () => void; done: () => void;
 }) {
   const { name, doing } = BULK[action];
   const [progress, tell] = useState<number>();
@@ -123,14 +134,13 @@ function BulkDialog({ action, items, count, collection, siteId, selection, sourc
 
   // The same ones that the question was about.
   const known = useRef<string[] | null>(null);
-  const idsOf = async (signal: AbortSignal) =>
-    (known.current ??= selection.all ? (await source.idsOf(0, Infinity, signal)).filter((id) => !selection.ids.has(id)) : [...selection.ids]);
+  const those = async (signal: AbortSignal) => (known.current ??= await idsOf(selection, source, signal));
   // Whoever publishes many posts hears of their drafts like whoever publishes one.
   useEffect(() => {
     if (drafts) return;
     const stop = new AbortController();
     void (async () => {
-      const ids = await idsOf(stop.signal);
+      const ids = await those(stop.signal);
       const found = new Map<string, NamedDraft>();
       const all: Chosen[] = [];
       for (let at = 0; at < ids.length && !stop.signal.aborted; at += CHUNK) {
@@ -163,7 +173,7 @@ function BulkDialog({ action, items, count, collection, siteId, selection, sourc
     let ids: string[] = [];
     let at = 0;
     try {
-      ids = await idsOf(stop.signal);
+      ids = await those(stop.signal);
       const body = action === 'set' ? changeOf(how, key, value) : action === 'trash' ? { detach } : {};
       // Exactly what the question was about.
       const told = (part: string[]) => {

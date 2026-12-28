@@ -32,7 +32,7 @@ A plan holds the text as it was when you pressed **Schedule**. What you change l
 
 ## See and move what is planned
 
-Open **Calendar** above the list of your posts to see the pages and items that go online by themselves, in the [time zone of the site](@/run/site-settings.md#time-zone). It shows days on which something goes offline and [releases](@/write/releases.md#what-can-be-in-a-release) too. Select a day to see them.
+Open **Calendar** above the list of your posts to see the pages and items that go online by themselves, in the [time zone of the site](@/run/site-settings.md#time-zone). It shows days on which something goes offline and [releases](@/write/releases.md#what-can-be-in-a-release) too. What went online is there as well: a post on its publication date, a page on the day it was last published. A review that somebody wants by a day stands on that day. Select a day to see all of it.
 
 Drag something to another day to move it, or open its day and choose **Move**, which works with the keyboard and takes another time as well. It keeps its time on the clock of the site, and **Undo** puts it back. What was planned together moves together. If somebody has changed the plan since you loaded the calendar, nothing moves and you see the new one.
 

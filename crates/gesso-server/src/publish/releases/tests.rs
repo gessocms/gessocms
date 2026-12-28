@@ -198,6 +198,18 @@ async fn what_nobody_saw_does_not_go_online() {
     ana.post(&other, json!({ "drafts": [one] }))
         .await
         .expect(422);
+    // Of many that were ticked in a list the others go in, and it says which not.
+    let (three, four) = (app.page("three").await, app.page("four").await);
+    ana.publish(&format!("/pages/{four}")).await;
+    let ticked = json!({ "ticked": [one, three, four] });
+    let now = ana.post(&other, ticked).await.expect(200).json();
+    assert_eq!(now["entries"].as_array().unwrap().len(), 1);
+    assert_eq!(now["entries"][0]["targetId"], three);
+    let left = [
+        "“one” is in the release “Spring” already.",
+        "Visitors see “four” as it is already.",
+    ];
+    assert_eq!(now["left"], json!(left));
 }
 
 #[tokio::test]

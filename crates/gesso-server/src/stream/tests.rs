@@ -231,7 +231,10 @@ async fn an_open_draft_hears_each_step_of_its_review_and_of_its_plan() {
     assert_eq!(both["looked"]["you"], true);
     assert_eq!(both["looked"]["root"], both["draft"]["root"]);
     let hers = ana.get(&format!("{of}/comparison")).await.json();
-    assert_eq!((&hers["looked"]["by"], &hers["looked"]["you"]), (&json!("Bea"), &json!(false)));
+    assert_eq!(
+        (&hers["looked"]["by"], &hers["looked"]["you"]),
+        (&json!("Bea"), &json!(false))
+    );
 
     let revision = bea.get(&format!("{of}/approval")).await.json()["revision"].clone();
     let step = json!({ "action": "withdraw", "revision": revision, "note": "" });

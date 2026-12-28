@@ -67,10 +67,10 @@ export function OwnAuthor({ siteId, collection, field, value, refs, pick }: {
     return t('collections.OwnAuthor.added', { name: title });
   });
   if (!chosen.length && at.item) {
-    return <Button variant="ghost" onClick={() => pick(at.item!)}>{t('collections.OwnAuthor.me', { name: at.item.title })}</Button>;
+    return <Button variant="ghost" class="address-follow" onClick={() => pick(at.item!)}>{t('collections.OwnAuthor.me', { name: at.item.title })}</Button>;
   }
   if (!chosen.length) {
-    return own.name && can('edit') && everywhere() ? <Button variant="ghost" disabled={busy} onClick={() => void add()}>{t('collections.OwnAuthor.add', { name: own.name })}</Button> : null;
+    return own.name && can('edit') && everywhere() ? <Button variant="ghost" class="address-follow" disabled={busy} onClick={() => void add()}>{t('collections.OwnAuthor.add', { name: own.name })}</Button> : null;
   }
-  return only && only.id !== at.item?.id ? <Button variant="ghost" disabled={busy} onClick={() => void mine()}>{t('collections.OwnAuthor.keep', { name: only.title })}</Button> : null;
+  return only && only.id !== at.item?.id ? <Button variant="ghost" class="address-follow" disabled={busy} onClick={() => void mine()}>{t('collections.OwnAuthor.keep', { name: only.title })}</Button> : null;
 }

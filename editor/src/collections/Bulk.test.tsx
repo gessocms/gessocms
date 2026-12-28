@@ -124,3 +124,31 @@ it('says what is still as the example has it before all of it goes online', asyn
   expect(host.textContent).toContain('Austin');
   vi.unstubAllGlobals();
 });
+
+it('puts the posts that are ticked into a release, and names those that stay out', async () => {
+  const sent: [string, unknown][] = [];
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (init?.body) sent.push([url.replace(/^\/api\/editor/, ''), JSON.parse(init.body as string)]);
+    if (url.endsWith('/entries')) return Response.json({ entries: [], left: ['Visitors see “B” as it is already.'] });
+    if (url.endsWith('/releases') && init?.body) return Response.json({ id: 'r1', name: 'Spring' });
+    return Response.json({ releases: [], sites: [{ timeZone: 'UTC' }] });
+  });
+  const host = document.body.appendChild(document.createElement('div'));
+  act(() => render(<BulkBar {...({
+    collection: { id: 'c', name: 'Posts', singular_name: 'Post', fields: [] }, siteId: 's', actions: ['release'],
+    selection: { all: false, ids: new Set(['a', 'b']) }, total: 2, source: { total: 0, row: () => undefined }, clear() {}, done() {},
+  } as unknown as Parameters<typeof BulkBar>[0])} />, host));
+  await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Put in a release')!.click());
+  const dialog = () => document.querySelector<HTMLElement>('.later-dialog')!;
+  await vi.waitFor(() => expect(dialog().querySelector('input')).toBeTruthy());
+  const name = dialog().querySelector('input')!;
+  await act(async () => {
+    name.value = 'Spring';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => dialog().querySelector<HTMLButtonElement>('[type=submit]')!.click());
+  await vi.waitFor(() => expect(dialog().textContent).toContain('One is in Spring now.'));
+  expect(dialog().textContent).toContain('Visitors see “B” as it is already.');
+  expect(sent).toEqual([['/sites/s/releases', { name: 'Spring' }], ['/releases/r1/entries', { ticked: ['a', 'b'] }]]);
+  vi.unstubAllGlobals();
+});

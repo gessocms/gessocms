@@ -63,7 +63,7 @@ const targets = (fields: SubField[]): string[] =>
 
 /**
  * Tags and authors of posts are tabs of the posts, because nothing else refers to them.
- * What has pages of its own stands in the menu.
+ * The others stand in the menu while there is room, also those without pages of their own.
  */
 export function sortOut(all: Collection[]): Sorted {
   const usedBy = new Map<string, Set<Collection>>();
@@ -96,7 +96,9 @@ export function sortOut(all: Collection[]): Sorted {
   const theirs = chain ? roots.filter((c) => c.chain && c !== chain) : [];
   if (chain && theirs.length) under.set(chain.id, [...theirs, ...theirs.flatMap((c) => under.get(c.id) ?? []), ...(under.get(chain.id) ?? [])]);
   const own = roots.filter((c) => !theirs.includes(c));
-  const main = own.filter((c) => c.route !== null).slice(0, IN_MENU);
+  // Those with pages of their own come first. One entry for a single kind would only hide its name.
+  const inOrder = [...own.filter((c) => c.route !== null), ...own.filter((c) => c.route === null)];
+  const main = inOrder.slice(0, own.length === IN_MENU + 1 ? own.length : IN_MENU);
   return { main, more: own.filter((c) => !main.includes(c)), under };
 }
 
@@ -191,7 +193,7 @@ export function entryOf(search: string, shown: Entry[], sorted: Sorted, open?: s
   const link = new URLSearchParams(search);
   if (link.has('collection') || link.has('item')) return shown.find(({ id }) => id === (link.get('collection') ?? open))?.id ?? '';
   const screen = tabOf(search);
-  if (screen === 'Calendar') return sorted.main[0]?.id ?? 'Overview';
+  if (screen === 'Calendar') return sorted.main.find((c) => c.route !== null)?.id ?? 'Overview';
   if (screen === 'Locations') return all.find((c) => c.chain === 'locations')?.id ?? (has(screen) ? screen : has('Head office') ? 'Head office' : 'settings');
   if (screen === 'Head office') return has(screen) ? screen : 'settings';
   if (screen === 'Analytics') return 'Overview';

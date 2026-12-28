@@ -55,8 +55,14 @@ describe('the menu', () => {
   it('keeps five kinds of content and puts the rest under one entry', () => {
     const many = Array.from({ length: 7 }, (_, at) => kind('kind' + at, 'k' + at));
     expect(names('contributor', many)).toEqual(['Home', 'Kind0', 'Kind1', 'Kind2', 'Kind3', 'Kind4', 'More content', 'Pages', 'Media']);
-    // What has no pages of its own is no entry either, and still has a place.
-    expect(sortOut([kind('prices', null)]).more.map(({ id }) => id)).toEqual(['prices']);
+    // One entry for a single kind would be as long, and hide its name.
+    expect(names('contributor', many.slice(0, 6))).toEqual(['Home', 'Kind0', 'Kind1', 'Kind2', 'Kind3', 'Kind4', 'Kind5', 'Pages', 'Media']);
+  });
+
+  it('names a kind without pages of its own, after those that have some', () => {
+    expect(names('contributor', [kind('prices', null), ...blog])).toEqual(['Home', 'Posts', 'Prices', 'Pages', 'Media']);
+    const many = Array.from({ length: 7 }, (_, at) => kind('kind' + at, at ? 'k' + at : null));
+    expect(sortOut(many).more.map(({ id }) => id)).toEqual(['kind0', 'kind6']);
   });
 });
 
@@ -133,7 +139,7 @@ describe('where an address belongs', () => {
     expect(at('?tab=Languages&lang=pt')).toBe('Pages');
     expect(at('?request=1')).toBe('Overview');
     expect(at('?collection=tags')).toBe('posts');
-    expect(at('?collection=prices')).toBe('More');
+    expect(at('?collection=prices')).toBe('prices');
     expect(at('?item=1', 'authors')).toBe('posts');
     expect(at('?tab=Calendar')).toBe('posts');
     for (const { id } of DESIGN) expect(at('?tab=' + id)).toBe('design');

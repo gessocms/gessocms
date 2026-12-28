@@ -414,6 +414,61 @@ pub async fn ending(
     .await?)
 }
 
+/// What went online by hand or with an import and is still there, with when.
+#[derive(sqlx::FromRow)]
+pub struct Online {
+    #[sqlx(flatten)]
+    pub about: Entered,
+    pub at: i64,
+}
+
+/// The most that the calendar shows of one stretch of time.
+pub const ONLINE: usize = 500;
+
+/// What visitors see since a stretch of time, soonest first: an item from the
+/// day it first went online, or the one it names, and a page from the last time
+/// it was published. Layouts and shared parts are no news for visitors. What a
+/// plan put online is not in it: see [`due`]. One more than [`ONLINE`] when
+/// there is more.
+pub async fn online(
+    pool: &SqlitePool,
+    site_id: &str,
+    start: i64,
+    end: i64,
+    reach: &Reach,
+) -> Result<Vec<Online>, DbError> {
+    Ok(sqlx::query_as(AssertSqlSafe(format!(
+        "WITH online(id, at) AS MATERIALIZED (
+             SELECT * FROM (
+                 SELECT i.id, i.first_published_at AS at
+                 FROM collections c CROSS JOIN items i ON i.collection_id = c.id
+                 WHERE c.site_id = ?1 AND i.published_at IS NOT NULL AND i.deleted_at IS NULL
+                   AND i.first_published_at >= ?2 AND i.first_published_at < ?3
+                 UNION ALL
+                 SELECT id, published_at FROM pages INDEXED BY pages_online_idx
+                 WHERE published_at IS NOT NULL AND published_at >= ?2 AND published_at < ?3
+                   AND deleted_at IS NULL AND +site_id = ?1 AND page_kind = 'page') o
+             WHERE {reached}
+               AND NOT EXISTS (SELECT 1 FROM schedules s WHERE s.target_id = o.id
+                   AND s.status = 'published' AND s.release_id IS NULL
+                   AND s.due_at BETWEEN o.at - 86400000 AND o.at)
+             ORDER BY at, id LIMIT ?4),
+         targets AS ({targets})
+         SELECT {kind}, t.id, t.collection_id, t.title, o.at
+         FROM online o CROSS JOIN targets t ON t.id = o.id
+         ORDER BY o.at, o.id",
+        targets = targets("SELECT id FROM online"),
+        kind = kind!(),
+        reached = reach.targets("o.id")
+    )))
+    .bind(site_id)
+    .bind(start)
+    .bind(end)
+    .bind(ONLINE as i64 + 1)
+    .fetch_all(pool)
+    .await?)
+}
+
 /// A release in the calendar, on the day it is planned for or went online.
 #[derive(Debug, sqlx::FromRow, serde::Serialize)]
 pub struct ReleaseDue {
@@ -452,6 +507,29 @@ pub struct Waits {
     pub about: Entered,
     /// A day such as `2031-05-04`.
     pub due_on: Option<String>,
+}
+
+/// A release that waits for a review until a day.
+#[derive(Debug, sqlx::FromRow, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReleaseWanted {
+    pub id: String,
+    pub name: String,
+    pub due_on: String,
+}
+
+pub async fn releases_wanted(
+    pool: &SqlitePool,
+    site_id: &str,
+) -> Result<Vec<ReleaseWanted>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT id, name, due_on FROM releases
+         WHERE site_id = ? AND state = 'open' AND review = 'in_review' AND due_on IS NOT NULL
+         ORDER BY due_on, id",
+    )
+    .bind(site_id)
+    .fetch_all(pool)
+    .await?)
 }
 
 /// What waits for a review: what is due first, then by title.

@@ -613,16 +613,25 @@ async fn an_account_has_an_entry_of_its_own() {
     let desk = Desk::new().await;
     let owner = &desk.owner;
     let kit = json!({ "kit": "posts", "name": "Posts", "related": true });
-    let posts = owner.post("/sites/s/collections", kit).await.expect(201).json();
+    let posts = owner
+        .post("/sites/s/collections", kit)
+        .await
+        .expect(201)
+        .json();
     let of = format!("/collections/{}/own", posts["id"].as_str().unwrap());
     let own = async || owner.get(&of).await.expect(200).json()["fields"]["author"].clone();
     let people = own().await["collection"].as_str().unwrap().to_owned();
     assert_eq!(own().await["item"], Value::Null);
 
-    let name = owner.get(&of).await.json()["name"].as_str().unwrap().to_owned();
+    let name = owner.get(&of).await.json()["name"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let add = async |name: &str| {
         let made = json!({ "data": { "name": name } });
-        let made = owner.post(&format!("/collections/{people}/items"), made).await;
+        let made = owner
+            .post(&format!("/collections/{people}/items"), made)
+            .await;
         made.expect(201).json()["id"].as_str().unwrap().to_owned()
     };
     add(&format!("{name} Longer")).await;

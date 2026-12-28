@@ -68,7 +68,14 @@ async fn read(
         };
         let people = collections::by_slug_in(&mut tx, &collection.site_id, slug).await?;
         let Some(people) = people else { continue };
-        let item = own_in(&mut tx, &people.id, &people.site_id, &user.user_id, &name, &reach);
+        let item = own_in(
+            &mut tx,
+            &people.id,
+            &people.site_id,
+            &user.user_id,
+            &name,
+            &reach,
+        );
         let item = item.await?;
         let collection = people.id;
         fields.insert(field.key, Own { collection, item });
@@ -102,7 +109,9 @@ async fn own_in(
         return Ok(None);
     }
     let (found, _) = listing::pick_in(conn, collection, &name, None, 20, reach).await?;
-    let mut same = found.into_iter().filter(|one| one.title.trim().to_lowercase() == name);
+    let mut same = found
+        .into_iter()
+        .filter(|one| one.title.trim().to_lowercase() == name);
     let first = same.next();
     Ok(first.filter(|_| same.next().is_none()))
 }

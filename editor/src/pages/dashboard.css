@@ -169,6 +169,7 @@
 .publishing-grid small[draggable=true] { cursor: grab; }
 .publishing-grid small.scheduled { color: var(--plan); background: var(--plan-wash); }
 .publishing-grid small.ending { color: var(--warn); background: var(--warn-wash); }
+.publishing-grid small.wanted { color: var(--ink); background: none; box-shadow: inset 0 0 0 1px var(--line-strong, var(--muted)); }
 .publishing-side { display: grid; gap: 20px; min-width: 0; }
 .publishing-review > .g-button { margin-top: 12px; }
 .publishing-review summary { padding: 10px 0; cursor: pointer; }
@@ -188,6 +189,7 @@
   .publishing-cell { justify-content: center; grid-auto-flow: column; }
   .publishing-grid small.scheduled { background: var(--plan); color: transparent; }
   .publishing-grid small.ending { background: var(--warn); color: transparent; }
+  .publishing-grid small.wanted { color: transparent; }
 }
 .dashboard .inbox-list li p { margin: 4px 0 0; font-size: var(--text-body); white-space: pre-wrap; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .inbox-list { list-style: none; margin: 12px 0 0; padding: 0; }

@@ -1,8 +1,8 @@
 {
   "meanings": [
     {
-      "label": ", planned",
-      "means": "A day in the calendar with how much goes live on it."
+      "label": ", in the calendar",
+      "means": "Beside the number of a day: how many things the calendar has for it."
     },
     {
       "label": "2",
@@ -1371,6 +1371,10 @@
     {
       "label": "Put back what was there before?",
       "means": "The title of the question before a published release goes back."
+    },
+    {
+      "label": "Put in a release",
+      "means": "Put the rows that are ticked into one release, or name the dialog in which that happens."
     },
     {
       "label": "Put in dark mode back",

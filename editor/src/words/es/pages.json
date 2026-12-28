@@ -7223,16 +7223,16 @@
     "Mes anterior"
   ],
   "calendar.day": [
-    "{date}, {count} planned",
-    "{date}, {count} programados"
+    "{date}, {count} in the calendar",
+    "{date}, {count} en el calendario"
   ],
   "calendar.failed": [
     "Couldn’t load the calendar.",
     "No se pudo cargar el calendario."
   ],
   "calendar.hint": [
-    "What goes online or offline by itself, and what waits for a review. Days and times are in {place}.",
-    "Lo que se publica o se retira del sitio por sí solo y lo que espera una revisión. Días y horas: {place}."
+    "What goes online or offline by itself, what went online, and until when a review is wanted. Days and times are in {place}.",
+    "Qué se publica o se retira solo, qué se publicó ya y para cuándo se pide una revisión. Los días y las horas son de {place}."
   ],
   "calendar.loading": [
     "Loading…",
@@ -7246,13 +7246,17 @@
     "A change for many ends",
     "Termina un cambio para muchos"
   ],
+  "calendar.more_online": [
+    "Only the first {count} of what went online in this month are shown.",
+    "Solo se muestran los primeros {count} elementos que se publicaron este mes."
+  ],
   "calendar.noQueue": [
     "What waits for review did not load.",
     "No se cargó lo que espera revisión."
   ],
   "calendar.none": [
-    "Nothing is planned for this day.",
-    "No hay nada programado para este día."
+    "Nothing is in the calendar for this day.",
+    "No hay nada en el calendario para este día."
   ],
   "calendar.noneWaiting": [
     "Nothing waits for a review.",
@@ -7301,6 +7305,10 @@
   "calendar.waiting": [
     "Waiting for review",
     "En espera de revisión"
+  ],
+  "calendar.wanted": [
+    "Review wanted by this day",
+    "Revisión pedida para este día"
   ],
   "design.ask": [
     "You write and publish without it. An owner can switch it on for you under Settings → People.",
