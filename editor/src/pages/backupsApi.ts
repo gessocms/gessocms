@@ -27,6 +27,8 @@ export interface BackupList {
   restore: RestoreHelp;
   /** How many of them stay on this server. */
   keep: number;
+  /** Why the last backup that somebody restored is not in place. */
+  problem?: string | null;
 }
 
 export interface VerifyReport {

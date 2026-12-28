@@ -12,7 +12,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use tokio::sync::{watch, Notify};
 
 pub(crate) enum Next {
-    /// Put the site that arrived in place.
+    /// Put the site that arrived, or an earlier state of this one, in place.
     Install(Box<Arrived>),
     /// Delete everything. The token opens the first screen after that.
     Erase { token: Secret },
@@ -89,11 +89,11 @@ pub(crate) async fn carry_out(config: &Config, next: Next) -> (Handed, Option<In
         Next::Again => {}
         Next::Install(arrived) => match restore::install(config, arrived.staged).await {
             Ok(done) => {
-                tracing::info!("a site moved here; starting with it");
+                tracing::info!("the backup is in place; starting with it");
                 installed = Some(done);
             }
             Err(error) => {
-                tracing::error!(%error, "could not put the site that arrived in place");
+                tracing::error!(%error, "could not put the backup in place");
                 handed.problem = Some(AS_IT_WAS);
             }
         },
@@ -115,10 +115,7 @@ pub(crate) async fn take_back(
     installed: Installed,
     error: &str,
 ) -> Result<Handed, BackupError> {
-    tracing::error!(
-        error,
-        "the server does not start with the site that arrived"
-    );
+    tracing::error!(error, "the server does not start with the backup");
     closed(config).await;
     installed.take_back()?;
     Ok(Handed {

@@ -115,7 +115,7 @@ export function Outcome({ job, siteId, changed }: { job: Job; siteId: string; ch
   const untitled = report?.notes.find((note) => note.kind === 'visibility' && note.name === 'untitled');
   // Lines that are missing are shown with their page.
   const notes = report?.notes.filter((note) => note.kind !== 'words') ?? [];
-  const differs = !!report && notes.length + report.links.broken + report.lost.length + report.comments.total + report.menus.length > 0;
+  const differs = !!report && notes.length + report.links.broken + report.lost.length + report.comments.total + report.menus.length + report.unused_files > 0;
   if (job.state === 'undone') {
     return <>
       <section class="settings-card"><h2>{t('imports.Outcome.this_import_was_taken_back')}</h2><p>{t('imports.Outcome.what_it_had_made_is')}</p></section>

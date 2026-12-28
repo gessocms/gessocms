@@ -652,3 +652,139 @@ async fn a_server_that_does_not_start_with_what_came_goes_back_to_what_it_had() 
         site.lives_at(&b.next().await).await;
     }
 }
+
+const RESTORE: &str = "/api/editor/backups/restore";
+const RESTORE_FILE: &str = "/api/editor/backups/restore/file";
+
+/// A backup of the site as `Site::make` left it, and then a change.
+async fn with_a_backup(a: &Server, owner: &mut Browser) -> String {
+    a.run("INSERT INTO meta (key, value) VALUES ('mine', 'then')")
+        .await;
+    let made = owner.post("/api/editor/backups", json!({})).await;
+    assert_eq!(made.status, 201, "{:?}", made.body);
+    a.run("UPDATE meta SET value = 'now' WHERE key = 'mine'")
+        .await;
+    made.body["id"].as_str().unwrap().to_owned()
+}
+
+const MINE: &str = "SELECT value FROM meta WHERE key = 'mine'";
+
+#[tokio::test]
+async fn an_owner_puts_a_backup_in_place_of_a_site_that_runs_and_goes_back() {
+    let one = tempfile::tempdir().unwrap();
+    let a = Server::open(one.path(), |_| {}).await;
+    let (site, mut owner) = Site::make(&a).await;
+    let old = with_a_backup(&a, &mut owner).await;
+    let look = format!("{RESTORE}/look");
+    let missing = owner.post(&look, json!({ "backup": "0-nothing" })).await;
+    assert_eq!(missing.status, 404, "{:?}", missing.body);
+    let report = owner.post(&look, json!({ "backup": old })).await.body;
+    assert_eq!(report["site"], "Studio", "{report}");
+    assert_eq!(report["key"], "here", "its own key opens it: {report}");
+    let ask = |proof: Value| json!({ "id": report["id"], "proof": proof });
+
+    // Neither without the password nor without having looked.
+    let wrong = json!({ "currentPassword": test_secret() });
+    assert_eq!(owner.post(RESTORE, ask(wrong)).await.status, 401);
+    let unseen = json!({ "id": "another", "proof": site.proof() });
+    assert_eq!(owner.post(RESTORE, unseen).await.status, 404);
+    let listed = owner.get("/api/editor/backups").await.body;
+    assert_eq!(listed["backups"].as_array().unwrap().len(), 1);
+    assert_eq!(a.one(MINE).await, "now");
+
+    let done = owner.post(RESTORE, ask(site.proof())).await;
+    assert_eq!(done.status, 202, "{:?}", done.body);
+    assert_eq!(done.body["run"], listed["run"]);
+    let kept = done.body["kept"].as_str().unwrap().to_owned();
+    let a = a.next().await;
+    assert_eq!(a.one(MINE).await, "then");
+    // The browser that asked is signed out with everybody else.
+    let mut same = Browser::new(&a.env, "10.0.0.1");
+    same.cookies = owner.cookies.clone();
+    assert_eq!(same.get("/api/editor/backups").await.status, 401);
+    let mut owner = site.lives_at(&a).await;
+    let log = "SELECT count(*) || '' FROM audit_log WHERE event = 'site.restored'";
+    assert_eq!(a.one(log).await, "1");
+    assert!(names(a.data()).iter().all(|n| !n.starts_with(".gesso-")));
+
+    // What was there a moment ago is in the list, and comes back the same way.
+    let listed = owner.get("/api/editor/backups").await.body;
+    let ids: Vec<_> = listed["backups"].as_array().unwrap().iter().collect();
+    assert_eq!(ids.len(), 2, "{listed}");
+    assert!(ids.iter().any(|row| row["id"] == *kept));
+    let at = format!("/api/editor/backups/{kept}");
+    let (_, _, archive) = owner.send(Method::GET, &at, None).await;
+    let body = Some((GZIP, archive));
+    let (status, _, bytes) = owner.send(Method::POST, RESTORE_FILE, body).await;
+    let report: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(status, 200, "{report}");
+    let ask = json!({ "id": report["id"], "proof": site.proof() });
+    assert_eq!(owner.post(RESTORE, ask).await.status, 202);
+    let a = a.next().await;
+    assert_eq!(a.one(MINE).await, "now");
+    site.lives_at(&a).await;
+}
+
+#[tokio::test]
+async fn a_backup_that_does_not_start_leaves_the_site_as_it_was_and_says_so() {
+    let one = tempfile::tempdir().unwrap();
+    let a = Server::open(one.path(), |_| {}).await;
+    let (site, mut owner) = Site::make(&a).await;
+    let old = with_a_backup(&a, &mut owner).await;
+    let look = format!("{RESTORE}/look");
+    let report = owner.post(&look, json!({ "backup": old })).await.body;
+    let ask = json!({ "id": report["id"], "proof": site.proof() });
+    let done = owner.post(RESTORE, ask).await;
+    assert_eq!(done.status, 202, "{:?}", done.body);
+    let a = a
+        .next_with(|next| {
+            let leave::Next::Install(arrived) = next else {
+                panic!("something else was asked for")
+            };
+            std::fs::write(arrived.staged.key(), "zz").unwrap();
+        })
+        .await;
+    assert_eq!(a.one(MINE).await, "now");
+    let mut same = Browser::new(&a.env, "10.0.0.1");
+    same.cookies = owner.cookies.clone();
+    let listed = same.get("/api/editor/backups").await;
+    assert_eq!(listed.status, 200, "nobody was signed out");
+    assert!(listed.body["problem"].is_string(), "{:?}", listed.body);
+    assert_ne!(listed.body["run"], done.body["run"]);
+    site.lives_at(&a).await;
+}
+
+#[tokio::test]
+async fn only_an_owner_restores_and_not_where_the_host_has_closed_the_site() {
+    let one = tempfile::tempdir().unwrap();
+    let a = Server::open(one.path(), |_| {}).await;
+    let (_, mut owner) = Site::make(&a).await;
+    let old = with_a_backup(&a, &mut owner).await;
+    let look = format!("{RESTORE}/look");
+    a.run("UPDATE users SET role = 'editor'").await;
+    for (at, body) in [
+        (look.as_str(), json!({ "backup": old })),
+        (
+            RESTORE,
+            json!({ "id": "x", "proof": { "currentPassword": "x" } }),
+        ),
+    ] {
+        let refused = owner.post(at, body).await;
+        assert_eq!(refused.status, 403, "{at}: {:?}", refused.body);
+    }
+    let body = Some((GZIP, b"x".to_vec()));
+    let sent = owner.send(Method::POST, RESTORE_FILE, body).await;
+    assert_eq!(sent.0, 403);
+    a.run("UPDATE users SET role = 'owner'").await;
+    let allowed = owner.post(&look, json!({ "backup": old })).await;
+    assert_eq!(allowed.status, 200, "{:?}", allowed.body);
+    // What an owner closed, an owner puts back. What the host closed waits.
+    let on = json!({ "readOnly": true, "offline": false });
+    assert_eq!(owner.put("/api/editor/switch", on).await.status, 200);
+    let allowed = owner.post(&look, json!({ "backup": old })).await;
+    assert_eq!(allowed.status, 200, "{:?}", allowed.body);
+    std::fs::write(a.data().join("switch.json"), br#"{"readOnly":true}"#).unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+    let refused = owner.post(&look, json!({ "backup": old })).await;
+    assert_eq!(refused.status, 409, "{:?}", refused.body);
+}

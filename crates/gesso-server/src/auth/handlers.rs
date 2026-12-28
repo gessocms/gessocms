@@ -14,7 +14,6 @@ mod support;
 mod two_factor;
 
 pub(crate) use forgot::reset_letter;
-pub(crate) use moving::Waiting;
 pub(crate) use password::{hash_for_link, opens_link};
 
 use super::arrival::{self, Cookies, Method};

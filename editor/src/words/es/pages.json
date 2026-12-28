@@ -729,6 +729,10 @@
     "Who",
     "Quién"
   ],
+  "Backups.an_empty_server_takes_a": [
+    "A new, empty server takes a backup on its first screen: “Move a site here or restore a backup”.",
+    "Un servidor nuevo y vacío acepta una copia en su primera pantalla: “Traer un sitio aquí o restaurar una copia”."
+  ],
   "Backups.archive_is_valid": [
     "Archive is valid · {files} files · {size}.",
     "El archivo es válido · {files} archivos · {size}."
@@ -741,6 +745,10 @@
     "Backup downloaded.",
     "Copia de seguridad descargada."
   ],
+  "Backups.backup_to_restore": [
+    "Backup to restore",
+    "Copia que restaurar"
+  ],
   "Backups.check_checksums_without_replacing_anythi": [
     "Check checksums without replacing anything. Use this before you restore.",
     "Comprueba las sumas de verificación sin reemplazar nada. Úsalo antes de restaurar."
@@ -748,6 +756,10 @@
   "Backups.choose_archive": [
     "Choose archive…",
     "Elegir archivo…"
+  ],
+  "Backups.choose_restore_beside_a_backup": [
+    "Choose Restore beside a backup above, or take a file from your computer. You see what is in it before anything changes.",
+    "Elige Restaurar junto a una copia de arriba o usa un archivo de tu ordenador. Ves lo que contiene antes de que cambie nada."
   ],
   "Backups.create_download_backup": [
     "Create and download",
@@ -781,6 +793,10 @@
     "No backups on this server yet.",
     "Aún no hay copias de seguridad en este servidor."
   ],
+  "Backups.on_the_server_with_a": [
+    "On the server, with a command",
+    "En el servidor, con un comando"
+  ],
   "Backups.recent_backups": [
     "Recent backups",
     "Copias de seguridad recientes"
@@ -788,6 +804,18 @@
   "Backups.restore": [
     "Restore",
     "Restaurar"
+  ],
+  "Backups.restore_2": [
+    "Restore…",
+    "Restaurar…"
+  ],
+  "Backups.restore_from_a_file": [
+    "Restore from a file…",
+    "Restaurar desde un archivo…"
+  ],
+  "Backups.restore_the_backup_from": [
+    "Restore the backup from {created}",
+    "Restaurar la copia del {created}"
   ],
   "Backups.size": [
     "Size",
@@ -798,8 +826,8 @@
     "Este servidor guarda las {keep} más recientes."
   ],
   "Backups.use_the_same_as_this": [
-    "Use the same {code} as this process ({dataDir}). Gesso does not restore from the browser.",
-    "Usa el mismo {code} que este proceso ({dataDir}). Gesso no restaura desde el navegador."
+    "Use the same {code} as this process ({dataDir}).",
+    "Usa el mismo {code} que este proceso ({dataDir})."
   ],
   "Backups.verify_an_archive": [
     "Verify an archive",
@@ -3156,6 +3184,38 @@
   "Requests.withdraw_request": [
     "Withdraw request",
     "Retirar la solicitud"
+  ],
+  "Restore.everybody_signs_in_again": [
+    "Everybody signs in again, with the password they had when this backup was made. Meanwhile nobody can work here.",
+    "Todos vuelven a entrar, con la contraseña que tenían cuando se hizo esta copia. Mientras tanto, nadie puede trabajar aquí."
+  ],
+  "Restore.first_the_site_as_it_is": [
+    "Before that, Gesso makes a backup of the site as it is now. You find it in this list if you want to go back.",
+    "Antes, Gesso hace una copia del sitio tal como está ahora. La encuentras en esta lista si quieres volver atrás."
+  ],
+  "Restore.key_of_the_server_that_made": [
+    "Key of the server that made it",
+    "Clave del servidor que la hizo"
+  ],
+  "Restore.only_if_no_owner_knows": [
+    "Only if no owner knows the password from that time.",
+    "Solo si ningún propietario sabe la contraseña de entonces."
+  ],
+  "Restore.restore_it": [
+    "Restore the whole site",
+    "Restaurar todo el sitio"
+  ],
+  "Restore.restore_this_backup": [
+    "Restore this backup?",
+    "¿Restaurar esta copia de seguridad?"
+  ],
+  "Restore.the_server_starts_again": [
+    "Restoring. The server starts again, which can take some minutes. Leave this window open.",
+    "Restaurando. El servidor se reinicia, lo que puede tardar unos minutos. Deja esta ventana abierta."
+  ],
+  "Restore.the_whole_site_goes_back": [
+    "The whole site goes back to this backup: pages, posts, pictures, people and settings. What was changed since then is gone from the site.",
+    "Todo el sitio vuelve a esta copia: páginas, entradas, imágenes, personas y ajustes. Lo que cambió desde entonces desaparece del sitio."
   ],
   "SavedTemplates.a_copy_of_the_draft": [
     "This keeps a copy of the page as you see it now. You find it under “New page”. Later changes to the page do not change the template.",
@@ -5725,6 +5785,10 @@
     "Approval skipped",
     "Aprobación omitida"
   ],
+  "auditLogic.backup_restored": [
+    "Backup restored",
+    "Copia de seguridad restaurada"
+  ],
   "auditLogic.before": [
     "Before: {text}",
     "Antes: {text}"
@@ -7827,6 +7891,10 @@
       "other": "{count} cosas te esperan."
     }
   ],
+  "layouts.about": [
+    "About",
+    "Sobre nosotros"
+  ],
   "layouts.article": [
     "Article",
     "Artículo"
@@ -7834,6 +7902,22 @@
   "layouts.blank": [
     "Blank",
     "En blanco"
+  ],
+  "layouts.contact": [
+    "Contact",
+    "Contacto"
+  ],
+  "layouts.gallery": [
+    "Gallery",
+    "Galería"
+  ],
+  "layouts.prices": [
+    "Prices",
+    "Precios"
+  ],
+  "layouts.team": [
+    "Team",
+    "Equipo"
   ],
   "liveApi.an_owner_can_see_why": [
     "An owner can see why in Settings.",

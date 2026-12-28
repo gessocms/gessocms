@@ -1,6 +1,5 @@
 //! Owner-only editor routes for listing, creating, downloading, and verifying
-//! backup archives. Restore stays on the CLI so a live process is never replaced
-//! from the browser.
+//! backup archives. [`super::here`] puts one in place.
 
 use super::{
     archive_path, backups_dir, list_stored, new_archive_id, prune_stored, verify_archive,
@@ -41,9 +40,10 @@ pub fn router() -> Router<AppState> {
             "/backups/verify",
             post(verify).layer(DefaultBodyLimit::max(cap)),
         )
+        .merge(super::here::router())
 }
 
-fn require_owner(user: &AuthUser) -> Res<()> {
+pub(super) fn require_owner(user: &AuthUser) -> Res<()> {
     Ok(user.require(Permission::ManageSettings)?)
 }
 
@@ -64,8 +64,8 @@ async fn record(
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct BackupOut {
-    id: String,
+pub(super) struct BackupOut {
+    pub id: String,
     filename: String,
     created_at: i64,
     bytes: u64,
@@ -87,6 +87,10 @@ struct ListBody {
     keep: u32,
     backups: Vec<BackupOut>,
     restore: RestoreOut,
+    /// Another one after each start, so that the editor notices it.
+    run: String,
+    /// Why a backup that somebody restored is not in place.
+    problem: Option<&'static str>,
 }
 
 #[derive(Serialize)]
@@ -197,6 +201,8 @@ async fn list(
         keep: state.config.host.backups_keep,
         backups: backups.into_iter().map(to_out).collect(),
         restore: restore_help(&state.config, newest.as_deref()),
+        run: state.run.to_string(),
+        problem: state.config.handed.problem,
     }))
 }
 
@@ -228,6 +234,17 @@ async fn make(
     user: &AuthUser,
     with_key: bool,
 ) -> Res<(StatusCode, Json<BackupOut>)> {
+    let made = pack(state, user, with_key, true).await?;
+    Ok((StatusCode::CREATED, Json(made)))
+}
+
+/// `prune` makes room for it: the oldest go.
+pub(super) async fn pack(
+    state: &AppState,
+    user: &AuthUser,
+    with_key: bool,
+    prune: bool,
+) -> Res<BackupOut> {
     require_owner(user)?;
     let slot = state
         .backup_slots
@@ -241,18 +258,19 @@ async fn make(
     let produced = join(
         tokio::task::spawn_blocking(move || {
             let _slot = slot;
-            snapshot(&handle, &config, with_key)
+            snapshot(&handle, &config, with_key, prune)
         })
         .await,
     )?;
     record(state, "backup.create", user, &produced.id).await?;
-    Ok((StatusCode::CREATED, Json(produced)))
+    Ok(produced)
 }
 
 fn snapshot(
     handle: &tokio::runtime::Handle,
     config: &Config,
     with_key: bool,
+    prune: bool,
 ) -> Result<BackupOut, BackupError> {
     let dir = backups_dir(config);
     std::fs::create_dir_all(&dir)?;
@@ -260,7 +278,9 @@ fn snapshot(
     let id = unique_id(&dir, with_key);
     let path = dir.join(format!("{id}.tar.gz"));
     handle.block_on(super::write_backup(config, &path, with_key))?;
-    prune_stored(&dir, &id, config.host.backups_keep as usize)?;
+    if prune {
+        prune_stored(&dir, &id, config.host.backups_keep as usize)?;
+    }
     let meta = std::fs::metadata(&path)?;
     let name = format!("{id}{}", super::ARCHIVE_SUFFIX);
     let created_at = super::parse_archive_name(&name).map_or_else(gesso_db::now_ms, |(_, at)| at);

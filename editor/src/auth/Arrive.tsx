@@ -4,46 +4,10 @@ import { readable } from '../ui/time';
 import { LEAVE, useUnsaved } from '../ui/unsaved';
 import { fetchStatus } from './api';
 import { messageFrom, Refused, send } from './send';
-import { csrfFromCookie, isRecord } from './webauthn';
+import { FAILED, files, people, uploadBackup, type Report } from './upload';
+import { isRecord } from './webauthn';
 import './arrive.css';
 import { t } from '../words';
-
-interface Owner { id: string; name: string; email: string | null; password: boolean; twoFactor: boolean }
-interface Report {
-  id: string; site: string | null; createdAt: number | null; people: number; files: number; bytes: number;
-  from: string | null; passkeysWork: boolean; passkeys: number; key: 'unused' | 'here' | 'missing'; twoFactor: number; owners: Owner[];
-}
-const isReport = (v: unknown): v is Report => isRecord(v) && typeof v.id === 'string' && Array.isArray(v.owners);
-
-const FAILED = t('auth.Arrive.that_didnt_work_try_again');
-
-/** `fetch` does not say how far an upload is, and this one can take long. */
-function upload(file: File, setupToken: string, progress: (part: number) => void, begun: (stop: () => void) => void): Promise<Report> {
-  return new Promise((done, fail) => {
-    const call = new XMLHttpRequest();
-    call.open('POST', '/api/auth/move');
-    call.setRequestHeader('content-type', 'application/gzip');
-    call.setRequestHeader('x-csrf-token', csrfFromCookie(document.cookie));
-    if (setupToken) call.setRequestHeader('x-gesso-setup-token', setupToken);
-    call.responseType = 'json';
-    call.upload.onprogress = (e) => progress(e.lengthComputable ? e.loaded / e.total : 0);
-    call.onload = () => {
-      const body: unknown = call.response;
-      if (call.status === 200 && isReport(body)) return done(body);
-      // A server in front of this one refuses large files in its own words.
-      const said = isRecord(body) && typeof body.message === 'string' ? body.message
-        : call.status === 413 ? t('auth.Arrive.this_server_does_not_take') : FAILED;
-      fail(new Refused(said, call.status, ''));
-    };
-    call.onerror = () => fail(new Refused(t('auth.Arrive.the_connection_was_interrupted_try'), 0, ''));
-    call.onabort = () => fail(new Refused('', 0, ''));
-    begun(() => call.abort());
-    call.send(file);
-  });
-}
-
-const people = (count: number) => t('auth.Arrive.persons', { count });
-const files = (count: number) => t('auth.Arrive.pictures', { count });
 
 /** Waits until the server has started again with the site that came, or says why it has not. */
 async function settled(before: string | undefined): Promise<void> {
@@ -85,7 +49,7 @@ export function Move({ needsToken, problem, back }: { needsToken: boolean; probl
   };
   const bring = (file: File) => run(async () => {
     setPart(0);
-    setReport(await upload(file, token.trim(), setPart, (cancel) => { stop.current = cancel; }));
+    setReport(await uploadBackup('/api/auth/move', file, setPart, (cancel) => { stop.current = cancel; }, token.trim()));
   });
   const settle = () => run(async () => {
     const before = await fetchStatus().then((s) => s.moveProblem, () => undefined);
@@ -100,6 +64,7 @@ export function Move({ needsToken, problem, back }: { needsToken: boolean; probl
     <span class="wordmark" aria-label={t('auth.Arrive.gesso')}>{t('auth.Arrive.gesso_2')}<i /></span>
     <h1>{t('auth.Arrive.move_a_site_here')}</h1>
     <p>{t('auth.Arrive.bring_everything_from_another_gesso')}</p>
+    <p>{t('auth.Arrive.when_that_server_still_runs')}</p>
     <ol class="steps">
       <li>{t('auth.Arrive.on_the_other_server_open')}</li>
       <li>{t('auth.Arrive.open_settings_backups_there_and')}</li>

@@ -116,7 +116,7 @@ pub struct Auth {
     forgotten: Arc<tokio::sync::Semaphore>,
     pub(crate) setup: setup::SetupGate,
     /// A site from another server that waits for a yes.
-    arrived: handlers::Waiting,
+    pub(crate) arrived: crate::host::moving::Waiting,
     /// Set while the last use of a session is being written down.
     pub(crate) touching: Arc<std::sync::atomic::AtomicBool>,
 }

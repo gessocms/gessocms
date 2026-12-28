@@ -1,9 +1,8 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { request } from '../api/request';
-import { assertion, passwordStatus } from '../auth/api';
-import { messageFrom, Refused, send } from '../auth/send';
+import { messageFrom, send } from '../auth/send';
 import { isRecord } from '../state/guards';
 import { Button, Dialog, Input, Select } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
@@ -14,6 +13,7 @@ import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import { LANGUAGE } from '../words/speak';
 import { detailText, eventName, subjectName } from './auditLogic';
 import { downloadBackup, type Backup } from './backupsApi';
+import { refusal, useProof } from './ownerProof';
 import './host.css';
 import { t } from '../words';
 
@@ -242,23 +242,6 @@ export function KeepLog() {
     </Dialog>}
   </div>;
 }
-
-/** Shows that it is the owner who asks: with their password, or with a passkey. */
-function useProof() {
-  const [has, setHas] = useState<{ enabled: boolean; passkeys: number }>();
-  const [password, setPassword] = useState('');
-  useEffect(() => void passwordStatus().then(setHas, () => setHas({ enabled: true, passkeys: 0 })), []);
-  const passkey = !!has && has.passkeys > 0;
-  const field = has?.enabled !== false && <label>{t('pages.Host.your_password')}
-    <Input type="password" autocomplete="current-password" required={!passkey} value={password} onInput={(e) => setPassword(e.currentTarget.value)} />
-    {passkey && <small>{t('pages.Host.or_leave_it_empty_and')}</small>}
-  </label>;
-  const prove = async () => (password ? { currentPassword: password } : { assertion: await assertion('/password/begin') });
-  return { field, prove, forget: () => setPassword('') };
-}
-
-const refusal = (cause: unknown) => cause instanceof DOMException ? t('pages.Host.the_passkey_request_was_canceled')
-  : cause instanceof Refused ? cause.message : messageOf(cause);
 
 /** A backup that another server can read whole, and the way to delete everything. */
 export function MoreBackups({ made: refresh }: { made?: () => void }) {

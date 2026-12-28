@@ -240,3 +240,20 @@ it('has the menu read again what there is, once an import ends', async () => {
   await vi.waitFor(() => expect(asks).toHaveBeenCalled(), { timeout: 3000 });
   removeEventListener(DESK, asks);
 });
+
+it('says that everything is here only when no list below names a difference', async () => {
+  const headline = async (part: object) => {
+    await show(job({}), { 'GET /report': [200, { ...report, ...part }] });
+    const said = box.querySelector('h2')!.textContent;
+    render(null, box);
+    return said;
+  };
+  expect(await headline({})).toBe('Everything is here');
+  for (const part of [
+    { lost: [{ what: 'Plugin blocks', count: 1, pages: [] }] },
+    { notes: [{ kind: 'x', count: 1, items: [{ title: 'About', detail: '' }] }] },
+    { links: { updated: 0, broken: 1, list: [{ page: 'About', url: '/gone' }] } },
+    { comments: { total: 2, approved: 2 } },
+    { unused_files: 1 },
+  ]) expect(await headline(part), JSON.stringify(part)).not.toContain('Everything is here');
+});

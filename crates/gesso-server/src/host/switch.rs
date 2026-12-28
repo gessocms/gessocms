@@ -122,6 +122,11 @@ impl Switch {
         self.host.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// Whoever runs the server has it closed to changes, not the owners.
+    pub(crate) fn held_by_host(&self) -> bool {
+        self.now().host.read_only
+    }
+
     pub(crate) fn now(&self) -> Now {
         let owners = self.owners.read().unwrap_or_else(|e| e.into_inner());
         let owners = owners.clone();
