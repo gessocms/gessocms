@@ -988,6 +988,7 @@ const OWNERS_ONLY: &[(&str, &str, &str)] = &[
     ("webhooks/routes.rs", "event_names", READS),
     ("webhooks/routes.rs", "get_one", READS),
     ("webhooks/routes.rs", "list", READS),
+    ("webhooks/routes.rs", "may_have", "the question itself"),
     ("webhooks/routes.rs", "one_delivery", READS),
     ("webhooks/routes.rs", "require_owner", "the question itself"),
     (
