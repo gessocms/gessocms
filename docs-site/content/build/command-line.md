@@ -65,6 +65,10 @@ Content types and fields are found by `slug` and `key`. So when you rename one o
 
 `push` makes one change after another. If one is refused, those before it stay, and running it again goes on from there.
 
+## From one site to another
+
+`gesso promote` compares two installations of a site and brings pages, design and menu from one to the other. See [Try out changes first](@/build/staging.md).
+
 ## Media
 
 ```sh

@@ -1,7 +1,7 @@
 import { at, each, filters, orNothing, type Ask, type Request } from './request.js';
 import type {
-  Checks, Collection, CollectionChange, Draft, DraftLine, DraftPage, Field, FieldChange, Form, ItemChange, ItemOptions, LibraryFile, ListOptions, Me, Menu, MenuLink,
-  Message, NewCollection, NewField, Page, PageChange, Part, Redirect, Seo, Slug, Version, Went,
+  Checks, Collection, CollectionChange, Draft, DraftLine, DraftPage, Field, FieldChange, Form, ItemChange, ItemOptions, LibraryFile, ListOptions, Manifest, Me, Menu, MenuLink,
+  Message, NewCollection, NewField, Page, PageChange, Part, Promoted, Redirect, Seo, Slug, Version, Went,
 } from './types.js';
 
 /** What a write can say about itself. */
@@ -116,6 +116,18 @@ export function manage<C>(ask: Request) {
       /** `to` is the id or the path of a page or an item. */
       create: (body: { from: string; to: string }, how?: Once): Promise<Redirect> => data(ask('POST', '/redirects', { ...how, body })),
       delete: (id: string, how?: Once): Promise<void> => ask('DELETE', at('redirects', id), how),
+    },
+    /** What `gesso promote` uses to bring pages, menu and design to another installation. */
+    promotions: {
+      /** Everything here with the sum of its content, to compare two installations. */
+      manifest: (): Promise<Manifest> => data(ask('GET', '/promotion')),
+      /** One thing as `send` takes it on the other side. With `live`, as visitors see it. */
+      read: (kind: string, id: string, query: { live?: boolean } = {}): Promise<object> => data(ask('GET', at('promotion', kind, id), { query })),
+      /** All of it or nothing, as drafts in one release. With `check`, nothing is stored. */
+      send: (body: object, how?: Once): Promise<Promoted> => data(ask('POST', '/promotions', { ...how, body })),
+      publish: (id: string, body: Partial<Pick<Promoted, 'seen'>>, how?: Once): Promise<object> => data(ask('POST', at('promotions', id) + '/publish', { ...how, body })),
+      /** What visitors saw before, and the drafts from before. */
+      undo: (id: string, how?: Once): Promise<{ stay: string[] }> => data(ask('POST', at('promotions', id) + '/undo', how)),
     },
     /** Whether the files of the site are up to date. */
     status: (): Promise<{ state: string; [more: string]: unknown }> => data(ask('GET', '/status')),

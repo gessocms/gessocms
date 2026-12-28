@@ -105,7 +105,7 @@ fn the_document_and_the_router_are_the_same() {
         match route.takes {
             Takes::Nothing => assert!(body.is_null(), "{at}"),
             Takes::File => assert!(body["multipart/form-data"].is_object(), "{at}"),
-            Keys(known) => {
+            Keys(known) | Takes::Long(known) => {
                 let described = body["application/json"]["schema"]["properties"].as_object();
                 let described: BTreeSet<&str> =
                     described.unwrap().keys().map(String::as_str).collect();

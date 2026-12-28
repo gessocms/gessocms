@@ -35,12 +35,16 @@ pub enum Scope {
     /// Change the menu and old addresses.
     #[serde(rename = "site:write")]
     SiteWrite,
+    /// Bring another design, which is what `gesso promote` does. It goes into a
+    /// release, so somebody publishes it like everything else.
+    #[serde(rename = "site:design")]
+    SiteDesign,
 }
 
 use Scope::*;
 
 impl Scope {
-    pub const ALL: [Scope; 10] = [
+    pub const ALL: [Scope; 11] = [
         ContentRead,
         ContentWrite,
         ContentPublish,
@@ -51,6 +55,7 @@ impl Scope {
         FormsRead,
         SiteRead,
         SiteWrite,
+        SiteDesign,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -65,6 +70,7 @@ impl Scope {
             FormsRead => "forms:read",
             SiteRead => "site:read",
             SiteWrite => "site:write",
+            SiteDesign => "site:design",
         }
     }
 
@@ -80,6 +86,7 @@ impl Scope {
             ContentWrite | MediaWrite => Some(Permission::Edit),
             ContentPublish | SiteWrite => Some(Permission::Publish),
             SchemaWrite => Some(Permission::ManageSchema),
+            SiteDesign => Some(Permission::ManageAppearance),
             FormsRead => Some(Permission::Messages),
         }
     }
@@ -104,6 +111,7 @@ impl Scope {
             SchemaWrite => &[Edit, ManageSchema],
             FormsRead => &[Messages],
             SiteWrite => &[Edit, Publish],
+            SiteDesign => &[ManageAppearance],
         }
     }
 }
@@ -144,7 +152,7 @@ impl Scopes {
 
     /// Whether a permission of the person reaches through any of them. Never
     /// what a program should not do for somebody: deciding a review, skipping
-    /// one, deleting for good, the look of the site, and the team.
+    /// one, deleting for good, the settings, and the team.
     pub fn open(&self, permission: Permission) -> bool {
         self.iter().any(|scope| scope.opens().contains(&permission))
     }
@@ -163,7 +171,7 @@ mod tests {
         }
         let all = Scopes::new(Scope::ALL.into_iter().rev().chain(Scope::ALL));
         assert_eq!(Scopes::read(&all.text()), all);
-        assert_eq!(all.iter().count(), 10);
+        assert_eq!(all.iter().count(), 11);
         let some = Scopes::read("content:read everything site:read");
         assert_eq!(some.text(), "content:read site:read");
     }
@@ -175,13 +183,7 @@ mod tests {
             use Permission::*;
             let never = matches!(
                 permission,
-                Comment
-                    | Approve
-                    | BypassApproval
-                    | Purge
-                    | ManageTeam
-                    | ManageAppearance
-                    | ManageSettings
+                Comment | Approve | BypassApproval | Purge | ManageTeam | ManageSettings
             );
             assert_eq!(all.open(permission), !never, "{permission:?}");
         }

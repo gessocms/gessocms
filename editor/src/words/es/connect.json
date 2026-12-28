@@ -23,6 +23,10 @@
     "API key",
     "Clave de API"
   ],
+  "apiKeysWords.bring_another_design": [
+    "Bring another design",
+    "Traer otro diseño"
+  ],
   "apiKeysWords.cancel": [
     "Cancel",
     "Cancelar"
@@ -214,6 +218,10 @@
   "apiKeysWords.which_collections_there_are_and": [
     "Which content types there are, and their fields.",
     "Qué tipos de contenido hay y sus campos."
+  ],
+  "apiKeysWords.with_gesso_promote_it_waits": [
+    "With gesso promote. It waits in a release until somebody publishes it.",
+    "Con gesso promote. Espera en un lanzamiento hasta que alguien lo publique."
   ],
   "apiKeysWords.works_with": [
     "Works with",

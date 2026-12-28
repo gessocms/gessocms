@@ -6785,6 +6785,10 @@
     "Taken out of a release",
     "Tirado de um lançamento"
   ],
+  "auditLogic.taken_over_from_another_installation": [
+    "Taken over from another installation",
+    "Trazido de outra instalação"
+  ],
   "auditLogic.time_the_log_is_kept": [
     "How long activity is kept changed",
     "Tempo de guarda das atividades alterado"
@@ -6808,6 +6812,10 @@
   "auditLogic.took_back_the_day_of": [
     "Took back the day of a release",
     "Cancelou o dia de um lançamento"
+  ],
+  "auditLogic.took_back_what_came_from": [
+    "Took back what came from another installation",
+    "Desfez o que veio de outra instalação"
   ],
   "auditLogic.two_step_sign_in_requirement": [
     "Two-step sign-in requirement changed",

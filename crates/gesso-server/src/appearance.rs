@@ -43,6 +43,7 @@ mod menu;
 mod moved;
 mod named;
 mod overrides;
+mod promoted;
 
 pub(crate) use brand::{fetch_font, own_parts_in, take_over_in, SHARED};
 pub(crate) use languages::Same;

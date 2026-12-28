@@ -31,7 +31,7 @@ use std::collections::BTreeSet;
 /// An entry as somebody saw it.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Seen {
+pub(crate) struct Seen {
     pub id: String,
     pub seen: String,
 }
@@ -339,16 +339,29 @@ impl WireBody for Publish {
 pub(super) async fn publish(
     State(state): State<AppState>,
     user: Option<Extension<AuthUser>>,
-    ClientIp(ip): ClientIp,
+    ip: ClientIp,
     bypass: Bypass,
     Path(id): Path<String>,
     Wire(input): Wire<Publish>,
 ) -> Res<Json<Value>> {
     let user = publisher(user)?;
+    publish_as(state, user, ip, bypass, id, input.seen).await
+}
+
+/// The same for whoever may publish and has not opened the release, like a key.
+pub(crate) async fn publish_as(
+    state: AppState,
+    user: AuthUser,
+    ClientIp(ip): ClientIp,
+    bypass: Bypass,
+    id: String,
+    seen: Vec<Seen>,
+) -> Res<Json<Value>> {
+    user.require(Permission::Publish)?;
     let (me, ip) = (user.0.user_id.as_str(), ip.to_string());
     let mut tx = user.begin(&state.pool).await?;
     let release = waiting(&mut tx, &id).await?;
-    let (jobs, _) = admit(&mut tx, &user, &bypass, &release, &input.seen, "publish").await?;
+    let (jobs, _) = admit(&mut tx, &user, &bypass, &release, &seen, "publish").await?;
     // A plan of the whole release ends here, and none of its drafts keeps one.
     releases::unplan_in(&mut tx, &id, None).await?;
     let run = Run {
@@ -732,27 +745,43 @@ pub(super) async fn put_back(
     Path(id): Path<String>,
 ) -> Res<Json<Value>> {
     let user = publisher(user)?;
-    let (me, ip) = (user.0.user_id.as_str(), ip.to_string());
     let mut tx = user.begin(&state.pool).await?;
     let release = release_of(&mut tx, &id).await?;
     if release.state != "published" {
         return Err(ApiError::conflict("This release is not online.").into());
     }
-    let mut left = releases::entries_in(&mut tx, &id).await?;
+    let owed = put_back_in(&mut tx, &state, &user, &release, &ip.to_string()).await?;
+    let release = release_of(&mut tx, &id).await?;
+    let view = view(&mut tx, &user, release).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    answer(&state, view, owed).await
+}
+
+/// [`put_back`] in the transaction of the caller, who commits and then pays.
+pub(super) async fn put_back_in(
+    tx: &mut SqliteConnection,
+    state: &AppState,
+    user: &AuthUser,
+    release: &Release,
+    ip: &str,
+) -> Res<Owed> {
+    user.require(Permission::Publish)?;
+    let me = user.0.user_id.as_str();
+    let mut left = releases::entries_in(tx, &release.id).await?;
     for entry in left.iter().filter(|entry| entry.draft().is_none()) {
         user.require(changes::permission(entry))?;
     }
     left.reverse();
     let actor = Actor {
         user: me,
-        ip: Some(&ip),
+        ip: Some(ip),
     };
     // One thing can need another here too.
     loop {
         let (before, mut refused, mut problems) = (left.len(), Vec::new(), Vec::new());
         for entry in left {
             let mut attempt = tx.begin().await.map_err(DbError::from)?;
-            match back(&mut attempt, &state, actor, &release.site_id, &entry).await {
+            match back(&mut attempt, state, actor, &release.site_id, &entry).await {
                 Ok(()) => attempt.commit().await.map_err(DbError::from)?,
                 Err(fail) => {
                     attempt.rollback().await.map_err(DbError::from)?;
@@ -773,13 +802,9 @@ pub(super) async fn put_back(
         }
         left = refused;
     }
-    releases::put_back_in(&mut tx, &id).await?;
-    note(&mut tx, "release.put_back", (me, &ip), &release, "").await?;
-    let release = release_of(&mut tx, &id).await?;
-    let view = view(&mut tx, &user, release).await?;
-    let owed = owe(&state);
-    tx.commit().await.map_err(DbError::from)?;
-    answer(&state, view, owed).await
+    releases::put_back_in(tx, &release.id).await?;
+    note(tx, "release.put_back", (me, ip), release, "").await?;
+    Ok(owe(state))
 }
 
 async fn back(

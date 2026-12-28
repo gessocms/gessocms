@@ -258,6 +258,8 @@ const NAMES: Record<string, string> = {
   'release.publish': t('pages.auditLogic.release_published'),
   'release.failed': t('pages.auditLogic.release_could_not_go_online'),
   'release.put_back': t('pages.auditLogic.release_put_back'),
+  'promotion.create': t('pages.auditLogic.taken_over_from_another_installation'),
+  'promotion.undo': t('pages.auditLogic.took_back_what_came_from'),
   'review.withdraw': t('pages.auditLogic.ev_review_withdraw'),
   'location.change': t('pages.auditLogic.ev_location_change'),
   'location.change.save': t('pages.auditLogic.ev_location_change_save'),

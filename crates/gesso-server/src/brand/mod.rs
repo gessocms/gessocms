@@ -19,7 +19,7 @@ mod sign;
 mod take;
 #[cfg(test)]
 mod tests;
-mod thing;
+pub(crate) mod thing;
 mod worker;
 
 pub(crate) use door::public_router;
@@ -79,7 +79,7 @@ impl From<DbError> for Trouble {
 }
 
 impl Trouble {
-    fn text(&self) -> String {
+    pub(crate) fn text(&self) -> String {
         match self {
             Self::Said(text) | Self::Refused(_, text) | Self::Silent(text) => text.clone(),
             Self::Db(DbError::Refused { message, .. }) => message.clone(),

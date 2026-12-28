@@ -301,6 +301,9 @@ pub enum Command {
     Schema(crate::cli::SchemaArgs),
     /// Put files into the media library of a site.
     Media(crate::cli::MediaArgs),
+    /// Show what is different between two installations of a site, and bring
+    /// pages, design and menu from one to the other.
+    Promote(crate::cli::PromoteArgs),
     /// Write the collections of a site as types of TypeScript.
     Types(crate::cli::TypesArgs),
     /// Check the folder or file of an add-on, make one file of it, and print

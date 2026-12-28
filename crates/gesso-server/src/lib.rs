@@ -52,6 +52,7 @@ mod notify;
 mod outbound;
 mod policy;
 pub mod program;
+mod promote;
 pub mod publish;
 pub mod render;
 mod reviews;
@@ -94,6 +95,7 @@ pub async fn run(mut config: Config) -> Result<(), Box<dyn std::error::Error>> {
         Some(config::Command::Content(args)) => cli::content(args).await,
         Some(config::Command::Schema(args)) => cli::schema(args).await,
         Some(config::Command::Media(args)) => cli::media(args).await,
+        Some(config::Command::Promote(args)) => cli::promote(args).await,
         Some(config::Command::Types(args)) => cli::types(args).await,
         Some(config::Command::Addon(args)) => addons::run_cli(&args),
         Some(config::Command::Join(args)) => brand::run_cli(&mut config, args).await,

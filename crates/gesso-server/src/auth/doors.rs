@@ -323,6 +323,9 @@ const EDITOR: &[Line] = &[
     ("PUT", "/pages/{id}/seo", May(Edit), Doc),
     ("GET", "/people", May(Comment), Anywhere),
     ("DELETE", "/preview-links/{link}", May(Edit), Asks),
+    // What `gesso promote` brings can be anywhere on the site.
+    ("POST", "/promotions/{id}/publish", May(Publish), Whole),
+    ("POST", "/promotions/{id}/undo", May(Edit), Whole),
     ("POST", "/publish/rebuild", May(Publish), Whole),
     ("GET", "/publish/status", Any, Asks),
     // Everything in it goes online together, wherever on the site it is.
@@ -907,6 +910,9 @@ const EDITOR: &[Line] = &[
     ("PUT", "/sites/{site}/policy", May(ManageSettings), Whole),
     ("GET", "/sites/{site}/preview-links", May(Edit), Asks),
     ("POST", "/sites/{site}/preview-links", May(Publish), Whole),
+    ("GET", "/sites/{site}/promotion", Any, Whole),
+    ("GET", "/sites/{site}/promotion/{kind}/{id}", Any, Whole),
+    ("POST", "/sites/{site}/promotions", May(Edit), Whole),
     ("GET", "/sites/{site}/releases", May(Comment), Whole),
     ("POST", "/sites/{site}/releases", May(Edit), Whole),
     ("GET", "/sites/{site}/reminders", Any, Whole),

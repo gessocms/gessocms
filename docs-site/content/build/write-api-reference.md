@@ -1177,6 +1177,132 @@ The draft becomes what it was then. What is online stays. Needs `content:write`.
 | 429 | Too many requests, or no space. Wait as long as `Retry-After` says. |
 | 503 | Nothing can be changed right now: the site is set to read-only (`read_only`). Nothing was changed. |
 
+### List what another installation could take over
+
+`GET /api/v1/manage/promotion`
+
+Pages, shared parts, page templates of content types and forms, each with a name for its content that is the same in every installation that has the same, and the menu and design as they are online. Needs `content:read`.
+
+| Status | Answer |
+| --- | --- |
+| 200 | What was asked for. `data`: [Inventory](#inventory) |
+| 400 | A parameter, a header or the JSON cannot be read. |
+| 401 | There is no key, or it does not work. |
+| 403 | The key or its person may not do this. |
+| 429 | Too many requests, or no space. Wait as long as `Retry-After` says. |
+
+### Read one thing as it is sent to another installation
+
+`GET /api/v1/manage/promotion/{kind}/{thing}`
+
+What `gesso promote` sends: blocks, settings and the files that stand in it. Needs `content:read`.
+
+| Parameter | In | What it does |
+| --- | --- | --- |
+| `kind` | path | `page`, `part`, `layout` or `form`. |
+| `thing` | path | Its id. |
+| `live` | query | `true` for what visitors see, and not the draft. |
+
+| Status | Answer |
+| --- | --- |
+| 200 | What was asked for. `data`: [Carried](#carried) |
+| 400 | A parameter, a header or the JSON cannot be read. |
+| 401 | There is no key, or it does not work. |
+| 403 | The key or its person may not do this. |
+| 404 | It is not there, or the key is not for it. |
+| 429 | Too many requests, or no space. Wait as long as `Retry-After` says. |
+
+### Take over what another installation sent
+
+`POST /api/v1/manage/promotions`
+
+Stores all of it as drafts and in one release, or nothing. Visitors see nothing of it until the release is published. A `menu` needs `content:publish` too, and a `design` needs `site:design`. Needs `content:write`.
+
+| Parameter | In | What it does |
+| --- | --- | --- |
+| `Idempotency-Key` | header | A name of your own for this request, 1 to 200 signs. Sending the same request with it again within a day gives the first answer and does nothing twice. |
+
+Send `application/json` with:
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `check` (optional) | boolean | Only say whether it would work. |
+| `design` (optional) | object | The rest of the look. |
+| `files` (optional) | object | What files of the other installation became here, by their ids there. |
+| `look` (optional) | object | The look that this was compared with. When it is another one by now, nothing is stored. |
+| `menu` (optional) | object | `links` and `languages` of the look. |
+| `source` | string | Where it comes from, for people. At most 90 characters. |
+| `things` (optional) | list of [Carried](#carried) | At most 99. |
+
+| Status | Answer |
+| --- | --- |
+| 200 | It would work. Nothing was stored, because `check` was sent. `data`: [Promotion](#promotion) |
+| 201 | Made. `data`: [Promotion](#promotion) |
+| 400 | A parameter, a header or the JSON cannot be read. |
+| 401 | There is no key, or it does not work. |
+| 403 | The key or its person may not do this. |
+| 404 | It is not there, or the key is not for it. |
+| 409 | It cannot be done as things are, for example because an address is taken or an approval is missing. |
+| 413 | The body or the file is too large. |
+| 415 | The body is not of the type this address takes. |
+| 422 | Something in the body is wrong. |
+| 429 | Too many requests, or no space. Wait as long as `Retry-After` says. |
+| 503 | Nothing can be changed right now: the site is set to read-only (`read_only`). Nothing was changed. |
+
+### Publish a promotion
+
+`POST /api/v1/manage/promotions/{promotion}/publish`
+
+All of it goes online in one step, or nothing. It needs the same approval as in the editor. Needs `content:publish`.
+
+| Parameter | In | What it does |
+| --- | --- | --- |
+| `promotion` | path | Its id. |
+| `Idempotency-Key` | header | A name of your own for this request, 1 to 200 signs. Sending the same request with it again within a day gives the first answer and does nothing twice. |
+
+Send `application/json` with:
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `seen` | list of [PromotionSeen](#promotionseen) | `seen` of the answer that made it. |
+
+| Status | Answer |
+| --- | --- |
+| 200 | Done. `data`: [PromotionOnline](#promotiononline) |
+| 400 | A parameter, a header or the JSON cannot be read. |
+| 401 | There is no key, or it does not work. |
+| 403 | The key or its person may not do this. |
+| 404 | It is not there, or the key is not for it. |
+| 409 | It cannot be done as things are, for example because an address is taken or an approval is missing. |
+| 413 | The body or the file is too large. |
+| 415 | The body is not of the type this address takes. |
+| 422 | Something in the body is wrong. |
+| 429 | Too many requests, or no space. Wait as long as `Retry-After` says. |
+| 503 | Nothing can be changed right now: the site is set to read-only (`read_only`). Nothing was changed. |
+
+### Take a promotion back
+
+`POST /api/v1/manage/promotions/{promotion}/undo`
+
+What visitors see and the drafts are as they were before. New pages go to the trash. When something was changed since, nothing is taken back and the answer says what it is. Needs `content:write`.
+
+| Parameter | In | What it does |
+| --- | --- | --- |
+| `promotion` | path | Its id. |
+| `Idempotency-Key` | header | A name of your own for this request, 1 to 200 signs. Sending the same request with it again within a day gives the first answer and does nothing twice. |
+
+| Status | Answer |
+| --- | --- |
+| 200 | Done. `data`: [PromotionUndone](#promotionundone) |
+| 400 | A parameter, a header or the JSON cannot be read. |
+| 401 | There is no key, or it does not work. |
+| 403 | The key or its person may not do this. |
+| 404 | It is not there, or the key is not for it. |
+| 409 | It cannot be done as things are, for example because an address is taken or an approval is missing. |
+| 422 | Something in the body is wrong. |
+| 429 | Too many requests, or no space. Wait as long as `Retry-After` says. |
+| 503 | Nothing can be changed right now: the site is set to read-only (`read_only`). Nothing was changed. |
+
 ### List old addresses
 
 `GET /api/v1/manage/redirects`
@@ -1281,6 +1407,14 @@ A block of a page.
 | `kind` | string | What it is, such as `section`, `heading`, `text`, `image` or `button`. |
 | `props` (optional) | object | Its settings, such as `text` and `level` of a heading. |
 | `style` (optional) | object | Its styles. A key only changes them when its person may change the design. |
+
+### Carried
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `of` (optional) | string | Content type of a layout. |
+| `over` (optional) | object | What it takes the place of, as it was compared. |
+| `thing` | object | The page, part, layout or form, as Gesso writes it. |
 
 ### Change
 
@@ -1396,6 +1530,32 @@ A file of the media library.
 | `active` | boolean | Whether it takes messages. |
 | `fields` | list of object | Its fields, in order. |
 | `id` | string | Id. It never changes. |
+| `title` | string |  |
+
+### Inventory
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `collections` | list of string | Slugs of the content types. |
+| `files` | object | What files of other installations became here. |
+| `format` | integer |  |
+| `look` | object |  |
+| `site` | string |  |
+| `things` | list of [InventoryLine](#inventoryline) |  |
+| `version` | string | Version of Gesso. |
+
+### InventoryLine
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `draft` | string | Name for the content of the draft. |
+| `id` | string |  |
+| `kind` | string | One of `page`, `part`, `layout`, `form`. |
+| `live` (optional) | string | The same for what visitors see. Missing when they see nothing. |
+| `of` (optional) | string | Content type of a layout. |
+| `release` (optional) | string | The release that has it already. |
+| `revision` | integer |  |
+| `slug` (optional) | string | Address of a page. |
 | `title` | string |  |
 
 ### Item
@@ -1517,6 +1677,50 @@ What every refused request answers, after RFC 9457. More keys can be there.
 | `status` | integer |  |
 | `title` | string | Words of the status. |
 | `type` | string | `about:blank`. The code says what it is. |
+
+### Promotion
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `changed` | list of object |  |
+| `changed[].id` | string | |
+| `changed[].kind` | string | |
+| `changed[].made` | boolean | |
+| `changed[].title` | string | |
+| `id` | string or null | `null` after a check. |
+| `release` | object or null | `null` after a check. |
+| `seen` | list of [PromotionSeen](#promotionseen) |  |
+| `waitForApproval` | integer |  |
+
+### PromotionOnline
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `release` | [PromotionRelease](#promotionrelease) |  |
+| `site` | string or null |  |
+| `siteError` | string or null |  |
+
+### PromotionRelease
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `id` | string |  |
+| `name` | string |  |
+| `review` | string | One of `none`, `in_review`, `changes_requested`, `approved`. |
+| `state` | string | One of `open`, `planned`, `published`, `put_back`. |
+
+### PromotionSeen
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `id` | string |  |
+| `seen` | string |  |
+
+### PromotionUndone
+
+| Key | Type | What it is |
+| --- | --- | --- |
+| `stay` | list of string | Forms that stay, because somebody may have answered them. |
 
 ### Redirect
 

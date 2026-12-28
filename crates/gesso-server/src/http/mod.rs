@@ -393,6 +393,7 @@ pub fn editor_api_router(state: &AppState) -> Router<AppState> {
         .merge(crate::metrics::router())
         .merge(crate::seo::router())
         .merge(crate::publish::editor_routes())
+        .merge(crate::promote::routes::router())
         .merge(crate::templates::router())
         .merge(crate::template_files::router())
         .merge(crate::import::router(state))

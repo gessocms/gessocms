@@ -171,6 +171,10 @@ There is no release yet. This is what the first one will contain.
   releases, end dates, reviews that are due and drafts that are approved.
 - Changes and comments of others appear at once, on one connection for each tab
   that ends when nobody looks at the tab.
+- `gesso promote` compares two installations, says what is different, and brings
+  pages, parts, the menu and the design from one to the other after a yes: all of
+  it or nothing, as a release, with `gesso promote undo` as the way back. A key
+  needs the new scope `site:design` to bring a design.
 - Links to a draft for people without an account, who can comment if you want
   and point at the place they write about. One link to the whole site lists
   every draft that there is to look at.

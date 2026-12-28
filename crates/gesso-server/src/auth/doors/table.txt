@@ -233,6 +233,8 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 --         ++         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/pages/{target}/suggestions
 --         ++         ++         ++         ++         ++         ++         --         ++         --         GET /api/editor/people
 --         --         ++         ++         ++         ++         ++         --         ++         --         DELETE /api/editor/preview-links/{link}  asks
+--         --         --         ++         ++         ++         ++         --         oo         --         POST /api/editor/promotions/{id}/publish
+--         --         ++         ++         ++         ++         ++         --         oo         --         POST /api/editor/promotions/{id}/undo
 --         --         --         ++         ++         ++         ++         --         oo         --         POST /api/editor/publish/rebuild
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/publish/status  asks
 --         --         ++         ++         ++         ++         ++         --         oo         --         DELETE /api/editor/releases/{id}
@@ -420,6 +422,9 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 --         --         --         --         ++         ++         --         --         --         --         PUT /api/editor/sites/{site}/policy
 --         --         ++         ++         ++         ++         ++         --         ++         --         GET /api/editor/sites/{site}/preview-links  asks
 --         --         --         ++         ++         ++         ++         --         oo         --         POST /api/editor/sites/{site}/preview-links
+++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site}/promotion
+++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site}/promotion/{kind}/{id}
+--         --         ++         ++         ++         ++         ++         --         oo         --         POST /api/editor/sites/{site}/promotions
 --         ++         ++         ++         ++         ++         ++         --         oo         --         GET /api/editor/sites/{site}/releases
 --         --         ++         ++         ++         ++         ++         --         oo         --         POST /api/editor/sites/{site}/releases
 ++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site}/reminders

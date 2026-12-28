@@ -53,6 +53,7 @@ pub mod pages;
 pub mod parts;
 pub mod passwords;
 pub mod pending;
+pub mod promotions;
 pub mod published;
 pub mod redirects;
 pub mod releases;

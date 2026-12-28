@@ -281,3 +281,21 @@ export interface Redirect {
   target: { type: 'page' | 'item'; id: string } | null;
   createdAt: string | number;
 }
+
+export interface Manifest {
+  format: number;
+  version: string;
+  site: string;
+  things: { kind: 'page' | 'part' | 'layout' | 'form'; id: string; title: string; slug?: string; draft: string; live?: string; revision: number }[];
+  [more: string]: unknown;
+}
+
+export interface Promoted {
+  /** `null` after a check. */
+  id: string | null;
+  release: { id: string; name: string; state: string; review: string } | null;
+  changed: { id: string; kind: string; title: string; made: boolean }[];
+  /** Give it to `publish`, so that nothing goes online that changed since. */
+  seen: { id: string; seen: string }[];
+  waitForApproval: number;
+}

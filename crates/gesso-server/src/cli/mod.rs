@@ -1,10 +1,11 @@
-//! `gesso content`, `schema`, `media` and `types`: a site from the command
+//! `gesso content`, `schema`, `media`, `promote` and `types`: a site from the command
 //! line. Everything goes over the management API with a key, so it works with
 //! a site on another machine as with one here, and can do what the key can.
 
-mod api;
+pub(crate) mod api;
 mod content;
 mod media;
+pub(crate) mod promote;
 mod schema;
 #[cfg(test)]
 mod tests;
@@ -12,6 +13,7 @@ mod types;
 
 pub use content::ContentCommand;
 pub use media::MediaCommand;
+pub use promote::PromoteArgs;
 pub use schema::SchemaCommand;
 pub use types::TypesArgs;
 
@@ -74,6 +76,11 @@ pub async fn schema(args: SchemaArgs) -> Done {
 
 pub async fn media(args: MediaArgs) -> Done {
     say(&media::run(&Api::new(&args.site)?, args.command).await?)
+}
+
+pub async fn promote(args: PromoteArgs) -> Done {
+    let ask = |question: &str| ask(question);
+    say(&promote::run(args, &ask).await?)
 }
 
 pub async fn types(args: TypesArgs) -> Done {

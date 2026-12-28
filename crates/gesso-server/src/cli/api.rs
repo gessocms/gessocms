@@ -15,14 +15,14 @@ use url::Url;
 const TRIES: usize = 4;
 const MAX_WAIT: Duration = Duration::from_secs(30);
 
-pub(super) struct Api {
+pub(crate) struct Api {
     base: Url,
     key: String,
 }
 
 /// What the API refused, in its own words.
 #[derive(Debug)]
-pub(super) struct Refused {
+pub(crate) struct Refused {
     pub status: u16,
     pub body: Value,
 }
@@ -52,7 +52,7 @@ impl std::fmt::Display for Refused {
 impl std::error::Error for Refused {}
 
 /// An answer with the revision it is about.
-pub(super) struct Got {
+pub(crate) struct Got {
     pub body: Value,
     pub tag: Option<String>,
 }
@@ -65,7 +65,7 @@ impl Got {
 
 /// What goes with a request.
 #[derive(Default)]
-pub(super) struct With<'a> {
+pub(crate) struct With<'a> {
     pub query: &'a [(&'a str, String)],
     pub json: Option<&'a Value>,
     /// Another body, with its type.
@@ -160,6 +160,63 @@ impl Api {
         }
     }
 
+    /// Host and port, as people say which site it is.
+    pub fn host(&self) -> String {
+        let host = self.base.host_str().unwrap_or_default();
+        match self.base.port() {
+            Some(port) => format!("{host}:{port}"),
+            None => host.to_owned(),
+        }
+    }
+
+    /// A public file of the site, in pieces: an answer has a limit. The key does
+    /// not go along.
+    pub async fn file(&self, path: &str) -> Done<Vec<u8>> {
+        const PIECE: usize = 4 * 1024 * 1024;
+        let url = self
+            .base
+            .join(path)
+            .map_err(|_| "This file has no address.")?;
+        if url.origin() != self.base.origin() {
+            return Err("This file is at another address.".into());
+        }
+        let resolver = ResolverFor::feature(Feature::Bridge);
+        let mut out = Vec::new();
+        loop {
+            let part = format!("bytes={}-{}", out.len(), out.len() + PIECE - 1);
+            let headers = [("Range", part.as_str())];
+            let sent = send_with(
+                url.as_str(),
+                "GET",
+                &headers,
+                &[],
+                HostPolicy::Open,
+                true,
+                &resolver,
+                &DeployDial,
+            );
+            let reply = sent
+                .await
+                .map_err(|err| format!("Could not read {}: {err}", url.path()))?;
+            match reply.status {
+                // All of it, whatever was asked for.
+                200 if out.is_empty() => return Ok(reply.body),
+                206 if !reply.body.is_empty() => {
+                    let last = reply.body.len() < PIECE;
+                    out.extend(reply.body);
+                    if last {
+                        return Ok(out);
+                    }
+                }
+                // It ended with the piece before.
+                416 if !out.is_empty() => return Ok(out),
+                status => {
+                    return Err(format!("{} answered with status {status}.", url.path()).into())
+                }
+            }
+        }
+    }
+
     pub async fn get(&self, path: &[&str]) -> Done<Got> {
         self.ask("GET", path, With::default()).await
     }
@@ -190,7 +247,7 @@ fn read(reply: HttpReply) -> Done<Got> {
 }
 
 /// Whether the API said that there is no such thing.
-pub(super) fn is_missing(err: &(dyn std::error::Error + 'static)) -> bool {
+pub(crate) fn is_missing(err: &(dyn std::error::Error + 'static)) -> bool {
     err.downcast_ref::<Refused>()
         .is_some_and(|refused| refused.status == 404)
 }

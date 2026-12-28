@@ -112,10 +112,10 @@ test('every request is one that the API describes, and none is missing', async (
       else if (typeof value === 'object') await call(value);
       else if (/^all/.test(name) || name === 'items') continue;
       else if (name === 'schedule') await value('ID', '2030-01-01T09:00:00Z');
-      else if (name === 'list' || name === 'whoami' || name === 'status') await value();
+      else if (name === 'list' || name === 'whoami' || name === 'status' || name === 'manifest') await value();
       else if (/^(create|set)$/.test(name)) await value({});
       else if (name === 'get' && part === manage.menu) await value();
-      else await value('ID', /^(goBack|changeField|deleteField)$/.test(name) ? 'ID2' : {});
+      else await value('ID', /^(goBack|changeField|deleteField|read)$/.test(name) ? 'ID2' : {});
     }
   };
   await call(manage);
