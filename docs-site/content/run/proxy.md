@@ -189,7 +189,7 @@ server {
 
 ### Security headers and compression
 
-Each site gets its own Content-Security-Policy, worked out from what its pages use: the video and map players, the web font, the analytics services and the form address. A site that uses none of them allows nothing from outside. Gesso sends the policy itself when it serves the site at `/`. Everywhere else it comes from the `_headers` file in the published folder:
+Each site gets its own Content-Security-Policy, worked out from what its pages use: the video and map players, the web font, the analytics services, pictures from other websites and the form address. A site that uses none of them allows nothing from outside. Gesso sends the policy itself when it serves the site at `/`. Everywhere else it comes from the `_headers` file in the published folder:
 
 - **Cloudflare Pages and Netlify** read `_headers` by themselves, from the deploy adapters and from an uploaded folder.
 - **Caddy and nginx** do not. Write the headers into a file for them after a publish that adds an embed, a font or an analytics service, and reload. For Caddy:

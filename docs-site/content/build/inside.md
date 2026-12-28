@@ -187,4 +187,4 @@ Users have a unique `name`, an optional unique `email` (password sign-in), and a
 
 ## Security baseline
 
-Editor CSP with no `unsafe-inline` (canvas hashes only), a CSP per published site worked out from its content, CSRF on editor mutations, origin checks, per-IP rate limits, login lockout, AI egress allowlist, upload sniffing and re-encoding, SVG sanitization, encrypted AI keys, audit log. Import does not fetch remote URLs. How releases are built and signed is in [`docs/RELEASING.md`](https://github.com/gessocms/gessocms/blob/main/docs/RELEASING.md). See [Security](@/run/security.md).
+Editor CSP with no `unsafe-inline` (canvas hashes only), a CSP per published site worked out from its content, CSRF on editor mutations, origin checks, per-IP rate limits, login lockout, AI egress allowlist, upload sniffing and re-encoding, SVG sanitization, encrypted AI keys, audit log. An import fetches files only from hosts that a person confirmed, and only from public addresses. How releases are built and signed is in [`docs/RELEASING.md`](https://github.com/gessocms/gessocms/blob/main/docs/RELEASING.md). See [Security](@/run/security.md).

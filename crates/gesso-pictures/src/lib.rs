@@ -9,6 +9,8 @@
 //! except pixels: every output is produced by our own encoders, so EXIF, GPS,
 //! XMP, ICC and text chunks are gone.
 
+#![forbid(unsafe_code)]
+
 use image::codecs::gif::{GifDecoder, GifEncoder, Repeat};
 use image::codecs::jpeg::{JpegDecoder, JpegEncoder};
 use image::codecs::webp::{WebPDecoder, WebPEncoder};

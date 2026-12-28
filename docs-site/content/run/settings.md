@@ -23,7 +23,7 @@ Flags and env vars are equivalent unless noted. The Docker image sets the first 
 | `--site-rate-limit-burst` | `GESSO_SITE_RATE_LIMIT_BURST` | `4000` | Published pages, media and hosted forms, per IP. Separate from the editor. |
 | `--site-rate-limit-refill` | `GESSO_SITE_RATE_LIMIT_REFILL` | `1000` | Tokens added per IP per second for the published site. |
 | `--trusted-proxy` | `GESSO_TRUSTED_PROXY` | unset | Comma-separated IPs and CIDR ranges allowed to set `X-Forwarded-For`. |
-| `--metrics-token` | `GESSO_METRICS_TOKEN` | unset | Shared secret for `GET /metrics`. At least 16 characters when set. Never logged. Direct loopback scrapes (no forwarded-client headers) and owner sessions also work. |
+| `--metrics-token` | `GESSO_METRICS_TOKEN` | unset | Shared secret for `GET /metrics` and `GET /healthz/details`. At least 16 characters when set. Never logged. Direct loopback scrapes (no forwarded-client headers) and sessions of people who may change the settings also work. |
 | `--rp-id` | `GESSO_RP_ID` | `localhost` | WebAuthn relying-party ID for optional passkeys. Never taken from request headers. |
 | `--origin` | `GESSO_ORIGIN` | `http://localhost:4848` | Exact browser origin. `https` except localhost. No path. The editor answers only to this host name and to loopback names. When unset, the port follows a loopback `--addr`. |
 | `--media-max-bytes` | `GESSO_MEDIA_MAX_BYTES` | `26214400` | Largest image, in bytes. All three limits hold while a file is still arriving. |
