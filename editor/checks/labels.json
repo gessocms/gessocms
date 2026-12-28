@@ -2791,6 +2791,10 @@
     {
       "label": "Your requests",
       "means": "What this location asked head office for, with the answers."
+    },
+    {
+      "label": "Code from other services",
+      "means": "Settings: what an owner lets in from another service, for a page or for all of them."
     }
   ],
   "retired": [

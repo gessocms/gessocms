@@ -144,7 +144,7 @@ export const SETTINGS: Part[] = [
   { label: tabLabel('Team'), screens: ['Team', 'Preview links'].map((id) => tab(id)) },
   { label: t('pages.menu.ai'), screens: ['AI apps', 'AI settings'].map((id) => tab(id)) },
   { label: tabLabel('Marketplace'), screens: [tab('Marketplace')] },
-  { label: t('pages.menu.connections'), screens: ['Webhooks', 'Integrations', 'API keys', 'Mail', 'Other sites'].map((id) => tab(id)) },
+  { label: t('pages.menu.connections'), screens: ['Webhooks', 'Integrations', 'API keys', 'Mail', 'Other sites', 'Outside code'].map((id) => tab(id)) },
   ...['Import', 'Backups'].map((id) => ({ label: tabLabel(id), screens: [tab(id)] })),
   { label: tabLabel('Activity'), screens: ['Activity', 'Audit log'].map((id) => tab(id)) },
 ];

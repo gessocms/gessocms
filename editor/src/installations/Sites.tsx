@@ -68,7 +68,7 @@ function Add({ added, close }: { added: (name: string) => void; close: () => voi
         onInput={(e) => change({ url: e.currentTarget.value })} {...errors.at('url')} />
       {errors.note('url')}
     </label>
-    <label>{words.key}
+    <label>{words.apiKey}
       <Input class="plain" type="password" maxLength={200} autoComplete="off" value={value.key} disabled={busy}
         onInput={(e) => change({ key: e.currentTarget.value })} {...errors.at('key', 'site-key-hint')} />
       {errors.note('key')}
@@ -187,7 +187,7 @@ function Manage({ one, team, close, changed, gone }: {
         </label>)}
         <small>{words.peopleHint}</small>
       </fieldset>
-      <label>{one.asks ? words.newKey : words.key}
+      <label>{one.asks ? words.newKey : words.apiKey}
         <Input class="plain" type="password" maxLength={200} autoComplete="off" value={value.key} disabled={busy}
           onInput={(e) => change({ key: e.currentTarget.value })} {...errors.at('key', 'site-new-key')} />
         {errors.note('key')}

@@ -13,7 +13,7 @@ export const words = {
   adding: t('installations.words.adding'),
   name: t('installations.words.name'),
   address: t('installations.words.address_of_its_editor'),
-  key: 'API key of that site',
+  apiKey: t('installations.words.api_key_of_that_site'),
   keyHint: t('installations.words.make_it_there_under_settings'),
   cancel: t('installations.words.cancel'),
   open: t('installations.words.open'),

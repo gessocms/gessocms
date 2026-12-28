@@ -5793,6 +5793,10 @@
     "Changed another site on the list",
     "Cambió otro sitio de la lista"
   ],
+  "auditLogic.changed_what_comes_in_from": [
+    "Changed what comes in from other services",
+    "Cambió lo que entra de otros servicios"
+  ],
   "auditLogic.changes_asked_for_in_a": [
     "Changes asked for in a release",
     "Cambios pedidos en un lanzamiento"
@@ -8678,6 +8682,10 @@
   "settingsTabs.calendar": [
     "Calendar",
     "Calendario"
+  ],
+  "settingsTabs.code_from_other_services": [
+    "Code from other services",
+    "Código de otros servicios"
   ],
   "settingsTabs.collections": [
     "Content types",

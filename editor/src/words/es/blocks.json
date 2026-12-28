@@ -79,6 +79,10 @@
     "Add a column",
     "Añadir una columna"
   ],
+  "OwnFields.another_service": [
+    "Another service",
+    "Otro servicio"
+  ],
   "OwnFields.change": [
     "Change {name}",
     "Cambiar {name}"
@@ -110,6 +114,10 @@
   "OwnFields.content": [
     "Content",
     "Contenido"
+  ],
+  "OwnFields.could_not_load_the_code": [
+    "Could not load the code from other services.",
+    "No se pudo cargar el código de otros servicios."
   ],
   "OwnFields.couldnt_load_the_icons_open": [
     "Couldn’t load the icons. Open the page again to try once more.",
@@ -195,6 +203,10 @@
     "Meaning",
     "Significado"
   ],
+  "OwnFields.none": [
+    "None",
+    "Ninguno"
+  ],
   "OwnFields.nothing": [
     "Nothing",
     "Nada"
@@ -202,6 +214,10 @@
   "OwnFields.numbers": [
     "Numbers",
     "Números"
+  ],
+  "OwnFields.one_that_was_removed": [
+    "One that was removed",
+    "Uno que se quitó"
   ],
   "OwnFields.only_what_stands_in_its_section": [
     "Only the headings of its section",
@@ -286,6 +302,10 @@
   "OwnFields.video": [
     "Video",
     "Video"
+  ],
+  "OwnFields.visitors_do_not_see_this": [
+    "Visitors do not see this. An owner decides under Settings, Code from other services, what comes in.",
+    "Los visitantes no ven esto. Un propietario decide en Ajustes, Código de otros servicios, qué entra."
   ],
   "OwnFields.visitors_find_the_pages_that": [
     "Visitors find the pages that are online. Here it finds nothing yet.",

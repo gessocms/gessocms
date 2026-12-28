@@ -19,6 +19,10 @@
     "An owner opens Settings, then People, then Sessions and identity provider there, and enters these. The secret is shown only now.",
     "Lá, um proprietário abre Configurações, depois Pessoas, depois Sessões e provedor de identidade, e digita estes dados. O segredo só aparece agora."
   ],
+  "words.api_key_of_that_site": [
+    "API key of that site",
+    "Chave de API desse site"
+  ],
   "words.asking": [
     "Asking {name}",
     "Perguntando a {name}"

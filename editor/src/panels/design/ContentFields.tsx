@@ -24,6 +24,7 @@ import {
   applyWords,
   embedError,
   HEADING_LEVELS,
+  isCodeEmbed,
   isHeadingLevel,
   loadAllPages,
   pageHref,
@@ -337,7 +338,7 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | AddonNo
               }}
             />
           )}
-          {(!leads || !way || way === ADDRESS) && (
+          {(!leads || !way || way === ADDRESS) && !(node.kind === 'embed' && isCodeEmbed(node.props.href)) && (
             <label class="d-row">
               <span>{t('panels.design.ContentFields.address')}</span>
               <input

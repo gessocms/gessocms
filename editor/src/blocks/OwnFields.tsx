@@ -4,7 +4,7 @@ import { request } from '../api/request';
 import type { MediaItem } from '../media/api';
 import { loadMediaPicker } from '../media/load';
 import { embedOf } from '../canvas/embed';
-import { hrefError } from '../panels/design/content';
+import { hrefError, isCodeEmbed } from '../panels/design/content';
 import { host } from '../panels/design/host';
 import { can } from '../state/role';
 import { newNodeId } from '../layers/basics';
@@ -192,6 +192,40 @@ function Place({ node }: { node: Extract<OwnNode, { kind: 'embed' }> }) {
   );
 }
 
+/** What an owner let in from another service, by its name. Nothing is offered where nothing was let in. */
+function Outside({ node }: { node: Extract<OwnNode, { kind: 'embed' }> }) {
+  const site = host().useDoc((s) => s.page?.siteId) ?? '';
+  const code = useLoaded((signal) => request<{ on: boolean; embeds: { id: string; name: string }[] }>(`/sites/${encodeURIComponent(site)}/code`, { signal }), [site]);
+  const { href, text } = node.props;
+  const placed = isCodeEmbed(href);
+  const { on, embeds } = code.value ?? { on: false, embeds: [] };
+  if (code.error && placed) return <LoadError retry={code.reload}>{t('blocks.OwnFields.could_not_load_the_code')}</LoadError>;
+  if (!code.value || (!placed && !(on && embeds.length))) return null;
+  const known = embeds.find((one) => `code:${one.id}` === href);
+  const place = (next: string) => {
+    const one = embeds.find((each) => `code:${each.id}` === next);
+    // Its name is the title that visitors hear, until somebody writes another.
+    const named = text && text !== known?.name;
+    host().store.apply([
+      one ? { op: 'set', id: node.id, prop: 'href', value: next } : { op: 'unset', id: node.id, prop: 'href' },
+      ...(named ? [] : [one ? { op: 'set', id: node.id, prop: 'text', value: one.name } : { op: 'unset', id: node.id, prop: 'text' }]),
+    ] as Op[]);
+  };
+  return (
+    <>
+      <label class="d-row">
+        <span>{t('blocks.OwnFields.another_service')}</span>
+        <select class="g-select" data-doc-input value={placed ? href : ''} onChange={(e) => place(e.currentTarget.value)}>
+          <option value="">{t('blocks.OwnFields.none')}</option>
+          {placed && !known && <option value={href}>{t('blocks.OwnFields.one_that_was_removed')}</option>}
+          {embeds.map((one) => <option key={one.id} value={`code:${one.id}`}>{one.name}</option>)}
+        </select>
+      </label>
+      {placed && !(on && known) && <p class="d-note">{t('blocks.OwnFields.visitors_do_not_see_this')}</p>}
+    </>
+  );
+}
+
 /** What another site shows can wait until a visitor wants it. */
 function Ask({ node }: { node: Extract<OwnNode, { kind: 'embed' }> }) {
   return (
@@ -231,7 +265,7 @@ function Form({ node }: { node: Extract<OwnNode, { kind: 'form' }> }) {
 
 /** What somebody can say about such a block. Loaded on demand as `assets/ownFields.js`. */
 export function OwnFields({ node, canEdit }: { node: OwnNode; canEdit: boolean }) {
-  if (node.kind === 'embed') return <fieldset class="own-fields" disabled={!canEdit}><Place key={node.id} node={node} />{can('design') && node.props.href && <Ask node={node} />}</fieldset>;
+  if (node.kind === 'embed') return <fieldset class="own-fields" disabled={!canEdit}><Place key={node.id} node={node} />{can('design') && <Outside node={node} />}{can('design') && node.props.href && <Ask node={node} />}</fieldset>;
   return (
     <details class="d-sec" open>
       <summary>{t('blocks.OwnFields.content')}</summary>

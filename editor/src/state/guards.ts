@@ -8,7 +8,8 @@ export function isRecord(v: unknown): v is Record<string, unknown> {
 /** Same cap as `set_content` / `validateNode` so a loaded page cannot carry unbounded text. */
 export const MAX_STRING_LEN = 32 * 1024;
 
-const HREF = /^(https?:\/\/|mailto:|tel:|\/(?![/\\])|#)/i;
+/** With `code:` and an id: what an owner let in from another service. The server says where it may stand. */
+const HREF = /^(https?:\/\/|mailto:|tel:|code:\w{26}$|\/(?![/\\])|#)/i;
 const DATA_IMG = /^data:image\/(?:png|jpe?g|gif|webp);base64,[a-z0-9+/]+=*$/i;
 
 function isHref(v: unknown): v is string {

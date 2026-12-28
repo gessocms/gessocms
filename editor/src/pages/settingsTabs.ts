@@ -39,6 +39,7 @@ export const SETTINGS_TABS: Record<string, string> = {
   Mail: t('pages.settingsTabs.mail'),
   Webhooks: t('pages.settingsTabs.webhooks'),
   'Preview links': t('pages.settingsTabs.preview_links'),
+  'Outside code': t('pages.settingsTabs.code_from_other_services'),
   'Audit log': t('pages.settingsTabs.audit_log'),
   Backups: t('pages.settingsTabs.backups'),
 } satisfies Record<(typeof SETTINGS_SCREENS)[number], string>;
