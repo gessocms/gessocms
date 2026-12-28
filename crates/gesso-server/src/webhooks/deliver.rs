@@ -84,7 +84,7 @@ impl From<SsrfError> for DeliverError {
 impl From<gesso_db::DbError> for DeliverError {
     fn from(err: gesso_db::DbError) -> Self {
         match err {
-            gesso_db::DbError::Busy => Self::Busy,
+            gesso_db::DbError::Busy | gesso_db::DbError::Shut => Self::Busy,
             _ => Self::Db,
         }
     }

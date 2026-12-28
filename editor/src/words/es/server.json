@@ -420,6 +420,7 @@
   "Nothing of {1} is on the site yet. Visitors do not see its list until you publish some of it.": "Aún no hay nada de {1} en el sitio. Los visitantes no ven su lista hasta que publiques algo.",
   "Nothing of “{1}” is on the site in {2} yet. Visitors do not see its list until you publish some of it.": "Todavía no hay nada de “{1}” en el sitio en {2}. Los visitantes no ven la lista hasta que publiques algo de ella.",
   "Nothing on it has changed since it was published.": "No ha cambiado nada desde que se publicó.",
+  "Nothing was changed: a backup is being put in place. Try again in a few minutes.": "No se cambió nada: se está restaurando una copia de seguridad. Inténtalo de nuevo en unos minutos.",
   "Nothing was taken back. “{title}”: {why}": "No se deshizo nada. “{title}”: {why}",
   "Old addresses": "Direcciones antiguas",
   "On every page": "En todas las páginas",

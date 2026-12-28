@@ -7,11 +7,12 @@
 //! What was here is kept twice: as a new backup in the list, and in the folder
 //! that every restore leaves behind.
 
-use super::routes::{pack, require_owner};
+use super::routes::{pack_before, require_owner};
 use super::{archive_path, backups_dir};
 use crate::auth::{AuthUser, Proof};
 use crate::host::leave::Next;
 use crate::host::moving::{self, Stop};
+use crate::host::switch::Stopped;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use axum::extract::{DefaultBodyLimit, Request, State};
@@ -139,9 +140,15 @@ async fn restore(
             ApiError::internal().into_response()
         })?
         .map_err(|stop| Stop::said(stop).into_response())?;
+    // Nobody changes anything from here on, or it would be answered as saved and
+    // be in neither of the two.
+    let last = user.begin(&state.pool).await.map_err(|e| plain(e.into()))?;
+    let stopped = Stopped::after(&state, last).await;
+    let stopped = stopped.map_err(|e| plain(e.into()))?;
     // The state to come back to. Nothing was touched if there is no room for it.
-    let kept = pack(&state, &user, false, false).await.map_err(plain)?;
-    let next = slot.take().map(|arrived| Next::Install(Box::new(arrived)));
+    let kept = pack_before(&state, &user, &stopped).await.map_err(plain)?;
+    let next = slot.take();
+    let next = next.map(|arrived| Next::Install(Box::new(arrived), Some(stopped)));
     if !next.is_some_and(|next| state.leaving.leave(next)) {
         return Err(moving::busy().into_response());
     }

@@ -121,6 +121,17 @@ impl ApiError {
         }
     }
 
+    /// 503: a backup is about to take the place of all of this, see
+    /// [`crate::host::switch::Stopped`].
+    pub const fn restoring() -> Self {
+        Self {
+            status: StatusCode::SERVICE_UNAVAILABLE,
+            error: "read_only",
+            message:
+                "Nothing was changed: a backup is being put in place. Try again in a few minutes.",
+        }
+    }
+
     /// 507: the files here may not take more.
     pub const fn no_room(message: &'static str) -> Self {
         Self {
@@ -302,6 +313,7 @@ impl From<gesso_db::DbError> for ApiError {
                 tracing::warn!("a request waited too long for the database");
                 Self::database_busy()
             }
+            gesso_db::DbError::Shut => Self::restoring(),
             gesso_db::DbError::ApprovalRequired => Self::approval_required(),
             gesso_db::DbError::Conflict => Self::changed(),
             gesso_db::DbError::NotPublic => Self {

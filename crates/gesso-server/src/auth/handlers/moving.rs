@@ -79,7 +79,7 @@ pub(super) async fn settle(
         .map_err(Stop::said)?;
     let next = waiting
         .take()
-        .map(|arrived| Next::Install(Box::new(arrived)));
+        .map(|arrived| Next::Install(Box::new(arrived), None));
     if !next.is_some_and(|next| state.leaving.leave(next)) {
         return Err(moving::busy().into());
     }

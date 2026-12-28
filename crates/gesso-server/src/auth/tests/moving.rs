@@ -632,7 +632,7 @@ async fn a_server_that_does_not_start_with_what_came_goes_back_to_what_it_had() 
         assert_eq!(done.status, 202);
         let b = b
             .next_with(|next| {
-                let leave::Next::Install(arrived) = next else {
+                let leave::Next::Install(arrived, _) = next else {
                     panic!("something else was asked for")
                 };
                 std::fs::write(arrived.staged.key(), "zz").unwrap();
@@ -728,6 +728,104 @@ async fn an_owner_puts_a_backup_in_place_of_a_site_that_runs_and_goes_back() {
     site.lives_at(&a).await;
 }
 
+/// People go on saving while the backup before a restore is made. Whatever was
+/// answered as saved is in that backup, and the others hear why it was not.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn nothing_that_was_saved_is_missing_from_the_backup_before_a_restore() {
+    let one = tempfile::tempdir().unwrap();
+    let a = Server::open(one.path(), |_| {}).await;
+    let (site, mut owner) = Site::make(&a).await;
+    // Pages want a site with an id like any other.
+    a.run("UPDATE sites SET id = '01HSTVD10AAAAAAAAAAAAAAAAA'")
+        .await;
+    let old = with_a_backup(&a, &mut owner).await;
+    let look = json!({ "backup": old });
+    let report = owner.post(&format!("{RESTORE}/look"), look).await.body;
+    let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let writers = (0..6).map(|who| {
+        let (mut person, done) = (owner.clone(), done.clone());
+        tokio::spawn(async move {
+            let (mut saved, mut refused) = (Vec::new(), 0);
+            for nr in 0.. {
+                let slug = format!("page-{who}-{nr}");
+                let page = json!({ "title": slug, "slug": slug });
+                let reply = person.post("/api/editor/pages", page).await;
+                match reply.status.as_u16() {
+                    201 => saved.push(slug),
+                    503 => {
+                        assert_eq!(reply.body["error"], "read_only", "{:?}", reply.body);
+                        refused += 1;
+                    }
+                    other => panic!("{other} {:?}", reply.body),
+                }
+                if done.load(std::sync::atomic::Ordering::Relaxed) {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+            }
+            (saved, refused)
+        })
+    });
+    let writers: Vec<_> = writers.collect();
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    let ask = json!({ "id": report["id"], "proof": site.proof() });
+    let restored = owner.post(RESTORE, ask).await;
+    assert_eq!(restored.status, 202, "{:?}", restored.body);
+    // Between the answer and the end of the server, too.
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    done.store(true, std::sync::atomic::Ordering::Relaxed);
+    let (mut saved, mut refused) = (Vec::new(), 0);
+    for writer in writers {
+        let (theirs, not) = writer.await.unwrap();
+        saved.extend(theirs);
+        refused += not;
+    }
+    assert!(saved.len() > 5 && refused > 0, "{} {refused}", saved.len());
+
+    let a = a.next().await;
+    let mut owner = site.lives_at(&a).await;
+    let new = json!({ "title": "After", "slug": "after" });
+    let after = owner.post("/api/editor/pages", new).await;
+    assert_eq!(after.status, 201, "it is open again: {:?}", after.body);
+    let kept = restored.body["kept"].as_str().unwrap();
+    let archive = a.data().join(format!("backups/{kept}.tar.gz"));
+    let there = one.path().join("there");
+    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(
+        std::fs::File::open(archive).unwrap(),
+    ));
+    archive.unpack(&there).unwrap();
+    let file = gesso_db::Database::File(there.join("gesso.db"));
+    let pool = gesso_db::open::open(&file, false).await.unwrap();
+    let there: Vec<String> = sqlx::query_scalar("SELECT slug FROM pages")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    pool.close().await;
+    let missing: Vec<_> = saved.iter().filter(|slug| !there.contains(slug)).collect();
+    assert!(missing.is_empty(), "{missing:?}");
+}
+
+/// Without room for the backup nothing is put in place, and work goes on.
+#[tokio::test]
+async fn a_restore_that_cannot_begin_opens_the_site_again() {
+    let one = tempfile::tempdir().unwrap();
+    let a = Server::open(one.path(), |_| {}).await;
+    let (site, mut owner) = Site::make(&a).await;
+    // Pages want a site with an id like any other.
+    a.run("UPDATE sites SET id = '01HSTVD10AAAAAAAAAAAAAAAAA'")
+        .await;
+    let old = with_a_backup(&a, &mut owner).await;
+    let look = json!({ "backup": old });
+    let report = owner.post(&format!("{RESTORE}/look"), look).await.body;
+    let _taken = a.env.state.backup_slots.clone().try_acquire_owned();
+    let ask = json!({ "id": report["id"], "proof": site.proof() });
+    assert_eq!(owner.post(RESTORE, ask).await.status, 503);
+    let page = json!({ "title": "On", "slug": "on" });
+    let made = owner.post("/api/editor/pages", page).await;
+    assert_eq!(made.status, 201, "{:?}", made.body);
+    assert!(a.env.state.switch.now().told().is_none());
+}
+
 #[tokio::test]
 async fn a_backup_that_does_not_start_leaves_the_site_as_it_was_and_says_so() {
     let one = tempfile::tempdir().unwrap();
@@ -741,7 +839,7 @@ async fn a_backup_that_does_not_start_leaves_the_site_as_it_was_and_says_so() {
     assert_eq!(done.status, 202, "{:?}", done.body);
     let a = a
         .next_with(|next| {
-            let leave::Next::Install(arrived) = next else {
+            let leave::Next::Install(arrived, _) = next else {
                 panic!("something else was asked for")
             };
             std::fs::write(arrived.staged.key(), "zz").unwrap();

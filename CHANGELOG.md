@@ -235,7 +235,8 @@ There is no release yet. This is what the first one will contain.
   and backed up last, and how many drafts wait for a review.
 - Code from other services, such as a newsletter form, comments or a checkout. Off
   until an owner lets something in by name, with the hosts it may reach. It stands
-  in a frame that cannot read or change the page. Tested against stand-ins, not
+  in a frame that cannot read or change the page. Only an owner sees the code and
+  changes it. Tested against stand-ins, not
   with the real services.
 - `gesso promote` compares two installations, says what is different, and brings
   pages, parts, the menu and the design from one to the other after a yes: all of
@@ -305,7 +306,8 @@ There is no release yet. This is what the first one will contain.
   again.
 - **Restore a backup from the browser**: owners choose one of the list or a file under
   **Settings → Backups** and see what is in it. Gesso makes a backup of the present
-  state first, and puts everything back if it does not start with the old one. A
+  state first, which has everything that was saved until then, and puts everything
+  back if it does not start with the old one. A
   new, empty server takes a backup on its first screen.
 - **Close the site for a while**: nobody can change anything, or visitors see a
   notice. Also `gesso switch`.

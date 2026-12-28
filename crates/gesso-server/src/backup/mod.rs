@@ -365,8 +365,10 @@ async fn note_backup(database: &gesso_db::Database) {
         pool.close().await;
         Ok::<_, gesso_db::DbError>(())
     };
-    if let Err(error) = done.await {
-        tracing::warn!(%error, "could not write down when this backup was made");
+    match done.await {
+        // Whoever puts another one in place writes this down.
+        Ok(()) | Err(gesso_db::DbError::Shut) => {}
+        Err(error) => tracing::warn!(%error, "could not write down when this backup was made"),
     }
 }
 

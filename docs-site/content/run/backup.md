@@ -56,7 +56,7 @@ docker compose -f deploy/docker-compose.yml cp gesso:/data/backups ./
 1. **Open Settings, then Backups, and choose Restore… beside a backup**
    **Restore from a file…** takes one from your computer. Gesso shows what is in it before anything changes.
 2. **Choose Restore the whole site**
-   Only an owner can do this, with their password or passkey. The whole site goes back: what was changed since the backup is gone from it, also what others did meanwhile. First Gesso makes a backup of the site as it is now. It is in the same list, so you can go back.
+   Only an owner can do this, with their password or passkey. The whole site goes back: what was changed since the backup is gone from it, also what others did meanwhile. First Gesso makes a backup of the site as it is now. It is in the same list, so you can go back. From then on nothing can be saved: whoever tries reads that a backup is being put in place, and everything that was saved before is in that backup.
 3. **Sign in again**
    Gesso starts again, which can take some minutes on a large site. Until then nobody can work, and visitors may see an error for a moment. Everybody signs in with the password they had when the backup was made.
 

@@ -489,7 +489,9 @@ impl Work<'_> {
                         self.kept.insert(kept.id.clone(), kept);
                     }
                     Ok(None) => {}
-                    Err(Trouble::Db(error @ (DbError::Sqlx(_) | DbError::Busy))) => {
+                    Err(Trouble::Db(
+                        error @ (DbError::Sqlx(_) | DbError::Busy | DbError::Shut),
+                    )) => {
                         return Err(error.into());
                     }
                     Err(trouble) if last => self.failed_in(conn, one, &trouble).await?,
@@ -870,7 +872,9 @@ impl Work<'_> {
                 // belongs to the location from now on.
                 match pages::trash_in(conn, &id).await {
                     Ok(_) | Err(DbError::NotFound) => {}
-                    Err(error @ (DbError::Sqlx(_) | DbError::Busy)) => return Err(error.into()),
+                    Err(error @ (DbError::Sqlx(_) | DbError::Busy | DbError::Shut)) => {
+                        return Err(error.into())
+                    }
                     Err(_) => tracing::info!(id, "a shared part is in use and stays"),
                 }
             }

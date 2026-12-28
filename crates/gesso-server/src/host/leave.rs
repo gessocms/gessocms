@@ -4,6 +4,7 @@
 //! port.
 
 use super::moving::Arrived;
+use super::switch::Stopped;
 use crate::backup::restore::{self, Installed};
 use crate::backup::{erase, BackupError};
 use crate::config::{Config, Secret};
@@ -13,7 +14,8 @@ use tokio::sync::{watch, Notify};
 
 pub(crate) enum Next {
     /// Put the site that arrived, or an earlier state of this one, in place.
-    Install(Box<Arrived>),
+    /// Until then nothing here is changed any more.
+    Install(Box<Arrived>, Option<Stopped>),
     /// Delete everything. The token opens the first screen after that.
     Erase { token: Secret },
     /// Only start: what was in the way has gone.
@@ -87,7 +89,7 @@ pub(crate) async fn carry_out(config: &Config, next: Next) -> (Handed, Option<In
     closed(config).await;
     match next {
         Next::Again => {}
-        Next::Install(arrived) => match restore::install(config, arrived.staged).await {
+        Next::Install(arrived, _stopped) => match restore::install(config, arrived.staged).await {
             Ok(done) => {
                 tracing::info!("the backup is in place; starting with it");
                 installed = Some(done);
