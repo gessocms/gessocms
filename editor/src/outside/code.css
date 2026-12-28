@@ -1,6 +1,7 @@
 .outside .screen-body > form { display: grid; gap: var(--space-8); }
 .outside :is(p, fieldset) { margin: 0; }
 .outside fieldset { min-width: 0; }
+.outside p a { color: inherit; text-underline-offset: 3px; }
 .outside .outside-one { padding: var(--space-6); border: 1px solid var(--line); }
 .outside .settings-card > .outside-on { display: flex; align-items: center; gap: var(--space-3); font-weight: var(--medium); }
 .outside-none { color: var(--muted); }

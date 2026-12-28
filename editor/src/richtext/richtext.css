@@ -4,6 +4,8 @@
 .rt-label { color: var(--muted); }
 .rt-field > [role=alert] { color: var(--bad); font-size: var(--text-caption); }
 .rt--field { border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); box-shadow: var(--shadow-control); }
+/* A filled button of the text stands out from it in light and in dark colors. */
+.rt--field, .rt--full { --site-accent: var(--ink); --site-on-accent: var(--surface); }
 .rt--field:has(.rt-text:focus) { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
 .rt--field.is-invalid { border-color: var(--bad); }
 .rt--field.is-fixed { background: var(--bg); }
