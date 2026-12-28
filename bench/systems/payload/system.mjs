@@ -17,7 +17,7 @@ export default {
   async setup({ url, posts }) {
     // The user is made after the last post.
     let token;
-    await until(`${url}/api/posts?limit=1`, (text) => JSON.parse(text).totalDocs === posts.length);
+    await until(`${url}/api/posts?limit=1`, (text) => JSON.parse(text).totalDocs === posts.length, { limit: 3_600_000 });
     for (let i = 0; !token; i++) {
       try {
         ({ token } = (await ask(`${url}/api/users/login`, { body: { email: "bench@example.com", password: "only-for-this-benchmark" } })).json);
@@ -28,7 +28,8 @@ export default {
     }
     headers = { authorization: `JWT ${token}` };
     const { docs } = (await ask(`${url}/api/posts?limit=${posts.length}&select[slug]=true`)).json;
-    for (const item of docs) posts.find((p) => p.slug === item.slug).id = item.id;
+    const own = new Map(posts.map((p) => [p.slug, p]));
+    for (const item of docs) own.get(item.slug).id = item.id;
   },
 
   admin: {
@@ -38,6 +39,17 @@ export default {
     },
     open: (post) => `/admin/collections/posts/${post.id}`,
     ready: (page) => [page.locator('input[name="title"]'), page.locator('textarea[name="body"]')],
+  },
+
+  cannot: { website: "it has no website of its own" },
+  settings: [
+    "production build of Next.js, one process as it comes, PostgreSQL with the settings it comes with",
+    "slug and date have an index, and a post is asked for with pagination=false, which counts nothing",
+    "it has no cache for answers of its API",
+  ],
+
+  async add({ url, post }) {
+    await ask(`${url}/api/posts`, { body: { title: post.title, slug: post.slug, summary: post.summary, body: post.html, date: new Date().toISOString() }, headers });
   },
 
   async retitle({ url, post, title }) {

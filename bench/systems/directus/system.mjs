@@ -51,6 +51,18 @@ export default {
     ready: (page) => ["title", "body"].map((field) => page.locator(`[data-field="${field}"] :is(input, textarea)`)),
   },
 
+  cannot: { website: "it has no website of its own" },
+  settings: [
+    "CACHE_ENABLED, CACHE_AUTO_PURGE and CACHE_STORE=redis, as its deployment guide says",
+    "PRESSURE_LIMITER_ENABLED=false, or it answers 503 as soon as its process is busy",
+    "one process as it comes, PostgreSQL and Redis with the settings they come with",
+    "the address of a post is unique, so the database has an index for it",
+  ],
+
+  async add({ url, post }) {
+    await ask(`${url}/items/posts`, { body: { slug: post.slug, title: post.title, summary: post.summary, body: post.html, date: new Date().toISOString() }, headers });
+  },
+
   async retitle({ url, post, title }) {
     await ask(`${url}/items/posts/${post.id}`, { method: "PATCH", body: { title }, headers });
   },

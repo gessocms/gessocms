@@ -10,12 +10,17 @@ services:
     memswap_limit: 2g
     # Finds no other computer, so nothing leaves this one.
     dns: ["127.0.0.1"]
+    # Its admin asks there for a newer version. The name fails at once, or that waits five seconds.
+    extra_hosts: ["registry.npmjs.org:127.0.0.1"]
     environment:
       EMDASH_SITE_URL: http://localhost:4907
       BENCH_TOKEN: ec_pat_only-for-this-benchmark-only-for-this-bench
     volumes:
       - ../../out:/content:ro
       - data:/app/data
+    # Where Astro keeps who is signed in. In the image this folder belongs to root, and
+    # nobody could sign in.
+    tmpfs: ["/app/node_modules/.astro:mode=1777"]
     ports: ["127.0.0.1:4907:4321"]
 volumes:
   data:

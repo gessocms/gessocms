@@ -19,8 +19,13 @@ services:
     memswap_limit: 1536m
     # Finds no other computer, so nothing leaves this one.
     dns: ["127.0.0.1"]
+    environment:
+      # Half of the memory by itself, and a site with 10,000 posts may need more.
+      NODE_OPTIONS: --max-old-space-size=1280
     volumes:
-      - ../../out/astro:/content:ro
+      - ../../out/astro:/new:ro
+      - content:/content
       - pages:/out
 volumes:
+  content:
   pages:

@@ -21,8 +21,12 @@ services:
     cpuset: "0,1"
     mem_limit: 1536m
     memswap_limit: 1536m
+    # Finds no other computer, so nothing leaves this one.
+    dns: ["127.0.0.1"]
     volumes:
-      - ../../out/static:/site/content
+      - ../../out/static:/new:ro
+      - content:/site/content
       - pages:/out
 volumes:
+  content:
   pages:

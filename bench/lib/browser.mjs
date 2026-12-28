@@ -1,13 +1,42 @@
 // What a page weighs and how long the screen to change a post takes to open, in
 // a real browser. Needs playwright-core, which e2e/ has, and a Chromium.
 import { createRequire } from "node:module";
+import { sleep } from "./http.mjs";
+import { wire } from "./wire.mjs";
 
-export async function browse(executablePath, { system, url, post }) {
+/** The way between the browser and the server, for the second look at the editor. */
+export const LINE = { roundTripMs: 40, mbitPerSecond: 20 };
+
+/**
+ * Until each part can be seen, and a field has its text in it. Looks every 10 ms: the
+ * wait of Playwright looks only every half second after a while.
+ */
+async function seen(parts, limit = 60_000) {
+  const until = performance.now() + limit;
+  for (const part of parts) {
+    const one = part.filter({ visible: true }).first();
+    for (;;) {
+      const there = await one.evaluate((node) => !/^(INPUT|TEXTAREA)$/.test(node.tagName) || node.value !== "", undefined, { timeout: 1000 }).catch(() => false);
+      if (there) break;
+      if (performance.now() > until) throw new Error(`${part} is not there after ${limit / 1000} s`);
+      await sleep(10);
+    }
+  }
+}
+
+/**
+ * How long the screen to change a post takes, and with `pages` what the pages of the
+ * website weigh. With `line` all of it goes over one of 40 ms and 20 Mbit/s.
+ */
+export async function browse(executablePath, { system, url, post, pages = true, line = null }) {
   const { chromium } = createRequire(new URL("../../e2e/package.json", import.meta.url))("playwright-core");
   // Nothing leaves this computer, as the browser finds no other one. `route` of
   // Playwright could refuse them too, but it switches the cache of the browser off
   // and sends every request through this program first.
-  const browser = await chromium.launch({ executablePath, args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost"] });
+  const slow = line && (await wire({ ...line, port: Number(new URL(url).port) }));
+  // The address stays the same, so that a system takes the browser for the same one.
+  const rules = slow ? `MAP ${new URL(url).host} 127.0.0.1:${slow.port}, MAP * ~NOTFOUND` : "MAP * ~NOTFOUND, EXCLUDE localhost";
+  const browser = await chromium.launch({ executablePath, args: [`--host-resolver-rules=${rules}`] });
   // Another browser gives other times, and loads other files.
   const found = { chromium: browser.version() };
   try {
@@ -45,7 +74,7 @@ export async function browse(executablePath, { system, url, post }) {
       return { context, page, again, loaded: () => ({ ...structuredClone(sum), elsewhere: [...elsewhere] }) };
     };
 
-    if (system.website) {
+    if (system.website && pages) {
       for (const [name, path] of [["post", system.website.post(post)], ["list", system.website.list]]) {
         const { context, page, loaded } = await person();
         await page.goto(url + path, { waitUntil: "networkidle" });
@@ -56,6 +85,9 @@ export async function browse(executablePath, { system, url, post }) {
     if (system.admin) {
       const first = await person();
       await system.admin.enter(first.page, { url });
+      // Once before it is measured, as with every address: the server may have to load it.
+      await first.page.goto(url + system.admin.open(post), { waitUntil: "commit" });
+      await seen(system.admin.ready(first.page, post));
       const state = await first.context.storageState();
       await first.context.close();
 
@@ -64,7 +96,7 @@ export async function browse(executablePath, { system, url, post }) {
       const open = async () => {
         const from = performance.now();
         await page.goto(url + system.admin.open(post), { waitUntil: "commit" });
-        await Promise.all(system.admin.ready(page, post).map((part) => part.filter({ visible: true }).first().waitFor({ timeout: 60_000 })));
+        await seen(system.admin.ready(page, post));
         return Math.round(performance.now() - from);
       };
       const firstMs = await open();
@@ -80,5 +112,6 @@ export async function browse(executablePath, { system, url, post }) {
     return found;
   } finally {
     await browser.close();
+    slow?.close();
   }
 }

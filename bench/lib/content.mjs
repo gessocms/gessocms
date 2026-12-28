@@ -4,6 +4,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 
 export const POSTS = 500;
+const DAY = 86_400_000;
 export const LIST = 10;
 
 const SYLLABLES = "ba be bi bo da de di do fa fe fi ga go ka ke ki ko la le li lo ma me mi mo na ne ni no pa pe pi ra re ri ro sa se si so ta te ti to va ve vi vo".split(" ");
@@ -18,7 +19,8 @@ function numbers(seed) {
   };
 }
 
-export function posts(count = POSTS) {
+/** `more` are further ones, which come online while the systems are measured. */
+export function posts(count = POSTS, more = 0) {
   const next = numbers(4848);
   const pick = (n) => Math.floor(next() * n);
   const words = Array.from({ length: 1200 }, () =>
@@ -29,8 +31,12 @@ export function posts(count = POSTS) {
   };
   const paragraph = () => Array.from({ length: 3 + pick(4) }, () => `${sentence(6, 18)}.`).join(" ");
   const start = Date.UTC(2024, 0, 1, 9);
-  return Array.from({ length: count }, (_, i) => {
-    const number = String(i + 1).padStart(4, "0");
+  // One a day, or more often: none may lie in the future, where some systems hide it.
+  const step = Math.min(DAY, Math.floor((900 * DAY) / count));
+  // Sorting by title is sorting by number, also with those that come later.
+  const digits = Math.max(4, String(count + 1000).length);
+  return Array.from({ length: count + more }, (_, i) => {
+    const number = String(i + 1).padStart(digits, "0");
     const blocks = [];
     for (let part = 0; part < 4; part++) {
       if (part) blocks.push({ kind: "h2", text: sentence(2, 5) });
@@ -43,17 +49,18 @@ export function posts(count = POSTS) {
       slug: `post-${number}`,
       title: `Post ${number} ${sentence(3, 7)}`,
       summary: `${sentence(10, 20)}.`,
-      date: new Date(start + i * 86_400_000).toISOString(),
+      date: new Date(start + i * step).toISOString(),
       blocks,
       html: blocks.map((b) => `<${b.kind}>${b.text}</${b.kind}>`).join("\n"),
     };
   });
 }
 
-/** Write what the setups read. Returns the posts. */
-export function write(folder) {
+/** Write what the setups read. Returns the posts, and those that come later. */
+export function write(folder, count, more) {
   mkdirSync(folder, { recursive: true });
-  const all = posts();
-  writeFileSync(`${folder}/posts.json`, JSON.stringify(all));
-  return all;
+  const all = posts(count, more);
+  const first = all.slice(0, count);
+  writeFileSync(`${folder}/posts.json`, JSON.stringify(first));
+  return { first, later: all.slice(count) };
 }

@@ -32,6 +32,20 @@ const system = {
     ready: (page, post) => [post.title, `End of post ${post.number}.`].map((text) => page.frameLocator('iframe[name="editor-canvas"]').getByText(text)),
   },
 
+  settings: [
+    "opcache with the settings that the image of WordPress recommends (opcache-recommended.ini)",
+    "PHP-FPM with 12 processes instead of 5, behind nginx with one process for each core and gzip",
+    "the database with the settings it comes with",
+    "no page cache and no object cache: WordPress has neither without a plugin. See the setups with a cache",
+  ],
+
+  async add({ url, post }) {
+    const content = post.blocks.map((b) => (b.kind === "h2"
+      ? `<!-- wp:heading -->\n<h2 class="wp-block-heading">${b.text}</h2>\n<!-- /wp:heading -->`
+      : `<!-- wp:paragraph -->\n<p>${b.text}</p>\n<!-- /wp:paragraph -->`)).join("\n\n");
+    await ask(`${url}/wp-json/wp/v2/posts`, { body: { title: post.title, slug: post.slug, excerpt: post.summary, content, status: "publish" }, headers: { authorization: this.auth } });
+  },
+
   async retitle({ url, post, title }) {
     await ask(`${url}/wp-json/wp/v2/posts/${post.id}`, { body: { title }, headers: { authorization: this.auth } });
   },

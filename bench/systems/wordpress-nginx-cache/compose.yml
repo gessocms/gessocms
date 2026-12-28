@@ -1,0 +1,27 @@
+# The WordPress of ../wordpress with the page cache that nginx has itself, which needs
+# no plugin from elsewhere. After https://developer.wordpress.org/advanced-administration/server/web-server/nginx/
+name: bench-wordpress-nginx-cache
+services:
+  web:
+    extends: { file: ../wordpress/compose.yml, service: web }
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - files:/var/www/html:ro
+    # More than without a cache, as the kernel keeps its files in memory, and as much less
+    # for PHP, which has less to do.
+    mem_limit: 384m
+    memswap_limit: 384m
+    ports: !override ["127.0.0.1:4911:80"]
+  php:
+    extends: { file: ../wordpress/compose.yml, service: php }
+    mem_limit: 896m
+    memswap_limit: 896m
+    volumes:
+      - ./refresh.php:/var/www/html/wp-content/mu-plugins/refresh.php:ro
+  cli:
+    extends: { file: ../wordpress/compose.yml, service: cli }
+  db:
+    extends: { file: ../wordpress/compose.yml, service: db }
+volumes:
+  files:
+  data:

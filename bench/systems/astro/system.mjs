@@ -24,12 +24,24 @@ export default {
     for (const p of posts) file(p, p.title);
   },
 
+  cannot: { api: "it has no content API", admin: "nobody can edit in a browser" },
+  settings: [
+    "nginx sends files that are compressed already (gzip_static), with one process for each core",
+    "the whole site is built again beside the old one after each change, and then switched at once",
+    "Node may use 1,280 of the 1,536 MB of the container that builds",
+  ],
+
   async setup({ exec }) {
     exec("build", "publish");
   },
 
-  async retitle({ post, title, exec }) {
+  retitle({ post, title, order }) {
     file(post, title);
-    exec("build", "publish");
+    return order("build", `publish ${post.slug}.md`);
+  },
+
+  add({ post, order }) {
+    file({ ...post, date: new Date().toISOString() }, post.title);
+    return order("build", `publish ${post.slug}.md`);
   },
 };

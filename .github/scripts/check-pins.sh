@@ -18,18 +18,18 @@ while IFS=: read -r file line text; do
 done < <(grep -rnE '^[[:space:]]*(- )?uses:' .github/workflows)
 
 while IFS=: read -r file line text; do
-  # An earlier stage of the same file, or an image that is built here.
-  [[ "$text" =~ (gessocms/gessocms|gesso:|bench/[a-z-]+:|\$\{) ]] && continue
+  # An earlier stage of the same file, an image that is built here, or none at all.
+  [[ "$text" =~ (gessocms/gessocms|gesso:|bench/[a-z-]+:|\$\{|FROM[[:space:]]+scratch$) ]] && continue
   [[ "$text" == *"@sha256:"* ]] || complain "${file}:${line}: name the image by its digest"
 done < <(
-  find Dockerfile deploy bench \( -name '*.y*ml' -o -name 'Dockerfile*' -o -name '*.Dockerfile' \) -not -path '*/node_modules/*' -print0 2>/dev/null |
+  find Dockerfile deploy bench \( -name '*.y*ml' -o -name 'Dockerfile*' -o -name '*.Dockerfile' \) -not -path '*/node_modules/*' -not -path 'bench/out/*' -print0 2>/dev/null |
     xargs -0 grep -nHE '^[[:space:]]*(image:|FROM )'
 )
 
 while IFS=: read -r file line text; do
   [[ "$text" == *"@sha256:"* ]] || complain "${file}:${line}: leave the syntax line out, or name the image by its digest"
 done < <(
-  find Dockerfile deploy bench \( -name 'Dockerfile*' -o -name '*.Dockerfile' \) -not -path '*/node_modules/*' -print0 2>/dev/null |
+  find Dockerfile deploy bench \( -name 'Dockerfile*' -o -name '*.Dockerfile' \) -not -path '*/node_modules/*' -not -path 'bench/out/*' -print0 2>/dev/null |
     xargs -0 grep -niHE '^#[[:space:]]*syntax[[:space:]]*='
 )
 

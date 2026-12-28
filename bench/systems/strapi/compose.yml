@@ -11,6 +11,8 @@ services:
     mem_limit: 1280m
     memswap_limit: 1280m
     dns: *alone
+    # Its admin asks there for a newer version. The name fails at once, or that waits five seconds.
+    extra_hosts: ["registry.npmjs.org:127.0.0.1"]
     environment:
       DATABASE_HOST: db
       APP_KEYS: only-for-this-benchmark-a,only-for-this-benchmark-b

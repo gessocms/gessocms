@@ -32,15 +32,15 @@ export default {
       if (items.length) await api(`/collections/${id(slug)}/items/bulk`, { action: "trash", ids: items.map((i) => i.id), detach: true });
     }
     collection = id("posts");
-    const ids = [];
     await each(posts, 4, async (p) => {
       const item = await api(`/collections/${id("posts")}/items`, {
         slug: p.slug,
         data: { title: p.title, summary: p.summary, body: p.html },
       });
-      ids.push(item.id);
       p.id = item.id;
     });
+    // In this order, as the list shows the newest first.
+    const ids = posts.map((p) => p.id);
     for (let i = 0; i < ids.length; i += 100) {
       await api(`/collections/${id("posts")}/items/bulk`, { action: "publish", ids: ids.slice(i, i + 100) });
     }
@@ -59,6 +59,17 @@ export default {
     },
     open: (post) => `/editor/?item=${post.id}`,
     ready: (page, post) => [page.getByRole("textbox", { name: "Title" }), page.getByText(`End of post ${post.number}.`)],
+  },
+
+  settings: [
+    "limits on requests from one address are off (GESSO_*RATE_LIMIT_*), as all come from one here",
+    "everything else as it comes: finished pages in files, every save on the drive before the answer (synchronous=FULL)",
+  ],
+
+  // What the button "Publish" does for a new post.
+  async add({ post }) {
+    const { id } = await api(`/collections/${collection}/items`, { slug: post.slug, data: { title: post.title, summary: post.summary, body: post.html } });
+    await api(`/collections/${collection}/items/bulk`, { action: "publish", ids: [id] });
   },
 
   async retitle({ post, title }) {

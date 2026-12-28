@@ -59,6 +59,19 @@ const system = {
     ready: (page, post) => [page.getByLabel("Post title"), page.getByText(`End of post ${post.number}.`)],
   },
 
+  settings: [
+    "NODE_ENV=production, which its image sets, one process as it comes",
+    "MySQL 8 with the settings it comes with, the only database it supports for production",
+    "no server in front: its documentation puts Caddy or nginx there for https, without a cache",
+    "limits on sign-ins do not matter here, and each request writes no line (logging__level=error)",
+  ],
+
+  async add({ post }) {
+    await admin("/posts/?source=html", {
+      posts: [{ title: post.title, slug: post.slug, custom_excerpt: post.summary.slice(0, 300), html: post.html, status: "published" }],
+    });
+  },
+
   async retitle({ post, title }) {
     const { posts: [now] } = await admin(`/posts/${post.id}/?fields=updated_at`);
     await admin(`/posts/${post.id}/`, { posts: [{ title, updated_at: now.updated_at }] }, "PUT");

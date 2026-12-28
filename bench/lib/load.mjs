@@ -3,6 +3,8 @@
 //   node load.mjs '{"host":"web","port":80,"name":"localhost","paths":["/"],
 //                   "seconds":10,"connections":32,"rate":200}'
 //
+// Or the same on standard input: thousands of paths are too long for a command.
+//
 // "ask" adds lines to each request, by path: {"/": "If-None-Match: \"a\""}.
 //
 // With a rate, requests start when they are due, whether or not earlier ones are
@@ -11,6 +13,7 @@
 // an answer, which shows the most a system can do. "threads" shares that work.
 //
 // Only good answers count as answers per second: refusing is quick.
+import { readFileSync } from "node:fs";
 import net from "node:net";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -23,6 +26,8 @@ class Connection {
   constructor(options, done) {
     this.options = options;
     this.done = done;
+    this.askedAgain = 0;
+    this.opened = new Promise((resolve) => (this.ready = resolve));
     this.open();
   }
 
@@ -31,25 +36,37 @@ class Connection {
     this.size = 0;
     this.need = null;
     this.busy = null;
-    this.answers = 0;
+    // Open, with nothing on the way: the server may have closed it by now.
+    this.unused = false;
     const socket = net.connect({ host: this.options.host, port: this.options.port, noDelay: true });
     this.socket = socket;
+    socket.on("connect", () => {
+      if (this.socket === socket && !this.busy) this.unused = true;
+      this.ready();
+    });
     socket.on("data", (chunk) => this.socket === socket && this.read(chunk));
     socket.on("error", () => {});
     socket.on("close", () => {
+      this.ready();
       if (this.closed || this.socket !== socket) return;
       const lost = this.busy;
-      // A server may close a connection it has used before at any time. A browser
-      // asks again then, and so does this. The clock goes on.
-      const again = lost && this.answers > 0 && this.size === 0;
+      // A server may close a connection that nobody uses at any time, also in the
+      // moment in which it is asked, and whether or not it ever answered on it. A
+      // browser asks again then, on a new connection, and so does this. The clock goes
+      // on. When a new connection ends without an answer too, that is a failure.
+      const again = lost?.onUnused && this.size === 0;
       this.open();
-      if (again) this.send(lost.path, lost.due);
+      if (again) {
+        this.askedAgain++;
+        this.send(lost.path, lost.due);
+      }
       else if (lost) this.done(this, { ...lost, status: 0, bytes: 0 });
     });
   }
 
   send(path, due) {
-    this.busy = { due, path };
+    this.busy = { due, path, onUnused: this.unused };
+    this.unused = false;
     const more = this.options.ask?.[path];
     this.socket.write(`GET ${path} HTTP/1.1\r\nHost: ${this.options.name}\r\nAccept: text/html,application/json;q=0.9,*/*;q=0.8\r\nAccept-Encoding: gzip\r\nUser-Agent: bench\r\n${more ? `${more}\r\n` : ""}\r\n`);
   }
@@ -83,7 +100,7 @@ class Connection {
     this.parts = [];
     this.size = 0;
     this.need = null;
-    this.answers++;
+    this.unused = true;
     if (this.closing) {
       const old = this.socket;
       this.open();
@@ -133,6 +150,7 @@ async function part(options) {
     }
   };
   const all = Array.from({ length: connections }, () => new Connection(options, done));
+  await Promise.all(all.map((connection) => connection.opened));
   const before = performance.eventLoopUtilization();
   const start = performance.now();
   const until = start + seconds * 1000;
@@ -166,7 +184,7 @@ async function part(options) {
   const patience = performance.now() + 5000;
   while (times.length < sent && performance.now() < patience) await new Promise((r) => setTimeout(r, 20));
   for (const connection of all) connection.close();
-  return { times: Float64Array.from(times), statuses, bytes, sent, answered, busy };
+  return { times: Float64Array.from(times), statuses, bytes, sent, answered, busy, askedAgain: all.reduce((n, c) => n + c.askedAgain, 0) };
 }
 
 export async function load({ connections = 32, rate = null, threads = 1, ...options }) {
@@ -199,6 +217,8 @@ export async function load({ connections = 32, rate = null, threads = 1, ...opti
     bytesPerAnswer: Math.round(sum((p) => p.bytes) / Math.max(1, count)),
     failed: sent - count + Object.entries(statuses).reduce((total, [status, n]) => total + (good(Number(status)) ? 0 : n), 0),
     statuses,
+    // Connections that the server had closed while nobody used them.
+    askedAgain: sum((p) => p.askedAgain),
     // Above 0.8 the generator is the limit, and the system could do more.
     generatorBusy: Number(Math.max(...parts.map((p) => p.busy)).toFixed(2)),
   };
@@ -207,5 +227,5 @@ export async function load({ connections = 32, rate = null, threads = 1, ...opti
 if (!isMainThread && workerData?.load) {
   parentPort.postMessage(await part(workerData.load));
 } else if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  console.log(JSON.stringify(await load(JSON.parse(process.argv[2]))));
+  console.log(JSON.stringify(await load(JSON.parse(process.argv[2] ?? readFileSync(0, "utf8")))));
 }
