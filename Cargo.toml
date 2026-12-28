@@ -185,6 +185,12 @@ tower.opt-level = 3
 [profile.bench]
 lto = "thin"
 
+# A trace still says file and line. All the rest is for a debugger, and cost a
+# quarter of the disk and a tenth of the processor time of a first build. To look
+# at variables: CARGO_PROFILE_DEV_DEBUG=full cargo build
+[profile.dev]
+debug = "line-tables-only"
+
 # Tests hash passwords as strongly as the server does, work on real pictures and
 # ask a real database. Built without optimization, that took most of their time.
 [profile.dev.package]
