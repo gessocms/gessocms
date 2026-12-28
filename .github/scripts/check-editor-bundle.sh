@@ -661,7 +661,8 @@ declare -A ON_DEMAND=(
   # more about suggestions and names their places (0.7 KB).
   # The log that it shares names keys, releases, roles, languages and add-ons (0.5 KB).
   # Shares the names of all events, those of locations and a brand network too (0.4 KB).
-  ["${DIST}/assets/host.js"]="${HOST_BUDGET_BYTES:-16256}"
+  # The same names for what came from another installation and for preview addresses.
+  ["${DIST}/assets/host.js"]="${HOST_BUDGET_BYTES:-16288}"
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-10112}"
   # Publishing asks for approval or a reason, and says when the draft changed. A new page can be
   # drafted by the AI (0.3 KB).
