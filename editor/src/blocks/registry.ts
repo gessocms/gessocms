@@ -4,6 +4,7 @@
  */
 import { blocks, props } from 'virtual:blocks';
 import type { Node } from '../state/types';
+import { t } from '../words';
 
 export type PropType =
   | 'text'
@@ -89,8 +90,10 @@ export function blockName(kind: string): string {
   return blockOf(kind)?.name ?? kind;
 }
 
-/** The name of what a block shows, where one kind shows several things: a map, a film, a booking calendar, or what an add-on brings. */
+/** The name of what a block shows, where one kind shows several things: a map, a film, a newsletter from another service, or what an add-on brings. */
 export function shownName({ kind, props }: Pick<Node, 'kind' | 'props'>): string | undefined {
-  const { shows, block } = props as { shows?: string; block?: string };
+  const { shows, block, href, text } = props as Record<string, string | undefined>;
+  // What an owner let in. It has the name that the owner gave it.
+  if (kind === 'embed' && href?.startsWith('code:')) return text || t('blocks.addons.from_another_service');
   return blockOf(kind)?.called?.[shows ?? block!];
 }

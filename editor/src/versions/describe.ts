@@ -1,5 +1,5 @@
 import styles from 'virtual:style-words';
-import { blockName } from '../blocks/registry';
+import { blockName, shownName } from '../blocks/registry';
 import { calledIn, repeats } from '../layers/called';
 import { nodeLabel } from '../layers/label';
 import { ownText } from '../parts/ownText';
@@ -262,7 +262,7 @@ export function describeBlocks(live: Node, draft: Node, named: Record<string, st
     const box = parent === null ? undefined : boxes.get(parent);
     const of = entries.get(node.id);
     const title = node.kind === 'page' ? t('versions.describe.the_whole_page')
-      : of && kind === 'edited' ? (/^(heading|text)$/.test(node.kind) ? of : `${of} · ${blockName(node.kind)}`) : sentence(short(called(node, box)));
+      : of && kind === 'edited' ? (/^(heading|text)$/.test(node.kind) || shownName(node) === of ? of : `${of} · ${shownName(node) ?? blockName(node.kind)}`) : sentence(short(called(node, box)));
     if (kind === 'added' || kind === 'removed') {
       if (parent !== null && whole.has(parent)) continue;
       const text = allText(node);
