@@ -54,6 +54,19 @@ it('asks for the language of a new site, shows the examples in it, and says when
   expect(sent).toMatchObject({ title: 'Flores Lucía', starter: 'blank', lang: 'es' });
 });
 
+it('says itself that a site needs a name, instead of the browser', async () => {
+  answers = { '/api/editor/sites': { sites: [] } };
+  await act(() => render(<Dashboard />, host));
+  await vi.waitFor(() => expect(host.querySelector('.first-site')).not.toBeNull());
+  expect(host.querySelector('form')!.noValidate).toBe(true);
+  await act(async () => { host.querySelector('form')!.requestSubmit(); });
+  const name = host.querySelector<HTMLInputElement>('.first-site input')!;
+  expect(name.getAttribute('aria-invalid')).toBe('true');
+  expect(document.getElementById(name.getAttribute('aria-describedby')!)!.textContent).toBe('Site name is required.');
+  expect(document.activeElement).toBe(name);
+  expect(sent).toBeUndefined();
+});
+
 it('says that a site is still marked as English, until somebody has chosen', async () => {
   const none = { links: [], menu: [], ours: [], around: [], lists: [] };
   answers = { '/api/editor/sites/s/reminders': { ...none, noLanguage: true } };

@@ -119,7 +119,7 @@ function FirstSite() {
     if (id === SHOP) requestAnimationFrame(() => asked.current?.scrollIntoView({ block: 'nearest' }));
   };
   return (
-    <form onSubmit={create}>
+    <form onSubmit={create} noValidate>
       <div class="first-site">
         <div>
           <h1>{t('pages.Dashboard.create_your_first_site')}</h1>
