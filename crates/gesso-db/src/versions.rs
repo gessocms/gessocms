@@ -11,6 +11,7 @@ use crate::revisions::{self, Author, Base, Clash};
 use crate::rights::{Because, Right};
 use crate::sessions::Asked;
 use crate::targets::Doc;
+use crate::together::Dropped;
 use crate::{audit, clamp_limit, now_ms, DbError};
 use gesso_core::content::{
     new_id, Target, TargetKind, ValidationError, Version, VersionKind, VersionSummary,
@@ -384,6 +385,9 @@ pub const BEFORE_BULK: &str = "Before a bulk change";
 pub const BEFORE_RESTORE: &str = "Before a restore";
 pub const BEFORE_SUGGESTION: &str = "Before a suggestion was kept";
 pub const BEFORE_LIVE: &str = "Before going back to what is live";
+/// The version of somebody who wrote at the same time as another person, and
+/// was not chosen.
+pub const NOT_CHOSEN: &str = "Not chosen when two people changed the same";
 
 /// Keep the draft as it is now, before something replaces it, and return the
 /// version that holds it. Nothing is added when the newest one holds the same.
@@ -397,6 +401,45 @@ pub async fn safety_in(
     let doc = Doc::get_in_site(conn, site_id, target)
         .await?
         .ok_or(DbError::NotFound)?;
+    let (id, new) = keep_aside_in(conn, &doc, author_id, name).await?;
+    if new {
+        name_authors_in(conn, target, &id).await?;
+    }
+    Ok(id)
+}
+
+/// Keep the version that lost when two people changed the same: the draft
+/// `doc` as it is, or with the edits of `author` that are given up.
+pub(crate) async fn not_chosen_in(
+    conn: &mut SqliteConnection,
+    doc: &Doc,
+    dropped: Dropped,
+    author: Option<&str>,
+) -> Result<(), DbError> {
+    let Dropped::Ours(patch) = dropped else {
+        let (site, target) = (doc.site_id(), doc.target());
+        let by = revisions::head_in(conn, &target).await?.user;
+        safety_in(conn, site, &target, by.as_deref(), NOT_CHOSEN).await?;
+        return Ok(());
+    };
+    let mut ours = doc.clone();
+    // Written in a block that is gone, or not to be stored at all: then there
+    // is nothing to go back to.
+    if ours.apply(&patch).is_err() {
+        return Ok(());
+    }
+    keep_aside_in(conn, &ours, author, NOT_CHOSEN).await?;
+    Ok(())
+}
+
+/// Store what `doc` says as a safety copy, and say whether it is a new one.
+async fn keep_aside_in(
+    conn: &mut SqliteConnection,
+    doc: &Doc,
+    author_id: Option<&str>,
+    name: &str,
+) -> Result<(String, bool), DbError> {
+    let target = &doc.target();
     let snapshot = doc.snapshot();
     let last: Option<(String, i64, String)> = sqlx::query_as(
         "SELECT snapshot_json, created_at, id FROM versions WHERE target_id = ?
@@ -406,11 +449,11 @@ pub async fn safety_in(
     .fetch_optional(&mut *conn)
     .await?;
     if let Some((_, _, id)) = (last.as_ref()).filter(|(last, ..)| same(last, &snapshot)) {
-        return Ok(id.clone());
+        return Ok((id.clone(), false));
     }
     let version = Version {
         id: new_id(),
-        site_id: site_id.to_owned(),
+        site_id: doc.site_id().to_owned(),
         target_kind: target.kind,
         target_id: target.id.clone(),
         kind: VersionKind::Safety,
@@ -421,9 +464,8 @@ pub async fn safety_in(
     };
     version.validate()?;
     insert(conn, &version).await?;
-    name_authors_in(conn, target, &version.id).await?;
     thin_out(conn, target, VersionKind::Safety, MAX_SAFETY).await?;
-    Ok(version.id)
+    Ok((version.id, true))
 }
 
 /// Note in a copy of the draft whose text it holds that visitors do not see.
@@ -926,10 +968,9 @@ async fn bring_back(
     if revisions::behind_in(&mut tx, target, &seen).await? {
         let head = revisions::head_in(&mut tx, target).await?;
         return Err(SaveError::Clash(Clash {
-            overlaps: Vec::new(),
-            differences: Vec::new(),
             by: head.name,
             by_user: head.user,
+            ..Clash::default()
         }));
     }
     let version = get_for(&mut tx, site_id, target, version_id)

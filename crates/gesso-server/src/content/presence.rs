@@ -13,14 +13,16 @@ use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::content::Target;
+use gesso_core::paragraphs::Was;
 use gesso_core::reach::Reach;
 use gesso_db::changes::SaveError;
 pub(crate) use gesso_db::revisions::Head;
 use gesso_db::revisions::{self, Clash};
+use gesso_db::together::Written;
 use gesso_db::{own_roles, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -34,6 +36,9 @@ pub(crate) struct Tab {
     user: String,
     name: String,
     at: Instant,
+    /// Where the cursor is, as the editor names it: a block, or a field of an
+    /// item with the paragraph. `None` leaves what was said before.
+    place: Option<String>,
 }
 
 impl Tab {
@@ -42,6 +47,7 @@ impl Tab {
             user: user.user_id.clone(),
             name: name.to_owned(),
             at: Instant::now(),
+            place: None,
         }
     }
 }
@@ -55,6 +61,9 @@ pub(crate) struct Person {
     name: String,
     /// The same account in another tab or on another device.
     you: bool,
+    /// Where this person writes right now. See [`Tab`].
+    #[serde(skip_serializing_if = "String::is_empty")]
+    place: String,
 }
 
 impl Presence {
@@ -71,7 +80,10 @@ impl Presence {
         let tabs = pages.entry(page.to_owned()).or_default();
         tabs.retain(|_, t| now.saturating_duration_since(t.at) < GONE_AFTER);
         match me {
-            Some(me) if tabs.len() < MAX_TABS || tabs.contains_key(tab) => {
+            Some(mut me) if tabs.len() < MAX_TABS || tabs.contains_key(tab) => {
+                if me.place.is_none() {
+                    me.place = tabs.remove(tab).and_then(|old| old.place);
+                }
                 tabs.insert(tab.to_owned(), me);
             }
             Some(_) => {}
@@ -79,17 +91,24 @@ impl Presence {
                 tabs.remove(tab);
             }
         }
-        // One entry per person, however many tabs they have.
+        // One entry per person, however many tabs they have. The one they
+        // write in says where.
         let mut people: Vec<(&str, Person)> = Vec::new();
-        for (id, t) in tabs.iter() {
-            if id != tab && !people.iter().any(|(u, _)| *u == t.user) {
-                people.push((
+        let mut others: Vec<(&String, &Tab)> = tabs.iter().filter(|(id, _)| *id != tab).collect();
+        others.sort_by_key(|(id, _)| *id);
+        for (_, t) in others {
+            let place = t.place.clone().unwrap_or_default();
+            match people.iter_mut().find(|(user, _)| *user == t.user) {
+                Some((_, known)) if known.place.is_empty() => known.place = place,
+                Some(_) => {}
+                None => people.push((
                     &t.user,
                     Person {
                         name: t.name.clone(),
                         you: t.user == user,
+                        place,
                     },
-                ));
+                )),
             }
         }
         let mut people: Vec<Person> = people.into_iter().map(|(_, p)| p).collect();
@@ -120,6 +139,14 @@ struct Visit {
     client: String,
     #[serde(default)]
     leaving: bool,
+    /// Where the cursor is. Empty when it is nowhere.
+    place: Option<String>,
+}
+
+/// The id of a block, or the key of a field with the number of a paragraph.
+fn valid_place(place: &str) -> bool {
+    place.len() <= 128
+        && (place.bytes()).all(|b| b.is_ascii_alphanumeric() || b"-_$./".contains(&b))
 }
 
 #[derive(Serialize)]
@@ -142,6 +169,7 @@ impl Live {
             edited_by: head.user.map(|by| Person {
                 you: by == user,
                 name: head.name.unwrap_or_else(|| "Former member".into()),
+                place: String::new(),
             }),
             user: user.to_owned(),
             edited_at: head.at,
@@ -159,12 +187,35 @@ async fn presence(
     if !valid_token(&visit.client) {
         return Err(ApiError::bad_request("invalid client").into());
     }
+    if visit.place.as_deref().is_some_and(|p| !valid_place(p)) {
+        return Err(ApiError::bad_request("invalid place").into());
+    }
     let (head, name) = revisions::head_for(&state.pool, &target, &user.user_id).await?;
-    let me = (!visit.leaving).then(|| Tab::new(&user, &name));
+    let me = (!visit.leaving).then(|| Tab {
+        place: visit.place,
+        ..Tab::new(&user, &name)
+    });
     let presence = &state.stream.presence;
     let people = presence.visit(&target.id, &visit.client, me, &user.user_id);
     state.stream.moved();
     Ok(Json(Live::new(head, &user.user_id, people)))
+}
+
+/// What a request says about the texts it changes, with the block and the field
+/// that each name stands for.
+pub(crate) fn written(
+    was: &BTreeMap<String, Was>,
+    at: impl Fn(&str) -> (String, String),
+) -> Vec<Written> {
+    let one = |(key, was): (&String, &Was)| {
+        let (node, field) = at(key);
+        Written {
+            node,
+            field,
+            was: was.clone(),
+        }
+    };
+    was.iter().map(one).collect()
 }
 
 /// Turn a refused write into the response the editor resolves: who wrote, what
@@ -216,12 +267,15 @@ async fn stale(pool: &sqlx::SqlitePool, target: &Target, user_id: &str, clash: C
     let mut body = json!({
         "error": "conflict",
         "message": who,
-        "by": clash.by.map(|name| Person { name, you }),
+        "by": clash.by.map(|name| Person { name, you, place: String::new() }),
         "revision": now["revision"],
         "overlaps": clash.overlaps,
     });
     if !clash.differences.is_empty() {
         body["differences"] = json!(clash.differences);
+    }
+    if !clash.meetings.is_empty() {
+        body["meetings"] = json!(clash.meetings);
     }
     body[what] = now;
     Fail::Body(StatusCode::CONFLICT, Box::new(body))
@@ -236,7 +290,28 @@ mod tests {
             user: user.into(),
             name: user.to_uppercase(),
             at: Instant::now(),
+            place: None,
         })
+    }
+
+    #[test]
+    fn presence_says_where_somebody_writes_until_they_go_elsewhere() {
+        let p = Presence::default();
+        let at = |place: &str| {
+            Some(Tab {
+                place: Some(place.into()),
+                ..tab("bo").unwrap()
+            })
+        };
+        let place = || p.visit("page", "t1", tab("ana"), "ana")[0].place.clone();
+        p.visit("page", "t2", at("body/3"), "bo");
+        assert_eq!(place(), "body/3");
+        // A tab that only says it is still there, and another one of Bo.
+        p.visit("page", "t2", tab("bo"), "bo");
+        p.visit("page", "t0", tab("bo"), "bo");
+        assert_eq!(place(), "body/3");
+        p.visit("page", "t2", at(""), "bo");
+        assert_eq!(place(), "");
     }
 
     #[test]

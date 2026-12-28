@@ -4,9 +4,9 @@ use crate::revisions::{self, Author, Base, Clash};
 use crate::rights::{Because, Given, Right};
 use crate::sessions::Asked;
 use crate::targets::Doc;
-use crate::{audit, clamp_limit, now_ms, versions, DbError};
+use crate::{audit, clamp_limit, now_ms, together, versions, DbError};
 use gesso_core::changes::{ChangeSource, ChangeStatus, Node, Op, Patch, MAX_OPS};
-use gesso_core::content::{new_id, Target, ValidationError};
+use gesso_core::content::{new_id, Target, TargetKind, ValidationError};
 use gesso_core::suggest::{self, Around, Suggestion};
 use serde_json::{json, Value};
 use sqlx::{SqliteConnection, SqlitePool};
@@ -321,12 +321,17 @@ pub async fn save_in(
         .await?
         .ok_or(DbError::NotFound)?;
     check_patch(&new.patch)?;
-    new.patch = revisions::rebase_in(conn, &doc, &base, new.patch)
+    let sent = together::sent(&new.patch, &base, target.kind == TargetKind::Item);
+    let (patch, dropped) = revisions::rebase_in(conn, &doc, &base, new.patch)
         .await?
         .map_err(SaveError::Clash)?;
+    new.patch = patch;
     let behind = revisions::behind_in(conn, target, &base).await?;
     if behind && base.exact {
         return Err(SaveError::Clash(Clash::default()));
+    }
+    if let Some(dropped) = dropped {
+        versions::not_chosen_in(conn, &doc, dropped, new.created_by).await?;
     }
     let change = if new.patch.is_empty() {
         None
@@ -338,8 +343,12 @@ pub async fn save_in(
         };
         Some(keep_new_in(conn, new, &by).await?)
     };
+    let revision = revisions::current_in(conn, target).await?;
+    if change.is_some() {
+        together::note_sent_in(conn, target, revision, &sent).await?;
+    }
     Ok(Saved {
-        revision: revisions::current_in(conn, target).await?,
+        revision,
         change,
         behind,
         repeated: false,
@@ -1404,10 +1413,9 @@ pub(crate) async fn undo_kept_in(
     if !apply_around(&mut doc, &change.inverse, &change.patch) {
         let head = revisions::head_in(conn, &target).await?;
         return Err(SaveError::Clash(Clash {
-            overlaps: Vec::new(),
-            differences: Vec::new(),
             by: head.name,
             by_user: head.user,
+            ..Clash::default()
         }));
     }
     let by = Author {

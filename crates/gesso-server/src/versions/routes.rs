@@ -2,7 +2,7 @@
 //! pages and items.
 
 use crate::auth::AuthUser;
-use crate::content::presence::{save_fail, valid_token};
+use crate::content::presence::{save_fail, valid_token, written};
 use crate::content::{draft_body, live};
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
@@ -16,6 +16,7 @@ use axum::{Extension, Json, Router};
 use gesso_core::changes::{ChangeSource, Patch, MAX_NODES, MAX_OPS};
 use gesso_core::content::{validate_id, Target, Version, VersionKind, MAX_NAME_LEN};
 use gesso_core::names;
+use gesso_core::paragraphs::Was;
 use gesso_core::roles::Permission;
 use gesso_core::sections::Drafted;
 use gesso_db::changes::{self, Change, ChangeSummary, Key, NewChange, Saved};
@@ -28,6 +29,7 @@ use gesso_db::Right;
 use gesso_db::{items, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::str::FromStr;
 
 /// JSON escaping can double a patch. `gesso_core` caps what is inside it.
@@ -242,6 +244,11 @@ struct RecordChange {
     client: Option<String>,
     batch: Option<String>,
     accept: Option<i64>,
+    /// Revision up to which the user chose to leave what others changed.
+    yields: Option<i64>,
+    /// What rich texts said before, by the id of their block.
+    #[serde(default)]
+    was: BTreeMap<String, Was>,
     user: Option<String>,
 }
 
@@ -281,7 +288,7 @@ impl Seen {
             client: self.client.as_deref(),
             batch: self.batch.as_deref(),
             accept: self.accept,
-            exact: false,
+            ..Base::default()
         }
     }
 }
@@ -419,11 +426,14 @@ async fn record_change(
         let change = changes::record(&state.pool, Asked::By(&user), new).await?;
         return Ok((StatusCode::CREATED, Json(change_out(change))).into_response());
     }
+    let was = written(&body.was, |id| (id.to_owned(), "text".into()));
     let base = Base {
         revision: body.base,
         client: body.client.as_deref(),
         batch: body.batch.as_deref(),
         accept: body.accept,
+        yields: body.yields,
+        was: &was,
         exact: body.exact,
     };
     let saved = match changes::save(&state.pool, Asked::By(&user), new, base).await {
@@ -607,7 +617,7 @@ async fn restore_version(
         client: body.client.as_deref(),
         batch: body.batch.as_deref(),
         accept: body.accept,
-        exact: false,
+        ..Base::default()
     };
     let (by, ip) = (Some(user.user_id.as_str()), Some(ip.as_str()));
     let restored = match &body.only {

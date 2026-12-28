@@ -531,7 +531,7 @@ pub fn rebase(
 }
 
 /// Both people typed the same thing.
-pub(crate) fn same_value(current: &Node, op: &Op) -> bool {
+pub fn same_value(current: &Node, op: &Op) -> bool {
     let id = match op {
         Op::Set { id, .. }
         | Op::Unset { id, .. }
