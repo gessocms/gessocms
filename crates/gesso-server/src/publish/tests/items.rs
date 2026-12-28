@@ -939,3 +939,37 @@ async fn a_summary_that_only_repeats_the_text_is_left_to_the_lists() {
         assert!(blog.read("blog/index.html").contains(intro), "{intro}");
     }
 }
+
+/// A post that comes from another system after the update has an older day than
+/// the update, and its page is a new one all the same.
+#[tokio::test]
+async fn a_post_that_comes_with_an_old_day_tells_as_much_as_a_new_one() {
+    let mut blog = Blog::new(1).await;
+    let words = "A walk along the river in the first week of the year, and what we saw there.";
+    let post = |title: &str| json!({ "title": title, "body": format!("<p>{words}</p>") });
+    blog.add(&blog.posts, "stayed", post("Stayed")).await;
+    let site = blog.env.f.site_id.clone();
+    let now =
+        "UPDATE sites SET tells_since = CAST(unixepoch() + 60 AS INTEGER) * 1000 WHERE id = ?";
+    blog.env.sql(now, &site).await;
+    blog.env.check("the update").await;
+    let tells = |blog: &Blog, slug: &str| {
+        let page = blog.read(&format!("blog/{slug}/index.html"));
+        page.contains(&format!("property=\"og:description\" content=\"{words}"))
+    };
+    assert!(!tells(&blog, "stayed"));
+
+    let came = blog.add(&blog.posts, "came", post("Came along")).await;
+    let draft = "UPDATE items SET published_data_json = NULL, published_at = NULL,
+         first_published_at = NULL, tells_more = 0 WHERE id = ?";
+    blog.env.sql(draft, &came).await;
+    let mut tx = gesso_db::begin_immediate(&blog.env.pool).await.unwrap();
+    published::publish_item_since(&mut tx, &came, 1_300_000_000_000, 1_400_000_000_000)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    blog.env.check("a post with an old day").await;
+    assert!(tells(&blog, "came"));
+    assert!(blog.read("blog/came/index.html").contains("2011-03-13"));
+    assert!(!tells(&blog, "stayed"));
+}

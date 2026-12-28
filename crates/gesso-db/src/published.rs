@@ -700,6 +700,19 @@ pub async fn publish_item_in(
     items::get_in(conn, item_id).await?.ok_or(DbError::NotFound)
 }
 
+/// The items of a site that went online by a version whose pages tell more about
+/// themselves, although their day is an older one.
+pub async fn tell_more(pool: &SqlitePool, site: &str) -> Result<HashSet<String>, DbError> {
+    let ids: Vec<String> = sqlx::query_scalar(
+        "SELECT i.id FROM collections c JOIN items i ON i.collection_id = c.id
+         WHERE c.site_id = ? AND i.tells_more = 1",
+    )
+    .bind(site)
+    .fetch_all(pool)
+    .await?;
+    Ok(ids.into_iter().collect())
+}
+
 /// [`publish_item_in`] for content that was public somewhere else before: it
 /// keeps when that began, and when it was last changed there.
 pub async fn publish_item_since(
@@ -739,7 +752,9 @@ pub(crate) async fn put_item_live(
     sqlx::query(
         "UPDATE items SET published_slug = slug, published_data_json = data_json,
              published_seo_json = seo_json, published_at = ?1,
-             first_published_at = coalesce(?4, first_published_at, ?2)
+             first_published_at = coalesce(?4, first_published_at, ?2),
+             tells_more = ?1 <= (SELECT s.tells_since FROM sites s
+                 JOIN collections c ON c.site_id = s.id WHERE c.id = items.collection_id)
          WHERE id = ?3 AND deleted_at IS NULL",
     )
     .bind(at)
