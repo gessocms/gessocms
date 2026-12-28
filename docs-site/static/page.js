@@ -30,6 +30,27 @@ for (const code of document.querySelectorAll('pre > code')) {
   box.append(code.parentElement, button);
 }
 
+/* The keyboard stops at what is wider than its place, and scrolls it with the arrows. */
+const wideOnes = new ResizeObserver((boxes) => {
+  for (const { target } of boxes) {
+    if (target.scrollWidth > target.clientWidth) {
+      target.tabIndex = 0;
+      target.setAttribute('role', 'group');
+      target.setAttribute('aria-label', target.matches('pre') ? target.closest('.code').dataset.name : 'Table');
+    } else for (const name of ['tabindex', 'role', 'aria-label']) target.removeAttribute(name);
+  }
+});
+for (const one of document.querySelectorAll('.code pre, .table-scroll')) wideOnes.observe(one);
+
+/* A picture opens in the look that the page has. */
+const dark = matchMedia('(prefers-color-scheme: dark)');
+for (const link of document.querySelectorAll('figure a[data-dark]')) {
+  const light = link.href;
+  const choose = () => { link.href = dark.matches ? link.dataset.dark : light; };
+  choose();
+  dark.addEventListener('change', choose);
+}
+
 /* A server never sees what stands behind #. When an old address was sent here, its section may have moved on. */
 const lost = location.hash.slice(1);
 if (lost && !document.getElementById(lost)) {

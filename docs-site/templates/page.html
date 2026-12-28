@@ -10,7 +10,12 @@
     {% set size = get_image_metadata(path="static/" ~ name ~ "-light.webp") %}
     {% set light = get_url(path=name ~ "-light.webp") %}
     {% set dark = get_url(path=name ~ "-dark.webp") %}
-    {% set_global figure = '<figure><a href="' ~ light ~ '"><picture><source srcset="' ~ dark ~ '" media="(prefers-color-scheme: dark)"><img src="' ~ light ~ '" width="' ~ size.width ~ '" height="' ~ size.height ~ '" alt="' ~ page.extra.picture ~ '" loading="lazy" decoding="async"></picture></a><figcaption>' ~ page.extra.caption ~ '</figcaption></figure>' %}
+    {# Below this width the whole window could not be read. The link still leads to it. #}
+    {% set part = get_image_metadata(path="static/" ~ name ~ "-phone-light.webp") %}
+    {% set part_light = get_url(path=name ~ "-phone-light.webp") %}
+    {% set part_dark = get_url(path=name ~ "-phone-dark.webp") %}
+    {% set part_size = '" width="' ~ part.width ~ '" height="' ~ part.height ~ '">' %}
+    {% set_global figure = '<figure><a href="' ~ light ~ '" data-dark="' ~ dark ~ '"><picture><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="' ~ part_dark ~ part_size ~ '<source media="(max-width: 640px)" srcset="' ~ part_light ~ part_size ~ '<source srcset="' ~ dark ~ '" media="(prefers-color-scheme: dark)"><img src="' ~ light ~ '" width="' ~ size.width ~ '" height="' ~ size.height ~ '" alt="' ~ page.extra.picture ~ '" loading="lazy" decoding="async"></picture></a><figcaption>' ~ page.extra.caption ~ '</figcaption></figure>' %}
   {% endif %}
   {{ page.content | replace(from="<!-- picture -->", to=figure) | replace(from="<li><strong>", to="<li><strong class=\"step\">") | replace(from="<table>", to="<div class=\"table-scroll\" tabindex=\"0\"><table>") | replace(from="</table>", to="</table></div>") | safe }}
 {% endblock %}
