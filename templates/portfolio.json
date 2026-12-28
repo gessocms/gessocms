@@ -17,7 +17,7 @@
     { "text": "Name, sign, bags and a price list the baker can set herself.", "what": "claim" },
     { "text": "A 320-page book, set in two sizes and printed in two inks.", "what": "claim" },
     { "text": "A website that always knows what is on, and what was on last night.", "what": "claim" },
-    { "text": "A catalogue and exhibition for a furniture workshop’s first show.", "what": "claim" },
+    { "text": "A catalog and exhibition for a furniture workshop’s first show.", "what": "claim" },
     { "text": "I work alone, and with printers, photographers and developers I trust. Most of my clients run something small and good: a shop, a workshop, a festival, a press.", "what": "claim" },
     { "text": "Tell me what you are making, who it is for, and when it has to be ready. I answer within two working days.", "what": "claim" }
   ],
@@ -384,7 +384,7 @@
                       {
                         "id": "chairs-text",
                         "kind": "text",
-                        "text": "A catalogue and exhibition for a furniture workshop’s first show.",
+                        "text": "A catalog and exhibition for a furniture workshop’s first show.",
                         "style": {
                           "margin": "0",
                           "font-size": "1rem",

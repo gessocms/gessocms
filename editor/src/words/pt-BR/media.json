@@ -616,8 +616,8 @@
     "Tentar de novo"
   ],
   "uploads.upload_again": [
-    "Upload {name} again",
-    "Enviar {name} de novo"
+    "Try again: {name}",
+    "Tentar de novo: {name}"
   ],
   "uploads.upload_of": [
     "Upload of {name}",

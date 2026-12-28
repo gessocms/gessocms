@@ -478,7 +478,7 @@
     "Solo lo ven los propietarios. Cuando un buscador te pida demostrar que el sitio es tuyo, pega aquí el código que te dé. Las estadísticas no lo necesitan: tienen su lugar en Estadísticas → Servicios."
   ],
   "Appearance.paste_the_stylesheet_address_from": [
-    "Choose a font at Google Fonts, Bunny Fonts, Fontshare or Adobe Fonts and paste its address. Gesso copies the font to your site, except Adobe’s, whose licence does not allow it.",
+    "Choose a font at Google Fonts, Bunny Fonts, Fontshare or Adobe Fonts and paste its address. Gesso copies the font to your site, except Adobe’s, whose license does not allow it.",
     "Elige una fuente en Google Fonts, Bunny Fonts, Fontshare o Adobe Fonts y pega su dirección. Gesso copia la fuente a tu sitio, excepto las de Adobe, cuya licencia no lo permite."
   ],
   "Appearance.pick_an_image_from_the": [
@@ -1270,8 +1270,8 @@
     "Desplegar ahora"
   ],
   "Deploy.deploy_to": [
-    "Deploy to {name}",
-    "Desplegar en {name}"
+    "Deploy now to {name}",
+    "Desplegar ahora en {name}"
   ],
   "Deploy.deploy_webhook": [
     "Deploy webhook",
@@ -1478,7 +1478,7 @@
     "ver tus borradores"
   ],
   "Details.they_stand_in_several_places": [
-    "They stand in several places of your site. Change one here, and every place follows.",
+    "They appear in several places on your site. Change one here, and every place follows.",
     "Aparecen en varios lugares de tu sitio. Cambia uno aquí, y lo siguen todos los lugares."
   ],
   "EditorAddress.copied": [
@@ -1815,7 +1815,7 @@
   ],
   "Goal.choose_a_page_for": [
     "Choose a page for {name}",
-    "Elige una página para {name}"
+    "Elegir una página para {name}"
   ],
   "Goal.the_list_of_pages_could": [
     "The list of pages could not be opened. Try again.",
@@ -1886,8 +1886,8 @@
     "Listo"
   ],
   "Host.end_access_for": [
-    "End access for {name}",
-    "Terminar el acceso de {name}"
+    "End now: access for {name}",
+    "Terminar ahora: acceso de {name}"
   ],
   "Host.end_now": [
     "End now",
@@ -2622,7 +2622,7 @@
     "Listo"
   ],
   "ManyPages.each": [
-    "What there is to look at stands below each page.",
+    "What needs a look is listed below each page.",
     "Lo que hay que revisar aparece debajo de cada página."
   ],
   "ManyPages.left": [
@@ -3740,7 +3740,7 @@
     "ID del sitio web"
   ],
   "SharedParts.a_shared_part_stands_on": [
-    "A shared part stands on several pages. Edit it once, publish it, and every page shows the change. A page can still use its own words, link and picture in it.",
+    "A shared part appears on several pages. Edit it once, publish it, and every page shows the change. A page can still use its own words, link and picture in it.",
     "Una parte compartida está en varias páginas. Edítala una vez, publícala, y todas las páginas muestran el cambio. Una página aún puede usar en ella sus propias palabras, enlace e imagen."
   ],
   "SharedParts.at_the_bottom_of_every": [
@@ -3912,7 +3912,7 @@
     "Dónde se usa"
   ],
   "SharedParts.where_stands": [
-    "Where “{name}” stands",
+    "Where “{name}” is used",
     "Dónde aparece “{name}”"
   ],
   "SignInRules.forgotten_passwords": [
@@ -4206,7 +4206,7 @@
     "Texto del botón del encabezado"
   ],
   "SiteHeader.it_stands_in_place_of": [
-    "It stands in place of the site name. The name describes it to people who cannot see it.",
+    "It takes the place of the site name. The name describes it to people who cannot see it.",
     "Aparece en lugar del nombre del sitio. El nombre lo describe a quien no puede verlo."
   ],
   "SiteHeader.line_under_the_header": [
@@ -4246,7 +4246,7 @@
     "Usar el encabezado del sitio"
   ],
   "SiteHeader.without_one_the_site_name": [
-    "Without one, the site name stands there as text.",
+    "Without one, the site name appears there as text.",
     "Sin él, el nombre del sitio aparece allí como texto."
   ],
   "SiteHeader.your_menu_is_a_plain": [
@@ -4462,8 +4462,8 @@
     "Dónde trabaja"
   ],
   "Team.where_for": [
-    "Where {name} works",
-    "Dónde trabaja {name}"
+    "Where they work: {name}",
+    "Dónde trabaja: {name}"
   ],
   "Team.works_at": [
     "Works on: {where}",
@@ -4722,7 +4722,7 @@
     "Estilos de texto y de botón que faltan"
   ],
   "TemplateFiles.licence": [
-    "Licence",
+    "License",
     "Licencia"
   ],
   "TemplateFiles.licence_help": [
@@ -4730,7 +4730,7 @@
     "Por ejemplo, CC BY 4.0. Sin una, los demás quizá no sepan qué se les permite hacer."
   ],
   "TemplateFiles.licence_of": [
-    "Licence: {licence}",
+    "License: {licence}",
     "Licencia: {licence}"
   ],
   "TemplateFiles.links_lead_to": [
@@ -8018,7 +8018,7 @@
     "Google y los enlaces compartidos necesitan la dirección web de tu sitio."
   ],
   "home.no_drafts": [
-    "What you write and do not publish yet stands here.",
+    "What you write and have not published yet appears here.",
     "Lo que escribes y aún no publicas aparece aquí."
   ],
   "home.no_next": [
@@ -8518,8 +8518,8 @@
     "Está bien así"
   ],
   "reminders.same": [
-    "Visitors read the same as in our example: {list}. Is that right for you?",
-    "Los visitantes leen lo mismo que en nuestro ejemplo: {list}. ¿Es correcto para ti?"
+    "Visitors still read what our example says: {list}. Is that right for you?",
+    "Los visitantes todavía leen lo que dice nuestro ejemplo: {list}. ¿Es correcto para ti?"
   ],
   "reminders.title": [
     "Still open on your site",
@@ -9415,8 +9415,8 @@
   ],
   "start.examples": [
     {
-      "one": "One example post stays hidden until somebody publishes it.",
-      "other": "{count} example posts stay hidden until somebody publishes them."
+      "one": "One example entry stays hidden until somebody publishes it.",
+      "other": "{count} example entries stay hidden until somebody publishes them."
     },
     {
       "one": "Una entrada de ejemplo queda oculta hasta que alguien la publique.",
@@ -9437,8 +9437,8 @@
   ],
   "start.filled": [
     {
-      "one": "Your details stand in one place now.",
-      "other": "Your details stand in {count} places now."
+      "one": "Your details now appear in one place.",
+      "other": "Your details now appear in {count} places."
     },
     {
       "one": "Tus datos están ahora en un lugar.",
@@ -9612,8 +9612,8 @@
     "Publicar {list} con las palabras que sugerimos"
   ],
   "start.read": [
-    "Read and change them",
-    "Leerlas y cambiarlas"
+    "Read and change these texts",
+    "Leer y cambiar estos textos"
   ],
   "start.ready": [
     "Nothing made up on it",

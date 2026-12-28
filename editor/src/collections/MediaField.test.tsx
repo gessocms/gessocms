@@ -101,7 +101,7 @@ it('takes the description of a picture where it is missing', async () => {
   const fetched = vi.fn(async (_url: string, _init: RequestInit) => Response.json(saved));
   vi.stubGlobal('fetch', fetched);
   await show({ value: [H], files: new Map([[H, picture]]), learn });
-  await act(() => button('Describe oak.png')!.click());
+  await act(() => button('Describe the picture oak.png')!.click());
   const input = box.querySelector('input')!;
   await act(() => { input.value = ' An oak '; input.dispatchEvent(new Event('input', { bubbles: true })); });
   await act(async () => { input.dispatchEvent(new FocusEvent('blur')); await new Promise((done) => setTimeout(done)); });

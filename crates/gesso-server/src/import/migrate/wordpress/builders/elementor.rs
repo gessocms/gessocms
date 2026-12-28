@@ -552,7 +552,7 @@ impl Page<'_> {
                     .collect();
                 self.blocks.lost(
                     name,
-                    "It moved by itself. Its quotes stand below each other now.",
+                    "It moved by itself. Its quotes are below each other now.",
                 );
                 one(self.blocks.stack(Style::new(), quotes))
             }
@@ -623,7 +623,7 @@ impl Page<'_> {
                 if name.ends_with("carousel") {
                     self.blocks.lost(
                         name,
-                        "It moved by itself. Its pictures stand next to each other now.",
+                        "It moved by itself. Its pictures are next to each other now.",
                     );
                 }
                 let columns = number(&settings["gallery_columns"])
@@ -635,7 +635,7 @@ impl Page<'_> {
             "slides" => {
                 self.blocks.lost(
                     name,
-                    "It moved by itself. Its slides stand below each other now.",
+                    "It moved by itself. Its slides are below each other now.",
                 );
                 let slides: Vec<Node> = list("slides")
                     .iter()

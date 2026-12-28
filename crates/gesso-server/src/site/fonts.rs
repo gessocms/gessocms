@@ -64,7 +64,7 @@ async fn store_with<R: Resolve + Sync, D: Dial + Sync>(
     let host = webfont_host(href).ok_or("This font service is not supported.")?;
     if !host.self_host {
         return Err(format!(
-            "The licence of {} does not allow serving its fonts from your own site.",
+            "The license of {} does not allow serving its fonts from your own site.",
             host.host
         ));
     }
@@ -651,7 +651,7 @@ pub(crate) mod tests {
         )
         .await
         .unwrap_err();
-        assert!(adobe.contains("licence"));
+        assert!(adobe.contains("license"));
         let down = store(HREF, media.path(), Some("http://127.0.0.1:1"))
             .await
             .unwrap_err();

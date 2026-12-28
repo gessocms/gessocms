@@ -545,7 +545,7 @@ impl Page<'_> {
             "et_pb_slider" | "et_pb_fullwidth_slider" => {
                 self.blocks.lost(
                     name,
-                    "It moved by itself. Its slides stand below each other now.",
+                    "It moved by itself. Its slides are below each other now.",
                 );
                 let slides = self.code_inside(module);
                 one(self.blocks.stack(Style::new(), slides))

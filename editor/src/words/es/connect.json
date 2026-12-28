@@ -340,7 +340,7 @@
     "una aplicación de este equipo ({host})"
   ],
   "words.another_site_or_a_sign": [
-    "Another site or a sign-in page may stand in front of this one. The setting GESSO_ORIGIN has to be the address of the editor.",
+    "There may be another site or a sign-in page in front of this one. The setting GESSO_ORIGIN has to be the address of the editor.",
     "Puede que otro sitio o una página de inicio de sesión esté delante de este. El ajuste GESSO_ORIGIN debe ser la dirección del editor."
   ],
   "words.any_program_on_this_computer": [

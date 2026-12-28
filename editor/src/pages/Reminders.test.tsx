@@ -67,7 +67,7 @@ it('names made-up details by themselves, and leaves no way to hide them', async 
   Object.assign(open, { links, ours, around, lists });
   expect(lines()).toEqual([
     'Visitors read details that we made up: the phone number on “Casa Lume”.',
-    'Visitors read the same as in our example: the opening hours on “Casa Lume” and 2 prices on “Prices”. Is that right for you?',
+    'Visitors still read what our example says: the opening hours on “Casa Lume” and 2 prices on “Prices”. Is that right for you?',
     'Visitors still read our words: 2 texts on “Casa Lume”.',
     'On every page it says: “hello@example.com”',
   ]);

@@ -280,7 +280,7 @@ export function ContentPanel() {
                         <button
                           type="button"
                           class="content-link"
-                          aria-label={t('panels.content.ContentPanel.rename', { title: p.title })}
+                          aria-label={t('panels.content.ContentPanel.edit_page', { title: p.title })}
                           onClick={() => {
                             setErrors({});
                             setPageEdit({ id: p.id, title: p.title, slug: p.slug });

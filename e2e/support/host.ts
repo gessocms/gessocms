@@ -383,7 +383,7 @@ export async function runAServer(browser: Browser, bin: string, look: Look = asy
       await button(person, 'What they did').click();
       const did = await person.locator('.visit-log').innerText();
       await look('did', person);
-      await button(person, 'End access for Rita from support').click();
+      await button(person, 'End now: access for Rita from support').click();
       await person.getByText('Access ended.').waitFor();
       const ended = await helper.evaluate(() => fetch('/api/editor/pages').then((res) => res.status === 401));
 

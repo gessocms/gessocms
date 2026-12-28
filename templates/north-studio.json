@@ -22,7 +22,7 @@
     { "text": "Four rooms around a garden, so that every window looks at something green.", "what": "claim" },
     { "text": "A customs shed turned reading room. The cranes stayed.", "what": "claim" },
     { "text": "Ovens at the front, flour above, and one long table for whoever is early.", "what": "claim" },
-    { "text": "Thirty square metres of larch, built with the owners over two summers.", "what": "claim" },
+    { "text": "Thirty square meters of larch, built with the owners over two summers.", "what": "claim" },
     { "text": "Cork, wool and curtains instead of glass walls for a team of twelve.", "what": "claim" }
   ],
   "fits": [
@@ -78,14 +78,14 @@
             "title": "Orchard cabin",
             "place": "North valley",
             "year": "2023",
-            "summary": "Thirty square metres of larch, built with the owners over two summers."
+            "summary": "Thirty square meters of larch, built with the owners over two summers."
           }
         },
         {
           "slug": "quiet-office",
           "data": {
             "title": "Quiet office",
-            "place": "City centre",
+            "place": "City center",
             "year": "2022",
             "summary": "Cork, wool and curtains instead of glass walls for a team of twelve."
           }

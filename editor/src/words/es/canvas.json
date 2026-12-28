@@ -462,7 +462,7 @@
     "Solo quien puede cambiar el diseño puede quitar esto"
   ],
   "hands.this_comes_from_each": [
-    "Open this {one}. What stands here comes from each {one}.",
+    "Open this {one}. What you see here comes from each {one}.",
     "Abrir: {one}. Lo que hay aquí viene de cada elemento ({one})."
   ],
   "hands.tools_for": [
@@ -478,7 +478,7 @@
     "Convertir en"
   ],
   "hands.where_the_text_stands": [
-    "Where the text stands",
+    "Align the text",
     "Dónde está el texto"
   ],
   "hands.which_of": [

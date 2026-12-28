@@ -29,7 +29,7 @@
   ],
   "AddonFields.move_down_named": [
     "Move {name} down",
-    "Mover {name} para baixo"
+    "Descer {name}"
   ],
   "AddonFields.move_up": [
     "Up",
@@ -37,7 +37,7 @@
   ],
   "AddonFields.move_up_named": [
     "Move {name} up",
-    "Mover {name} para cima"
+    "Subir {name}"
   ],
   "AddonFields.not_installed": [
     "The add-on “{name}” is not on this site, so visitors do not see this block. What is written in it stays.",

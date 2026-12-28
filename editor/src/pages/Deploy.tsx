@@ -155,7 +155,7 @@ function HostCard({ host, row, reload, deploy }: { host: Host; row?: Target; rel
         {row?.configured && <p class="host-state" data-state={state} role="status">{text}</p>}
       </div>
       <div class="settings-actions">
-        <Button aria-expanded={open} aria-label={`${row?.configured ? t('pages.Deploy.settings') : t('pages.Deploy.set_up')}: ${host.name}`} onClick={toggle}>
+        <Button aria-expanded={open} aria-label={`${open ? t('pages.Deploy.close') : row?.configured ? t('pages.Deploy.settings') : t('pages.Deploy.set_up')}: ${host.name}`} onClick={toggle}>
           {open ? t('pages.Deploy.close') : row?.configured ? t('pages.Deploy.settings') : t('pages.Deploy.set_up')}
         </Button>
         {row?.configured && <Button variant="primary" disabled={!!busy || state === 'running'} aria-label={t('pages.Deploy.deploy_to', { name: host.name })}

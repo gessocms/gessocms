@@ -764,7 +764,7 @@
     "Secciones sin lugar"
   ],
   "Parts.lost_help": [
-    "Head office took away the place they stood in. Visitors do not see them until you move them.",
+    "Head office took away the place they were in. Visitors do not see them until you move them.",
     "La central quitó el lugar donde estaban. Los visitantes no las ven hasta que las muevas."
   ],
   "Parts.name": [
@@ -840,7 +840,7 @@
     "Tus propias páginas"
   ],
   "Parts.pages_help": [
-    "A page about your team, for example. It stands below the page of this location.",
+    "A page about your team, for example. Its address is below the page of this location.",
     "Una página sobre tu equipo, por ejemplo. Está debajo de la página de esta sede."
   ],
   "Parts.picture": [

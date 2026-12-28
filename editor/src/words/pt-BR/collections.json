@@ -1420,8 +1420,8 @@
     "Não foi possível abrir a biblioteca de mídia. Tente de novo."
   ],
   "MediaField.describe": [
-    "Describe {name}",
-    "Descrever {name}"
+    "Describe the picture {name}",
+    "Descrever a imagem {name}"
   ],
   "MediaField.file": [
     "file",

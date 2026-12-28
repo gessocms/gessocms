@@ -18,7 +18,7 @@
     { "text": "Download the file for your computer and open it. There is nothing to choose.", "what": "claim" },
     { "text": "Make an empty folder and tell it to begin there.", "what": "claim" },
     { "text": "You see three new files. The one called notes is yours to write in.", "what": "claim" },
-    { "text": "Settings stand in one file. You can leave it out until you want something else.", "what": "claim" },
+    { "text": "Settings are in one file. You can leave it out until you want something else.", "what": "claim" },
     { "text": "Later lines win over earlier ones, and what you say on the command line wins over the file.", "what": "claim" },
     { "text": "Write the name of the setting, an equals sign and the value.", "what": "claim" },
     { "text": "What went wrong for others, and what helped.", "what": "claim" },
@@ -378,7 +378,7 @@
                   {
                     "id": "lead",
                     "kind": "text",
-                    "text": "Settings stand in one file. You can leave it out until you want something else.",
+                    "text": "Settings are in one file. You can leave it out until you want something else.",
                     "props": { "look": "lead" },
                     "style": { "margin": "0", "max-width": "38em", "tablet:order": "-2" }
                   },

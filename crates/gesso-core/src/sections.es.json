@@ -205,7 +205,7 @@
   "All posts": "Todas las entradas",
   "New": "Nuevo",
   "More to read": "Más para leer",
-  "Older ones will stand here.": "Las más antiguas aparecerán aquí.",
+  "Older ones will appear here.": "Las más antiguas aparecerán aquí.",
   "What is coming up": "Próximamente",
   "Day": "Día",
   "Month": "Mes",
@@ -229,5 +229,5 @@
   "Say what is different this week, and until when.": "Di qué cambia esta semana y hasta cuándo.",
   "Read more": "Leer más",
   "Everything in detail": "Todo en detalle",
-  "<h2>First part</h2><p>Write what belongs to it. Every heading in this text also stands in the list beside it.</p><h2>Second part</h2><p>Short parts with a clear heading are found again.</p><h2>Third part</h2><p>Say who can be asked when something is missing.</p>": "<h2>Primera parte</h2><p>Escribe lo que va aquí. Cada título de este texto aparece también en la lista de al lado.</p><h2>Segunda parte</h2><p>Las partes cortas con un título claro se vuelven a encontrar.</p><h2>Tercera parte</h2><p>Di a quién preguntar cuando falta algo.</p>"
+  "<h2>First part</h2><p>Write what belongs to it. Every heading in this text also appears in the list beside it.</p><h2>Second part</h2><p>Short parts with a clear heading are found again.</p><h2>Third part</h2><p>Say who can be asked when something is missing.</p>": "<h2>Primera parte</h2><p>Escribe lo que va aquí. Cada título de este texto aparece también en la lista de al lado.</p><h2>Segunda parte</h2><p>Las partes cortas con un título claro se vuelven a encontrar.</p><h2>Tercera parte</h2><p>Di a quién preguntar cuando falta algo.</p>"
 }

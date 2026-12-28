@@ -389,6 +389,10 @@
     "Edit",
     "Editar"
   ],
+  "content.ContentPanel.edit_page": [
+    "Edit {title}",
+    "Editar {title}"
+  ],
   "content.ContentPanel.gesso_not_booted": [
     "gesso not booted",
     "o gesso não foi iniciado"
@@ -438,8 +442,8 @@
     "Páginas"
   ],
   "content.ContentPanel.permanently_delete": [
-    "Permanently delete {title}",
-    "Excluir {title} de vez"
+    "Delete forever: {title}",
+    "Excluir de vez: {title}"
   ],
   "content.ContentPanel.rename": [
     "Rename {title}",
@@ -666,8 +670,8 @@
     "Link"
   ],
   "design.ContentFields.link_to_another_file": [
-    "Link to another file",
-    "Link para outro arquivo"
+    "Change to another file",
+    "Mudar para outro arquivo"
   ],
   "design.ContentFields.loading_the_settings_of_this": [
     "Loading the settings of this list…",
@@ -719,7 +723,7 @@
   ],
   "design.ContentFields.replace_image": [
     "Change the picture",
-    "Trocar a imagem"
+    "Mudar a imagem"
   ],
   "design.ContentFields.text": [
     "Text",
@@ -2072,8 +2076,8 @@
     "Editar os lados"
   ],
   "design.fields.link": [
-    "Link {label}",
-    "Unir {label}"
+    "Link sides: {label}",
+    "Unir os lados: {label}"
   ],
   "design.fields.link_sides": [
     "Link sides",
@@ -2096,8 +2100,8 @@
     "{label}: unidade"
   ],
   "design.fields.unlink": [
-    "Unlink {label}",
-    "Separar {label}"
+    "Edit sides: {label}",
+    "Editar os lados: {label}"
   ],
   "design.fields.use_an_own_value_for": [
     "Use an own value for {label}",

@@ -260,8 +260,8 @@
     "Voltar ao original"
   ],
   "Look.put_back_in_dark_mode": [
-    "Put {name} in dark mode back",
-    "Restaurar {name} no modo escuro"
+    "Put back {name} in dark mode",
+    "Voltar ao original: {name} no modo escuro"
   ],
   "Look.px": [
     "{spacing}px",

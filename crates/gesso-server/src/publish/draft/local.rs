@@ -205,7 +205,7 @@ fn hides_changes(live: &Value, now: &Look, changes: &[Change]) -> Option<Finding
     }
     let titles: Vec<String> = hidden.iter().map(|change| change.title.clone()).collect();
     let (n, some) = (titles.len(), some_of(&titles));
-    let message = format!("Changes for many that stand in a place that this version no longer has: {n} ({some}). They are kept, but visitors do not see them.");
+    let message = format!("Changes for many that are in a place that this version no longer has: {n} ({some}). They are kept, but visitors do not see them.");
     let mut out = Finding::new(Level::Warn, "local_changes", TITLE, message);
     out.changes = hidden.into_iter().map(Many::of).collect();
     Some(out)

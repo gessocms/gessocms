@@ -127,7 +127,7 @@ it('asks where somebody works before they get a role for a part of the site', as
   await vi.waitFor(() => expect(host.querySelector<HTMLInputElement>('.invite-box input')!.value).toContain('?invite=key'));
 
   // The places of somebody who is there, by their names.
-  await click('Where Bia works');
+  await click('Where they work: Bia');
   await vi.waitFor(() => expect(document.querySelector('.places-chosen')!.textContent).toContain('Page Porto'));
   await click('Remove Page Porto');
   await act(async () => box('News').click());

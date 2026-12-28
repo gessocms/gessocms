@@ -76,7 +76,7 @@ test('the first letter typed into a new block or section is kept', { timeout: 12
 test('a click on what is written elsewhere leads there', { timeout: 120_000 }, async ({ app }) => {
   expect(await goWhereItIsWritten(await browserOf(app), BIN)).toEqual({
     first: 'Open this post',
-    says: 'Open this post. What stands here comes from each post.',
+    says: 'Open this post. What you see here comes from each post.',
     post: true,
     menu: 'Edit the menu',
     used: true,

@@ -115,7 +115,7 @@
     "one": "1 file of the export did not come in",
     "other": "{count} files of the export did not come in"
   },
-  "NextSteps.broken_in_export": "Gesso cannot use what is in the export. Under “What could not be imported” stands why. If you have a good copy, add it in Media and put it where it belongs.",
+  "NextSteps.broken_in_export": "Gesso cannot use what is in the export. “What could not be imported” says why. If you have a good copy, add it in Media and put it where it belongs.",
   "NextSteps.cancel": "Cancel",
   "NextSteps.entries_and_pages_were": "items and pages were",
   "NextSteps.entries_go": "items go",
