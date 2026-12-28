@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { followReview, typeAtOnce, writeAfterPlan, writeOnPage, writeTogether } from '../support/together.ts';
+import { bringBack, followReview, typeAtOnce, writeAfterPlan, writeOnPage, writeTogether } from '../support/together.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -28,6 +28,13 @@ for (const [choice, chosen] of [['Keep mine', 'Second. Bea says ten.'], ['Use th
     expect(seen.stored).toBe(after.map((line) => `<p>${line}</p>`).join(''));
   });
 }
+
+test('whoever was not chosen hears of it on a phone and takes their words back', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  const seen = await bringBack(live(), BIN);
+  expect(seen).toMatchObject({ bar: [[], []], here: 'Also here: Bea Second', reads: ['First. The owner says one.', 'Second. The owner says nine.'], decided: 'Bea Second' });
+  expect(seen.told).toContain('Bea Second kept their own version');
+});
 
 test('two people type at once in one article, and every word is stored', { timeout: 120_000 }, async ({ app }) => {
   await app.open('/healthz');

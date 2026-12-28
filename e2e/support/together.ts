@@ -93,6 +93,78 @@ export function writeTogether(browser: Browser, bin: string, look: Look = async 
   });
 }
 
+/** The parts of the bar of a post that lie on each other, and what is wider than its place. */
+const covered = (page: Page) => page.evaluate(() => {
+  const parts = [...document.querySelectorAll<HTMLElement>('.item-back, .item-saves > *, .item-actions > :not(.publish-split), .publish-split > *')]
+    .filter((one) => one.checkVisibility() && !one.matches('.sr-only, .save-panel, .menu'));
+  const found: string[] = [];
+  parts.forEach((one, i) => {
+    const a = one.getBoundingClientRect();
+    if (a.right > innerWidth || a.left < 0) found.push(`${one.className} is outside`);
+    for (const next of parts.slice(i + 1)) {
+      const b = next.getBoundingClientRect();
+      if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) found.push(`${one.className} on ${next.className}`);
+    }
+  });
+  const state = document.querySelector<HTMLElement>('.item-saves .save-state');
+  if (state && state.scrollWidth > state.clientWidth + 1) found.push(`${state.innerText} is cut`);
+  return found;
+});
+
+/** On a phone: both change one paragraph, one keeps their own words, and the other hears of it at once and takes theirs back. */
+export function bringBack(browser: Browser, bin: string, look: Look = async () => {}) {
+  return withSite(browser, bin, 'blog', async (site) => {
+    const { base, editor } = site;
+    const posts = await drafts(site);
+    const { id } = await call<{ id: string }>(editor, 'POST', `/api/editor/collections/${posts.posts}/items`, {
+      data: { title: 'Market days', body: '<p>First.</p><p>Second.</p>' },
+    });
+    await editor.setViewportSize({ width: 390, height: 844 });
+    const other = await join(browser, site, 'editor', 'Bea Second');
+    try {
+      await button(other, 'I’ve saved my key').click();
+      for (const page of [editor, other]) {
+        await page.goto(`${base}/editor/?item=${id}`);
+        await until(page, 1, 'Second.');
+      }
+      await editor.locator('.people').waitFor({ state: 'attached' });
+      const bar = [await covered(editor)];
+      const menu = editor.locator('.item-actions [aria-haspopup]').first();
+      await menu.click();
+      const here = await editor.locator('.menu-title').innerText();
+      await editor.keyboard.press('Escape');
+
+      await editor.context().setOffline(true);
+      await write(editor, 1, ' The owner says nine.');
+      await editor.locator('.save-state').getByText('Offline, will retry').waitFor();
+      bar.push(await covered(editor));
+      await editor.context().setOffline(false);
+      await saved(editor);
+      await until(other, 1, 'The owner says nine.');
+      await other.context().setOffline(true);
+      await write(other, 0, ' Bea says ten.');
+      await other.locator('.save-state').getByText('Offline, will retry').waitFor();
+      await write(editor, 0, ' The owner says one.');
+      await saved(editor);
+      await other.context().setOffline(false);
+      await button(other.locator('.save-panel'), 'Keep mine').click();
+      await saved(other);
+
+      const note = editor.locator('.save-panel.is-note');
+      await note.waitFor();
+      await look(editor, 'not-kept');
+      const told = await note.innerText();
+      await button(note, 'Bring mine back').click();
+      await until(editor, 0, 'The owner says one.');
+      await until(other, 0, 'The owner says one.');
+      const { versions } = await call<{ versions: { name?: string | null; decided_by?: string }[] }>(editor, 'GET', `/api/editor/sites/${posts.site}/items/${id}/versions`);
+      return { bar, here, told, reads: await reads(editor), decided: versions.find((one) => one.decided_by)?.decided_by };
+    } finally {
+      await other.context().close();
+    }
+  });
+}
+
 /** Both type at once, new paragraphs too. Every word both of them typed is stored, whatever the server is asked meanwhile. */
 export function typeAtOnce(browser: Browser, bin: string) {
   return withSite(browser, bin, 'blog', async (site) => {
