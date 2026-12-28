@@ -661,6 +661,8 @@
   "Mail.username": "Username",
   "Mail.waiting_a_failed_mail_is": "{waiting} {value} waiting. A failed mail is tried again for about nine hours.",
   "Mail.when": "When",
+  "ManyPages.apart_offline": "Not in this list, because it is not online: {names}.",
+  "ManyPages.apart_settled": "Not in this list, because visitors already see the newest version: {names}.",
   "ManyPages.ask_publish": "Publish these pages?",
   "ManyPages.ask_trash": "Move these pages to the trash?",
   "ManyPages.ask_unpublish": "Unpublish these pages?",

@@ -2636,6 +2636,14 @@
     "When",
     "Cuándo"
   ],
+  "ManyPages.apart_offline": [
+    "Not in this list, because it is not online: {names}.",
+    "Fuera de esta lista, porque no está en línea: {names}."
+  ],
+  "ManyPages.apart_settled": [
+    "Not in this list, because visitors already see the newest version: {names}.",
+    "Fuera de esta lista, porque los visitantes ya ven la versión más reciente: {names}."
+  ],
   "ManyPages.ask_publish": [
     "Publish these pages?",
     "¿Publicar estas páginas?"

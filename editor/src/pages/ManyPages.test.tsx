@@ -9,6 +9,11 @@ import { PageList } from './PageList';
 
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
 HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; };
+HTMLElement.prototype.togglePopover ??= function (this: HTMLElement) {
+  this.dispatchEvent(Object.assign(new Event('toggle'), { newState: 'open' }));
+  return true;
+};
+HTMLElement.prototype.hidePopover ??= () => {};
 window.scrollTo = () => {};
 globalThis.IntersectionObserver ??= class { observe() {} disconnect() {} unobserve() {} } as never;
 
@@ -92,6 +97,23 @@ it('says what did not go online, and why', async () => {
   await click(button('Publish 2'));
   await vi.waitFor(() => expect(document.body.textContent).toContain('1 stayed as it was:'));
   expect(document.querySelector('.many-left')!.textContent).toBe('Page b The draft has changed.');
+});
+
+it('names the chosen pages that are not in the list, and says why', async () => {
+  told = { chosen: [draft('a'), draft('b', { settled: true, public: true })], drafts: [], languages: null };
+  await act(() => render(<PageList siteId="s" newPage={() => {}} />, host));
+  await vi.waitFor(() => expect(button('Choose several')).toBeTruthy());
+  await click(button('Choose several'));
+  await vi.waitFor(() => expect(box('Choose Page a')).toBeTruthy());
+  await click(box('Choose Page a'));
+  await click(box('Choose Page b'));
+  await click(button('Publish'));
+  await vi.waitFor(() => expect(button('Publish 1')).toBeTruthy());
+  expect(document.querySelector('.many-apart')!.textContent).toBe('Not in this list, because visitors already see the newest version: Page b.');
+  await click(button('Cancel'));
+  await click(button('More'));
+  await click(button('Unpublish'));
+  await vi.waitFor(() => expect(document.querySelector('.many-apart')?.textContent).toBe('Not in this list, because it is not online: Page a.'));
 });
 
 it('goes on with the pages that the server did not get to in time', async () => {

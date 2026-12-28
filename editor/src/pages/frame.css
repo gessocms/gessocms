@@ -100,9 +100,9 @@
 .bell-panel > .g-button { margin: var(--space-2) 0 0 -14px; }
 
 /* What can be done with the chosen rows. It stands above the bar at the bottom of a phone. */
-.bulk-bar { position: sticky; z-index: 5; bottom: calc(var(--foot, 0px) + 12px); display: flex; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-top: var(--space-3); padding: 8px 8px 8px 16px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); box-shadow: 0 8px 32px var(--shade-2); }
-.bulk-bar > strong { overflow: hidden; min-width: 0; font-size: var(--text-body); font-weight: var(--medium); text-overflow: ellipsis; white-space: nowrap; }
-.bulk-bar > span { display: flex; flex: none; gap: var(--space-2); }
+.bulk-bar { position: sticky; z-index: 5; bottom: calc(var(--foot, 0px) + 12px); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-top: var(--space-3); padding: 8px 8px 8px 16px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); box-shadow: 0 8px 32px var(--shade-2); }
+.bulk-bar > strong { flex: 1 1 5.5em; min-width: 0; font-size: var(--text-body); font-weight: var(--medium); }
+.bulk-bar > span { display: flex; flex: none; max-width: 100%; margin-left: auto; gap: var(--space-2); }
 
 
 @media (max-width: 900px) {
