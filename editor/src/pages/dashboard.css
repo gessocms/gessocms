@@ -215,6 +215,7 @@
 
 /* Pages */
 .library-notice:empty { display: none; }
+.library-tools > * { max-width: 100%; }
 .library-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-6); }
 .library-tools .search-box { position: relative; flex: 1 1 220px; max-width: 420px; margin-right: auto; }
 .library-tools .search-box svg { position: absolute; top: 12px; left: 12px; color: var(--muted); pointer-events: none; }

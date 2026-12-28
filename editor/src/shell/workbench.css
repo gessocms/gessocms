@@ -61,8 +61,8 @@ div.shell {
   .shell .topbar > * { grid-row: 1 / 3; }
   .shell .topbar > .home-link { grid-column: 1; }
   .shell .topbar > .page-name { grid-area: 1 / 2 / 2 / 4; max-width: none; margin-inline-start: 4px; }
-  .shell .topbar > .edit-status { grid-area: 2 / 2 / 3 / 3; min-width: 0; margin: 0 0 0 4px; line-height: 19px; }
-  .shell .topbar > .saves { grid-area: 2 / 3 / 3 / 4; container: saves / inline-size; min-width: 0; line-height: 19px; }
+  .shell .topbar > .edit-status { grid-area: 2 / 2 / 3 / 3; min-width: 0; margin: 0 0 0 4px; line-height: 1.1875rem; }
+  .shell .topbar > .saves { grid-area: 2 / 3 / 3 / 4; container: saves / inline-size; min-width: 0; line-height: 1.1875rem; }
   /* Without room beside the status, only what needs somebody stays. */
   @container saves (max-width: 60px) { .shell .save-state:is([data-state=saved], [data-state=saving], [data-state=loading]) { display: none; } }
   .shell .edit-status .state { padding: 0; background: none; font-size: var(--text-ui); }

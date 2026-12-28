@@ -49,7 +49,7 @@
   background: none;
   color: var(--muted);
   font-size: .625rem;
-  line-height: 16px;
+  line-height: 1rem;
   text-align: center;
   cursor: pointer;
 }
@@ -62,5 +62,5 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.layer-broken { flex: none; width: 16px; height: 16px; margin-left: auto; border-radius: 50%; background: var(--bad); color: var(--on-ink); font-size: .6875rem; font-weight: 600; line-height: 16px; text-align: center; }
+.layer-broken { flex: none; width: 16px; height: 16px; margin-left: auto; border-radius: 50%; background: var(--bad); color: var(--on-ink); font-size: .6875rem; font-weight: 600; line-height: 1rem; text-align: center; }
 .make-part label { display: grid; gap: var(--space-2); margin-block: var(--space-4); }

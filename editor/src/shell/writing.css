@@ -16,8 +16,8 @@
 .quick .quick-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; text-align: left; border-radius: var(--radius-control); }
 .quick-row > span { min-width: 0; flex: 1; }
 .quick-row strong, .quick-row small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.quick-row strong { font-size: var(--text-body); line-height: 20px; font-weight: var(--medium); letter-spacing: -.01em; }
-.quick-row small { font-size: var(--text-ui); color: var(--muted); line-height: 18px; }
+.quick-row strong { font-size: var(--text-body); line-height: 1.25rem; font-weight: var(--medium); letter-spacing: -.01em; }
+.quick-row small { font-size: var(--text-ui); color: var(--muted); line-height: 1.125rem; }
 .quick-row .sign { flex: none; color: var(--muted); }
 .quick .quick-row:not(:disabled):hover { background: var(--wash); }
 .quick-part > .quick-row:disabled { opacity: 1; }
