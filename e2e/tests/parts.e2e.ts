@@ -25,6 +25,7 @@ for (const [width, across] of [[1440, 3], [390, 2]] as const) {
         '<details><summary>How long does bread keep?</summary><p>Three days.</p></details>' +
         `<p data-button="filled"><a href="https://example.org/order">Order bread</a></p><ul data-gallery="3">${picture.repeat(3)}</ul>`,
       read: { across, fits: true, note: 'We close at noon.', answer: true, leads: 'https://example.org/order', scripts: 0 },
+      tools: { clear: true, inside: true },
     });
   });
 }

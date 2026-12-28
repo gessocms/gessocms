@@ -211,7 +211,8 @@ const nodes: Record<string, NodeSpec> = {
         getAttrs: (el) => pictures(el) && { columns: Math.min(5, Math.max(2, count(attr(el, 'data-gallery'), 99) ?? 3)) },
       },
     ],
-    toDOM: ({ attrs }) => ['ul', { 'data-gallery': attrs.columns }, 0],
+    // Its pictures stand in it without a line of a list each, which only the published page has.
+    toDOM: ({ attrs }) => ['ul', { 'data-gallery': attrs.columns, role: 'group' }, 0],
   },
   // A film or a recording, which plays where it stands, or a file to open. `name` is what
   // a player is called, and what is written on the link to a file.

@@ -286,6 +286,15 @@ export function followReview(browser: Browser, bin: string, look: Look = async (
 
       await button(writer, 'Send for review').click();
       await line(editor).filter({ hasText: 'Cora Writer' }).waitFor({ timeout: 5000 });
+      await main(editor).click();
+      await button(bar, 'Ask for changes').click();
+      await bar.locator('.field-error').waitFor();
+      // What is wrong is said below the ring around the field, not in it.
+      const clear = await bar.locator('textarea').evaluate((field) => {
+        const { outlineWidth, outlineOffset } = getComputedStyle(field);
+        return field.parentElement!.querySelector('.field-error')!.getBoundingClientRect().top - field.getBoundingClientRect().bottom > parseFloat(outlineWidth) + parseFloat(outlineOffset);
+      });
+      await button(bar, 'Close the review').click();
       await ask('Say on which days.');
       await look(writer, 'review-asked');
       const told = [await line(writer).innerText(), await main(writer).innerText()];
@@ -315,7 +324,7 @@ export function followReview(browser: Browser, bin: string, look: Look = async (
       await planned.waitFor({ timeout: 4000 });
       await planned.waitFor({ state: 'detached', timeout: 20_000 });
       await writer.locator('.publish-split a').waitFor();
-      return { told, second, online: await writer.locator('.publish-split').innerText() };
+      return { clear, told, second, online: await writer.locator('.publish-split').innerText() };
     } finally {
       await writer.context().close();
     }

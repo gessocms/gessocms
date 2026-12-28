@@ -50,6 +50,7 @@ test('two people write in one text of a page', { timeout: 120_000 }, async ({ ap
 test('a review and a plan move on while both people look at the post', { timeout: 120_000 }, async ({ app }) => {
   await app.open('/healthz');
   expect(await followReview(live(), BIN)).toEqual({
+    clear: true,
     told: ['Changes asked for · by Parity · “Say on which days.”\nOpen the review', 'Send for review'],
     second: ['Since your last look', 'You asked for changes: Say on which days.', ' on Fridays'],
     online: 'View',

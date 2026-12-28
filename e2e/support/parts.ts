@@ -61,6 +61,11 @@ export function writeParts(browser: Browser, bin: string, look: Look = async () 
     await text.locator('[data-gallery] img').nth(2).waitFor();
     await text.locator('[data-gallery] img').first().click();
     await look(editor, `parts-gallery-${width}`);
+    // Its tools are wider than one picture of three: under it, and over the text only.
+    const tools = await editor.evaluate(() => {
+      const [bar, picture, words] = ['.rt-tools', '[data-gallery] img', '.item-body .ProseMirror'].map((one) => document.querySelector(one)!.getBoundingClientRect());
+      return { clear: bar!.top >= picture!.bottom || bar!.bottom <= picture!.top, inside: bar!.left >= (innerWidth < 600 ? 8 : words!.left - 1) };
+    });
 
     await editor.locator('.save-state').getByText('Saved', { exact: true }).waitFor();
     const { data } = await call<{ data: { body: string } }>(editor, 'GET', `/api/editor/items/${id}`);
@@ -81,7 +86,7 @@ export function writeParts(browser: Browser, bin: string, look: Look = async () 
       leads: await visitor.getByRole('link', { name: 'Order bread' }).getAttribute('href'),
       scripts: await visitor.locator('script[src]').count(),
     };
-    return { body: data.body.replace(/<img [^>]*>/g, '<img>'), read };
+    return { body: data.body.replace(/<img [^>]*>/g, '<img>'), read, tools };
   });
 }
 

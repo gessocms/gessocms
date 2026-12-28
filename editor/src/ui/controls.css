@@ -26,6 +26,8 @@
 :root :is(input, select, textarea)[aria-invalid=true] { border-color: var(--bad); }
 .field-error { display: block; color: var(--bad); font-size: var(--text-caption); font-weight: normal; line-height: var(--leading-body); overflow-wrap: anywhere; }
 .field-error:focus { outline: none; }
+/* Clear of the ring around the field, which is where the cursor is when this appears. */
+:root :is(input, select, textarea, label) + .field-error { margin-top: var(--space-2); }
 .g-button--danger:enabled:hover { background: var(--bad-wash); }
 @media (max-width: 600px) {
   .g-input, .g-select { font-size: var(--text-lead); }
