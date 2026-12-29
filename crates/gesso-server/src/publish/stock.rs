@@ -15,7 +15,7 @@ use gesso_core::content::{
     Dir, FieldType, Filter, FilterOp, ListConfig, Shape, SortKey, MAX_LIST_ITEMS,
 };
 use gesso_core::zone::Zone;
-use gesso_db::glance::{self, Date, Speaks, Stretch, Version, Which};
+use gesso_db::glance::{self, Date, Linked, Speaks, Stretch, Version, Which};
 use gesso_db::published::PublishedItem;
 use gesso_db::DbError;
 use gesso_render::{
@@ -179,6 +179,26 @@ impl Stock {
             });
         }
 
+        let linked = linked(shape, &read.list, current.map(|(_, item)| &*item.id));
+        let linked = linked
+            .filter(|_| self.version == Version::Live && tongue.is_none() && self.own.is_empty());
+        if let Some((oldest, linked)) = oldest.zip(linked) {
+            let mut conn = desk.library.conn().await?;
+            let count = glance::count_linked(&mut conn, id, linked).await?;
+            let (range, total) = read.window(count, sort);
+            let stretch = Stretch {
+                oldest,
+                after: None,
+                most: range.end,
+            };
+            let dates = glance::dates_linked(&mut conn, id, Some(linked), stretch).await?;
+            let shown = dates.into_iter().skip(range.start);
+            return Ok(Answer {
+                ids: shown.map(|date| date.id).collect(),
+                total,
+            });
+        }
+
         let mut sieve = Sieve::new(self, desk, shape, sort, &read.list, current);
         sieve.tongue.clone_from(&tongue);
         let enough = read.enough().unwrap_or(usize::MAX);
@@ -317,6 +337,25 @@ impl Stock {
         let ids = ids.filter(|id| Some(*id) != own.as_ref() && fits.contains(*id));
         Ok(answer(ids.take(most).cloned().collect()))
     }
+}
+
+/// When a list has what points at the item `current` with one field, and nothing
+/// else decides about it.
+pub(super) fn linked<'a>(
+    shape: &'a Shape,
+    list: &'a ListConfig,
+    current: Option<&'a str>,
+) -> Option<Linked<'a>> {
+    let [only] = list.filter.as_slice() else {
+        return None;
+    };
+    let points = only.value.as_str() == Some(CURRENT)
+        && matches!(only.op, FilterOp::Eq | FilterOp::Contains);
+    let Some(Source::Field(key)) = Source::parse(&only.field) else {
+        return None;
+    };
+    shape.field(key)?.refers_to().filter(|_| points)?;
+    Some(Linked { key, to: current? })
 }
 
 /// What [`Stock::near`] has to know.

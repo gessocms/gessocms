@@ -193,6 +193,52 @@ async fn small_publishes_one_after_the_other_are_a_full_build() {
     blog.env.is_whole("at the end").await;
 }
 
+/// Lists over many pages about somebody: whoever changes a post is not asked
+/// for all of them.
+#[tokio::test]
+async fn a_long_list_about_somebody_is_a_full_build() {
+    let mut blog = blog(40).await;
+    let mut people = Vec::new();
+    for slug in ["ann", "bob"] {
+        people.push(json!(blog.id(&blog.people, slug).await));
+    }
+    let mut dice = 20_261_230_u64;
+    let mut dice = move |sides: usize| {
+        dice ^= dice << 13;
+        dice ^= dice >> 7;
+        dice ^= dice << 17;
+        dice as usize % sides
+    };
+    for step in 0..50 {
+        let id = blog.id(&blog.posts, &format!("post-{}", dice(40))).await;
+        let what = match dice(5) {
+            0 => {
+                blog.post(40 + step).await;
+                "a new post"
+            }
+            1 => {
+                let title = json!(format!("Title {step}"));
+                blog.edit(&id, put("title", title), true).await;
+                "a title"
+            }
+            2 => {
+                date(&blog, &id, dice(60) as i64).await;
+                "a date"
+            }
+            both => {
+                blog.edit(&id, put("author", people[dice(2)].clone()), true)
+                    .await;
+                if both == 3 {
+                    date(&blog, &id, dice(60) as i64).await;
+                }
+                "an author"
+            }
+        };
+        let report = small(&mut blog, &format!("{step}: {what}")).await;
+        assert!(report.rendered <= 50, "{step}: {what} {}", report.rendered);
+    }
+}
+
 /// What a small publish cannot know leads to a look at everything.
 #[tokio::test]
 async fn what_is_not_certain_is_looked_at_as_a_whole() {

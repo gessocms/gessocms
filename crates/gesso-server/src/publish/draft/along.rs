@@ -157,7 +157,7 @@ pub(super) async fn look(
         all_drafts: false,
         out: Some(&state.public_dir),
         near: Some(Nearby::new(going.site, false, next)),
-        part: false,
+        part: None,
         change: None,
     };
     let site = Site::load(pool, site, &[], &designs, ask)

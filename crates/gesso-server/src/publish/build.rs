@@ -65,6 +65,8 @@ pub(super) struct Beside {
     pub nr: u32,
     /// Id of the page or item.
     pub owner: String,
+    /// The title of a page.
+    pub title: Option<String>,
     /// Id of the collection. Empty for a page.
     pub place: String,
     /// What the sitemap says of it.
@@ -158,6 +160,9 @@ pub(super) struct Whole {
     pub moved: String,
     pub brings: String,
     pub pages: usize,
+    /// What all pages use together, but the files.
+    #[serde(default)]
+    pub uses: Uses,
     /// What the store has beside each page is all of it. Not of a site with
     /// languages or locations, whose pages see the items in their own way.
     pub exact: bool,
@@ -342,11 +347,13 @@ pub(super) async fn publish_in_steps(
     let seen = gesso_db::live_log::last(pool).await?;
     let found = super::resolve_site(pool, req.site).await?;
     let site_id = found.id.clone();
-    let rows = published::list_rows(pool, &site_id).await?;
-    if let Some(bad) = rows.iter().find(|p| !super::is_publishable_slug(&p.slug)) {
-        return Err(PublishError::Slug(bad.slug.clone()));
-    }
     let templates = published::template_rows(pool, &site_id).await?;
+    let templates = super::blocking(move || {
+        let templates = templates.into_iter();
+        let templates = templates.map(|(collection, row)| Ok((collection, Row::new(row)?)));
+        templates.collect::<Result<Vec<_>, PublishError>>()
+    });
+    let templates = templates.await?;
     let lock = Arc::new(lock);
 
     let cache_file = req
@@ -360,25 +367,9 @@ pub(super) async fn publish_in_steps(
     let mut short = None;
     if let Some(file) = cache_file.as_deref() {
         if steps.trusted && resume.is_none() && req.max_bytes.is_none() {
-            let slugs: Vec<&str> = rows.iter().map(|row| row.slug.as_str()).collect();
-            short = Box::pin(Short::open(file, &root, pool, &slugs)).await?;
+            short = Box::pin(Short::open(file, &root, pool)).await?;
         }
     }
-    let cache = match (resume, &short) {
-        (Some(cache), _) => cache,
-        (None, Some(_)) => Cache::default(),
-        (None, None) => Cache::load(cache_file.as_deref(), &root).await,
-    };
-    let (mut cache, short, rows, templates) = super::blocking(move || {
-        let pages = short.as_ref().map_or(&*cache.pages, |short| &short.pages);
-        let rows = scan(rows, pages)?;
-        let templates = templates
-            .into_iter()
-            .map(|(collection, row)| Ok((collection, Row::new(row)?)));
-        let templates: Result<Vec<_>, PublishError> = templates.collect();
-        Ok((cache, short, Arc::new(rows), templates?))
-    })
-    .await?;
     if let Some(short) = short {
         let way = Way {
             pool,
@@ -392,13 +383,25 @@ pub(super) async fn publish_in_steps(
             lock: lock.clone(),
         };
         // On the heap, or every publish has room for it on its stack.
-        let report = Box::pin(short.publish(way, &rows, &templates, &mut steps));
+        let report = Box::pin(short.publish(way, &templates, &mut steps));
         if let Some(report) = report.await? {
             note_seen(&root, &seen);
             return Ok(Done { report, left: None });
         }
-        cache = Cache::load(cache_file.as_deref(), &root).await;
     }
+    let rows = published::list_rows(pool, &site_id).await?;
+    if let Some(bad) = rows.iter().find(|p| !super::is_publishable_slug(&p.slug)) {
+        return Err(PublishError::Slug(bad.slug.clone()));
+    }
+    let cache = match resume {
+        Some(cache) => cache,
+        None => Cache::load(cache_file.as_deref(), &root).await,
+    };
+    let (cache, rows) = super::blocking(move || {
+        let rows = scan(rows, &cache.pages)?;
+        Ok((cache, rows))
+    })
+    .await?;
     let ask = Ask {
         base_url: req.base_url,
         default_url: req.default_url,
@@ -410,7 +413,7 @@ pub(super) async fn publish_in_steps(
         all_drafts: false,
         out: Some(&root),
         near: None,
-        part: false,
+        part: None,
         change: None,
     };
     let site = Box::pin(Site::load(pool, found, &rows, &templates, ask)).await?;

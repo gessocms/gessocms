@@ -108,6 +108,69 @@ impl Date {
     }
 }
 
+/// Items that visitors see and that have the item `to` in their field `key`,
+/// see migration 0138.
+#[derive(Debug, Clone, Copy)]
+pub struct Linked<'a> {
+    pub key: &'a str,
+    pub to: &'a str,
+}
+
+/// Ids and dates like [`Version::dates`] of those that point at `?5` with `?6`.
+const LINKED: &str = "(SELECT item_id AS id, date FROM live_links
+     WHERE collection_id = ?1 AND target = ?5 AND key = ?6)";
+
+/// How many items of a collection point at one.
+pub async fn count_linked(
+    conn: &mut SqliteConnection,
+    collection_id: &str,
+    linked: Linked<'_>,
+) -> Result<usize, DbError> {
+    let sql = "SELECT count(*) FROM live_links WHERE collection_id = ? AND target = ? AND key = ?";
+    let count = sqlx::query_scalar::<_, i64>(sql).bind(collection_id);
+    let count = count.bind(linked.to).bind(linked.key).fetch_one(conn);
+    Ok(usize::try_from(count.await?).unwrap_or_default())
+}
+
+/// [`dates`] of what visitors see, of those only that point at one item if
+/// `linked` names it.
+pub async fn dates_linked(
+    conn: &mut SqliteConnection,
+    collection_id: &str,
+    linked: Option<Linked<'_>>,
+    stretch: Stretch<'_>,
+) -> Result<Vec<Date>, DbError> {
+    let Some(linked) = linked else {
+        return dates(conn, collection_id, Version::Live, None, stretch).await;
+    };
+    let sql = format!("SELECT date, id FROM {LINKED} {}", stretch.sql());
+    let (date, id) = stretch.start();
+    Ok(sqlx::query_as(AssertSqlSafe(sql))
+        .bind(collection_id)
+        .bind(date)
+        .bind(id)
+        .bind(stretch.most())
+        .bind(linked.to)
+        .bind(linked.key)
+        .fetch_all(conn)
+        .await?)
+}
+
+/// How many of them are newer than `date`.
+pub async fn newer_linked(
+    conn: &mut SqliteConnection,
+    collection_id: &str,
+    linked: Linked<'_>,
+    date: &Date,
+) -> Result<usize, DbError> {
+    let sql = "SELECT count(*) FROM live_links WHERE collection_id = ? AND target = ? AND key = ?
+         AND (date, item_id) > (?, ?)";
+    let count = sqlx::query_scalar::<_, i64>(sql).bind(collection_id);
+    let count = count.bind(linked.to).bind(linked.key);
+    let count = count.bind(date.date).bind(&date.id).fetch_one(conn);
+    Ok(usize::try_from(count.await?).unwrap_or_default())
+}
+
 /// How many items a collection has, without those in `but`.
 pub async fn count(
     conn: &mut SqliteConnection,
@@ -340,6 +403,87 @@ mod tests {
         let mut slugs: Vec<&str> = found.iter().map(|(_, item)| &*item.slug).collect();
         slugs.sort_unstable();
         slugs
+    }
+
+    #[tokio::test]
+    async fn what_points_at_an_item_is_known_by_date() {
+        let to = |key| field(key, FieldType::Reference, json!({ "collection": "posts" }));
+        let more = field(
+            "more",
+            FieldType::MultiRef,
+            json!({ "collection": "posts" }),
+        );
+        let posts = posts(vec![to("by"), more]).await;
+        let draft = |slug| posts.add(slug, ItemStatus::Draft, json!({}));
+        let (ann, bob) = (draft("ann").await.id, draft("bob").await.id);
+        let mut ids = Vec::new();
+        for (slug, status, data) in [
+            ("a", ItemStatus::Published, json!({ "by": ann })),
+            (
+                "b",
+                ItemStatus::Published,
+                json!({ "by": bob, "more": [ann, bob, ann] }),
+            ),
+            ("c", ItemStatus::Draft, json!({ "by": ann })),
+            ("d", ItemStatus::Published, json!({ "by": ann, "more": [] })),
+        ] {
+            ids.push(posts.add(slug, status, data).await.id);
+        }
+        let day = "UPDATE items SET first_published_at = ? WHERE id = ?";
+        for (id, day_) in ids.iter().zip([30, 20, 10, 40]) {
+            let set = sqlx::query(day).bind(day_).bind(id);
+            set.execute(&posts.pool).await.unwrap();
+        }
+        let collection = posts.collection.id.as_str();
+        let all = async |key: &str, to: &str| {
+            let mut conn = posts.pool.acquire().await.unwrap();
+            let linked = Linked { key, to };
+            let stretch = Stretch {
+                oldest: false,
+                after: None,
+                most: 9,
+            };
+            let found = dates_linked(&mut conn, collection, Some(linked), stretch).await;
+            let found = found.unwrap();
+            let count = count_linked(&mut conn, collection, linked).await.unwrap();
+            assert_eq!(count, found.len());
+            for (at, date) in found.iter().enumerate() {
+                let newer = newer_linked(&mut conn, collection, linked, date).await;
+                assert_eq!(newer.unwrap(), at);
+            }
+            let days = found.iter().map(|date| date.date);
+            days.collect::<Vec<_>>()
+        };
+        assert_eq!(all("by", &ann).await, [40, 30]);
+        assert_eq!(all("more", &ann).await, [20]);
+        let run = async |sql: &'static str, id: &str| {
+            let done = sqlx::query(sql).bind(id).execute(&posts.pool).await;
+            assert_eq!(done.unwrap().rows_affected(), 1);
+        };
+        run("UPDATE items SET published_at = NULL WHERE id = ?", &ids[3]).await;
+        assert_eq!(all("by", &ann).await, [30]);
+        run("DELETE FROM items WHERE id = ?", &ids[0]).await;
+        assert_eq!(all("by", &ann).await, [] as [i64; 0]);
+        // Another field, over what the items have.
+        run(
+            "UPDATE fields SET type = 'text' WHERE key = 'by' AND collection_id = ?",
+            collection,
+        )
+        .await;
+        assert_eq!(all("by", &bob).await, [] as [i64; 0]);
+        run(
+            "UPDATE fields SET type = 'ref' WHERE key = 'by' AND collection_id = ?",
+            collection,
+        )
+        .await;
+        assert_eq!(all("by", &bob).await, [20]);
+        run(
+            "DELETE FROM fields WHERE key = 'by' AND collection_id = ?",
+            collection,
+        )
+        .await;
+        assert_eq!(all("by", &bob).await, [] as [i64; 0]);
+        assert_eq!(all("more", &bob).await, [20]);
     }
 
     #[tokio::test]

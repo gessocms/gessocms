@@ -74,6 +74,38 @@ impl Uses {
         Ok(uses)
     }
 
+    /// What these use together, each once.
+    fn all<'a>(all: impl Iterator<Item = &'a Self>) -> Self {
+        let mut out = Self::default();
+        for uses in all {
+            out.collections.extend(uses.collections.iter().cloned());
+            out.images.extend(uses.images.iter().cloned());
+            out.forms.extend(uses.forms.iter().cloned());
+            out.addons.extend(uses.addons.iter().cloned());
+            out.search |= uses.search;
+        }
+        for words in [
+            &mut out.collections,
+            &mut out.images,
+            &mut out.forms,
+            &mut out.addons,
+        ] {
+            words.sort_unstable();
+            words.dedup();
+        }
+        out
+    }
+
+    /// Whether the site as a whole is the same with `self` in the place of
+    /// `other`. The files are for the caller to look at.
+    pub(super) fn is_like(&self, other: &Self) -> bool {
+        let but_images = |uses: &Self| Self {
+            images: Vec::new(),
+            ..uses.clone()
+        };
+        but_images(self) == but_images(other)
+    }
+
     /// What `media` and the add-ons have for them, to notice when it changes.
     fn found(&self, media: &MediaFiles, blocks: &Blocks) -> Vec<String> {
         let images = self.images.iter();
@@ -151,8 +183,8 @@ pub(super) struct Ask<'a> {
     /// [`Site::fill`] asks for them. Without it, everything is read at once.
     pub near: Option<Nearby>,
     /// With `near`, but as a build has it, for [`super::short`]: what is made
-    /// from it goes online.
-    pub part: bool,
+    /// from it goes online. It has what all pages use, and `rows` can be empty.
+    pub part: Option<&'a Uses>,
     /// A change for many locations that nobody made yet.
     pub change: Option<Change>,
 }
@@ -209,7 +241,8 @@ pub(super) struct Site {
     /// Keys of the templates where visitors can look for a location.
     finders: HashSet<String>,
     finds_everywhere: bool,
-    /// Path of every published page, and its title.
+    /// Path of every published page, and its title. With [`Site::leads`] only of
+    /// those that somebody asked for.
     pub(super) titles: HashMap<String, String>,
     /// Hash of what every page shares.
     shared: String,
@@ -222,6 +255,8 @@ pub(super) struct Site {
     /// Files of the library that items ask for, by the id of the item. Not kept
     /// for a preview.
     pub brings: HashMap<String, Vec<String>>,
+    /// What all pages use together.
+    pub uses: Uses,
     /// Where old addresses lead, looked up as links ask for them. Without it,
     /// `redirects` has all.
     pub leads: Option<Leads>,
@@ -324,7 +359,7 @@ impl Site {
             true => gesso_db::parts::Version::Draft,
             false => gesso_db::parts::Version::Live,
         };
-        let near = ask.near.as_ref().filter(|_| !ask.part);
+        let near = ask.near.as_ref().filter(|_| ask.part.is_none());
         let here = near.map(|near| near.here().unwrap_or_default());
         let mut voices = Voices::load(&mut conn, &found, &appearance, version, here).await?;
         let mut locals = Locals::load(&mut conn, &site_id, ask.change.take()).await?;
@@ -350,6 +385,7 @@ impl Site {
                 .iter()
                 .chain(templates.iter().map(|(_, row)| row))
                 .map(|row| &row.uses)
+                .chain(ask.part)
                 .chain([&shared_uses])
                 .collect(),
         };
@@ -366,7 +402,7 @@ impl Site {
             true => published::tell_more(pool, &site_id).await?,
             false => HashSet::new(),
         };
-        let about = match locals.is_none() && (ask.near.is_none() || ask.part) {
+        let about = match locals.is_none() && (ask.near.is_none() || ask.part.is_some()) {
             true => crate::start::business(pool, &site_id, found.starter()).await?,
             false => None,
         };
@@ -508,6 +544,7 @@ impl Site {
         let media_ids: Vec<String> = media_ids.into_iter().collect();
         let srcs = all.iter().flat_map(|u| &u.images).chain(&own_srcs);
         let srcs: BTreeSet<&String> = srcs.collect();
+        let uses = Uses::all(all.iter().copied());
         let library = Library {
             pool: pool.clone(),
             dir: ask.media_dir.map(Path::to_path_buf),
@@ -579,14 +616,7 @@ impl Site {
                 let offline = offline.map(str::to_owned).collect();
                 let led = leads_to().filter_map(|path| Some((path, near.led(path)?)));
                 let led = led.map(|(path, to)| (path.to_owned(), to.to_owned()));
-                let titles = rows.iter().filter(|_| ask.part);
-                let titles = titles.map(|r| (r.row.slug.clone(), r.row.title.clone()));
-                (
-                    redirects::Map::new(),
-                    titles.collect(),
-                    offline,
-                    led.collect(),
-                )
+                (redirects::Map::new(), Words::new(), offline, led.collect())
             }
             None => {
                 let paths = [new_paths, feed_files].concat();
@@ -688,7 +718,7 @@ impl Site {
             texts,
             drafts_of,
             menu_drafts,
-            near: ask.near.filter(|_| !ask.part),
+            near: ask.near.filter(|_| ask.part.is_none()),
             stock,
             library,
             templates,
@@ -698,7 +728,8 @@ impl Site {
             tell_more,
             about,
             brings,
-            leads: ask.part.then(Leads::default),
+            uses,
+            leads: ask.part.map(|_| Leads::default()),
         };
         site.voices.dress(
             &site.render,
@@ -711,7 +742,7 @@ impl Site {
                 own.cloned().collect()
             },
         );
-        if site.stock.is_none() || ask.part {
+        if site.stock.is_none() || ask.part.is_some() {
             site.fingerprint(&shared_uses)?;
         }
         super::blocking(move || {
@@ -1501,19 +1532,19 @@ impl Site {
             && self.titles.contains_key("")
     }
 
-    /// Changes with whatever is outside of the items and the trees of the pages.
+    /// Changes with whatever is outside of the items and of the pages. It asks
+    /// for the titles in [`Self::above_all`].
     pub(super) fn outside(&self) -> String {
         let mut parts = vec![
             self.shared.clone(),
             format!("{:?}", self.schema),
             self.tells_since.to_string(),
         ];
-        let titles: BTreeMap<_, _> = self.titles.iter().collect();
-        parts.extend(
-            titles
-                .into_iter()
-                .map(|(path, title)| format!("{path} {title}")),
-        );
+        parts.extend(self.about.as_ref().map(Value::to_string));
+        parts.extend(self.uses.forms.iter().map(|id| {
+            let form = self.media.form(id);
+            format!("{id} {}", form.unwrap_or_default())
+        }));
         for shape in &self.schema {
             if let Some(route) = &shape.collection.route {
                 let crumbs = self.crumbs(&gesso_core::languages::item_path(route, "x"));
@@ -1524,10 +1555,14 @@ impl Site {
         hash(parts.iter().map(String::as_bytes))
     }
 
-    /// Files that items ask for and that nobody has.
-    pub(super) fn missing(&self) -> Vec<String> {
-        let missing = self.media.missing(self.brings.values().flatten());
-        missing.into_iter().collect()
+    /// The front page and the pages above all items.
+    pub(super) fn above_all(&self) -> BTreeSet<String> {
+        let routes = (self.schema.iter()).filter_map(|shape| shape.collection.route.as_ref());
+        let paths: Vec<String> = routes
+            .map(|route| gesso_core::languages::item_path(route, "x"))
+            .collect();
+        let above = paths.iter().flat_map(|path| above(path));
+        above.chain([""]).map(str::to_owned).collect()
     }
 
     pub(super) fn brings_in_order(&self) -> impl Iterator<Item = (String, &String)> {
@@ -1694,7 +1729,7 @@ fn on_site(href: &str) -> Option<(&str, &str)> {
 }
 
 /// The paths above `path`, from the shortest on.
-fn above(path: &str) -> impl Iterator<Item = &str> {
+pub(super) fn above(path: &str) -> impl Iterator<Item = &str> {
     path.match_indices('/').map(|(at, _)| &path[..at])
 }
 

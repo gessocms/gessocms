@@ -344,6 +344,25 @@ pub async fn list_for_site_in(
     rows.into_iter().map(to_redirect).collect()
 }
 
+/// The addresses that redirects of a site lead from.
+pub async fn sources(pool: &SqlitePool, site_id: &str) -> Result<Vec<String>, DbError> {
+    let all = sqlx::query_scalar("SELECT source FROM redirects WHERE site_id = ?");
+    Ok(all.bind(site_id).fetch_all(pool).await?)
+}
+
+/// Whether a redirect leads to the item or page with this id, or to `path`.
+pub async fn lead_to(
+    pool: &SqlitePool,
+    site_id: &str,
+    id: &str,
+    path: &str,
+) -> Result<bool, DbError> {
+    let any = "SELECT EXISTS (SELECT 1 FROM redirects
+         WHERE site_id = ? AND (target_id = ? OR trim(to_path, '/') = ?))";
+    let any = sqlx::query_scalar(any).bind(site_id).bind(id).bind(path);
+    Ok(any.fetch_one(pool).await?)
+}
+
 /// The first redirects of a site, and how many there are. An import can bring
 /// thousands.
 pub async fn first_in(

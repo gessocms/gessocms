@@ -24,7 +24,7 @@ use std::ops::Deref;
 use std::path::Path;
 
 /// Another number is another file: what is there is thrown away.
-const VERSION: i64 = 1;
+const VERSION: i64 = 2;
 /// Rows that go to SQLite in one piece.
 const PART: usize = 256;
 
@@ -35,6 +35,7 @@ CREATE TABLE pages (
     first   TEXT NOT NULL,
     nr      INTEGER NOT NULL,
     owner   TEXT NOT NULL,
+    title   TEXT,
     outside TEXT,
     entry   TEXT NOT NULL
 );
@@ -420,6 +421,8 @@ pub(super) struct There {
     pub first: String,
     pub nr: u32,
     pub owner: String,
+    /// Of a page that is not of an item.
+    pub title: Option<String>,
 }
 
 /// A list that a page asked for, see [`super::build::Asked`].
@@ -453,7 +456,7 @@ impl Store {
         &mut self,
         paths: &[impl Serialize],
     ) -> Result<Vec<There>, PublishError> {
-        let sql = "SELECT first, nr, owner FROM pages
+        let sql = "SELECT first, nr, owner, title FROM pages
              WHERE path IN (SELECT value FROM json_each(?1))";
         self.rows(sql, text(&paths)?).await
     }
@@ -463,7 +466,7 @@ impl Store {
         &mut self,
         owners: &[impl Serialize],
     ) -> Result<Vec<There>, PublishError> {
-        let sql = "SELECT first, nr, owner FROM pages
+        let sql = "SELECT first, nr, owner, title FROM pages
              WHERE owner IN (SELECT value FROM json_each(?1)) ORDER BY first, nr";
         self.rows(sql, text(&owners)?).await
     }
@@ -537,6 +540,16 @@ impl Store {
              CROSS JOIN questions q ON q.id = a.question
              WHERE q.family = ?1 ->> 0 AND q.current IS NOT NULL LIMIT 100";
         self.words(sql, text(&(family, text(items)?))?).await
+    }
+
+    /// Titles of the pages at these paths. Not of items.
+    pub(super) async fn titles(
+        &mut self,
+        paths: &BTreeSet<String>,
+    ) -> Result<Vec<(String, String)>, PublishError> {
+        let sql = "SELECT path, title FROM pages
+             WHERE path IN (SELECT value FROM json_each(?1)) AND nr = 1 AND title IS NOT NULL";
+        self.rows(sql, text(paths)?).await
     }
 
     /// Where these old addresses lead.
@@ -650,14 +663,15 @@ async fn write_pages(conn: &mut SqliteConnection, cache: &Cache) -> Result<(), P
                 beside.map_or("", |b| &b.first),
                 beside.map_or(1, |b| b.nr),
                 beside.map_or("", |b| &b.owner),
+                beside.and_then(|b| b.title.as_ref()),
                 outside.transpose()?,
                 text(page)?,
             ]))
         });
         let rows: Vec<Value> = rows.into_iter().collect::<Result<_, _>>()?;
-        let sql = "INSERT INTO pages (path, first, nr, owner, outside, entry)
+        let sql = "INSERT INTO pages (path, first, nr, owner, title, outside, entry)
              SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3, value ->> 4,
-                    value ->> 5 FROM json_each(?)";
+                    value ->> 5, value ->> 6 FROM json_each(?)";
         run(conn, sql, &text(&rows)?).await?;
         let (mut maps, mut shows, mut asks) = (Vec::new(), Vec::new(), Vec::new());
         let (mut questions, mut families) = (BTreeMap::new(), BTreeMap::new());

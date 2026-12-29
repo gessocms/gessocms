@@ -35,6 +35,8 @@ pub(crate) struct MediaFiles {
     /// Addresses of files that are neither in the library nor on disk, and ids
     /// that the library does not have.
     deleted: BTreeSet<String>,
+    /// Ids that somebody asked for and the library does not have.
+    pub(super) absent: BTreeSet<String>,
     /// Files visitors download: their name in the site and the one to save
     /// them under.
     downloads: BTreeMap<String, String>,
@@ -126,6 +128,8 @@ impl MediaFiles {
         hashes.dedup();
         let rows = gesso_db::media::get_many(pool, &hashes).await?;
         let mut out = Self::default();
+        let absent = hashes.iter().filter(|hash| !rows.contains_key(**hash));
+        out.absent = absent.map(|hash| (*hash).to_owned()).collect();
         let mut by_hash: HashMap<&str, ImageAsset> = HashMap::new();
         for hash in hashes {
             if let Some(asset) = rows.get(hash).and_then(|row| out.asset(media_dir, row)) {
@@ -166,6 +170,7 @@ impl MediaFiles {
         self.assets.extend(more.assets);
         self.names.extend(more.names);
         self.deleted.extend(more.deleted);
+        self.absent.extend(more.absent);
         self.downloads.extend(more.downloads);
         self.files.extend(more.files);
         self.variant_dimensions.extend(more.variant_dimensions);
@@ -266,13 +271,6 @@ impl MediaFiles {
             out.push_str(&rule(file, called));
         }
         out
-    }
-
-    /// Those of `ids` that nothing is there for.
-    pub(super) fn missing<'i>(&self, ids: impl Iterator<Item = &'i String>) -> BTreeSet<String> {
-        ids.filter(|id| !self.assets.contains_key(*id))
-            .cloned()
-            .collect()
     }
 
     /// Names of the files, as the site has them below `media/`.

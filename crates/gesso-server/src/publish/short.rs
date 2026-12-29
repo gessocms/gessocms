@@ -7,7 +7,8 @@
 //!
 //! It is right as long as nothing else can be different, and it looks before it
 //! begins: that settings, design, templates, addresses and collections are those
-//! of the last publish ([`Whole::outside`]), that nobody touched the folder, and
+//! of the last publish ([`Whole::outside`]), that a changed page has the address
+//! and the title that it had, that nobody touched the folder, and
 //! that no old address comes or goes with a page. A list is asked again when a
 //! change can matter to it. Whatever is not certain is left to the build of
 //! everything, which finds the same. Nothing is written before that is decided.
@@ -17,9 +18,10 @@ use super::nearby::Nearby;
 use super::out_dir::{self, PublishLock, Survey};
 use super::precompress;
 use super::redirects;
-use super::site::{Ask, Hashes, Row, Site, What};
+use super::site::{above, Ask, Hashes, Row, Site, What};
 use super::steps::{page_file, report, Build, Now, Room, Staging, Steps};
-use super::store::{Known, Store, Table};
+use super::stock::linked;
+use super::store::{Known, Store, Table, There};
 use super::voices::Resolvers;
 use super::{blocking, PublishError, PublishReport};
 use gesso_core::content::address::Source as Address;
@@ -27,7 +29,7 @@ use gesso_core::content::binding::{Source, CURRENT};
 use gesso_core::content::{Dir, FilterOp, Shape, MAX_LIST_ITEMS};
 use gesso_db::glance::{self, Date, Stretch, Version};
 use gesso_db::live_log::{self, Seen};
-use gesso_db::DbError;
+use gesso_db::{published, DbError};
 use gesso_render::{
     page_path, sitemap_of, FieldValue, Gaps, ListRead, PageMeta, FEED_ENTRIES, MAX_URLS,
 };
@@ -41,8 +43,6 @@ const MOST_CHANGES: usize = 64;
 const MOST_PAGES: usize = 160;
 /// Lists of one kind that are asked again.
 const MOST_ASKED: usize = 64;
-/// Pages that are not those of items. All of them are read.
-const MOST_ROWS: usize = 1000;
 const MOST_FEEDS: usize = 8;
 /// On a site with more pages the sitemap, which names all of them, follows after
 /// the answer.
@@ -56,8 +56,8 @@ pub(super) struct Short {
     /// By id of the item: the dates by which lists had it, `None` for a time when
     /// it was not online.
     changed: BTreeMap<String, Vec<Option<i64>>>,
-    /// The pages that are not of items.
-    pub pages: HashMap<String, PageEntry>,
+    /// Ids of pages that are not of items.
+    edited: BTreeSet<String>,
 }
 
 /// Where and how to publish.
@@ -94,8 +94,12 @@ enum Kind {
     Dates {
         stream: bool,
     },
-    /// By the item around the list, which this field names.
-    Pointing(String),
+    /// By the item around the list, which this field names. `dates`: in the
+    /// order of their dates, and spread over pages counted from the oldest.
+    Pointing {
+        key: String,
+        dates: bool,
+    },
     Other,
 }
 
@@ -106,8 +110,9 @@ struct Look {
     numbers: BTreeSet<u32>,
     /// How many it has now, 0 for a new one.
     pages: u32,
-    /// Id of its item.
-    item: Option<String>,
+    /// Id of its item, or of itself for a page that is not of one.
+    owner: String,
+    is_item: bool,
 }
 
 fn no<T>(why: &'static str) -> Result<Option<T>, PublishError> {
@@ -116,16 +121,14 @@ fn no<T>(why: &'static str) -> Result<Option<T>, PublishError> {
 }
 
 impl Short {
-    /// `None` when the whole site has to be looked at. `slugs` are its pages that
-    /// are not of items.
+    /// `None` when the whole site has to be looked at.
     pub(super) async fn open(
         file: &Path,
         root: &Path,
         pool: &sqlx::SqlitePool,
-        slugs: &[&str],
     ) -> Result<Option<Self>, PublishError> {
-        if slugs.len() > MOST_ROWS || out_dir::is_unfinished(root) {
-            return no("the folder is not finished, or there are many pages");
+        if out_dir::is_unfinished(root) {
+            return no("the folder is not finished");
         }
         let Some(store) = Store::open(file).await else {
             return no("there is nothing to go by");
@@ -135,10 +138,10 @@ impl Short {
             build: String::new(),
             whole: Whole::default(),
             changed: BTreeMap::new(),
-            pages: HashMap::new(),
+            edited: BTreeSet::new(),
         };
         // The file follows from the site, so a damaged one is not an error.
-        match short.read(root, pool, slugs).await {
+        match short.read(root, pool).await {
             Ok(true) => Ok(Some(short)),
             Ok(false) => {
                 short.store.close().await;
@@ -152,12 +155,7 @@ impl Short {
         }
     }
 
-    async fn read(
-        &mut self,
-        root: &Path,
-        pool: &sqlx::SqlitePool,
-        slugs: &[&str],
-    ) -> Result<bool, PublishError> {
+    async fn read(&mut self, root: &Path, pool: &sqlx::SqlitePool) -> Result<bool, PublishError> {
         self.build = self.store.build().await?;
         self.whole = self.store.whole().await?;
         if !self.whole.plain || out_dir::live_build(root).as_ref() != Some(&self.build) {
@@ -170,11 +168,13 @@ impl Short {
         let Some(new) = live_log::since(&mut conn, &seen).await? else {
             return Ok(false);
         };
-        for change in new.into_iter().filter(|change| change.kind == "item") {
-            self.changed.entry(change.id).or_default().push(change.was);
+        for change in new {
+            match change.kind.as_str() {
+                "item" => self.changed.entry(change.id).or_default().push(change.was),
+                _ => drop(self.edited.insert(change.id)),
+            }
         }
-        self.pages = self.store.entries(slugs).await?;
-        Ok(self.changed.len() <= MOST_CHANGES && self.pages.len() == slugs.len())
+        Ok(self.changed.len() + self.edited.len() <= MOST_CHANGES)
     }
 
     pub(super) async fn close(self) {
@@ -185,13 +185,12 @@ impl Short {
     pub(super) async fn publish(
         mut self,
         way: Way<'_>,
-        rows: &Arc<Vec<Row>>,
         templates: &[(String, Row)],
         steps: &mut Steps,
     ) -> Result<Option<PublishReport>, PublishError> {
-        match Box::pin(self.plan(&way, rows, templates)).await? {
-            Some((site, plan)) => {
-                let (rows, root) = (rows.clone(), way.root.to_path_buf());
+        match Box::pin(self.plan(&way, templates)).await? {
+            Some((site, rows, plan)) => {
+                let root = way.root.to_path_buf();
                 let (lock, seen) = (way.lock.clone(), way.seen.text());
                 let about = PublishReport {
                     site_id: way.found.id.clone(),
@@ -221,9 +220,12 @@ impl Short {
     async fn plan(
         &mut self,
         way: &Way<'_>,
-        rows: &[Row],
         templates: &[(String, Row)],
-    ) -> Result<Option<(Site, Plan)>, PublishError> {
+    ) -> Result<Option<(Site, Arc<Vec<Row>>, Plan)>, PublishError> {
+        let Some((mut rows, mut paths)) = self.edits(way).await? else {
+            return no("a page is new, or has another address, title or kind of block");
+        };
+        let uses = self.whole.uses.clone();
         let ask = Ask {
             base_url: way.base_url,
             default_url: way.default_url,
@@ -235,11 +237,13 @@ impl Short {
             all_drafts: false,
             out: Some(way.root),
             near: Some(Nearby::new(&way.found.id, false, None)),
-            part: true,
+            part: Some(&uses),
             change: None,
         };
-        let site = Site::load(way.pool, way.found.clone(), rows, templates, ask);
-        let site = Box::pin(site).await?;
+        let site = Site::load(way.pool, way.found.clone(), &rows, templates, ask);
+        let mut site = Box::pin(site).await?;
+        let titles = self.store.titles(&site.above_all()).await?;
+        site.titles.extend(titles);
         if !site.is_alone() || !site.is_plain() || site.outside() != self.whole.outside {
             return no("something changed that every page has");
         }
@@ -271,21 +275,22 @@ impl Short {
                     let look = looks.entry(new.clone()).or_default();
                     let pages = own.iter().filter(|page| page.first == *new);
                     look.numbers.extend(pages.map(|page| page.nr));
-                    look.item = Some(id.clone());
+                    look.owner.clone_from(id);
+                    look.is_item = true;
                 }
                 (Some(_), Some(_)) => return no("an item has another address"),
                 // Its address is an old one from now on.
                 (Some(_), None) => return no("a page of an item goes"),
                 (None, Some(new)) => {
-                    if site.titles.contains_key(new)
-                        || !self.store.there(&[new]).await?.is_empty()
-                        || in_the_way(way, rows, new).await?
+                    if !self.store.there(&[new]).await?.is_empty()
+                        || in_the_way(way, id, new).await?
                     {
                         return no("something else has the address of a new page");
                     }
                     let look = looks.entry(new.clone()).or_default();
                     look.numbers.insert(1);
-                    look.item = Some(id.clone());
+                    look.owner.clone_from(id);
+                    look.is_item = true;
                 }
                 (None, None) => {}
             }
@@ -311,25 +316,17 @@ impl Short {
                 }
             }
         }
-        if self.library_loses(&site, rows).await? {
+        if self.library_loses(&site).await? {
             return no("a file of the library is not needed any more");
         }
 
         // The pages that show them, and those with a list that has others now.
-        let mut paths = self.store.showing(&ids, MOST_PAGES).await?;
+        paths.extend(self.store.showing(&ids, MOST_PAGES).await?);
         let Some((after, asked)) = self.asked(site, &changed, &places).await? else {
             return no("many lists can be different");
         };
         site = after;
         paths.extend(self.store.asking(&asked).await?);
-        for row in rows {
-            let known = self.pages.get(&row.row.slug);
-            if known.is_none_or(|known| known.key != site.page_key(row)) {
-                paths.insert(row.row.slug.clone());
-                let pages = known.map_or(1, |known| known.pages);
-                paths.extend((2..=pages).map(|nr| page_path(&row.row.slug, nr)));
-            }
-        }
         if paths.len() > MOST_PAGES {
             return no("many pages can be different");
         }
@@ -337,7 +334,8 @@ impl Short {
         for page in self.store.there(&paths).await? {
             let look = looks.entry(page.first).or_default();
             look.numbers.insert(page.nr);
-            look.item.get_or_insert(page.owner);
+            look.owner = page.owner;
+            look.is_item = page.title.is_none();
         }
         // Of the first page is known how many there are, and the last one can go.
         let mut wanted: BTreeSet<String> = BTreeSet::new();
@@ -347,20 +345,26 @@ impl Short {
             look.pages = firsts.get(first).map_or(0, |entry| entry.pages);
             wanted.extend([first.clone(), page_path(first, look.pages.max(1))]);
             wanted.extend(look.numbers.iter().map(|nr| page_path(first, *nr)));
-            if site.titles.contains_key(first) {
-                look.item = None;
-            } else if look.item.is_none() {
-                return no("a page is of nothing that is known");
-            }
         }
         let wanted: Vec<&String> = wanted.iter().collect();
         let before = self.store.entries(&wanted).await?;
-        let looks = Arc::new(looks);
-        let rows: HashMap<String, Row> = (rows.iter())
-            .filter(|row| looks.contains_key(&row.row.slug))
-            .map(|row| (row.row.slug.clone(), row.clone()))
-            .collect();
-        let (rows, before) = (Arc::new(rows), Arc::new(before));
+        // The other pages with something of that, and the names above all of them.
+        let there: HashSet<&String> = rows.iter().map(|row| &row.row.id).collect();
+        let more = looks.values().filter(|look| !look.is_item);
+        let more = more.map(|look| &look.owner);
+        let more: Vec<&String> = more.filter(|id| !there.contains(id)).collect();
+        let more = published::rows_of(way.pool, &way.found.id, &more).await?;
+        let more: Vec<Row> = more.into_iter().map(Row::new).collect::<Result<_, _>>()?;
+        let srcs = more.iter().flat_map(|row| &row.uses.images);
+        site.media.extend(site.library.files(srcs, &[]).await?);
+        rows.extend(more);
+        let above = looks.keys().flat_map(|path| above(path));
+        let above = self
+            .store
+            .titles(&above.map(str::to_owned).collect())
+            .await?;
+        site.titles.extend(above);
+        let (looks, rows, before) = (Arc::new(looks), Arc::new(rows), Arc::new(before));
         let Some((site, around)) = self.fill(site, &looks, &rows, &before).await? else {
             return no("a page is of nothing that is there");
         };
@@ -374,10 +378,54 @@ impl Short {
             before,
             around,
         };
-        Ok(Some((site, plan)))
+        Ok(Some((site, rows, plan)))
     }
 
-    /// A file is there that items ask for and the site does not have.
+    /// The changed pages, and their paths. `None` when one of them can matter to
+    /// others.
+    async fn edits(
+        &mut self,
+        way: &Way<'_>,
+    ) -> Result<Option<(Vec<Row>, BTreeSet<String>)>, PublishError> {
+        let mut paths = BTreeSet::new();
+        if self.edited.is_empty() {
+            return Ok(Some((Vec::new(), paths)));
+        }
+        let ids: Vec<&String> = self.edited.iter().collect();
+        let rows = published::rows_of(way.pool, &way.found.id, &ids).await?;
+        let there = self.store.there_of(&ids).await?;
+        // A template and a shared part are not among them.
+        if rows.len() != ids.len() {
+            return Ok(None);
+        }
+        let rows: Vec<Row> = rows.into_iter().map(Row::new).collect::<Result<_, _>>()?;
+        let slugs: Vec<&String> = rows.iter().map(|row| &row.row.slug).collect();
+        let before = self.store.entries(&slugs).await?;
+        for row in &rows {
+            let own = there.iter().filter(|page| page.owner == row.row.id);
+            let mut own = own.peekable();
+            let is_same = |page: &&There| {
+                page.first == row.row.slug && page.title.as_ref() == Some(&row.row.title)
+            };
+            let Some(before) = before.get(&row.row.slug).filter(|_| own.peek().is_some()) else {
+                return Ok(None);
+            };
+            let mut images = before.uses.images.iter();
+            // A file that is not on this page any more can be on no other.
+            if !row.uses.is_like(&before.uses) || !images.all(|src| row.uses.images.contains(src)) {
+                return Ok(None);
+            }
+            for page in own {
+                if !is_same(&page) {
+                    return Ok(None);
+                }
+                paths.insert(page_path(&page.first, page.nr));
+            }
+        }
+        Ok(Some((rows, paths)))
+    }
+
+    /// A file is there that somebody asks for and the site does not have.
     async fn library_changed(&self, pool: &sqlx::SqlitePool) -> Result<bool, DbError> {
         if self.whole.missing.is_empty() {
             return Ok(false);
@@ -390,7 +438,7 @@ impl Short {
 
     /// Whether a file of the library was on the site only for what is different
     /// now, or visitors download one that they did not.
-    async fn library_loses(&mut self, site: &Site, rows: &[Row]) -> Result<bool, PublishError> {
+    async fn library_loses(&mut self, site: &Site) -> Result<bool, PublishError> {
         let now: HashSet<&String> = (self.changed.keys())
             .filter_map(|id| site.brings.get(id))
             .flatten()
@@ -400,11 +448,7 @@ impl Short {
         if only.iter().any(|id| !now.contains(id)) {
             return Ok(true);
         }
-        let images: HashSet<&String> = rows.iter().flat_map(|row| &row.uses.images).collect();
-        let before = self.pages.values().flat_map(|page| &page.uses.images);
-        let mut before = before.into_iter();
-        Ok(before.any(|src| !images.contains(src))
-            || !site.media.downloads_in(&self.whole.downloads))
+        Ok(!site.media.downloads_in(&self.whole.downloads))
     }
 
     /// Ask the lists again that a change can matter to. Returns those that have
@@ -428,6 +472,7 @@ impl Short {
                 .any(|own| own.as_deref().is_none_or(|own| own == slug))
         };
         let mut all: Vec<(ListRead, Known)> = Vec::new();
+        let mut led: Vec<Led> = Vec::new();
         for (family, read) in self.store.families().await? {
             let Some(shape) = (site.schema.iter()).find(|s| s.collection.slug == read.collection)
             else {
@@ -463,7 +508,7 @@ impl Short {
                     self.store.questions(family, Some(&around)).await?
                 }
                 Kind::Dates { stream: true } if !read.numbered => {
-                    let Some(numbers) = numbers(&site, shape, &read, places).await? else {
+                    let Some(numbers) = numbers(&site, shape, &read, None, places).await? else {
                         return Ok(None);
                     };
                     let ids: Vec<i64> = (numbers.into_iter())
@@ -472,17 +517,44 @@ impl Short {
                     self.store.questions_by_id(&ids).await?
                 }
                 // Only the items that it points at, and those that it did.
-                Kind::Pointing(key) if !around => {
-                    let mut to: BTreeSet<String> = BTreeSet::new();
-                    for own in changed.iter().filter_map(|id| site.find(id)) {
-                        match own.item.data.get(&key) {
-                            Some(FieldValue::Ref(id)) => drop(to.insert(id.clone())),
-                            Some(FieldValue::Refs(ids)) => to.extend(ids.iter().cloned()),
+                Kind::Pointing { key, dates } if !around => {
+                    let mut to: BTreeMap<String, Vec<Date>> = BTreeMap::new();
+                    for (id, was) in &self.changed {
+                        let one = BTreeSet::from([id.clone()]);
+                        let mut all = self.store.currents_showing(family, &one).await?;
+                        let now = site.find(id);
+                        let now = now.filter(|own| own.shape.collection.slug == read.collection);
+                        match now.as_ref().and_then(|own| own.item.data.get(&key)) {
+                            Some(FieldValue::Ref(id)) => all.push(id.clone()),
+                            Some(FieldValue::Refs(ids)) => all.extend(ids.iter().cloned()),
                             _ => {}
                         }
+                        let now = now.map(|own| own.item.published_ms);
+                        let places = was.iter().flatten().copied().chain(now);
+                        let places: Vec<Date> = places
+                            .map(|date| Date {
+                                date,
+                                id: id.clone(),
+                            })
+                            .collect();
+                        for current in all {
+                            to.entry(current).or_default().extend(places.clone());
+                        }
                     }
-                    to.extend(self.store.currents_showing(family, changed).await?);
-                    self.store.questions(family, Some(&to)).await?
+                    if !dates {
+                        let to: BTreeSet<String> = to.into_keys().collect();
+                        self.store.questions(family, Some(&to)).await?
+                    } else if to.len() > MOST_ASKED {
+                        return Ok(None);
+                    } else {
+                        led.extend(to.into_iter().map(|(to, places)| Led {
+                            family,
+                            read: read.clone(),
+                            to,
+                            places,
+                        }));
+                        continue;
+                    }
                 }
                 _ => self.store.questions(family, None).await?,
             };
@@ -491,8 +563,59 @@ impl Short {
             }
             all.extend(known.into_iter().map(|known| (read.clone(), known)));
         }
+        let mut others;
+        (site, others) = self.different(site, all).await?;
+
+        // Of a long list first only the pages where the changed items are or
+        // would be. Only when one of them came or went, the others can differ.
+        let mut near = Vec::new();
+        for (at, own) in led.iter().enumerate() {
+            let numbers = own.near(&site).await?;
+            near.extend(numbers.into_iter().map(|page| (at, page)));
+        }
+        let ids: Vec<i64> = near.iter().map(|(at, page)| led[*at].id(*page)).collect();
+        let by: HashMap<i64, usize> = ids
+            .iter()
+            .copied()
+            .zip(near)
+            .map(|(id, (at, _))| (id, at))
+            .collect();
+        let known = self.store.questions_by_id(&ids).await?;
+        let known = known
+            .into_iter()
+            .map(|known| (led[by[&known.id]].read.clone(), known));
+        let known = known.collect();
+        let found;
+        (site, found) = self.different(site, known).await?;
+        let moved: BTreeSet<usize> = found.iter().map(|id| by[id]).collect();
+        let mut rest: Vec<(ListRead, Known)> = Vec::new();
+        for own in moved.into_iter().map(|at| &led[at]) {
+            let Some(shape) = own.shape(&site) else {
+                continue;
+            };
+            let numbers = numbers(&site, shape, &own.read, Some(&own.to), &own.places).await?;
+            let Some(numbers) = numbers else {
+                return Ok(None);
+            };
+            let ids: Vec<i64> = numbers.into_iter().map(|page| own.id(page)).collect();
+            let known = self.store.questions_by_id(&ids).await?;
+            rest.extend(known.into_iter().map(|known| (own.read.clone(), known)));
+        }
+        others.extend(found);
+        let found;
+        (site, found) = self.different(site, rest).await?;
+        others.extend(found);
+        Ok(Some((site, others)))
+    }
+
+    /// Those of these questions that have another answer now.
+    async fn different(
+        &mut self,
+        mut site: Site,
+        all: Vec<(ListRead, Known)>,
+    ) -> Result<(Site, Vec<i64>), PublishError> {
         if all.is_empty() {
-            return Ok(Some((site, Vec::new())));
+            return Ok((site, Vec::new()));
         }
         let all = Arc::new(all);
         let questions = all.clone();
@@ -521,7 +644,7 @@ impl Short {
         let others = all.iter().zip(answers);
         let others = others.filter(|((_, known), got)| known.got != *got);
         let others = others.map(|((_, known), _)| known.id).collect();
-        Ok(Some((site, others)))
+        Ok((site, others))
     }
 
     /// Do `work` until nothing is missing for it.
@@ -589,7 +712,7 @@ impl Short {
         &mut self,
         mut site: Site,
         looks: &Arc<BTreeMap<String, Look>>,
-        rows: &Arc<HashMap<String, Row>>,
+        rows: &Arc<Vec<Row>>,
         before: &Arc<HashMap<String, PageEntry>>,
     ) -> Result<Option<(Site, Vec<Other>)>, PublishError> {
         let mut newest = FEED_ENTRIES;
@@ -624,7 +747,8 @@ impl Short {
                 .settled(site, move |site, resolvers| {
                     let looks: Vec<_> = looks.iter().collect();
                     let there = super::parallel_each(&looks, |(first, look)| {
-                        site.look_at(first, look, rows.get(*first), &before, resolvers)
+                        let row = rows.iter().find(|row| row.row.id == look.owner);
+                        site.look_at(first, look, row, &before, resolvers)
                     });
                     for there in there {
                         if !there? {
@@ -840,7 +964,7 @@ impl Short {
             build.put_manifest(now, &staged)?;
         }
         let mut missing: BTreeSet<String> = self.whole.missing.iter().cloned().collect();
-        missing.extend(site.missing());
+        missing.extend(site.media.absent.iter().cloned());
         let whole = Whole {
             seen,
             missing: missing.into_iter().collect(),
@@ -875,8 +999,11 @@ impl Site {
         before: &HashMap<String, PageEntry>,
         resolvers: &Resolvers<'_>,
     ) -> Result<bool, PublishError> {
-        let item = || Some(What::Item(self.find(look.item.as_ref()?)?));
-        let Some(what) = row.map(What::Page).or_else(item) else {
+        let what = match look.is_item {
+            true => self.find(&look.owner).map(What::Item),
+            false => row.map(What::Page),
+        };
+        let Some(what) = what else {
             return Ok(false);
         };
         let resolver = resolvers.at(first);
@@ -899,6 +1026,49 @@ impl Site {
     }
 }
 
+/// A list of what points at an item, over pages by their dates.
+struct Led {
+    family: i64,
+    read: ListRead,
+    /// Id of that item.
+    to: String,
+    /// Where the changed items are among them, or were.
+    places: Vec<Date>,
+}
+
+impl Led {
+    fn id(&self, page: u32) -> i64 {
+        Asked::id(self.family, page, Some(&self.to))
+    }
+
+    fn shape<'s>(&self, site: &'s Site) -> Option<&'s Shape> {
+        let mut all = site.schema.iter();
+        all.find(|shape| shape.collection.slug == self.read.collection)
+    }
+
+    /// The first page, and those around these places.
+    async fn near(&self, site: &Site) -> Result<BTreeSet<u32>, PublishError> {
+        let mut out = BTreeSet::from([1]);
+        let linked = |shape| linked(shape, &self.read.list, Some(&self.to));
+        let Some((shape, linked)) = self.shape(site).and_then(|s| Some((s, linked(s)?))) else {
+            return Ok(out);
+        };
+        let id = &shape.collection.id;
+        let mut conn = site.library.conn().await?;
+        let total = glance::count_linked(&mut conn, id, linked).await?;
+        let per_page = self.read.list.per_page.unwrap_or(1).max(1) as usize;
+        for place in &self.places {
+            let newer = glance::newer_linked(&mut conn, id, linked, place).await?;
+            // The second page has the oldest ones. Whether the item itself is
+            // among them makes a difference of one.
+            let older = total.saturating_sub(newer) / per_page;
+            let page = u32::try_from(older).unwrap_or(u32::MAX - 3);
+            out.extend(page.max(1)..=page + 3);
+        }
+        Ok(out)
+    }
+}
+
 fn kind(shape: &Shape, read: &ListRead) -> Kind {
     let list = &read.list;
     let sort = match list.sort.is_empty() {
@@ -906,11 +1076,15 @@ fn kind(shape: &Shape, read: &ListRead) -> Kind {
         false => &list.sort,
     };
     let is_date = |field: &str| field == "$published_at";
-    if list.filter.is_empty() && sort.len() < 2 && sort.iter().all(|key| is_date(&key.field)) {
-        let newest = sort.iter().all(|key| key.dir == Dir::Desc);
-        return Kind::Dates {
-            stream: newest && list.per_page.is_some() && list.limit.is_none(),
-        };
+    let by_date = sort.len() < 2 && sort.iter().all(|key| is_date(&key.field));
+    let newest = sort.iter().all(|key| key.dir == Dir::Desc);
+    let stream = by_date && newest && list.per_page.is_some() && list.limit.is_none();
+    if by_date && list.filter.is_empty() {
+        return Kind::Dates { stream };
+    }
+    // What is before its first item is on no page.
+    if list.offset.unwrap_or(0) > 0 {
+        return Kind::Other;
     }
     let points = list.filter.iter().find_map(|filter| {
         let own = filter.value.as_str() == Some(CURRENT)
@@ -920,14 +1094,18 @@ fn kind(shape: &Shape, read: &ListRead) -> Kind {
             _ => None,
         }
     });
-    points.map_or(Kind::Other, Kind::Pointing)
+    let dates = stream && !read.numbered && linked(shape, list, Some("")).is_some();
+    points.map_or(Kind::Other, |key| Kind::Pointing { key, dates })
 }
 
 /// Slugs of other collections whose items decide what is in a list.
 fn refers(shape: &Shape, read: &ListRead) -> Vec<String> {
     let sort = read.list.sort.iter().chain(&shape.collection.settings.sort);
     let fields = sort.map(|key| &key.field);
-    let fields = fields.chain(read.list.filter.iter().map(|filter| &filter.field));
+    // Whether an item points at another one does not depend on what that says.
+    let filters = read.list.filter.iter();
+    let filters = filters.filter(|filter| filter.value.as_str() != Some(CURRENT));
+    let fields = fields.chain(filters.map(|filter| &filter.field));
     let fields = fields.filter_map(|raw| shape.field(Source::parse(raw)?.key()?));
     let slugs = fields.filter_map(|field| field.refers_to());
     slugs.map(str::to_owned).collect()
@@ -940,6 +1118,7 @@ async fn numbers(
     site: &Site,
     shape: &Shape,
     read: &ListRead,
+    to: Option<&str>,
     places: &[Date],
 ) -> Result<Option<BTreeSet<u32>>, PublishError> {
     let id = &shape.collection.id;
@@ -947,13 +1126,17 @@ async fn numbers(
     let offset = read.list.offset.unwrap_or(0) as usize;
     let most = offset + per_page * MOST_ASKED;
     let mut conn = site.library.conn().await?;
-    let total = glance::count(&mut conn, id, Version::Live, None, &[]).await?;
+    let linked = linked(shape, &read.list, to);
+    let total = match linked {
+        Some(linked) => glance::count_linked(&mut conn, id, linked).await?,
+        None => glance::count(&mut conn, id, Version::Live, None, &[]).await?,
+    };
     let stretch = Stretch {
         oldest: false,
         after: None,
         most,
     };
-    let dates = glance::dates(&mut conn, id, Version::Live, None, stretch).await?;
+    let dates = glance::dates_linked(&mut conn, id, linked, stretch).await?;
     let newer = places
         .iter()
         .map(|place| dates.partition_point(|date| date >= place));
@@ -980,7 +1163,7 @@ async fn numbers(
 
 /// Whether an old address has to do with a page that comes to `path`: it leads to
 /// it, is hidden by it, or its file would be in the same place.
-async fn in_the_way(way: &Way<'_>, rows: &[Row], path: &str) -> Result<bool, DbError> {
+async fn in_the_way(way: &Way<'_>, id: &str, path: &str) -> Result<bool, DbError> {
     let own = path.to_lowercase();
     let near = |source: Address| {
         let there = source.path().to_lowercase();
@@ -996,18 +1179,11 @@ async fn in_the_way(way: &Way<'_>, rows: &[Row], path: &str) -> Result<bool, DbE
             || below(&there, &own)
             || (one != other && one.to_lowercase() == other.to_lowercase())
     };
-    let aliases = rows.iter().flat_map(|row| &row.uses.aliases);
-    if aliases
-        .filter_map(|alias| Address::parse(alias).ok())
-        .any(near)
-    {
+    if gesso_db::redirects::lead_to(way.pool, &way.found.id, id, path).await? {
         return Ok(true);
     }
-    let stored = gesso_db::redirects::list_for_site(way.pool, &way.found.id).await?;
-    let in_it = |hop: &gesso_db::redirects::Redirect| {
-        hop.to.as_deref() == Some(path)
-            || hop.source.is_empty()
-            || Address::parse(&hop.source).is_ok_and(near)
-    };
-    Ok(stored.iter().any(in_it))
+    let aliases = published::own_aliases(way.pool, &way.found.id).await?;
+    let stored = gesso_db::redirects::sources(way.pool, &way.found.id).await?;
+    let mut all = aliases.iter().chain(&stored);
+    Ok(all.any(|source| source.is_empty() || Address::parse(source).is_ok_and(near)))
 }

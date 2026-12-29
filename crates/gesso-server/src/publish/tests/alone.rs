@@ -99,7 +99,7 @@ impl<'a> Around<'a> {
             all_drafts: self.drafts,
             out: Some(&live),
             near,
-            part: false,
+            part: None,
             change: None,
         };
         let rows: Vec<Row> = match ask.near {

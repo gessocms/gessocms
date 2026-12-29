@@ -26,7 +26,7 @@ use super::lookup::{Named, Said};
 use super::media;
 use super::out_dir::{self, Stamp, Survey};
 use super::precompress::{self, Plain};
-use super::site::{hash, Hashes, Site, Source, What};
+use super::site::{hash, Hashes, Site, Source, Uses, What};
 use super::voices::Resolvers;
 use super::{parallel, PublishError, PublishReport};
 use crate::site::{Info, INFO};
@@ -463,8 +463,12 @@ impl Build<'_> {
             let around = current.map(|c| (c.collection, &*c.item.id));
             asks.push(Asked::of(list, around, &seen));
         }
+        let mut title = None;
         let (owner, place) = match &source.what {
-            What::Page(row) => (&row.row.id, ""),
+            What::Page(row) => {
+                title = Some(row.row.title.clone());
+                (&row.row.id, "")
+            }
             What::Item(own) | What::There(own, _) | What::Own(own, _) => {
                 (&own.item.id, &*own.shape.collection.id)
             }
@@ -473,6 +477,7 @@ impl Build<'_> {
             first: source.path.clone(),
             nr,
             owner: owner.clone(),
+            title,
             place: place.to_owned(),
             map: sitemap_entry(&self.site.render.base_url, meta),
             shows: shows.into_iter().map(str::to_owned).collect(),
@@ -510,7 +515,7 @@ impl Build<'_> {
             outside: self.site.outside(),
             downloads: self.site.media.download_rules(),
             named,
-            missing: self.site.missing(),
+            missing: self.site.media.absent.iter().cloned().collect(),
             moved: hash_pairs(
                 self.site
                     .redirects
@@ -519,6 +524,10 @@ impl Build<'_> {
             ),
             brings: hash_pairs(self.site.brings_in_order()),
             pages: cache.pages.len(),
+            uses: Uses {
+                images: Vec::new(),
+                ..self.site.uses.clone()
+            },
             exact,
             plain: exact && self.site.is_plain(),
         }

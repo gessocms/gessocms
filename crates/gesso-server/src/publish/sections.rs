@@ -305,7 +305,7 @@ async fn preview(
         all_drafts: false,
         out: None,
         near: Some(Nearby::new(&found.id, false, None)),
-        part: false,
+        part: None,
         change: None,
     };
     let site = Site::load(pool, found, &[], &[], ask)

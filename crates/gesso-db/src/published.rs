@@ -917,6 +917,53 @@ pub async fn list_rows(pool: &SqlitePool, site_id: &str) -> Result<Vec<Published
     Ok(rows)
 }
 
+/// [`list_rows`] with only the pages that have these ids.
+pub async fn rows_of(
+    pool: &SqlitePool,
+    site_id: &str,
+    ids: &[&String],
+) -> Result<Vec<PublishedRow>, DbError> {
+    let mut conn = pool.acquire().await?;
+    let rows: Vec<(String, String, String, String, String, i64)> = sqlx::query_as(
+        "SELECT p.id, p.published_slug, p.published_title, p.published_tree_json,
+                p.published_seo_json, p.published_at
+         FROM json_each(?) v CROSS JOIN pages p ON p.id = v.value
+         WHERE p.site_id = ? AND p.page_kind = 'page' AND p.published_at IS NOT NULL
+           AND p.deleted_at IS NULL",
+    )
+    .bind(serde_json::to_string(ids)?)
+    .bind(site_id)
+    .fetch_all(&mut *conn)
+    .await?;
+    let rows = rows.into_iter();
+    let rows = rows.map(
+        |(id, slug, title, tree_json, seo_json, published_at)| PublishedRow {
+            id,
+            site_id: site_id.to_owned(),
+            slug,
+            title,
+            tree_json,
+            seo_json,
+            published_at,
+        },
+    );
+    let mut rows: Vec<PublishedRow> = rows.collect();
+    parts::place_in(&mut conn, site_id, rows.iter_mut(), parts::Version::Live).await?;
+    Ok(rows)
+}
+
+/// The old addresses that published pages of this site list themselves.
+pub async fn own_aliases(pool: &SqlitePool, site_id: &str) -> Result<Vec<String>, DbError> {
+    // By the index of migration 0011 and later, which has few pages in it.
+    let sql = "SELECT a.value FROM pages p
+         CROSS JOIN json_each(p.published_seo_json, '$.gesso_redirects') a
+         WHERE p.site_id = ? AND p.published_at IS NOT NULL
+           AND (instr(p.seo_json, '\"gesso_redirects\"') > 0
+                OR instr(p.published_seo_json, '\"gesso_redirects\"') > 0)";
+    let all = sqlx::query_scalar(sql).bind(site_id).fetch_all(pool).await;
+    Ok(all?)
+}
+
 /// One published page by its published slug (`""` is the home page), with its
 /// shared parts in place.
 pub async fn page_by_slug(
