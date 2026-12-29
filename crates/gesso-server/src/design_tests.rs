@@ -121,8 +121,11 @@ fn every_way_to_write_a_page_has_been_decided() {
         }
         if name.starts_with("gesso-server") {
             for column in ["SET tree_json", "INTO pages"] {
+                // The memory of the publish has a table of that name in a file
+                // of its own.
+                let other = ["metrics.rs", "publish/store.rs"];
                 assert!(
-                    !code.contains(column) || name.ends_with("metrics.rs"),
+                    !code.contains(column) || other.iter().any(|file| name.ends_with(file)),
                     "{name}: {column}"
                 );
             }

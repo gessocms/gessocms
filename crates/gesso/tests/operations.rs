@@ -240,15 +240,13 @@ async fn a_current_public_folder_is_not_built_again() {
 
     fs::remove_file(data.join("public/robots.txt")).unwrap();
     let repaired = Server::start(tmp.path(), &args);
-    assert!(
-        repaired.log().contains("files are missing"),
-        "{}",
-        repaired.log()
-    );
     // Visitors had the pages before somebody looked at every file.
     let started = Instant::now();
-    while repaired.get("/robots.txt").0 != 200 {
-        assert!(started.elapsed() < Duration::from_secs(30));
+    while repaired.get("/robots.txt").0 != 200
+        || !repaired.log().contains("rendered=0 changed=true")
+    {
+        let log = repaired.log();
+        assert!(started.elapsed() < Duration::from_secs(30), "{log}");
         std::thread::sleep(Duration::from_millis(20));
     }
 }

@@ -150,7 +150,7 @@ pub(super) fn shared_media(base: &Config, root: &Path) -> Media {
 
 /// Give every file of `from` a name in `to` as well. The program never writes
 /// into a file that is there: it makes a new one and puts it in the place. Only
-/// SQLite does, so the database is copied.
+/// SQLite does, so the database is copied, and what a publish remembers.
 fn copy_folder(from: &Path, to: &Path) -> io::Result<()> {
     fs::create_dir(to)?;
     for entry in fs::read_dir(from)? {
@@ -159,7 +159,9 @@ fn copy_folder(from: &Path, to: &Path) -> io::Result<()> {
         let copy = to.join(&name);
         if entry.file_type()?.is_dir() {
             copy_folder(&path, &copy)?;
-        } else if name.to_string_lossy().starts_with("gesso.db")
+        } else if ["gesso.db", ".public.gesso-cache"]
+            .iter()
+            .any(|begin| name.to_string_lossy().starts_with(begin))
             || fs::hard_link(&path, &copy).is_err()
         {
             fs::copy(&path, &copy)?;

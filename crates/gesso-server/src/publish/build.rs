@@ -13,6 +13,9 @@
 //! written where it differs: a site can have thousands of old addresses.
 //! The result is byte for byte what a full build would write, because a page
 //! is only reused when nothing it is made from differs.
+//!
+//! Most publishes do not come this far: [`super::short`] makes a few changes
+//! without a look at the rest, and leaves to this module what it is not sure of.
 
 use super::lookup::Rooms;
 use super::media::Copies;
