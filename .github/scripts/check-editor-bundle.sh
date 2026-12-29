@@ -277,7 +277,8 @@ declare -A ON_DEMAND=(
   # Lists planned changes for many locations with what goes live next (0.3 KB).
   # Leads to host.js when a newer Gesso is out (0.2 KB).
   # Leads from a site that only this computer opens to the ways online, and says that work is in no backup (0.1 KB).
-  ["${DIST}/assets/home.js"]="${HOME_BUDGET_BYTES:-15872}"
+  # Says the language of a page where a site has several, and tells the list of the first pages when to ask again (0.1 KB).
+  ["${DIST}/assets/home.js"]="${HOME_BUDGET_BYTES:-15936}"
   # Links its own styles (1.3 KB), which used to be in the initial CSS. For pages and items.
   # Deletes what a guest began, after asking (0.2 KB).
   ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-6016}"
