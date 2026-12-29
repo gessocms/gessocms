@@ -15,7 +15,7 @@
 .item-title .field-writers { top: -14px; }
 .item-field .required { color: var(--accent); }
 .item-field textarea.g-input { display: block; width: 100%; resize: none; overflow: hidden; line-height: 1.5; }
-.address-input { display: flex; align-items: center; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); box-shadow: var(--shadow-control); }
+.address-input { display: flex; align-items: center; min-width: 0; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--surface); box-shadow: var(--shadow-control); }
 .address-input > span { flex: 0 1 auto; overflow: hidden; max-width: 55%; padding-left: 10px; color: var(--muted); font-size: var(--text-ui); text-overflow: ellipsis; white-space: nowrap; }
 .address-input .g-input { flex: 1; border: 0; background: none; box-shadow: none; }
 .address-input > span + .g-input { padding-left: 1px; }
@@ -25,7 +25,7 @@
 .address-follow { justify-self: start; }
 .collections .address-follow, .item-field small .g-button { min-height: 28px; padding: 2px 6px; margin-left: -6px; font-size: var(--text-caption); text-decoration: underline; text-underline-offset: 3px; }
 .color-field { display: flex; gap: var(--space-2); }
-.collections .color-field input[type=color] { flex: none; width: 40px; height: 36px; min-height: 0; padding: 3px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); }
+.collections .color-field input[type=color] { flex: none; width: 40px; height: 36px; min-height: 0; padding: 3px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--surface); }
 .date-field { position: relative; display: flex; }
 .date-field .g-button { flex: none; width: 36px; margin-left: 2px; padding: 0; }
 .moment-field { display: grid; gap: 6px; }
