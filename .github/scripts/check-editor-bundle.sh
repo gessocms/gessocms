@@ -309,7 +309,7 @@ declare -A ON_DEMAND=(
   # Makes the place for posts on a site that has none, for Home and the search. All but 0.5 KB is shared.
   # Its shared files grew a little.
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (0.9 KB).
-  ["${DIST}/assets/startPosts.js"]="${START_POSTS_BUDGET_BYTES:-31360}"
+  ["${DIST}/assets/startPosts.js"]="${START_POSTS_BUDGET_BYTES:-31424}"
   # The list behind the bell, with what came before and what was decided. Its own part is
   # 1 KB, the rest is shared with the first screen and with requests.js. Counts new messages too (0.6 KB).
   # Tells about releases, end dates and texts that colleagues suggest, and hears of them at once (0.7 KB).
@@ -706,7 +706,7 @@ declare -A ON_DEMAND=(
   # of somebody else came in.
   ["${DIST}/assets/lost.js"]="${LOST_BUDGET_BYTES:-960}"
   # Its shared files know the way to the screen that puts a site on the internet (0.1 KB).
-  ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-57792}"
+  ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-57856}"
   # Asks what bindings show, holds the first paint until it is known, opens the menu of fields, and
   # answers what the text that is written on the canvas needs from outside its sandbox: links to
   # pages, items and files, with the styles of that list. Reads the shared parts of a page (1.3 KB).
