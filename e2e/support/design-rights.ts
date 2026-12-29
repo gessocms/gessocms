@@ -149,7 +149,8 @@ export function pasteAndAddEverything(browser: Browser, bin: string, starter = '
           for (const id of near) {
             const was = await root();
             await writer.evaluate(([html, id]) => (globalThis as unknown as Host).__gesso.act({ what: 'paste', html, id }), [html, id] as const);
-            await writer.waitForTimeout(done.pasted + done.declined ? 0 : 1000);
+            // The first one brings the tools along, which takes as long as it takes.
+            for (let i = 0; i < 200 && !(done.pasted + done.declined) && (await root()) === was; i++) await writer.waitForTimeout(50);
             if ((await root()) === was) done.declined++;
             else done.pasted++, await settle(`${slug}: ${block.kind} pasted at ${id}`);
           }

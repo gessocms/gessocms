@@ -27,6 +27,8 @@ async function build(editor: Page): Promise<void> {
   ], { padding: '40px', display: 'flex', 'flex-direction': 'column', gap: '16px' }));
   await button(editor, 'Build').click();
   await editor.locator('.bench').waitFor();
+  // The page hears of it a moment later. Until then a click writes in a block instead of choosing it.
+  await editor.frameLocator('.canvas-frame').locator('body:not(.direct)').waitFor();
 }
 
 async function onPage<T>(browser: Browser, bin: string, shots: string | undefined, run: (page: ReturnType<typeof handsOn>) => Promise<T>) {
