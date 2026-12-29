@@ -100,6 +100,7 @@ it('offers whoever asked to correct it, to send it again or to leave it', async 
 it('lets whoever asked leave one of the older kinds, which cannot be sent again as it is', async () => {
   const sent = await open({ kind: 'page.trash', status: 'declined', cameBack: true, canApprove: false, canDecline: false, note: 'Keep it' });
   expect(button('Send it again as it is')).toBeUndefined();
+  expect(document.body.textContent).not.toContain('send it again');
   await act(async () => button('Leave it').click());
   await vi.waitFor(() => expect(sent).toEqual([{ action: 'leave', digest: 'd', note: '' }]));
 });

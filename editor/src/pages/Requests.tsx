@@ -174,7 +174,7 @@ export function RequestDialog({ id, close, decided }: { id: string; close: () =>
             </label>
           )}
           {errors.rest()}
-          {came && <p>{t('pages.Requests.it_came_back')}</p>}
+          {came && (place || view.change !== undefined) && <p>{t('pages.Requests.it_came_back')}</p>}
           <div class="confirm-actions">
             {back && <>
               {came && <Button variant="ghost" disabled={busy} onClick={() => void decide('leave')}>{t('pages.review.keep')}</Button>}
