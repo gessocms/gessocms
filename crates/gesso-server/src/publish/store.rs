@@ -18,15 +18,18 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{json, Value};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqliteRow, SqliteSynchronous};
-use sqlx::{ConnectOptions, Connection, FromRow, Row as _, SqliteConnection};
+use sqlx::{ConnectOptions, Connection, FromRow, SqliteConnection};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::Deref;
 use std::path::Path;
+use tokio_stream::StreamExt;
 
 /// Another number is another file: what is there is thrown away.
 const VERSION: i64 = 2;
 /// Rows that go to SQLite in one piece.
 const PART: usize = 256;
+/// Rows whose text is in memory together while they are read.
+const AT_ONCE: usize = 1024;
 
 const TABLES: &str = "
 CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID;
@@ -242,16 +245,27 @@ impl Store {
         sql: &'static str,
         args: &[impl Serialize],
     ) -> Result<HashMap<String, V>, PublishError> {
-        let rows = sqlx::query(sql).bind(text(&args)?).fetch_all(&mut self.0);
-        let rows = rows.await.map_err(failed)?;
-        let pairs = super::parallel(&rows, |row| {
-            let (key, found): (String, String) = (
-                row.try_get(0).map_err(failed)?,
-                row.try_get(1).map_err(failed)?,
-            );
-            Ok::<_, PublishError>((key, value(&found)?))
-        });
-        pairs.into_iter().collect()
+        let mut rows = sqlx::query_as::<_, (String, String)>(sql)
+            .bind(text(&args)?)
+            .fetch(&mut self.0);
+        let mut out = HashMap::new();
+        // The text of a large site is many times what is kept of it.
+        let mut part = Vec::new();
+        loop {
+            let row = rows.next().await.transpose().map_err(failed)?;
+            let is_last = row.is_none();
+            part.extend(row);
+            if part.len() < AT_ONCE && !is_last {
+                continue;
+            }
+            let found = super::parallel(&part, |(_, found)| value(found));
+            for ((key, _), found) in part.drain(..).zip(found) {
+                out.insert(key, found?);
+            }
+            if is_last {
+                return Ok(out);
+            }
+        }
     }
 
     /// One column of text.

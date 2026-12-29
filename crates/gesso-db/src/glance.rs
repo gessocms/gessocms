@@ -116,9 +116,9 @@ pub struct Linked<'a> {
     pub to: &'a str,
 }
 
-/// Ids and dates like [`Version::dates`] of those that point at `?5` with `?6`.
+/// Ids and dates like [`Version::dates`] of those that point at `?6` with `?7`.
 const LINKED: &str = "(SELECT item_id AS id, date FROM live_links
-     WHERE collection_id = ?1 AND target = ?5 AND key = ?6)";
+     WHERE collection_id = ?1 AND target = ?6 AND key = ?7)";
 
 /// How many items of a collection point at one.
 pub async fn count_linked(
@@ -150,6 +150,7 @@ pub async fn dates_linked(
         .bind(date)
         .bind(id)
         .bind(stretch.most())
+        .bind(stretch.skip())
         .bind(linked.to)
         .bind(linked.key)
         .fetch_all(conn)
@@ -198,15 +199,17 @@ pub struct Stretch<'a> {
     pub oldest: bool,
     /// It goes on behind this one.
     pub after: Option<&'a Date>,
+    /// It begins behind so many more.
+    pub skip: usize,
     pub most: usize,
 }
 
 impl Stretch<'_> {
-    /// Its dates, as a query after [`Version::dates`], with `?2` to `?4`.
+    /// Its dates, as a query after [`Version::dates`], with `?2` to `?5`.
     fn sql(&self) -> &'static str {
         match self.oldest {
-            false => "WHERE (date, id) < (?2, ?3) ORDER BY date DESC, id DESC LIMIT ?4",
-            true => "WHERE (date, id) > (?2, ?3) ORDER BY date, id LIMIT ?4",
+            false => "WHERE (date, id) < (?2, ?3) ORDER BY date DESC, id DESC LIMIT ?4 OFFSET ?5",
+            true => "WHERE (date, id) > (?2, ?3) ORDER BY date, id LIMIT ?4 OFFSET ?5",
         }
     }
 
@@ -220,6 +223,10 @@ impl Stretch<'_> {
 
     fn most(&self) -> i64 {
         i64::try_from(self.most).unwrap_or(i64::MAX)
+    }
+
+    fn skip(&self) -> i64 {
+        i64::try_from(self.skip).unwrap_or(i64::MAX)
     }
 }
 
@@ -242,6 +249,7 @@ pub async fn dates(
         .bind(date)
         .bind(id)
         .bind(stretch.most())
+        .bind(stretch.skip())
         .fetch_all(conn)
         .await?)
 }
@@ -339,7 +347,8 @@ pub async fn look(
         Which::Ids(ids) => query.bind(serde_json::to_string(ids)?),
         Which::Stretch(id, stretch) => {
             let (date, after) = stretch.start();
-            (query.bind(id).bind(date).bind(after.to_owned())).bind(stretch.most())
+            let query = query.bind(id).bind(date).bind(after.to_owned());
+            query.bind(stretch.most()).bind(stretch.skip())
         }
     };
     let mut out = Vec::new();
@@ -441,6 +450,7 @@ mod tests {
             let stretch = Stretch {
                 oldest: false,
                 after: None,
+                skip: 0,
                 most: 9,
             };
             let found = dates_linked(&mut conn, collection, Some(linked), stretch).await;
@@ -549,6 +559,7 @@ mod tests {
                 let stretch = Stretch {
                     oldest,
                     after: read.last(),
+                    skip: 0,
                     most: 3,
                 };
                 let some = super::dates(&mut conn, collection, Version::Live, None, stretch);

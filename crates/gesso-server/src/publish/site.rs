@@ -15,7 +15,7 @@ use crate::forms::page::{file as form_page, Frame};
 use crate::render::{self, LongText, MediaSource, Subject, Template};
 use gesso_core::content::address::Source as Address;
 use gesso_core::content::{is_address, OnSite, Shape};
-use gesso_db::glance::{self, Stretch, Version};
+use gesso_db::glance::{self, Linked, Stretch, Version};
 use gesso_db::locations::Change;
 use gesso_db::published::{self, LiveRow, PublishedItem, PublishedRow};
 use gesso_db::{approvals, drafts, DbError};
@@ -435,6 +435,7 @@ impl Site {
             own: Vec::new(),
             asked: HashSet::new(),
             known: Partly::default(),
+            counted: Mutex::default(),
         });
         let mut conn = pool.acquire().await.map_err(DbError::from)?;
         for (at, shape) in schema.iter().enumerate() {
@@ -450,6 +451,7 @@ impl Site {
                         let any = Stretch {
                             oldest: false,
                             after: None,
+                            skip: 0,
                             most: 1,
                         };
                         let nothing = ask.stand_ins
@@ -1553,6 +1555,18 @@ impl Site {
             }
         }
         hash(parts.iter().map(String::as_bytes))
+    }
+
+    /// [`Stock::live`].
+    pub(super) async fn live(
+        &self,
+        id: &str,
+        linked: Option<Linked<'_>>,
+    ) -> Result<usize, DbError> {
+        match &self.stock {
+            Some(stock) => stock.live(&self.library, id, linked).await,
+            None => Ok(0),
+        }
     }
 
     /// The front page and the pages above all items.

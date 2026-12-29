@@ -344,10 +344,34 @@ pub async fn list_for_site_in(
     rows.into_iter().map(to_redirect).collect()
 }
 
-/// The addresses that redirects of a site lead from.
-pub async fn sources(pool: &SqlitePool, site_id: &str) -> Result<Vec<String>, DbError> {
-    let all = sqlx::query_scalar("SELECT source FROM redirects WHERE site_id = ?");
-    Ok(all.bind(site_id).fetch_all(pool).await?)
+/// The addresses that redirects of a site lead from and that can have to do with
+/// the page at `path`, without looking at capitals: above it, below it, or in a
+/// folder that has another spelling. There are some more among them.
+pub async fn sources_around(
+    pool: &SqlitePool,
+    site_id: &str,
+    path: &str,
+) -> Result<Vec<String>, DbError> {
+    let folder = path.split('/').next().unwrap_or_default();
+    let above = path.match_indices('/').map(|(at, _)| &path[..at]);
+    let above: Vec<String> = above.chain([path, ""]).map(str::to_lowercase).collect();
+    // By the indexes of migration 0139. Behind a path come `/` and what is below
+    // it, or `?`, and `0` and `@` are the next letters after those.
+    let all = sqlx::query_scalar(
+        "SELECT r.source FROM json_each(?2) v CROSS JOIN redirects r
+             ON r.site_id = ?1 AND lower(r.source) = v.value
+         UNION SELECT r.source FROM json_each(?2) v CROSS JOIN redirects r
+             ON r.site_id = ?1 AND lower(r.source) >= v.value || '?' AND lower(r.source) < v.value || '@'
+         UNION SELECT source FROM redirects
+         WHERE site_id = ?1 AND lower(source) >= ?3 || '/' AND lower(source) < ?3 || '0'
+         UNION SELECT source FROM redirects
+         WHERE site_id = ?1 AND lower(source) >= lower(?4) AND lower(source) < lower(?4) || '0'
+           AND substr(source, 1, length(?4)) <> ?4
+         UNION SELECT source FROM redirects WHERE site_id = ?1 AND source GLOB '*[^ -~]*'",
+    );
+    let all = all.bind(site_id).bind(serde_json::to_string(&above)?);
+    let all = all.bind(path.to_lowercase()).bind(folder);
+    Ok(all.fetch_all(pool).await?)
 }
 
 /// Whether a redirect leads to the item or page with this id, or to `path`.
@@ -570,5 +594,44 @@ mod tests {
         pages::purge_in(&mut conn, &about.id).await.unwrap();
         drop(conn);
         assert!(list_for_site(&pool, &a.id).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn only_addresses_near_a_page_are_looked_at() {
+        let pool = test_pool().await;
+        let site = site(&pool).await;
+        let all = [
+            "blog/one",
+            "blog/ONE/index.html",
+            "blog/one/more",
+            "blog/one?page=2",
+            "Blog/other",
+            "BLOG",
+            "blog",
+            "caf\u{e9}",
+        ];
+        let others = [
+            "blog/on",
+            "blog/ones",
+            "blog/two",
+            "blogs/one",
+            "one",
+            "p/blog/one",
+        ];
+        for source in all.iter().chain(&others) {
+            let add =
+                "INSERT INTO redirects (id, site_id, source, target_kind, target_id, created_at)
+                 VALUES (?, ?, ?, 'item', 'x', 0)";
+            let add = sqlx::query(add).bind(new_id()).bind(&site.id).bind(source);
+            add.execute(&pool).await.unwrap();
+        }
+        let mut found = sources_around(&pool, &site.id, "blog/one").await.unwrap();
+        found.sort_unstable();
+        let mut all = all.map(str::to_owned);
+        all.sort_unstable();
+        assert_eq!(found, all);
+        let leads = async |id, path| lead_to(&pool, &site.id, id, path).await.unwrap();
+        assert!(leads("x", "blog/one").await);
+        assert!(!leads("y", "blog/one").await);
     }
 }

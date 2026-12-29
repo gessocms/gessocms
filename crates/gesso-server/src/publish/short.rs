@@ -499,6 +499,7 @@ impl Short {
                         let stretch = Stretch {
                             oldest,
                             after: Some(place),
+                            skip: 0,
                             most,
                         };
                         let id = &shape.collection.id;
@@ -531,7 +532,8 @@ impl Short {
                         }
                         let now = now.map(|own| own.item.published_ms);
                         let places = was.iter().flatten().copied().chain(now);
-                        let places: Vec<Date> = places
+                        let places: BTreeSet<i64> = places.collect();
+                        let places: Vec<Date> = (places.into_iter())
                             .map(|date| Date {
                                 date,
                                 id: id.clone(),
@@ -727,6 +729,7 @@ impl Short {
                 let stretch = Stretch {
                     oldest: false,
                     after: None,
+                    skip: 0,
                     most: newest,
                 };
                 let mut conn = site.library.conn().await?;
@@ -1054,8 +1057,8 @@ impl Led {
             return Ok(out);
         };
         let id = &shape.collection.id;
+        let total = site.live(id, Some(linked)).await?;
         let mut conn = site.library.conn().await?;
-        let total = glance::count_linked(&mut conn, id, linked).await?;
         let per_page = self.read.list.per_page.unwrap_or(1).max(1) as usize;
         for place in &self.places {
             let newer = glance::newer_linked(&mut conn, id, linked, place).await?;
@@ -1125,15 +1128,13 @@ async fn numbers(
     let per_page = read.list.per_page.unwrap_or(1).max(1) as usize;
     let offset = read.list.offset.unwrap_or(0) as usize;
     let most = offset + per_page * MOST_ASKED;
-    let mut conn = site.library.conn().await?;
     let linked = linked(shape, &read.list, to);
-    let total = match linked {
-        Some(linked) => glance::count_linked(&mut conn, id, linked).await?,
-        None => glance::count(&mut conn, id, Version::Live, None, &[]).await?,
-    };
+    let total = site.live(id, linked).await?;
+    let mut conn = site.library.conn().await?;
     let stretch = Stretch {
         oldest: false,
         after: None,
+        skip: 0,
         most,
     };
     let dates = glance::dates_linked(&mut conn, id, linked, stretch).await?;
@@ -1183,7 +1184,7 @@ async fn in_the_way(way: &Way<'_>, id: &str, path: &str) -> Result<bool, DbError
         return Ok(true);
     }
     let aliases = published::own_aliases(way.pool, &way.found.id).await?;
-    let stored = gesso_db::redirects::sources(way.pool, &way.found.id).await?;
+    let stored = gesso_db::redirects::sources_around(way.pool, &way.found.id, path).await?;
     let mut all = aliases.iter().chain(&stored);
     Ok(all.any(|source| source.is_empty() || Address::parse(source).is_ok_and(near)))
 }
