@@ -1,4 +1,4 @@
-import preact from '@preact/preset-vite';
+import prefresh from '@prefresh/vite';
 import { defineConfig, type Plugin } from 'vite';
 import { blockRegistry } from './plugins/blocks.ts';
 import { SCREENS } from './plugins/screens.ts';
@@ -374,9 +374,10 @@ const names = language === 'en' ? undefined : readNames(files, WORDS, language);
 const base = language === 'en' ? '/editor/' : `/editor/${language}/`;
 
 export default defineConfig({
-  plugins: [wordCatalogue(files, WORDS, language), preact(), blockRegistry(names), styleGrammar(), sectionCatalogue(names), leaveRuntimeChunks(), refuseSourceFiles(), linkOwnStyles(), listFiles(base), canvasDocument()],
+  plugins: [wordCatalogue(files, WORDS, language), prefresh(), blockRegistry(names), styleGrammar(), sectionCatalogue(names), leaveRuntimeChunks(), refuseSourceFiles(), linkOwnStyles(), listFiles(base), canvasDocument()],
   // Embedded under /editor/ in the gesso binary (see crates/gesso-server/build.rs).
   base,
+  oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
   define: { 'import.meta.env.LANGUAGE': JSON.stringify(language) },
   // A style finds its fonts beside it, so it is the same file in every language.
   experimental: { renderBuiltUrl: (_, { hostType }) => (hostType === 'css' ? { relative: true } : undefined) },
