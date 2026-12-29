@@ -986,7 +986,7 @@ async fn patch_field_in(
             before.field_type.as_str(),
             saved.field_type.as_str(),
         ),
-        ("required", yes(&before), yes(&saved)),
+        ("required", yes(before), yes(&saved)),
         (
             "position",
             &before.position.to_string(),
