@@ -9,6 +9,7 @@ html:has(.item-screen) { scroll-padding: 112px 0 24px; }
 .item-place span[aria-hidden] { opacity: .3; }
 .item-place a:hover { color: var(--ink); background: var(--wash); }
 .item-saves { display: flex; align-items: center; gap: var(--space-2); min-width: 0; margin-left: auto; white-space: nowrap; }
+.item-saves .save-state { overflow: hidden; text-overflow: ellipsis; }
 .item-saves .save-panel { right: var(--gutter); left: auto; position: absolute; top: calc(100% + 6px); }
 .dashboard main .item-saves .save-panel { color: var(--ink); }
 .item-saves .save-panel:not(.is-note) h2 { color: var(--bad); }
@@ -82,8 +83,9 @@ html:has(.item-screen) { scroll-padding: 112px 0 24px; }
   .item-place { display: none; }
   /* Who else is here stands in the menu beside it. */
   .item-saves { flex: 1; margin: 0; }
-  .item-saves .save-state { min-width: 0; }
-  .item-saves button.save-state { white-space: normal; text-align: left; }
+  .item-saves .save-state { min-width: 0; white-space: normal; line-height: 1.2; }
+  .item-saves span.save-state { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere; }
+  .item-saves button.save-state { text-align: left; }
   .item-actions .g-button--ghost { padding-inline: 6px; }
   .item-saves .people { display: none; }
   /* What needs somebody has a line to itself, and is read to its last word. */

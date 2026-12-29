@@ -152,6 +152,7 @@ export function bringBack(browser: Browser, bin: string, look: Look = async () =
 
       const note = editor.locator('.save-panel.is-note');
       await note.waitFor();
+      bar.push(await covered(editor));
       await look(editor, 'not-kept');
       const told = await note.innerText();
       await button(note, 'Bring mine back').click();
