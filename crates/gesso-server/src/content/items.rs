@@ -1190,6 +1190,11 @@ async fn order_in(
 impl AtOnce for Order {
     const NEEDS: Permission = Permission::Publish;
 
+    /// The lines leave some out when there are many.
+    fn replaces(&self, other: &Self) -> bool {
+        other.ids.iter().all(|id| self.ids.contains(id))
+    }
+
     /// Only what moves is named: a list can have thousands. It is about the
     /// places these items have now, and what stands before each.
     async fn face(&self, conn: &mut SqliteConnection, on: On<'_>) -> Res<Option<Face>> {

@@ -1084,6 +1084,14 @@ impl AtOnce for TakeBack {
         Ok(Some(Face::new(title, shown)))
     }
 
+    /// Nothing to add. It fails once people have worked with the import, and
+    /// then the request is out of date.
+    async fn look(&self, conn: &mut SqliteConnection, on: On<'_>, _: &str) -> Res<Value> {
+        let job = found_in(conn, on.target).await?;
+        unblocked(conn, &job).await?;
+        Ok(Value::Null)
+    }
+
     /// It goes on after this, with the rights of whoever of the two may do it.
     async fn make(
         self,

@@ -37,6 +37,7 @@ use gesso_db::{approvals, audit, collections, items, schedules, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::{Connection, SqliteConnection};
+use std::collections::BTreeSet;
 use std::net::IpAddr;
 
 mod at_once;
@@ -479,7 +480,7 @@ struct Proposal {
     /// What the target must still be when this is carried out.
     base: String,
     after: Value,
-    /// Of an [`AtOnce`]: its body, and the digest of what comes of it.
+    /// Of an [`AtOnce`]: its body, and the digest of all that comes of it.
     made: Option<(Value, String)>,
 }
 
@@ -709,23 +710,14 @@ async fn tried<T: AtOnce>(
         site,
         target: &target,
     };
+    body.check(conn, on, user).await?;
     let before = body.face(conn, on).await?;
     let before = before.ok_or_else(ApiError::not_found)?;
-    body.check(conn, on, user).await?;
-    let mut trial = conn.begin().await.map_err(DbError::from)?;
-    let by = By {
-        actor,
-        writer: actor.user,
-        backer: actor.user,
-    };
+    let base = at_once::base_in(conn, &body, on, &before).await?;
     let again: T = parsed(input.change.clone())?;
-    again.make(&mut trial, state, on, by).await?;
-    let after = body.face(&mut trial, on).await?;
+    let (after, outcome) = at_once::try_in(conn, state, on, actor, (&body, again)).await?;
     let after = after.ok_or_else(ApiError::internal)?;
-    trial.rollback().await.map_err(DbError::from)?;
-    let base = before.digest();
-    let outcome = after.digest();
-    if base == outcome {
+    if before.shown == after.shown && before.rests_on == after.rests_on {
         return Err(ApiError::unprocessable("This change does not change anything.").into());
     }
     Ok(Proposal {
@@ -994,24 +986,36 @@ async fn apply(
     Ok(())
 }
 
-/// Make an [`AtOnce`] that somebody asked for. Whether what came of it is what
-/// was shown. When it is not, the caller takes it back.
+/// Whether an [`AtOnce`] would do today exactly what it did when somebody asked
+/// for it: the same lines, and the same everywhere else. It is made on trial, by
+/// whoever asked.
 async fn agreed(
     conn: &mut SqliteConnection,
     state: &AppState,
-    by: By<'_>,
+    writer: Actor<'_>,
     proposal: &Proposal,
 ) -> Res<bool> {
     let Some((_, outcome)) = &proposal.made else {
         return Err(ApiError::internal().into());
     };
     let on = proposal.on();
-    let now = of_kind!(proposal.kind, Body => {
+    let (before, after, now) = of_kind!(proposal.kind, Body => {
         let body: Body = proposal.body()?;
-        body.make(&mut *conn, state, on, by).await?;
-        proposal.body::<Body>()?.face(&mut *conn, on).await?
-    }, else None);
-    Ok(now.is_some_and(|now| now.digest() == *outcome))
+        let before = body.face(&mut *conn, on).await?;
+        let bodies = (&body, proposal.body::<Body>()?);
+        let (after, now) = at_once::try_in(conn, state, on, writer, bodies).await?;
+        (before, after, now)
+    }, else return Err(ApiError::internal().into()));
+    let (Some(before), Some(after)) = (before, after) else {
+        return Ok(false);
+    };
+    let lines = |before: &Value, after: &Value| {
+        let mut lines = Vec::new();
+        diff("", before, after, &mut lines);
+        lines
+    };
+    let same = lines(&before.shown, &after.shown) == lines(&proposal.before, &proposal.after);
+    Ok(same && now == *outcome)
 }
 
 fn restored(snapshot: &Value, id: &str) -> Res<Item> {
@@ -1182,12 +1186,15 @@ async fn checked(
     Ok(proposal)
 }
 
-/// A second request by the same person for the same thing replaces the first.
+/// A second request by the same person for the same thing replaces the first
+/// when it says all that the first one said. A part more is a request beside it:
+/// what somebody asked for does not go away unless they say so. The same goes for
+/// one that came back.
 async fn replace_in(conn: &mut SqliteConnection, new: &Proposal, by: &str) -> Res<()> {
-    let waiting: Vec<(String, String)> = sqlx::query_as(
-        "SELECT id, payload FROM review_requests
+    let waiting: Vec<(String, String, bool)> = sqlx::query_as(
+        "SELECT id, payload, status = 'pending' FROM review_requests
          WHERE target_id = ? AND kind = ? AND requested_by = ? AND site_id = ?
-           AND status = 'pending'",
+           AND (status = 'pending' OR came_back = 1)",
     )
     .bind(&new.target)
     .bind(new.kind.as_str())
@@ -1196,17 +1203,71 @@ async fn replace_in(conn: &mut SqliteConnection, new: &Proposal, by: &str) -> Re
     .fetch_all(&mut *conn)
     .await
     .map_err(DbError::from)?;
-    for (id, payload) in waiting {
+    let says = parts(&new.before, &new.after);
+    for (id, payload, waits) in waiting {
+        let mut old: Value = serde_json::from_str(&payload).map_err(DbError::from)?;
+        let covers = parts(&old["before"], &old["after"]).is_subset(&says);
         let same = of_kind!(new.kind, Body => {
-            let mut old: Value = serde_json::from_str(&payload).map_err(DbError::from)?;
-            let old: Body = parsed(old["change"].take())?;
-            new.body::<Body>()?.replaces(&old)
-        }, else true);
-        if same {
-            settle(conn, &id, "withdrawn", None, REPLACED).await?;
+            // One of an earlier version may not be readable any more.
+            let old = parsed::<Body>(old["change"].take());
+            covers && old.is_ok_and(|old| new.body::<Body>().is_ok_and(|new| new.replaces(&old)))
+        }, else match new.kind {
+            Kind::ItemUpdate | Kind::AppearanceUpdate => covers,
+            // There is only one way to do these.
+            _ => true,
+        });
+        match (same, waits) {
+            (true, true) => settle(conn, &id, "withdrawn", None, REPLACED).await?,
+            (true, false) => leave_in(conn, &id).await?,
+            (false, _) => {}
         }
     }
     Ok(())
+}
+
+/// The parts of something that a change is about. A list is one part.
+fn parts(before: &Value, after: &Value) -> BTreeSet<Vec<String>> {
+    fn add(at: &[String], before: &Value, after: &Value, out: &mut BTreeSet<Vec<String>>) {
+        let empty = Map::new();
+        let (old, new) = match (before, after) {
+            _ if before == after => return,
+            (Value::Object(old), Value::Object(new)) => (old, new),
+            (Value::Object(old), Value::Null) => (old, &empty),
+            (Value::Null, Value::Object(new)) => (&empty, new),
+            _ => {
+                out.insert(at.to_vec());
+                return;
+            }
+        };
+        for key in old.keys().chain(new.keys()) {
+            let side = |all: &Map<String, Value>| all.get(key).cloned().unwrap_or_default();
+            let at = [at, std::slice::from_ref(key)].concat();
+            add(&at, &side(old), &side(new), out);
+        }
+    }
+    let mut out = BTreeSet::new();
+    add(&[], before, after, &mut out);
+    out
+}
+
+/// Whether one of the values that go from `before` to `after` is something else
+/// `now`. What is beside them is no part of the change.
+fn is_touched(before: &Value, after: &Value, now: &Value) -> bool {
+    match (before, after, now) {
+        _ if before == after => false,
+        (Value::Object(old), Value::Object(new), Value::Object(now)) => {
+            let at =
+                |all: &Map<String, Value>, key: &String| all.get(key).cloned().unwrap_or_default();
+            (old.keys().chain(new.keys()))
+                .any(|key| is_touched(&at(old, key), &at(new, key), &at(now, key)))
+        }
+        (Value::Array(old), Value::Array(new), Value::Array(now)) => (0..old.len().max(new.len()))
+            .any(|n| {
+                let at = |all: &Vec<Value>| all.get(n).cloned().unwrap_or_default();
+                is_touched(&at(old), &at(new), &at(now))
+            }),
+        _ => before != now,
+    }
 }
 
 const REPLACED: &str = "Replaced by a newer request.";
@@ -1587,8 +1648,15 @@ impl Stored {
     async fn outdated(&self, conn: &mut SqliteConnection) -> Res<bool> {
         let proposal = &self.proposal;
         of_kind!(proposal.kind, Body => {
-            let now = proposal.body::<Body>()?.face(conn, proposal.on()).await?;
-            return Ok(now.is_none_or(|now| now.digest() != proposal.base));
+            let (body, on) = (proposal.body::<Body>()?, proposal.on());
+            let Some(now) = at_once::unless_gone(body.face(conn, on).await)?.flatten() else {
+                return Ok(true);
+            };
+            if is_touched(&proposal.before, &proposal.after, &now.shown) {
+                return Ok(true);
+            }
+            let base = at_once::unless_gone(at_once::base_in(conn, &body, on, &now).await)?;
+            return Ok(base.is_none_or(|base| base != proposal.base));
         }, else {});
         let now = current(conn, proposal.kind, &proposal.site, &proposal.target).await?;
         Ok(now.is_none_or(|now| now.base != proposal.base))
@@ -1953,12 +2021,18 @@ async fn settle_as(
                     writer,
                     backer: if backs { writer } else { me },
                 };
-                let mut trial = tx.begin().await.map_err(DbError::from)?;
-                if !agreed(&mut trial, state, by, &request.proposal).await? {
-                    trial.rollback().await.map_err(DbError::from)?;
+                let asked = Actor {
+                    user: writer,
+                    ip: actor.ip,
+                };
+                if !agreed(&mut tx, state, asked, &request.proposal).await? {
                     return void(tx, state, id, &request).await;
                 }
-                trial.commit().await.map_err(DbError::from)?;
+                let proposal = &request.proposal;
+                of_kind!(proposal.kind, Body => {
+                    let body: Body = proposal.body()?;
+                    body.make(&mut tx, state, proposal.on(), by).await?;
+                }, else return Err(ApiError::internal().into()));
             } else {
                 apply(&mut tx, state, actor, writer, &request.proposal).await?;
             }
@@ -2010,6 +2084,20 @@ async fn settle_as(
             let kind = Some(request.proposal.kind.as_str());
             let (who, address) = (Some(me), actor.ip);
             audit::record(&mut *tx, "review.withdraw", who, Some(id), address, kind).await?;
+            // Somebody else took it away from whoever asked for it.
+            if let Some(asker) = request.requested_by.as_ref().filter(|_| !mine) {
+                let notice = Notice {
+                    kind: notify::Kind::RequestDeclined,
+                    site: &request.proposal.site,
+                    title: &request.proposal.title,
+                    about: About::Request(id),
+                    actor: Some(me),
+                    detail: "",
+                    quote: note,
+                };
+                let to = To::People(std::slice::from_ref(asker));
+                notify::send(&mut tx, state, &notice, to).await?;
+            }
         }
     }
     let result = view(&mut tx, id, user).await?;

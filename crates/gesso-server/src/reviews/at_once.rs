@@ -3,8 +3,9 @@
 //! Such a change is the body that its direct route takes. To show what it
 //! does, it is made, what visitors have then is read, and it is taken back:
 //! nobody has to describe a change a second time, and what a reviewer sees is
-//! what they get. An approval makes it once more, and only counts while both
-//! sides are still what was shown: what is there now, and what comes of it.
+//! what they get. An approval makes it once more, and only counts while the lines
+//! that were shown, what the change rests on, and everything that it does in the
+//! database ([`effect`]) are still the same.
 //!
 //! A new change of this kind is one implementation of [`AtOnce`] beside its
 //! route, a [`Kind`](super::Kind), and a line in [`of_kind!`].
@@ -16,9 +17,9 @@ use crate::http::AppState;
 use crate::publish::Instead;
 use gesso_core::reach::Reach;
 use gesso_core::roles::Permission;
-use gesso_db::DbError;
+use gesso_db::{effect, DbError};
 use serde_json::{json, Map, Value};
-use sqlx::SqliteConnection;
+use sqlx::{Connection, SqliteConnection};
 use std::future::{ready, Future};
 
 /// Where a change belongs.
@@ -45,10 +46,11 @@ pub(crate) struct By<'a> {
 pub(crate) struct Face {
     /// What the request is called.
     pub title: String,
-    /// What the reviewer reads: each value that differs is a line.
+    /// What the reviewer reads: each value that differs is a line. The others
+    /// may change meanwhile.
     pub shown: Value,
-    /// Everything else that the change was thought up for. When it differs, the
-    /// request is out of date.
+    /// Everything else that the change was thought up for. When any of it
+    /// differs, the request is out of date.
     pub rests_on: Value,
 }
 
@@ -64,10 +66,56 @@ impl Face {
     pub(crate) fn on(self, rests_on: Value) -> Self {
         Self { rests_on, ..self }
     }
+}
 
-    /// The same again means that nothing which counts has changed.
-    pub(super) fn digest(&self) -> String {
-        gesso_db::approvals::digest(&json!([self.shown, self.rests_on]))
+/// Names what a change rests on: what its kind says, and what whoever looks at
+/// the request is told besides the lines.
+pub(super) async fn base_in<T: AtOnce>(
+    conn: &mut SqliteConnection,
+    body: &T,
+    on: On<'_>,
+    now: &Face,
+) -> Res<String> {
+    let mut look = body.look(conn, on, "").await?;
+    if let Some(look) = look.as_object_mut() {
+        // Pages of a few, which are drawn as they are by then.
+        look.retain(|part, _| !matches!(part.as_str(), "frames" | "show"));
+    }
+    Ok(gesso_db::approvals::digest(&json!([now.rests_on, look])))
+}
+
+/// Make a change on trial, by whoever asks for it, and take it back. What it is
+/// about then, and a name for all that it did, wherever that was.
+pub(super) async fn try_in<T: AtOnce>(
+    conn: &mut SqliteConnection,
+    state: &AppState,
+    on: On<'_>,
+    actor: Actor<'_>,
+    (body, again): (&T, T),
+) -> Res<(Option<Face>, String)> {
+    let mut trial = conn.begin().await.map_err(DbError::from)?;
+    let by = By {
+        actor,
+        writer: actor.user,
+        backer: actor.user,
+    };
+    let seen = effect::begin_in(&mut trial).await?;
+    again.make(&mut trial, state, on, by).await?;
+    let did = seen.digest_in(&mut trial, actor.user).await?;
+    let after = body.face(&mut trial, on).await?;
+    trial.rollback().await.map_err(DbError::from)?;
+    let rests_on = after.as_ref().map(|after| &after.rests_on);
+    let outcome = gesso_db::approvals::digest(&json!([rests_on, did]));
+    Ok((after, outcome))
+}
+
+/// Nothing when what a request is about cannot be read any more, because a part
+/// of it is gone. Any other failure stays one.
+pub(super) fn unless_gone<T>(found: Res<T>) -> Res<Option<T>> {
+    match found {
+        Ok(found) => Ok(Some(found)),
+        Err(fail) if fail.is_ours() => Err(fail),
+        Err(_) => Ok(None),
     }
 }
 
@@ -103,8 +151,9 @@ pub(crate) trait AtOnce: WireBody + Send + Sync {
         given.map(str::to_owned)
     }
 
-    /// Whether `other`, which the same person asked for about the same thing,
-    /// is the same change. The newer one takes its place.
+    /// Whether `other`, which the same person asked for about the same thing and
+    /// whose lines this one has too, is the same change. Then the newer one takes
+    /// its place. Say so here when the lines leave out what it is about.
     fn replaces(&self, other: &Self) -> bool {
         let _ = other;
         true

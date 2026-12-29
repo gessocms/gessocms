@@ -139,6 +139,11 @@ async fn set(
     Ok(Json(view))
 }
 
+async fn still_to_come(conn: &mut SqliteConnection, end_at: &str) -> Res<(String, i64)> {
+    let moment = moment_of(conn, end_at).await?;
+    moment.ok_or_else(|| Fail::field("endAt", "Choose a time that is still to come."))
+}
+
 /// Choose the day, for whoever may. `backer` answers for it when it comes.
 async fn choose_in(
     conn: &mut SqliteConnection,
@@ -150,9 +155,7 @@ async fn choose_in(
     past: Past,
 ) -> Res<()> {
     let target = &about.target;
-    let (end_at, due_at) = moment_of(conn, end_at)
-        .await?
-        .ok_or_else(|| Fail::field("endAt", "Choose a time that is still to come."))?;
+    let (end_at, due_at) = still_to_come(conn, end_at).await?;
     if about.collection.is_some() && target.kind == gesso_core::content::TargetKind::Page {
         return Err(
             ApiError::unprocessable("A page template does not go offline by itself.").into(),
@@ -197,19 +200,21 @@ impl AtOnce for SetEnd {
     }
 
     async fn check(&self, conn: &mut SqliteConnection, on: On<'_>, user: &AuthUser) -> Res<()> {
+        still_to_come(conn, &self.end_at).await?;
         let target = find_in(conn, on.target).await?;
         let about = Facts::of(conn, &target.ok_or_else(ApiError::not_found)?).await?;
         known(conn, &user.0.user_id, &about, self.known.as_deref()).await
     }
 
     /// The day of somebody else that comes in between is not what the request
-    /// was shown with, and neither is a page that went offline.
+    /// was shown with, and neither is a page that went offline. A day that is
+    /// over cannot be chosen any more.
     async fn face(&self, conn: &mut SqliteConnection, on: On<'_>) -> Res<Option<Face>> {
         let Some(target) = find_in(conn, on.target).await? else {
             return Ok(None);
         };
         let about = Facts::of(conn, &target).await?;
-        if about.site != on.site {
+        if about.site != on.site || moment_of(conn, &self.end_at).await?.is_none() {
             return Ok(None);
         }
         let end = ends::waiting_in(conn, &target).await?;
