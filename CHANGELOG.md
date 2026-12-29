@@ -33,6 +33,12 @@ There is no release yet. This is what the first one will contain.
   it along, and has files of its own now. See the
   [notes for upgrading](docs-site/content/run/update.md#the-search-file).
 
+- Every site makes [backups by itself](docs-site/content/run/backup.md#every-night-by-itself)
+  from now on, also one that exists already. If you have a scheduler for that, it
+  goes on, and Gesso makes its own only when something changed after it. To have
+  none, switch them off in **Settings → Backups**, or start with
+  `GESSO_NO_NIGHTLY_BACKUPS=1`.
+
 ### Added
 
 **Pages**
@@ -199,6 +205,9 @@ There is no release yet. This is what the first one will contain.
 - Publishing as plain HTML, served by Gesso, downloaded as a zip, or sent to
   Cloudflare Pages, Cloudflare Workers, Netlify, S3 or a webhook. Only what
   changed is built again. Cloudflare Workers take files over 25 MiB from R2.
+- Whoever publishes on their own computer is shown two ways to visitors: sending
+  the finished pages to a host, without a server, or Gesso on a server. Each says
+  what it needs and what does not work with it.
 - When many visitors come at once without a proxy in front, connections that
   have nothing to do make room for new ones.
 - Every page says what visitors see and what is only in the draft. A page that
@@ -303,7 +312,12 @@ There is no release yet. This is what the first one will contain.
 
 - The editor opens in few round trips, and the browser keeps every one of its
   files until it changes.
-- `gesso backup` and `gesso restore`. For every night there is
+- **Backups by themselves**: in the night after a day with changes, without any
+  setting. The last seven stay and one for each of four weeks before, the pictures
+  are on the disk only once, and the oldest make room when the disk gets full.
+  **Home** says so when there is no new one. They are on the same disk as the
+  site, so keep a copy elsewhere as well.
+- `gesso backup` and `gesso restore`. For every night on a server there is
   `gesso backup --dir … --keep …`: files with a date, of which the newest stay.
 - All content in one ZIP for other systems: every page and item as Markdown and
   as JSON, with the pictures and files. In **Settings → Backups**, and as
@@ -315,7 +329,8 @@ There is no release yet. This is what the first one will contain.
 - **Restore a backup from the browser**: owners choose one of the list or a file under
   **Settings → Backups** and see what is in it. Gesso makes a backup of the present
   state first, which has everything that was saved until then, and puts everything
-  back if it does not start with the old one. A
+  back if it does not start with the old one. The question says how many messages
+  of visitors go. A
   new, empty server takes a backup on its first screen.
 - **Close the site for a while**: nobody can change anything, or visitors see a
   notice. Also `gesso switch`.
