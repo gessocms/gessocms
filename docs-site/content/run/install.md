@@ -93,7 +93,7 @@ Measured on December 26, 2026 with Gesso 0.0.1 on an Apple M5, compiling the pro
 | `LEAN_BUILD=1` | 6 GiB, 2 cores | 5.3 GiB | done twice, in 5 min 12 s and 5 min 32 s |
 | `LEAN_BUILD=1` | 5 GiB, 2 cores | 4.9 GiB | stopped after 3 min 15 s |
 
-What the build that ships needs in a container is more than this computer could give, and was not measured. On the same Mac without a container, with 24 GB of memory, it took 4 min 45 s, and 5 min 43 s with `deploy/lean.toml`. The program has 33 MiB, and 56 MiB with `deploy/lean.toml`.
+What the build that ships needs in a container is more than this computer could give, and was not measured. On the same Mac without a container, with 24 GB of memory, it took 4 min 45 s, and 5 min 43 s with `deploy/lean.toml`. The program of version 0.1.0 has 36 MiB on a Mac, and 62 MiB with `deploy/lean.toml`.
 
 The files of the build take 1.5 GiB in a container. With Rust, Node and the packages, keep 10 GB of the disk free. `scripts/build-needs.py` measures all of this on your computer.
 
