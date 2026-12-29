@@ -15,7 +15,7 @@
 # the binary starts serving the UI. Until then the runtime image stays
 # binary-only so it can be scratch-small.
 # -----------------------------------------------------------------------------
-FROM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS editor
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS editor
 WORKDIR /src/editor
 COPY editor/package.json editor/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts
