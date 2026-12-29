@@ -130,7 +130,7 @@
                     "id": "topic-first-icon",
                     "kind": "icon",
                     "props": { "icon": "book-open" },
-                    "style": { "font-size": "24px", "flex-shrink": "0", "color": "var(--site-link)" }
+                    "style": { "font-size": "1.5rem", "flex-shrink": "0", "color": "var(--site-link)" }
                   },
                   {
                     "id": "topic-first-title",
@@ -164,7 +164,7 @@
                     "id": "topic-settings-icon",
                     "kind": "icon",
                     "props": { "icon": "wrench" },
-                    "style": { "font-size": "24px", "flex-shrink": "0", "color": "var(--site-link)" }
+                    "style": { "font-size": "1.5rem", "flex-shrink": "0", "color": "var(--site-link)" }
                   },
                   {
                     "id": "topic-settings-title",
@@ -198,7 +198,7 @@
                     "id": "topic-help-icon",
                     "kind": "icon",
                     "props": { "icon": "lightbulb" },
-                    "style": { "font-size": "24px", "flex-shrink": "0", "color": "var(--site-link)" }
+                    "style": { "font-size": "1.5rem", "flex-shrink": "0", "color": "var(--site-link)" }
                   },
                   {
                     "id": "topic-help-title",

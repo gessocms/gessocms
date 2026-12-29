@@ -323,7 +323,7 @@
                         "id": "visit-when-icon",
                         "kind": "icon",
                         "props": { "icon": "clock" },
-                        "style": { "font-size": "26px", "flex-shrink": "0", "color": "var(--site-link)" }
+                        "style": { "font-size": "1.625rem", "flex-shrink": "0", "color": "var(--site-link)" }
                       },
                       {
                         "id": "visit-when-title",
@@ -350,7 +350,7 @@
                         "id": "visit-where-icon",
                         "kind": "icon",
                         "props": { "icon": "map-pin" },
-                        "style": { "font-size": "26px", "flex-shrink": "0", "color": "var(--site-link)" }
+                        "style": { "font-size": "1.625rem", "flex-shrink": "0", "color": "var(--site-link)" }
                       },
                       {
                         "id": "visit-where-title",
@@ -371,7 +371,7 @@
                         "id": "visit-phone-icon",
                         "kind": "icon",
                         "props": { "icon": "phone" },
-                        "style": { "font-size": "26px", "flex-shrink": "0", "color": "var(--site-link)" }
+                        "style": { "font-size": "1.625rem", "flex-shrink": "0", "color": "var(--site-link)" }
                       },
                       {
                         "id": "visit-phone-title",

@@ -246,7 +246,7 @@
                             "id": "what-garden-icon",
                             "kind": "icon",
                             "props": { "icon": "flower" },
-                            "style": { "font-size": "26px", "flex-shrink": "0" }
+                            "style": { "font-size": "1.625rem", "flex-shrink": "0" }
                           }
                         ]
                       },
@@ -289,7 +289,7 @@
                             "id": "what-tools-icon",
                             "kind": "icon",
                             "props": { "icon": "wrench" },
-                            "style": { "font-size": "26px", "flex-shrink": "0" }
+                            "style": { "font-size": "1.625rem", "flex-shrink": "0" }
                           }
                         ]
                       },
@@ -327,7 +327,7 @@
                           "background-color": "var(--site-accent)",
                           "color": "var(--site-on-accent)"
                         },
-                        "children": [{ "id": "what-kids-icon", "kind": "icon", "props": { "icon": "sun" }, "style": { "font-size": "26px", "flex-shrink": "0" } }]
+                        "children": [{ "id": "what-kids-icon", "kind": "icon", "props": { "icon": "sun" }, "style": { "font-size": "1.625rem", "flex-shrink": "0" } }]
                       },
                       {
                         "id": "what-kids-title",

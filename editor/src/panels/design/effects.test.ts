@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { FILTERS, MOVES, readParts, split, writeParts } from './effects';
 import { momentsOf, takenAt } from './controls';
 import { takeOffOps, wearOps } from './apply';
-import { fluid, readFluid } from '../../look/fluid';
+import { fluid, inPixels, readFluid, sizeOf } from '../../look/fluid';
 import type { Node } from '../../state';
 
 it('leaves what is in brackets whole', () => {
@@ -40,8 +40,16 @@ it('wears several block styles, which win over what the block said itself', () =
 
 it('lets a size grow evenly from a phone to a computer', () => {
   const css = fluid(28, 56);
-  expect(css).toBe('clamp(28px, 15.73px + 3.146vw, 56px)');
+  expect(css).toBe('clamp(1.75rem, 0.98315rem + 3.146vw, 3.5rem)');
   expect(readFluid(css)).toEqual([28, 56]);
   expect(readFluid(fluid(40, 20))).toEqual([40, 20]);
   expect(readFluid('56px')).toBeNull();
+  // As sites stored it before.
+  expect(readFluid('clamp(28px, 15.73px + 3.146vw, 56px)')).toEqual([28, 56]);
+});
+
+it('shows a size of text in pixels and stores one that follows the text size of the reader', () => {
+  expect(['1.0625rem', '17px', '2em', 'calc(1rem + 2vw)'].map(inPixels)).toEqual(['17px', '17px', '2em', 'calc(16px + 2vw)']);
+  expect(['18px', '19.3px', '18', '1.5rem', 'calc(1px + 1vw)'].map(sizeOf)).toEqual(['1.125rem', '1.20625rem', '18', '1.5rem', 'calc(1px + 1vw)']);
+  for (let px = 8; px < 200; px += 0.5) expect(inPixels(sizeOf(`${px}px`))).toBe(`${px}px`);
 });

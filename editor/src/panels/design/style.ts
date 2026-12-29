@@ -62,6 +62,8 @@ const THEMED = /^var\(--site-[a-z][a-z\d-]*\)$/;
 export interface Choice {
   name: string;
   value: string;
+  /** What people read in place of `value`, when it is something else. */
+  shown?: string;
   css: string;
 }
 
