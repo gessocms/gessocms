@@ -179,10 +179,9 @@ impl AtOnce for Restore {
         if let Some(parts) = now.as_object_mut() {
             parts.retain(|part, _| part != "revision" && is_look(part));
         }
-        Ok(Some(Face::new(
-            "Bring back an earlier look".to_owned(),
-            now,
-        )))
+        // It takes the place of all of it, also of what is the same today.
+        let title = "Bring back an earlier look".to_owned();
+        Ok(Some(Face::new(title, now.clone()).on(now)))
     }
 
     async fn make(

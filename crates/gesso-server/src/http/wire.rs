@@ -143,6 +143,11 @@ impl From<DbError> for Fail {
 }
 
 impl Fail {
+    /// Whether something went wrong here, and not with what was asked for.
+    pub(crate) fn is_ours(&self) -> bool {
+        matches!(self, Self::Api(e) if e.is_ours())
+    }
+
     /// The status and body of the answer.
     pub(crate) fn body(self) -> (StatusCode, serde_json::Value) {
         match self {

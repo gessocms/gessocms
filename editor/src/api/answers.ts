@@ -130,8 +130,8 @@ export function inWords(answer: unknown, path: string): unknown {
     if (Array.isArray(value)) return value.forEach(change);
     if (!value || typeof value !== 'object') return;
     const bag = value as Bag;
-    // A request about an item, or something found on a page: the server made up its title.
-    const made = typeof bag.level === 'string' || (typeof bag.kind === 'string' && bag.kind.includes('.'));
+    // A request, also on Home and in the news, or something found on a page: the server made up its title.
+    const made = typeof bag.level === 'string' || (typeof bag.kind === 'string' && /\.|^request/.test(bag.kind));
     for (const [key, one] of Object.entries(bag)) {
       if (LISTED.has(key) && Array.isArray(one)) bag[key] = one.map((said) => (typeof said === 'string' ? inOwnWords(said) : (change(said), said)));
       else if (typeof one !== 'string') change(one);

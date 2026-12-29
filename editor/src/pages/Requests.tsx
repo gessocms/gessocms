@@ -44,6 +44,15 @@ function Many({ look }: { look: Seen }) {
   );
 }
 
+/** What is gone for good once the kind of a field changes. */
+const Lost = ({ loss: { lost, examples } }: { loss: NonNullable<Seen['loss']> }) => (
+  <div>
+    <p><strong>{t('collections.FieldForm.values_that_would_be_lost')}: {lost.toLocaleString()}</strong></p>
+    <ul>{examples.map(({ title, value }, n) => <li key={n}>{title}: {value}</li>)}</ul>
+    {lost > examples.length && <p>{t('collections.FieldForm.and_more', { value: (lost - examples.length).toLocaleString() })}</p>}
+  </div>
+);
+
 /** One request: what would change, and the decision. */
 export function RequestDialog({ id, close, decided }: { id: string; close: () => void; decided: () => void }) {
   const [view, setView] = useState<RequestView>();
@@ -139,6 +148,7 @@ export function RequestDialog({ id, close, decided }: { id: string; close: () =>
           ))}
           {view.waiting.length > 0 && <p><strong>{t('publish.others.title')}</strong> {othersText(view.waiting)}.</p>}
           {rows.length > 0 && view.moreChanges > 0 && <p>{t('pages.Requests.and_more_differences', { moreChanges: view.moreChanges })}</p>}
+          {view.look?.loss && <Lost loss={view.look.loss} />}
           {view.look?.picture && <img class="request-picture" src={view.look.picture} alt="" />}
           {!!view.look?.frames?.length && <Frames frames={view.look.frames} label={t('pages.Requests.how_it_will_look')} />}
           {view.reviewedAt !== null && (
@@ -164,11 +174,11 @@ export function RequestDialog({ id, close, decided }: { id: string; close: () =>
             </label>
           )}
           {errors.rest()}
-          {came && <p>{t('pages.Requests.it_came_back')}</p>}
+          {came && (place || view.change !== undefined) && <p>{t('pages.Requests.it_came_back')}</p>}
           <div class="confirm-actions">
             {back && <>
               {came && <Button variant="ghost" disabled={busy} onClick={() => void decide('leave')}>{t('pages.review.keep')}</Button>}
-              <Button disabled={busy} onClick={() => void again(view)}>{t('pages.Requests.send_it_again')}</Button>
+              {view.change !== undefined && <Button disabled={busy} onClick={() => void again(view)}>{t('pages.Requests.send_it_again')}</Button>}
               {place && <a class="g-button g-button--primary" href={place} onClick={follow}>{view.kind === 'location.change' ? t('pages.Requests.correct_it') : t('pages.Requests.change_it_there')}</a>}
             </>}
             {view.canWithdraw && (

@@ -280,6 +280,7 @@ impl AtOnce for Description {
         let title = format!("Describe the file \"{}\"", file.original_name);
         let shown =
             json!({ "fileName": file.original_name, "alt": file.alt, "captions": captions });
+        let each = self.captions.as_ref().map(|_| each);
         Ok(Some(Face::new(title, shown).on(json!(each))))
     }
 

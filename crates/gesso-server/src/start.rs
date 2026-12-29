@@ -1134,6 +1134,7 @@ impl AtOnce for Undo {
     }
 
     async fn face(&self, conn: &mut SqliteConnection, on: On<'_>) -> Res<Option<Face>> {
+        let last = last_fill(conn, on.site).await?.map(|(id, _)| id);
         let (words, places) = around(conn, on.site).await?;
         let samples = places.own.iter().map(|put| put.sample.text.as_str());
         let shown = json!({
@@ -1141,7 +1142,7 @@ impl AtOnce for Undo {
             "around": words,
         });
         let title = "Take your own details back".to_owned();
-        Ok(Some(Face::new(title, shown)))
+        Ok(Some(Face::new(title, shown).on(json!(last))))
     }
 
     async fn make(

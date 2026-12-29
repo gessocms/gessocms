@@ -50,8 +50,10 @@ impl AtOnce for PatchCollection {
             "settings": now.settings,
         });
         let title = format!("Change the content type \"{}\"", now.name);
-        let page = json!(now.template_page_id);
-        Ok(Some(Face::new(title, shown).on(page)))
+        // Two layouts can have the same name.
+        let page = self.template_page_id.as_ref();
+        let page = page.map(|_| json!(now.template_page_id));
+        Ok(Some(Face::new(title, shown).on(json!(page))))
     }
 
     async fn make(
@@ -97,6 +99,17 @@ impl AtOnce for PatchField {
         patch_field_in(conn, by.actor, &before, self)
             .await
             .map(drop)
+    }
+
+    /// The values that are lost with it. Whoever sent it agreed to these, and an
+    /// approval is for no more than them.
+    async fn look(&self, conn: &mut SqliteConnection, on: On<'_>, _: &str) -> Res<Value> {
+        let (before, _) = field(conn, on).await?.ok_or_else(ApiError::not_found)?;
+        let found = collections::conversion_in(conn, &self.onto(&before)?).await?;
+        Ok(match found.lost {
+            0 => Value::Null,
+            lost => json!({ "loss": { "lost": lost, "examples": found.examples } }),
+        })
     }
 }
 

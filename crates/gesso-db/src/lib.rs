@@ -29,6 +29,7 @@ pub mod dashboard;
 pub mod days;
 pub mod deploy;
 pub mod drafts;
+pub mod effect;
 pub mod ends;
 pub mod extensions;
 pub mod field_indexes;

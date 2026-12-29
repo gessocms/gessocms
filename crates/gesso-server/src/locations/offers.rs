@@ -85,9 +85,9 @@ pub(crate) struct Cells {
     #[serde(default)]
     from_day: Option<String>,
     #[serde(default, with = "said")]
-    price: Option<Option<String>>,
+    pub(super) price: Option<Option<String>>,
     #[serde(default, with = "said")]
-    note: Option<Option<String>>,
+    pub(super) note: Option<Option<String>>,
     /// For head office, when a location has to ask.
     #[serde(default)]
     reason: String,

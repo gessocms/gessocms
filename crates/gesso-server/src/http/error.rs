@@ -24,6 +24,11 @@ pub struct ApiError {
 }
 
 impl ApiError {
+    /// Whether it is no fault of whoever asked: something failed, or is busy.
+    pub(crate) fn is_ours(&self) -> bool {
+        self.status.is_server_error()
+    }
+
     pub const fn forbidden(message: &'static str) -> Self {
         Self {
             status: StatusCode::FORBIDDEN,

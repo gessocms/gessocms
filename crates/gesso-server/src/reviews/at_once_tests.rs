@@ -491,3 +491,213 @@ async fn words_in_other_languages_a_post_and_a_picture_are_asked_for() {
         assert_eq!(team.one(holds).await, 1, "{kind} is carried out");
     }
 }
+
+async fn seen(by: &Person, request: &Value) -> Value {
+    let path = format!("/reviews/{}", request["id"].as_str().unwrap());
+    by.get(&path).await.expect(200).json()
+}
+
+const PAST: [(&str, &str); 1] = [(crate::policy::BYPASS_HEADER, "Legal%20asked%20for%20it")];
+
+/// A list with entries that say this about their size, in a text.
+async fn sizes(team: &Team, sizes: &[&str]) -> (String, String, Vec<String>) {
+    let id = |made: Reply| made.expect(201).json()["id"].as_str().unwrap().to_owned();
+    let list = json!({ "name": "Posts", "slug": "posts", "route": "posts" });
+    let list = id(team.olga.post("/sites/s/collections", list).await);
+    let field = json!({ "name": "Size", "key": "size", "type": "text" });
+    let fields = format!("/collections/{list}/fields");
+    let field = id(team.olga.post(&fields, field).await);
+    let mut items = Vec::new();
+    for (n, size) in sizes.iter().enumerate() {
+        let item = json!({ "slug": format!("p{n}"), "status": "published",
+            "data": { "title": format!("Post {n}"), "size": size } });
+        let path = format!("/collections/{list}/items");
+        items.push(id(team.olga.post(&path, item).await));
+    }
+    (list, field, items)
+}
+
+#[tokio::test]
+async fn no_more_values_are_lost_than_the_reviewer_read() {
+    let team = Team::new().await;
+    let (_, field, items) = sizes(&team, &["big", "12", "13"]).await;
+    team.ask_for_approval().await;
+    let number = json!({ "type": "number" });
+    ask(&team.olga, "field.update", &field, number)
+        .await
+        .expect(409);
+    let number = json!({ "type": "number", "accept_loss": true });
+    let request = asked(&team.eddie, "field.update", &field, number.clone()).await;
+    let read = seen(&team.olga, &request).await;
+    assert_eq!(read["look"]["loss"]["lost"], 1, "{read:#}");
+    assert_eq!(read["look"]["loss"]["examples"][0]["value"], "big");
+    let bigger = json!({ "data": { "title": "Post 1", "size": "very big" } });
+    let patch = axum::http::Method::PATCH;
+    let item = format!("/items/{}", items[1]);
+    let done = team.olga.call_with(patch, &item, bigger, &PAST).await;
+    done.expect(200);
+    assert_eq!(seen(&team.olga, &request).await["outdated"], true);
+    decide(&team.olga, &request, "approve").await.expect(409);
+    let left = "SELECT count(*) FROM items WHERE data_json ->> '$.size' IS NOT NULL";
+    assert_eq!(team.one(left).await, 3);
+    // Sent again, it is for what is there now.
+    let request = asked(&team.eddie, "field.update", &field, number).await;
+    let read = seen(&team.olga, &request).await;
+    assert_eq!(read["look"]["loss"]["lost"], 2, "{read:#}");
+    decide(&team.olga, &request, "approve").await.expect(200);
+    assert_eq!(team.one(left).await, 1);
+}
+
+/// The Start screen sends each detail on its own, and a name and a description
+/// can be sent one after the other.
+#[tokio::test]
+async fn another_part_of_the_same_thing_does_not_take_the_place_of_the_first() {
+    let team = Team::new().await;
+    let (list, _, _) = sizes(&team, &["big"]).await;
+    let picture = team.olga.upload(9).await["id"].as_str().unwrap().to_owned();
+    team.ask_for_approval().await;
+    let status = |request: &Value| {
+        let sql = "SELECT status FROM review_requests WHERE id = ?";
+        let status = sqlx::query_scalar::<_, String>(sql);
+        status.bind(request["id"].as_str().unwrap().to_owned())
+    };
+    for (kind, target, one, other) in [
+        (
+            "collection.update",
+            list.as_str(),
+            json!({ "name": "News" }),
+            json!({ "description": "All the news" }),
+        ),
+        (
+            "media.describe",
+            picture.as_str(),
+            json!({ "alt": "A wall" }),
+            json!({ "name": "wall.png" }),
+        ),
+    ] {
+        let first = asked(&team.cleo, kind, target, one.clone()).await;
+        let second = asked(&team.cleo, kind, target, other.clone()).await;
+        assert_eq!(waits(&team.olga, "request").await.len(), 2, "{kind}");
+        // Both of them at once say all that the two said.
+        let mut both = one;
+        for (part, value) in other.as_object().unwrap() {
+            both[part] = value.clone();
+        }
+        // Each is approved for itself.
+        for request in [&first, &second] {
+            decide(&team.olga, request, "approve").await.expect(200);
+        }
+        for (part, value) in both.as_object_mut().unwrap() {
+            *value = json!(format!("{part}, once more"));
+        }
+        let third = asked(&team.cleo, kind, target, json!({ "name": both["name"] })).await;
+        let all = asked(&team.cleo, kind, target, both).await;
+        let told = status(&third).fetch_one(&team.app.pool).await.unwrap();
+        assert_eq!(told, "withdrawn", "{kind}");
+        decide(&team.olga, &all, "approve").await.expect(200);
+    }
+}
+
+#[tokio::test]
+async fn a_request_of_an_older_kind_leaves_home_as_well() {
+    let team = Team::new().await;
+    let page = team.page("market").await;
+    team.ask_for_approval().await;
+    let look = team.eddie.get("/sites/s/appearance").await;
+    let mut look = look.expect(200).json();
+    look["footer"] = json!({ "show": true, "text": "Hello" });
+    let mut back = Vec::new();
+    for (kind, target, change) in [
+        ("page.unpublish", page.as_str(), Value::Null),
+        ("page.trash", page.as_str(), Value::Null),
+        ("appearance.update", "", look),
+    ] {
+        let request = asked(&team.eddie, kind, target, change).await;
+        decide(&team.olga, &request, "decline").await.expect(200);
+        back.push(request);
+    }
+    assert_eq!(waits(&team.eddie, "request_back").await.len(), 3);
+    decide(&team.eddie, &back[1], "leave").await.expect(200);
+    // The same once more stands for the one that came back.
+    let again = asked(&team.eddie, "page.unpublish", &page, Value::Null).await;
+    let left = waits(&team.eddie, "request_back").await;
+    assert_eq!(left.len(), 1, "{left:?}");
+    assert_eq!(left[0]["reviewId"], back[2]["id"], "{left:?}");
+    decide(&team.olga, &again, "approve").await.expect(200);
+}
+
+/// Whoever may go ahead without an approval may also take the request of
+/// somebody else away. That is not done behind their back.
+#[tokio::test]
+async fn whoever_asked_hears_that_somebody_else_took_the_request_away() {
+    let team = Team::new().await;
+    let page = team.page("market").await;
+    team.ask_for_approval().await;
+    let request = asked(&team.eddie, "page.unpublish", &page, Value::Null).await;
+    decide(&team.olga, &request, "withdraw").await.expect(200);
+    let news = waits(&team.eddie, "request_declined").await;
+    assert_eq!(news.len(), 1);
+    assert_eq!(news[0]["by"], "olga");
+    assert_eq!(seen(&team.eddie, &request).await["note"], "Because.");
+}
+
+#[tokio::test]
+async fn a_day_that_is_over_cannot_be_approved() {
+    let team = Team::new().await;
+    let page = team.page("market").await;
+    team.ask_for_approval().await;
+    let end = json!({ "endAt": moment(gesso_db::now_ms() + 300) });
+    let request = asked(&team.eddie, "page.end", &page, end.clone()).await;
+    tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+    assert_eq!(seen(&team.olga, &request).await["outdated"], true);
+    // Whoever sends such a day is told what to do.
+    let late = ask(&team.eddie, "page.end", &page, end)
+        .await
+        .expect(422)
+        .json();
+    assert_eq!(late["field"], "endAt", "{late}");
+}
+
+#[tokio::test]
+async fn one_of_two_reviewers_decides_and_one_of_two_people_must_be_allowed() {
+    let team = Team::new().await;
+    let page = team.page("market").await;
+    team.ask_for_approval().await;
+    let end = |hours: i64| json!({ "endAt": moment(gesso_db::now_ms() + hours * HOUR) });
+    let request = asked(&team.eddie, "page.end", &page, end(1)).await;
+    let (one, other) = tokio::join!(
+        decide(&team.rita, &request, "approve"),
+        decide(&team.olga, &request, "approve")
+    );
+    let mut both = [one.status.as_u16(), other.status.as_u16()];
+    both.sort_unstable();
+    assert_eq!(both, [200, 409]);
+    // Whoever asked loses the right to publish meanwhile.
+    let request = asked(&team.eddie, "page.end", &page, end(2)).await;
+    sqlx::query("UPDATE users SET role = 'contributor' WHERE id = ?")
+        .bind(&team.eddie.id)
+        .execute(&team.app.pool)
+        .await
+        .unwrap();
+    decide(&team.rita, &request, "approve").await.expect(403);
+    decide(&team.olga, &request, "approve").await.expect(200);
+}
+
+/// Looking at what a change would do leaves nothing behind.
+#[tokio::test]
+async fn asking_for_the_first_pages_puts_nothing_online_and_tells_no_webhook() {
+    let team = Team::new().await;
+    let page = team.app.page("two").await;
+    team.ask_for_approval().await;
+    let hooks = "SELECT count(*) FROM webhook_deliveries";
+    let before = team.one(hooks).await;
+    let ids = json!({ "ids": [page], "menu": true });
+    asked(&team.eddie, "pages.publish", &page, ids).await;
+    assert_eq!(team.one(hooks).await, before);
+    let online = "SELECT count(*) FROM pages WHERE published_at IS NOT NULL";
+    assert_eq!(team.one(online).await, 0);
+    let log = "SELECT count(*) FROM audit_log WHERE event LIKE 'page.publish%'";
+    assert_eq!(team.one(log).await, 0);
+    let left = "SELECT count(*) FROM temp.sqlite_schema";
+    assert_eq!(team.one(left).await, 0);
+}

@@ -11,7 +11,7 @@ use super::{group_names, head_only, Desk};
 use crate::auth::AuthUser;
 use crate::content::schema::FieldOut;
 use crate::http::wire::{Fail, Res, WireBody};
-use crate::http::{ApiError, AppState};
+use crate::http::AppState;
 use crate::publish::Instead;
 use crate::reviews::{frame_of, line, AtOnce, By, Face, On};
 use gesso_core::content::{new_id, Target};
@@ -99,6 +99,22 @@ impl Read {
         json!({ "how": at.how, "names": names })
     }
 
+    /// All locations with whether visitors find this service there.
+    async fn offering(
+        &self,
+        conn: &mut SqliteConnection,
+        service: &str,
+    ) -> Result<BTreeMap<&String, bool>, DbError> {
+        let mut clocks = changes::Clocks::of(conn, &self.desk.collection.site_id).await?;
+        let offers = |entry: &'_ Entry| {
+            let today = clocks.at(entry).get(..10).unwrap_or_default().to_owned();
+            let spot = Spot::of(&entry.id, &entry.data);
+            self.setup.offers(&spot, service, &today)
+        };
+        let all: Vec<bool> = self.all.iter().map(offers).collect();
+        Ok(self.all.iter().map(|entry| &entry.id).zip(all).collect())
+    }
+
     /// Pages of the first of these locations that visitors can open.
     fn frames(&self, request: &str, is_one: impl Fn(&Entry) -> bool) -> Value {
         let some = self.all.iter().filter(|entry| entry.live && is_one(entry));
@@ -141,18 +157,22 @@ impl AtOnce for New {
         self.clone().check_in(conn, on.site, &desk).await
     }
 
-    /// It rests on what the locations wrote themselves in the same place, and
-    /// on the other changes there.
+    /// It rests on what the locations wrote themselves in the same place, on
+    /// who offers the service whose price it is, and on the other changes there.
     async fn face(&self, conn: &mut SqliteConnection, on: On<'_>) -> Res<Option<Face>> {
         let Some(read) = Read::of(conn, on.site).await? else {
             return Ok(None);
         };
         let now = locations::change_in(conn, on.site, on.target).await?;
+        let offering = match &self.act {
+            Act::Price { entry, .. } => read.offering(conn, entry).await?,
+            _ => BTreeMap::new(),
+        };
         let mut own = Vec::new();
         for entry in &read.all {
             if self.at.has(&Spot::of(&entry.id, &entry.data)) {
                 let says = own_of(&self.act, entry, &read.setup);
-                own.push(json!([entry.id, entry.live, says]));
+                own.push(json!([entry.id, entry.live, says, offering.get(&entry.id)]));
             }
         }
         let others = read
@@ -260,6 +280,12 @@ impl AtOnce for Back {
         let Some(change) = locations::change_in(conn, on.site, on.target).await? else {
             return Ok(None);
         };
+        let Some(read) = Read::of(conn, on.site).await? else {
+            return Ok(None);
+        };
+        let has = |entry: &&Entry| change.at.has(&Spot::of(&entry.id, &entry.data));
+        let has = read.all.iter().filter(has).map(|entry| &entry.id);
+        let has: Vec<&String> = has.collect();
         let title = format!("Take back for all locations: {}", change.title);
         let shown = json!({ "counts": change.back_at.is_none() });
         let what = json!([
@@ -267,7 +293,8 @@ impl AtOnce for Back {
             change.at,
             change.few,
             change.starts,
-            change.ends
+            change.ends,
+            has
         ]);
         Ok(Some(Face::new(title, shown).on(what)))
     }
@@ -407,6 +434,25 @@ impl Cells {
     fn offered(&self) -> BTreeSet<&String> {
         self.each().flat_map(|one| &one.entries).collect()
     }
+
+    fn boxes(&self) -> BTreeSet<(&String, &String)> {
+        let mut out = BTreeSet::new();
+        for one in self.each() {
+            for location in &one.locations {
+                out.extend(one.entries.iter().map(|entry| (location, entry)));
+            }
+        }
+        out
+    }
+
+    /// Of what a location says about a service, the parts that this changes.
+    fn about(&self, offer: &Offer) -> Value {
+        json!([
+            self.offered.map(|_| (offer.offered, &offer.from_day)),
+            self.price.as_ref().map(|_| &offer.price),
+            self.note.as_ref().map(|_| &offer.note),
+        ])
+    }
 }
 
 impl AtOnce for Cells {
@@ -416,8 +462,9 @@ impl AtOnce for Cells {
         self.locations.first().cloned()
     }
 
+    /// The lines leave some out when there are many.
     fn replaces(&self, other: &Self) -> bool {
-        self.places().eq(other.places()) && self.offered() == other.offered()
+        other.boxes().is_subset(&self.boxes())
     }
 
     async fn is_inside(
@@ -455,7 +502,9 @@ impl AtOnce for Cells {
             return Ok(None);
         }
         let mut titles = BTreeMap::new();
+        let mut offering = BTreeMap::new();
         for entry in self.offered() {
+            offering.insert(entry, read.offering(conn, entry).await?);
             match title_in(conn, entry).await? {
                 Some(title) => titles.insert(entry, title),
                 None => return Ok(None),
@@ -467,12 +516,12 @@ impl AtOnce for Cells {
             for (location, name) in one.locations.iter().zip(read.names(&one.locations)) {
                 for entry in &one.entries {
                     let offer = read.setup.offer(location, entry).cloned();
-                    let says = offered(&offer.unwrap_or_default());
+                    let offer = offer.unwrap_or_default();
                     if lines.len() < LINES {
                         let about = format!("{} · {name}", titles[entry]);
-                        line(&mut lines, &about, says.clone());
+                        line(&mut lines, &about, offered(&offer));
                     }
-                    every.push(says);
+                    every.push(json!([one.about(&offer), offering[entry].get(location)]));
                 }
             }
         }
@@ -538,13 +587,14 @@ impl AtOnce for WhereBody {
             own.extend(says.filter(|o| !offers::is_empty(o)).map(|o| (location, o)));
         }
         own.sort_by_key(|(location, _)| *location);
+        let offering = read.offering(conn, on.target).await?;
         let shown = json!({
             "where": read.at(&rule.at),
             "owner": rule.owner.as_deref().map(|owner| read.name(owner)),
             "own": own.len(),
         });
         let title = format!("Who offers \"{title}\"");
-        Ok(Some(Face::new(title, shown).on(json!(own))))
+        Ok(Some(Face::new(title, shown).on(json!([own, offering]))))
     }
 
     async fn make(
@@ -588,8 +638,9 @@ impl AtOnce for Answer {
         self.ids.first().cloned()
     }
 
+    /// The lines leave some out when there are many.
     fn replaces(&self, other: &Self) -> bool {
-        self.ids == other.ids
+        other.ids.iter().all(|id| self.ids.contains(id))
     }
 
     async fn check(&self, _: &mut SqliteConnection, _: On<'_>, user: &AuthUser) -> Res<()> {
@@ -607,8 +658,10 @@ impl AtOnce for Answer {
         let mut lines = Map::new();
         let mut every = Vec::new();
         for id in &self.ids {
-            let asked = locations::request_in(conn, on.site, id).await?;
-            let asked = asked.ok_or_else(ApiError::not_found)?;
+            // It goes with the location or the service that it was about.
+            let Some(asked) = locations::request_in(conn, on.site, id).await? else {
+                return Ok(None);
+            };
             let name = read.name(&asked.location_id);
             let title = title_in(conn, &asked.item_id).await?.unwrap_or_default();
             let offer = read.setup.offer(&asked.location_id, &asked.item_id);

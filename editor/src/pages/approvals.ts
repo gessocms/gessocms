@@ -51,7 +51,7 @@ export interface Change {
   drafts?: string[];
   /** An earlier request of this person that this one stands for now. */
   corrects?: string;
-  /** It was sent. What asked for it can close, with what somebody wrote in it. */
+  /** It was sent, and whoever sent it has read so. What asked for it can close, with what somebody wrote in it. */
   sent?: () => void;
 }
 
@@ -78,6 +78,8 @@ export async function withApproval<T>(
   change: Change | null,
   send: Send<T>,
 ): Promise<{ value: T } | undefined> {
+  // The button is off while this waits, and loses the focus with that.
+  const from = document.activeElement;
   if (can(permission)) {
     try {
       return { value: await send() };
@@ -85,15 +87,15 @@ export async function withApproval<T>(
       if (!needsApproval(cause)) throw cause;
     }
   }
-  return askFor(change, send);
+  return askFor(change, send, from);
 }
 
 /** The form that sends a change for review. Without `send`, nobody can go ahead without the approval. */
-export async function askFor<T>(change: Change | null, send?: Send<T>): Promise<{ value: T } | undefined> {
+export async function askFor<T>(change: Change | null, send?: Send<T>, from = document.activeElement): Promise<{ value: T } | undefined> {
   const url = './approval.js';
   const { askForApproval } = import.meta.env.DEV
     ? await import('./ApprovalDialog')
     : ((await import(/* @vite-ignore */ url)) as typeof import('./ApprovalDialog'));
   // It waits on Home now.
-  return askForApproval(change && { ...change, sent: () => { change.sent?.(); deskChanged(); } }, send);
+  return askForApproval(change && { ...change, sent: () => { change.sent?.(); deskChanged(); } }, send, from);
 }

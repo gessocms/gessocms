@@ -221,3 +221,111 @@ async fn a_yes_to_a_location_is_approved_too() {
     office.approve(&request).await.expect(200);
     assert!(!chain.live(page).contains("Service 0"));
 }
+
+const PAST: [(&str, &str); 1] = [(crate::policy::BYPASS_HEADER, "Legal%20asked%20for%20it")];
+
+impl Office {
+    async fn seen(&self, by: &Person, request: &Value) -> Value {
+        let path = format!("/reviews/{}", request["id"].as_str().unwrap());
+        by.get(&path).await.expect(200).json()
+    }
+}
+
+/// The reviewer read that one location gets the price.
+#[tokio::test]
+async fn an_approved_price_does_not_reach_locations_that_offer_it_since() {
+    let office = Office::new().await;
+    let chain = &office.chain;
+    let (shop, service) = (chain.item("shop-0").await, chain.item("service-0").await);
+    let path = at(&format!("/services/{service}"));
+    let put = axum::http::Method::PUT;
+    let only = json!({ "where": { "how": "only", "places": [shop] }, "clear": false });
+    let done = chain.head.call_with(put.clone(), &path, only, &PAST).await;
+    done.expect(200);
+    let price = json!({ "title": "Price", "where": { "how": "all" },
+        "act": { "does": "price", "entry": service, "price": "$987", "mode": "replace" } });
+    let request = office.asked("location.change", None, price).await;
+    assert_eq!(request["look"]["reach"], 1, "{request:#}");
+    let all = json!({ "where": { "how": "all" }, "clear": false });
+    let done = chain.head.call_with(put, &path, all, &PAST).await;
+    done.expect(200);
+    chain.settled().await;
+    assert_eq!(office.seen(&office.bea, &request).await["outdated"], true);
+    office.approve(&request).await.expect(409);
+    assert!(!chain.live("locations/shop-1").contains("$987"));
+}
+
+/// It is out of date like any other, and whoever sent it hears so.
+#[tokio::test]
+async fn a_request_about_something_that_is_gone_can_be_opened_and_sent_back() {
+    let office = Office::new().await;
+    let chain = &office.chain;
+    let field = json!({ "name": "Notice", "key": "notice", "type": "text" });
+    let fields = format!("/collections/{}/fields", chain.locations);
+    let field = chain.head.post(&fields, field).await.expect(201).json();
+    let words = json!({ "title": "Notice", "where": { "how": "all" },
+        "act": { "does": "field", "field": "notice", "value": "Closed", "mode": "replace" } });
+    let notice = office.asked("location.change", None, words).await;
+    let (shop, service) = (chain.item("shop-0").await, chain.item("service-0").await);
+    let place = json!([{ "kind": "item", "collection": chain.locations, "id": shop }]);
+    let holds = json!(["edit", "publish"]);
+    let ann = chain.app.with_role("ann", holds, Some(place)).await;
+    let cells = json!({ "locations": [shop], "entries": [service], "offered": false });
+    ann.put(&at("/services"), cells).await.expect(200);
+    let open = chain.head.get(&at("/requests")).await.expect(200).json();
+    let yes = json!({ "ids": [open["requests"][0]["id"]], "yes": true });
+    let answer = office.asked("location.answer", None, yes).await;
+
+    let field = format!("/fields/{}", field["id"].as_str().unwrap());
+    let delete = axum::http::Method::DELETE;
+    let gone = chain.head.call_with(delete, &field, json!({}), &PAST).await;
+    assert!(gone.status.is_success(), "{}", gone.text);
+    sqlx::query("DELETE FROM items WHERE id = ?")
+        .bind(&service)
+        .execute(&chain.app.pool)
+        .await
+        .unwrap();
+    for request in [&notice, &answer] {
+        for by in [&office.bea, &office.eddie] {
+            assert_eq!(office.seen(by, request).await["outdated"], true);
+        }
+        let path = format!("/reviews/{}", request["id"].as_str().unwrap());
+        let back = json!({ "action": "decline", "digest": request["digest"] });
+        let done = office.bea.post(&path, back).await.expect(200).json();
+        assert_eq!(done["status"], "stale");
+        assert_eq!(office.seen(&office.eddie, request).await["cameBack"], true);
+    }
+}
+
+#[tokio::test]
+async fn a_location_or_another_layout_that_comes_in_between_is_no_part_of_the_approval() {
+    let office = Office::new().await;
+    let chain = &office.chain;
+    let many = office
+        .asked("location.change", None, phone("+1 800 1"))
+        .await;
+    let shop = chain.item("shop-0").await;
+    let layout = |text: &'static str| async move {
+        let mut blocks = chain.drawn().await;
+        blocks.push(json!({ "id": new_id(), "kind": "text", "props": { "text": text } }));
+        chain.draw(&json!(blocks)).await;
+    };
+    layout("New.").await;
+    let few = json!({ "few": [shop] });
+    let trial = office
+        .asked("location.trial", Some(&chain.layout), few)
+        .await;
+    layout("Newer.").await;
+    sqlx::query(
+        "INSERT INTO items (id, collection_id, slug, data_json, position, created_at, updated_at)
+         SELECT ?, collection_id, 'shop-9', data_json, 99, 1, 1 FROM items WHERE slug = 'shop-0'",
+    )
+    .bind(new_id())
+    .execute(&chain.app.pool)
+    .await
+    .unwrap();
+    for request in [&many, &trial] {
+        assert_eq!(office.seen(&office.bea, request).await["outdated"], true);
+        office.approve(request).await.expect(409);
+    }
+}

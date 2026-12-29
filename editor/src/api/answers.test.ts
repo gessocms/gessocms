@@ -63,6 +63,9 @@ describe('what the server says', () => {
   it('is read where the server names something', () => {
     expect(inWords([{ name: 'Before a restore' }, { name: 'Vor dem Umbau' }], '/api/editor/versions?page=1')).toEqual([{ name: 'Antes de uma restauração' }, { name: 'Vor dem Umbau' }]);
     expect(inWords({ findings: [{ level: 'warn', code: 'lists', title: 'Lists', message: 'x' }] }, '/api/editor/publish')).toEqual({ findings: [{ level: 'warn', code: 'lists', title: 'Listas', message: 'x' }] });
+    // The same request on Home, where its kind says what became of it.
+    for (const kind of ['request', 'request_back', 'request_declined']) expect(inWords({ kind, title: 'Publish "Salt" in Recipes' }, '/api/editor/sites/s/desk')).toEqual({ kind, title: 'Publicar “Salt” em Recipes' });
+    expect(inWords({ kind: 'review', title: 'Publish "Salt" in Recipes' }, '/api/editor/sites/s/desk')).toEqual({ kind: 'review', title: 'Publish "Salt" in Recipes' });
     expect(inWords({ kind: 'item.create', title: 'Publish "Salt" in Recipes' }, '/api/editor/requests')).toEqual({ kind: 'item.create', title: 'Publicar “Salt” em Recipes' });
   });
 

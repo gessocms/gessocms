@@ -1,5 +1,5 @@
 import { render } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { request } from '../api/request';
 import { Ask, NOBODY, type Person } from '../publish/Ask';
 import { can } from '../state/role';
@@ -11,14 +11,21 @@ import { t } from '../words';
 
 export const MIN_REASON = 3;
 
-/** Open the dialog and wait for the outcome. See `withApproval`. */
-export function askForApproval<T>(change: Change | null, send?: Send<T>): Promise<{ value: T } | undefined> {
+/** Open the dialog and wait for the outcome. See `withApproval`. The focus goes back to `from`. */
+export function askForApproval<T>(change: Change | null, send?: Send<T>, from?: Element | null): Promise<{ value: T } | undefined> {
   const place = document.body.appendChild(document.createElement('div'));
   return new Promise((resolve) => {
-    const close = (result?: { value: T }) => {
+    const close = (result?: { value: T }, sent?: () => void) => {
       render(null, place);
       place.remove();
+      // Only now: a form that closes leads the focus back to what opened it.
+      sent?.();
       resolve(result);
+      // The button is on again once whoever waited has the answer.
+      setTimeout(() => {
+        const lost = !document.activeElement || document.activeElement === document.body;
+        if (lost && from instanceof HTMLElement && from.isConnected) from.focus({ preventScroll: true });
+      });
     };
     render(<ApprovalDialog change={change} send={send} close={close} />, place);
   });
@@ -31,7 +38,7 @@ function ApprovalDialog<T>({
 }: {
   change: Change | null;
   send?: Send<T>;
-  close: (result?: { value: T }) => void;
+  close: (result?: { value: T }, sent?: () => void) => void;
 }) {
   const [message, setMessage] = useState('');
   const [reason, setReason] = useState('');
@@ -68,18 +75,20 @@ function ApprovalDialog<T>({
       });
       setBusy(false);
       setSent(id);
-      change!.sent?.();
     });
+  const said = useRef<HTMLParagraphElement>(null);
+  // The button that was pressed is gone.
+  useLayoutEffect(() => said.current?.focus(), [sent]);
 
   if (sent) {
     return (
-      <Dialog title={t('pages.ApprovalDialog.sent_for_review')} class="approval-dialog" onDismiss={() => close()}>
-        <p role="status">
+      <Dialog title={t('pages.ApprovalDialog.sent_for_review')} class="approval-dialog" onDismiss={() => close(undefined, change?.sent)}>
+        <p role="status" ref={said} tabIndex={-1}>
           {t('pages.ApprovalDialog.nothing_has_changed_on_the')}
         </p>
         <div class="confirm-actions">
-          <a class="g-button" href={'?request=' + encodeURIComponent(sent)}>{t('pages.ApprovalDialog.look_at_the_request')}</a>
-          <Button variant="primary" onClick={() => close()}>
+          <a class="g-button" href={'?request=' + encodeURIComponent(sent)} onClick={change?.sent}>{t('pages.ApprovalDialog.look_at_the_request')}</a>
+          <Button variant="primary" onClick={() => close(undefined, change?.sent)}>
             {t('pages.ApprovalDialog.done')}
           </Button>
         </div>

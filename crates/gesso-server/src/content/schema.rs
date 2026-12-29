@@ -945,37 +945,45 @@ async fn patch_field(
     Ok(Json(saved.into()))
 }
 
+impl PatchField {
+    /// The field as it will be.
+    fn onto(&self, before: &Field) -> Res<Field> {
+        let mut next = before.clone();
+        if let Some(name) = &self.name {
+            next.name = name.trim().to_owned();
+        }
+        if let Some(key) = &self.key {
+            next.key.clone_from(key);
+        }
+        if let Some(ty) = &self.ty {
+            next.field_type = field_type(ty)?;
+            if next.field_type != before.field_type && self.options.is_none() {
+                next.options = FieldOptions::default();
+            }
+        }
+        if let Some(required) = self.required {
+            next.required = required;
+        }
+        if let Some(position) = self.position {
+            next.position = position;
+        }
+        if let Some(help) = &self.help {
+            next.help = help.trim().to_owned();
+        }
+        if let Some(options) = &self.options {
+            next.options = options.clone();
+        }
+        Ok(next)
+    }
+}
+
 async fn patch_field_in(
     conn: &mut SqliteConnection,
     actor: Actor<'_>,
     before: &Field,
     body: PatchField,
 ) -> Res<Field> {
-    let mut next = before.clone();
-    if let Some(name) = body.name {
-        next.name = name.trim().to_owned();
-    }
-    if let Some(key) = body.key {
-        next.key = key;
-    }
-    if let Some(ty) = &body.ty {
-        next.field_type = field_type(ty)?;
-        if next.field_type != before.field_type && body.options.is_none() {
-            next.options = FieldOptions::default();
-        }
-    }
-    if let Some(required) = body.required {
-        next.required = required;
-    }
-    if let Some(position) = body.position {
-        next.position = position;
-    }
-    if let Some(help) = body.help {
-        next.help = help.trim().to_owned();
-    }
-    if let Some(options) = body.options {
-        next.options = options;
-    }
+    let next = body.onto(before)?;
     let saved = collections::update_field_in(conn, &next, body.accept_loss).await?;
     let yes = |field: &Field| if field.required { "yes" } else { "no" };
     let mut detail = audit::changes(&[
