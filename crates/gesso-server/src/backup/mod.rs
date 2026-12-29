@@ -51,6 +51,8 @@ const ARCHIVE_PREFIX: &str = "gesso-";
 const WITH_KEY: &str = "-key";
 /// And of one that the server made by itself.
 const NIGHTLY: &str = "-nightly";
+/// `meta` key: the name of the last backup, when it is one of those on this server.
+const LAST_HERE: &str = "last_backup_here";
 
 /// Flags for `gesso backup`.
 #[derive(Debug, Clone, clap::Args)]
@@ -112,6 +114,14 @@ struct Manifest {
     /// What belongs to it and is not in it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     beside: Option<shelf::Beside>,
+    /// The pictures and files of the site are not in it, and stay as they are
+    /// where it is put in place.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    database_only: bool,
+    /// Pictures and files that belong to it and were missing or damaged when it
+    /// was sent, by their path in the library.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    lost: Vec<String>,
 }
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -146,7 +156,7 @@ async fn make(config: &Config, args: BackupArgs) -> Result<(), Box<dyn std::erro
             Some(path) => path,
             None => PathBuf::from(format!("gesso-{}.tar.gz", gesso_db::now_ms())),
         };
-        write_backup(config, &out, args.include_key).await?;
+        write_backup(config, &out, args.include_key, true).await?;
         println!("wrote {}", out.display());
     }
     if !args.include_key && config.data_dir.join(KEY_FILE).is_file() {
@@ -191,15 +201,27 @@ pub struct VerifyReport {
     pub created_at: i64,
     pub files: usize,
     pub bytes: u64,
+    /// Pictures and files that belong to it and are missing or damaged, by their
+    /// path in the library.
+    pub lost: Vec<String>,
+    /// The pictures and files of the site are not in it.
+    pub database_only: bool,
 }
 
 /// Snapshot `{data_dir}/gesso.db` (or `--database-url`) and `media/` into `out`.
 /// The encryption key is left out.
 pub async fn backup(config: &Config, out: &Path) -> Result<(), BackupError> {
-    write_backup(config, out, false).await
+    write_backup(config, out, false, true).await
 }
 
-async fn write_backup(config: &Config, out: &Path, include_key: bool) -> Result<(), BackupError> {
+/// `pictures`: with the library, as everywhere but before a restore that leaves it
+/// as it is.
+async fn write_backup(
+    config: &Config,
+    out: &Path,
+    include_key: bool,
+    pictures: bool,
+) -> Result<(), BackupError> {
     if out.as_os_str().is_empty() {
         return Err(BackupError::Message("--out must not be empty".into()));
     }
@@ -240,7 +262,11 @@ async fn write_backup(config: &Config, out: &Path, include_key: bool) -> Result<
     };
 
     let out = out.to_path_buf();
-    let media_dir = config.media_dir();
+    let here = (parent == Some(backups_dir(config).as_path()))
+        .then(|| parse_archive_name(out.file_name()?.to_str()?))
+        .flatten()
+        .map(|(id, _)| id);
+    let media_dir = pictures.then(|| config.media_dir());
     let left = Left::default();
     let watch = Watch::new(&left, false);
     tokio::task::spawn_blocking(move || {
@@ -248,7 +274,7 @@ async fn write_backup(config: &Config, out: &Path, include_key: bool) -> Result<
         let _unfinished = (beside_db, beside_out);
         pack_snapshot(
             &staging_db,
-            &media_dir,
+            media_dir.as_deref(),
             &archive_tmp,
             &out,
             key.as_deref(),
@@ -258,7 +284,7 @@ async fn write_backup(config: &Config, out: &Path, include_key: bool) -> Result<
     })
     .await
     .map_err(|_| BackupError::Message("backup worker failed".into()))??;
-    note_backup(&database, began).await;
+    note_backup(&database, began, here.as_deref()).await;
     Ok(())
 }
 
@@ -401,14 +427,15 @@ async fn key_for(config: &Config, copy: &Path, fresh: &Path) -> Result<PathBuf, 
 }
 
 /// Write down that there is a new backup of what was here when it `began`, for
-/// whoever watches over that. It is done already, so this can only be missing
+/// whoever watches over that. `here` is its name among those on this server. It is done already, so this can only be missing
 /// from the note.
-async fn note_backup(database: &gesso_db::Database, began: i64) {
+async fn note_backup(database: &gesso_db::Database, began: i64, here: Option<&str>) {
     let done = async {
         let pool = gesso_db::open::open(database, false).await?;
         let now = began.to_string();
         let mut turn = gesso_db::turn(&pool).await?;
         gesso_db::meta::set(&mut *turn, crate::host::health::LAST_BACKUP, Some(&now)).await?;
+        gesso_db::meta::set(&mut *turn, LAST_HERE, here).await?;
         drop(turn);
         pool.close().await;
         Ok::<_, gesso_db::DbError>(())
@@ -422,7 +449,7 @@ async fn note_backup(database: &gesso_db::Database, began: i64) {
 
 fn pack_snapshot(
     staging_db: &Path,
-    media_dir: &Path,
+    media_dir: Option<&Path>,
     archive_tmp: &Path,
     out: &Path,
     key: Option<&Path>,
@@ -440,7 +467,7 @@ fn pack_snapshot(
     }
 
     let mut media = Vec::new();
-    if media_dir.is_dir() {
+    if let Some(media_dir) = media_dir.filter(|dir| dir.is_dir()) {
         collect_media(media_dir, Path::new(""), &mut media, watch)?;
     }
     for (rel, path, hashed) in &media {
@@ -457,6 +484,8 @@ fn pack_snapshot(
         created_at: gesso_db::now_ms(),
         files,
         beside: None,
+        database_only: media_dir.is_none(),
+        lost: Vec::new(),
     };
     let manifest_bytes = serde_json::to_vec_pretty(&manifest)
         .map_err(|e| BackupError::Message(format!("manifest: {e}")))?;
@@ -465,6 +494,10 @@ fn pack_snapshot(
         let file = create_private_file(archive_tmp)?;
         let enc = flate2::write::GzEncoder::new(file, flate2::Compression::default());
         let mut tar = tar::Builder::new(enc);
+        // First, where the list of backups looks for it.
+        if manifest.database_only {
+            append_bytes(&mut tar, MANIFEST_NAME, &manifest_bytes)?;
+        }
         append_file(&mut tar, staging_db, DB_NAME, watch)?;
         if let Some(key) = key {
             append_file(&mut tar, key, KEY_FILE, watch)?;
@@ -473,7 +506,9 @@ fn pack_snapshot(
             let name = format!("{MEDIA_PREFIX}/{rel}");
             append_file(&mut tar, path, &name, watch)?;
         }
-        append_bytes(&mut tar, MANIFEST_NAME, &manifest_bytes)?;
+        if !manifest.database_only {
+            append_bytes(&mut tar, MANIFEST_NAME, &manifest_bytes)?;
+        }
         // Dropping the encoder would write its last bytes too, and say nothing
         // when the disk is full. Older archives may go once this one is stored.
         tar.into_inner()?.finish()?.sync_all()?;
@@ -498,6 +533,7 @@ fn put_beside_others(archive_tmp: &Path, out: &Path) -> Result<(), BackupError> 
 }
 
 /// Extract `archive` into a temp directory, check the manifest, then delete it.
+/// One that lacks pictures can still be put in place, so the report names them.
 pub fn verify_archive(archive: &Path) -> Result<VerifyReport, BackupError> {
     let parent = archive
         .parent()
@@ -507,17 +543,12 @@ pub fn verify_archive(archive: &Path) -> Result<VerifyReport, BackupError> {
     fs::create_dir(&staging)?;
     restrict_dir(&staging)?;
     let room = Room::on(&staging, None);
-    let result = unpack(archive, &staging, room).and_then(|lost| match lost {
-        0 => report_staging(&staging),
-        _ => Err(damaged(format_args!(
-            "{lost} pictures or files are missing or not as they were"
-        ))),
-    });
+    let result = unpack(archive, &staging, room).and_then(|lost| report_staging(&staging, lost));
     let _ = fs::remove_dir_all(&staging);
     result
 }
 
-fn report_staging(staging: &Path) -> Result<VerifyReport, BackupError> {
+fn report_staging(staging: &Path, lost: Vec<String>) -> Result<VerifyReport, BackupError> {
     let raw =
         fs::read(staging.join(MANIFEST_NAME)).map_err(|_| damaged("manifest.json is missing"))?;
     let manifest: Manifest =
@@ -527,6 +558,8 @@ fn report_staging(staging: &Path) -> Result<VerifyReport, BackupError> {
         created_at: manifest.created_at,
         files: manifest.files.len() + beside.files,
         bytes: manifest.files.iter().map(|f| f.size).sum::<u64>() + beside.bytes,
+        lost,
+        database_only: manifest.database_only,
     })
 }
 
@@ -656,9 +689,9 @@ impl Room {
 }
 
 /// Unpack `archive` into the empty folder `staging`, as far as there is `room`,
-/// and check every file against the manifest. Returns how many pictures and
-/// files are lost: only those that are kept beside an archive can be.
-fn unpack(archive: &Path, staging: &Path, room: Room) -> Result<usize, BackupError> {
+/// and check every file against the manifest. Returns which pictures and files are
+/// lost: only those that are, or were, kept beside an archive can be.
+fn unpack(archive: &Path, staging: &Path, room: Room) -> Result<Vec<String>, BackupError> {
     unpack_all(archive, staging, room).map_err(unpack_problem)
 }
 
@@ -679,7 +712,7 @@ fn unpack_problem(e: BackupError) -> BackupError {
     }
 }
 
-fn unpack_all(archive: &Path, staging: &Path, mut room: Room) -> Result<usize, BackupError> {
+fn unpack_all(archive: &Path, staging: &Path, mut room: Room) -> Result<Vec<String>, BackupError> {
     let file = File::open(archive)?;
     let dec = flate2::read::GzDecoder::new(file);
     let mut tar = tar::Archive::new(dec);
@@ -712,14 +745,15 @@ fn unpack_all(archive: &Path, staging: &Path, mut room: Room) -> Result<usize, B
         io::copy(&mut entry, &mut out)?;
         out.sync_all()?;
     }
-    match verify_staging(staging)? {
-        true => shelf::take_back(archive, staging, &mut room),
-        false => Ok(0),
+    let manifest = verify_staging(staging)?;
+    match manifest.version {
+        NIGHTLY_VERSION => shelf::take_back(archive, staging, &mut room),
+        _ => Ok(manifest.lost),
     }
 }
 
-/// Whether its pictures and files are still to come from beside it.
-fn verify_staging(staging: &Path) -> Result<bool, BackupError> {
+/// The pictures and files of a nightly one are still to come from beside it.
+fn verify_staging(staging: &Path) -> Result<Manifest, BackupError> {
     let manifest_path = staging.join(MANIFEST_NAME);
     let raw = fs::read(&manifest_path).map_err(|_| damaged("manifest.json is missing"))?;
     let manifest: Manifest =
@@ -763,11 +797,11 @@ fn verify_staging(staging: &Path) -> Result<bool, BackupError> {
         }
         Ok(())
     })?;
-    let nightly = manifest.version == NIGHTLY_VERSION;
-    if nightly && !seen.contains(shelf::LIST) {
+    if manifest.version == NIGHTLY_VERSION && !seen.contains(shelf::LIST) {
         return Err(damaged("the list of its pictures and files is missing"));
     }
-    Ok(nightly)
+    drop(seen);
+    Ok(manifest)
 }
 
 /// Deletes `path` when dropped. Used for uploads, so that a cancelled request

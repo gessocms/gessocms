@@ -9,6 +9,7 @@ use crate::auth::AuthUser;
 use crate::auth::Proof;
 use crate::config::Config;
 use crate::host::health::LAST_BACKUP;
+use crate::host::moving;
 use crate::host::switch::Stopped;
 use crate::http::wire::{Res, Wire};
 use crate::http::{ApiError, AppState, ClientIp};
@@ -85,6 +86,11 @@ pub(super) struct BackupOut {
     with_key: bool,
     /// The server made it by itself.
     nightly: bool,
+    /// The pictures and files are not in it.
+    database_only: bool,
+    /// Belongs to it and is not on this server any more.
+    #[serde(flatten)]
+    lost: moving::Lost,
 }
 
 #[derive(Serialize)]
@@ -115,6 +121,10 @@ struct VerifyOut {
     created_at: i64,
     files: usize,
     bytes: u64,
+    /// The rest of it can be put in place.
+    #[serde(flatten)]
+    lost: moving::Lost,
+    database_only: bool,
 }
 
 /// `newest` is the latest backup kept on this server, so that the command
@@ -177,6 +187,8 @@ fn to_out(row: super::StoredBackup) -> BackupOut {
         bytes: row.bytes,
         with_key: row.with_key,
         nightly: row.nightly,
+        database_only: false,
+        lost: moving::Lost::default(),
     }
 }
 
@@ -220,22 +232,45 @@ async fn list(
     require_owner(&user)?;
     let dir = backups_dir(&state.config);
     let stored = dir.clone();
-    let backups = join(
+    let found = join(
         tokio::task::spawn_blocking(move || {
-            let mut found = list_stored(&stored)?;
-            // With the pictures that are kept beside it, as somebody gets it.
-            for one in found.iter_mut().filter(|one| one.nightly) {
-                let beside = shelf::beside(&stored.join(&one.filename));
-                one.bytes += beside.map_or(0, |beside| beside.bytes);
+            let found = list_stored(&stored)?.into_iter().map(to_out);
+            let mut found: Vec<_> = found.map(|one| (one, Vec::new())).collect();
+            let place = |one: &BackupOut| stored.join(&one.filename);
+            for (one, _) in &mut found {
+                let Some(head) = shelf::head(&place(one)) else {
+                    continue;
+                };
+                // With the pictures that are kept beside it, as somebody gets it.
+                one.bytes += head.beside.bytes;
+                one.database_only = head.database_only;
+            }
+            let nights = |(one, _): &(BackupOut, _)| one.nightly;
+            let paths = found.iter().filter(|one| nights(one));
+            let paths: Vec<_> = paths.map(|(one, _)| place(one)).collect();
+            // On a full disk there is no room for the lists, and still for this one.
+            match shelf::lost_of(&stored, &paths) {
+                Ok(lost) => {
+                    let nights = found.iter_mut().filter(|one| nights(one));
+                    for ((_, gone), lost) in nights.zip(lost) {
+                        *gone = lost;
+                    }
+                }
+                Err(error) => tracing::warn!(%error, "could not look for lost pictures"),
             }
             Ok(found)
         })
         .await,
     )?;
+    let mut backups = Vec::new();
+    for (mut one, gone) in found {
+        one.lost = moving::Lost::of(&state.pool, &gone).await?;
+        backups.push(one);
+    }
     let newest = backups.first().and_then(|b| archive_path(&dir, &b.id));
     Ok(Json(ListBody {
         keep: state.config.host.backups_keep,
-        backups: backups.into_iter().map(to_out).collect(),
+        backups,
         nightly: super::nightly::told(&state).await?,
         restore: restore_help(&state.config, newest.as_deref()),
         run: state.run.to_string(),
@@ -282,18 +317,20 @@ pub(super) async fn pack(
     with_key: bool,
     prune: bool,
 ) -> Res<BackupOut> {
-    let made = produce(state, user, with_key, prune).await?;
+    let made = produce(state, user, with_key, prune, true).await?;
     record(state, "backup.create", user, &made.id).await?;
     Ok(made)
 }
 
-/// The backup of what is here before another one takes its place.
+/// The backup of what is here before another one takes its place. Without the
+/// `pictures` when they stay where they are.
 pub(super) async fn pack_before(
     state: &AppState,
     user: &AuthUser,
     stopped: &Stopped,
+    pictures: bool,
 ) -> Res<BackupOut> {
-    let made = produce(state, user, false, false).await?;
+    let made = produce(state, user, false, false, pictures).await?;
     let mut tx = stopped.begin(&state.pool).await?;
     Asked::By(&user.0).still_in(&mut tx).await?;
     let now = made.created_at.to_string();
@@ -302,7 +339,13 @@ pub(super) async fn pack_before(
     Ok(made)
 }
 
-async fn produce(state: &AppState, user: &AuthUser, with_key: bool, prune: bool) -> Res<BackupOut> {
+async fn produce(
+    state: &AppState,
+    user: &AuthUser,
+    with_key: bool,
+    prune: bool,
+    pictures: bool,
+) -> Res<BackupOut> {
     require_owner(user)?;
     let slot = state
         .backup_slots
@@ -316,7 +359,7 @@ async fn produce(state: &AppState, user: &AuthUser, with_key: bool, prune: bool)
     Ok(join(
         tokio::task::spawn_blocking(move || {
             let _slot = slot;
-            snapshot(&handle, &config, with_key, prune)
+            snapshot(&handle, &config, with_key, prune, pictures)
         })
         .await,
     )?)
@@ -327,6 +370,7 @@ fn snapshot(
     config: &Config,
     with_key: bool,
     prune: bool,
+    pictures: bool,
 ) -> Result<BackupOut, BackupError> {
     let dir = backups_dir(config);
     let id = unique_id(&dir, with_key);
@@ -334,7 +378,7 @@ fn snapshot(
     std::fs::create_dir_all(&dir)
         .and_then(|()| super::restrict_dir(&dir))
         .map_err(|e| super::on_full(e.into(), &path))?;
-    handle.block_on(super::write_backup(config, &path, with_key))?;
+    handle.block_on(super::write_backup(config, &path, with_key, pictures))?;
     if prune {
         prune_stored(&dir, &id, config.host.backups_keep as usize)?;
     }
@@ -348,6 +392,8 @@ fn snapshot(
         bytes: meta.len(),
         with_key,
         nightly: false,
+        database_only: !pictures,
+        lost: moving::Lost::default(),
     })
 }
 
@@ -484,6 +530,8 @@ async fn verify(
         created_at: report.created_at,
         files: report.files,
         bytes: report.bytes,
+        lost: moving::Lost::of(&state.pool, &report.lost).await?,
+        database_only: report.database_only,
     }))
 }
 

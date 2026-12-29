@@ -530,10 +530,10 @@ async fn the_encryption_key_travels_only_when_it_was_asked_for() {
     cfg.secret = None;
     let key = "k".repeat(64);
     let (plain, full) = (tmp.path().join("a.tar.gz"), tmp.path().join("b.tar.gz"));
-    assert!(write_backup(&cfg, &full, true).await.is_err());
+    assert!(write_backup(&cfg, &full, true, true).await.is_err());
     fs::write(data.join(KEY_FILE), &key).unwrap();
     backup(&cfg, &plain).await.unwrap();
-    write_backup(&cfg, &full, true).await.unwrap();
+    write_backup(&cfg, &full, true, true).await.unwrap();
 
     // A new machine gets the key only from the archive that was asked to hold it.
     let fresh = tmp.path().join("fresh");

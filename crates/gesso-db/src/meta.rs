@@ -36,12 +36,13 @@ where
     Ok(())
 }
 
-/// When a draft was last written, as the clock said then.
-pub async fn newest_entry(pool: &SqlitePool) -> Result<Option<i64>, DbError> {
+/// When a draft was last written, as the clock said then, of those not later than
+/// `until`.
+pub async fn newest_entry(pool: &SqlitePool, until: i64) -> Result<Option<i64>, DbError> {
     // Both have an index on it.
-    let sql = "SELECT max(at) FROM (SELECT max(updated_at) AS at FROM pages
-               UNION ALL SELECT max(updated_at) FROM items)";
-    Ok(sqlx::query_scalar(sql).fetch_one(pool).await?)
+    let sql = "SELECT max(at) FROM (SELECT max(updated_at) AS at FROM pages WHERE updated_at <= ?1
+               UNION ALL SELECT max(updated_at) FROM items WHERE updated_at <= ?1)";
+    Ok(sqlx::query_scalar(sql).bind(until).fetch_one(pool).await?)
 }
 
 #[cfg(test)]
