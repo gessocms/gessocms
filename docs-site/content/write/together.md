@@ -8,7 +8,7 @@ caption = "This appears only when two people changed the same paragraph or the s
 group = "With others"
 +++
 
-You do not have to do anything for it. The letters beside the status show who else has the page or article open. Where somebody is writing, it says **Ana is writing here** before you type. Paragraphs that different people change are put together. When you both change the same paragraph:
+You do not have to do anything for it. The letters beside the status show who else has the page or article open. On a phone, the menu **⋯** of an article says it. Where somebody is writing, it says **Ana is writing here** before you type. Paragraphs that different people change are put together. When you both change the same paragraph:
 
 1. **Compare the two versions**
 
