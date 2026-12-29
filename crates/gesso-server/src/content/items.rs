@@ -1165,7 +1165,7 @@ async fn order_items(
     let live = live::has_live_items(&mut tx, &id).await?;
     if live {
         bypass
-            .live(&mut tx, &user, &collection.site_id, &id, "item.order")
+            .live_or_ask(&mut tx, &user, &collection.site_id, &id, "item.order")
             .await?;
     }
     order_in(&mut tx, Actor::of(&user, &ip), &id, &body).await?;

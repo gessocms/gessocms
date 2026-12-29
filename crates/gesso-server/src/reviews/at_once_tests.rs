@@ -221,6 +221,12 @@ async fn entries_get_another_order_unless_somebody_moves_them_first() {
         .await;
     team.ask_for_approval().await;
     let first = json!({ "ids": [ids[2]], "after": null });
+    // Whoever only writes hears that it can be asked for.
+    let direct = format!("/collections/{list}/items/order");
+    for person in [&team.cleo, &team.eddie] {
+        let no = person.put(&direct, first.clone()).await.expect(409).json();
+        assert_eq!(no["error"], "approval_required");
+    }
     let request = asked(&team.eddie, "item.order", &list, first.clone()).await;
     let row = &rows(&request)[0];
     assert_eq!(
@@ -428,6 +434,11 @@ async fn words_in_other_languages_a_post_and_a_picture_are_asked_for() {
     ] {
         let request = asked(&team.cleo, kind, target, change).await;
         assert!(!rows(&request).is_empty(), "{kind}: {request:#}");
+        // No page is in that language yet, and one in another would mislead.
+        assert!(
+            request["look"]["frames"][0].is_null(),
+            "{kind}: {request:#}"
+        );
         assert_eq!(team.one(holds).await, 0, "{kind} waits");
         decide(&team.cleo, &request, "approve").await.expect(403);
         decide(&team.olga, &request, "approve").await.expect(200);

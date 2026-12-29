@@ -28,6 +28,7 @@
   "Later.put_items_in_a_release": "Put {items} in a release",
   "Later.release": "Release",
   "Later.spring_campaign": "Spring campaign",
+  "Later.sent_for_review": "Sent for review: goes offline {endAt}, once somebody has approved it.",
   "Later.take_it_offline_then": "Take it offline then",
   "Later.taking_it_offline": "Taking it offline",
   "Later.the_changes_in_the_draft": "The changes in the draft",

@@ -511,8 +511,10 @@ async fn items_are_put_in_order_by_hand() {
     assert_eq!(order().await, "ABCD");
     let path = format!("/collections/{posts}/items/order");
     let move_last = json!({ "ids": [ids[3]], "after": ids[0] });
-    // The order shows on the site at once.
-    cora.put(&path, move_last.clone()).await.expect(403);
+    // The order shows on the site at once, so whoever only writes asks for it.
+    let no = cora.put(&path, move_last.clone()).await.expect(409).json();
+    assert_eq!(no["error"], "approval_required");
+    assert_eq!(order().await, "ABCD");
     desk.owner.put(&path, move_last).await.expect(204);
     assert_eq!(order().await, "ADBC");
     desk.owner

@@ -197,7 +197,7 @@ async fn describe(
     let sites = used.live_sites();
     for site in &sites {
         bypass
-            .live(&mut tx, &user, site, &id, "media.update")
+            .live_or_ask(&mut tx, &user, site, &id, "media.update")
             .await?;
     }
     let ip = ip.to_string();

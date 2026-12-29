@@ -100,7 +100,7 @@ export function askForAnEnd(browser: Browser, bin: string): Promise<Record<strin
     try {
       await keyKept(cora);
       await cora.goto(`${base}/editor/?item=${post.id}`);
-      await cora.getByRole('button', { name: /^More/ }).last().click();
+      await cora.getByRole('button', { name: /^More for this/ }).click();
       await cora.getByRole('button', { name: 'End date and release' }).click();
       const later = cora.getByRole('dialog', { name: 'End date and release' });
       await later.locator('input[type=datetime-local]').fill('2099-05-31T18:00');

@@ -106,6 +106,23 @@ impl Bypass {
             .await
     }
 
+    /// [`Self::live`] for a change that whoever only writes begins like everybody
+    /// else, because it goes live only at times. They hear that somebody has to
+    /// approve it, which they can ask for, and not that they may not.
+    pub(crate) async fn live_or_ask(
+        &self,
+        conn: &mut SqliteConnection,
+        user: &AuthUser,
+        site: &str,
+        subject: &str,
+        action: &str,
+    ) -> Result<(), ApiError> {
+        if user.can(Permission::Edit) && !user.can(Permission::Publish) {
+            return Err(ApiError::approval_required());
+        }
+        self.live(conn, user, site, subject, action).await
+    }
+
     /// [`Self::live`] for one of several pieces of a change. Each is checked,
     /// and the log has the reason once: `noted` says whether it does.
     pub(crate) async fn live_piece(

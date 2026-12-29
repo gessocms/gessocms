@@ -98,6 +98,9 @@ it('lets whoever only writes ask for the day, with the same change that would be
   expect(asked).toEqual([]);
   const { sent, ...change } = ask.mock.calls[0][0];
   expect(change).toEqual({ siteId: 's', kind: 'page.end', targetId: 'p', change: { endAt: '2099-05-04T18:00:00Z', known: null } });
+  // It says that it is on its way, though nothing is planned yet.
+  await act(() => sent());
+  expect(host.textContent).toContain('Sent for review: goes offline');
 });
 
 it('gives an end, or a place in a release, to something that has nothing to publish', async () => {

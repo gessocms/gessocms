@@ -402,9 +402,23 @@ impl AtOnce for Words {
         write_in(conn, by.actor, on.site, doc).await.map(drop)
     }
 
+    /// A page in that language. Without one online, nobody sees these words yet,
+    /// and any other page would look as if nothing changed.
     async fn look(&self, conn: &mut SqliteConnection, on: On<'_>, id: &str) -> Res<Value> {
         let all = translations::languages_in(conn, on.site).await?;
         let folder = all.folder(&self.lang).unwrap_or_default();
-        Ok(front_frame(conn, on.site, &folder, id).await?)
+        let online: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pages WHERE site_id = ? AND page_kind = 'page'
+                AND published_at IS NOT NULL AND deleted_at IS NULL AND published_slug = ?)",
+        )
+        .bind(on.site)
+        .bind(&folder)
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(DbError::from)?;
+        match online {
+            true => Ok(front_frame(conn, on.site, &folder, id).await?),
+            false => Ok(Value::Null),
+        }
     }
 }

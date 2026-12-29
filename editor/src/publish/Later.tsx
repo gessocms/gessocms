@@ -55,6 +55,8 @@ function EndDate({ kind, id, siteId, standing, starts, changed, hold }: {
     return { end };
   }, [path, standing.endsAt ?? '']);
   const [day, choose] = useState('');
+  /** The day that was sent for review from here. */
+  const [asked, sent] = useState('');
   const [busy, wait] = useState(false);
   const errors = useFieldErrors({ endAt: 'end_at' });
   const field = useRef<HTMLInputElement>(null);
@@ -84,7 +86,7 @@ function EndDate({ kind, id, siteId, standing, starts, changed, hold }: {
   };
   const save = async () => {
     const body = { endAt: check(), known: waits?.endAt ?? null };
-    const change = siteId ? { siteId, kind: `${kind}.end` as const, targetId: id, change: body, sent: () => choose('') } : null;
+    const change = siteId ? { siteId, kind: `${kind}.end` as const, targetId: id, change: body, sent: () => { choose(''); sent(body.endAt); } } : null;
     return (await withApproval('publish', change, (headers) => request<End>(path + '/end', { method: 'POST', body, headers })))?.value;
   };
   const run = async (work: () => Promise<End | null | undefined>, told = true) => {
@@ -129,6 +131,7 @@ function EndDate({ kind, id, siteId, standing, starts, changed, hold }: {
       void run(save);
     }}>
       {waits && <p role="status">{t('publish.Later.goes_offline', { endAt: plannedText(waits.endAt, true), by: waits.by && !waits.you && <>{t('publish.Later.chosen_by')} <bdi>{waits.by}</bdi></> })}</p>}
+      {asked && <p role="status">{t('publish.Later.sent_for_review', { endAt: plannedText(asked, true) })}</p>}
       {end?.status === 'failed' && <p class="attention" role="status">{t('publish.Later.it_did_not_go_offline', { endAt: plannedText(end.endAt, true), reason: end.reason })}</p>}
       <label>{t('publish.Later.goes_offline_2', { zone: zonePlace(zone) })}
         <Input ref={field} type="datetime-local" value={local} disabled={busy} onInput={(event) => choose(event.currentTarget.value)} {...errors.at('end_at')} />
