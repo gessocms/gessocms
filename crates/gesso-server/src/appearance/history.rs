@@ -2,13 +2,14 @@
 //! goes online at once, so every save is a published version. The menu is saved
 //! often and on a screen of its own, so it has no part in this.
 
-use super::{load_in, load_site, stale, write_in, Appearance, Shown};
+use super::{front_frame, load_in, load_site, stale, write_in, Appearance, Shown};
 use crate::auth::AuthUser;
 use crate::content::live::Actor;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::policy::Bypass;
 use crate::publish::owe;
+use crate::reviews::{AtOnce, By, Face, On};
 use axum::extract::{Path, State};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
@@ -67,9 +68,19 @@ struct In {
 
 async fn stored(s: &AppState, at: &In) -> Res<Appearance> {
     let mut conn = s.pool.acquire().await.map_err(DbError::from)?;
-    let document = appearances::document(&mut conn, &at.site_id, &at.id).await?;
-    let document = document.ok_or_else(ApiError::not_found)?;
-    Ok(serde_json::from_str(&document).map_err(DbError::from)?)
+    let look = stored_in(&mut conn, &at.site_id, &at.id).await?;
+    Ok(look.ok_or_else(ApiError::not_found)?)
+}
+
+async fn stored_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    id: &str,
+) -> Result<Option<Appearance>, DbError> {
+    let document = appearances::document(conn, site, id).await?;
+    Ok(document
+        .map(|text| serde_json::from_str(&text))
+        .transpose()?)
 }
 
 async fn one(State(s): State<AppState>, Path(at): Path<In>) -> Res<Json<Shown>> {
@@ -108,12 +119,7 @@ async fn restore(
     if now.revision != seen.revision {
         return Err(stale());
     }
-    let mut next = now.back_to(&mut tx, &at.site_id, was).await?;
-    next.links = now.links;
-    next.languages = now.languages;
-    next.head_html = now.head_html;
-    next.analytics = now.analytics;
-    next.code = now.code;
+    let next = earlier(&mut tx, &at.site_id, now, was).await?;
     if approvals::required(&mut tx, &at.site_id).await? {
         let admitted = bypass.admit(&mut tx, &user, &at.site_id, "appearance.update");
         admitted.await.map_err(Fail::from)?;
@@ -125,4 +131,75 @@ async fn restore(
     crate::webhooks::wake(&s);
     owed.pay().await;
     Ok(Json(doc.into()))
+}
+
+/// `now` with what counts as the look from `was`.
+async fn earlier(
+    conn: &mut SqliteConnection,
+    site: &str,
+    now: Appearance,
+    was: Appearance,
+) -> Res<Appearance> {
+    let mut next = now.back_to(conn, site, was).await?;
+    next.links = now.links;
+    next.languages = now.languages;
+    next.head_html = now.head_html;
+    next.analytics = now.analytics;
+    next.code = now.code;
+    Ok(next)
+}
+
+/// An earlier look, for a request.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Restore {
+    version: String,
+}
+
+impl WireBody for Restore {
+    const MAX_BYTES: usize = 256;
+    fn validate(&self) -> Res<()> {
+        Ok(())
+    }
+}
+
+impl AtOnce for Restore {
+    const NEEDS: Permission = Permission::ManageAppearance;
+
+    fn target(&self, site: &str, _: Option<&str>) -> Option<String> {
+        Some(site.to_owned())
+    }
+
+    async fn face(&self, conn: &mut SqliteConnection, on: On<'_>) -> Res<Option<Face>> {
+        let was = stored_in(conn, on.site, &self.version).await?;
+        if was.is_none() {
+            return Ok(None);
+        }
+        let mut now = serde_json::to_value(load_in(conn, on.site).await?).map_err(DbError::from)?;
+        if let Some(parts) = now.as_object_mut() {
+            parts.retain(|part, _| part != "revision" && is_look(part));
+        }
+        Ok(Some(Face::new(
+            "Bring back an earlier look".to_owned(),
+            now,
+        )))
+    }
+
+    async fn make(
+        self,
+        conn: &mut SqliteConnection,
+        _: &AppState,
+        on: On<'_>,
+        by: By<'_>,
+    ) -> Res<()> {
+        let was = stored_in(conn, on.site, &self.version).await?;
+        let was = was.ok_or_else(ApiError::not_found)?;
+        let now = load_in(conn, on.site).await?;
+        let next = earlier(conn, on.site, now, was).await?;
+        write_in(conn, by.actor, on.site, next).await.map(drop)
+    }
+
+    async fn look(&self, conn: &mut SqliteConnection, on: On<'_>, id: &str) -> Res<Value> {
+        Ok(front_frame(conn, on.site, "", id).await?)
+    }
 }

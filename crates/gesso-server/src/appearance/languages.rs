@@ -8,19 +8,21 @@
 
 use super::menu::MENU;
 use super::{
-    commit, is_offline, label, load_in, load_site, menu, menu_link, page_slug, stale, write_in,
-    Appearance, HeaderButton, MenuEntry, MAX_FOOTER_TEXT, MAX_LINKS,
+    commit, front_frame, is_offline, label, lines_of, load_in, load_site, menu, menu_link,
+    page_slug, stale, write_in, Appearance, HeaderButton, MenuEntry, MAX_FOOTER_TEXT, MAX_LINKS,
 };
 use crate::auth::AuthUser;
 use crate::content::live::Actor;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::policy::Bypass;
+use crate::reviews::{AtOnce, By, Face, On};
 use axum::extract::{Path, State};
 use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::content::address;
 use gesso_core::languages::Languages;
+use gesso_core::roles::Permission;
 use gesso_db::translations::{self, Place};
 use gesso_db::DbError;
 use gesso_render::SiteShell;
@@ -313,18 +315,96 @@ async fn save(
     if doc.revision != change.revision {
         return Err(stale());
     }
-    let own = Saying {
-        links: change.links,
-        button: change.button,
-        footer: change.footer,
-    };
-    let mut all = doc.languages.take().unwrap_or_default();
-    match own.is_empty() {
-        true => drop(all.remove(&lang)),
-        false => drop(all.insert(lang.clone(), own)),
-    }
-    doc.languages = Some(all);
+    doc.say(&lang, change);
     let (doc, owed) = commit(&s, &user, ip, Some(&bypass), &site, doc).await?;
     owed.pay().await;
     answer(&s, &doc, &site, &lang).await
+}
+
+impl Appearance {
+    fn say(&mut self, lang: &str, change: Change) {
+        let own = Saying {
+            links: change.links,
+            button: change.button,
+            footer: change.footer,
+        };
+        let mut all = self.languages.take().unwrap_or_default();
+        match own.is_empty() {
+            true => drop(all.remove(lang)),
+            false => drop(all.insert(lang.to_owned(), own)),
+        }
+        self.languages = Some(all);
+    }
+}
+
+/// The menu, the button and the footer in one language, for a request.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Words {
+    lang: String,
+    words: Change,
+}
+
+impl WireBody for Words {
+    const MAX_BYTES: usize = Change::MAX_BYTES + 256;
+
+    fn validate(&self) -> Res<()> {
+        self.words.validate()
+    }
+}
+
+impl AtOnce for Words {
+    const NEEDS: Permission = MENU;
+
+    fn target(&self, site: &str, _: Option<&str>) -> Option<String> {
+        Some(site.to_owned())
+    }
+
+    fn replaces(&self, other: &Self) -> bool {
+        self.lang == other.lang
+    }
+
+    /// What visitors read there, also where nobody has said it for this
+    /// language. It says nothing about the colors: whoever changes those
+    /// meanwhile is not in the way.
+    async fn face(&self, conn: &mut SqliteConnection, on: On<'_>) -> Res<Option<Face>> {
+        let all = translations::languages_in(conn, on.site).await?;
+        let lang = all.find(&self.lang).filter(|lang| *lang != all.main());
+        let Some(lang) = lang else {
+            return Ok(None);
+        };
+        let doc = load_in(conn, on.site).await?;
+        let places = translations::places_in(conn, on.site, true, None).await?;
+        let same = Same::of(&all, lang, &places, &HashMap::new());
+        let own = doc.saying(lang).cloned().unwrap_or_default();
+        let footer = doc.footer.as_ref().filter(|footer| footer.show);
+        let button = doc.button_in(lang, &same);
+        let button = button.map(|button| format!("{} ({})", button.label, button.href));
+        let title = format!("Change the menu in {}", all.name(lang));
+        let shown = json!({
+            "links": lines_of(&doc.links_in(lang, &same)),
+            "button": button,
+            "footer": own.footer.clone().or_else(|| footer.map(|footer| footer.text.clone())),
+        });
+        Ok(Some(Face::new(title, shown).on(json!(own))))
+    }
+
+    async fn make(
+        self,
+        conn: &mut SqliteConnection,
+        _: &AppState,
+        on: On<'_>,
+        by: By<'_>,
+    ) -> Res<()> {
+        let (_, lang) = other(conn, on.site, &self.lang).await?;
+        let mut doc = load_in(conn, on.site).await?;
+        doc.say(&lang, self.words);
+        write_in(conn, by.actor, on.site, doc).await.map(drop)
+    }
+
+    async fn look(&self, conn: &mut SqliteConnection, on: On<'_>, id: &str) -> Res<Value> {
+        let all = translations::languages_in(conn, on.site).await?;
+        let folder = all.folder(&self.lang).unwrap_or_default();
+        Ok(front_frame(conn, on.site, &folder, id).await?)
+    }
 }

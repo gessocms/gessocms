@@ -192,7 +192,8 @@ fn work(about: Entered, at: i64, standing: Standing) -> Work {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Waiting {
     /// `review`, `changes`, `ready` for what is approved and nobody has
-    /// published, `request`, `unread`, `suggestion` of an app,
+    /// published, `request`,
+    /// `request_back` for one that came back, `unread`, `suggestion` of an app,
     /// `suggested` by a person, `location_request` of somebody who works for a
     /// location, or the kind of a notification.
     pub kind: String,
@@ -319,6 +320,8 @@ async fn waiting(
     let news = format!(
         "SELECT *, rowid AS made FROM editorial_notifications
          WHERE recipient_id = ?3 AND read_at IS NULL AND kind NOT IN ({TASKS})
+           AND (review_id IS NULL OR kind NOT IN ('request_declined', 'request_stale')
+                OR review_id NOT IN (SELECT id FROM review_requests WHERE came_back = 1))
            AND NOT (?8 AND (kind = 'release_approved' OR (kind = 'review_approved'
                AND target_id NOT IN (SELECT target_id FROM schedules WHERE status = 'pending')
                AND target_id NOT IN ({WITH_A_RELEASE}))))"
@@ -414,11 +417,12 @@ async fn waiting(
     {
         row.count = change_sets::size_in(conn, &row.id).await?;
     }
+    out.extend(reviews::came_back(conn, site, user).await?);
     if user.can(Permission::Approve) {
         out.extend(reviews::to_decide(conn, site, user).await?);
-        out.sort_by_key(|row| std::cmp::Reverse(row.at));
-        out.truncate(MOST);
     }
+    out.sort_by_key(|row| std::cmp::Reverse(row.at));
+    out.truncate(MOST);
     Ok(out)
 }
 

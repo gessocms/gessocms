@@ -7,6 +7,7 @@ use crate::auth::{AuthUser, Part};
 use crate::content::live::Actor;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp, Turn};
+use crate::reviews::{AtOnce, By, Face, On};
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -19,6 +20,8 @@ use gesso_db::sessions::SessionUser;
 use gesso_db::usage::{self, Target};
 use gesso_db::{approvals, own_roles};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
+use sqlx::SqliteConnection;
 use std::collections::HashSet;
 
 /// Mounted under `/api/editor` (session + role guard + CSRF apply).
@@ -40,13 +43,13 @@ pub fn public_router() -> Router<AppState> {
 /// What to change. Left out: stays as it is.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Description {
+pub(crate) struct Description {
     alt: Option<String>,
     name: Option<String>,
     captions: Option<Vec<NewCaption>>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct NewCaption {
     media_id: String,
@@ -186,20 +189,7 @@ async fn describe(
         .await?
         .ok_or_else(ApiError::not_found)?;
     check_theirs_in(&mut tx, &user.0, &before).await?;
-    let mut after = before.clone();
-    if let Some(alt) = &body.alt {
-        after.alt = clean_alt(alt)?;
-    }
-    if let Some(name) = &body.name {
-        let name = clean_name(name);
-        after.original_name = match Kind::from_ext(&before.ext) {
-            Some(kind) => kind.file_name(&name),
-            None => name,
-        };
-    }
-    if let Some(captions) = body.captions {
-        after.captions = captions_for(&mut tx, &before, captions).await?;
-    }
+    let after = body.onto(&mut tx, &before).await?;
     if before == after {
         return Ok(Json(Item::from(&before)));
     }
@@ -210,43 +200,101 @@ async fn describe(
             .live(&mut tx, &user, site, &id, "media.update")
             .await?;
     }
-    if before.alt != after.alt {
-        gesso_db::media::set_alt_in(&mut tx, &id, &after.alt).await?;
-    }
-    if before.original_name != after.original_name {
-        gesso_db::media::set_name_in(&mut tx, &id, &after.original_name).await?;
-    }
-    if before.captions != after.captions {
-        gesso_db::media::set_captions_in(&mut tx, &id, &after.captions).await?;
-    }
     let ip = ip.to_string();
-    let changes: Vec<(&str, String, String)> = vec![
-        ("alt text", before.alt, after.alt.clone()),
-        ("name", before.original_name, after.original_name.clone()),
-        (
-            "captions",
-            languages(&before.captions),
-            languages(&after.captions),
-        ),
-    ];
-    let changes: Vec<(&str, &str, &str)> = changes
-        .iter()
-        .filter(|(_, old, new)| old != new)
-        .map(|(what, old, new)| (*what, old.as_str(), new.as_str()))
-        .collect();
-    gesso_db::audit::record(
-        &mut *tx,
-        "media.update",
-        Some(&user.0.user_id),
-        Some(&id),
-        Some(&ip),
-        Some(&gesso_db::audit::changes(&changes)),
-    )
-    .await?;
+    describe_in(&mut tx, Actor::of(&user, &ip), &before, &after).await?;
     let owed = crate::publish::owe_if(&state, !sites.is_empty());
     tx.commit().await.map_err(gesso_db::DbError::from)?;
     owed.pay().await;
     Ok(Json(Item::from(&after)))
+}
+
+impl Description {
+    /// What the file is like with this.
+    async fn onto(&self, conn: &mut SqliteConnection, before: &Row) -> Res<Row> {
+        let mut after = before.clone();
+        if let Some(alt) = &self.alt {
+            after.alt = clean_alt(alt)?;
+        }
+        if let Some(name) = &self.name {
+            let name = clean_name(name);
+            after.original_name = match Kind::from_ext(&before.ext) {
+                Some(kind) => kind.file_name(&name),
+                None => name,
+            };
+        }
+        if let Some(captions) = &self.captions {
+            after.captions = captions_for(conn, before, captions.clone()).await?;
+        }
+        Ok(after)
+    }
+}
+
+async fn describe_in(
+    conn: &mut SqliteConnection,
+    actor: Actor<'_>,
+    before: &Row,
+    after: &Row,
+) -> Result<(), gesso_db::DbError> {
+    let id = before.id.as_str();
+    if before.alt != after.alt {
+        gesso_db::media::set_alt_in(conn, id, &after.alt).await?;
+    }
+    if before.original_name != after.original_name {
+        gesso_db::media::set_name_in(conn, id, &after.original_name).await?;
+    }
+    if before.captions != after.captions {
+        gesso_db::media::set_captions_in(conn, id, &after.captions).await?;
+    }
+    let (was, now) = (languages(&before.captions), languages(&after.captions));
+    let changes = [
+        ("alt text", before.alt.as_str(), after.alt.as_str()),
+        ("name", &before.original_name, &after.original_name),
+        ("captions", &was, &now),
+    ];
+    let detail = gesso_db::audit::changes(&changes);
+    let (by, id) = (Some(actor.user), Some(id));
+    gesso_db::audit::record(&mut *conn, "media.update", by, id, actor.ip, Some(&detail)).await
+}
+
+impl AtOnce for Description {
+    const NEEDS: Permission = Permission::Publish;
+
+    async fn check(&self, conn: &mut SqliteConnection, on: On<'_>, user: &AuthUser) -> Res<()> {
+        let file = gesso_db::media::get_in(conn, on.target).await?;
+        let file = file.ok_or_else(ApiError::not_found)?;
+        Ok(check_theirs_in(conn, &user.0, &file).await?)
+    }
+
+    async fn face(&self, conn: &mut SqliteConnection, on: On<'_>) -> Res<Option<Face>> {
+        let Some(file) = gesso_db::media::get_in(conn, on.target).await? else {
+            return Ok(None);
+        };
+        let mut captions = Vec::with_capacity(file.captions.len());
+        let mut each = Vec::with_capacity(file.captions.len());
+        for caption in &file.captions {
+            each.push(json!([caption.media_id, caption.is_default]));
+            let of = gesso_db::media::get_in(conn, &caption.media_id).await?;
+            let name = of.map(|of| of.original_name).unwrap_or_default();
+            captions.push(format!("{}: {name} {}", caption.language, caption.label));
+        }
+        let title = format!("Describe the file \"{}\"", file.original_name);
+        let shown =
+            json!({ "fileName": file.original_name, "alt": file.alt, "captions": captions });
+        Ok(Some(Face::new(title, shown).on(json!(each))))
+    }
+
+    async fn make(
+        self,
+        conn: &mut SqliteConnection,
+        _: &AppState,
+        on: On<'_>,
+        by: By<'_>,
+    ) -> Res<()> {
+        let before = gesso_db::media::get_in(conn, on.target).await?;
+        let before = before.ok_or_else(ApiError::not_found)?;
+        let after = self.onto(conn, &before).await?;
+        Ok(describe_in(conn, by.actor, &before, &after).await?)
+    }
 }
 
 // ------------------------------------------------------------------ list

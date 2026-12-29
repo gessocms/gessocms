@@ -1,10 +1,11 @@
 //! Which location offers what, at which price, and the questions of a location
 //! to head office.
 
-use super::changes::offered_in;
+pub(super) use super::changes::offered_in;
 use super::{head_only, text, title_of, Desk};
 use crate::auth::doors::Part;
 use crate::auth::AuthUser;
+use crate::content::live::Actor;
 use crate::home::Waiting;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
@@ -75,12 +76,12 @@ pub(super) async fn list(
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Cells {
-    locations: BTreeSet<String>,
-    entries: BTreeSet<String>,
+pub(crate) struct Cells {
+    pub(super) locations: BTreeSet<String>,
+    pub(super) entries: BTreeSet<String>,
     /// `null` is what the entry says for this location. Left out, it stays.
     #[serde(default, with = "said")]
-    offered: Option<Option<bool>>,
+    pub(super) offered: Option<Option<bool>>,
     #[serde(default)]
     from_day: Option<String>,
     #[serde(default, with = "said")]
@@ -150,57 +151,18 @@ pub(super) async fn set(
 ) -> Res<Json<Value>> {
     user.require(Permission::Edit)?;
     let reach = user.0.reach();
-    let head = !reach.is_limited();
     let mut tx = user.begin(&state.pool).await?;
     let desk = Desk::open(&mut tx, &site).await?;
     let by = Some(user.0.user_id.as_str());
     let ip = ip.to_string();
-    for id in &body.locations {
-        own_location(&mut tx, &desk, &reach, id).await?;
-    }
-    for id in &body.entries {
-        offered_in(&mut tx, &site, id).await?;
-        let owner = locations::for_in(&mut tx, id).await?.owner;
-        if owner.is_some_and(|owner| !body.locations.contains(&owner) || body.locations.len() > 1) {
-            return Err(Fail::field("entries", "This belongs to another location."));
-        }
-    }
-    let own_words = body.price.is_some() || body.note.is_some();
-    if !head && own_words && !desk.rules.own_prices {
-        return Err(Fail::field("price", "Head office decides about prices."));
-    }
-    let asks = !head && desk.rules.ask && body.offered.is_some();
-    if asks && body.offered == Some(None) {
-        let why = "Say whether this location offers it or not. Head office decides.";
-        return Err(Fail::field("offered", why));
-    }
-    let changes = own_words || (body.offered.is_some() && !asks);
+    let asks = body.may_in(&mut tx, &desk, &site, &reach).await?;
+    let changes = body.price.is_some() || body.note.is_some() || (body.offered.is_some() && !asks);
     if changes {
-        let about = "location.offers";
         let subject = body.entries.first().map_or("", String::as_str);
+        let about = "location.offers";
         bypass.live(&mut tx, &user, &site, subject, about).await?;
-        for location in &body.locations {
-            let today = locations::today_in(&mut tx, &site, location).await?;
-            for entry in &body.entries {
-                let mut offer = locations::offer_in(&mut tx, location, entry).await?;
-                if let Some(offered) = body.offered.filter(|_| !asks) {
-                    offer.switch(offered, body.from_day.as_deref(), &today);
-                }
-                if let Some(price) = &body.price {
-                    offer.price = blank(price.clone());
-                }
-                if let Some(note) = &body.note {
-                    offer.note = blank(note.clone());
-                }
-                locations::set_offer_in(&mut tx, location, entry, &offer, by).await?;
-            }
-        }
-        let count = format!(
-            "{} at {} locations",
-            body.entries.len(),
-            body.locations.len()
-        );
-        audit::record(&mut *tx, about, by, Some(subject), Some(&ip), Some(&count)).await?;
+        let offered = body.offered.filter(|_| !asks);
+        put_in(&mut tx, Actor::of(&user, &ip), &site, &body, offered).await?;
     }
     if let Some(Some(offered)) = body.offered.filter(|_| asks) {
         for location in &body.locations {
@@ -218,6 +180,73 @@ pub(super) async fn set(
     tx.commit().await.map_err(DbError::from)?;
     let online = owed.pay().await;
     Ok(Json(json!({ "asked": asks, "staticExport": online })))
+}
+
+impl Cells {
+    /// Refuse what this person may not say about these locations. Whether they
+    /// have to ask head office about what they offer.
+    pub(super) async fn may_in(
+        &self,
+        conn: &mut SqliteConnection,
+        desk: &Desk,
+        site: &str,
+        reach: &Reach,
+    ) -> Res<bool> {
+        for id in &self.locations {
+            own_location(conn, desk, reach, id).await?;
+        }
+        let many = self.locations.len() > 1;
+        for id in &self.entries {
+            offered_in(conn, site, id).await?;
+            let owner = locations::for_in(conn, id).await?.owner;
+            if owner.is_some_and(|owner| !self.locations.contains(&owner) || many) {
+                return Err(Fail::field("entries", "This belongs to another location."));
+            }
+        }
+        let own_words = self.price.is_some() || self.note.is_some();
+        if reach.is_limited() && own_words && !desk.rules.own_prices {
+            return Err(Fail::field("price", "Head office decides about prices."));
+        }
+        let asks = reach.is_limited() && desk.rules.ask && self.offered.is_some();
+        if asks && self.offered == Some(None) {
+            let why = "Say whether this location offers it or not. Head office decides.";
+            return Err(Fail::field("offered", why));
+        }
+        Ok(asks)
+    }
+}
+
+/// `offered` is what of it counts at once.
+pub(super) async fn put_in(
+    conn: &mut SqliteConnection,
+    actor: Actor<'_>,
+    site: &str,
+    body: &Cells,
+    offered: Option<Option<bool>>,
+) -> Res<()> {
+    let by = Some(actor.user);
+    for location in &body.locations {
+        let today = locations::today_in(conn, site, location).await?;
+        for entry in &body.entries {
+            let mut offer = locations::offer_in(conn, location, entry).await?;
+            if let Some(offered) = offered {
+                offer.switch(offered, body.from_day.as_deref(), &today);
+            }
+            if let Some(price) = &body.price {
+                offer.price = blank(price.clone());
+            }
+            if let Some(note) = &body.note {
+                offer.note = blank(note.clone());
+            }
+            locations::set_offer_in(conn, location, entry, &offer, by).await?;
+        }
+    }
+    let (entries, places) = (body.entries.len(), body.locations.len());
+    let count = format!("{entries} at {places} locations");
+    let subject = body.entries.first().map(String::as_str);
+    let about = "location.offers";
+    audit::record(conn, about, by, subject, actor.ip, Some(&count)).await?;
+    Ok(())
 }
 
 /// Refuse a location that somebody does not work on, or that is none.
@@ -240,12 +269,12 @@ pub(super) async fn own_location(
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct WhereBody {
+pub(crate) struct WhereBody {
     #[serde(rename = "where")]
-    at: Where,
+    pub(super) at: Where,
     /// Forget what single locations say, so that this counts for all of them.
     #[serde(default)]
-    clear: bool,
+    pub(super) clear: bool,
 }
 
 impl WireBody for WhereBody {
@@ -277,20 +306,30 @@ pub(super) async fn set_where(
     offered_in(&mut tx, &site, &entry).await?;
     let about = "location.where";
     bypass.live(&mut tx, &user, &site, &entry, about).await?;
-    let mut all = locations::for_in(&mut tx, &entry).await?;
-    // Used by everybody now, whoever wrote it.
-    all.owner = None;
-    all.at = body.at;
-    locations::set_for_in(&mut tx, &entry, &all).await?;
-    if body.clear {
-        locations::clear_offers_in(&mut tx, &entry).await?;
-    }
     let ip = ip.to_string();
-    let by = Some(user.0.user_id.as_str());
-    audit::record(&mut *tx, about, by, Some(&entry), Some(&ip), None).await?;
+    where_in(&mut tx, Actor::of(&user, &ip), &entry, body).await?;
     let owed = owe(&state);
     tx.commit().await.map_err(DbError::from)?;
     Ok(Json(json!({ "staticExport": owed.pay().await })))
+}
+
+pub(super) async fn where_in(
+    conn: &mut SqliteConnection,
+    actor: Actor<'_>,
+    entry: &str,
+    body: WhereBody,
+) -> Res<()> {
+    let mut all = locations::for_in(conn, entry).await?;
+    // Used by everybody now, whoever wrote it.
+    all.owner = None;
+    all.at = body.at;
+    locations::set_for_in(conn, entry, &all).await?;
+    if body.clear {
+        locations::clear_offers_in(conn, entry).await?;
+    }
+    let (about, by) = ("location.where", Some(actor.user));
+    audit::record(conn, about, by, Some(entry), actor.ip, None).await?;
+    Ok(())
 }
 
 pub(super) async fn requests(
@@ -319,7 +358,7 @@ pub(super) async fn requests(
     Ok(Json(json!({ "requests": out })))
 }
 
-async fn title_in(conn: &mut SqliteConnection, id: &str) -> Res<Option<String>> {
+pub(super) async fn title_in(conn: &mut SqliteConnection, id: &str) -> Res<Option<String>> {
     let Some(item) = gesso_db::items::get_in(conn, id).await? else {
         return Ok(None);
     };
@@ -329,9 +368,9 @@ async fn title_in(conn: &mut SqliteConnection, id: &str) -> Res<Option<String>> 
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Answer {
-    ids: BTreeSet<String>,
-    yes: bool,
+pub(crate) struct Answer {
+    pub(super) ids: BTreeSet<String>,
+    pub(super) yes: bool,
     #[serde(default)]
     answer: String,
 }
@@ -395,31 +434,42 @@ pub(super) async fn answer(
     head_only(&user.0.reach())?;
     let mut tx = user.begin(&state.pool).await?;
     Desk::open(&mut tx, &site).await?;
-    let about = if body.yes {
-        "location.approve"
-    } else {
-        "location.decline"
-    };
     if body.yes {
         let subject = body.ids.first().map_or("", String::as_str);
+        let about = "location.approve";
         bypass.live(&mut tx, &user, &site, subject, about).await?;
     }
     let ip = ip.to_string();
-    let by = Some(user.0.user_id.as_str());
-    let mut done = 0;
-    for id in &body.ids {
-        let text = body.answer.trim();
-        let answered = locations::answer_in(&mut tx, &site, id, body.yes, text, by).await?;
-        if answered.is_some() {
-            done += 1;
-            audit::record(&mut *tx, about, by, Some(id), Some(&ip), Some(text)).await?;
-        }
-    }
+    let done = answer_in(&mut tx, Actor::of(&user, &ip), &site, &body).await?;
     let owed = owe_if(&state, body.yes && done > 0);
     tx.commit().await.map_err(DbError::from)?;
     Ok(Json(
         json!({ "done": done, "staticExport": owed.pay().await }),
     ))
+}
+
+/// Returns how many of the questions were still open.
+pub(super) async fn answer_in(
+    conn: &mut SqliteConnection,
+    actor: Actor<'_>,
+    site: &str,
+    body: &Answer,
+) -> Res<usize> {
+    let about = match body.yes {
+        true => "location.approve",
+        false => "location.decline",
+    };
+    let by = Some(actor.user);
+    let text = body.answer.trim();
+    let mut done = 0;
+    for id in &body.ids {
+        let answered = locations::answer_in(conn, site, id, body.yes, text, by).await?;
+        if answered.is_some() {
+            done += 1;
+            audit::record(&mut *conn, about, by, Some(id), actor.ip, Some(text)).await?;
+        }
+    }
+    Ok(done)
 }
 
 /// Whether locations may add entries to a list of this kind.

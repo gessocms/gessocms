@@ -18,7 +18,7 @@ use super::lookup::Rooms;
 use super::media::Copies;
 use super::out_dir::{self, Stamp};
 use super::precompress::Packed;
-use super::site::{hash, Ask, Hashes, Row, Site, Uses};
+use super::site::{hash, Ask, Hashes, Instead, Row, Site, Uses};
 use super::steps::{page_file, Build, Done, Steps};
 use super::{parallel, PublishError, PublishReport, PublishRequest};
 use gesso_core::content::address::Source as Address;
@@ -176,7 +176,7 @@ pub(super) async fn publish_in_steps(
         all_drafts: false,
         out: Some(&root),
         near: None,
-        change: None,
+        instead: Instead::default(),
     };
     let site = Site::load(pool, found, &rows, &templates, ask).await?;
     let changers = site.changers.clone();

@@ -23,7 +23,8 @@ mod workspace;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use items::{named_by, CreateItem, PatchItem};
+pub(crate) use items::{named_by, CreateItem, Order, PatchItem};
+pub(crate) use schema::{Order as FieldOrder, PatchCollection, PatchField};
 
 use crate::http::wire::Res;
 use gesso_core::content::{Target, TargetKind};

@@ -4,7 +4,7 @@
 
 use super::nearby::Nearby;
 use super::seen;
-use super::site::{Ask, Filled, Row, Shown as Wanted, Site, Uses, Which};
+use super::site::{Ask, Filled, Instead, Row, Shown as Wanted, Site, Uses, Which};
 use super::{blocking, PublishError};
 use crate::auth::{AuthUser, Part};
 use crate::http::wire::{Fail, Res};
@@ -21,7 +21,6 @@ use gesso_core::languages::Languages;
 use gesso_core::reach::Reach;
 use gesso_core::zone::Zone;
 use gesso_db::listing::{self, Choice};
-use gesso_db::locations::Change;
 use gesso_db::published::{self, PublishedItem, PublishedRow};
 use gesso_db::releases::{self, Belongs};
 use gesso_db::standing::Pending;
@@ -210,7 +209,7 @@ impl Draft {
             reach,
             target,
             None,
-            (of, Some(after), None),
+            (of, Some(after), Instead::default()),
             around,
             1,
         )
@@ -233,7 +232,7 @@ impl Draft {
             reach,
             target,
             sample,
-            (of, None, None),
+            (of, None, Instead::default()),
             around,
             number,
         )
@@ -245,15 +244,15 @@ impl Draft {
         reach: &Reach,
         target: &Target,
         sample: Option<&str>,
-        (of, instead, change): (Of, Option<Doc>, Option<Change>),
+        (of, says, instead): (Of, Option<Doc>, Instead),
         around: Around,
         number: u32,
     ) -> Res<Self> {
         let pool = &state.pool;
         let mut conn = pool.acquire().await.map_err(DbError::from)?;
         let (mut doc, mut facts) = Facts::draft(&mut conn, target).await?;
-        let another = instead.is_some();
-        if let Some(after) = instead {
+        let another = says.is_some();
+        if let Some(after) = says {
             doc = after;
         } else if of == Of::Live {
             doc = (doc.live_in(&mut conn).await?).ok_or_else(ApiError::not_found)?;
@@ -368,7 +367,7 @@ impl Draft {
             all_drafts,
             out: Some(&state.public_dir),
             near: Some(Nearby::new(&facts.site, all_drafts, row.as_deref()).from(path.as_deref())),
-            change,
+            instead,
         };
         let site = Site::load(pool, site, &[], &templates, ask)
             .await
@@ -446,14 +445,14 @@ async fn is_unread(state: &AppState, target: &Target) -> Res<bool> {
 
 type Seen = ([(HeaderName, HeaderValue); 3], Html<String>);
 
-/// The page of a location as it would be with `change`, which nobody made yet.
-/// What is new in it has a frame.
-pub(crate) async fn with_change(state: &AppState, item: &str, change: Change) -> Res<Seen> {
-    let (reach, target) = (&Reach::Everywhere, Target::item(item));
-    let live = (Of::Live, None, None);
-    let mut now = Draft::made(state, reach, &target, None, live, Around::Live, 1).await?;
-    let of = (Of::Live, None, Some(change));
-    let draft = Draft::made(state, reach, &target, None, of, Around::Live, 1).await?;
+/// What visitors see at a page or an item, as it would be with a change that
+/// nobody made yet. What is new in it has a frame.
+pub(crate) async fn with_change(state: &AppState, target: &Target, instead: Instead) -> Res<Seen> {
+    let reach = &Reach::Everywhere;
+    let live = (Of::Live, None, Instead::default());
+    let mut now = Draft::made(state, reach, target, None, live, Around::Live, 1).await?;
+    let of = (Of::Live, None, instead);
+    let draft = Draft::made(state, reach, target, None, of, Around::Live, 1).await?;
     let filled = now.filled.take();
     respond(draft, 1, false, move |html| {
         let before = filled.and_then(|filled| now.site.html(&filled.page).ok());

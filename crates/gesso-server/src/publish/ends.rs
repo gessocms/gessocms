@@ -13,13 +13,17 @@ use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::notify::{self, About, Kind, Notice, To};
 use crate::policy::Bypass;
+use crate::reviews::{AtOnce, By, Face, On};
 use crate::subject::{Facts, Subject};
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Extension, Json, Router};
 use gesso_core::content::Target;
-use gesso_db::ends::{self, End};
+use gesso_core::reach::Reach;
+use gesso_core::roles::Permission;
+use gesso_db::ends::{self, End, Past};
+use gesso_db::targets::find_in;
 use gesso_db::{approvals, audit, own_roles, schedules, standing, users, DbError};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -64,7 +68,7 @@ async fn read(
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct SetEnd {
+pub(crate) struct SetEnd {
     end_at: String,
     /// The day of somebody else that this takes the place of, as it was shown.
     known: Option<String>,
@@ -117,20 +121,47 @@ async fn set(
     let user = require_publisher(user)?;
     let me = user.0.user_id.as_str();
     let mut tx = user.begin(&state.pool).await?;
-    let (end_at, due_at) = moment_of(&mut tx, &input.end_at)
+    let (_, about) = Facts::draft(&mut tx, &target).await?;
+    known(&mut tx, me, &about, input.known.as_deref()).await?;
+    let past = if approvals::binds(&mut tx, &target, &about.site).await? {
+        let action = target.event("end");
+        bypass.admit(&mut tx, &user, &target.id, &action).await?;
+        Past::Bypassed
+    } else {
+        Past::Nothing
+    };
+    let ip = ip.to_string();
+    let actor = Actor::of(&user, &ip);
+    choose_in(&mut tx, &state, actor, me, &about, &input.end_at, past).await?;
+    let view = view(&mut tx, me, &target).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    crate::webhooks::wake(&state);
+    Ok(Json(view))
+}
+
+/// Choose the day, for whoever may. `backer` answers for it when it comes.
+async fn choose_in(
+    conn: &mut SqliteConnection,
+    state: &AppState,
+    actor: Actor<'_>,
+    backer: &str,
+    about: &Facts,
+    end_at: &str,
+    past: Past,
+) -> Res<()> {
+    let target = &about.target;
+    let (end_at, due_at) = moment_of(conn, end_at)
         .await?
         .ok_or_else(|| Fail::field("endAt", "Choose a time that is still to come."))?;
-    let (_, about) = Facts::draft(&mut tx, &target).await?;
     if about.collection.is_some() && target.kind == gesso_core::content::TargetKind::Page {
         return Err(
             ApiError::unprocessable("A page template does not go offline by itself.").into(),
         );
     }
-    check_unused(&mut tx, &target).await?;
-    gesso_db::brand::home::check_free_in(&mut tx, &target.id).await?;
-    known(&mut tx, me, &about, input.known.as_deref()).await?;
-    let now = standing::of(&mut tx, &target).await?.unwrap_or_default();
-    let starts = schedules::due_in(&mut tx, &target).await?;
+    check_unused(conn, target).await?;
+    gesso_db::brand::home::check_free_in(conn, &target.id).await?;
+    let now = standing::of(conn, target).await?.unwrap_or_default();
+    let starts = schedules::due_in(conn, target).await?;
     if !now.public && starts.is_none_or(|starts| starts >= due_at) {
         let message = match starts {
             Some(_) => "It goes online after that. Choose a later time.",
@@ -138,32 +169,71 @@ async fn set(
         };
         return Err(Fail::field("endAt", message));
     }
-    let needs = approvals::binds(&mut tx, &target, &about.site).await?;
-    if needs {
-        let action = target.event("end");
-        bypass.admit(&mut tx, &user, &target.id, &action).await?;
-    }
-    let ip = ip.to_string();
-    let replaced = ends::cancel_in(&mut tx, &target).await?;
-    ends::set_in(&mut tx, &target, me, (&end_at, due_at), needs).await?;
+    let replaced = ends::cancel_in(conn, target).await?;
+    ends::set_in(conn, target, backer, (&end_at, due_at), past).await?;
     let event = target.event("end.plan");
-    let ip = Some(ip.as_str());
-    audit::record(
-        &mut *tx,
-        &event,
-        Some(me),
-        Some(&target.id),
-        ip,
-        Some(&end_at),
-    )
-    .await?;
-    let zone = gesso_db::sites::zone_in(&mut tx, &about.site).await?;
+    let id = Some(target.id.as_str());
+    let (by, ip) = (Some(actor.user), actor.ip);
+    audit::record(&mut *conn, &event, by, id, ip, Some(&end_at)).await?;
+    let zone = gesso_db::sites::zone_in(conn, &about.site).await?;
     let why = format!("It is now set for {}.", notify::readable(&end_at, &zone));
-    tell_cancelled(&mut tx, &state, &about, replaced, me, &why).await?;
-    let view = view(&mut tx, me, &target).await?;
-    tx.commit().await.map_err(DbError::from)?;
-    crate::webhooks::wake(&state);
-    Ok(Json(view))
+    tell_cancelled(conn, state, about, replaced, actor.user, &why).await?;
+    Ok(())
+}
+
+impl AtOnce for SetEnd {
+    const NEEDS: Permission = Permission::Publish;
+
+    async fn is_inside(
+        &self,
+        conn: &mut SqliteConnection,
+        on: On<'_>,
+        reach: &Reach,
+    ) -> Result<bool, DbError> {
+        match find_in(conn, on.target).await? {
+            Some(target) => own_roles::has_in(conn, reach, &target).await,
+            None => Ok(false),
+        }
+    }
+
+    async fn check(&self, conn: &mut SqliteConnection, on: On<'_>, user: &AuthUser) -> Res<()> {
+        let target = find_in(conn, on.target).await?;
+        let about = Facts::of(conn, &target.ok_or_else(ApiError::not_found)?).await?;
+        known(conn, &user.0.user_id, &about, self.known.as_deref()).await
+    }
+
+    /// The day of somebody else that comes in between is not what the request
+    /// was shown with, and neither is a page that went offline.
+    async fn face(&self, conn: &mut SqliteConnection, on: On<'_>) -> Res<Option<Face>> {
+        let Some(target) = find_in(conn, on.target).await? else {
+            return Ok(None);
+        };
+        let about = Facts::of(conn, &target).await?;
+        if about.site != on.site {
+            return Ok(None);
+        }
+        let end = ends::waiting_in(conn, &target).await?;
+        let now = standing::of(conn, &target).await?.unwrap_or_default();
+        let starts = schedules::due_in(conn, &target).await?;
+        let title = format!("Take \"{}\" offline on a day", about.title);
+        let shown = json!({ "goesOffline": end.map(|end| end.end_at) });
+        Ok(Some(
+            Face::new(title, shown).on(json!([now.public, starts])),
+        ))
+    }
+
+    async fn make(
+        self,
+        conn: &mut SqliteConnection,
+        state: &AppState,
+        on: On<'_>,
+        by: By<'_>,
+    ) -> Res<()> {
+        let target = find_in(conn, on.target).await?;
+        let (_, about) = Facts::draft(conn, &target.ok_or_else(ApiError::not_found)?).await?;
+        let (end_at, past) = (&self.end_at, Past::Agreed);
+        choose_in(conn, state, by.actor, by.backer, &about, end_at, past).await
+    }
 }
 
 #[derive(Deserialize)]
@@ -205,7 +275,12 @@ pub(super) async fn shift(
 ) -> Result<(), DbError> {
     let about = Facts::of(conn, target).await?;
     let actor = end.actor.clone().unwrap_or_else(|| me.to_owned());
-    ends::set_in(conn, target, &actor, (end_at, due_at), end.bypass).await?;
+    // What somebody approved was the other day.
+    let past = match end.bypass {
+        true => Past::Bypassed,
+        false => Past::Nothing,
+    };
+    ends::set_in(conn, target, &actor, (end_at, due_at), past).await?;
     let event = target.event("end.plan");
     let id = Some(target.id.as_str());
     audit::record(&mut *conn, &event, Some(me), id, Some(ip), Some(end_at)).await?;
@@ -346,7 +421,7 @@ async fn go(
     if !now.public {
         return Ok(Some("Visitors did not see it.".into()));
     }
-    if !end.bypass && approvals::binds(conn, target, &about.site).await? {
+    if !end.bypass && !end.agreed && approvals::binds(conn, target, &about.site).await? {
         return Ok(Some("Somebody has to approve it first.".into()));
     }
     match check_unused(conn, target).await {

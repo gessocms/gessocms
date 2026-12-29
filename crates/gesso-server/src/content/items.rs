@@ -17,6 +17,7 @@ use crate::media::handlers;
 use crate::policy::Bypass;
 use crate::publish::seen::plan_known;
 use crate::publish::{go_live, owe_if, publish_with, take_down, Along, Shown};
+use crate::reviews::{AtOnce, By, Face, On};
 use crate::subject::{Facts, Subject};
 use crate::versions::check_user;
 use axum::extract::{Path, Query, State};
@@ -1131,7 +1132,7 @@ async fn duplicate_item(
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Order {
+pub(crate) struct Order {
     ids: Vec<String>,
     /// Put them right behind this item. Without it they come first.
     after: Option<String>,
@@ -1167,20 +1168,85 @@ async fn order_items(
             .live(&mut tx, &user, &collection.site_id, &id, "item.order")
             .await?;
     }
-    items::order_in(&mut tx, &id, &body.ids, body.after.as_deref()).await?;
-    audit::record(
-        &mut *tx,
-        "item.order",
-        Some(&user.0.user_id),
-        Some(&id),
-        Some(&ip),
-        Some(&format!("{} moved", body.ids.len())),
-    )
-    .await?;
+    order_in(&mut tx, Actor::of(&user, &ip), &id, &body).await?;
     let owed = owe_if(&state, live);
     tx.commit().await.map_err(DbError::from)?;
     owed.pay().await;
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn order_in(
+    conn: &mut SqliteConnection,
+    actor: Actor<'_>,
+    collection: &str,
+    body: &Order,
+) -> Result<(), DbError> {
+    items::order_in(conn, collection, &body.ids, body.after.as_deref()).await?;
+    let moved = format!("{} moved", body.ids.len());
+    let (by, about) = (Some(actor.user), Some(collection));
+    audit::record(&mut *conn, "item.order", by, about, actor.ip, Some(&moved)).await
+}
+
+impl AtOnce for Order {
+    const NEEDS: Permission = Permission::Publish;
+
+    /// Only what moves is named: a list can have thousands. It is about the
+    /// places these items have now, and what stands before each.
+    async fn face(&self, conn: &mut SqliteConnection, on: On<'_>) -> Res<Option<Face>> {
+        /// Most moved items that are named one by one.
+        const NAMED: usize = 50;
+        let collection = collections::get_in(conn, on.target).await?;
+        let Some(collection) = collection.filter(|found| found.site_id == on.site) else {
+            return Ok(None);
+        };
+        let order: Vec<String> = sqlx::query_scalar(
+            "SELECT id FROM items WHERE collection_id = ? AND deleted_at IS NULL
+             ORDER BY position, slug",
+        )
+        .bind(on.target)
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(DbError::from)?;
+        let mut places = Vec::with_capacity(self.ids.len());
+        for id in &self.ids {
+            let Some(at) = order.iter().position(|one| one == id) else {
+                return Ok(None);
+            };
+            places.push((
+                at,
+                id.as_str(),
+                at.checked_sub(1).map(|at| order[at].as_str()),
+            ));
+        }
+        places.sort_unstable();
+        let mut shown = Map::new();
+        for (at, id, _) in places.iter().take(NAMED) {
+            let item = items::get_in(conn, id).await?;
+            let name = item.map(|item| item.title(&collection)).unwrap_or_default();
+            let mut key = name.clone();
+            for n in 2.. {
+                if !shown.contains_key(&key) {
+                    break;
+                }
+                key = format!("{name} ({n})");
+            }
+            shown.insert(key, json!(at + 1));
+        }
+        let title = format!("Change the order of {}", collection.name);
+        Ok(Some(
+            Face::new(title, json!({ "order": shown })).on(json!(places)),
+        ))
+    }
+
+    async fn make(
+        self,
+        conn: &mut SqliteConnection,
+        _: &AppState,
+        on: On<'_>,
+        by: By<'_>,
+    ) -> Res<()> {
+        Ok(order_in(conn, by.actor, on.target, &self).await?)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]

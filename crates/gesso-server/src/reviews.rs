@@ -15,10 +15,11 @@ use crate::content::{CreateItem, PatchItem};
 use crate::forms::{self, Draft};
 use crate::home::Waiting;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
-use crate::http::{ApiError, AppState, ClientIp};
+use crate::http::{ApiError, AppState, ClientIp, Turn};
 use crate::media::handlers as media;
 use crate::notify::{self, About, Notice, To};
-use crate::publish::Others;
+use crate::publish::approval::Ask;
+use crate::publish::{Instead, Others};
 use crate::webhooks::Event;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -27,6 +28,7 @@ use axum::{Extension, Json, Router};
 use gesso_core::content::{new_id, validate_id, Collection, Item, ItemStatus, Target};
 use gesso_core::reach::Reach;
 use gesso_core::roles::{Access, Permission};
+use gesso_db::approvals::Reviewer;
 use gesso_db::own_roles::{self, Within};
 use gesso_db::published::Approval;
 use gesso_db::targets::Doc;
@@ -37,9 +39,16 @@ use serde_json::{json, Map, Value};
 use sqlx::{Connection, SqliteConnection};
 use std::net::IpAddr;
 
+mod at_once;
+
+use at_once::of_kind;
+pub(crate) use at_once::{frame, frame_of, line, AtOnce, By, Face, On};
+
 /// Most requests that may wait for one site.
 const MAX_PENDING: i64 = 500;
 const PAGE: i64 = 100;
+/// Longest title of a request, in characters.
+const MAX_TITLE: usize = 300;
 /// Most single differences listed for one request.
 const MAX_DIFF: usize = 500;
 
@@ -48,11 +57,13 @@ const MAX_DIFF: usize = 500;
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/sites/{site}/reviews", get(list).post(create))
+        .route("/sites/{site}/reviews/reviewers", get(reviewers))
         .route("/reviews/{id}", get(read).post(decide))
+        .route("/reviews/{id}/look/{target}", get(look))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-enum Kind {
+pub(crate) enum Kind {
     #[serde(rename = "item.create")]
     ItemCreate,
     #[serde(rename = "item.update")]
@@ -82,6 +93,49 @@ enum Kind {
     FormClose,
     #[serde(rename = "media.delete")]
     MediaDelete,
+    // Each of these is an `AtOnce`, and the direct route has more about it.
+    #[serde(rename = "item.end")]
+    ItemEnd,
+    #[serde(rename = "page.end")]
+    PageEnd,
+    #[serde(rename = "item.order")]
+    ItemOrder,
+    #[serde(rename = "menu.words")]
+    MenuWords,
+    #[serde(rename = "form.words")]
+    FormWords,
+    #[serde(rename = "site.details")]
+    SiteDetails,
+    #[serde(rename = "site.details.undo")]
+    SiteDetailsUndo,
+    #[serde(rename = "pages.publish")]
+    PagesPublish,
+    #[serde(rename = "import.undo")]
+    ImportUndo,
+    #[serde(rename = "location.change")]
+    LocationChange,
+    #[serde(rename = "location.change.back")]
+    LocationChangeBack,
+    #[serde(rename = "location.trial")]
+    LocationTrial,
+    #[serde(rename = "location.trial.end")]
+    LocationTrialEnd,
+    #[serde(rename = "location.offers")]
+    LocationOffers,
+    #[serde(rename = "location.where")]
+    LocationWhere,
+    #[serde(rename = "location.answer")]
+    LocationAnswer,
+    #[serde(rename = "media.describe")]
+    MediaDescribe,
+    #[serde(rename = "collection.update")]
+    CollectionUpdate,
+    #[serde(rename = "field.update")]
+    FieldUpdate,
+    #[serde(rename = "field.order")]
+    FieldOrder,
+    #[serde(rename = "appearance.restore")]
+    AppearanceRestore,
 }
 
 impl Kind {
@@ -101,6 +155,27 @@ impl Kind {
             Self::FormOpen => "form.open",
             Self::FormClose => "form.close",
             Self::MediaDelete => "media.delete",
+            Self::ItemEnd => "item.end",
+            Self::PageEnd => "page.end",
+            Self::ItemOrder => "item.order",
+            Self::MenuWords => "menu.words",
+            Self::FormWords => "form.words",
+            Self::SiteDetails => "site.details",
+            Self::SiteDetailsUndo => "site.details.undo",
+            Self::PagesPublish => "pages.publish",
+            Self::ImportUndo => "import.undo",
+            Self::LocationChange => "location.change",
+            Self::LocationChangeBack => "location.change.back",
+            Self::LocationTrial => "location.trial",
+            Self::LocationTrialEnd => "location.trial.end",
+            Self::LocationOffers => "location.offers",
+            Self::LocationWhere => "location.where",
+            Self::LocationAnswer => "location.answer",
+            Self::MediaDescribe => "media.describe",
+            Self::CollectionUpdate => "collection.update",
+            Self::FieldUpdate => "field.update",
+            Self::FieldOrder => "field.order",
+            Self::AppearanceRestore => "appearance.restore",
         }
     }
 
@@ -111,6 +186,10 @@ impl Kind {
     /// What someone needs to make this change without asking. See also
     /// [`Proposal::permission`].
     fn permission(self) -> Permission {
+        of_kind!(self, Body => Body::NEEDS, else self.needs())
+    }
+
+    fn needs(self) -> Permission {
         match self {
             Self::ItemCreate
             | Self::ItemUpdate
@@ -123,6 +202,8 @@ impl Kind {
             Self::ItemDelete | Self::PageTrash | Self::MediaDelete => Permission::Delete,
             Self::AppearanceUpdate => Permission::ManageAppearance,
             Self::CollectionDelete | Self::FieldDelete => Permission::ManageSchema,
+            // Theirs is in `AtOnce::NEEDS`.
+            _ => Permission::Publish,
         }
     }
 }
@@ -151,11 +232,15 @@ pub(crate) struct Summary {
     requested_at: i64,
     reviewed_by: Option<String>,
     reviewed_at: Option<i64>,
+    /// The day it is needed by.
+    due_on: Option<String>,
+    /// Whoever asked for it still has to say what becomes of it.
+    came_back: bool,
 }
 
 const SUMMARY: &str = "SELECT r.id, r.site_id, r.kind, r.target_id, r.title, r.status, r.message,
       r.note, coalesce(q.display_name, q.name) AS requested_by, r.requested_at,
-      coalesce(v.display_name, v.name) AS reviewed_by, r.reviewed_at
+      coalesce(v.display_name, v.name) AS reviewed_by, r.reviewed_at, r.due_on, r.came_back
      FROM review_requests r
      LEFT JOIN users q ON q.id = r.requested_by LEFT JOIN users v ON v.id = r.reviewed_by";
 
@@ -183,8 +268,9 @@ pub(crate) async fn list_in(
     .await?)
 }
 
-/// The requests of others that this person may decide. One of the two has to be
-/// allowed to make the change itself.
+/// The requests of others that this person may decide and was asked for, by name
+/// or because nobody was who may still approve. One of the two has to be allowed
+/// to make the change itself.
 pub(crate) async fn to_decide(
     conn: &mut SqliteConnection,
     site: &str,
@@ -198,19 +284,25 @@ pub(crate) async fn to_decide(
         asker: Option<String>,
     }
     let reach = user.0.reach();
+    let holding = own_roles::holding_in(conn, Some(Permission::Approve), own_roles::About::Any);
+    let approve = json!(holding.await?).to_string();
     let sql = format!(
         "SELECT 'request' AS kind, r.id, NULL AS page_id, NULL AS item_id, NULL AS collection_id,
           NULL AS thread_id, r.id AS review_id, r.title, r.message AS note, r.requested_at AS at,
-          coalesce(u.display_name, u.name) AS by, r.kind AS asks, r.requested_by AS asker
+          coalesce(u.display_name, u.name) AS by, r.kind AS asks, r.requested_by AS asker, r.due_on
          FROM review_requests r LEFT JOIN users u ON u.id = r.requested_by
-         WHERE r.site_id = ? AND r.status = 'pending' AND r.requested_by IS NOT ? AND {}
-         ORDER BY r.id DESC LIMIT ?",
+         WHERE r.site_id = ?1 AND r.status = 'pending' AND r.requested_by IS NOT ?2 AND {}
+           AND (NOT EXISTS (SELECT 1 FROM asked_reviewers w WHERE w.about = r.id
+                    AND w.user_id IN (SELECT value FROM json_each(?4)))
+                OR EXISTS (SELECT 1 FROM asked_reviewers w WHERE w.about = r.id AND w.user_id = ?2))
+         ORDER BY r.id DESC LIMIT ?3",
         reach.requests("r")
     );
     let all: Vec<Asked> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(site)
         .bind(&user.0.user_id)
         .bind(PAGE)
+        .bind(approve)
         .fetch_all(&mut *conn)
         .await?;
     let mut out = Vec::new();
@@ -233,6 +325,28 @@ pub(crate) async fn to_decide(
         }
     }
     Ok(out)
+}
+
+/// What this person asked for and did not get. It waits for them until they ask
+/// again or leave it.
+pub(crate) async fn came_back(
+    conn: &mut SqliteConnection,
+    site: &str,
+    user: &AuthUser,
+) -> Result<Vec<Waiting>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT 'request_back' AS kind, r.id, NULL AS page_id, NULL AS item_id,
+          NULL AS collection_id, NULL AS thread_id, r.id AS review_id, r.title, r.note,
+          r.reviewed_at AS at, coalesce(u.display_name, u.name) AS by
+         FROM review_requests r LEFT JOIN users u ON u.id = r.reviewed_by
+         WHERE r.site_id = ? AND r.requested_by = ? AND r.came_back = 1
+         ORDER BY r.reviewed_at DESC LIMIT ?",
+    )
+    .bind(site)
+    .bind(&user.0.user_id)
+    .bind(PAGE)
+    .fetch_all(conn)
+    .await?)
 }
 
 /// What whoever asked for this may do about it today, if they are still there.
@@ -294,22 +408,44 @@ struct NewRequest {
     change: Value,
     #[serde(default)]
     message: String,
+    /// Whom somebody asks, and by when, as for a draft.
+    #[serde(default)]
+    reviewers: Vec<String>,
+    #[serde(default, rename = "due_on")]
+    due_on: Option<String>,
+    /// An earlier request of the same person that this one stands for now.
+    #[serde(default)]
+    corrects: Option<String>,
 }
 
 impl NewRequest {
+    fn ask(&self) -> Ask {
+        Ask {
+            reviewers: self.reviewers.clone(),
+            due_on: self.due_on.clone(),
+        }
+    }
+
     /// Whether it is about a page or an entry in this part of the site.
-    async fn is_inside(&self, conn: &mut SqliteConnection, reach: &Reach) -> Result<bool, DbError> {
+    async fn is_inside(&self, conn: &mut SqliteConnection, site: &str, reach: &Reach) -> Res<bool> {
         if !reach.is_limited() {
             return Ok(true);
         }
-        let id = self.target_id.as_deref().unwrap_or_default();
+        let id = self.target_id.as_deref();
+        of_kind!(self.kind, Body => {
+            let body: Body = parsed(self.change.clone())?;
+            let target = body.target(site, id).unwrap_or_default();
+            let on = On { site, target: &target };
+            return Ok(body.is_inside(conn, on, reach).await?);
+        }, else {});
+        let id = id.unwrap_or_default();
         let target = match self.kind {
             Kind::ItemCreate => return Ok(reach.has_collection(id)),
             Kind::ItemUpdate | Kind::ItemUnpublish | Kind::ItemDelete => Target::item(id),
             Kind::PageUnpublish | Kind::PageTrash => Target::page(id),
             _ => return Ok(false),
         };
-        own_roles::has_in(conn, reach, &target).await
+        Ok(own_roles::has_in(conn, reach, &target).await?)
     }
 }
 
@@ -318,7 +454,8 @@ impl WireBody for NewRequest {
     const MAX_BYTES: usize = <PatchItem as WireBody>::MAX_BYTES + 16 * 1024;
 
     fn validate(&self) -> Res<()> {
-        check_note("message", &self.message)
+        check_note("message", &self.message)?;
+        self.ask().validate()
     }
 }
 
@@ -339,9 +476,38 @@ struct Proposal {
     /// What the target must still be when this is carried out.
     base: String,
     after: Value,
+    /// Of an [`AtOnce`]: its body, and the digest of what comes of it.
+    made: Option<(Value, String)>,
 }
 
 impl Proposal {
+    fn on(&self) -> On<'_> {
+        On {
+            site: &self.site,
+            target: &self.target,
+        }
+    }
+
+    /// The body of an [`AtOnce`], for `of_kind!`.
+    fn body<T: WireBody>(&self) -> Res<T> {
+        parsed(self.change().cloned().unwrap_or_default())
+    }
+
+    fn change(&self) -> Option<&Value> {
+        self.made.as_ref().map(|(change, _)| change)
+    }
+
+    /// Drafts that go online with it.
+    fn drafts(&self) -> Res<Vec<String>> {
+        Ok(of_kind!(self.kind, Body => {
+            let body: Body = self.body()?;
+            body.drafts(self.on()).into_iter().map(str::to_owned).collect()
+        }, else match self.kind {
+            Kind::ItemUpdate => vec![self.target.clone()],
+            _ => Vec::new(),
+        }))
+    }
+
     /// Whoever may change the menu directly may do so with a request too, though
     /// it is sent as a change of the whole look.
     fn permission(&self) -> Permission {
@@ -377,6 +543,11 @@ impl Now {
 }
 
 fn parsed<T: WireBody>(change: Value) -> Res<T> {
+    // Some say all there is to say with their kind.
+    let change = match change {
+        Value::Null => json!({}),
+        change => change,
+    };
     // Each kind keeps the limit of its direct route.
     if change.to_string().len() > T::MAX_BYTES {
         return Err(ApiError::payload_too_large().into());
@@ -410,6 +581,7 @@ async fn proposal(conn: &mut SqliteConnection, site: &str, input: NewRequest) ->
             before: Value::Null,
             base: approvals::digest(&Value::Null),
             after: form,
+            made: None,
         });
     }
     if input.kind == Kind::ItemCreate {
@@ -433,6 +605,7 @@ async fn proposal(conn: &mut SqliteConnection, site: &str, input: NewRequest) ->
             base: approvals::digest(&Value::Null),
             after: live::snapshot(&item),
             target: item.id,
+            made: None,
         });
     }
     let mut now = current(conn, input.kind, site, &target)
@@ -509,6 +682,58 @@ async fn proposal(conn: &mut SqliteConnection, site: &str, input: NewRequest) ->
         before,
         base: now.base,
         after,
+        made: None,
+    })
+}
+
+/// Make a change that has no draft, look at what comes of it, and take it back.
+async fn tried<T: AtOnce>(
+    conn: &mut SqliteConnection,
+    state: &AppState,
+    user: &AuthUser,
+    actor: Actor<'_>,
+    site: &str,
+    input: NewRequest,
+) -> Res<Proposal> {
+    let body: T = parsed(input.change.clone())?;
+    let target = body.target(site, input.target_id.as_deref());
+    let target = target.ok_or_else(ApiError::not_found)?;
+    // A file is named by its hash.
+    if input.kind != Kind::MediaDescribe {
+        validate_id(&target).map_err(|_| ApiError::not_found())?;
+    }
+    let on = On {
+        site,
+        target: &target,
+    };
+    let before = body.face(conn, on).await?;
+    let before = before.ok_or_else(ApiError::not_found)?;
+    body.check(conn, on, user).await?;
+    let mut trial = conn.begin().await.map_err(DbError::from)?;
+    let by = By {
+        actor,
+        writer: actor.user,
+        backer: actor.user,
+    };
+    let again: T = parsed(input.change.clone())?;
+    again.make(&mut trial, state, on, by).await?;
+    let after = body.face(&mut trial, on).await?;
+    let after = after.ok_or_else(ApiError::internal)?;
+    trial.rollback().await.map_err(DbError::from)?;
+    let base = before.digest();
+    let outcome = after.digest();
+    if base == outcome {
+        return Err(ApiError::unprocessable("This change does not change anything.").into());
+    }
+    Ok(Proposal {
+        kind: input.kind,
+        site: site.to_owned(),
+        title: before.title.chars().take(MAX_TITLE).collect(),
+        before: before.shown,
+        base,
+        after: after.shown,
+        made: Some((input.change, outcome)),
+        target,
     })
 }
 
@@ -692,6 +917,8 @@ async fn found(
                 json!({ "name": name, "usedIn": places }),
             )))
         }
+        // Each has its own `AtOnce::face`.
+        _ => Ok(None),
     }
 }
 
@@ -707,6 +934,8 @@ async fn apply(
     let target = proposal.target.as_str();
     let writer = writer.unwrap_or(actor.user);
     match proposal.kind {
+        // `agreed` makes them.
+        _ if proposal.made.is_some() => return Err(ApiError::internal().into()),
         Kind::ItemCreate => {
             let mut item = restored(&proposal.after, target)?;
             item.created_by = Some(writer.to_owned());
@@ -757,8 +986,29 @@ async fn apply(
                 .ok_or(DbError::NotFound)?;
             media::delete_row(conn, actor, &file).await?;
         }
+        _ => return Err(ApiError::internal().into()),
     }
     Ok(())
+}
+
+/// Make an [`AtOnce`] that somebody asked for. Whether what came of it is what
+/// was shown. When it is not, the caller takes it back.
+async fn agreed(
+    conn: &mut SqliteConnection,
+    state: &AppState,
+    by: By<'_>,
+    proposal: &Proposal,
+) -> Res<bool> {
+    let Some((_, outcome)) = &proposal.made else {
+        return Err(ApiError::internal().into());
+    };
+    let on = proposal.on();
+    let now = of_kind!(proposal.kind, Body => {
+        let body: Body = proposal.body()?;
+        body.make(&mut *conn, state, on, by).await?;
+        proposal.body::<Body>()?.face(&mut *conn, on).await?
+    }, else None);
+    Ok(now.is_some_and(|now| now.digest() == *outcome))
 }
 
 fn restored(snapshot: &Value, id: &str) -> Res<Item> {
@@ -791,6 +1041,7 @@ fn digest_of(proposal: &Proposal) -> String {
         proposal.target,
         proposal.base,
         proposal.after,
+        proposal.made,
     ]))
 }
 
@@ -814,10 +1065,10 @@ async fn create(
     gesso_db::sites::get_in(&mut tx, &site)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    if !input.is_inside(&mut tx, &user.0.reach()).await? {
+    if !input.is_inside(&mut tx, &site, &user.0.reach()).await? {
         return Err(ApiError::outside().into());
     }
-    let id = file_in(&mut tx, &state, actor, &site, input).await?;
+    let id = file_in(&mut tx, &state, Some(&user), actor, &site, input).await?;
     let view = view(&mut tx, &id, &user).await?;
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
@@ -825,12 +1076,14 @@ async fn create(
 }
 
 /// Store a request that waits for somebody who may approve, and tell them.
+/// Without a `user` it can only be about the look.
 async fn file_in(
     conn: &mut SqliteConnection,
     state: &AppState,
+    user: Option<&AuthUser>,
     actor: Actor<'_>,
     site: &str,
-    input: NewRequest,
+    mut input: NewRequest,
 ) -> Res<String> {
     let message = input.message.trim().to_owned();
     let waiting: i64 = sqlx::query_scalar(
@@ -846,38 +1099,29 @@ async fn file_in(
         )
         .into());
     }
-    let mut proposal = proposal(conn, site, input).await?;
-    // Try it and take it back, so that a change which cannot work is refused
-    // now and not when somebody approves it.
-    let mut trial = conn.begin().await.map_err(DbError::from)?;
-    apply(&mut trial, state, actor, None, &proposal).await?;
-    if matches!(proposal.kind, Kind::ItemCreate | Kind::ItemUpdate) {
-        // Rich text is cleaned on the way in. The reviewer sees what is saved.
-        let item = items::get_in(&mut trial, &proposal.target).await?;
-        proposal.after = live::snapshot(&item.ok_or(DbError::NotFound)?);
-    }
-    trial.rollback().await.map_err(DbError::from)?;
-
-    // A second request by the same person for the same thing replaces the first.
-    sqlx::query(
-        "UPDATE review_requests SET status = 'withdrawn', note = 'Replaced by a newer request.',
-            reviewed_at = ?
-         WHERE target_id = ? AND kind = ? AND requested_by = ? AND status = 'pending'",
-    )
-    .bind(gesso_db::now_ms())
-    .bind(&proposal.target)
-    .bind(proposal.kind.as_str())
-    .bind(actor.user)
-    .execute(&mut *conn)
-    .await
-    .map_err(DbError::from)?;
+    let ask = input.ask();
+    let corrects = input.corrects.take();
+    let kind = input.kind;
+    let proposal = of_kind!(kind, Body => {
+        let user = user.ok_or_else(ApiError::internal)?;
+        tried::<Body>(conn, state, user, actor, site, input).await?
+    }, else checked(conn, state, actor, site, input).await?);
+    let corrects = match corrects {
+        Some(id) => corrected_in(conn, &id, actor.user).await?,
+        None => None,
+    };
+    replace_in(conn, &proposal, actor.user).await?;
     let id = new_id();
-    let payload = json!({ "before": proposal.before, "after": proposal.after });
+    let mut payload = json!({ "before": proposal.before, "after": proposal.after });
+    if let Some((change, outcome)) = &proposal.made {
+        payload["change"] = change.clone();
+        payload["outcome"] = json!(outcome);
+    }
     sqlx::query(
         "INSERT INTO review_requests
             (id, site_id, kind, target_id, title, payload, base, digest, message,
-             requested_by, requested_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             requested_by, requested_at, due_on, corrects)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&id)
     .bind(site)
@@ -890,18 +1134,218 @@ async fn file_in(
     .bind(&message)
     .bind(actor.user)
     .bind(gesso_db::now_ms())
+    .bind(&ask.due_on)
+    .bind(corrects)
     .execute(&mut *conn)
     .await
     .map_err(DbError::from)?;
+    if !ask.reviewers.is_empty() {
+        let asker = access_in(conn, Some(actor.user), &id).await?;
+        let needed = proposal.permission();
+        let drafts = proposal.drafts()?;
+        let could = could_in(conn, actor.user, asker, needed, &drafts).await?;
+        ask.keep_in(conn, &id, &could).await?;
+    }
+    let detail = ask.detail();
     let step = Step {
+        detail: &detail,
         event: "review.submit",
         hook: "review.submitted",
         kind: notify::Kind::RequestSubmitted,
         note: &message,
     };
-    let to = To::Holding(Permission::Approve, &[]);
-    announce(conn, state, actor, &id, &proposal, &step, to).await?;
+    announce(conn, state, actor, &id, &proposal, &step, ask.to()).await?;
     Ok(id)
+}
+
+/// A change with a way of its own. It is tried and taken back, so that one which
+/// cannot work is refused now and not when somebody approves it.
+async fn checked(
+    conn: &mut SqliteConnection,
+    state: &AppState,
+    actor: Actor<'_>,
+    site: &str,
+    input: NewRequest,
+) -> Res<Proposal> {
+    let mut proposal = proposal(conn, site, input).await?;
+    let mut trial = conn.begin().await.map_err(DbError::from)?;
+    apply(&mut trial, state, actor, None, &proposal).await?;
+    if matches!(proposal.kind, Kind::ItemCreate | Kind::ItemUpdate) {
+        // Rich text is cleaned on the way in. The reviewer sees what is saved.
+        let item = items::get_in(&mut trial, &proposal.target).await?;
+        proposal.after = live::snapshot(&item.ok_or(DbError::NotFound)?);
+    }
+    trial.rollback().await.map_err(DbError::from)?;
+    Ok(proposal)
+}
+
+/// A second request by the same person for the same thing replaces the first.
+async fn replace_in(conn: &mut SqliteConnection, new: &Proposal, by: &str) -> Res<()> {
+    let waiting: Vec<(String, String)> = sqlx::query_as(
+        "SELECT id, payload FROM review_requests
+         WHERE target_id = ? AND kind = ? AND requested_by = ? AND site_id = ?
+           AND status = 'pending'",
+    )
+    .bind(&new.target)
+    .bind(new.kind.as_str())
+    .bind(by)
+    .bind(&new.site)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(DbError::from)?;
+    for (id, payload) in waiting {
+        let same = of_kind!(new.kind, Body => {
+            let mut old: Value = serde_json::from_str(&payload).map_err(DbError::from)?;
+            let old: Body = parsed(old["change"].take())?;
+            new.body::<Body>()?.replaces(&old)
+        }, else true);
+        if same {
+            settle(conn, &id, "withdrawn", None, REPLACED).await?;
+        }
+    }
+    Ok(())
+}
+
+const REPLACED: &str = "Replaced by a newer request.";
+
+/// The earlier request that a new one stands for: it is settled now.
+async fn corrected_in(conn: &mut SqliteConnection, id: &str, by: &str) -> Res<Option<String>> {
+    let mine: Option<String> =
+        sqlx::query_scalar("SELECT status FROM review_requests WHERE id = ? AND requested_by = ?")
+            .bind(id)
+            .bind(by)
+            .fetch_optional(&mut *conn)
+            .await
+            .map_err(DbError::from)?;
+    match mine.as_deref() {
+        None => return Ok(None),
+        Some("pending") => settle(conn, id, "withdrawn", None, REPLACED).await?,
+        Some(_) => leave_in(conn, id).await?,
+    }
+    Ok(Some(id.to_owned()))
+}
+
+/// Whoever asked for it knows what becomes of it.
+async fn leave_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
+    sqlx::query("UPDATE review_requests SET came_back = 0 WHERE id = ?")
+        .bind(id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// The others who can approve such a change that this person asks for.
+async fn could_in(
+    conn: &mut SqliteConnection,
+    me: &str,
+    asker: Option<Access>,
+    needed: Permission,
+    drafts: &[String],
+) -> Result<Vec<Reviewer>, DbError> {
+    let mut out = Vec::new();
+    for person in approvals::reviewers_in(conn).await? {
+        if person.id == me {
+            continue;
+        }
+        if !asker.is_some_and(|asker| asker.can(needed)) {
+            let rights = own_roles::rights_in(conn, &person.id).await?;
+            if !rights.is_some_and(|rights| rights.access().can(needed)) {
+                continue;
+            }
+        }
+        if !wrote_in(conn, &person.id, drafts).await? {
+            out.push(person);
+        }
+    }
+    Ok(out)
+}
+
+/// Whether somebody worked on one of these drafts.
+async fn wrote_in(
+    conn: &mut SqliteConnection,
+    person: &str,
+    drafts: &[String],
+) -> Result<bool, DbError> {
+    for id in drafts {
+        // It looks for the id alone.
+        if approvals::edited_by(conn, &Target::page(id), person).await? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+#[derive(Deserialize)]
+struct ForWhat {
+    kind: Kind,
+    /// Drafts that go online with it, with commas between them.
+    #[serde(default)]
+    drafts: String,
+}
+
+/// Whom somebody can ask for the approval of a change of this kind.
+async fn reviewers(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Path(site): Path<String>,
+    Query(query): Query<ForWhat>,
+) -> Res<Json<Value>> {
+    user.require(Permission::Edit)?;
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    gesso_db::sites::get_in(&mut conn, &site)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let needed = match query.kind {
+        // Nothing but the menu is left to them.
+        Kind::AppearanceUpdate if !user.can(Permission::ManageAppearance) => appearance::MENU,
+        kind => kind.permission(),
+    };
+    let drafts = query.drafts.split(',').filter(|id| !id.is_empty());
+    let drafts: Vec<String> = drafts
+        .take(crate::publish::MAX_WITH)
+        .map(str::to_owned)
+        .collect();
+    let (me, asker) = (&user.0.user_id, Some(user.0.access()));
+    let all = could_in(&mut conn, me, asker, needed, &drafts).await?;
+    Ok(Json(json!({ "reviewers": all })))
+}
+
+/// A page that is online, as it will be with this change.
+async fn look(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    _turn: Turn,
+    Path((id, target)): Path<(String, String)>,
+) -> Res<impl axum::response::IntoResponse> {
+    user.require(Permission::Comment)?;
+    let mut tx = user.begin(&state.pool).await?;
+    let request = stored(&mut tx, &id).await?;
+    let proposal = &request.proposal;
+    let target = gesso_db::targets::find_in(&mut tx, &target).await?;
+    let target = target.ok_or_else(ApiError::not_found)?;
+    let site = gesso_db::targets::info_in(&mut tx, &target).await?;
+    if request.status != "pending" || site.is_none_or(|about| about.site_id != proposal.site) {
+        return Err(ApiError::not_found().into());
+    }
+    let ip = String::new();
+    let actor = Actor::of(&user, &ip);
+    let mut instead = Instead::default();
+    of_kind!(proposal.kind, Body => {
+        let by = By { actor, writer: actor.user, backer: actor.user };
+        let on = proposal.on();
+        proposal.body::<Body>()?.make(&mut tx, &state, on, by).await?;
+        instead.look = Some(appearance::load_in(&mut tx, &proposal.site).await?);
+        instead.setup = gesso_db::locations::setup_in(&mut tx, &proposal.site).await?;
+        proposal.body::<Body>()?.seen(on, &mut instead);
+    }, else match proposal.kind {
+        Kind::AppearanceUpdate => {
+            let look = serde_json::from_value(proposal.after.clone());
+            instead.look = Some(look.map_err(DbError::from)?);
+        }
+        _ => return Err(ApiError::not_found().into()),
+    });
+    tx.rollback().await.map_err(DbError::from)?;
+    crate::publish::with_change(&state, &target, instead).await
 }
 
 /// Ask for an approval of another menu or look, which has been checked. For
@@ -919,8 +1363,13 @@ pub(crate) async fn ask_for_look(
         target_id: None,
         change: json!(look),
         message: message.to_owned(),
+        reviewers: Vec::new(),
+        due_on: None,
+        corrects: None,
     };
-    file_in(conn, state, actor, site, input).await.map(drop)
+    file_in(conn, state, None, actor, site, input)
+        .await
+        .map(drop)
 }
 
 /// The request that waits with this message and with a look that `says` what
@@ -985,6 +1434,8 @@ struct Step<'a> {
     hook: &'static str,
     kind: notify::Kind,
     note: &'a str,
+    /// What a message says besides.
+    detail: &'a str,
 }
 
 /// Record a step, pass it to the webhooks, and tell `to`.
@@ -1022,7 +1473,7 @@ async fn announce(
         title: &proposal.title,
         about: About::Request(id),
         actor: Some(actor.user),
-        detail: "",
+        detail: step.detail,
         quote: step.note,
     };
     notify::send(conn, state, &notice, to).await?;
@@ -1060,6 +1511,9 @@ async fn stored_in(conn: &mut SqliteConnection, id: &str) -> Result<Stored, DbEr
     struct Payload {
         before: Value,
         after: Value,
+        #[serde(default)]
+        change: Value,
+        outcome: Option<String>,
     }
     let row: Row = sqlx::query_as(
         "SELECT r.site_id, r.kind, r.target_id, r.title, r.payload, r.base, r.digest, r.status,
@@ -1080,6 +1534,7 @@ async fn stored_in(conn: &mut SqliteConnection, id: &str) -> Result<Stored, DbEr
             before: payload.before,
             base: row.base,
             after: payload.after,
+            made: payload.outcome.map(|outcome| (payload.change, outcome)),
         },
         digest: row.digest,
         status: row.status,
@@ -1096,15 +1551,13 @@ impl Stored {
         &self,
         conn: &mut SqliteConnection,
         user: &AuthUser,
-    ) -> Result<Option<&'static str>, DbError> {
+    ) -> Res<Option<&'static str>> {
         let needed = self.proposal.permission();
         let me = user.0.user_id.as_str();
-        let item = Target::item(&self.proposal.target);
+        let drafts = self.proposal.drafts()?;
         Ok(if self.requested_by.as_deref() == Some(me) {
             Some("submitted")
-        } else if self.proposal.kind == Kind::ItemUpdate
-            && approvals::edited_by(conn, &item, me).await?
-        {
+        } else if wrote_in(conn, me, &drafts).await? {
             Some("edited")
         } else if !user.can(needed) && !self.requester.is_some_and(|who| who.can(needed)) {
             Some(match needed {
@@ -1117,8 +1570,12 @@ impl Stored {
     }
 
     /// Whether the target is no longer what it was when this was proposed.
-    async fn outdated(&self, conn: &mut SqliteConnection) -> Result<bool, DbError> {
+    async fn outdated(&self, conn: &mut SqliteConnection) -> Res<bool> {
         let proposal = &self.proposal;
+        of_kind!(proposal.kind, Body => {
+            let now = proposal.body::<Body>()?.face(conn, proposal.on()).await?;
+            return Ok(now.is_none_or(|now| now.digest() != proposal.base));
+        }, else {});
         let now = current(conn, proposal.kind, &proposal.site, &proposal.target).await?;
         Ok(now.is_none_or(|now| now.base != proposal.base))
     }
@@ -1128,6 +1585,22 @@ impl Stored {
 /// in its draft, and what a new one repeats of theirs.
 async fn others_in(conn: &mut SqliteConnection, stored: &Stored) -> Res<Vec<Others>> {
     let proposal = &stored.proposal;
+    let asks = stored.requested_by.as_deref().unwrap_or_default();
+    if proposal.made.is_some() {
+        let mut all: Vec<Others> = Vec::new();
+        for id in proposal.drafts()? {
+            let Some(draft) = gesso_db::targets::find_in(conn, &id).await? else {
+                continue;
+            };
+            let wrote = gesso_db::pending::authors_in(conn, &draft).await?;
+            for who in crate::publish::but_me_in(conn, asks, wrote).await? {
+                if !all.contains(&who) {
+                    all.push(who);
+                }
+            }
+        }
+        return Ok(all);
+    }
     if !matches!(proposal.kind, Kind::ItemCreate | Kind::ItemUpdate) {
         return Ok(Vec::new());
     }
@@ -1147,7 +1620,6 @@ async fn others_in(conn: &mut SqliteConnection, stored: &Stored) -> Res<Vec<Othe
     };
     let target = Target::item(&proposal.target);
     let all = gesso_db::pending::authors_after_in(conn, &target, &after).await?;
-    let asks = stored.requested_by.as_deref().unwrap_or_default();
     Ok(crate::publish::but_me_in(conn, asks, all).await?)
 }
 
@@ -1231,7 +1703,29 @@ async fn view(conn: &mut SqliteConnection, id: &str, user: &AuthUser) -> Res<Val
     view["conflict"] = json!(conflict);
     view["canDecline"] = json!(decides && !mine);
     view["canWithdraw"] = json!(pending && (mine || user.can(Permission::BypassApproval)));
+    view["asked"] = json!(approvals::asked_in(conn, id).await?);
+    view["look"] = match pending && !outdated {
+        true => look_of(conn, &stored.proposal, id).await?,
+        false => Value::Null,
+    };
+    // For whoever asked for it, to correct it or to ask once more.
+    if let Some(change) = stored.proposal.change().filter(|_| mine) {
+        view["change"] = change.clone();
+    }
     Ok(view)
+}
+
+/// What whoever asked for it was shown besides the differences.
+async fn look_of(conn: &mut SqliteConnection, proposal: &Proposal, id: &str) -> Res<Value> {
+    of_kind!(proposal.kind, Body => {
+        let body: Body = proposal.body()?;
+        body.look(conn, proposal.on(), id).await
+    }, else match proposal.kind {
+        Kind::AppearanceUpdate => {
+            Ok(appearance::front_frame(conn, &proposal.site, "", id).await?)
+        }
+        _ => Ok(Value::Null),
+    })
 }
 
 /// List every value that differs, by path.
@@ -1293,6 +1787,8 @@ enum Action {
     Approve,
     Decline,
     Withdraw,
+    /// Of a request that came back: whoever sent it does not send it again.
+    Leave,
 }
 
 #[derive(Deserialize)]
@@ -1321,7 +1817,7 @@ async fn decide(
     Wire(input): Wire<Decision>,
 ) -> Res<Json<Value>> {
     user.require(match input.action {
-        Action::Withdraw => Permission::Comment,
+        Action::Withdraw | Action::Leave => Permission::Comment,
         Action::Approve | Action::Decline => Permission::Approve,
     })?;
     // In a task, so that a dropped request does not leave the change without
@@ -1354,6 +1850,15 @@ async fn settle_as(
     };
     let mut tx = user.begin(&state.pool).await?;
     let request = stored(&mut tx, id).await?;
+    if input.action == Action::Leave {
+        if request.requested_by.as_deref() != Some(user.0.user_id.as_str()) {
+            return Err(ApiError::forbidden("Somebody else asked for this.").into());
+        }
+        leave_in(&mut tx, id).await?;
+        let result = view(&mut tx, id, user).await?;
+        tx.commit().await.map_err(DbError::from)?;
+        return Ok(Json(result));
+    }
     if request.status != "pending" {
         return Err(ApiError::conflict("This request was already decided.").into());
     }
@@ -1401,12 +1906,30 @@ async fn settle_as(
                 file = gesso_db::media::get_in(&mut tx, &asked.target).await?;
             }
             let writer = request.requested_by.as_deref();
-            apply(&mut tx, state, actor, writer, &request.proposal).await?;
+            if request.proposal.made.is_some() {
+                let needed = request.proposal.permission();
+                let backs = request.requester.is_some_and(|who| who.can(needed));
+                let writer = writer.unwrap_or(me);
+                let by = By {
+                    actor,
+                    writer,
+                    backer: if backs { writer } else { me },
+                };
+                let mut trial = tx.begin().await.map_err(DbError::from)?;
+                if !agreed(&mut trial, state, by, &request.proposal).await? {
+                    trial.rollback().await.map_err(DbError::from)?;
+                    return void(tx, state, id, &request).await;
+                }
+                trial.commit().await.map_err(DbError::from)?;
+            } else {
+                apply(&mut tx, state, actor, writer, &request.proposal).await?;
+            }
             let step = Step {
                 event: "review.approve",
                 hook: "review.approved",
                 kind: notify::Kind::RequestApproved,
                 note,
+                detail: "",
             };
             ("approved", Some(step))
         }
@@ -1419,6 +1942,7 @@ async fn settle_as(
                 hook: "review.declined",
                 kind: notify::Kind::RequestDeclined,
                 note,
+                detail: "",
             };
             ("declined", Some(step))
         }
@@ -1428,6 +1952,7 @@ async fn settle_as(
             }
             ("withdrawn", None)
         }
+        Action::Leave => return Err(ApiError::internal().into()),
     };
     settle(&mut tx, id, status, Some(me), note).await?;
     match &step {
@@ -1464,17 +1989,19 @@ async fn settle(
     note: &str,
 ) -> Result<(), DbError> {
     sqlx::query(
-        "UPDATE review_requests SET status = ?, reviewed_by = ?, reviewed_at = ?, note = ?
-         WHERE id = ? AND status = 'pending'",
+        "UPDATE review_requests SET status = ?1, reviewed_by = ?2, reviewed_at = ?3, note = ?4,
+            came_back = ?1 IN ('declined', 'stale') AND requested_by IS NOT NULL
+         WHERE id = ?5 AND status = 'pending'",
     )
     .bind(status)
     .bind(by)
     .bind(gesso_db::now_ms())
     .bind(note)
     .bind(id)
-    .execute(conn)
+    .execute(&mut *conn)
     .await?;
-    Ok(())
+    // Nobody is asked any more.
+    approvals::ask_in(conn, id, &[]).await
 }
 
 /// The target changed after this was proposed. Close it, tell the requester,

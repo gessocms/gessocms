@@ -4,10 +4,11 @@
 use super::{head_only, values, Desk};
 use crate::auth::doors::Part;
 use crate::auth::AuthUser;
+use crate::content::live::Actor;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp, Turn};
 use crate::policy::Bypass;
-use crate::publish::{owe, Shown};
+use crate::publish::{owe, Instead, Shown};
 use crate::subject::Facts;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -18,9 +19,10 @@ use gesso_core::content::value::{check_draft, tidy};
 use gesso_core::content::{new_id, validate_id, Target};
 use gesso_core::local::{is_blank, is_on, put, Act, Mode, Parts, PARTS};
 use gesso_core::places::{How, Spot, Where};
+use gesso_core::reach::Reach;
 use gesso_core::zone::Zone;
 use gesso_db::locations::{self, Change, Entry, Setup};
-use gesso_db::{audit, sites, DbError};
+use gesso_db::{approvals, audit, sites, DbError};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
@@ -62,22 +64,22 @@ const MAX_FEW: usize = 200;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct New {
-    title: String,
-    act: Act,
+pub(crate) struct New {
+    pub(super) title: String,
+    pub(super) act: Act,
     #[serde(rename = "where")]
-    at: Where,
+    pub(super) at: Where,
     /// Those that try it first. Everybody without.
     #[serde(default)]
-    few: Option<BTreeSet<String>>,
+    pub(super) few: Option<BTreeSet<String>>,
     /// `2027-01-31T09:00` on the clocks of each location.
     #[serde(default, rename = "from")]
-    starts: Option<String>,
+    pub(super) starts: Option<String>,
     #[serde(default, rename = "until")]
-    ends: Option<String>,
+    pub(super) ends: Option<String>,
     /// Names in braces that no location has a value of are meant like that.
     #[serde(default)]
-    as_it_is: bool,
+    pub(super) as_it_is: bool,
 }
 
 /// A time as a browser sends it, without seconds.
@@ -126,7 +128,12 @@ impl WireBody for New {
 impl New {
     /// Refuse what the locations cannot have, and bring values into the form
     /// they are stored in.
-    async fn check_in(&mut self, conn: &mut SqliteConnection, site: &str, desk: &Desk) -> Res<()> {
+    pub(super) async fn check_in(
+        &mut self,
+        conn: &mut SqliteConnection,
+        site: &str,
+        desk: &Desk,
+    ) -> Res<()> {
         match &mut self.act {
             Act::Field { field, value, .. } => {
                 let title = desk.collection.title_field.as_deref();
@@ -171,7 +178,7 @@ impl New {
         Ok(())
     }
 
-    fn into_change(self, id: String, by: Option<String>, at: i64) -> Change {
+    pub(super) fn into_change(self, id: String, by: Option<String>, at: i64) -> Change {
         Change {
             id,
             title: self.title.trim().to_owned(),
@@ -223,6 +230,27 @@ fn keeps(act: &Act) -> bool {
         Act::Field { mode, .. } | Act::Price { mode, .. } => *mode == Mode::Keep,
         Act::Section { .. } => true,
         Act::Same { .. } => false,
+    }
+}
+
+/// What a location wrote itself where a change would put something.
+pub(super) fn own_of(act: &Act, entry: &Entry, setup: &Setup) -> Option<Value> {
+    match act {
+        Act::Field { field, .. } => entry
+            .data
+            .get(field)
+            .filter(|v| !is_blank(Some(v)))
+            .cloned(),
+        Act::Price { entry: item, .. } => {
+            let offer = setup.offer(&entry.id, item);
+            offer.and_then(|offer| offer.price.clone()).map(Value::from)
+        }
+        Act::Same { blocks } => {
+            let own = Parts::of(&entry.data).own;
+            let own = own.into_iter().find(|(id, _)| blocks.contains(id));
+            own.map(|(_, own)| json!(own.values().next()))
+        }
+        Act::Section { .. } => None,
     }
 }
 
@@ -348,23 +376,7 @@ fn stand(
         {
             out.before += 1;
         }
-        let own = match &change.act {
-            Act::Field { field, .. } => entry
-                .data
-                .get(field)
-                .filter(|v| !is_blank(Some(v)))
-                .cloned(),
-            Act::Price { entry: item, .. } => {
-                let offer = setup.offer(&entry.id, item);
-                offer.and_then(|offer| offer.price.clone()).map(Value::from)
-            }
-            Act::Same { blocks } => {
-                let own = Parts::of(&entry.data).own;
-                let own = own.into_iter().find(|(id, _)| blocks.contains(id));
-                own.map(|(_, own)| json!(own.values().next()))
-            }
-            Act::Section { .. } => None,
-        };
+        let own = own_of(&change.act, entry, setup);
         let gets = match &change.act {
             Act::Same { .. } => own.is_some(),
             _ => !keeps || own.is_none(),
@@ -498,35 +510,29 @@ async fn price_in(
     Ok(Some((price, path.filter(|_| !is_alone))))
 }
 
-/// What a change would do, before anybody makes it.
-pub(super) async fn check(
-    State(state): State<AppState>,
-    Extension(user): Extension<AuthUser>,
-    Part(reach): Part,
-    Path(site): Path<String>,
-    Wire(mut body): Wire<New>,
-) -> Res<Json<Value>> {
-    head_only(&reach)?;
-    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-    let desk = Desk::open(&mut conn, &site).await?;
-    body.check_in(&mut conn, &site, &desk).await?;
-    let all = desk.entries(&mut conn, &reach).await?;
-    let setup = locations::setup_in(&mut conn, &site)
-        .await?
-        .unwrap_or_default();
-    let mut clocks = Clocks::of(&mut conn, &site).await?;
+/// What a change would do, before anybody makes it. `body` is checked.
+pub(super) async fn look_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    desk: &Desk,
+    reach: &Reach,
+    body: New,
+) -> Res<(Value, Change)> {
+    let all = desk.entries(conn, reach).await?;
+    let setup = locations::setup_in(conn, site).await?.unwrap_or_default();
+    let mut clocks = Clocks::of(conn, site).await?;
     let change = body.into_change(String::new(), None, 0);
-    let price = price_in(&mut conn, &site, &change.act).await?;
+    let price = price_in(conn, site, &change.act).await?;
     let (price, page) = price.unwrap_or_default();
-    let stand = stand(&change, &desk, &all, &setup, &mut clocks, &price);
+    let stand = stand(&change, desk, &all, &setup, &mut clocks, &price);
     let named = values::named(&change.act);
-    let unknown = values::unknown(&desk, &named);
+    let unknown = values::unknown(desk, &named);
     let get = all
         .iter()
         .filter(|entry| entry.live && stand.has.contains(&entry.id));
-    let lacks = values::lacks(&desk, &named, get);
+    let lacks = values::lacks(desk, &named, get);
     let nowhere = match &change.act {
-        Act::Field { field, .. } => !values::is_shown_in(&mut conn, &site, field).await?,
+        Act::Field { field, .. } => !values::is_shown_in(conn, site, field).await?,
         _ => false,
     };
     // Its own page, the search and the front page belong to no location.
@@ -544,19 +550,37 @@ pub(super) async fn check(
     let show = with.iter().take(first).chain(&without).take(3);
     let show = show.map(|entry| json!({ "id": entry.id, "name": desk.title(entry) }));
     let show: Vec<Value> = show.collect();
-    let shown = Change {
-        few: None,
-        starts: None,
-        ends: None,
-        ..change.clone()
-    };
-    state.looks.keep(&user.0.user_id, &site, shown);
-    Ok(Json(json!({
+    let answer = json!({
         "reach": stand.reach, "of": stand.has.len(), "names": stand.names, "own": stand.own,
         "own_count": stand.own_count, "keeps": keeps(&change.act), "show": show,
         "lacks": lacks, "unknown": unknown, "page": page,
         "nowhere": nowhere,
-    })))
+    });
+    Ok((answer, change))
+}
+
+/// What a change would do, for whoever is about to make it.
+pub(super) async fn check(
+    State(state): State<AppState>,
+    Extension(user): Extension<AuthUser>,
+    Part(reach): Part,
+    Path(site): Path<String>,
+    Wire(mut body): Wire<New>,
+) -> Res<Json<Value>> {
+    head_only(&reach)?;
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let desk = Desk::open(&mut conn, &site).await?;
+    body.check_in(&mut conn, &site, &desk).await?;
+    let (mut answer, change) = look_in(&mut conn, &site, &desk, &reach, body).await?;
+    answer["review"] = json!(approvals::required(&mut conn, &site).await?);
+    let shown = Change {
+        few: None,
+        starts: None,
+        ends: None,
+        ..change
+    };
+    state.looks.keep(&user.0.user_id, &site, shown);
+    Ok(Json(answer))
 }
 
 /// The page of a location with the change that this person looks at.
@@ -569,14 +593,17 @@ pub(super) async fn look(
 ) -> Res<impl IntoResponse> {
     head_only(&reach)?;
     let change = state.looks.of(&user.0.user_id, &site);
-    let change = change.ok_or_else(ApiError::not_found)?;
+    let instead = Instead {
+        change: Some(change.ok_or_else(ApiError::not_found)?),
+        ..Instead::default()
+    };
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     let desk = Desk::open(&mut conn, &site).await?;
     let item = gesso_db::items::get_in(&mut conn, &item).await?;
     let item = item.filter(|item| item.collection_id == desk.collection.id);
     let item = item.ok_or_else(ApiError::not_found)?;
     drop(conn);
-    crate::publish::with_change(&state, &item.id, change).await
+    crate::publish::with_change(&state, &Target::item(&item.id), instead).await
 }
 
 pub(super) async fn create(
@@ -619,35 +646,21 @@ async fn write(
     bypass: &Bypass,
     site: &str,
     id: Option<&str>,
-    mut body: New,
+    body: New,
 ) -> Res<Value> {
     user.require(gesso_core::roles::Permission::Publish)?;
     head_only(&user.0.reach())?;
     let mut tx = user.begin(&state.pool).await?;
     let desk = Desk::open(&mut tx, site).await?;
-    body.check_in(&mut tx, site, &desk).await?;
-    if !body.as_it_is {
-        values::refuse_unknown(&desk, &body.act)?;
+    let known = id.map(str::to_owned);
+    let id = known.clone().unwrap_or_else(new_id);
+    let actor = Actor::of(user, ip);
+    let kept = save_in(&mut tx, actor, actor.user, (site, &id), &desk, body);
+    let (change, about) = kept.await?;
+    if known.is_some() && about != SAVED {
+        return Err(ApiError::not_found().into());
     }
-    let change = match id {
-        Some(id) => {
-            let old = locations::change_in(&mut tx, site, id).await?;
-            let old = old.filter(|old| old.back_at.is_none());
-            let old = old.ok_or_else(ApiError::not_found)?;
-            body.into_change(old.id, old.created_by, old.created_at)
-        }
-        None => body.into_change(new_id(), Some(user.0.user_id.clone()), gesso_db::now_ms()),
-    };
-    let about = if id.is_some() {
-        "location.change.save"
-    } else {
-        "location.change"
-    };
-    bypass.live(&mut tx, user, site, &change.id, about).await?;
-    locations::save_change_in(&mut tx, site, &change).await?;
-    let by = Some(user.0.user_id.as_str());
-    let title = Some(change.title.as_str());
-    audit::record(&mut *tx, about, by, Some(&change.id), Some(ip), title).await?;
+    bypass.live(&mut tx, user, site, &id, about).await?;
     let all = desk.entries(&mut tx, &user.0.reach()).await?;
     let setup = locations::setup_in(&mut tx, site)
         .await?
@@ -663,6 +676,41 @@ async fn write(
     Ok(json!({ "change": change, "staticExport": online }))
 }
 
+const SAVED: &str = "location.change.save";
+
+/// Keep a change under this id: a new one, or one that is there already. Says
+/// which of the two it was. `writer` is whoever thought of it.
+pub(super) async fn save_in(
+    conn: &mut SqliteConnection,
+    actor: Actor<'_>,
+    writer: &str,
+    (site, id): (&str, &str),
+    desk: &Desk,
+    mut body: New,
+) -> Res<(Change, &'static str)> {
+    body.check_in(conn, site, desk).await?;
+    if !body.as_it_is {
+        values::refuse_unknown(desk, &body.act)?;
+    }
+    let (change, about) = match locations::change_in(conn, site, id).await? {
+        Some(old) if old.back_at.is_some() => return Err(ApiError::not_found().into()),
+        Some(old) => {
+            let change = body.into_change(old.id, old.created_by, old.created_at);
+            (change, SAVED)
+        }
+        None => {
+            let (id, by) = (id.to_owned(), Some(writer.to_owned()));
+            let change = body.into_change(id, by, gesso_db::now_ms());
+            (change, "location.change")
+        }
+    };
+    locations::save_change_in(conn, site, &change).await?;
+    let title = Some(change.title.as_str());
+    let by = Some(actor.user);
+    audit::record(conn, about, by, Some(&change.id), actor.ip, title).await?;
+    Ok((change, about))
+}
+
 /// Take a change back everywhere. The values of the locations never changed.
 pub(super) async fn take_back(
     State(state): State<AppState>,
@@ -675,35 +723,38 @@ pub(super) async fn take_back(
     head_only(&user.0.reach())?;
     let mut tx = user.begin(&state.pool).await?;
     Desk::open(&mut tx, &site).await?;
-    let change = locations::change_in(&mut tx, &site, &id).await?;
-    let mut change = change.ok_or_else(ApiError::not_found)?;
     let about = "location.change.back";
     bypass.live(&mut tx, &user, &site, &id, about).await?;
-    change.back_at.get_or_insert_with(gesso_db::now_ms);
-    locations::save_change_in(&mut tx, &site, &change).await?;
     let ip = ip.to_string();
-    let by = Some(user.0.user_id.as_str());
-    audit::record(
-        &mut *tx,
-        about,
-        by,
-        Some(&id),
-        Some(&ip),
-        Some(&change.title),
-    )
-    .await?;
+    back_in(&mut tx, Actor::of(&user, &ip), &site, &id).await?;
     let owed = owe(&state);
     tx.commit().await.map_err(DbError::from)?;
     Ok(Json(json!({ "staticExport": owed.pay().await })))
 }
 
+pub(super) async fn back_in(
+    conn: &mut SqliteConnection,
+    actor: Actor<'_>,
+    site: &str,
+    id: &str,
+) -> Res<()> {
+    let change = locations::change_in(conn, site, id).await?;
+    let mut change = change.ok_or_else(ApiError::not_found)?;
+    change.back_at.get_or_insert_with(gesso_db::now_ms);
+    locations::save_change_in(conn, site, &change).await?;
+    let (by, title) = (Some(actor.user), Some(change.title.as_str()));
+    let about = "location.change.back";
+    audit::record(conn, about, by, Some(id), actor.ip, title).await?;
+    Ok(())
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Few {
-    few: BTreeSet<String>,
+pub(crate) struct Few {
+    pub(super) few: BTreeSet<String>,
     /// What the checks of the layout said, as they name it.
     #[serde(default)]
-    seen: Option<String>,
+    pub(super) seen: Option<String>,
 }
 
 impl WireBody for Few {
@@ -732,28 +783,61 @@ pub(super) async fn try_first(
     head_only(&user.0.reach())?;
     let mut tx = user.begin(&state.pool).await?;
     let desk = Desk::open(&mut tx, &site).await?;
-    let page = desk.collection.template_page_id.as_deref();
-    let page = page.ok_or_else(|| ApiError::conflict("The locations have no layout yet."))?;
+    let page = layout_of(&desk)?;
     let about = "location.trial";
     bypass.live(&mut tx, &user, &site, page, about).await?;
-    // Visitors of these locations get the draft, so it is asked about like one
-    // that goes online for everybody.
-    let facts = Facts::of(&mut tx, &Target::page(page)).await?;
-    let shown = Shown {
-        user: &user,
-        about: &facts,
-        seen: body.seen.as_deref(),
-    };
-    shown.not_moved(&mut tx).await?;
-    shown.clear(&mut tx, false).await?;
-    let by = Some(user.0.user_id.as_str());
-    locations::set_trial_in(&mut tx, &desk.collection.id, page, &body.few, by).await?;
+    may_try(&mut tx, &user, page, body.seen.as_deref()).await?;
     let ip = ip.to_string();
-    let count = format!("{} locations", body.few.len());
-    audit::record(&mut *tx, about, by, Some(page), Some(&ip), Some(&count)).await?;
+    try_in(&mut tx, Actor::of(&user, &ip), &desk, &body.few).await?;
     let owed = owe(&state);
     tx.commit().await.map_err(DbError::from)?;
     Ok(Json(json!({ "staticExport": owed.pay().await })))
+}
+
+pub(super) fn layout_of(desk: &Desk) -> Res<&str> {
+    let page = desk.collection.template_page_id.as_deref();
+    Ok(page.ok_or_else(|| ApiError::conflict("The locations have no layout yet."))?)
+}
+
+/// Visitors of these locations get the draft, so it is asked about like one
+/// that goes online for everybody.
+pub(super) async fn may_try(
+    conn: &mut SqliteConnection,
+    user: &AuthUser,
+    page: &str,
+    seen: Option<&str>,
+) -> Res<()> {
+    let facts = Facts::of(conn, &Target::page(page)).await?;
+    let shown = Shown {
+        user,
+        about: &facts,
+        seen,
+    };
+    shown.not_moved(conn).await?;
+    shown.clear(conn, false).await.map(drop)
+}
+
+pub(super) async fn try_in(
+    conn: &mut SqliteConnection,
+    actor: Actor<'_>,
+    desk: &Desk,
+    few: &BTreeSet<String>,
+) -> Res<()> {
+    let page = layout_of(desk)?;
+    let by = Some(actor.user);
+    locations::set_trial_in(conn, &desk.collection.id, page, few, by).await?;
+    let count = format!("{} locations", few.len());
+    let about = "location.trial";
+    audit::record(conn, about, by, Some(page), actor.ip, Some(&count)).await?;
+    Ok(())
+}
+
+pub(super) async fn stop_in(conn: &mut SqliteConnection, actor: Actor<'_>, desk: &Desk) -> Res<()> {
+    let id = desk.collection.id.as_str();
+    locations::end_trial_in(conn, id).await?;
+    let about = "location.trial.end";
+    audit::record(conn, about, Some(actor.user), Some(id), actor.ip, None).await?;
+    Ok(())
 }
 
 pub(super) async fn end_trial(
@@ -770,10 +854,8 @@ pub(super) async fn end_trial(
     let about = "location.trial.end";
     let id = desk.collection.id.as_str();
     bypass.live(&mut tx, &user, &site, id, about).await?;
-    locations::end_trial_in(&mut tx, id).await?;
     let ip = ip.to_string();
-    let by = Some(user.0.user_id.as_str());
-    audit::record(&mut *tx, about, by, Some(id), Some(&ip), None).await?;
+    stop_in(&mut tx, Actor::of(&user, &ip), &desk).await?;
     let owed = owe(&state);
     tx.commit().await.map_err(DbError::from)?;
     Ok(Json(json!({ "staticExport": owed.pay().await })))
