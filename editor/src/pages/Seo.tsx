@@ -79,12 +79,12 @@ export function buildChecks(page: Page, pages: Page[], { headings, missingAlt }:
 }
 
 function Settings({ id, writer, onSaved }: { id: string; writer: boolean; onSaved: () => void }) {
-  const [Panel, mount] = useState<typeof import('./Metadata').Metadata>();
+  const [Panel, mount] = useState<typeof import('./Google').Metadata>();
   const [failed, fail] = useState(false);
   useEffect(() => {
     // Not `new URL(…, import.meta.url)`; see Analytics.tsx.
     const url = './metadata.js';
-    const module = import.meta.env.DEV ? import('./Metadata') : import(/* @vite-ignore */ url);
+    const module = import.meta.env.DEV ? import('./Google') : import(/* @vite-ignore */ url);
     module.then((m) => mount(() => m.Metadata)).catch(() => fail(true));
   }, []);
   if (failed) return <LoadError retry={startAgain}>{t('pages.Seo.reload_the_editor_to_open')}</LoadError>;
