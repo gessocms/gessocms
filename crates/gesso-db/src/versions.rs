@@ -962,6 +962,24 @@ pub async fn restore_some(
     bring_back(pool, asked, some, base, actor, ip).await
 }
 
+/// Who wrote right after a version that they did not choose, when that is not
+/// its author.
+async fn decided_in(
+    conn: &mut SqliteConnection,
+    version: &Version,
+) -> Result<Option<String>, DbError> {
+    let who: Option<Option<String>> = sqlx::query_scalar(
+        "SELECT actor FROM edits WHERE target_id = ? AND at >= ? ORDER BY revision LIMIT 1",
+    )
+    .bind(&version.target_id)
+    .bind(version.created_at)
+    .fetch_optional(conn)
+    .await?;
+    Ok(who
+        .flatten()
+        .filter(|who| version.author_id.as_ref() != Some(who)))
+}
+
 type What<'a> = (
     &'a str,
     &'a Target,
@@ -999,8 +1017,17 @@ async fn bring_back(
     let doc = Doc::get_in_site(&mut tx, site_id, target)
         .await?
         .ok_or(DbError::NotFound)?;
-    // Edits that were never published are nowhere else.
-    safety_in(&mut tx, site_id, target, actor, BEFORE_RESTORE).await?;
+    // Edits that were never published are nowhere else. Whoever decided against
+    // these words hears that they are back, as their author heard of it.
+    let decider = match version.name == NOT_CHOSEN && version.author_id.as_deref() == actor {
+        true => decided_in(&mut tx, &version).await?,
+        false => None,
+    };
+    let (by, name) = match decider.as_deref() {
+        Some(by) => (Some(by), NOT_CHOSEN),
+        None => (actor, BEFORE_RESTORE),
+    };
+    safety_in(&mut tx, site_id, target, by, name).await?;
     let authors = authors_of(&mut tx, &version).await?;
     let mut old = doc.clone();
     old.load_in(&mut tx, version.snapshot).await?;
