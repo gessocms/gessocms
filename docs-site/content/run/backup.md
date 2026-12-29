@@ -185,4 +185,4 @@ The database is not a substitute for the media folder. Rows without files are br
 
 A nightly backup is a small archive of the database and a list. The pictures are in `backups/files`, one of each. Where the file system can do that, they are hard links to those in `media/`, which take no space until the picture is deleted. Otherwise they are copies. To copy these backups with a tool such as `rsync`, take the whole folder `backups`, with `files` in it.
 
-The editor keeps the newest 20 backups that people make there. `GESSO_BACKUPS_KEEP` changes that number. **Settings → Backups** lists only those made there, and `gesso backup --keep` counts only those made with `--dir`, so neither removes a file of the other. Those of the night are counted apart from both.
+The editor keeps the newest 20 backups that people make there. `GESSO_BACKUPS_KEEP` changes that number. **Settings → Backups** lists these and those of the night, and `gesso backup --keep` counts only those made with `--dir`, so neither removes a file of the other. Those of the night are counted apart.
