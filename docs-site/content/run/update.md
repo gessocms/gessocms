@@ -9,7 +9,25 @@ group = "Every site"
 1. **Make a [backup](@/run/backup.md)**
 2. **Read the changes**
    [CHANGELOG.md](https://github.com/gessocms/gessocms/blob/main/CHANGELOG.md) says what is different and what you have to do. Your site is from 21 December 2026 or older? Then [pages look a little different](#from-the-first-public-version) afterwards.
-3. **Get the new version and build it**
+3. **Get the new version**
+   The way you got the old one. With the installer:
+
+<!-- not run: downloads from GitHub -->
+```sh
+curl -fsSL https://gessocms.com/install.sh | sh
+```
+
+With Docker Compose:
+
+<!-- not run: downloads the image and starts containers -->
+```sh
+git pull
+docker pull ghcr.io/gessocms/gessocms:latest
+docker tag ghcr.io/gessocms/gessocms:latest gesso:latest
+docker compose -f deploy/docker-compose.yml up -d
+```
+
+From the source:
 
 <!-- not run: fetches from GitHub and builds the whole program -->
 ```sh
@@ -18,17 +36,9 @@ git pull
 cargo build --release --locked -p gesso
 ```
 
-With Docker Compose:
-
-<!-- not run: builds and starts containers -->
-```sh
-git pull
-docker compose -f deploy/docker-compose.yml build
-docker compose -f deploy/docker-compose.yml up -d
-```
-
+   On Windows, download the new program and put it in the place of the old one.
    `deploy/.env` with your secrets stays as it is. Do not make a new one: a new `GESSO_SECRET` cannot read the passwords and keys that are stored.
-   Building needs as much memory as the first time: see [What building needs](@/run/install.md#what-building-needs). Did you build the image on another computer? Then [do that again](@/run/internet.md#a-small-server).
+   Building from the source needs as much memory as the first time: see [What building needs](@/run/install.md#what-building-needs). Did you build the image on another computer? Then [do that again](@/run/internet.md#a-small-server).
 
 4. **Stop the old one and start the new one**
    Gesso copies the database to `backups`, brings it to the new version and builds the website again. Visitors see the old pages until the new ones are ready.
@@ -37,7 +47,7 @@ docker compose -f deploy/docker-compose.yml up -d
 
 ## Hear of a new version
 
-Security fixes come only in the newest version, so somebody has to know when there is one. There is no release of Gesso yet. Choose one of these today, and you hear of the first one too:
+Security fixes come only in the newest version, so somebody has to know when there is one. Choose one of these:
 
 - **Let Gesso look.** Open **Settings**, then **Backups**, and switch on **Look for a new version once a day**. Only an owner can do that, and it is off until then. When there is a newer version, a note stands on **Home** for people who may change the settings, and it says whether the version fixes a security problem. `/healthz/details` reports such a fix as well, see [What the answer says](@/run/monitor.md#what-the-answer-says).
 - **Use a feed reader.** The address is `https://github.com/gessocms/gessocms/releases.atom`. It is the same list.

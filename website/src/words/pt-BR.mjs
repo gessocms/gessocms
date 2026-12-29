@@ -11,6 +11,7 @@ export default {
   headline: 'Clique no seu site. {Mude.}',
   lead: 'O Gesso é um programa livre e de código aberto para fazer e manter o seu site. Você edita a própria página.',
   installGesso: 'Instalar o Gesso', build: 'Compilar do código-fonte', demo: 'Experimentar', readDocs: 'Ler a documentação',
+  early: 'A versão 0.1 é inicial: ninguém de fora testou a segurança dela ainda. A documentação está em inglês.',
   noRelease: 'Ainda não há uma versão pronta. A primeira está a caminho. A documentação está em inglês.',
   editAlt: 'O editor do Gesso com a página de uma floricultura. O preço de dez rosas está selecionado e agora diz 15 euros. Acima da página está escrito que as alterações não foram publicadas.',
   editCaption: 'Rosa aumenta um preço. Os visitantes veem o antigo até ela publicar. Nas imagens o editor está em inglês; ele também fala português.',

@@ -36,14 +36,15 @@ fn the_docs_show_the_files_as_they_are() {
     assert_eq!(shown(page, "caddy"), [body("deploy/Caddyfile")]);
 }
 
-/// Until there is a release, nobody can fetch an image: what is run is what was built.
+/// What is run is what was fetched, and the file for Compose finds it under its name.
 #[test]
-fn an_image_that_the_docs_run_is_one_that_they_build() {
+fn an_image_that_the_docs_run_is_one_that_they_fetch() {
     let blocks = shown("run/install.md", "sh");
-    let built = blocks
+    let fetched = blocks
         .iter()
-        .find_map(|block| block.strip_prefix("docker build -t "));
-    let name = built.unwrap().split_whitespace().next().unwrap();
+        .find_map(|block| block.strip_prefix("docker pull "));
+    let name = fetched.unwrap().trim();
+    assert_eq!(name, "ghcr.io/gessocms/gessocms:latest");
     let runs: Vec<&String> = blocks
         .iter()
         .filter(|block| block.starts_with("docker run "))
@@ -52,8 +53,12 @@ fn an_image_that_the_docs_run_is_one_that_they_build() {
     for run in runs {
         assert_eq!(run.split_whitespace().last(), Some(name), "{run}");
     }
-    let compose = read("deploy/docker-compose.yml");
-    assert!(compose.contains(&format!("\n    image: {name}:latest\n")));
+    assert!(read("deploy/docker-compose.yml").contains("\n    image: gesso:latest\n"));
+    for page in ["run/internet.md", "run/update.md"] {
+        let steps = shown(page, "sh").concat();
+        let way = format!("docker pull {name}\ndocker tag {name} gesso:latest\ndocker compose ");
+        assert!(steps.contains(&way), "{page}");
+    }
 }
 
 /// The image and every file for a host keep to what `deploy/README.md` and the page

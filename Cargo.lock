@@ -1182,7 +1182,7 @@ dependencies = [
 
 [[package]]
 name = "gesso"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "gesso-db",
  "gesso-server",
@@ -1196,7 +1196,7 @@ dependencies = [
 
 [[package]]
 name = "gesso-addon"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1204,7 +1204,7 @@ dependencies = [
 
 [[package]]
 name = "gesso-core"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "getrandom 0.4.4",
  "jiff-tzdb",
@@ -1218,7 +1218,7 @@ dependencies = [
 
 [[package]]
 name = "gesso-db"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "futures-util",
@@ -1235,7 +1235,7 @@ dependencies = [
 
 [[package]]
 name = "gesso-pictures"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "image",
  "png",
@@ -1245,7 +1245,7 @@ dependencies = [
 
 [[package]]
 name = "gesso-render"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "criterion",
@@ -1262,7 +1262,7 @@ dependencies = [
 
 [[package]]
 name = "gesso-server"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "argon2",
  "async-graphql",

@@ -24,7 +24,18 @@ if [[ -z "${text//[[:space:]]/}" ]]; then
   echo "CHANGELOG.md has no section for ${version}" >&2
   exit 1
 fi
-printf '%s\n' "$text"
+# On the page of a release every line break shows, so a paragraph becomes one
+# line. A link into the repository leads to the file as it was at this tag.
+printf '%s\n' "$text" | awk '
+  function out() { if (line != "") print line; line = "" }
+  /^```/ { out(); code = !code; print; next }
+  code { print; next }
+  /^[[:space:]]*$/ { out(); print ""; next }
+  /^(#|\|)/ { out(); print; next }
+  /^[[:space:]]*([-*]|[0-9]+\.) / { out(); line = $0; next }
+  { sub(/^[[:space:]]+/, ""); line = line == "" ? $0 : line " " $0 }
+  END { out() }
+' | sed -E "s#\]\(([A-Za-z][A-Za-z0-9._/-]*(\#[^)]*)?)\)#](https://github.com/gessocms/gessocms/blob/v${version}/\1)#g"
 cat <<EOF
 
 ### Check what you downloaded

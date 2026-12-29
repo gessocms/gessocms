@@ -605,7 +605,7 @@ mod tests {
     #[test]
     fn version_flag_is_defined() {
         let err = Config::try_parse_from(["gesso", "--version"]).unwrap_err();
-        assert!(err.to_string().contains("0.0.1"));
+        assert!(err.to_string().contains(env!("CARGO_PKG_VERSION")));
     }
 
     #[test]

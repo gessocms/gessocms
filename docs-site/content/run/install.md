@@ -8,24 +8,22 @@ caption = "The first account is the owner of the site."
 group = "Every site"
 +++
 
-There is no release yet. Until there is one, you build Gesso from its source, and the first build takes minutes and more than 8 GB of memory: see [What building needs](#what-building-needs). You need [Rust](https://rustup.rs) and [Node 24](https://nodejs.org).
+On Linux and macOS. For Windows and for Docker, see [Windows](#windows) and [With Docker](#with-docker).
 
-1. **Get the source and build it**
+1. **Get Gesso**
+   This puts the program into `~/.local/bin`. [What the installer does](#what-the-installer-does) says what it checks.
 
-<!-- not run: clones from GitHub and builds the whole program; the CI job "docker" builds the same way -->
+<!-- not run: downloads from GitHub -->
 ```sh
-git clone https://github.com/gessocms/gessocms
-cd gessocms
-(cd editor && npm ci && npm run build)
-cargo build --release --locked -p gesso
+curl -fsSL https://gessocms.com/install.sh | sh
 ```
 
 2. **Start it**
-   It keeps everything in the folder `data` beside it.
+   It keeps everything in a folder `data`, in the folder that you start it from.
 
-<!-- keeps running -->
+<!-- not run: the installer puts it there -->
 ```sh
-./target/release/gesso
+~/.local/bin/gesso
 ```
 
 3. **Open `http://localhost:4848`**
@@ -56,6 +54,25 @@ Press Ctrl+C in the terminal to stop. Start it with the same command in the same
 
 More messages and what they mean: [When something does not work](@/run/troubleshooting.md).
 
+## Build it from the source
+
+You need [Rust](https://rustup.rs) and [Node 24](https://nodejs.org). The first build takes minutes and more than 8 GB of memory.
+
+<!-- not run: clones from GitHub and builds the whole program; the CI job "docker" builds the same way -->
+```sh
+git clone https://github.com/gessocms/gessocms
+cd gessocms
+(cd editor && npm ci && npm run build)
+cargo build --release --locked -p gesso
+```
+
+Then start it:
+
+<!-- keeps running -->
+```sh
+./target/release/gesso
+```
+
 ## What building needs
 
 Building needs far more than running. The last step joins the whole program at once, so that it gets small. With less memory, `deploy/lean.toml` builds the same program in smaller steps, and it gets larger:
@@ -65,7 +82,7 @@ Building needs far more than running. The last step joins the whole program at o
 cargo build --config deploy/lean.toml --release --locked -p gesso
 ```
 
-For the image, that is `docker build -t gesso --build-arg LEAN_BUILD=1 .`, or `LEAN_BUILD=1` in `deploy/.env` for Docker Compose.
+`docker build -t gesso .` builds the image. With less memory, that is `docker build -t gesso --build-arg LEAN_BUILD=1 .`, or `LEAN_BUILD=1` in `deploy/.env` for Docker Compose.
 
 Measured on December 26, 2026 with Gesso 0.0.1 on an Apple M5, compiling the program in a container without swap:
 
@@ -83,21 +100,21 @@ The files of the build take 1.5 GiB in a container. With Rust, Node and the pack
 - **`signal: 9`, `SIGKILL` or `Killed`** in the output means that the memory was not enough. Docker Desktop gives containers only a part of what the computer has: raise it under **Settings → Resources**, or use the smaller build.
 - **On a server with 4 GB or less** nothing here helps. Build on another computer and send the result, see [A small server](@/run/internet.md#a-small-server).
 
-## When there is a release
+## Windows
 
-`install.sh` detects Linux or macOS (`x86_64` or `aarch64`), downloads that asset, and checks its SHA-256 against `SHA256SUMS` from the same tag. It installs to `~/.local/bin/gesso` unless you set `GESSO_INSTALL_DIR`. Pin a tag with `GESSO_VERSION=v1.0.0`. The new binary must run on your computer before it replaces the old one.
+Download `gesso-x86_64-pc-windows-msvc.exe` from the [newest release](https://github.com/gessocms/gessocms/releases/latest), check it against `SHA256SUMS`, and start it in a folder of its own. Windows warns about it, because it has no certificate from Microsoft.
+
+## What the installer does
+
+`install.sh` detects Linux or macOS (`x86_64` or `aarch64`), downloads the program for it, and checks its SHA-256 against `SHA256SUMS` from the same release. It installs to `~/.local/bin/gesso` unless you set `GESSO_INSTALL_DIR`. Pin a release with `GESSO_VERSION=v0.1.0`. The new program must run on your computer before it replaces the old one.
 
 A newer Gesso that is there already stays: an older one does not open a site that a newer one has changed. To install the older one anyway, name it with `GESSO_VERSION`, and see [going back](@/run/backup.md).
 
 With [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) on your computer, the installer also checks that the checksums were signed by the release workflow of this repository. `GESSO_REQUIRE_SIGNATURE=1` makes it stop when it cannot check that. To read the script before you run it, download it first.
 
-Windows: download `gesso-x86_64-pc-windows-msvc.exe` from the [releases](https://github.com/gessocms/gessocms/releases) page and check it against `SHA256SUMS`.
-
-The way to get it will then stand here. The installer, `install.sh`, is in the source for you to read.
-
 ### Check a download
 
-<!-- not run: there is no release yet -->
+<!-- not run: needs the files of a release -->
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
 gh attestation verify gesso-x86_64-unknown-linux-musl --repo gessocms/gessocms
@@ -112,14 +129,12 @@ Each release contains a formula, `gesso.rb`, with the checksums of its files. It
 
 ## With Docker
 
-Build the image from the source, which gives it the name `gesso` on your computer. When there is a release, `ghcr.io/gessocms/gessocms` has it ready.
-
-<!-- not run: the CI job "image" builds it -->
+<!-- not run: downloads the image -->
 ```sh
-docker build -t gesso .
+docker pull ghcr.io/gessocms/gessocms:latest
 ```
 
-Run what you built with a read-only root filesystem. Only `/data` is writable:
+Run it with a read-only root filesystem. Only `/data` is writable:
 
 <!-- not run: starts a container -->
 ```sh
@@ -128,7 +143,7 @@ docker run --read-only \
   --security-opt no-new-privileges \
   --mount type=volume,src=gesso-data,dst=/data \
   -p 127.0.0.1:4848:4848 \
-  gesso
+  ghcr.io/gessocms/gessocms:latest
 ```
 
 Then open `http://localhost:4848`. `/healthz` returns `ok`. The image HEALTHCHECK runs `gesso --healthcheck`, which probes that same route on loopback. Saved passwords and API keys are encrypted with `GESSO_SECRET`, or with a key generated in the data directory when you do not set one. Copy-paste Compose and reverse-proxy recipes live in [`deploy/`](https://github.com/gessocms/gessocms/tree/main/deploy).
@@ -146,7 +161,7 @@ For a server, use Docker Compose as in [Put your site on the internet](@/run/int
 
 `deploy/gesso.service` starts Gesso with the server, as a user of its own that may write to `/var/lib/gesso` and nowhere else, and starts it again if it stops by itself. Nobody has tried this file on a server yet: if something is wrong with it, [say so](https://github.com/gessocms/gessocms/issues).
 
-You need a server with systemd, the program built for its kind of processor, and a web server in front with https. Run these commands in the folder of the source:
+You need a server with systemd, the program built for its kind of processor, and a web server in front with https. Get the [source](https://github.com/gessocms/gessocms) for the files in `deploy/`, and run these commands in its folder. Did you use the installer? Then the program is `~/.local/bin/gesso` and not `target/release/gesso`:
 
 <!-- not run: needs a Linux server with systemd -->
 ```sh

@@ -13,7 +13,7 @@ Written by the people who make Gesso, on December 26, 2026, about WordPress as i
 - you need a shop, bookings, courses or memberships. WordPress has [plugins](https://wordpress.org/plugins/) for that, and Gesso has nothing like it.
 - you depend on a plugin or theme that you cannot do without.
 - you want to hire somebody who knows it already.
-- you want a version that has been in use for years. Gesso has no release yet.
+- you want a version that has been in use for years. The first release of Gesso came out in December 2026.
 - you want it hosted for you. Many hosts offer WordPress. Gesso you run yourself.
 
 ## Look at Gesso if

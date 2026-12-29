@@ -13,7 +13,7 @@ Written by the people who make Gesso, on December 26, 2026, about Ghost as its o
 - you send newsletters, or readers pay you. [Ghost is made for that](https://github.com/TryGhost/Ghost), and Gesso has neither.
 - your readers sign in or comment.
 - your posts should be followed from the [open social web](https://ghost.org/changelog/6/).
-- you want it hosted by the people who make it, or a version that has been in use for years. Gesso has no release yet.
+- you want it hosted by the people who make it, or a version that has been in use for years. The first release of Gesso came out in December 2026.
 
 ## Look at Gesso if
 

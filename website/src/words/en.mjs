@@ -11,6 +11,7 @@ export default {
   headline: 'Click your website. {Change it.}',
   lead: 'Gesso is a free, open-source program for making and running your website. You edit the page itself.',
   installGesso: 'Install Gesso', build: 'Build from source', demo: 'Try the demo', readDocs: 'Read the docs',
+  early: 'Version 0.1 is an early one: nobody from outside has tested its security yet.',
   noRelease: 'No release yet. The first one is coming.',
   editAlt: 'The Gesso editor with the page of a flower shop. The price of ten roses is selected and now says 15 euros. Above the page it says that changes are not published.',
   editCaption: 'Rosa raises a price. Her visitors still see the old one until she publishes.',

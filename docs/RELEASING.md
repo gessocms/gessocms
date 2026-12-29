@@ -1,7 +1,7 @@
 # Releases
 
-Nothing here has been done yet: there is no tag, no image and no Homebrew tap.
-This file says how the first release works and what the version numbers mean.
+This file says how a release is made and what the version numbers mean. There is
+no Homebrew tap yet.
 
 ## Version numbers
 
@@ -91,8 +91,8 @@ Tags, releases and images are published by the maintainer only.
    by it: `https://github.com/gessocms/gessocms/releases.atom`. The check does not
    show pre-releases. Its address comes from `repository` in `Cargo.toml`.
 3. `bash .github/scripts/check-release.sh`
-4. After the merge, tag that commit: `git tag -s v0.1.0 && git push origin v0.1.0`.
-   A commit that is not on `main` is refused.
+4. After the merge, tag that commit: `git tag -a v0.1.0 -m "Gesso 0.1.0" && git push origin v0.1.0`.
+   With a key for signing, `-s` in place of `-a`. A commit that is not on `main` is refused.
 5. When the files are built, look at them in the summary of the run, then
    approve the environment `release`. Two jobs wait for it: one signs and
    publishes the files, the other one the image.
@@ -149,9 +149,6 @@ you to look: delete a release that nobody has used yet, and run the job again.
 - Upload `assets/brand/avatar-light.png` or `avatar-dark.png` as the picture of
   the accounts, and `assets/brand/og.png` as the social preview of the
   repository.
-- Put the way to get a release first in `docs-site/content/run/install.md`,
-  `run/internet.md` and `run/update.md`, and remove "There is no release yet" and the
-  sentences in this file and in the changelog that say there is no release.
 
 ## Reproducible builds
 

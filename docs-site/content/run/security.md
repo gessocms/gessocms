@@ -227,7 +227,7 @@ The server key is `GESSO_SECRET` when you set it. Otherwise Gesso creates `{data
 
 **Add-ons are checked twice.** An owner picks a file or gives an address with the SHA-256 the file has to have, sees what it brings, and installs exactly that file. Nothing is loaded without a click, private addresses are refused, and `--addon-hosts` limits where a file may come from. An SHA-256 says that the file is the one its author meant. It does not say that the author means well. What a program gives back is checked as well: it cannot add a script, a form or a frame to a page, and new or changed entries wait for a person. `--no-addon-programs` turns all programs off.
 
-**Signed releases, from the first one on.** There is no release yet. A `v*` tag builds Linux (`x86_64`, `aarch64`), macOS (`aarch64`, `x86_64`) and Windows (`x86_64`) binaries and an image for two architectures. Only a commit of `main` is released, and a program that was published is never replaced. Only the checksums and their signature are, when a system is added to a release later. Every binary is started, backed up and restored on its own system before it is published, the one for Intel Macs through Rosetta. The release workflow signs `SHA256SUMS` and the image, adds attestations of where they were built, and a list of the crates and npm packages that are inside (`gesso.cdx.json`). The standard library of Rust and, on Linux, the C library musl are not in that list. `install.sh` always checks the checksum, which catches a broken download. With [cosign](https://docs.sigstore.dev) installed it also checks the signature, which catches a release somebody replaced. See [Install Gesso](@/run/install.md#check-a-download).
+**Signed releases, from the first one on.** A `v*` tag builds Linux (`x86_64`, `aarch64`), macOS (`aarch64`, `x86_64`) and Windows (`x86_64`) binaries and an image for two architectures. Only a commit of `main` is released, and a program that was published is never replaced. Only the checksums and their signature are, when a system is added to a release later. Every binary is started, backed up and restored on its own system before it is published, the one for Intel Macs through Rosetta. The release workflow signs `SHA256SUMS` and the image, adds attestations of where they were built, and a list of the crates and npm packages that are inside (`gesso.cdx.json`). The standard library of Rust and, on Linux, the C library musl are not in that list. `install.sh` always checks the checksum, which catches a broken download. With [cosign](https://docs.sigstore.dev) installed it also checks the signature, which catches a release somebody replaced. See [Install Gesso](@/run/install.md#check-a-download).
 
 ## Docker hardening
 
@@ -257,7 +257,7 @@ The image `HEALTHCHECK` runs `/gesso --healthcheck` (exec form, no shell). That 
 ## Supply chain
 
 - `Cargo.lock` and `editor/package-lock.json` are committed. CI builds `--locked`.
-- There is no release yet. A tagged one will push binaries, checksums, and `ghcr.io/gessocms/gessocms` for `linux/amd64` and `linux/arm64`.
+- A tagged release publishes binaries, checksums, and `ghcr.io/gessocms/gessocms` for `linux/amd64` and `linux/arm64`.
 - The docs site is static HTML and CSS plus small scripts of its own, for search, copy buttons and the list of pages. CSP allows `'self'` scripts and fonts, plus Cloudflare Web Analytics.
 
 Proxy examples: [Behind Caddy, nginx or a tunnel](@/run/proxy.md). Operations: [Back up and restore](@/run/backup.md).

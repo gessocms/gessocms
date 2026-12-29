@@ -14,8 +14,8 @@
 For your own server: on December 26, 2026, on one computer, `deploy/make-env.sh` was tried, the image was built with `LEAN_BUILD=1`, and `docker-compose.yml` started it. `nginx.conf` was tried there too, with Gesso 0.0.1, nginx 1.30.9 and a certificate made there: the editor and the published site answered on their addresses. The `Caddyfile` has not been tried, and nothing here has been carried out on a real server yet.
 
 The untested files were written from the documentation of each host in December
-2026. They need an image in the registry, and there is none before the first
-release. If you try one, please say how it went in an issue: the host, the date
+2026. They use the image
+`ghcr.io/gessocms/gessocms`. If you try one, please say how it went in an issue: the host, the date
 and what you had to change. Then replace "Nobody yet" with a date and a name.
 
 ## The same everywhere

@@ -73,6 +73,9 @@ test('what does not exist yet is not named', () => {
   assert.match(later, /<a href="https:\/\/demo\.example\/" class="button plain">Try the demo/);
   assert.match(later, /curl -fsSL https:\/\/gessocms\.com\/install\.sh \| sh/);
   assert.match(later, />Install Gesso</);
+  // Said on the first screen, and only of a version that people can get.
+  assert.ok(later.indexOf('Version 0.1 is an early one') < later.indexOf('<figure'));
+  assert.doesNotMatch(now, /early one/);
   assert.doesNotMatch(later, /comes next|[Nn]o release|from source/);
 });
 

@@ -14,7 +14,7 @@ Include what you found, how to reproduce it, the version or commit, and what an 
 
 Security fixes land on `main` and in a new patch release of the newest minor version. Before 1.0 there is no second supported line. See [docs/RELEASING.md](docs/RELEASING.md).
 
-There is no release yet. To hear of the first one and of every fix after it, put this address into a feed reader:
+To hear of every release and every fix, put this address into a feed reader:
 
     https://github.com/gessocms/gessocms/releases.atom
 

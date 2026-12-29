@@ -104,8 +104,8 @@ function hero({ site, t, brush, picture }) {
     <div class="lead">
       <h1>${keep(t.headline)}</h1>
       <p>${t.lead}</p>
-      <p class="buttons"><a class="button" href="#install">${site.install ? t.installGesso : t.build}</a>${site.demo ? link(site.demo, t.demo, ' class="button plain"') : link(site.docs, t.readDocs, ' class="button plain"')}</p>${site.install ? '' : `
-      <p class="note">${t.noRelease}</p>`}
+      <p class="buttons"><a class="button" href="#install">${site.install ? t.installGesso : t.build}</a>${site.demo ? link(site.demo, t.demo, ' class="button plain"') : link(site.docs, t.readDocs, ' class="button plain"')}</p>
+      <p class="note">${site.install ? t.early : t.noRelease}</p>
     </div>
     <div class="brush" aria-hidden="true">${brush}</div>
     <figure>

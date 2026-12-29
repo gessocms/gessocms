@@ -18,7 +18,7 @@ You need a server with Docker and [Caddy](https://caddyserver.com/docs/install),
 For the sites of several clients, do this once and then see [The sites of several clients](@/run/agency.md).
 
 1. **Get the files**
-   On the server, as there is no finished image yet:
+   On the server. They are for Docker Compose and Caddy:
 
 <!-- not run: clones from GitHub -->
 ```sh
@@ -36,13 +36,17 @@ deploy/make-env.sh cms.example.com
 
    This writes `deploy/.env`, which only you can read, and shows two things. Save `GESSO_SECRET` in your password manager: without it, a backup does not give back the saved passwords and keys. Keep the setup token for step 5. The script never replaces the file, and git leaves it out.
 
-3. **Build and start it**
-   Building needs more than 8 GB of memory. With 8 GB, write `LEAN_BUILD=1` into `deploy/.env` first: that took 6 minutes on an Apple M5. Has your server less? Then build on another computer, see [A small server](#a-small-server).
+3. **Get the image and start it**
+   The second command gives it the name that the file for Compose uses.
 
-<!-- not run: starts containers; see "What has been tried" at the end of this page -->
+<!-- not run: downloads the image and starts containers; see "What has been tried" at the end of this page -->
 ```sh
-docker compose -f deploy/docker-compose.yml up --build -d
+docker pull ghcr.io/gessocms/gessocms:latest
+docker tag ghcr.io/gessocms/gessocms:latest gesso:latest
+docker compose -f deploy/docker-compose.yml up -d
 ```
+
+   To build it from the source instead, use `docker compose -f deploy/docker-compose.yml up --build -d`. Building needs more than 8 GB of memory. With 8 GB, write `LEAN_BUILD=1` into `deploy/.env` first: that took 6 minutes on an Apple M5.
 
 4. **Give Caddy your names**
    Put this in `/etc/caddy/Caddyfile` and run `caddy reload --config /etc/caddy/Caddyfile`. Caddy gets the certificates by itself.
@@ -69,9 +73,9 @@ www.example.com {
 
 ## A small server
 
-Gesso runs on a small server, but it cannot be built there. A server with 4 GB of memory or less stops in the middle, also with `LEAN_BUILD=1`. [What building needs](@/run/install.md#what-building-needs) has the numbers.
+Gesso runs on a small server, and the steps above are all it needs. Only building it from the source does not work there. A server with 4 GB of memory or less stops in the middle, also with `LEAN_BUILD=1`. [What building needs](@/run/install.md#what-building-needs) has the numbers.
 
-Build the image on your own computer, in a copy of the source, and send it over:
+For an image of your own, build it on your computer, in a copy of the source, and send it over:
 
 <!-- not run: builds the image and needs a server; the parts were tried on one computer -->
 ```sh
@@ -79,7 +83,7 @@ docker build -t gesso --build-arg LEAN_BUILD=1 .
 docker save gesso | gzip | ssh you@cms.example.com docker load
 ```
 
-Then do steps 1 and 2 on the server, and in step 3 start it without building:
+Then do steps 1 and 2 on the server, and in step 3 only start it:
 
 <!-- not run: starts containers -->
 ```sh

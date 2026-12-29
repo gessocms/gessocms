@@ -294,7 +294,7 @@
   "cli": "/run/settings/#commands",
   "docker": "/run/install/#with-docker",
   "homebrew": "/run/install/#homebrew",
-  "one-line-installer": "/run/install/#when-there-is-a-release"
+  "one-line-installer": "/run/install/#what-the-installer-does"
  },
  "/integrations/": {
   "": "/build/webhooks/",

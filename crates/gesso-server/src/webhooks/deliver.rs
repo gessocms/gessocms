@@ -388,8 +388,9 @@ fn build_request(url: &Url, signed: &Signed<'_>) -> Result<Vec<u8>, DeliverError
         return Err(DeliverError::Io);
     }
     let mut out = format!(
-        "POST {path} HTTP/1.1\r\nHost: {host_header}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\nAccept-Encoding: identity\r\nUser-Agent: GessoCMS/0.0.1\r\n{extra}\r\n",
-        body.len()
+        "POST {path} HTTP/1.1\r\nHost: {host_header}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\nAccept-Encoding: identity\r\nUser-Agent: GessoCMS/{}\r\n{extra}\r\n",
+        body.len(),
+        env!("CARGO_PKG_VERSION")
     )
     .into_bytes();
     out.extend_from_slice(body);

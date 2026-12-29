@@ -35,7 +35,7 @@ curl -fsS -H "Authorization: Bearer $GESSO_METRICS_TOKEN" \
 {
   "ok": false,
   "problems": ["backup"],
-  "version": "0.0.1",
+  "version": "0.1.0",
   "startedAt": 1782900000000,
   "database": { "ok": true, "bytes": 4194304 },
   "disk": { "ok": true, "freeBytes": 21474836480, "totalBytes": 42949672960 },

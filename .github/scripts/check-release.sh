@@ -53,7 +53,14 @@ bash .github/scripts/test-release.sh
 
 echo "== notes"
 version="$(awk -F'"' '/^\[/ { section = $0 } section == "[workspace.package]" && /^version/ { print $2 }' Cargo.toml)"
-bash .github/scripts/release-notes.sh "${version}-check" | grep -q 'gh attestation verify'
+# Of this version, or, when it has no section yet, of what comes next.
+{ bash .github/scripts/release-notes.sh "$version" 2>/dev/null ||
+  bash .github/scripts/release-notes.sh "${version}-check"; } > "$work/notes.md"
+grep -q 'gh attestation verify' "$work/notes.md"
+# A link into the repository would lead nowhere from the page of a release.
+if grep -oE '\]\([^)]*\)' "$work/notes.md" | grep -vE '^\]\((https?:|#)'; then
+  echo "the notes link to a file without its address"; exit 1
+fi
 
 echo "== benchmark scripts"
 if command -v node >/dev/null; then

@@ -10,7 +10,10 @@ not part of this file.
 
 ## [Unreleased]
 
-There is no release yet. This is what the first one will contain.
+## [0.1.0] - 2026-12-29
+
+The first release, and an early one. Nobody from outside has tested its security
+yet, and the [README](README.md#status) lists what else nobody has tried.
 
 ### Before you update
 
@@ -395,9 +398,10 @@ There is no release yet. This is what the first one will contain.
 - Every crate forbids `unsafe` code, the one that reads uploaded pictures too, and
   a test looks at each. The page about security names every request that Gesso
   sends to another server.
-- Releases will be signed, with a list of everything that is inside the
+- Releases are signed, with a list of everything that is inside the
   program. `install.sh` checks the checksum, and the signature when cosign is
   installed. It does not replace a newer Gesso with an older one.
 - Only commits of `main` are released, and published files never change.
 
-[Unreleased]: https://github.com/gessocms/gessocms/commits/main
+[Unreleased]: https://github.com/gessocms/gessocms/compare/v0.1.0...main
+[0.1.0]: https://github.com/gessocms/gessocms/releases/tag/v0.1.0

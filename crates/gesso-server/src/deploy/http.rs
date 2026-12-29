@@ -385,7 +385,11 @@ fn build_request(
         .iter()
         .any(|(name, _)| name.eq_ignore_ascii_case("user-agent"))
     {
-        out.push_str("User-Agent: GessoCMS/0.0.1\r\n");
+        out.push_str(concat!(
+            "User-Agent: GessoCMS/",
+            env!("CARGO_PKG_VERSION"),
+            "\r\n"
+        ));
     }
     let mut has_type = false;
     for (name, value) in headers {

@@ -18,8 +18,10 @@
 
 ## Status
 
-There is no release yet. You can build Gesso from the source and use everything that is described below. Before you rely on it, know what nobody has tried so far:
+Gesso 0.1 is an early version. Everything that is described below is in it. Before you rely on it, know what nobody has tried so far:
 
+- Its security, by somebody from outside. We tested it ourselves, and [SECURITY.md](SECURITY.md) says how to tell us what you find.
+- A real server with a domain. It ran on our own computers and on those of GitHub.
 - Claude and ChatGPT themselves. AI apps were tested with programs that stand in for them.
 - Moving a real website in. The importers were tested with example sites that we wrote ourselves.
 - The [deploy files](deploy/README.md) for Railway, Render, Fly, Coolify and CasaOS.
@@ -66,25 +68,25 @@ Visual site builders are great to design in, but you rent them. Self-hosted CMSs
 
 ## Install
 
-After a tagged GitHub release:
+On Linux and macOS:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/gessocms/gessocms/main/install.sh | sh
 ```
 
-The script picks the Linux or macOS binary for your machine, checks its SHA-256 against `SHA256SUMS`, and installs `gesso` to `~/.local/bin` (or `$GESSO_INSTALL_DIR`). Windows builds are attached to the same release as `gesso-x86_64-pc-windows-msvc.exe`.
+The script picks the Linux or macOS binary for your machine, checks its SHA-256 against `SHA256SUMS`, and installs `gesso` to `~/.local/bin` (or `$GESSO_INSTALL_DIR`). Start it with `~/.local/bin/gesso` and open `http://localhost:4848`. For Windows, `gesso-x86_64-pc-windows-msvc.exe` is on the page of the [release](https://github.com/gessocms/gessocms/releases/latest).
 
-Multi-arch Docker images publish to GHCR on each `v*` tag:
+The Docker image, for x86_64 and arm64:
 
 ```sh
 docker pull ghcr.io/gessocms/gessocms:latest
 ```
 
-Until the first tag, build from source (below).
+How to run it safely, and how to check a download, is in the [docs](https://docs.gessocms.com/run/install/).
 
 ## Run locally
 
-Use Node 24 and the Rust toolchain pinned in this repository. Build the editor first so the server embeds it. The last step takes minutes and more than 8 GB of memory. With less, see [What building needs](https://docs.gessocms.com/run/install/#what-building-needs).
+To build Gesso from its source, use Node 24 and the Rust toolchain pinned in this repository. Build the editor first so the server embeds it. The last step takes minutes and more than 8 GB of memory. With less, see [What building needs](https://docs.gessocms.com/run/install/#what-building-needs).
 
 ```sh
 (cd editor && npm ci && npm run build)
