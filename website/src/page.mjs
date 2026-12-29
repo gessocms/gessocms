@@ -129,7 +129,7 @@ function apps({ site, t, picture }) {
       ${picture('review', t.reviewAlt, { phone: 'phone-review', tablet: 'tablet-review', sizes: '(min-width: 1240px) 1144px, 94vw' })}
       <figcaption>${t.reviewCaption}</figcaption>
     </figure>
-      ${rows([t.never, t.without, ...(site.appsTried ? [] : [t.notTried])])}
+      ${rows([t.never, t.without, t.speaks])}
   </section>`;
   }
   return `<section class="wrap split" id="what">
@@ -167,8 +167,7 @@ const finished = ({ site, t, examples, picture }) => `<section class="wrap" id="
 const moving = ({ site, t }) => `<section class="wrap split" id="moving">
     <div>
       <h2>${keep(t.moving)}</h2>
-      <p>${t.movingLead}</p>${site.movesTried ? '' : `
-      <p>${t.movingTried}</p>`}
+      <p>${t.movingLead}</p>
       ${link(docs(site, 'run/import'), t.movingHow, ' class="more"')}
     </div>
       ${rows(t.moves)}
@@ -234,17 +233,26 @@ function install({ site, t }) {
   </section>`;
 }
 
-/** What the hosted version will cost. It says itself that it is not open yet. */
+/** Who answers for the program, and how to reach them. */
+const stand = ({ site, t }) => `<section class="wrap split" id="promise">
+    <div>
+      <h2>${keep(t.stand)}</h2>
+      <p>${t.standLead}</p>
+      ${link(`${site.repo}/blob/main/docs/ROADMAP.md`, t.standPlan, ' class="more"')}
+    </div>
+      ${rows(t.stands.map((one, i) => row(one, `${site.repo}/${['issues/new/choose', 'blob/main/SECURITY.md'][i]}`)))}
+  </section>`;
+
+/** The first plan is the program itself. Behind the others stands a person who answers mail. */
 const pricing = ({ site, t }) => `<section class="wrap" id="pricing">
     <div class="beside">
       <h2>${keep(t.cloud)}</h2>
       <div><p>${t.cloudLead}</p></div>
     </div>
-    <p class="soon">${linked(t.cloudSoon, site.repo)}</p>
     <ul class="plans">
-      ${t.plans.map(([name, price, per, brings]) => `<li><h3>${name}</h3><p><strong>${price}</strong> ${per}</p><ul>${brings.map((one) => `<li>${one}</li>`).join('')}</ul></li>`).join('\n      ')}
+      ${t.plans.map(([name, price, per, brings], i) => `<li><h3>${name}</h3><p><strong>${price}</strong> ${per}</p><ul>${brings.map((one) => `<li>${one}</li>`).join('')}</ul>${i ? link(`mailto:${site.sales}?subject=Gesso%20${encodeURIComponent(LANGUAGES[0].plans[i][0])}`, t.write, ' class="button plain small"') : link('#install', site.install ? t.installGesso : t.build, ' class="button small"')}</li>`).join('\n      ')}
     </ul>
-      ${rows(t.cloudMore)}
+      ${rows(t.cloudMore.map((one) => row(one, `mailto:${site.sales}`)))}
   </section>`;
 
 export const home = ({ t = LANGUAGES[0], ...more }) => {
@@ -259,6 +267,7 @@ ${top(d)}
   ${moving(d)}
   ${speed(d)}
   ${install(d)}
+  ${stand(d)}
   ${pricing(d)}
 </main>
 ${foot(d)}`;
@@ -286,7 +295,7 @@ export const plain = ({ site }) => `# Gesso
 
 ${site.install ? '' : 'There is no release yet. Until then it is built from source.\n\n'}- [Docs](${site.docs}): how to install, write, publish and move from another system
 - [Install](${docs(site, 'run/install')})
-- [Prices of the hosted version, which is not open yet](${site.url}/#pricing)
+- [Prices: free on your own server, or hosted by us](${site.url}/#pricing)
 - [Moving from WordPress, Ghost, Webflow, files or a feed](${docs(site, 'run/import')})
 - [Connecting AI apps](${docs(site, 'write/claude')})
 - [API](${docs(site, 'build/content-api')})

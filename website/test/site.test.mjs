@@ -95,19 +95,19 @@ test('what does not exist yet is not named', () => {
   assert.match(later, /curl -fsSL https:\/\/gessocms\.com\/install\.sh \| sh/);
   assert.match(later, />Install Gesso</);
   // Said on the first screen, and only of a version that people can get.
-  assert.ok(later.indexOf('Version 0.1 is an early one') < later.indexOf('<figure'));
-  assert.doesNotMatch(now, /early one/);
+  assert.ok(later.indexOf('Ready for your website') < later.indexOf('<figure'));
+  assert.doesNotMatch(now, /Ready for your website/);
   assert.doesNotMatch(later, /comes next|[Nn]o release|from source/);
 });
 
-test('the prices of the hosted version say first that it is not open yet', () => {
+test('the prices are the same in every language, and lead to somebody who answers', () => {
+  const numbers = (one) => JSON.stringify([one.plans, one.cloudMore]).match(/\d[\d.,]*/g).map((text) => text.replace(/\D/g, ''));
   for (const t of LANGUAGES) {
     const html = draw({ t }), part = html.slice(html.indexOf('id="pricing"'));
-    const soon = part.indexOf(t.cloudSoon.split('.')[0]), price = part.indexOf('class="plans"');
-    assert.ok(soon > 0 && soon < price, t.lang);
-    // The same numbers everywhere, however a language writes them.
-    const numbers = (one) => JSON.stringify([one.plans, one.cloudMore]).match(/\d[\d.,]*/g).map((text) => text.replace(/\D/g, ''));
     assert.deepEqual(numbers(t), numbers(LANGUAGES[0]), t.lang);
+    // Free first, with the way to install it. All others are written for.
+    assert.ok(part.indexOf('href="#install"') < part.indexOf(`href="mailto:${site.sales}?subject=Gesso%20Site"`), t.lang);
+    assert.equal(part.split(`href="mailto:${site.sales}`).length - 1, t.plans.length, t.lang);
   }
 });
 
@@ -123,13 +123,6 @@ test('in both positions the page says how to connect an app, what the AI never g
 test('an installer on this website is the file that it serves', () => {
   if (site.install) assert.equal(site.install, `${site.url}/install.sh`);
   assert.match(readFileSync(at('../install.sh'), 'utf8'), /there is no release yet\. Build from source/);
-});
-
-test('what was only tried with stand-ins and examples says so, until it was tried for real', () => {
-  const now = draw({ appsTried: false, movesTried: false });
-  assert.match(now, /not with Claude or ChatGPT themselves/);
-  assert.match(now, /example sites that we wrote ourselves/);
-  assert.doesNotMatch(draw({ appsTried: true, movesTried: true }), /Not tried yet|example sites/);
 });
 
 test('the installer puts gesso where the second command looks for it', () => {

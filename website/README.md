@@ -39,12 +39,10 @@ The page does not name what does not exist yet. `data/site.json` turns it on:
 - `demo`: the address of the public demo. The button **Try the demo** then takes the place of **Read the docs**.
 - `install`: the address of the installer. The buttons then say **Install**, and the commands change from building the source to the installer. Set it to `https://gessocms.com/install.sh` when a release is out. The website serves `install.sh` of this repository there from its first deploy; until a release is out the script says so and installs nothing.
 - `suggestions`: `true` when AI apps can suggest changes. Until then the page leads with the AI of the editor. Take the pictures again first: the script then also takes `review` and `phone-review`, and the build stops without them.
-- `appsTried`: `true` when Claude and ChatGPT themselves were connected to a public address. Until then the page says that only stand-ins were.
-- `movesTried`: `true` when a real website has moved in. Until then the page says that only examples of ours have.
 
 ## The prices
 
-The section **Pricing** shows what the hosted version will cost, and says that it is not open yet. Its numbers stand in `plans` and `cloudMore` of each language; a test compares them.
+The section **Pricing** begins with the free program and goes on with what we run for people. Its numbers stand in `plans` and `cloudMore` of each language; a test compares them. The buttons write to `sales` in `data/site.json`.
 
 ## New pictures
 
