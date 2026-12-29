@@ -39,6 +39,7 @@ describe('RichText', () => {
     const box = text();
     expect(box.getAttribute('aria-label')).toBe('Body');
     expect(box.getAttribute('aria-multiline')).toBe('true');
+    expect(box.getAttribute('tabindex')).toBe('0');
     expect(box.getAttribute('aria-required')).toBe('true');
     expect(box.getAttribute('aria-invalid')).toBe('true');
     expect(box.getAttribute('aria-describedby')).toBe('why');

@@ -140,4 +140,5 @@
   .foot-bar :is(a, button) svg { display: none; }
   .studio .foot-bar :is(a, button) { padding: 4px; font-size: .8125rem; line-height: 1.2; text-align: center; }
   .foot-bar .nav-label { white-space: normal; overflow-wrap: anywhere; }
+  .screen-back { position: static; }
 }
