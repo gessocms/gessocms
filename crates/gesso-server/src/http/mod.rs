@@ -13,6 +13,7 @@ mod places;
 mod prom;
 pub(crate) mod range;
 pub(crate) mod rate_limit;
+mod safari;
 mod security;
 mod trace;
 pub(crate) mod wire;
@@ -345,7 +346,7 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
             crate::auth::signed_in_guard,
         )),
     );
-    quick
+    let app = quick
         .merge(streams)
         .merge(callback)
         .merge(prompts)
@@ -362,8 +363,12 @@ pub(crate) fn app_with_state(state: AppState) -> Router {
             state.clone(),
             rate_limit::check,
         ))
-        .layer(middleware::from_fn(security::headers))
-        .layer(middleware::from_fn(trace::layer))
+        .layer(middleware::from_fn(security::headers));
+    let app = match safari::needed(&state.origin) {
+        true => app.layer(middleware::from_fn(safari::cookies)),
+        false => app,
+    };
+    app.layer(middleware::from_fn(trace::layer))
         .layer(DefaultBodyLimit::max(1024 * 1024))
         .with_state(state)
 }

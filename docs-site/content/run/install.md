@@ -185,7 +185,8 @@ For visitors, the pages are plain HTML and CSS. For the editor:
 | --- | --- |
 | Chromium, which Chrome and Edge are built on | The automatic tests of every change run in it, on a wide screen and at the size of a phone |
 | Firefox | Tried once, on December 28, 2026, with Firefox 151 on a Mac: sign in, Home, edit a page in place, reload, select a word, publish, and the finished page at the width of a phone. All of it worked. Nothing tests it with each change |
-| Safari, also on an iPhone or iPad | Nobody has tried it yet |
+| Safari on a Mac | Tried once, on December 29, 2026, with the engine of Safari 26.6: create the account and a site, reload, edit a page in place, publish, and the finished page. All of it worked. Nothing tests it with each change |
+| Safari on an iPhone or iPad | Nobody has tried it yet |
 
 Real phones have not been tried either, only their screen sizes. If something does not work in your browser, [tell us](https://github.com/gessocms/gessocms/issues) which one and its version.
 
