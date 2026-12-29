@@ -331,21 +331,23 @@ async fn guard(State(state): State<PublicState>, req: Request, next: Next) -> Re
         let path = req.uri().path_and_query().map_or("", |p| p.as_str());
         Question::new(host, path, coding)
     });
-    if let Some(question) = &question {
-        if let Some(answer) = state.fresh(question).await {
-            return with_public_headers(answer.reply(&method, req.headers()));
-        }
+    let mut now = state.kept.now(&state.pool).await;
+    let kept = |now: Option<Stamp>| state.kept.fresh(question.as_ref()?, now?);
+    if let Some(answer) = kept(now) {
+        return with_public_headers(answer.reply(&method, req.headers()));
     }
     // Held until the response is built: bounds public database use.
     let Some(turn) = state.places.turn(bucket_key(ip), state.place_wait).await else {
         return with_public_headers(busy());
     };
-    // That may have taken a while, and somebody else may have asked the same.
-    let mut now = state.kept.now(&state.pool).await;
-    if let Some(question) = &question {
-        if let Some(answer) = now.and_then(|now| state.kept.fresh(question, now)) {
+    // Then somebody else may have asked the same, or stored something.
+    if turn.waited() {
+        now = state.kept.now(&state.pool).await;
+        if let Some(answer) = kept(now) {
             return with_public_headers(answer.reply(&method, req.headers()));
         }
+    }
+    if let Some(question) = &question {
         let (state, question) = (state.clone(), question.clone());
         turn.look(async move {
             let later = state.kept.now(&state.pool).await?;
@@ -397,12 +399,6 @@ struct Text {
 }
 
 impl PublicState {
-    /// The answer, if nothing was stored since it was worked out.
-    async fn fresh(&self, question: &Question) -> Option<Answer> {
-        let now = self.kept.now(&self.pool).await?;
-        self.kept.fresh(question, now)
-    }
-
     /// `text` in the form that was asked for. It is compressed once, for as long
     /// as the answer says the same.
     async fn pack(&self, question: &Question, text: Text, coding: Option<Coding>) -> Answer {

@@ -55,7 +55,7 @@ if said.memory:
     run += ["--memory", said.memory, "--memory-swap", said.memory]
 if said.cpus:
     run += ["--cpus", said.cpus]
-settings = {"CARGO_INCREMENTAL": "0", "SQLX_OFFLINE": "true", "LIBSQLITE3_FLAGS": "-DSQLITE_DEFAULT_MEMSTATUS=0"}
+settings = {"CARGO_INCREMENTAL": "0", "SQLX_OFFLINE": "true", "LIBSQLITE3_FLAGS": "-DSQLITE_DEFAULT_MEMSTATUS=0 -DSQLITE_ENABLE_QPSG"}
 settings |= dict(one.split("=", 1) for one in said.env)
 for name, value in settings.items():
     run += ["-e", f"{name}={value}"]

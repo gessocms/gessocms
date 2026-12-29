@@ -62,7 +62,7 @@ ARG SOURCE_DATE_EPOCH=0
 # The last one is what .cargo/config.toml sets elsewhere.
 ENV CARGO_INCREMENTAL=0 \
     SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH \
-    LIBSQLITE3_FLAGS=-DSQLITE_DEFAULT_MEMSTATUS=0 \
+    LIBSQLITE3_FLAGS="-DSQLITE_DEFAULT_MEMSTATUS=0 -DSQLITE_ENABLE_QPSG" \
     SQLX_OFFLINE=true
 
 # 1 builds with less memory, see deploy/lean.toml.

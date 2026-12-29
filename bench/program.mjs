@@ -87,7 +87,7 @@ function compileThere() {
     cat /tmp/gesso >&3`;
   const target = `bench-gesso-target-${flags.lean ? "lean" : "ships"}`;
   const built = spawnSync("docker", ["run", "--rm", "--pull", "never", "--network", "none", "--cpus", flags.cpus,
-    "--env", "CARGO_INCREMENTAL=0", "--env", "SQLX_OFFLINE=true", "--env", "LIBSQLITE3_FLAGS=-DSQLITE_DEFAULT_MEMSTATUS=0",
+    "--env", "CARGO_INCREMENTAL=0", "--env", "SQLX_OFFLINE=true", "--env", "LIBSQLITE3_FLAGS=-DSQLITE_DEFAULT_MEMSTATUS=0 -DSQLITE_ENABLE_QPSG",
     // The compiler gives memory back at once. That changes nothing in the program.
     "--env", "MALLOC_CONF=dirty_decay_ms:0,muzzy_decay_ms:0,narenas:1,thp:never",
     "--env", `SOURCE_DATE_EPOCH=${git("show", "-s", "--format=%ct", commit)}`,
@@ -131,7 +131,7 @@ function compileHere() {
       cwd: folder,
       env: {
         ...process.env, PATH: `${rust}/bin:${process.env.PATH}`, RUSTC: `${rust}/bin/rustc`, TMPDIR: `${work}/tmp`,
-        CARGO_TARGET_DIR: `${work}/target`, CARGO_INCREMENTAL: "0", SQLX_OFFLINE: "true", LIBSQLITE3_FLAGS: "-DSQLITE_DEFAULT_MEMSTATUS=0",
+        CARGO_TARGET_DIR: `${work}/target`, CARGO_INCREMENTAL: "0", SQLX_OFFLINE: "true", LIBSQLITE3_FLAGS: "-DSQLITE_DEFAULT_MEMSTATUS=0 -DSQLITE_ENABLE_QPSG",
         SOURCE_DATE_EPOCH: git("show", "-s", "--format=%ct", commit),
         CC_aarch64_unknown_linux_musl: gcc, AR_aarch64_unknown_linux_musl: ar,
       },

@@ -90,8 +90,21 @@ pub(crate) fn worth_it(bytes: u64) -> bool {
     (MIN_BYTES as u64..=MAX_BYTES as u64).contains(&bytes)
 }
 
+/// Up to so many bytes are compressed in less than a tenth of a millisecond. To
+/// hand them to another thread and back costs as much.
+const AT_ONCE: usize = 16 * 1024;
+
 /// `plain` compressed, where it holds up nobody else.
 pub(crate) async fn pack(plain: Bytes, coding: Coding) -> Option<Bytes> {
+    if plain.len() <= AT_ONCE {
+        // Of so little, brotli saves one byte in fifty more with 5, and takes
+        // twice as long.
+        let quality = match coding {
+            Coding::Br => 3,
+            Coding::Gzip => 5,
+        };
+        return Some(exactly(compress(&plain, coding, quality).ok()?));
+    }
     let packed = tokio::task::spawn_blocking(move || compress(&plain, coding, 5)).await;
     Some(exactly(packed.ok()?.ok()?))
 }
@@ -220,6 +233,19 @@ mod tests {
             assert!(!unpacks_to(&packed, coding, &plain[..plain.len() - 1]));
             assert!(!unpacks_to(&packed[..packed.len() / 2], coding, &plain));
             assert!(!unpacks_to(&[0; 64], coding, &plain));
+        }
+    }
+
+    #[tokio::test]
+    async fn what_is_small_and_what_is_large_unpacks_to_the_same() {
+        for size in [MIN_BYTES, AT_ONCE, AT_ONCE + 1] {
+            let plain: Vec<u8> = (0..size).map(|n| b'a' + (n * n % 23) as u8).collect();
+            let plain = Bytes::from(plain);
+            for coding in Coding::ALL {
+                let packed = pack(plain.clone(), coding).await.unwrap();
+                assert!(packed.len() < size / 2, "{size}");
+                assert!(unpacks_to(&packed, coding, &plain), "{size}");
+            }
         }
     }
 
