@@ -3,7 +3,7 @@ import '../state';
 import { RequestError } from '../api/request';
 import { approvalHint, isReady, reviewFirst } from './Approval';
 import { bypassHeader, needsApproval, withApproval } from './approvals';
-import { requestHint, rowName, shown, type RequestView } from './requestLogic';
+import { linesOf, requestHint, rowName, shown, type RequestView } from './requestLogic';
 
 const ask = vi.hoisted(() => vi.fn());
 vi.mock('./ApprovalDialog', () => ({ askForApproval: ask }));
@@ -121,8 +121,17 @@ it('names what a change without a draft puts in place of what, also when a name 
   expect(rowName('imported.item')).toBe('Items');
   expect([rowName('links.1'), rowName('links.3')]).toEqual(['Menu', 'Menu (3)']);
   expect(rowName('plans.News')).toBe('News: goes online on');
+  expect([shown(null, 'offers.Haircut · Berlin.offered'), shown(null, 'offers.Haircut · Berlin.price')]).toEqual(['as for all locations', 'nothing']);
   expect(shown('draft', 'pages.Home')).toBe('Not online');
   expect(shown('except', 'where.how')).toBe('All locations except');
   expect(shown('2027-02-01T09:00', 'starts')).toContain('2027');
   expect(shown('2027-02-01T09:00:00Z', 'goesOffline')).toContain('2027');
+});
+
+it('says in one line at which locations something was and will be offered', () => {
+  const note = { path: 'offers.Haircut', before: 'a', after: 'b' };
+  expect(linesOf([
+    { path: 'where.how', before: 'only', after: 'all' }, { path: 'where.names.1', before: 'Coast', after: null }, { path: 'where.names.2', before: 'Hills', after: null }, note,
+  ])).toEqual([{ path: 'where', before: 'Only Coast, Hills', after: 'All locations' }, note]);
+  expect(linesOf([note])).toEqual([note]);
 });

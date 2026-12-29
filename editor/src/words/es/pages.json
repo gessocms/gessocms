@@ -8812,6 +8812,10 @@
     "Approving makes this change on the site at once.",
     "Al aprobarlo, este cambio se hace en el sitio al instante."
   ],
+  "requestLogic.as_for_all": [
+    "as for all locations",
+    "como para todas las sedes"
+  ],
   "requestLogic.belongs_to": [
     "Belongs to",
     "Pertenece a"

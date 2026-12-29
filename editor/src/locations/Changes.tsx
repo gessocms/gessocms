@@ -159,7 +159,7 @@ function Trial({ siteId, layout, rows, close, done }: { siteId: string; layout: 
         {error && <Problem>{error}</Problem>}
         <div class="confirm-actions">
           <Button disabled={busy} onClick={close}>{t('locations.Parts.cancel')}</Button>
-          <Button variant="primary" type="submit" disabled={busy || !few.length || !found || problems!.stop.length > 0}>{t('locations.ChangeForm.publish', { count: few.length })}</Button>
+          <Button variant="primary" type="submit" disabled={busy || !few.length || !found || problems!.stop.length > 0}>{can('publish') ? t('locations.ChangeForm.publish', { count: few.length }) : t('pages.ApprovalDialog.send_for_review')}</Button>
         </div>
       </form>
     </Dialog>

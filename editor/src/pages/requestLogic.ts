@@ -147,8 +147,23 @@ export function rowName(path: string): string {
   return path.replace(/^data\./, '');
 }
 
+/** Which locations is one thing to read: "Only Coast, Hills", not a line for each word of it. */
+export function linesOf(changes: RequestView['changes']): RequestView['changes'] {
+  const where = changes.filter(({ path }) => path.startsWith('where.'));
+  if (where.length < 2) return changes;
+  const side = (of: 'before' | 'after') => {
+    const how = where.find(({ path }) => path === 'where.how')?.[of] as Where['how'] | undefined;
+    const names = where.flatMap(({ path, [of]: value }) => (path === 'where.how' || value == null ? [] : [String(value)]));
+    return [how && HOW[how], names.join(', ')].filter(Boolean).join(' ') || null;
+  };
+  const first = changes.indexOf(where[0]!);
+  return changes.flatMap((change, at) => (at === first ? [{ path: 'where', before: side('before'), after: side('after') }] : where.includes(change) ? [] : [change]));
+}
+
 /** A value as a reviewer reads it. */
 export function shown(value: unknown, path = ''): string {
+  // The location has not said it for itself.
+  if (value === null && offerOf(path)?.what === 'offered') return t('pages.requestLogic.as_for_all');
   if (value === null || value === undefined || (Array.isArray(value) && !value.length)) return t('pages.requestLogic.nothing');
   if (value === '') return t('pages.requestLogic.empty');
   if (typeof value === 'boolean') return value ? t('pages.requestLogic.yes') : t('pages.requestLogic.no');

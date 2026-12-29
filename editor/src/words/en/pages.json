@@ -2262,6 +2262,7 @@
   "requestLogic.allowed_origins": "Allowed origins",
   "requestLogic.approved": "Approved",
   "requestLogic.approving_makes_this_change_on": "Approving makes this change on the site at once.",
+  "requestLogic.as_for_all": "as for all locations",
   "requestLogic.belongs_to": "Belongs to",
   "requestLogic.bot_check": "Bot check",
   "requestLogic.button_of_the_header": "Button of the header",

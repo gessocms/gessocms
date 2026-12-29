@@ -13,7 +13,7 @@ import { Frames } from '../ui/Frames';
 import { follow } from '../ui/route';
 import { useUnsaved } from '../ui/unsaved';
 import { askFor, type ChangeKind } from './approvals';
-import { isBack, placeOf, requestHint, rowName, shown, whereText, type RequestView, type Seen } from './requestLogic';
+import { isBack, linesOf, placeOf, requestHint, rowName, shown, whereText, type RequestView, type Seen } from './requestLogic';
 import { STATUS_LABELS } from './requestStatus';
 import { viewUrl } from './views';
 import { Problem } from '../ui/loaded';
@@ -94,7 +94,7 @@ export function RequestDialog({ id, close, decided }: { id: string; close: () =>
   });
   const many = view?.look?.change ? view.look : undefined;
   // The change itself says it better, unless one that is there already is corrected.
-  const rows = !view || (many && !view.changes.some(({ before }) => before !== null)) ? [] : view.changes;
+  const rows = !view || (many && !view.changes.some(({ before }) => before !== null)) ? [] : linesOf(view.changes);
   const back = !!view && isBack(view);
   const place = back ? (view.kind === 'location.change' ? `${viewUrl('changes')}&correct=${encodeURIComponent(id)}` : placeOf(view)) : undefined;
 

@@ -179,7 +179,7 @@ export function Unpublished({ count, busy, undo, publish }: { count: number; bus
     <div class="loc-bar" role="region" aria-label={t('locations.Services.unpublished')}>
       <span role="status">{t('locations.Services.boxes', { count })}</span>
       <Button disabled={busy} onClick={undo}>{t('locations.Services.undo')}</Button>
-      <Button variant="primary" disabled={busy} onClick={publish}>{t('locations.Parts.save_live')}</Button>
+      <Button variant="primary" disabled={busy} onClick={publish}>{can('publish') ? t('locations.Parts.save_live') : t('pages.ApprovalDialog.send_for_review')}</Button>
     </div>
   );
 }
@@ -197,7 +197,7 @@ function About({ entry, all, offers: got, busy, may, close, save }: { entry: Off
         <p><a href={itemUrl(entry.id)} onClick={follow}>{t('locations.Services.edit')}</a></p>
         <div class="confirm-actions">
           <Button disabled={busy} onClick={close}>{t('locations.Parts.cancel')}</Button>
-          <Button variant="primary" type="submit" disabled={busy || !may || !isSaid(where, true)}>{t('locations.Parts.save_live')}</Button>
+          <Button variant="primary" type="submit" disabled={busy || !may || !isSaid(where, true)}>{can('publish') ? t('locations.Parts.save_live') : t('pages.ApprovalDialog.send_for_review')}</Button>
         </div>
       </form>
     </Dialog>
