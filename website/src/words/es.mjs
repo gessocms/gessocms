@@ -64,8 +64,7 @@ export default {
   checkLead: 'Hicimos una primera comparación el 26 de diciembre de 2026, en un portátil y no con el programa que publicaremos. Por eso aún no hay ningún número aquí. Los resultados y los scripts son públicos.',
   scripts: 'Ver los scripts',
   first: [
-    ['Dónde otros lo hicieron mejor', 'WordPress con caché y los archivos simples de Astro enviaron más páginas por segundo. EmDash, Ghost y WordPress mostraron antes un cambio en el sitio, y los otros cinco con una API de contenido lo tuvieron antes en ella.'],
-    ['Dónde Gesso lo hizo mejor', 'Dio más respuestas por segundo desde la API de contenido y usó menos memoria que todos los demás sistemas con un editor en el navegador.'],
+    ['Qué comparamos', 'Cuánto tardan en llegar las páginas y las respuestas de la API de contenido, cuánto tarda un cambio en estar en línea y cuánta memoria usa cada sistema.'],
     ['Con quién comparamos', 'WordPress, Ghost, EmDash, Astro, Payload, Strapi y Directus, todos con el mismo contenido en el mismo ordenador.'],
     ['Los resultados', '[Todos los números, y lo que no dicen (en inglés)]'],
     ['La regla', 'Aquí aparecerá una tabla cuando se haya medido el programa publicado, con todos los sistemas o ninguno. Si uno es más rápido que Gesso, lo leerás aquí.'],
