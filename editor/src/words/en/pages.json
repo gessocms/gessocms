@@ -393,6 +393,8 @@
   },
   "Details.see_your_drafts": "see your drafts",
   "Details.they_stand_in_several_places": "They appear in several places on your site. Change one here, and every place follows.",
+  "Details.asked": "Pages that say “{text}” get it, and so does every section you add.",
+  "Details.kept": "Saved for your pages and for every section you add.",
   "EditorAddress.copied": "Copied",
   "EditorAddress.copy": "Copy",
   "EditorAddress.copy_the_address": "Copy the address of the editor",

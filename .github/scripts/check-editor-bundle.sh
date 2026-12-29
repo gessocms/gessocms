@@ -613,7 +613,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-15872}"
   # One's own number, hours, address and mail, for a site that is online.
   # Offers to publish the pages that wait for nothing but these details (0.3 KB).
-  ["${DIST}/assets/details.js"]="${DETAILS_BUDGET_BYTES:-12352}"
+  # Has a field for a mail address that the example has not got (0.1 KB).
+  ["${DIST}/assets/details.js"]="${DETAILS_BUDGET_BYTES:-12480}"
   # Passkeys, sessions, password and two-step sign-in offer to end AI apps with other sessions, and say which
   # of them wait for two-step sign-in (0.6 KB, shared).
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-5440}"

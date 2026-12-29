@@ -1558,6 +1558,14 @@
     "They appear in several places on your site. Change one here, and every place follows.",
     "Aparecen en varios lugares de tu sitio. Cambia uno aquí, y lo siguen todos los lugares."
   ],
+  "Details.asked": [
+    "Pages that say “{text}” get it, and so does every section you add.",
+    "Las páginas que dicen “{text}” la reciben, y también cada sección que añadas."
+  ],
+  "Details.kept": [
+    "Saved for your pages and for every section you add.",
+    "Guardado para tus páginas y para cada sección que añadas."
+  ],
   "EditorAddress.copied": [
     "Copied",
     "Copiado"
