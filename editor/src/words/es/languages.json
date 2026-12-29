@@ -63,6 +63,10 @@
     "Whoever owns the site can add others in the settings. Its pages can be translated then.",
     "Quien es propietario del sitio puede añadir otros en los ajustes. Entonces se pueden traducir sus páginas."
   ],
+  "Languages.one_yours": [
+    "Add others in the settings. Then you can translate its pages.",
+    "Añade otros en los ajustes. Después puedes traducir sus páginas."
+  ],
   "Languages.open": [
     "Open",
     "Abrir"

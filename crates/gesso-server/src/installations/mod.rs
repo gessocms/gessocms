@@ -142,12 +142,26 @@ fn clean(name: &str) -> Res<String> {
     name.ok_or_else(|| Fail::field("name", words::NAME))
 }
 
+/// On this computer or in its own network, by what the address says.
+fn nearby(url: &url::Url) -> bool {
+    match url.host() {
+        Some(url::Host::Domain(name)) => name == "localhost" || name.ends_with(".localhost"),
+        Some(url::Host::Ipv4(ip)) => ip.is_loopback() || ip.is_private(),
+        Some(url::Host::Ipv6(ip)) => ip.is_loopback() || ip.is_unique_local(),
+        None => false,
+    }
+}
+
 /// The origin of what somebody pasted, which is often the address of a page in
 /// the editor.
 fn origin(state: &AppState, raw: &str) -> Res<String> {
     let wrong = || Fail::field("url", words::ADDRESS);
     let url = url::Url::parse(raw.trim()).map_err(|_| wrong())?;
-    let local = url.scheme() == "http" && state.config.allow_local_sso;
+    let plain = url.scheme() == "http";
+    let local = plain && state.config.allow_local_sso;
+    if plain && !local && nearby(&url) {
+        return Err(Fail::field("url", words::LOCAL));
+    }
     if !(url.scheme() == "https" || local) || url.host_str().is_none() || raw.len() > 512 {
         return Err(wrong());
     }

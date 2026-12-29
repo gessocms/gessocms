@@ -1076,9 +1076,9 @@
     "Club or association",
     "Club o asociación"
   ],
-  "Dashboard.couldnt_open_the_dashboard": [
-    "Home did not open.",
-    "Inicio no se abrió."
+  "Dashboard.did_not_open": [
+    "{name} did not open.",
+    "No se pudo abrir {name}."
   ],
   "Dashboard.create_site": [
     "Create site",
@@ -1193,8 +1193,8 @@
     "Nadie ve tu sitio hasta que lo publiques."
   ],
   "Dashboard.north_studio": [
-    "North Studio",
-    "North Studio"
+    "Architecture or design",
+    "Arquitectura o diseño"
   ],
   "Dashboard.one_heading_nothing_else": [
     "One heading. Nothing else.",

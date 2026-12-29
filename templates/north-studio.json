@@ -1,6 +1,6 @@
 {
   "id": "north-studio",
-  "name": "North Studio",
+  "name": "Architecture or design",
   "description": "Architecture or design practice: selected work, the studio, and how to get in touch.",
   "look": {
     "theme": { "font": "oldstyle", "ink": "#1c1a17", "paper": "#f6f3ec", "accent": "#8c3b1f" },

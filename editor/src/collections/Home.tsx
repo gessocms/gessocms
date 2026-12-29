@@ -136,7 +136,7 @@ export function Home({ siteId, more }: { siteId: string; more?: Collection[] }) 
           <p>{t('collections.Home.start_with_a_template_and')}</p>
           <Kits choose={make} />
         </div>
-      ) : <Empty title={t('collections.Home.there_are_no_collections_yet')} />)}
+      ) : <Empty title={more ? t('collections.Home.nothing_more') : t('collections.Home.there_are_no_collections_yet')} />)}
       {!!all?.length && (
         <ul class="collection-list">
           {all.map((c) => (

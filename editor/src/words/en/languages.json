@@ -15,6 +15,7 @@
   "Languages.nothing": "There is nothing to translate here yet.",
   "Languages.one": "This site has one language",
   "Languages.one_how": "Whoever owns the site can add others in the settings. Its pages can be translated then.",
+  "Languages.one_yours": "Add others in the settings. Then you can translate its pages.",
   "Languages.open": "Open",
   "Languages.open_in": "Open in {name}",
   "Languages.open_translation": "Open {title} in {name}",

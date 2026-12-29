@@ -154,6 +154,26 @@ async fn an_agency_sees_how_a_client_is() {
 }
 
 #[tokio::test]
+async fn an_address_nearby_names_the_setting_that_allows_it() {
+    let app = App::new().await;
+    let olga = app.person("olga", "owner").await;
+    let at = async |url: &str| {
+        let body = json!({ "name": "Bakery", "url": url, "key": "" });
+        let said = olga.post("/installations", body).await.expect(422).json();
+        said["message"].as_str().unwrap().to_owned()
+    };
+    for near in [
+        "http://localhost:4850",
+        "http://192.168.1.20",
+        "http://[::1]:80/editor/",
+    ] {
+        assert_eq!(at(near).await, super::words::LOCAL, "{near}");
+    }
+    let far = at("http://cms.example.com").await;
+    assert_eq!(far, super::words::ADDRESS);
+}
+
+#[tokio::test]
 async fn a_key_that_can_do_more_is_not_taken() {
     let (agency, client) = (Web::new("olga").await, Web::new("carl").await);
     let refused = async |body: Value| {

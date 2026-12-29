@@ -6,7 +6,7 @@
 .dash-bar .icon-btn { width: auto; }
 .dash-bar > button { font-size: var(--text-body); color: var(--ink); }
 .dashboard main { width: min(92%, 960px); margin: 0 auto; padding-block: clamp(32px, 7vh, 90px); }
-.dashboard h1 { font-size: clamp(2rem, 5vw, 2.875rem); letter-spacing: -.055em; line-height: 1.1; margin: 0; overflow-wrap: anywhere; }
+.dashboard h1 { font-size: clamp(2rem, 5vw, 2.875rem); letter-spacing: -.055em; line-height: 1.1; margin: 0; overflow-wrap: anywhere; hyphens: auto; hyphenate-limit-chars: 12; }
 .dashboard main p { color: var(--muted); font-size: var(--text-lead); margin: 12px 0 24px; }
 .dashboard main:where(.workspace) p { margin: 0 0 var(--space-4); font-size: var(--text-body); }
 .dashboard main [role=alert] { color: var(--bad); }
