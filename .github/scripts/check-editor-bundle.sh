@@ -400,7 +400,8 @@ declare -A ON_DEMAND=(
   # Keeps the English names stored while people read their own (0.3 KB). With the words and the
   # grammar of styles that design.js brings (1.4 KB, shared).
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (1.1 KB).
-  ["${DIST}/assets/look.js"]="${LOOK_BUDGET_BYTES:-68224}"
+  # Shows sizes of text in pixels and stores them so that they follow the text size of the reader (0.1 KB).
+  ["${DIST}/assets/look.js"]="${LOOK_BUDGET_BYTES:-68352}"
   # The names that fit a field of a style. Loads when somebody opens the list.
   ["${DIST}/assets/namesMenu.js"]="${NAMES_MENU_BUDGET_BYTES:-3008}"
   # The names of pages, items and files a menu can link to. Loads with the first link to choose.
@@ -505,7 +506,8 @@ declare -A ON_DEMAND=(
   # The menu has the parts of the screen for all locations, and what waits there (0.9 KB).
   # Shares the names of screens, with the one for other sites.
   # Its shared files grew with the joining of paragraphs (0.1 KB).
-  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-39552}"
+  # Puts posts before the authors that several kinds of content share (0.02 KB).
+  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-39616}"
   # The roles of the site, and the choice of the parts of it that somebody works on. Loads for owners
   # who look at the roles, and when somebody gets a role that asks where.
   # Names the part of the site that a role is for (0.4 KB).

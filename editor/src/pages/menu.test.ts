@@ -55,6 +55,12 @@ describe('the menu', () => {
     expect(own(['messages'])).toEqual(['Home', 'Posts', 'Pages', 'Messages']);
   });
 
+  it('puts posts and recipes before the authors that both of them name, also after a move from another system', () => {
+    const moved = [kind('authors', 'authors'), kind('categories', 'categories'), kind('posts', 'blog', refers('authors', 'categories')), kind('recipes', 'recipes', refers('authors', 'categories'))];
+    expect(sortOut(moved).main.map(({ id }) => id)).toEqual(['posts', 'recipes', 'authors', 'categories']);
+    expect(entryOf('?tab=Calendar', entries(sortOut(moved), () => true, false), sortOut(moved))).toBe('posts');
+  });
+
   it('keeps five kinds of content and puts the rest under one entry', () => {
     const many = Array.from({ length: 7 }, (_, at) => kind('kind' + at, 'k' + at));
     expect(names('contributor', many)).toEqual(['Home', 'Kind0', 'Kind1', 'Kind2', 'Kind3', 'Kind4', 'More content', 'Pages', 'Media']);
@@ -76,7 +82,7 @@ describe('what belongs to what', () => {
     expect(tabsOf(sorted, 'tags').map(({ label }) => label)).toEqual(['Posts', 'Calendar', 'Authors', 'Tags']);
     // Two kinds use the authors: then they are nobody's.
     const shared = sortOut([...blog, kind('events', 'events', refers('authors'))]);
-    expect(shared.main.map(({ id }) => id)).toEqual(['posts', 'authors', 'events']);
+    expect(shared.main.map(({ id }) => id)).toEqual(['posts', 'events', 'authors']);
   });
 
   it('finds what refers from inside a list of groups, and follows it upwards', () => {
