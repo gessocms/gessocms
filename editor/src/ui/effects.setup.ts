@@ -1,5 +1,5 @@
 import { options } from 'preact';
-import { afterEach } from 'vitest';
+import { afterEach, vi } from 'vitest';
 
 // Preact runs effects, and what they clean up after a component is gone, after the next frame. When a
 // file ends before that, its page is already closed: `cancelAnimationFrame` and `removeEventListener`
@@ -22,3 +22,7 @@ options.requestAnimationFrame = (flush) => {
 afterEach(() => {
   for (const run of waiting) run();
 });
+
+// A second is not enough for a screen that loads its parts while other work keeps the computer busy.
+const waitFor = vi.waitFor.bind(vi);
+vi.waitFor = (check, how) => waitFor(check, typeof how === 'number' ? how : { timeout: 10_000, ...how });

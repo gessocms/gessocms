@@ -106,6 +106,7 @@ it('lists every change, also one that the model does not mention, and puts the f
   // Before the button that keeps it, for whoever cannot see the page behind the panel.
   const [list, keep] = [box.querySelector('.change-rows')!, box.querySelector('.ai-actions button')!];
   expect(list.compareDocumentPosition(keep) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await vi.waitFor(() => expect(shown).not.toEqual([]));
   const [root, marks] = shown.at(-1)!;
   expect(JSON.stringify(root)).toContain('\uE001');
   expect(marks).toEqual(expect.arrayContaining(['h', 'b2']));

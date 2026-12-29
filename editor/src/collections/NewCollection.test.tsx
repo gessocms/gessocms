@@ -20,7 +20,8 @@ it('makes the pages with a kit, and asks before a changed name is lost', async (
   const close = vi.fn();
   const host = document.body.appendChild(document.createElement('div'));
   await act(() => render(<NewCollection siteId="s" kit="posts" known={[]} close={close} />, host));
-  await vi.waitFor(() => expect(host.textContent).toContain('/blog/'));
+  await vi.waitFor(() => expect([...host.querySelectorAll('input')][1]?.value).toBe(kit.singular_name));
+  expect(host.textContent).toContain('/blog/');
   const [, one] = host.querySelectorAll('input');
   const button = (name: string) => [...host.querySelectorAll('button')].find((b) => (b.ariaLabel ?? b.getAttribute('aria-label') ?? b.textContent) === name)!;
   act(() => { one.value = 'Story'; one.dispatchEvent(new Event('input', { bubbles: true })); });

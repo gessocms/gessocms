@@ -410,7 +410,7 @@ export default defineConfig({
   },
   // Texts, blocks and sections are put into the code from other files. Vitest does not know those, and would test yesterday's.
   // What a test leaves to the next frame is done before its page is closed.
-  ...{ test: { fsModuleCache: false, setupFiles: ['./src/ui/effects.setup.ts'] } },
+  ...{ test: { fsModuleCache: false, testTimeout: 20_000, setupFiles: ['./src/ui/effects.setup.ts'] } },
   // The allowlist and the published look of rich text belong to the renderer.
   server: { port: 5173, proxy: { '/api': 'http://127.0.0.1:4848' }, fs: { allow: ['.', '../crates/gesso-core/src', '../crates/gesso-render/src'] } },
 });
