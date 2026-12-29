@@ -21,7 +21,7 @@ import { LANGUAGE } from '../words/speak';
 import { Added } from './Added';
 import { ChangeForm } from './ChangeForm';
 import { Changes } from './Changes';
-import { Columns, type Column } from './Columns';
+import { ChooseColumns, nameOf, type Choice, type Read as Column } from './ChooseColumns';
 import { byName } from './say';
 import { inWords, live, read, send, tableUrl, type Overview, type Row, type Rules, type Where } from './model';
 import { Services } from './Services';
@@ -214,20 +214,24 @@ const ownOf = ({ own, added, pages }: Row) => [
   pages > 0 && t('locations.HeadOffice.pages', { count: pages }),
 ].filter(Boolean).join(', ');
 
-interface Read { read?: Column[]; rows: number; new: number; changed: number; problems: { row: number; field: string; message: string }[]; problem_count: number; unknown: string[]; written: string[] }
+/** `rows` are the first lines with the same problem, `count` is how many have it. */
+interface Problem { row: number; rows?: number[]; count?: number; field: string; message: string }
+interface Read { read: Column[]; choices: Choice[]; nameless: boolean; rows: number; new: number; changed: number; problems: Problem[]; problem_count: number; unknown: string[]; written: string[] }
 
 /** All facts in one table: out to a spreadsheet, and back after a look at what it would change. */
-function TableDialog({ siteId, close, done }: { siteId: string; close: () => void; done: () => void }) {
+export function TableDialog({ siteId, close, done }: { siteId: string; close: () => void; done: () => void }) {
   const [csv, take] = useState('');
   const [found, look] = useState<Read>();
   const [busy, wait] = useState(false);
   const [error, fail] = useState('');
   const file = useRef<HTMLInputElement>(null);
-  const ask = async (text: string, apply: boolean) => {
+  /** What somebody said the columns are, by their names in the file. */
+  const [chosen, choose] = useState<Record<string, string>>({});
+  const ask = async (text: string, apply: boolean, columns = chosen) => {
     wait(true);
     fail('');
     try {
-      const answer = await send<Read>(siteId, 'POST', '/table', { csv: text, apply });
+      const answer = await send<Read>(siteId, 'POST', '/table', { csv: text, apply, columns });
       if (!apply) return look(answer);
       announce(t('locations.HeadOffice.written', { count: answer.written.length }));
       done();
@@ -247,22 +251,35 @@ function TableDialog({ siteId, close, done }: { siteId: string; close: () => voi
           <a class="g-button" href={tableUrl(siteId)} download>{t('locations.HeadOffice.table_out')}</a>
           {can('edit') && <Button disabled={busy} onClick={() => file.current?.click()}>{t('locations.HeadOffice.table_in')}</Button>}
           <input ref={file} type="file" accept=".csv,text/csv" hidden onChange={(event) => {
-            const chosen = event.currentTarget.files?.[0];
+            const picked = event.currentTarget.files?.[0];
             event.currentTarget.value = '';
-            void chosen?.text().then((text) => { take(text); void ask(text, false); });
+            void picked?.text().then((text) => { take(text); choose({}); look(undefined); void ask(text, false, {}); });
           }} />
         </div>
         {busy && <p role="status">{t('locations.HeadOffice.table_reading')}</p>}
         {error && <Problem>{error}</Problem>}
+        {found?.nameless && <p role="status">{t('locations.HeadOffice.table_nameless')}</p>}
+        {/* It stays while a column is chosen, so that nobody loses the place. */}
+        {found && !!found.read.length && <ChooseColumns list={found.read} choices={found.choices} choose={(column, key) => {
+          const columns = { ...chosen, [column]: key };
+          // One thing stands in one column.
+          for (const other of found.read) if (key && other.column !== column && other.key === key) columns[other.column] = '';
+          choose(columns);
+          void ask(csv, false, columns);
+        }} />}
         {found && !busy && (
           <div role="status" class="stack">
-            <p>{nothing && !found.problem_count ? t('locations.HeadOffice.table_same') : t('locations.HeadOffice.table_found', { changed: found.changed, added: found.new })}</p>
-            {!!found.read?.length && <Columns list={found.read} />}
+            {!found.nameless && <p>{nothing && !found.problem_count ? t('locations.HeadOffice.table_same') : t('locations.HeadOffice.table_found', { changed: found.changed, added: found.new })}</p>}
             {found.unknown.length > 0 && <p>{t('locations.HeadOffice.table_unknown', { names: found.unknown.join(', ') })}</p>}
             {found.problem_count > 0 && (
               <>
                 <p>{t('locations.HeadOffice.table_problems', { count: found.problem_count })}</p>
-                <ul>{found.problems.map((problem) => <li key={`${problem.row} ${problem.field}`}>{t('locations.HeadOffice.table_line', { row: problem.row, field: problem.field, message: problem.message })}</li>)}</ul>
+                <ul>{found.problems.map(({ row, rows, count = 1, field: key, message }) => {
+                  const field = nameOf(found.choices.find((one) => one.key === key) ?? { key, name: null });
+                  return <li key={`${row} ${key}`}>{rows
+                    ? t('locations.HeadOffice.table_lines', { rows: rows.join(', ') + (count > rows.length ? ' …' : ''), field, message })
+                    : t('locations.HeadOffice.table_line', { row, field, message })}</li>;
+                })}</ul>
               </>
             )}
             <div class="confirm-actions">

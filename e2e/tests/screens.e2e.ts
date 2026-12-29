@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { checkLargeText, checkScreens, choosePages, describeImage, giveUpApproval, leaveItem, leaveScreens, refusedFields, reviewDraft } from '../support/screens.ts';
+import { checkLargePage, checkLargeText, checkScreens, choosePages, describeImage, giveUpApproval, leaveItem, leaveScreens, refusedFields, reviewDraft } from '../support/screens.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -27,6 +27,11 @@ test('every screen can be read with the text of the browser at 200 percent', { t
   const { opened, problems } = await checkLargeText(browser(), BIN);
   expect(opened).toBeGreaterThan(20);
   expect(problems).toEqual([]);
+});
+
+test('the page editor and a page of visitors follow the text size of the browser', { timeout: 120_000 }, async ({ app }) => {
+  await app.open('/healthz');
+  expect(await checkLargePage(browser(), BIN)).toEqual([]);
 });
 
 test('Back and Forward go through the screens and ask before typed input is lost', { timeout: 120_000 }, async ({ app }) => {

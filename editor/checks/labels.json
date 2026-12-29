@@ -1405,6 +1405,10 @@
       "means": "One page of a release goes online now, and the rest of the release waits."
     },
     {
+      "label": "Publish these pages",
+      "means": "Look through the online pages that wait for nothing but the details changed just now, and put them online."
+    },
+    {
       "label": "Publish without a review",
       "means": "Go on without the review somebody asked for."
     },

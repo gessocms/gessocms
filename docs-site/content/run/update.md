@@ -110,6 +110,15 @@ On a site made before 28 December 2026 nothing changes by itself. Each page, pos
 - **Phone numbers, mail addresses and the name of the site in their own order** on pages that are read from right to left.
 - **No summary above a post that only repeats its beginning.** Imports made such summaries for posts that had none. Lists still show them.
 
+## Text that follows the browser
+
+People who need larger letters can set that in their browser. On a new site all text follows: sizes, starters and ready-made sections are measured from the size that the reader chose. Whoever did not choose one sees the same pages as before.
+
+On a site made before 30 December 2026 no page changes by itself:
+
+- **The sizes of the site** follow from the next change under **Design → Colors and fonts** on. A size that you typed yourself in pixels stays as it is until you set it again there.
+- **A block with a size of its own** keeps it. Type the size again, or choose one of the names of the site, such as **Large**.
+
 ## The search file
 
 The [search box](@/write/blocks.md) finds every word now and has files of its own. `search.json` is only written if **Settings → Connections → Content API → Publish a search file** is on. If a program of yours reads that file and the setting was off, because a search box brought the file along, turn the setting on.

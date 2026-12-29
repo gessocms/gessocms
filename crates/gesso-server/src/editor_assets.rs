@@ -4,8 +4,9 @@
 //! that folder is missing so `cargo build` never runs Node.
 //!
 //! Another language is a folder in there with the files that differ, such as
-//! `pt-BR/assets/home.js`. What it lacks is the same in English. A cookie that
-//! the editor sets says which one a browser gets at `/editor/`.
+//! `pt-BR/assets/home.js`. What it lacks is the same in English. Which one a
+//! browser gets at `/editor/` says the cookie that the editor sets when somebody
+//! chooses a language, and until then what the browser asks for.
 //!
 //! The page at `/editor/` names everything the screen of its address needs, so a
 //! browser asks for all of it at once. The build of the editor writes down what
@@ -61,8 +62,10 @@ fn page(query: &str, headers: &HeaderMap) -> Response {
         // A program without a build of the editor.
         None => serve(&path, headers, None),
     };
-    res.headers_mut()
-        .append(header::VARY, HeaderValue::from_static("Cookie"));
+    res.headers_mut().append(
+        header::VARY,
+        HeaderValue::from_static("Cookie, Accept-Language"),
+    );
     res
 }
 
@@ -293,8 +296,18 @@ async fn file(
     serve(path, &headers, query.as_deref())
 }
 
-/// The language this browser asked for, when the editor has it.
+/// The folder of the language for this browser, or `None` for English.
 fn language(headers: &HeaderMap) -> Option<&str> {
+    chosen(headers).unwrap_or_else(|| {
+        let folders = VERSIONS
+            .keys()
+            .filter_map(|folder| folder.strip_suffix('/'));
+        wished(headers, &folders.collect::<Vec<_>>())
+    })
+}
+
+/// What somebody chose in the editor. English is a choice too.
+fn chosen(headers: &HeaderMap) -> Option<Option<&str>> {
     let wanted = headers
         .get_all(header::COOKIE)
         .iter()
@@ -302,7 +315,33 @@ fn language(headers: &HeaderMap) -> Option<&str> {
         .flat_map(|value| value.split(';'))
         .find_map(|part| part.trim().strip_prefix("gesso_language="))?;
     let tag = wanted.len() <= 8 && wanted.bytes().all(|b| b.is_ascii_alphabetic() || b == b'-');
-    (tag && stored(&format!("{wanted}/index.html"))).then_some(wanted)
+    Some((tag && stored(&format!("{wanted}/index.html"))).then_some(wanted))
+}
+
+/// The first language of `Accept-Language` that the editor has, whatever the
+/// country: a browser in Portugal gets the Portuguese of Brazil. The same rule as
+/// `asked` in `words/speak.ts`.
+fn wished<'a>(headers: &HeaderMap, folders: &[&'a str]) -> Option<&'a str> {
+    let main = |tag: &str| {
+        let tag = tag.split('-').next().unwrap_or_default();
+        tag.trim().to_ascii_lowercase()
+    };
+    let mut best = (0.0, None);
+    let values = headers.get_all(header::ACCEPT_LANGUAGE).iter();
+    for one in values
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+    {
+        let (tag, rest) = one.split_once(';').unwrap_or((one, ""));
+        let weight = rest.trim().strip_prefix("q=");
+        let weight = weight.map_or(1.0, |q| q.trim().parse::<f32>().unwrap_or(0.0));
+        let language = main(tag);
+        let folder = folders.iter().find(|folder| main(folder) == language);
+        if weight > best.0 && (folder.is_some() || language == "en") {
+            best = (weight, folder.copied());
+        }
+    }
+    best.1
 }
 
 /// Whether the program holds this file, plain or compressed.
@@ -858,6 +897,45 @@ mod tests {
         for nothing in ["/editor/xx/icon.svg", "/editor/es/es/icon.svg"] {
             assert_eq!(get(nothing, "", "").await.0, StatusCode::NOT_FOUND);
         }
+    }
+
+    #[test]
+    fn a_browser_gets_the_language_it_asks_for_until_somebody_chooses() {
+        let asks = |wanted: &str| {
+            let mut headers = HeaderMap::new();
+            headers.insert(header::ACCEPT_LANGUAGE, wanted.parse().unwrap());
+            wished(&headers, &["es", "pt-BR"])
+        };
+        for (wanted, folder) in [
+            ("pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7", Some("pt-BR")),
+            ("pt-PT", Some("pt-BR")),
+            ("ES-mx, en;q=0.5", Some("es")),
+            ("de-DE,de;q=0.9,es;q=0.6,en;q=0.4", Some("es")),
+            ("en-GB,en;q=0.9,pt;q=0.8", None),
+            ("en;q=0.3, pt;q=0.8", Some("pt-BR")),
+            ("pt;q=0, en", None),
+            ("de", None),
+            ("*", None),
+            ("", None),
+            ("pt;q=wrong", None),
+        ] {
+            assert_eq!(asks(wanted), folder, "{wanted}");
+        }
+        assert_eq!(wished(&HeaderMap::new(), &["es"]), None);
+
+        if !has_languages() {
+            return;
+        }
+        let of = |cookie: &str| {
+            let mut headers = HeaderMap::new();
+            headers.insert(header::ACCEPT_LANGUAGE, "es".parse().unwrap());
+            headers.insert(header::COOKIE, cookie.parse().unwrap());
+            language(&headers).map(str::to_owned)
+        };
+        assert_eq!(of("a=b").as_deref(), Some("es"));
+        assert_eq!(of("gesso_language=pt-BR").as_deref(), Some("pt-BR"));
+        // English is a choice too, and lasts.
+        assert_eq!(of("gesso_language=en"), None);
     }
 
     #[tokio::test]

@@ -10,7 +10,7 @@ import type { FieldErrors } from '../ui/fieldErrors';
 import { TabList } from '../ui/kit';
 import { LookPreview } from './LookPreview';
 import { called } from './called';
-import { fluid, readFluid } from './fluid';
+import { fluid, inPixels, readFluid, sizeOf } from './fluid';
 import { firstName, names, PICKED, startOf, stored, styles, variables } from './merge';
 import { GROUPS, idFor, withOne, type Family, type Group, type Named, type Names, type Own, type OwnName, type Weak } from './names';
 import { contrast } from '../pages/themeColors';
@@ -121,7 +121,7 @@ export function Look({ siteId, draft, dirty, offline, current, may, designer, ch
               {view === 'colours' && <Colours {...shared} theme={theme} setTheme={setTheme} errors={errors} webfont={!!draft.webfont_family}
                 reset={() => change({ ...draft, theme: current ? plainTheme(true) : null })} />}
               {view === 'sizes' && <>
-                <NameList {...shared} group="type" title={t('look.Look.text_sizes')} add={t('look.Look.add_a_text_size')} start="19px" />
+                <NameList {...shared} group="type" title={t('look.Look.text_sizes')} add={t('look.Look.add_a_text_size')} start="1.1875rem" />
                 <NameList {...shared} group="space" title={t('look.Look.spaces')} add={t('look.Look.add_a_space')} start="32px" />
                 <label class="look-around">
                   <span>{t('look.Look.space_around_pages')}</span>
@@ -336,7 +336,7 @@ function NameList(shared: Shared & {
               : <Input aria-label={t('look.Look.value', { name: one.name })} value={one.value} maxLength={group === 'font' ? 200 : 64} spellcheck={false}
                   onInput={(e) => put(one, { value: e.currentTarget.value.trim() })} />}
             {!one.builtIn ? <Button variant="ghost" aria-label={t('look.Look.remove', { name: one.name })} onClick={() => drop(one)}>{t('look.Look.remove_2')}</Button>
-              : one.changed && <Button variant="ghost" aria-label={t('look.Look.put_back', { name: one.name })} title={startOf(group, one.id)} onClick={() => drop(one)}>{t('look.Look.put_back_2')}</Button>}
+              : one.changed && <Button variant="ghost" aria-label={t('look.Look.put_back', { name: one.name })} title={group === 'type' ? inPixels(startOf(group, one.id) ?? '') : startOf(group, one.id)} onClick={() => drop(one)}>{t('look.Look.put_back_2')}</Button>}
             {Editor && opened === one.id && <div class="look-made d"><Editor label={one.name} colors={names.colors} value={one.value} onChange={(value) => put(one, { value: value === 'none' || !value ? start : value })} /></div>}
             {group === 'colors' && <DarkSwatch {...shared} one={one} />}
             {group === 'colors' && <Warning weak={weak.filter((w) => w.group === 'colors' && w.id === one.id)} />}
@@ -357,6 +357,7 @@ function NameList(shared: Shared & {
 /** A size of text: one for every screen, or one that grows from a phone to a computer. */
 function Size({ one, change }: { one: Named; change: (value: string) => void }) {
   const grows = readFluid(one.value);
+  const now = inPixels(one.value);
   const field = (label: string, value: string, set: (value: string) => void) =>
     <Input aria-label={label} title={label} value={value} maxLength={64} spellcheck={false} onInput={(e) => set(e.currentTarget.value.trim())} />;
   const px = (value: string) => Number(/^(\d+(?:\.\d+)?)(?:px)?$/.exec(value)?.[1] ?? 0);
@@ -365,10 +366,10 @@ function Size({ one, change }: { one: Named; change: (value: string) => void }) 
       {grows ? <>
         {field(t('look.Look.on_phones', { name: one.name }), `${grows[0]}px`, (v) => px(v) && change(fluid(px(v), grows[1])))}
         {field(t('look.Look.on_computers', { name: one.name }), `${grows[1]}px`, (v) => px(v) && change(fluid(grows[0], px(v))))}
-      </> : field(t('look.Look.value', { name: one.name }), one.value, change)}
-      {(grows || /^\d+(\.\d+)?px$/.test(one.value)) && (
+      </> : field(t('look.Look.value', { name: one.name }), now, (v) => change(sizeOf(v)))}
+      {(grows || /^\d+(\.\d+)?px$/.test(now)) && (
         <button type="button" class="look-grows" aria-pressed={!!grows} aria-label={t('look.Look.grows_with_the_window', { name: one.name })} title={t('look.Look.grows_from_phones_to_computers')}
-          onClick={() => change(grows ? `${grows[1]}px` : fluid(Math.max(12, Math.round(px(one.value) * 0.75)), px(one.value)))}>↔</button>
+          onClick={() => change(grows ? sizeOf(`${grows[1]}px`) : fluid(Math.max(12, Math.round(px(now) * 0.75)), px(now)))}>↔</button>
       )}
     </span>
   );

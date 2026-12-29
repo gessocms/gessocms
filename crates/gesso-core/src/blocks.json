@@ -155,7 +155,7 @@
       "href": { "type": "url", "name": "Leads to", "content": true, "agent": true },
       "optional": { "type": "flag", "name": "Hidden while empty", "content": true }
     },
-    "start": { "props": { "icon": "star" }, "style": { "font-size": "32px" } }
+    "start": { "props": { "icon": "star" }, "style": { "font-size": "2rem" } }
   },
   "video": {
     "name": "Video",
@@ -232,7 +232,7 @@
     },
     "start": {
       "props": { "repeats": "link" },
-      "style": { "display": "flex", "flex-wrap": "wrap", "gap": "var(--site-space-m)", "font-size": "24px" },
+      "style": { "display": "flex", "flex-wrap": "wrap", "gap": "var(--site-space-m)", "font-size": "1.5rem" },
       "children": [
         { "kind": "icon", "props": { "icon": "instagram", "text": "Instagram" } },
         { "kind": "icon", "props": { "icon": "facebook", "text": "Facebook" } }

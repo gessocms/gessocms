@@ -8,6 +8,8 @@
 //! moment open that long. The files of the library follow from where they are.
 
 mod read;
+
+pub(crate) use read::README;
 #[cfg(test)]
 mod tests;
 mod words;

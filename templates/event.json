@@ -935,7 +935,7 @@
                   "align-items": "flex-start"
                 },
                 "children": [
-                  { "id": "place-icon", "kind": "icon", "props": { "icon": "map-pin" }, "style": { "font-size": "32px", "flex-shrink": "0" } },
+                  { "id": "place-icon", "kind": "icon", "props": { "icon": "map-pin" }, "style": { "font-size": "2rem", "flex-shrink": "0" } },
                   {
                     "id": "place-words",
                     "kind": "container",

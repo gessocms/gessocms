@@ -1,0 +1,52 @@
+# Gesso on a Linux server without Docker. UNTESTED: nobody has started this yet.
+# How to use it: https://docs.gessocms.com/run/install/#on-a-linux-server-without-docker
+#
+# The program is /usr/local/bin/gesso, the site is in /var/lib/gesso, and the
+# address and the secrets are in /etc/gesso.env, which only root can read.
+# A web server in front takes the visitors and has the certificates, see Caddyfile.
+
+[Unit]
+Description=Gesso
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/gesso
+Environment=GESSO_ADDR=127.0.0.1:4848
+Environment=GESSO_DATA_DIR=/var/lib/gesso
+Environment=GESSO_TRUSTED_PROXY=127.0.0.1
+EnvironmentFile=/etc/gesso.env
+User=gesso
+Group=gesso
+# Makes /var/lib/gesso for that user, and lets Gesso write nowhere else.
+StateDirectory=gesso
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/gesso
+UMask=0077
+Restart=on-failure
+RestartSec=2
+
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

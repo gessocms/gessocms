@@ -179,7 +179,8 @@ declare -A ON_DEMAND=(
   # saving, about 30 KB), which a browser loads once.
   # The content workspace, one entry a screen: the collections and the way to a new one,
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (0.9 KB).
-  ["${DIST}/assets/collections.js"]="${COLLECTIONS_BUDGET_BYTES:-36352}"
+  # Says on the screen More when there is nothing more (0.1 KB).
+  ["${DIST}/assets/collections.js"]="${COLLECTIONS_BUDGET_BYTES:-36416}"
   # the list with its search, filters, columns, views and changes of many items, and the
   # drafts that many posts need when they go out together with what is wrong with each (0.4 KB)
   # (also in publish and imports),
@@ -241,7 +242,8 @@ declare -A ON_DEMAND=(
   # Shares the names of screens, with the one for other sites.
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (1.2 KB).
   # Names each city of a time zone as its people write it, from a list of its own that these screens share (0.4 KB).
-  ["${DIST}/assets/locations.js"]="${LOCATIONS_BUDGET_BYTES:-65024}"
+  # Says what each column of the file is, and changes it by hand (0.4 KB).
+  ["${DIST}/assets/locations.js"]="${LOCATIONS_BUDGET_BYTES:-65152}"
   # What belongs to one location, below the fields of its entry,
   # Counts only the changes that apply now (0.3 KB, mostly shared).
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (1.1 KB).
@@ -400,7 +402,8 @@ declare -A ON_DEMAND=(
   # Keeps the English names stored while people read their own (0.3 KB). With the words and the
   # grammar of styles that design.js brings (1.4 KB, shared).
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (1.1 KB).
-  ["${DIST}/assets/look.js"]="${LOOK_BUDGET_BYTES:-68224}"
+  # Shows sizes of text in pixels and stores them so that they follow the text size of the reader (0.1 KB).
+  ["${DIST}/assets/look.js"]="${LOOK_BUDGET_BYTES:-68352}"
   # The names that fit a field of a style. Loads when somebody opens the list.
   ["${DIST}/assets/namesMenu.js"]="${NAMES_MENU_BUDGET_BYTES:-3008}"
   # The names of pages, items and files a menu can link to. Loads with the first link to choose.
@@ -505,7 +508,8 @@ declare -A ON_DEMAND=(
   # The menu has the parts of the screen for all locations, and what waits there (0.9 KB).
   # Shares the names of screens, with the one for other sites.
   # Its shared files grew with the joining of paragraphs (0.1 KB).
-  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-39552}"
+  # Puts posts before the authors that several kinds of content share (0.02 KB).
+  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-39616}"
   # The roles of the site, and the choice of the parts of it that somebody works on. Loads for owners
   # who look at the roles, and when somebody gets a role that asks where.
   # Names the part of the site that a role is for (0.4 KB).
@@ -585,7 +589,8 @@ declare -A ON_DEMAND=(
   # Names each city of a time zone as its people write it (0.4 KB), and the search file went to extensions.js.
   ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-15808}"
   # One's own number, hours, address and mail, for a site that is online.
-  ["${DIST}/assets/details.js"]="${DETAILS_BUDGET_BYTES:-12096}"
+  # Offers to publish the pages that wait for nothing but these details (0.3 KB).
+  ["${DIST}/assets/details.js"]="${DETAILS_BUDGET_BYTES:-12352}"
   # Passkeys, sessions, password and two-step sign-in offer to end AI apps with other sessions, and say which
   # of them wait for two-step sign-in (0.6 KB, shared).
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-5440}"

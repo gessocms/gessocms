@@ -162,6 +162,45 @@ async fn the_history_names_who_kept_their_own_words() {
 }
 
 #[tokio::test]
+async fn whoever_decided_hears_that_the_other_words_are_back() {
+    let desk = Desk::new().await;
+    let eddie = desk.app.person("eddie", "editor").await;
+    let cora = desk.app.person("cora", "contributor").await;
+    let posts = desk.collection("Posts", words()).await;
+    let item = desk.draft(&posts, json!({ "title": "One" })).await;
+    let path = format!("/items/{}", id(&item));
+    let base = item["revision"].clone();
+    let edit = |client: &str, title: &str| json!({ "base": base, "client": client, "set": { "title": title } });
+    cora.patch(&path, edit("c1", "By Cora")).await.expect(200);
+    let mut edit = edit("e1", "By Eddie");
+    let clash = eddie.patch(&path, edit.clone()).await;
+    edit["accept"] = clash.expect(409).json()["revision"].clone();
+    eddie.patch(&path, edit).await.expect(200);
+
+    let list = format!("/sites/s/items/{}/versions", id(&item));
+    let newest = async |who: &Person| {
+        let listed = who.get(&list).await.expect(200).json();
+        listed["versions"][0].clone()
+    };
+    let lost = newest(&cora).await["id"].clone();
+    let back = format!("{list}/{}/restore", lost.as_str().unwrap());
+    let only = json!({ "only": ["title"], "client": "c1" });
+    cora.post(&back, only.clone()).await.expect(200);
+    assert_eq!(desk.item(&id(&item)).await["data"]["title"], "By Cora");
+    // The screen of Eddie looks for exactly this, and offers the way back.
+    let his = newest(&eddie).await;
+    assert_eq!(his["name"], "Not chosen when two people changed the same");
+    assert_eq!(his["created_by"], json!(eddie.id));
+    assert_eq!(his["decided_by"], "cora");
+
+    // Somebody else who restores it has decided nothing about Eddie's words.
+    let title = json!({ "set": { "title": "Again" }, "client": "e2" });
+    eddie.patch(&path, title).await.expect(200);
+    desk.owner.post(&back, only).await.expect(200);
+    assert_eq!(newest(&eddie).await["name"], "Before a restore");
+}
+
+#[tokio::test]
 async fn an_edit_is_saved_only_for_the_person_who_made_it() {
     let desk = Desk::new().await;
     let cora = desk.app.person("cora", "contributor").await;

@@ -51,7 +51,7 @@ Only what visitors can see is in the answers. For drafts, use the [other API, wh
 
 ## Filter, sort and go on
 
-| | |
+| Parameter | What it does |
 | --- | --- |
 | `limit` | How many, 1 to 100. |
 | `cursor` | The next part. Take `page.nextCursor` of the answer before, until it is `null`. |

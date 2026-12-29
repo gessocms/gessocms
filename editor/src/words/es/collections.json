@@ -767,6 +767,10 @@
     "There are no content types yet. An editor or owner can add one.",
     "Aún no hay tipos de contenido. Un editor o propietario puede añadir uno."
   ],
+  "Home.nothing_more": [
+    "Everything here is in the menu.",
+    "Todo lo que hay aquí está en el menú."
+  ],
   "Home.this_deletes_for_good_it": [
     "This deletes {items} for good{value}. It cannot be undone.",
     "Esto elimina {items} para siempre{value}. No se puede deshacer."

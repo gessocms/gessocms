@@ -414,7 +414,13 @@ async fn many_items_come_in_pieces_and_nothing_is_passed_over() {
     assert_eq!(notes.count(), 500);
     assert!(!files.contains_key("content/posts/post-7.md"));
 
-    let sent = unpacked(owner.bytes("/content.zip").await);
+    let sent = owner.bytes("/content.zip").await;
+    // The import knows its own files, and says what is better.
+    let options = crate::import::migrate::ParseOptions::default();
+    let zip = std::io::Cursor::new(sent.clone());
+    let bundle = crate::import::migrate::parse("content.zip", zip, &options).unwrap();
+    assert!(bundle.notes[0].detail.contains("restore a backup"));
+    let sent = unpacked(sent);
     assert_eq!(
         sent.keys().collect::<Vec<_>>(),
         files.keys().collect::<Vec<_>>()

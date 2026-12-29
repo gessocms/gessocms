@@ -17,6 +17,8 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     restart: unless-stopped
+    # On every address of the box, because the reverse proxy may be another app.
+    # Do not open this port in the router: only the proxy should reach it.
     ports:
       - target: 4848
         published: "4848"

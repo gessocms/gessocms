@@ -32,8 +32,9 @@ for (const [choice, chosen] of [['Keep mine', 'Second. Bea says ten.'], ['Use th
 test('whoever was not chosen hears of it on a phone and takes their words back', { timeout: 120_000 }, async ({ app }) => {
   await app.open('/healthz');
   const seen = await bringBack(live(), BIN);
-  expect(seen).toMatchObject({ bar: [[], [], []], here: 'Also here: Bea Second', reads: ['First. The owner says one.', 'Second. The owner says nine.'], decided: 'Bea Second' });
+  expect(seen).toMatchObject({ bar: [[], [], []], here: 'Also here: Bea Second', reads: ['First. The owner says one.', 'Second. The owner says nine.'], decided: [expect.any(String), 'Bea Second'] });
   expect(seen.told).toContain('Bea Second kept their own version');
+  expect(seen.heard).toContain('kept their own version');
 });
 
 test('two people type at once in one article, and every word is stored', { timeout: 120_000 }, async ({ app }) => {

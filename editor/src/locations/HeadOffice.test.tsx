@@ -9,6 +9,7 @@ import type { Change, Overview, Row } from './model';
 import { byName, clock } from './say';
 import { Parts } from './Parts';
 import { Services } from './Services';
+import { TableDialog } from './HeadOffice';
 
 vi.mock('../state/role', async (real) => ({ ...(await real<object>()), can: () => true }));
 
@@ -125,4 +126,31 @@ it('names at a location only the changes that count there now', async () => {
   await vi.waitFor(() => expect(box.querySelector('.loc-note')).toBeTruthy());
   expect(box.querySelector('.loc-note')!.textContent).toContain('New price');
   expect(box.textContent).not.toContain('Easter hours');
+});
+
+it('lets people say what a column is, and tells which lines have the same problem', async () => {
+  const choices = [{ key: 'web_address', name: null }, { key: 'name', name: 'Name' }, { key: 'town', name: 'Town' }, { key: 'mon', name: null }];
+  const read = (key: string | null) => [{ column: 'Outlet', key, name: null, example: 'Harbour' }, { column: 'Town', key: 'town', name: 'Town', example: 'Salem' }];
+  const none = { choices, rows: 40, new: 0, changed: 0, problems: [], problem_count: 0, unknown: [], written: [] };
+  answer = () => {
+    const { columns } = sent.at(-1)![1] as { columns: Record<string, string> };
+    if (!columns.Outlet) return { ...none, read: read(null), nameless: true, unknown: ['Outlet'] };
+    return { ...none, read: read('name'), nameless: false, new: 9, problems: [{ row: 3, rows: [3, 4], count: 31, field: 'web_address', message: 'Twice.' }], problem_count: 31 };
+  };
+  await show(<TableDialog siteId="s" close={() => {}} done={() => {}} />);
+  const file = document.querySelector<HTMLInputElement>('input[type=file]')!;
+  Object.defineProperty(file, 'files', { value: [{ text: async () => 'Outlet,Town\nHarbour,Salem\n' }] });
+  await act(() => void file.dispatchEvent(new Event('change', { bubbles: true })));
+  await vi.waitFor(() => expect(box.textContent).toContain('Choose which column has the names of the locations.'));
+  const what = document.querySelector<HTMLSelectElement>('[aria-label="What “Outlet” is"]')!;
+  expect(what.closest('details')!.open).toBe(true);
+  expect([...what.options].map(({ text }) => text)).toEqual(['Leave out', 'Web address', 'Name', 'Town', 'Monday']);
+  await act(() => { what.value = 'name'; what.dispatchEvent(new Event('change', { bubbles: true })); });
+  await vi.waitFor(() => expect(box.textContent).toContain('Lines 3, 4 …, Web address: Twice.'));
+  expect(sent.at(-1)).toEqual(['POST /table', { csv: 'Outlet,Town\nHarbour,Salem\n', apply: false, columns: { Outlet: 'name' } }]);
+  expect(button('Save as drafts')!.disabled).toBe(true);
+  // Town is the name now: the other column gives it up.
+  const town = document.querySelector<HTMLSelectElement>('[aria-label="What “Town” is"]')!;
+  await act(() => { town.value = 'name'; town.dispatchEvent(new Event('change', { bubbles: true })); });
+  await vi.waitFor(() => expect(sent.at(-1)![1]).toMatchObject({ columns: { Outlet: '', Town: 'name' } }));
 });

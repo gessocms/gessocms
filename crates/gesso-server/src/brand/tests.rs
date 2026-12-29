@@ -660,6 +660,51 @@ async fn one_location_cannot_speak_for_another_and_an_invitation_counts_once() {
     assert_eq!(reply.status, 404, "{}", reply.text);
 }
 
+#[tokio::test]
+async fn an_invitation_counts_for_seven_days() {
+    const DAY: i64 = 86_400_000;
+    let net = Net::new().await;
+    let before = gesso_db::now_ms();
+    let (id, invitation) = net.invite("Austin", json!({})).await;
+    let until: i64 = sqlx::query_scalar("SELECT code_until FROM brand_locations WHERE id = ?")
+        .bind(&id)
+        .fetch_one(&net.head.app.pool)
+        .await
+        .unwrap();
+    assert!((before + 7 * DAY..=gesso_db::now_ms() + 7 * DAY).contains(&until));
+
+    // The same invitation, seven days later.
+    sqlx::query("UPDATE brand_locations SET code_until = code_until - ? WHERE id = ?")
+        .bind(7 * DAY)
+        .bind(&id)
+        .execute(&net.head.app.pool)
+        .await
+        .unwrap();
+    let web = Web::new(net.dir.path(), "austin").await;
+    let late = web
+        .owner
+        .post(
+            "/sites/s/brand/home",
+            json!({ "invitation": invitation.clone() }),
+        )
+        .await
+        .expect(422);
+    assert_eq!(late.json()["field"], "invitation");
+    assert_eq!(
+        net.head.get("/locations").await["locations"][0]["state"],
+        "invited"
+    );
+
+    // Only the time was wrong with it.
+    sqlx::query("UPDATE brand_locations SET code_until = ? WHERE id = ?")
+        .bind(until)
+        .bind(&id)
+        .execute(&net.head.app.pool)
+        .await
+        .unwrap();
+    web.post("/home", json!({ "invitation": invitation })).await;
+}
+
 /// Posts to the public addresses of head office, with a header of one's own.
 async fn knock(web: &Web, path: &str, token: &str) -> u16 {
     let body = match path {

@@ -31,7 +31,7 @@ Edits wait in the browser where you made them. Clearing that browser's site data
 
 - **It says “Offline, will retry”?** Keep writing. Your edits are stored in this browser and are sent when the server answers again, also after you close the tab.
 - **It says “Needs attention”?** Open it. Gesso says why and what you can choose.
-- **It says that somebody kept their own version?** You both changed the same text, and they decided. **Bring mine back** puts your words in place again, and theirs stay in the history. The history names who wrote a version and who decided.
+- **It says that somebody kept their own version?** You both changed the same text, and they decided. **Bring mine back** puts your words in place again. Theirs stay in the history, and they are told in the same way. The history names who wrote a version and who decided.
 - **You chose the wrong version?** Open the history of the page or article. The other one is there under **Not chosen when two people changed the same**.
 - **Somebody deleted the block you wrote in?** Copy your text and put it somewhere else.
 

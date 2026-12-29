@@ -1076,9 +1076,9 @@
     "Club or association",
     "Clube ou associação"
   ],
-  "Dashboard.couldnt_open_the_dashboard": [
-    "Home did not open.",
-    "O Início não abriu."
+  "Dashboard.did_not_open": [
+    "{name} did not open.",
+    "Não foi possível abrir {name}."
   ],
   "Dashboard.create_site": [
     "Create site",
@@ -1193,8 +1193,8 @@
     "Ninguém vê seu site até você colocá-lo no ar."
   ],
   "Dashboard.north_studio": [
-    "North Studio",
-    "North Studio"
+    "Architecture or design",
+    "Arquitetura ou design"
   ],
   "Dashboard.one_heading_nothing_else": [
     "One heading. Nothing else.",
@@ -1519,6 +1519,16 @@
   "Details.changing": [
     "Changing…",
     "Alterando…"
+  ],
+  "Details.publish_them": [
+    {
+      "one": "Publish this page",
+      "other": "Publish these {count} pages"
+    },
+    {
+      "one": "Publicar esta página",
+      "other": "Publicar estas {count} páginas"
+    }
   ],
   "Details.see_your_drafts": [
     "see your drafts",

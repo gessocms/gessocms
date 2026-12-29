@@ -38,6 +38,7 @@ export async function ensureWorkspace(
   const firstSite = ui.getByRole('heading', { name: 'Create your first site' });
   if (await visible(firstSite)) {
     await screen.getByLabel('Site name').fill('North Studio');
+    await screen.getByRole('button', 'More starting points').tap();
     await ui.locator('label.starter.north-studio').click();
     await screen.getByRole('button', 'Create site').tap();
     const home = ui.locator('.site-nav');

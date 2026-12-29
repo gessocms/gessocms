@@ -21,7 +21,7 @@ export function NamesMenu({ label, names, value, anchor, choose, close }: {
           <button type="button" key={name.css} class="bind-option" aria-current={name.css === value || undefined}
             onClick={() => (close(), choose(name.css))}>
             <span>{name.value.startsWith('#') && <i class="d-dot" style={{ background: name.value }} />}{name.name}</span>
-            <small>{name.value}</small>
+            <small>{name.shown ?? name.value}</small>
           </button>
         ))}
       </div>

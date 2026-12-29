@@ -15,7 +15,7 @@ describe('the names of a look', () => {
     expect(colors.find(({ id }) => id === 'muted')).toMatchObject({ name: 'Quiet', value: '#555555', changed: true });
     expect(colors.at(-1)).toMatchObject({ css: 'var(--site-c-sand)', builtIn: false });
     const all = variables(own, theme);
-    expect(all).toMatchObject({ '--site-ink': '#1a1916', '--site-c-sand': '#eeddcc', '--site-space-l': '28px', '--site-text-lead': '21px' });
+    expect(all).toMatchObject({ '--site-ink': '#1a1916', '--site-c-sand': '#eeddcc', '--site-space-l': '28px', '--site-text-lead': '1.3125rem' });
   });
 
   it('makes ids that a style can refer to', () => {

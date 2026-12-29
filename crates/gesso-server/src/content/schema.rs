@@ -6,7 +6,7 @@ use super::kits::Language;
 use super::live::{self, Actor};
 use super::{first_pages, kits};
 use crate::auth::{AuthUser, Part};
-use crate::http::wire::{parse_fail, Fail, Res, Wire, WireBody};
+use crate::http::wire::{no_such_type, parse_fail, Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::import::{load_editor_by_id, EditorPage};
 use crate::policy::Bypass;
@@ -781,7 +781,7 @@ struct CreateField {
 }
 
 fn field_type(raw: &str) -> Res<FieldType> {
-    FieldType::from_str(raw).map_err(|_| Fail::field("type", "invalid type"))
+    FieldType::from_str(raw).map_err(|_| Fail::field("type", no_such_type()))
 }
 
 fn check_field(

@@ -100,15 +100,17 @@ export function commands(every: Collection[], may: (permission: Permission) => b
       out.push({ id: 'settings:' + c.id, kind: 'collections', name: t('collections.commands.settings_of', { name: c.name }), words: t('collections.commands.address_route_feed_rss_seo'), url: collectionUrl(c.id, 'settings') });
     }
   }
+  // The settings come first. Others know the opening hours too, but most sites write them there.
+  if (may('manageSettings')) {
+    for (const [tab, name] of Object.entries(SETTINGS_TABS)) out.push({ id: tab, kind: 'screens', name, words: `${t('collections.commands.settings', { name })} ${WORDS[tab] ?? ''}`, url: tabUrl(tab) });
+  }
   for (const [tab, name] of Object.entries(SITE_TABS)) {
     // It is there only when the menu is full, and the menu says so.
     if (tab === 'More' || (part && WHOLE.includes(tab))) continue;
     if (tab === 'Other sites' && !sites && !may('manageSettings')) continue;
     if (!NEEDS[tab] || may(NEEDS[tab])) out.push({ id: tab, kind: 'screens', name, words: WORDS[tab], url: tabUrl(tab) });
   }
-  if (may('manageSettings')) {
-    for (const [tab, name] of Object.entries(SETTINGS_TABS)) out.push({ id: tab, kind: 'screens', name, words: `${t('collections.commands.settings', { name })} ${WORDS[tab] ?? ''}`, url: tabUrl(tab) });
-  } else out.push({ id: 'Site settings', kind: 'screens', name: tabLabel('Site settings'), words: WORDS['Site settings'], url: tabUrl('Site settings') });
+  if (!may('manageSettings')) out.push({ id: 'Site settings', kind: 'screens', name: tabLabel('Site settings'), words: WORDS['Site settings'], url: tabUrl('Site settings') });
   return out;
 }
 

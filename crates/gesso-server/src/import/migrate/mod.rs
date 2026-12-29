@@ -280,8 +280,13 @@ pub fn parse<R: Read + Seek>(
     let mut assets = Assets::new(options.site()?, limits);
     match detect(name, &head).ok_or(ParseError::Unknown)? {
         Kind::Zip => {
-            let index = Index::open(input, limits.archive()).map_err(ParseError::Zip)?;
-            parse_archive(index, limits, &mut budget, assets)
+            let mut index = Index::open(input, limits.archive()).map_err(ParseError::Zip)?;
+            let ours = is_ours(&mut index);
+            let mut bundle = parse_archive(index, limits, &mut budget, assets)?;
+            if ours {
+                bundle.notes.insert(0, from_gesso());
+            }
+            Ok(bundle)
         }
         kind @ (Kind::WordPress | Kind::PublicWordPress) => {
             let mut export = wordpress::Export::default();
@@ -320,6 +325,31 @@ fn read_head<R: Read + Seek>(input: &mut R) -> Result<Vec<u8>, ParseError> {
         .and_then(|_| input.seek(SeekFrom::Start(0)))
         .map_err(|e| ParseError::from_io(&e))?;
     Ok(head)
+}
+
+/// The ZIP that Gesso makes with **Download the content**.
+fn is_ours<R: Read + Seek>(index: &mut Index<R>) -> bool {
+    let at = |name: &str| index.entries().iter().position(|e| e.path == name);
+    let (Some(_), Some(readme)) = (at("site.json"), at("README.txt")) else {
+        return false;
+    };
+    let first = crate::takeout::README.lines().next().unwrap_or("");
+    let mut start = Vec::new();
+    index
+        .reader(readme)
+        .is_ok_and(|file| file.take(HEAD).read_to_end(&mut start).is_ok())
+        && start.starts_with(first.as_bytes())
+}
+
+/// It is read like the files of any other system. A backup is the whole site.
+fn from_gesso() -> Note {
+    Note {
+        kind: NoteKind::ContentType,
+        name: "Gesso".into(),
+        detail: "This ZIP is made for other systems, so only its texts and pictures come along. To move a whole site to another Gesso, restore a backup there.".into(),
+        count: 1,
+        items: Vec::new(),
+    }
 }
 
 /// An archive is read as the richest format in it. Files of the same format

@@ -18,7 +18,7 @@ use axum::{
     Extension, Json, Router,
 };
 use gesso_core::blocks::Looks;
-use gesso_core::design::{Design, Group, Look, Used};
+use gesso_core::design::{Design, Group, Look, Named, Used};
 use gesso_core::roles::Permission;
 use gesso_db::parts::Version;
 use gesso_db::usage::{self, Usage};
@@ -42,6 +42,9 @@ struct Name {
     id: String,
     name: String,
     value: String,
+    /// What people read in place of `value`, when it is something else.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    shown: Option<String>,
     /// In dark mode, when it is another one there.
     #[serde(skip_serializing_if = "Option::is_none")]
     dark: Option<String>,
@@ -132,22 +135,33 @@ fn names(design: &Design, theme: &SiteTheme, group: Group) -> Vec<Name> {
     };
     let built_in = Design::built_in().names(group);
     let all = design.all_names(group).into_iter();
-    all.map(|n| Name {
-        id: n.id.clone(),
-        name: n.name.clone(),
-        value: match colors.iter().find(|(id, _)| *id == n.id) {
-            Some((_, value)) => value.clone(),
-            None => design.value(group, &n.id).unwrap_or_default().to_owned(),
-        },
-        dark: match dark.iter().find(|(id, _)| *id == n.id) {
-            Some((_, value)) => Some(value.clone()),
-            None => n.dark.clone(),
-        },
-        css: format!("var({})", group.variable(&n.id)),
-        built_in: built_in.iter().any(|b| b.id == n.id),
-        changed: built_in.iter().any(|b| b.id == n.id && b != n),
-    })
-    .collect()
+    let value = |n: &Named| match colors.iter().find(|(id, _)| *id == n.id) {
+        Some((_, value)) => value.clone(),
+        None => design.value(group, &n.id).unwrap_or_default().to_owned(),
+    };
+    all.map(|n| (n, value(n)))
+        .map(|(n, value)| Name {
+            id: n.id.clone(),
+            name: n.name.clone(),
+            shown: (group == Group::Type).then(|| in_pixels(&value)).flatten(),
+            value,
+            dark: match dark.iter().find(|(id, _)| *id == n.id) {
+                Some((_, value)) => Some(value.clone()),
+                None => n.dark.clone(),
+            },
+            css: format!("var({})", group.variable(&n.id)),
+            built_in: built_in.iter().any(|b| b.id == n.id),
+            changed: built_in.iter().any(|b| b.id == n.id && b != n),
+        })
+        .collect()
+}
+
+/// A size in rem as a browser shows it whose reader did not ask for larger text.
+pub(super) fn in_pixels(value: &str) -> Option<String> {
+    let rem: f64 = value.strip_suffix("rem")?.parse().ok()?;
+    let px = format!("{:.3}", rem * 16.0);
+    let px = px.trim_end_matches('0').trim_end_matches('.');
+    Some(format!("{px}px"))
 }
 
 fn styles(design: &Design, family: Looks) -> Vec<Style> {
@@ -444,6 +458,13 @@ mod tests {
         assert_eq!(find(&first["colors"], "ink")["css"], "var(--site-ink)");
         assert_eq!(find(&first["colors"], "ink")["value"], "#18181b");
         assert_eq!(find(&first["buttons"], "main")["builtIn"], true);
+        // Sizes of text follow what a visitor chose in the browser, and people read pixels.
+        for size in first["type"].as_array().unwrap() {
+            assert!(size["value"].as_str().unwrap().ends_with("rem"), "{size}");
+        }
+        assert_eq!(find(&first["type"], "normal")["value"], "1.0625rem");
+        assert_eq!(find(&first["type"], "normal")["shown"], "17px");
+        assert_eq!(find(&first["space"], "s").get("shown"), None);
 
         let page = app.page("offer").await;
         let patch = json!([

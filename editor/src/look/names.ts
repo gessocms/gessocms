@@ -8,6 +8,8 @@ export interface Named {
   value: string;
   /** In dark mode, when it is another one there. */
   dark?: string;
+  /** What people read in place of `value`: pixels for a size of text that is stored in rem. */
+  shown?: string;
   /** What a style is set to. */
   css: string;
   builtIn: boolean;

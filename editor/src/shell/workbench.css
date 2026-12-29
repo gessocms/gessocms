@@ -55,8 +55,8 @@ div.shell {
   div.shell { --switch: 54px; position: relative; grid-template: auto minmax(0,1fr) var(--switch) / minmax(0,1fr); grid-template-areas: 'top' 'canvas' 'switch'; }
   /* How the page stands comes below its name. Every line has its own height, so nothing moves while somebody types. */
   .shell .topbar {
-    display: grid; grid-template: 21px 19px / 40px fit-content(100%) minmax(0,1fr) auto auto auto auto auto auto; align-content: center; column-gap: 8px;
-    height: 64px; padding: 0 12px; overflow: visible;
+    display: grid; grid-template: 1.3125rem 1.1875rem / 40px fit-content(100%) minmax(0,1fr) auto auto auto auto auto auto; align-content: center; column-gap: 8px;
+    min-height: 64px; padding: 0 12px; overflow: visible;
   }
   .shell .topbar > * { grid-row: 1 / 3; }
   .shell .topbar > .home-link { grid-column: 1; }
@@ -95,7 +95,7 @@ div.shell {
 .shell .save-state { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 760px) {
   div.shell { --switch: 60px; }
-  .shell .topbar { grid-template-columns: 44px fit-content(100%) minmax(0,1fr) auto auto; height: 68px; padding: 0 8px 0 12px; }
+  .shell .topbar { grid-template-columns: 44px fit-content(100%) minmax(0,1fr) auto auto; min-height: 68px; padding: 0 8px 0 12px; }
   .shell .home-link { width: 44px; height: 44px; }
   .shell .topbar > :is(.editor-mode, .view-page, .actions-soon) { display: none; }
   .edit-status .wide-state { display: none; }
@@ -218,7 +218,7 @@ dialog.page-dialog .content-muted { margin-top: -6px; overflow-wrap: anywhere; }
 /* A plan says to its last word what it holds. */
 .shell .edit-status .beside { margin-left: 6px; }
 .shell .edit-status .scheduled { line-height: 1.3; }
-@media (max-width: 1120px) { .shell .topbar:has(.scheduled) { grid-template-rows: 21px auto; row-gap: 0; } }
+@media (max-width: 1120px) { .shell .topbar:has(.scheduled) { grid-template-rows: 1.3125rem auto; row-gap: 0; } }
 /* Narrow, the plan has the second line to itself, and what is saved stands beside the name. */
 @media (min-width: 761px) and (max-width: 1120px) {
   .shell .topbar:has(.scheduled) { grid-template-columns: 40px minmax(0,auto) minmax(8ch,1fr) auto auto auto auto auto auto; }

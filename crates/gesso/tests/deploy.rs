@@ -56,6 +56,78 @@ fn an_image_that_the_docs_run_is_one_that_they_build() {
     assert!(compose.contains(&format!("\n    image: {name}:latest\n")));
 }
 
+/// The image and every file for a host keep to what `deploy/README.md` and the page
+/// about security promise.
+#[test]
+fn the_files_for_hosts_are_as_careful_as_the_docs_say() {
+    assert!(read("Dockerfile").contains("\nUSER nonroot:nonroot\n"));
+    let walls = [
+        "read_only: true",
+        "cap_drop: [ALL]",
+        "security_opt: [no-new-privileges:true]",
+    ];
+    let own = read("deploy/docker-compose.yml");
+    for wall in walls.iter().chain(&[
+        "user: \"65532:65532\"",
+        "\"127.0.0.1:${GESSO_PORT:-4848}:4848\"",
+    ]) {
+        assert!(own.contains(wall), "{wall}");
+    }
+
+    // Where the site is kept, how the host asks whether it runs, and the key. CasaOS
+    // uses the question that is in the image.
+    assert!(read("Dockerfile").contains("\nHEALTHCHECK "));
+    let compose = "\"/gesso\", \"--healthcheck\"";
+    for (file, keeps) in [
+        (
+            "docker-compose.yml",
+            ["gesso-data:/data", compose, "GESSO_SECRET:"],
+        ),
+        (
+            "coolify/docker-compose.yml",
+            ["gesso-data:/data", compose, "GESSO_SECRET="],
+        ),
+        (
+            "casaos/docker-compose.yml",
+            ["target: /data", "gessocms:latest", "secret.key"],
+        ),
+        (
+            "fly/fly.toml",
+            [
+                "destination = \"/data\"",
+                "path = \"/healthz\"",
+                "fly secrets set GESSO_SECRET=",
+            ],
+        ),
+        (
+            "render/render.yaml",
+            [
+                "mountPath: /data",
+                "healthCheckPath: /healthz",
+                "key: GESSO_SECRET",
+            ],
+        ),
+        (
+            "railway/README.md",
+            ["mount path `/data`", "health check", "GESSO_SECRET="],
+        ),
+    ] {
+        let text = read(&format!("deploy/{file}"));
+        for one in keeps {
+            assert!(text.contains(one), "{file}: {one}");
+        }
+        if file.ends_with("compose.yml") {
+            for wall in walls {
+                assert!(text.contains(wall), "{file}: {wall}");
+            }
+        }
+    }
+    assert!(read("deploy/railway/railway.json").contains("\"healthcheckPath\": \"/healthz\""));
+    // Railway makes a disk only when somebody asks for one.
+    let railway = read("deploy/railway/README.md");
+    assert!(railway.contains("Without the volume"));
+}
+
 fn make_env(dir: &Path, host: &[&str]) -> Output {
     let mut script = Command::new(dir.join("make-env.sh"));
     script.args(host).output().unwrap()

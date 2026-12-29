@@ -10,12 +10,12 @@
     { "id": "link", "name": "Links" }
   ],
   "type": [
-    { "id": "small", "name": "Small", "value": "14px" },
-    { "id": "normal", "name": "Normal", "value": "17px" },
-    { "id": "lead", "name": "Large", "value": "21px" },
-    { "id": "heading-s", "name": "Small heading", "value": "25px" },
-    { "id": "heading-m", "name": "Heading", "value": "36px" },
-    { "id": "heading-l", "name": "Page title", "value": "56px" }
+    { "id": "small", "name": "Small", "value": "0.875rem" },
+    { "id": "normal", "name": "Normal", "value": "1.0625rem" },
+    { "id": "lead", "name": "Large", "value": "1.3125rem" },
+    { "id": "heading-s", "name": "Small heading", "value": "1.5625rem" },
+    { "id": "heading-m", "name": "Heading", "value": "2.25rem" },
+    { "id": "heading-l", "name": "Page title", "value": "3.5rem" }
   ],
   "space": [
     { "id": "xs", "name": "Tiny", "value": "4px" },

@@ -64,7 +64,7 @@ Sign-up and sign-in use email and a password (at least 15 characters). Passwords
 
 Two-step sign-in adds a TOTP code to the password, with ten one-time recovery codes. The shared key is stored [encrypted](#secrets-at-rest); codes cannot be used twice. Owners can require it per role. The rule is checked on every request, so it also covers people who are signed in already. A session remembers whether it began with a second step, and the keys and app connections made in it are no stronger. See [Protect your account](@/run/sign-in.md#passwords-and-sessions).
 
-A request that changes something is checked when it arrives and again when all of it is there, which can be much later for a slow connection or a large file. A long upload is checked on the way too. Changes made in somebody's name ask a last time inside the write itself. Somebody who is signed out, removed or given another role in between changes nothing any more. A new write that forgets to ask fails a test.
+A request that changes something is checked when it arrives and again when all of it is there, which can be much later for a slow connection or a large file. A long upload is checked on the way too. Changes made in somebody's name ask a last time inside the write itself. Somebody who is signed out, removed or given another role in between changes nothing any more. A test reads the source of Gesso for writes in somebody's name that do not ask.
 
 A recovery key contains 256 random bits. The database stores its SHA-256 digest. Resetting the password replaces the key and revokes all sessions in one transaction.
 
@@ -103,7 +103,7 @@ Whoever writes an [add-on](@/run/addons.md) is not trusted. Its blocks are data:
 
 ## Requests to other servers
 
-Gesso contacts nobody unless somebody set up or asked for one of these. `gesso --demo` makes none of them.
+The server contacts nobody unless somebody set up or asked for one of these. `gesso --demo` makes none of them.
 
 | What | Where to | When |
 | --- | --- | --- |
@@ -123,7 +123,11 @@ Gesso contacts nobody unless somebody set up or asked for one of these. `gesso -
 | Brand network | Head office and its locations | The network is set up |
 | Other sites | The addresses that an owner entered | Somebody looks at the list of [other sites](@/run/agency.md) |
 
-All of them go through one place in the program, and a test looks for connections that do not. An address that somebody entered has to be public. `--allow-local-ai`, `--allow-local-sso` and `--brand-local` make an exception for one of them each, and so does a mail server that is set where Gesso is started.
+All of them go through one place in the program, and a test reads the source for connections that do not. One is left out on purpose: `gesso --healthcheck` asks the Gesso on the same computer whether it runs.
+
+Some commands are clients of a Gesso that runs, on this computer or elsewhere. `gesso content`, `schema`, `media`, `promote`, `types` and `mcp` contact the address that you give them with `--url`, or that they have saved, and send it your API key. They are not in the table.
+
+ An address that somebody entered has to be public. `--allow-local-ai`, `--allow-local-sso` and `--brand-local` make an exception for one of them each, and so does a mail server that is set where Gesso is started.
 
 ## Other websites
 
@@ -195,7 +199,7 @@ The media library decides by what is in a file. Web pages, scripts, XML, archive
 
 ## Secrets at rest
 
-Mail passwords, Resend and Turnstile keys, the shared keys of two-step sign-in, the client secret of the identity provider, webhook signing secrets, the addresses of webhooks and build hooks, deploy credentials, AI keys, the signing key of a head office and the key with which a location speaks to it are encrypted with ChaCha20-Poly1305. Each kind uses its own key, derived with HKDF-SHA256 from the server key, and each value is bound to the record it belongs to. The API never returns them; it only says whether one is saved. A webhook secret is shown once, when it is created or replaced. Of an address, which often contains a token, the editor and the API show only the host and at most the last four characters.
+Mail passwords, Resend and Turnstile keys, the shared keys of two-step sign-in, the client secret of the identity provider, webhook signing secrets, the addresses of webhooks and build hooks, deploy credentials, AI keys, the keys of [other sites](@/run/agency.md) and the one with which people sign in there, the signing key of a head office and the key with which a location speaks to it are encrypted with ChaCha20-Poly1305. Each kind uses its own key, derived with HKDF-SHA256 from the server key, and each value is bound to the record it belongs to. The API never returns them; it only says whether one is saved. A webhook secret is shown once, when it is created or replaced. Of an address, which often contains a token, the editor and the API show only the host and at most the last four characters.
 
 The server key is `GESSO_SECRET` when you set it. Otherwise Gesso creates `{data_dir}/secret.key` on first start, readable only by its own user. Backups leave that file out, so keep a copy somewhere safe. There are two exceptions. `gesso backup --include-key`, run on the server, puts the file into the backup. And a backup [for another server](@/run/move.md), which an owner makes after showing a password or passkey, holds a key for the saved passwords in it, never `GESSO_SECRET` itself. Whoever has one of these two can open the secrets in it, so keep them like a password.
 
@@ -223,7 +227,7 @@ The server key is `GESSO_SECRET` when you set it. Otherwise Gesso creates `{data
 
 **Add-ons are checked twice.** An owner picks a file or gives an address with the SHA-256 the file has to have, sees what it brings, and installs exactly that file. Nothing is loaded without a click, private addresses are refused, and `--addon-hosts` limits where a file may come from. An SHA-256 says that the file is the one its author meant. It does not say that the author means well. What a program gives back is checked as well: it cannot add a script, a form or a frame to a page, and new or changed entries wait for a person. `--no-addon-programs` turns all programs off.
 
-**Signed releases, from the first one on.** There is no release yet. A `v*` tag builds Linux (`x86_64`, `aarch64`), macOS (`aarch64`, `x86_64`) and Windows (`x86_64`) binaries and an image for two architectures. Only a commit of `main` is released, and published files are never replaced. Every binary is started, backed up and restored on its own system before it is published, the one for Intel Macs through Rosetta. The release workflow signs `SHA256SUMS` and the image, adds attestations of where they were built, and a list of everything that is inside (`gesso.cdx.json`). `install.sh` always checks the checksum, which catches a broken download. With [cosign](https://docs.sigstore.dev) installed it also checks the signature, which catches a release somebody replaced. See [Install Gesso](@/run/install.md#check-a-download).
+**Signed releases, from the first one on.** There is no release yet. A `v*` tag builds Linux (`x86_64`, `aarch64`), macOS (`aarch64`, `x86_64`) and Windows (`x86_64`) binaries and an image for two architectures. Only a commit of `main` is released, and a program that was published is never replaced. Only the checksums and their signature are, when a system is added to a release later. Every binary is started, backed up and restored on its own system before it is published, the one for Intel Macs through Rosetta. The release workflow signs `SHA256SUMS` and the image, adds attestations of where they were built, and a list of the crates and npm packages that are inside (`gesso.cdx.json`). The standard library of Rust and, on Linux, the C library musl are not in that list. `install.sh` always checks the checksum, which catches a broken download. With [cosign](https://docs.sigstore.dev) installed it also checks the signature, which catches a release somebody replaced. See [Install Gesso](@/run/install.md#check-a-download).
 
 ## Docker hardening
 

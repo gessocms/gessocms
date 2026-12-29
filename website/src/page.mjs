@@ -175,7 +175,9 @@ const moving = ({ site, t }) => `<section class="wrap split" id="moving">
 const num = (t, value) => value.toLocaleString(t.number, { maximumFractionDigits: value < 10 ? 1 : 0 });
 const time = (t, ms) => (Math.round(ms) < 1000 ? `${num(t, Math.round(ms))} ms` : `${num(t, ms / 1000)} s`);
 
+/** Nothing at all until there are results: a large band without a number says less than no band. */
 function speed({ site, t, speed: { place, systems } }) {
+  if (!place) return '';
   const more = (text) => link(`${site.repo}/tree/main/bench`, text, ' class="more"');
   const section = (left, right) => `<section class="dark" id="speed">
     <div class="wrap split">
@@ -188,10 +190,6 @@ function speed({ site, t, speed: { place, systems } }) {
     </div>
     </div>
   </section>`;
-  if (!place) {
-    return section(`<p>${t.checkLead}</p>
-      ${more(t.scripts)}`, rows(t.first.map((one) => row(one, `${site.repo}/blob/main/docs/benchmarks/README.md`))));
-  }
   /** One table: the name of each system, its time for a change, its memory. */
   const table = (id, [caption, column], key, list) => `<div class="scroll" role="region" aria-labelledby="${id}">
       <table>

@@ -87,6 +87,10 @@ async fn changing_a_type_tells_what_would_be_lost() {
     let ask = json!({ "type": "image", "accept_loss": true });
     let refused = desk.owner.patch(&path, ask).await.expect(409).json();
     assert_eq!(refused["field"], "type");
+    let ask = json!({ "type": "markdown" });
+    let refused = desk.owner.patch(&path, ask).await.expect(422).json();
+    let message = refused["message"].as_str().unwrap();
+    assert!(message.contains("text, longtext, richtext"), "{message}");
 }
 
 #[tokio::test]

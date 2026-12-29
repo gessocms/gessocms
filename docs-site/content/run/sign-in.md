@@ -43,7 +43,7 @@ When your account is used in a browser it was not used in before, your other ses
 
 Passkeys are optional. Add them under **Account → Passkeys** (WebAuthn discoverable credentials: `residentKey` required, `userVerification` required, attestation `none`, ES256 or RS256). You can register up to ten. Removing a lost key signs out other sessions.
 
-A session cookie alone cannot enroll a passkey. The first passkey on a password account requires the current password (or a fresh assertion). Adding another, or removing a key that is not the last, requires a different registered passkey. Removing the last passkey is allowed only when password sign-in is enabled.
+A session cookie alone cannot enroll a passkey. The first passkey on a password account requires the current password (or a fresh assertion). Adding another requires one that is registered already. Removing one while others are left requires one of those others. Removing the last passkey is allowed only when password sign-in is enabled.
 
 Production `--origin` and `--rp-id` must be set before anyone registers a passkey; changing them later invalidates those credentials.
 

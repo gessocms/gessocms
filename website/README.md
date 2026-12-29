@@ -60,7 +60,7 @@ The examples stand in folders of this website, so `examples.mjs` puts the folder
 
 ## The speed tables
 
-Until the systems of [`bench/`](../bench/README.md) have been measured on one machine, the page says what will be measured, and shows no table:
+Until the systems of [`bench/`](../bench/README.md) have been measured on one machine, the page says nothing about speed. Then it shows the tables:
 
 ```sh
 node website/scripts/speed.mjs     # reads the last run in bench/results/

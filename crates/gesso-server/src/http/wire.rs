@@ -13,7 +13,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use gesso_core::changes::ChangeError;
 use gesso_core::content::value::Problem;
-use gesso_core::content::ValidationError;
+use gesso_core::content::{FieldType, ValidationError};
 use gesso_db::usage::{Place, Usage};
 use gesso_db::DbError;
 use serde::de::DeserializeOwned;
@@ -169,6 +169,13 @@ impl IntoResponse for Fail {
     }
 }
 
+/// For a field type that does not exist. Programs write most of them, so this
+/// has the names that they use.
+pub(crate) fn no_such_type() -> String {
+    let all = FieldType::ALL.map(FieldType::as_str).join(", ");
+    format!("invalid type. The types are {all}.")
+}
+
 /// What does not fit on a page, for whoever wrote it.
 pub(crate) fn too_much(err: &ValidationError) -> Option<&'static str> {
     let why = |error: ChangeError| *err == ValidationError::InvalidPatch(error.reason());
@@ -207,7 +214,7 @@ fn validation(err: ValidationError) -> Fail {
         ValidationError::Binding(reason) => Fail::field("binding", reason),
         ValidationError::InvalidItemStatus(_) => Fail::field("status", "invalid status"),
         ValidationError::InvalidFieldKey(_) => Fail::field("key", "invalid key"),
-        ValidationError::InvalidFieldType(_) => Fail::field("type", "invalid type"),
+        ValidationError::InvalidFieldType(_) => Fail::field("type", no_such_type()),
         other => Fail::Body(
             StatusCode::UNPROCESSABLE_ENTITY,
             Box::new(json!({ "error": "validation", "message": other.to_string() })),

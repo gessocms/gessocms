@@ -96,8 +96,10 @@ export function sortOut(all: Collection[]): Sorted {
   const theirs = chain ? roots.filter((c) => c.chain && c !== chain) : [];
   if (chain && theirs.length) under.set(chain.id, [...theirs, ...theirs.flatMap((c) => under.get(c.id) ?? []), ...(under.get(chain.id) ?? [])]);
   const own = roots.filter((c) => !theirs.includes(c));
-  // Those with pages of their own come first. One entry for a single kind would only hide its name.
-  const inOrder = [...own.filter((c) => c.route !== null), ...own.filter((c) => c.route === null)];
+  // Those with pages of their own come first, and of them those that belong to several others go last: posts
+  // and recipes before the authors of both. One entry for a single kind would only hide its name.
+  const order = (c: Collection) => (c.route === null ? 2 : +(usedBy.get(c.slug)?.size! > 1));
+  const inOrder = [...own].sort((a, b) => order(a) - order(b));
   const main = inOrder.slice(0, own.length === IN_MENU + 1 ? own.length : IN_MENU);
   return { main, more: own.filter((c) => !main.includes(c)), under };
 }
