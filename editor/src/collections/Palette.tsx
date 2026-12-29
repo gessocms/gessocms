@@ -5,7 +5,7 @@ import { forgetUnsaved, mayLeave } from '../ui/unsaved';
 import { go } from '../ui/route';
 import { findItems } from './api';
 import { useCollections } from './collectionList';
-import { commands, matching, type Command } from './commands';
+import { commands, inMenu, matching, type Command } from './commands';
 import { Icon, SEARCH } from './Icon';
 import { itemUrl, sinceText } from './model';
 import { ENOUGH, findTexts, hitCommand } from './texts';
@@ -56,7 +56,7 @@ export function Palette({ siteId, close, newPage, typed, here = [], leave }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
   const collections = useCollections(siteId);
-  const own = useMemo(() => commands(collections ?? [], can, globalThis.__gesso?.places), [collections]);
+  const own = useMemo(() => commands(collections ?? [], can, globalThis.__gesso?.places, inMenu(siteId, 'Other sites')), [collections]);
   const [text, type] = useState('');
   const [found, find] = useState<Found>();
   const [active, move] = useState(0);

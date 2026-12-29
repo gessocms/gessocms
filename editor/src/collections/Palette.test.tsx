@@ -4,6 +4,7 @@ import { act } from 'preact/test-utils';
 import { expect, it, vi } from 'vitest';
 import '../state';
 import { keepTyping } from '../ui/early';
+import { inMenu } from './commands';
 import { Palette } from './Palette';
 
 it('has what was typed before it was there', async () => {
@@ -25,4 +26,11 @@ it('has what was typed before it was there', async () => {
   expect(shortcut).toHaveBeenCalledTimes(3);
   await act(() => render(null, host));
   vi.unstubAllGlobals();
+});
+
+it('knows from the menu which screens somebody has', () => {
+  expect(inMenu('s', 'Other sites')).toBe(false);
+  localStorage.setItem('gesso:menu:s', JSON.stringify({ name: 'Bea', entries: [{ id: 'Overview' }, { id: 'Other sites' }] }));
+  expect([inMenu('s', 'Other sites'), inMenu('t', 'Other sites')]).toEqual([true, false]);
+  localStorage.clear();
 });

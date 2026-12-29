@@ -3,6 +3,7 @@ import { SETTINGS_TABS, SITE_TABS, tabLabel, tabUrl, WHOLE } from '../pages/sett
 import type { Permission } from '../state/role';
 import { newItemId } from './ids';
 import { collectionUrl, lacksPosts, lower, singular, type Collection } from './model';
+import { stored } from './remember';
 import { t } from '../words';
 
 export interface Command {
@@ -72,8 +73,15 @@ const WORDS: Record<string, string> = {
   Webhooks: t('collections.commands.webhooks_tell'),
 };
 
-/** `part`: where somebody works who has a part of the site only. */
-export function commands(every: Collection[], may: (permission: Permission) => boolean, part?: { kind: string }[]): Command[] {
+/** Whether the menu, as somebody saw it last, leads to a screen. */
+export const inMenu = (siteId: string, screen: string): boolean =>
+  !!(stored('gesso:menu:' + siteId) as { entries?: { id: string }[] } | null)?.entries?.some(({ id }) => id === screen);
+
+/**
+ * `part`: where somebody works who has a part of the site only.
+ * `sites`: somebody put them on the list of another site. Without one, only an owner has something to do there.
+ */
+export function commands(every: Collection[], may: (permission: Permission) => boolean, part?: { kind: string }[], sites = false): Command[] {
   const collections = every.filter((c) => c.mine !== false);
   const out: Command[] = [];
   if (may('edit')) {
@@ -95,6 +103,7 @@ export function commands(every: Collection[], may: (permission: Permission) => b
   for (const [tab, name] of Object.entries(SITE_TABS)) {
     // It is there only when the menu is full, and the menu says so.
     if (tab === 'More' || (part && WHOLE.includes(tab))) continue;
+    if (tab === 'Other sites' && !sites && !may('manageSettings')) continue;
     if (!NEEDS[tab] || may(NEEDS[tab])) out.push({ id: tab, kind: 'screens', name, words: WORDS[tab], url: tabUrl(tab) });
   }
   if (may('manageSettings')) {

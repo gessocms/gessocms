@@ -39,6 +39,14 @@ it('offers only what somebody may do', () => {
   expect(reviewer.filter((c) => c.name === 'People' && c.kind === 'screens')).toEqual([]);
 });
 
+it('leads to other sites only whoever has some, and an owner, who can add one', () => {
+  const editor = (permission: string) => permission === 'edit' || permission === 'publish';
+  const offered = (...about: Parameters<typeof commands>) => commands(...about).some((c) => c.id === 'Other sites');
+  expect(offered(all, editor)).toBe(false);
+  expect(offered(all, editor, undefined, true)).toBe(true);
+  expect(offered(all, everything)).toBe(true);
+});
+
 it('finds names by the start of their words, without accents', () => {
   expect(score('cafe', 'Café Müller')).toBeGreaterThan(0);
   expect(score('mull ca', 'Café Müller')).toBeGreaterThan(0);
