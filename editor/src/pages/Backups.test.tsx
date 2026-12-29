@@ -108,7 +108,7 @@ it('says beside a backup and before a restore that the pictures are not in it, o
   await act(() => render(<Backups />, box));
   await settle();
   const said = [...box.querySelectorAll('tbody tr')].map((tr) => tr.textContent);
-  expect(said[0]).toContain('without the pictures');
+  expect(said[0]).toContain('made by itself, without the pictures');
   expect(said[1]).toContain('7 pictures and files of this backup are missing or damaged: tulips.jpg ….');
   await vi.waitFor(() => expect(box.textContent).toContain('The pictures are not in these backups.'));
   // Where the server cannot tell their size, it says none.

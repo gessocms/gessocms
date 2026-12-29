@@ -168,7 +168,7 @@ fn in_order(mut made: Vec<StoredBackup>, now: i64) -> Vec<StoredBackup> {
 /// Those of `listed` that go, in the order of [`stored`].
 fn too_many(listed: &[StoredBackup]) -> Vec<&StoredBackup> {
     let week = |one: &StoredBackup| one.created_at.div_euclid(7 * DAY_MS);
-    let mut weeks: Vec<i64> = listed.iter().take(NEWEST).map(|one| week(one)).collect();
+    let mut weeks: Vec<i64> = listed.iter().take(NEWEST).map(&week).collect();
     let recent = weeks.len();
     listed
         .iter()
@@ -628,7 +628,7 @@ pub(super) struct Nightly {
     /// which pictures the library has as well.
     bytes: Option<u64>,
     /// The newest one has the database alone.
-    without_pictures: bool,
+    pub(super) without_pictures: bool,
 }
 
 fn shown(bytes: u64, shared: bool) -> Option<u64> {

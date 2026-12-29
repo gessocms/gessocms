@@ -414,6 +414,7 @@ async fn a_large_library_that_cannot_be_shared_is_not_copied_and_that_is_said() 
     assert_eq!(made.bytes, fs::metadata(&archive).unwrap().len());
     let listed = owner.get("/backups").await.expect(200).json();
     let night = &listed["backups"][0];
+    assert_eq!(listed["nightly"]["withoutPictures"], true);
     assert_eq!(
         (&night["databaseOnly"], &night["lost"]),
         (&json!(true), &json!(0))
@@ -474,7 +475,7 @@ async fn one_that_fails_leaves_nothing_behind() {
     let config = &app.state.config;
     put(config, 1, 50_000);
     let closed = put(config, 2, 10);
-    fs::set_permissions(&closed, fs::Permissions::from_mode(0)).unwrap();
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o0)).unwrap();
     if fs::read(&closed).is_ok() {
         return; // root reads everything
     }

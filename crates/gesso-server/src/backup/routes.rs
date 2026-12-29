@@ -268,10 +268,15 @@ async fn list(
         backups.push(one);
     }
     let newest = backups.first().and_then(|b| archive_path(&dir, &b.id));
+    let mut nightly = super::nightly::told(&state).await?;
+    // Also right after a restore, when the database knows an older state.
+    if let Some(last) = backups.iter().find(|b| b.nightly) {
+        nightly.without_pictures = last.database_only;
+    }
     Ok(Json(ListBody {
         keep: state.config.host.backups_keep,
         backups,
-        nightly: super::nightly::told(&state).await?,
+        nightly,
         restore: restore_help(&state.config, newest.as_deref()),
         run: state.run.to_string(),
         problem: state.config.handed.problem,
