@@ -87,6 +87,9 @@ pub struct Rebuild {
     /// When the folder was last found to hold what was written there. The next
     /// rebuild looks at every file when it is not known.
     looked: Mutex<Option<Instant>>,
+    /// While a test holds it, no rebuild goes on after its first step.
+    #[cfg(test)]
+    pub(crate) gate: Arc<Mutex<()>>,
 }
 
 impl Default for Rebuild {
@@ -97,6 +100,8 @@ impl Default for Rebuild {
             rules: RuleCache::default(),
             due: Mutex::default(),
             looked: Mutex::default(),
+            #[cfg(test)]
+            gate: Arc::default(),
         }
     }
 }
@@ -378,11 +383,15 @@ async fn export(
     loop {
         let (online, first) = oneshot::channel();
         let queue = state.rebuild.clone();
+        #[cfg(test)]
+        let gate = state.rebuild.gate.clone();
         let steps = Steps {
             trusted: state.rebuild.looked().is_some(),
             resume: left.take(),
             online: Some(Box::new(move |report| {
                 let _ = online.send(report);
+                #[cfg(test)]
+                drop(gate.lock());
             })),
             newer: Some(Box::new(move || queue.queue().asked > covered)),
         };
