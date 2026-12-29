@@ -71,19 +71,22 @@ ${others(site)}
 <a class="skip" href="#content">${t.skip}</a>`;
 }
 
-/** The same page in the other languages, each named in itself. */
-const languages = (t) => LANGUAGES.map((one) => link(one.path, one.name, ` lang="${one.lang}" hreflang="${one.lang}"${one === t ? ' aria-current="true"' : ''}`));
+/** The language of this page, which opens the list of all, each named in itself. Links, so it works without a script and search engines follow them. */
+const languages = (t) => `<details class="languages">
+    <summary><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="7.25"/><path d="M2.75 10h14.5M10 2.75c4 4 4 10.5 0 14.5M10 2.75c-4 4-4 10.5 0 14.5"/></svg><span><span class="unseen">${t.languages}: </span>${t.name}</span><svg class="down" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></summary>
+    <ul>${LANGUAGES.map((one) => `<li>${link(one.path, one.name, ` lang="${one.lang}" hreflang="${one.lang}"${one === t ? ' aria-current="true"' : ''}`)}</li>`).join('')}</ul>
+  </details>`;
 
 const top = ({ site, t, speed, wordmark }) => {
   const links = [[`${t.path}#what`, t.whatItDoes], [`${t.path}#examples`, t.examples], ...(speed.place ? [[`${t.path}#speed`, t.speed]] : []), [site.docs, t.docs], [site.repo, 'GitHub']].map(([href, text]) => link(href, text));
-  const elsewhere = languages(t).filter((one) => !one.includes('aria-current')).join('');
   return `<header class="top wrap">
   <a class="name" href="${t.path}" aria-label="${t.start}">${wordmark}</a>
-  <nav class="wide" aria-label="${t.main}">${links.join('')}${elsewhere}</nav>
+  <nav class="wide" aria-label="${t.main}">${links.join('')}</nav>
+  ${languages(t)}
   <a class="button small" href="${t.path}#install">${site.install ? t.install : t.get}</a>
   <details class="narrow">
     <summary aria-label="${t.menu}"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14"/></svg></summary>
-    <nav aria-label="${t.main}">${links.join('')}${elsewhere}</nav>
+    <nav aria-label="${t.main}">${links.join('')}${languages(t)}</nav>
   </details>
 </header>`;
 };
@@ -93,7 +96,6 @@ const foot = ({ site, t, wordmark }) => `<footer class="wrap">
   <nav aria-label="${t.more}">${[
     [site.docs, t.docs], [site.repo, 'GitHub'], [`${site.repo}/blob/main/SECURITY.md`, t.security], [`${site.repo}/blob/main/LICENSE`, t.license],
   ].map(([href, text]) => link(href, text)).join('')}</nav>
-  <nav class="languages" aria-label="${t.languages}">${languages(t).join('')}</nav>
 </footer>
 </body>
 </html>

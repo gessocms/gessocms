@@ -144,6 +144,8 @@ test('every language says everything, and leads to the others', () => {
         assert.ok(html.includes(`<a href="${other.path}" lang="${other.lang}" hreflang="${other.lang}"`), `${t.lang} to ${other.lang}`);
       }
     }
+    // One list beside the links and one in the menu of a phone. More languages make it longer, and not the bar.
+    assert.equal(draw({ t }).split('<details class="languages">').length, 3, t.lang);
     assert.doesNotMatch(draw({ t }, table(every())), /undefined|NaN/, t.lang);
     // The words of another language in a translation were forgotten there.
     if (t !== LANGUAGES[0]) assert.ok(!Object.entries(t).some(([key, value]) => typeof value === 'string' && value.length > 24 && value === LANGUAGES[0][key]), t.lang);

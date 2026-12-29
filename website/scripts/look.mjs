@@ -223,11 +223,14 @@ try {
   await open({ viewport: { width: 390, height: 844 }, javaScriptEnabled: false }, async (page) => {
     check(await page.locator('.brush svg').isVisible(), 'no picture without scripts');
     check(!(await page.locator('[data-copy]').isVisible()), 'a button without a script behind it');
-    await page.locator('summary').click();
+    await page.locator('.narrow > summary').click();
     check(await page.locator('.narrow').getByRole('link', { name: 'What it does' }).isVisible(), 'no menu without scripts');
+    await page.locator('.narrow .languages summary').click();
+    await page.locator('.narrow').getByRole('link', { name: 'Español' }).click();
+    check(await page.evaluate(() => document.documentElement.lang) === 'es', 'without scripts nobody gets to another language');
   });
   await open({ viewport: { width: 390, height: 844 } }, async (page) => {
-    const summary = page.locator('summary'), entry = page.locator('.narrow').getByRole('link', { name: 'What it does' });
+    const summary = page.locator('.narrow > summary'), entry = page.locator('.narrow').getByRole('link', { name: 'What it does' });
     await summary.focus();
     await page.keyboard.press('Enter');
     await entry.waitFor();
@@ -250,9 +253,45 @@ try {
     await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
     await summary.focus();
     await page.keyboard.press('Enter');
-    for (let i = await page.locator('.narrow a').count() + 1; i; i--) await page.keyboard.press('Tab');
+    for (let i = await page.locator('.narrow > nav > a').count() + 2; i; i--) await page.keyboard.press('Tab');
     check(!(await entry.isVisible()), 'the menu stays open behind the keyboard');
   });
+  // The choice of a language: on a desk beside the links, on a phone in the menu. The page that opens says which language it is in.
+  for (const [width, inside] of [[320, '.narrow '], [390, '.narrow '], [861, '.top > '], [1360, '.top > ']]) {
+    for (const colorScheme of ['light', 'dark']) {
+      await open({ viewport: { width, height: 900 }, colorScheme, reducedMotion: 'reduce' }, async (page) => {
+        for (const { lang, name, path, languages } of [...LANGUAGES.slice(1), LANGUAGES[0]]) {
+          const before = await page.evaluate(() => document.documentElement.lang), where = `${width} ${colorScheme}, ${before} to ${lang}`;
+          if (inside === '.narrow ') await page.locator('.narrow > summary').click();
+          const choice = page.locator(`${inside}.languages`), button = choice.locator('summary'), entry = choice.getByRole('link', { name, exact: true });
+          const own = LANGUAGES.find((one) => one.lang === before);
+          check((await button.innerText()).replace(/\s+/g, ' ').trim() === `${own.languages}: ${own.name}`, `${where}: the button says ${await button.innerText()}`);
+          check(!(await entry.isVisible()), `${where}: the list is open before anybody asks`);
+          await button.focus();
+          await page.keyboard.press('Enter');
+          await entry.waitFor();
+          check(await choice.locator('li').count() === LANGUAGES.length, `${where}: a language is missing`);
+          check(await choice.locator('[aria-current]').getAttribute('lang') === before, `${where}: another language is marked`);
+          check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${where}: the list scrolls sideways`);
+          check(await choice.locator('ul').evaluate((el) => { const { left, right } = el.getBoundingClientRect(); return left >= 0 && right <= innerWidth; }), `${where}: the list leaves the window`);
+          for (const found of await inspect(page, { headings: true })) problems.push(`${where}: ${typeof found === 'string' ? found : JSON.stringify(found)}`);
+          if (shots) await page.screenshot({ path: `${shots}/languages-${width}-${colorScheme}-${before}.png` });
+          await page.keyboard.press('Escape');
+          await entry.waitFor({ state: 'hidden' });
+          check(await button.evaluate((el) => el === document.activeElement), `${where}: Escape leaves the keyboard nowhere`);
+          await button.click();
+          await entry.click();
+          await page.waitForURL(base + path);
+          check(await page.evaluate(() => document.documentElement.lang) === lang, `${where}: the page says it is in another language`);
+        }
+        if (inside !== '.narrow ') {
+          await page.locator('.top > .languages summary').click();
+          await page.mouse.click(5, 600);
+          check(!(await page.locator('.top > .languages ul').isVisible()), `${width}: the list stays open`);
+        }
+      });
+    }
+  }
   // The keyboard stops at a box only if there is something to scroll, and says what it is.
   for (const width of WIDTHS) {
     await open({ viewport: { width, height: 900 } }, async (page) => {

@@ -59,14 +59,28 @@ img, svg { display: block; }
 .top .narrow { display: none; position: relative; }
 summary { list-style: none; display: flex; align-items: center; justify-content: center; width: 46px; height: 46px; border: 1px solid var(--edge); border-radius: 9px; cursor: pointer; }
 summary::-webkit-details-marker { display: none; }
-summary path { stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+summary :is(path, circle) { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.languages { position: relative; margin-right: 4px; }
+.languages summary { gap: 8px; width: auto; min-height: 2.875rem; height: auto; padding: 0 12px; font-size: 0.9375rem; white-space: nowrap; }
+.languages summary:hover, .languages[open] summary { border-color: var(--ink); }
+.languages summary :is(path, circle) { stroke-width: 1.4; }
+.languages[open] .down { rotate: 180deg; }
+.languages ul { position: absolute; right: 0; top: calc(100% + 8px); z-index: 5; min-width: 100%; max-height: min(24rem, 70vh); margin: 0; padding: 6px; overflow-y: auto; list-style: none; background: var(--bg); border: 1px solid var(--edge); border-radius: 12px; box-shadow: 0 12px 32px #0002; }
+.languages a { display: flex; align-items: center; min-height: 2.75rem; padding: 0 12px; border-radius: 7px; font-size: 0.9375rem; text-decoration: none; white-space: nowrap; }
+.languages a:hover { background: var(--raised); }
+.languages [aria-current] { font-weight: 600; }
+.languages [aria-current]::after { content: '✓' / ''; margin-left: auto; padding-left: 20px; }
+/* In the menu of a phone the list opens in its place. */
+.narrow .languages { margin: 8px 0; padding-top: 12px; border-top: 1px solid var(--line); }
+.narrow .languages summary { justify-content: flex-start; font-size: 1.0625rem; }
+.narrow .languages .down { margin-left: auto; }
+.top .narrow .languages a { display: flex; }
+.narrow .languages ul { position: static; padding: 6px 0 0; border: 0; border-radius: 0; box-shadow: none; }
 .narrow nav { position: absolute; right: 0; top: 54px; z-index: 5; display: flex; flex-direction: column; width: 13.75rem; padding: 8px 18px; background: var(--bg); border: 1px solid var(--edge); border-radius: 12px; box-shadow: 0 12px 32px #0002; }
 .top .narrow nav a { min-height: 3rem; font-size: 1.0625rem; }
 footer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 28px; padding-block: 26px 34px; position: relative; }
 footer::before { content: ''; position: absolute; inset: 0 calc(50% - 50vw) auto; border-top: 1px solid var(--line); }
 footer nav { display: flex; flex-wrap: wrap; gap: 0 28px; color: var(--muted); }
-footer .languages { margin-left: auto; }
-footer [aria-current] { color: var(--ink); font-weight: 550; }
 footer .name svg { height: 22px; }
 
 /* The first screen */
@@ -156,7 +170,7 @@ code { font: inherit; }
 
 /* In em, so that very large text gets the narrow page too. */
 @media (max-width: 53.75em) {
-  .top .wide { display: none; }
+  .top .wide, .top > .languages { display: none; }
   .top .narrow { display: block; }
   .hero, .missing, .split, .cards { grid-template-columns: minmax(0, 1fr); }
   .brush { max-width: 420px; margin-top: 12px; }
@@ -179,7 +193,7 @@ code { font: inherit; }
 @media print {
   html { font-size: 88%; }
   :root, .dark { color-scheme: light; }
-  .brush, .buttons, .button, .top .wide, .top .narrow { display: none; }
+  .brush, .buttons, .button, .top .wide, .top details { display: none; }
   .hero figure { margin-top: 24px; }
   main > section:not(.dark, .hero), .dark { padding-top: 32px; }
   #install, .dark { padding-bottom: 0; }
