@@ -51,6 +51,9 @@
 .settings-card :is(.g-select, small) { max-width: 46rem; }
 .settings-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
 .settings-section h2, .settings-row h3 { margin: 0; font-size: var(--text-lead); }
+/* Gets the focus only when a link leads here, and is nothing to press. */
+.settings-section { scroll-margin-top: var(--space-4); }
+.settings-section h2[tabindex]:focus { outline: none; }
 .settings-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--line); }
 .settings-fields > label { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--space-2); }
 .settings-fields > :is(.check, .settings-actions) { display: flex; grid-column: 1 / -1; }

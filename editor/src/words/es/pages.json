@@ -798,8 +798,8 @@
     "Cargando las copias de seguridad…"
   ],
   "Backups.made_at_night": [
-    "made at night",
-    "hecha de noche"
+    "made by itself",
+    "hecha sin que nadie la pida"
   ],
   "Backups.no_backups_on_this_server": [
     "No backups on this server yet.",
@@ -2125,8 +2125,8 @@
     "Actualizaciones de Gesso"
   ],
   "Host.nights_take": [
-    "They take {size} here.",
-    "Ocupan {size} aquí."
+    "They take {size} of extra space here.",
+    "Ocupan {size} más aquí."
   ],
   "Host.no_answer_from_github": [
     "GitHub gave no list the last time. Gesso asks again tomorrow.",

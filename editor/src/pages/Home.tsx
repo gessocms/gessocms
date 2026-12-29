@@ -21,6 +21,7 @@ import type { Site } from './liveApi';
 import { viewUrl } from './views';
 import { tabUrl } from './settingsTabs';
 import { StillOpen } from './StillOpen';
+import { ToInternet } from './toInternet';
 import { OpenComments, WaitingList } from './WaitingList';
 import './home.css';
 import { t } from '../words';
@@ -234,6 +235,10 @@ export function Home({ siteId, main, lacksPosts, collections, state, asked, newP
       {desk?.url && (Offer || noAddress) && (
         <section class="home-asks" aria-labelledby="home-asks">
           <h2 id="home-asks">{t('pages.home.asks')}</h2>
+          {noAddress && desk.onlyHere && !starting && <div class="home-ask">
+            <p>{t('publish.said.onlyHere')}</p>
+            <ToInternet />
+          </div>}
           {noAddress && <div class="home-ask">
             <p>{t('pages.home.no_address')}</p>
             <a class="g-button" href={tabUrl('Site settings')} onClick={follow}>{t('pages.home.add_address')}</a>

@@ -67,3 +67,20 @@ it('tells whoever looks after the site that new work is in no backup, and nothin
   await vi.waitFor(() => expect(host.textContent).toContain('the disk of the server is nearly full. There is no backup of this site yet.'));
   expect([...host.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toContain('?tab=Backups');
 });
+
+it('leads from a site that only this computer opens to the ways online', async () => {
+  globalThis.__gesso!.permissions = ['edit', 'manageSettings'];
+  document.body.append(host);
+  vi.stubGlobal('fetch', async (url: string) =>
+    Response.json(url.endsWith('/home') ? { drafts: [], next: [] } : url.endsWith('/sites') ? { sites: [{ timeZone: 'UTC', effectiveUrl: null }] } : { enabled: false, days: [] }));
+  const show = async (onlyHere?: boolean) => {
+    const desk = { url: '/', homeWaits: false, onlyHere, comments: 0, waiting: [], more: 0, messages: { forms: 0, unread: 0 } };
+    const state = { desk, failed: false, reload: () => {} } as unknown as Parameters<typeof Home>[0]['state'];
+    await act(() => render(<Home key={String(onlyHere)} siteId="s" collections={[]} state={state} asked={null} newPage={() => {}} />, host));
+    await vi.waitFor(() => expect(host.textContent).toContain('Add the web address'));
+  };
+  await show(true);
+  expect(host.querySelector('.home-ask button')?.textContent).toBe('Put your site on the internet');
+  await show();
+  expect(host.querySelector('.home-ask button')).toBeNull();
+});
