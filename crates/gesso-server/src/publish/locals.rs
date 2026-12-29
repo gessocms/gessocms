@@ -6,7 +6,7 @@
 //! page of a location leaves out or has of its own is decided when the page is
 //! made, by [`gesso_render::local::fit`].
 
-use super::site::{hash, Row, Site, Uses, What};
+use super::site::{hash, Instead, Row, Site, Uses, What};
 use super::voices::Voices;
 use super::PublishError;
 use crate::render::MediaSource;
@@ -17,7 +17,7 @@ use gesso_core::languages::{item_path, split};
 use gesso_core::local::{is_blank, is_on, put, Act, Mode, Parts, Section};
 use gesso_core::places::{How, Spot};
 use gesso_core::zone::Zone;
-use gesso_db::locations::{self, Change, List, ListKind, Setup};
+use gesso_db::locations::{self, List, ListKind, Setup};
 use gesso_db::published::{PublishedItem, PublishedRow};
 use gesso_render::local::{self, Priced, Sees};
 use gesso_render::{CollectionItem, Current, FieldValue, Resolver};
@@ -85,18 +85,19 @@ impl Locals {
     pub(super) async fn load(
         conn: &mut SqliteConnection,
         site: &str,
-        more: Option<Change>,
+        instead: &mut Instead,
     ) -> Result<Option<Self>, PublishError> {
         let Some((collection, _)) = locations::site_in(conn, site).await? else {
             return Ok(None);
         };
         let on = locations::on_in(conn, site).await?;
-        let mut setup = match on {
-            true => locations::setup_in(conn, site).await?.unwrap_or_default(),
-            false => switched_off(conn, site).await?,
+        let mut setup = match (on, instead.setup.take()) {
+            (true, Some(setup)) => setup,
+            (true, None) => locations::setup_in(conn, site).await?.unwrap_or_default(),
+            (false, _) => switched_off(conn, site).await?,
         };
         setup.collection = collection;
-        setup.changes.extend(more.filter(|_| on));
+        setup.changes.extend(instead.change.take().filter(|_| on));
         let trial = match setup.trial.take() {
             Some(trial) => {
                 let few = trial.few();

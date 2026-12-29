@@ -365,6 +365,7 @@ const EDITOR: &[Line] = &[
     ),
     ("GET", "/reviews/{id}", May(Comment), Review),
     ("POST", "/reviews/{id}", Any, Review),
+    ("GET", "/reviews/{id}/look/{target}", May(Comment), Review),
     ("GET", "/sections", Any, Anywhere),
     ("GET", "/sites", Any, Anywhere),
     ("GET", "/sites/{id}/sections", Any, Anywhere),
@@ -734,7 +735,7 @@ const EDITOR: &[Line] = &[
     (
         "POST",
         "/sites/{site_id}/locations/changes/check",
-        May(Publish),
+        May(Edit),
         Whole,
     ),
     (
@@ -949,6 +950,7 @@ const EDITOR: &[Line] = &[
     ("GET", "/sites/{site}/reminders", Any, Whole),
     ("GET", "/sites/{site}/reviews", May(Comment), Asks),
     ("POST", "/sites/{site}/reviews", May(Edit), Asks),
+    ("GET", "/sites/{site}/reviews/reviewers", May(Edit), Asks),
     ("GET", "/sites/{site}/seo", Any, Asks),
     ("GET", "/sites/{site}/start", Any, Whole),
     ("GET", "/sites/{site}/start/facts", Any, Whole),

@@ -33,14 +33,15 @@ export interface Tab {
 const waits = (label: string, count: number) => (count > 0 ? `${label} (${count})` : label);
 
 /** The parts of the screen with all locations: those with a page in this website, and those with a website of their own. */
-export function officeTabs(pages: boolean, brand?: Desk['brand']): Tab[] {
+export function officeTabs(pages: boolean, brand?: Desk['brand'], publishes = true): Tab[] {
   const view = (name: string, label: string): Tab => ({ id: viewTab(name), label, url: viewUrl(name) });
   const office = brand?.side === 'office';
   if (!pages && !office) return [];
   return [
     view('changes', t('pages.menu.for_many')),
     view('services', waits(t('pages.menu.who_offers'), office ? brand.requests - brand.content : 0)),
-    view('added', waits(t('pages.menu.added'), office ? brand.content : 0)),
+    // Whoever only writes asks for a change of the first two. What locations added is for whoever answers for it.
+    ...(publishes ? [view('added', waits(t('pages.menu.added'), office ? brand.content : 0))] : []),
     ...(office ? [view('shared', t('pages.menu.shared'))] : []),
   ];
 }
@@ -173,7 +174,7 @@ export function tabsOf(sorted: Sorted, id: string, may?: May, brand?: Desk['bran
   if (root.chain === 'locations') {
     return [
       list(root),
-      ...officeTabs(!!may?.('publish'), may?.('manageSettings') ? brand : undefined),
+      ...officeTabs(!!may?.('edit'), may?.('manageSettings') ? brand : undefined, may?.('publish')),
       ...(sorted.under.get(root.id) ?? []).map(list),
     ];
   }

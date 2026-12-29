@@ -459,11 +459,12 @@ async fn only_a_sample_is_replaced_and_only_by_a_fact() {
     let other = json!({ "facts": [{ "what": "mail", "was": "a", "now": "rosa@flowers.test" }] });
     owner.post(path, other).await.expect(422);
     let writer = app.person("will", "contributor").await;
-    writer.get("/sites/s/start").await.expect(403);
+    // They ask somebody else to put it online.
+    writer.get("/sites/s/start").await.expect(200);
     writer
         .post(path, own("rosa@flowers.test"))
         .await
-        .expect(403);
+        .expect(200);
 }
 
 /// A new site, made the way the first screen does it.
@@ -604,7 +605,7 @@ async fn facts_that_are_typed_one_after_the_other_are_one_change() {
     let left = short["facts"].as_array().unwrap();
     assert!(left.iter().any(|fact| fact["what"] == "hours"), "{short}");
     let writer = app.person("will", "contributor").await;
-    writer.get(&fill).await.expect(403);
+    writer.get(&fill).await.expect(200);
 
     // The map can be asked for afterwards, and declined again.
     let map = "https://maps.google.com/maps?q=3+Mill+Lane&output=embed";
@@ -907,10 +908,11 @@ async fn facts_in_a_live_footer_need_what_the_appearance_needs() {
     let online = owner.call_with(Method::POST, &publish, json!({}), &reason);
     online.await.expect(200);
     let id = json!({ "id": start["filled"]["id"] });
-    for (person, status) in [(&writer, 403), (&designer, 409), (&owner, 409)] {
+    // Everybody can ask for it instead, also who only writes.
+    for person in [&writer, &designer, &owner] {
         let no = person.post(facts, own("b@flowers.test")).await;
-        no.expect(status);
-        person.post(undo, id.clone()).await.expect(status);
+        assert_eq!(no.expect(409).json()["error"], "approval_required");
+        person.post(undo, id.clone()).await.expect(409);
     }
     assert_eq!(footer().await, "Write to a@flowers.test");
     // The drafts stay as they are, too: all of it goes through or nothing.
@@ -925,10 +927,10 @@ async fn facts_in_a_live_footer_need_what_the_appearance_needs() {
     let skipped = skipped.last().unwrap().2.clone().unwrap();
     assert_eq!(skipped, "appearance.update: Ann is alone today");
 
-    // Without the setting, a designer needs nobody. The right is still needed.
+    // Without the setting, a designer needs nobody. Whoever only writes still asks.
     let policy = json!({ "requireApproval": false });
     owner.put("/sites/s/policy", policy).await.expect(200);
-    writer.post(undo, id.clone()).await.expect(403);
+    writer.post(undo, id.clone()).await.expect(409);
     designer.post(undo, id).await.expect(200);
     assert_eq!(footer().await, format!("Write to {MADE_UP}"));
 }

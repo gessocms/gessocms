@@ -225,6 +225,12 @@ There is no release yet. This is what the first one will contain.
   corrections. **Approve and publish** is one step. In a second round it shows
   what is new since your last look, below what you asked for, and whoever has the
   draft open sees each step at once.
+- With approval on, whoever may edit can send changes without a draft for
+  review, too: a change for many locations and who offers what, an end date, the order
+  of a list, the menu and forms in other languages, your own details, the first
+  **Put your site online** and taking an import back. The reviewer sees the same
+  preview, asks for changes or approves, and an approval counts only for what they
+  saw.
 - Reviewers and a day can be chosen for a review, and a draft can be compared
   with what was approved last. Whoever may comment can suggest another text for
   a block or a field.

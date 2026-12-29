@@ -13,7 +13,7 @@ let waiting: string[];
 beforeEach(() => {
   sent = [];
   waiting = [];
-  globalThis.__gesso!.permissions = ['publish'];
+  globalThis.__gesso!.permissions = ['edit', 'publish'];
   document.body.append(host);
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url.includes('dashboard/pages?status=changed')) return Response.json({ pages: waiting.map((id) => ({ id })), more: false });

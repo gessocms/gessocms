@@ -10,7 +10,7 @@ interface Overview {
 }
 
 /** The starter for a chain with everything of it online. */
-async function openChain({ editor, pages }: Site) {
+export async function openChain({ editor, pages }: Site) {
   const { sites } = await call<{ sites: { id: string }[] }>(editor, 'GET', '/api/editor/sites');
   const site = `/api/editor/sites/${sites[0]!.id}`;
   const { collections } = await call<{ collections: { id: string; slug: string }[] }>(editor, 'GET', site + '/collections');
@@ -25,7 +25,7 @@ async function openChain({ editor, pages }: Site) {
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: true }).first();
 
 /** Waits until a visitor reads a text at an address, or no longer reads it. */
-async function reads({ base, visitor }: Site, path: string, text: string, there = true): Promise<boolean> {
+export async function reads({ base, visitor }: Site, path: string, text: string, there = true): Promise<boolean> {
   for (let i = 0; i < 100; i++) {
     const answer = await visitor.request.get(base + path);
     if (answer.ok() && (await answer.text()).includes(text) === there) return true;
@@ -52,7 +52,7 @@ export function changeForMany(browser: Browser, bin: string): Promise<Record<str
     await dialog.getByLabel('Service').selectOption({ label: await dialog.getByRole('option', { name: /^Yearly check/ }).innerText() }); steps++;
     await dialog.getByLabel('New price').fill('from €987'); steps++;
     await dialog.getByRole('button', { name: 'See what changes' }).click(); steps++;
-    const before = editor.frameLocator('.loc-shown').getByText('from €987').first();
+    const before = editor.frameLocator('.shown-page').getByText('from €987').first();
     await before.waitFor();
     const real = await dialog.getByRole('group', { name: 'How it looks at' }).getByRole('button').count();
     const early = !(await everywhere('from €987', false));

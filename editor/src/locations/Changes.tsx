@@ -10,6 +10,10 @@ import { announce } from '../ui/notice';
 import { Screen } from '../ui/Screen';
 import { readable } from '../ui/time';
 import { t } from '../words';
+import { request } from '../api/request';
+import type { RequestView } from '../pages/requestLogic';
+import { go, useSearch } from '../ui/route';
+import { viewUrl } from '../pages/views';
 import { ChangeForm } from './ChangeForm';
 import { PagesTitle, type ViewProps } from './HeadOffice';
 import { inWords, live, read, type Change, type NewChange } from './model';
@@ -29,7 +33,7 @@ export function Changes(props: ViewProps) {
   const [making, make] = useState<true | (NewChange & { id?: string })>();
   const [trying, tryFirst] = useState(false);
   const [busy, wait] = useState('');
-  const may = can('publish');
+  const may = can('edit');
   const run = async (id: string, method: string, rest: string, body?: unknown, done?: string) => {
     wait(id);
     try {
@@ -47,6 +51,11 @@ export function Changes(props: ViewProps) {
     void run(change.id, 'PUT', '/changes/' + change.id, { title, act, where, few, from, until, as_it_is: true }, done);
   };
   const template = all.collection?.template;
+  // One that somebody sent for review and that came back, with everything as it was sent.
+  const corrects = new URLSearchParams(useSearch()).get('correct');
+  const back = useLoaded(async (signal) => (corrects ? request<RequestView>('/reviews/' + encodeURIComponent(corrects), { signal }) : undefined), [corrects]);
+  const known = list.value?.changes.some(({ id }) => id === back.value?.targetId);
+  const leave = () => void go(viewUrl('changes'));
   return (
     <Screen about={t('locations.Changes.about')} actions={may && (
       <>
@@ -107,6 +116,11 @@ export function Changes(props: ViewProps) {
           </ul>
         )}
       {making && <ChangeForm siteId={siteId} all={all} old={making === true ? undefined : making} close={() => make(undefined)} done={() => { make(undefined); list.reload(); reload(); }} />}
+      {back.error && <Problem retry={back.reload}>{back.error}</Problem>}
+      {corrects && list.value && !!back.value?.change && (
+        <ChangeForm key={corrects} siteId={siteId} all={all} corrects={corrects} old={{ ...(back.value.change as NewChange), ...(known && { id: back.value.targetId }) }}
+          close={leave} done={() => { leave(); list.reload(); reload(); }} />
+      )}
       {trying && template && <Trial siteId={siteId} layout={template} rows={all.rows} close={() => tryFirst(false)} done={() => { tryFirst(false); announce(t('locations.Changes.trial_begun')); list.reload(); reload(); }} />}
       {websites}
     </Screen>
@@ -126,7 +140,7 @@ function Trial({ siteId, layout, rows, close, done }: { siteId: string; layout: 
     wait(true);
     fail('');
     try {
-      if ((await live(siteId, 'PUT', '/trial', { few, seen: found!.seen })) !== undefined) done();
+      if ((await live(siteId, 'PUT', '/trial', { few, seen: found!.seen }, { targetId: layout, drafts: [layout], sent: close })) !== undefined) done();
     } catch (cause) {
       fail(messageOf(cause));
       if (isMoved(cause)) checks.reload();
@@ -145,7 +159,7 @@ function Trial({ siteId, layout, rows, close, done }: { siteId: string; layout: 
         {error && <Problem>{error}</Problem>}
         <div class="confirm-actions">
           <Button disabled={busy} onClick={close}>{t('locations.Parts.cancel')}</Button>
-          <Button variant="primary" type="submit" disabled={busy || !few.length || !found || problems!.stop.length > 0}>{t('locations.ChangeForm.publish', { count: few.length })}</Button>
+          <Button variant="primary" type="submit" disabled={busy || !few.length || !found || problems!.stop.length > 0}>{can('publish') ? t('locations.ChangeForm.publish', { count: few.length }) : t('pages.ApprovalDialog.send_for_review')}</Button>
         </div>
       </form>
     </Dialog>

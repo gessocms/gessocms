@@ -60,7 +60,7 @@ pub(crate) fn test_png(width: u32, height: u32) -> Vec<u8> {
 }
 
 pub use handlers::{editor_router, public_router};
-pub(crate) use handlers::{going, remove_files, Item};
+pub(crate) use handlers::{going, remove_files, Description, Item};
 pub use upload::upload_router;
 pub(crate) use upload::{
     content_hash, create_spool, end_ingested, ingest_body, ingest_bytes, ingest_file, ingest_known,

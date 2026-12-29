@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { withApproval } from '../pages/approvals';
+import { can } from '../state/role';
 import type { Tongue } from '../pages/liveApi';
 import { Button, Input } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
@@ -48,7 +49,7 @@ function One({ siteId, tongue, form, saved }: { siteId: string; tongue: Tongue; 
     wait(true);
     errors.clear();
     try {
-      const done = await withApproval('publish', null, (headers) => saveWords(siteId, form.id, tongue.lang, words, headers));
+      const done = await withApproval('publish', { siteId, kind: 'form.words', targetId: form.id, change: { lang: tongue.lang, words: { title: words.title, fields: words.fields } }, sent: () => set(start) }, (headers) => saveWords(siteId, form.id, tongue.lang, words, headers));
       if (done) {
         announce(t('languages.FormWords.saved'));
         saved();
@@ -83,7 +84,7 @@ function One({ siteId, tongue, form, saved }: { siteId: string; tongue: Tongue; 
           ))}
         </fieldset>
         <div class="settings-actions">
-          <Button variant="primary" type="submit" disabled={busy || !dirty}>{busy ? t('pages.Site.saving') : t('languages.MenuWords.save')}</Button>
+          <Button variant="primary" type="submit" disabled={busy || !dirty}>{busy ? t('pages.Site.saving') : can('publish') ? t('languages.MenuWords.save') : t('pages.ApprovalDialog.send_for_review')}</Button>
           {errors.rest()}
         </div>
       </form>

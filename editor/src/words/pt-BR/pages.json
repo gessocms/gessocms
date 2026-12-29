@@ -569,6 +569,10 @@
     "Go ahead without approval",
     "Seguir sem aprovação"
   ],
+  "ApprovalDialog.look_at_the_request": [
+    "Look at the request",
+    "Ver o pedido"
+  ],
   "ApprovalDialog.make_this_change_now": [
     "Make this change now",
     "Fazer esta alteração agora"
@@ -3592,9 +3596,13 @@
     "Approve and apply",
     "Aprovar e aplicar"
   ],
-  "Requests.decline": [
-    "Decline",
-    "Recusar"
+  "Requests.change_it_there": [
+    "Change it",
+    "Mudar"
+  ],
+  "Requests.correct_it": [
+    "Correct it",
+    "Corrigir"
   ],
   "Requests.former_member": [
     "Former member",
@@ -3603,6 +3611,14 @@
   "Requests.gesso": [
     "Gesso",
     "Gesso"
+  ],
+  "Requests.how_it_will_look": [
+    "How it will look",
+    "Como vai ficar"
+  ],
+  "Requests.it_came_back": [
+    "Nothing has changed on the site. Correct it and send it again, or leave it.",
+    "Nada mudou no site. Corrija e envie de novo, ou deixe assim."
   ],
   "Requests.loading_decisions": [
     "Loading decisions…",
@@ -3639,6 +3655,14 @@
   "Requests.review_request": [
     "Review request",
     "Pedido de revisão"
+  ],
+  "Requests.send_it_back": [
+    "Send it back",
+    "Devolver"
+  ],
+  "Requests.send_it_again": [
+    "Send it again as it is",
+    "Enviar de novo como está"
   ],
   "Requests.what": [
     "What",
@@ -8938,6 +8962,14 @@
     "Address",
     "Endereço"
   ],
+  "requestLogic.all_locations": [
+    "All locations",
+    "Todas as unidades"
+  ],
+  "requestLogic.all_locations_except": [
+    "All locations except",
+    "Todas as unidades, exceto"
+  ],
   "requestLogic.allowed_origins": [
     "Allowed origins",
     "Origens permitidas"
@@ -8950,13 +8982,37 @@
     "Approving makes this change on the site at once.",
     "Aprovar faz esta alteração no site na hora."
   ],
+  "requestLogic.as_for_all": [
+    "as for all locations",
+    "como para todas as unidades"
+  ],
+  "requestLogic.belongs_to": [
+    "Belongs to",
+    "Pertence a"
+  ],
   "requestLogic.bot_check": [
     "Bot check",
     "Proteção contra robôs"
   ],
-  "requestLogic.declined": [
-    "Declined",
-    "Recusado"
+  "requestLogic.button_of_the_header": [
+    "Button of the header",
+    "Botão do cabeçalho"
+  ],
+  "requestLogic.captions": [
+    "Captions",
+    "Legendas"
+  ],
+  "requestLogic.counts": [
+    "Counts",
+    "Vale"
+  ],
+  "requestLogic.description": [
+    "Description",
+    "Descrição"
+  ],
+  "requestLogic.description_of_the_picture": [
+    "Description of the picture",
+    "Descrição da imagem"
   ],
   "requestLogic.empty": [
     "(empty)",
@@ -8966,9 +9022,37 @@
     "Everything",
     "Tudo"
   ],
+  "requestLogic.field_with_the_title": [
+    "Field with the title",
+    "Campo com o título"
+  ],
   "requestLogic.fields": [
     "Fields",
     "Campos"
+  ],
+  "requestLogic.file_name": [
+    "Name of the file",
+    "Nome do arquivo"
+  ],
+  "requestLogic.first_at": [
+    "First at",
+    "Primeiro em"
+  ],
+  "requestLogic.from": [
+    "From",
+    "A partir de"
+  ],
+  "requestLogic.goes_offline": [
+    "Goes offline",
+    "Sai do ar"
+  ],
+  "requestLogic.header_and_footer": [
+    "Header and footer",
+    "Cabeçalho e rodapé"
+  ],
+  "requestLogic.help": [
+    "Help",
+    "Ajuda"
   ],
   "requestLogic.home_page": [
     "Home page",
@@ -8982,17 +9066,41 @@
     "Items",
     "Itens"
   ],
+  "requestLogic.key": [
+    "Key",
+    "Chave"
+  ],
+  "requestLogic.kind": [
+    "Kind",
+    "Tipo"
+  ],
   "requestLogic.last_change": [
     "Last change",
     "Última alteração"
+  ],
+  "requestLogic.layout": [
+    "Layout",
+    "Layout"
+  ],
+  "requestLogic.map": [
+    "Map",
+    "Mapa"
   ],
   "requestLogic.maximum_submissions": [
     "Most messages",
     "Máximo de mensagens"
   ],
+  "requestLogic.menu": [
+    "Menu",
+    "Menu"
+  ],
   "requestLogic.name": [
     "Name",
     "Nome"
+  ],
+  "requestLogic.needed_to_publish": [
+    "Needed to publish",
+    "Necessário para publicar"
   ],
   "requestLogic.neither_of_you_may_design": [
     "Neither of you may make this change. Somebody who may change the design has to approve it.",
@@ -9006,21 +9114,61 @@
     "no",
     "não"
   ],
+  "requestLogic.not_online": [
+    "Not online",
+    "Fora do ar"
+  ],
   "requestLogic.nothing": [
     "nothing",
     "nada"
+  ],
+  "requestLogic.offers_it": [
+    "Offers it",
+    "Oferece"
   ],
   "requestLogic.on_the_live_site": [
     "On the live site",
     "No site"
   ],
+  "requestLogic.one_of_them": [
+    "One of them",
+    "Um deles"
+  ],
+  "requestLogic.online": [
+    "Online",
+    "No ar"
+  ],
+  "requestLogic.online_with_a_draft": [
+    "Online, with a newer draft",
+    "No ar, com um rascunho mais novo"
+  ],
+  "requestLogic.only_these_locations": [
+    "Only",
+    "Só"
+  ],
+  "requestLogic.options": [
+    "Options",
+    "Opções"
+  ],
   "requestLogic.out_of_date": [
     "Out of date",
     "Desatualizado"
   ],
+  "requestLogic.place": [
+    "Place in the list",
+    "Posição na lista"
+  ],
+  "requestLogic.plan_of": [
+    "{name}: goes online on",
+    "{name}: entra no ar em"
+  ],
   "requestLogic.planned_for": [
     "Planned for",
     "Agendado para"
+  ],
+  "requestLogic.price": [
+    "Price",
+    "Preço"
   ],
   "requestLogic.published": [
     "Published",
@@ -9034,9 +9182,21 @@
     "required",
     "obrigatório"
   ],
+  "requestLogic.sentence": [
+    "Sentence",
+    "Frase"
+  ],
+  "requestLogic.settings": [
+    "Settings",
+    "Configurações"
+  ],
   "requestLogic.status": [
     "Status",
     "Status"
+  ],
+  "requestLogic.taken_back": [
+    "Taken back",
+    "Desfeito"
   ],
   "requestLogic.this_request_waits_for_somebody": [
     "This request waits for somebody who can approve it.",
@@ -9050,6 +9210,10 @@
     "Turnstile site key",
     "Chave do site no Turnstile"
   ],
+  "requestLogic.until": [
+    "Until",
+    "Até"
+  ],
   "requestLogic.used_in": [
     "Used in",
     "Usado em"
@@ -9059,8 +9223,16 @@
     "Esperando aprovação"
   ],
   "requestLogic.what_this_would_change_is": [
-    "What this would change is different now, so it cannot be approved. Ask for it to be sent again.",
-    "O que isto mudaria agora é diferente, então não pode ser aprovado. Peça que seja enviado de novo."
+    "What this would change is different now, so it cannot be approved. It has to be sent again.",
+    "O que isto mudaria agora é diferente, então não pode ser aprovado. É preciso enviar de novo."
+  ],
+  "requestLogic.where": [
+    "Where",
+    "Onde"
+  ],
+  "requestLogic.with_something_of_their_own": [
+    "Locations with something of their own",
+    "Unidades com algo próprio"
   ],
   "requestLogic.withdrawn": [
     "Withdrawn",
@@ -9069,6 +9241,14 @@
   "requestLogic.yes": [
     "yes",
     "sim"
+  ],
+  "requestLogic.nobody_else_can_approve_it": [
+    "Nobody else can approve it. An owner can make the change where it was asked for, and write down why it needs no approval.",
+    "Ninguém mais pode aprovar. Um proprietário pode fazer a alteração no lugar de onde ela foi pedida e anotar por que não precisa de aprovação."
+  ],
+  "requestLogic.you_wrote_in_it_too": [
+    "You wrote in what would go online, so somebody else has to approve it.",
+    "Você escreveu em algo que iria ao ar, então outra pessoa precisa aprovar."
   ],
   "requestLogic.you_sent_this_request_so": [
     "You sent this request, so somebody else has to approve it.",
@@ -10036,6 +10216,10 @@
     "Saving…",
     "Salvando…"
   ],
+  "start.sent": [
+    "Sent for review. Your site goes online once somebody has approved it.",
+    "Enviado para revisão. Seu site vai ao ar assim que alguém aprovar."
+  ],
   "start.see": [
     "See the finished page",
     "Ver a página pronta"
@@ -10281,10 +10465,6 @@
   "waiting.request_approved": [
     "approved what you asked for",
     "aprovou o que você pediu"
-  ],
-  "waiting.request_declined": [
-    "said no to what you asked for",
-    "recusou o que você pediu"
   ],
   "waiting.request_stale": [
     "This has changed since you asked. Ask again",

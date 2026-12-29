@@ -5,6 +5,7 @@ import { request } from '../api/request';
 import { PagePreview } from '../canvas/PagePreview';
 import { Against, wordsOf, type Decided, type Side } from '../pages/Against';
 import { withApproval } from '../pages/approvals';
+import { Ask, NOBODY, type Asked, type Person } from '../publish/Ask';
 import type { Planned } from '../publish/checks';
 import { endsPlan, plannedMeanwhile } from '../publish/plan';
 import { can } from '../state/role';
@@ -14,6 +15,7 @@ import { Button, Dialog } from '../ui/controls';
 import { LoadError, Problem, useLoaded } from '../ui/loaded';
 import { Skeleton } from '../ui/kit';
 import { follow, go } from '../ui/route';
+import { useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import { shorten, textDiff } from '../versions/textDiff';
 import { gistOfDetails, type Detail } from '../versions/describe';
@@ -38,8 +40,10 @@ export interface PanelProps {
   busy: boolean;
   /** The date it is planned for. Taking it away ends that. */
   plan?: Planned;
+  /** Whom somebody can ask for a review. */
+  people?: Person[];
   /** Ask for a review. Gives the reason when that did not work. */
-  send: (note: string) => Promise<string | undefined>;
+  send: (note: string, asked: Asked) => Promise<string | undefined>;
   trashed: () => void;
   close: () => void;
 }
@@ -345,13 +349,15 @@ function Trash({ item, plan: told, trashed, close }: PanelProps) {
   );
 }
 
-/** Tell whoever looks at the draft what to look for. */
-function WithNote({ item, busy, send, close }: PanelProps) {
+/** Tell whoever looks at the draft what to look for, and choose who that is. */
+function WithNote({ item, busy, people = [], send, close }: PanelProps) {
   const id = useId();
   const input = useRef<HTMLTextAreaElement>(null);
   const [note, write] = useState('');
+  const [asked, choose] = useState(NOBODY);
   const [error, fail] = useState('');
-  const { mayClose } = useUnsaved(!!note.trim());
+  const errors = useFieldErrors();
+  const { mayClose } = useUnsaved(!!note.trim() || asked !== NOBODY);
   const leave = () => void (!busy && mayClose() && close());
   // Before anybody can type.
   useLayoutEffect(() => input.current?.focus(), []);
@@ -360,15 +366,16 @@ function WithNote({ item, busy, send, close }: PanelProps) {
       <form class="review-note" onSubmit={(event) => {
         event.preventDefault();
         fail('');
-        void send(note.trim()).then((why) => why && fail(why));
+        void send(note.trim(), asked).then((why) => why && fail(why));
       }}>
+        <Ask people={people} value={asked} set={choose} disabled={busy} errors={errors} />
         <label for={id}>{t('collections.ItemPanels.note_for_the_reviewer')}</label>
-        <textarea id={id} ref={input} class="g-input" rows={4} maxLength={2000} required value={note} readOnly={busy}
+        <textarea id={id} ref={input} class="g-input" rows={4} maxLength={2000} value={note} readOnly={busy}
           placeholder={t('collections.ItemPanels.what_is_new_or_what')} onInput={(event) => write(event.currentTarget.value)} />
         {error && <Problem>{error}</Problem>}
         <div class="confirm-actions">
           <Button disabled={busy} onClick={leave}>{t('collections.ItemPanels.cancel')}</Button>
-          <Button type="submit" variant="primary" disabled={busy || !note.trim()}>{busy ? t('collections.ItemPanels.sending') : t('collections.ItemPanels.send_for_review')}</Button>
+          <Button type="submit" variant="primary" disabled={busy}>{busy ? t('collections.ItemPanels.sending') : t('collections.ItemPanels.send_for_review')}</Button>
         </div>
       </form>
     </Dialog>

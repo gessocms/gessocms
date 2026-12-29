@@ -12,6 +12,9 @@ import { effect, PublishPanel, type PanelProps } from './Panel';
 import type { Done, Subject } from './subject';
 import * as went from './went';
 
+const ask = vi.hoisted(() => vi.fn());
+vi.mock('../pages/ApprovalDialog', () => ({ askForApproval: ask }));
+
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
 Element.prototype.scrollIntoView ??= () => {};
 HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; };
@@ -618,4 +621,15 @@ it('promises no release to somebody who is not offered one', async () => {
   } finally {
     delete globalThis.__gesso!.places;
   }
+});
+
+it('lets head office approve the place in the menu, for a draft that is approved already', async () => {
+  subject.siteId = 's';
+  await show(checks([], [], { menu: false }));
+  await click(host.querySelector('.panel-menu input')!);
+  publish.mockRejectedValueOnce(new RequestError('This change needs approval before it goes live.', 409, 'approval_required'));
+  await click(button('Publish'));
+  await vi.waitFor(() => expect(ask).toHaveBeenCalled());
+  expect(ask.mock.calls[0][0]).toMatchObject({ kind: 'pages.publish', targetId: 'i', change: { ids: ['i'], menu: true } });
+  delete subject.siteId;
 });

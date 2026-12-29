@@ -1,7 +1,7 @@
 /** What the server says about the locations of a site, and what head office changes there. */
 import { request } from '../api/request';
 import type { Field, Value } from '../collections/model';
-import { withApproval } from '../pages/approvals';
+import { withApproval, type Change as Asked, type ChangeKind } from '../pages/approvals';
 import { announce } from '../ui/notice';
 import { t } from '../words';
 
@@ -103,6 +103,8 @@ export interface Look {
   page?: { path: string; price: string; changes: boolean } | null;
   /** No page that visitors have shows this field. */
   nowhere?: boolean;
+  /** Somebody else has to approve it. */
+  review?: boolean;
 }
 
 export interface Offered {
@@ -152,10 +154,22 @@ export interface One {
 const path = (site: string, rest = '') => `/sites/${encodeURIComponent(site)}/locations${rest}`;
 export const read = <T>(site: string, rest = '', signal?: AbortSignal) => request<T>(path(site, rest), { signal });
 
-/** Something visitors see right away. Nothing when somebody gave up on a question about it. */
-export async function live<T>(site: string, method: string, rest: string, body?: unknown): Promise<T | undefined> {
+type Asks = Partial<Pick<Asked, 'targetId' | 'drafts' | 'corrects' | 'sent'>>;
+
+/** What somebody else can approve of it. The rules and the setup are for owners. */
+function asks(siteId: string, method: string, rest: string, body: unknown, more: Asks): Asked | null {
+  const [, what, id] = rest.split('/');
+  const of = (kind: ChangeKind, targetId?: string): Asked => ({ siteId, kind, targetId: targetId && decodeURIComponent(targetId), change: body, ...more });
+  if (what === 'changes') return method === 'DELETE' ? of('location.change.back', id) : of('location.change', id);
+  if (what === 'trial') return of(method === 'DELETE' ? 'location.trial.end' : 'location.trial');
+  if (what === 'services') return id ? of('location.where', id) : of('location.offers');
+  return what === 'requests' ? of('location.answer') : null;
+}
+
+/** Something visitors see right away. Nothing when it was sent for review, or when somebody gave up on it. */
+export async function live<T>(site: string, method: string, rest: string, body?: unknown, more: Asks = {}): Promise<T | undefined> {
   const send = (headers?: Record<string, string>) => request<T & { staticExport?: string }>(path(site, rest), { method, body, headers });
-  const done = await withApproval('publish', null, send);
+  const done = await withApproval('publish', asks(site, method, rest, body, more), send);
   if (done?.value?.staticExport === 'failed') announce(t('locations.model.not_online'));
   return done?.value;
 }

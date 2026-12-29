@@ -195,7 +195,7 @@ export function Home({ siteId, main, lacksPosts, collections, state, asked, newP
   const [starting, start] = useState(false);
   const [making, make] = useState(false);
   useEffect(() => {
-    if (desk && (!desk.url || desk.homeWaits) && can('publish') && everywhere()) start(true);
+    if (desk && (!desk.url || desk.homeWaits) && can('edit') && everywhere()) start(true);
   }, [desk]);
   /** Whoever types the address of the site finds something there. */
   const online = desk?.homeWaits ? null : (desk?.url ?? null);

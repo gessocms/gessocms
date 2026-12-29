@@ -14,7 +14,7 @@ use serde::Serialize;
 use sqlx::SqliteConnection;
 
 /// Changes of others that go online with this draft.
-#[derive(Serialize)]
+#[derive(PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Others {
     /// Name of the person or the agent. Absent for an account that is gone.

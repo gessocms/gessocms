@@ -1,6 +1,7 @@
 import { messageOf } from '../api/message';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { withApproval } from '../pages/approvals';
+import { asked as toAsk } from './asked';
 import { can } from '../state/role';
 import { tabUrl } from '../pages/settingsTabs';
 import { Button, Close } from '../ui/controls';
@@ -265,9 +266,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
     setError('');
     setWarning('');
     try {
-      const siteId = globalThis.__gesso?.store.getState().page?.siteId;
-      const change = siteId ? { siteId, kind: 'media.delete' as const, targetId: item.id } : null;
-      const done = await withApproval('delete', change, (extra) =>
+      const done = await withApproval('delete', await toAsk('media.delete', item.id), (extra) =>
         deleteMedia(item.id, document.cookie, fetch, force, extra),
       );
       if (!done) return;

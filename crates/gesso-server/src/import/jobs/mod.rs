@@ -27,7 +27,7 @@ mod write;
 
 pub(crate) use command::run_cli;
 pub use command::ImportArgs;
-pub(crate) use routes::{router, upload_router};
+pub(crate) use routes::{router, upload_router, TakeBack};
 
 use super::migrate::{self, Choices, ImportBundle, ImportPlan, ParseOptions};
 use crate::alarm::Alarm;

@@ -1,0 +1,1 @@
+.shown-page { width: 100%; height: min(420px, 45vh); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--page); }

@@ -39,7 +39,7 @@ mod brand;
 mod code;
 pub(crate) use code::placeable_in;
 mod design;
-mod history;
+pub(crate) mod history;
 pub(crate) mod languages;
 mod menu;
 mod moved;
@@ -1172,6 +1172,11 @@ impl Appearance {
         Ok(removed)
     }
 
+    /// The menu as somebody reads it: one entry to a line, with its address.
+    pub(crate) fn menu_lines(&self) -> Vec<String> {
+        lines_of(&self.links)
+    }
+
     /// Names of the parts that differ, for the audit log and webhooks.
     fn changed(&self, next: &Appearance) -> Vec<String> {
         let parts = |doc: &Appearance| json!(doc).as_object().cloned().unwrap_or_default();
@@ -1192,6 +1197,45 @@ impl Appearance {
         names.dedup();
         names
     }
+}
+
+fn lines_of(links: &[MenuEntry]) -> Vec<String> {
+    let line = |link: &MenuEntry| {
+        let below = "– ".repeat(usize::from(link.depth));
+        format!("{below}{} ({})", link.label, link.href)
+    };
+    links.iter().map(line).collect()
+}
+
+/// The page of the site at this address that visitors can open, to show a
+/// change of what is around it: its id and its title.
+pub(crate) async fn page_at(
+    conn: &mut SqliteConnection,
+    site: &str,
+    slug: &str,
+) -> Result<Option<(String, String)>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT id, published_title FROM pages
+         WHERE site_id = ? AND page_kind = 'page' AND published_at IS NOT NULL
+           AND deleted_at IS NULL
+         ORDER BY published_slug = ? DESC, published_slug <> '', id LIMIT 1",
+    )
+    .bind(site)
+    .bind(slug)
+    .fetch_optional(conn)
+    .await?)
+}
+
+/// What a request about the look shows: the front page as it will be.
+pub(crate) async fn front_frame(
+    conn: &mut SqliteConnection,
+    site: &str,
+    slug: &str,
+    request: &str,
+) -> Result<Value, DbError> {
+    let page = page_at(conn, site, slug).await?;
+    let frame = |(id, title): (String, String)| crate::reviews::frame_of(request, &id, &title);
+    Ok(json!({ "frames": page.map(frame).into_iter().collect::<Vec<_>>() }))
 }
 
 /// Store a cleaned document, record it, and tell the webhooks. Its `revision`

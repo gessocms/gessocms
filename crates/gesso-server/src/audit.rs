@@ -433,6 +433,10 @@ mod tests {
         for start in ["\"location.", "\"brand."] {
             for (at, _) in text.match_indices(start) {
                 let event = text[at + 1..].split('"').next().unwrap_or_default();
+                // A kind of request. What is recorded is that it was approved or declined.
+                if event == "location.answer" {
+                    continue;
+                }
                 if event
                     .bytes()
                     .all(|b| b.is_ascii_lowercase() || b"._".contains(&b))

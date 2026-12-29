@@ -1,5 +1,6 @@
 import { isRecord } from '../state/guards';
 import { can, type Permission } from '../state/role';
+import { deskChanged } from './deskChanged';
 
 /** Changes without a draft, which another person approves as a whole. */
 export type ChangeKind =
@@ -16,7 +17,28 @@ export type ChangeKind =
   | 'form.create'
   | 'form.open'
   | 'form.close'
-  | 'media.delete';
+  | 'media.delete'
+  | 'media.describe'
+  | 'item.end'
+  | 'page.end'
+  | 'item.order'
+  | 'menu.words'
+  | 'form.words'
+  | 'site.details'
+  | 'site.details.undo'
+  | 'pages.publish'
+  | 'import.undo'
+  | 'location.change'
+  | 'location.change.back'
+  | 'location.trial'
+  | 'location.trial.end'
+  | 'location.offers'
+  | 'location.where'
+  | 'location.answer'
+  | 'collection.update'
+  | 'field.update'
+  | 'field.order'
+  | 'appearance.restore';
 
 export interface Change {
   siteId: string;
@@ -25,6 +47,12 @@ export interface Change {
   targetId?: string;
   /** The body that the direct route takes. */
   change?: unknown;
+  /** Drafts that go online with it. Nobody who wrote in one can approve it. */
+  drafts?: string[];
+  /** An earlier request of this person that this one stands for now. */
+  corrects?: string;
+  /** It was sent. What asked for it can close, with what somebody wrote in it. */
+  sent?: () => void;
 }
 
 /** Headers for an owner who goes ahead without the approval. */
@@ -57,9 +85,15 @@ export async function withApproval<T>(
       if (!needsApproval(cause)) throw cause;
     }
   }
+  return askFor(change, send);
+}
+
+/** The form that sends a change for review. Without `send`, nobody can go ahead without the approval. */
+export async function askFor<T>(change: Change | null, send?: Send<T>): Promise<{ value: T } | undefined> {
   const url = './approval.js';
   const { askForApproval } = import.meta.env.DEV
     ? await import('./ApprovalDialog')
     : ((await import(/* @vite-ignore */ url)) as typeof import('./ApprovalDialog'));
-  return askForApproval(change, send);
+  // It waits on Home now.
+  return askForApproval(change && { ...change, sent: () => { change.sent?.(); deskChanged(); } }, send);
 }

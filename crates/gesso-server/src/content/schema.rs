@@ -27,6 +27,8 @@ use sqlx::{Connection, SqliteConnection};
 use std::collections::HashMap;
 use std::str::FromStr;
 
+mod asked;
+
 pub(super) fn router() -> Router<AppState> {
     Router::new()
         .route(
@@ -461,7 +463,7 @@ fn sent<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Option<String>>, D::Er
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct PatchCollection {
+pub(crate) struct PatchCollection {
     name: Option<String>,
     /// Refused: pages and fields name the collection by it.
     slug: Option<String>,
@@ -555,6 +557,24 @@ async fn patch_collection(
     let before = collections::get_in(&mut tx, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
+    let ip = ip.to_string();
+    let shown = live::Shown::of(&mut tx, &id).await?;
+    let (by, event) = ((&user, &bypass), "collection.update");
+    patch_in(&mut tx, Actor::of(&user, &ip), &before, body).await?;
+    let visible = shown.changed(&mut tx, by, &before, event).await?;
+    let out = body_of(&mut tx, &id).await?;
+    let owed = owe_if(&state, visible);
+    tx.commit().await.map_err(DbError::from)?;
+    owed.pay().await;
+    Ok(Json(out))
+}
+
+async fn patch_in(
+    conn: &mut SqliteConnection,
+    actor: Actor<'_>,
+    before: &Collection,
+    body: PatchCollection,
+) -> Res<()> {
     let mut next = before.clone();
     if let Some(name) = body.name {
         next.name = name.trim().to_owned();
@@ -567,7 +587,7 @@ async fn patch_collection(
     }
     if let Some(route) = body.route {
         next.route = route;
-        apart_from_languages(&mut tx, &next).await?;
+        apart_from_languages(conn, &next).await?;
     }
     if let Some(page) = body.template_page_id {
         next.template_page_id = page;
@@ -578,24 +598,17 @@ async fn patch_collection(
     if let Some(settings) = body.settings {
         settings.onto(&mut next.settings);
     }
-    let mut visible = false;
-    if next != before {
-        let shown = live::Shown::of(&mut tx, &id).await?;
-        collections::update_in(&mut tx, &next)
-            .await
-            .map_err(route_taken)?;
-        let event = "collection.update";
-        let by = (&user, &bypass);
-        visible = shown.changed(&mut tx, by, &before, event).await?;
-        let detail = described(&mut tx, &before, &next).await?;
-        let (who, ip) = (Some(user.0.user_id.as_str()), ip.to_string());
-        audit::record(&mut *tx, event, who, Some(&id), Some(&ip), Some(&detail)).await?;
+    if next == *before {
+        return Ok(());
     }
-    let out = body_of(&mut tx, &id).await?;
-    let owed = owe_if(&state, visible);
-    tx.commit().await.map_err(DbError::from)?;
-    owed.pay().await;
-    Ok(Json(out))
+    collections::update_in(conn, &next)
+        .await
+        .map_err(route_taken)?;
+    let detail = described(conn, before, &next).await?;
+    let (who, about) = (Some(actor.user), Some(before.id.as_str()));
+    let event = "collection.update";
+    audit::record(conn, event, who, about, actor.ip, Some(&detail)).await?;
+    Ok(())
 }
 
 /// Add a setting that is too long to show with its values.
@@ -641,7 +654,7 @@ async fn described(
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Order {
+pub(crate) struct Order {
     ids: Vec<String>,
 }
 
@@ -865,7 +878,7 @@ async fn create_field(
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct PatchField {
+pub(crate) struct PatchField {
     name: Option<String>,
     key: Option<String>,
     #[serde(rename = "type")]
@@ -916,6 +929,28 @@ async fn patch_field(
     let before = collections::get_field_in(&mut tx, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
+    let collection = collections::get_in(&mut tx, &before.collection_id)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let shown = live::Shown::of(&mut tx, &collection.id).await?;
+    let ip = ip.to_string();
+    let saved = patch_field_in(&mut tx, Actor::of(&user, &ip), &before, body).await?;
+    let by = (&user, &bypass);
+    let visible = shown
+        .changed(&mut tx, by, &collection, "field.update")
+        .await?;
+    let owed = owe_if(&state, visible);
+    tx.commit().await.map_err(DbError::from)?;
+    owed.pay().await;
+    Ok(Json(saved.into()))
+}
+
+async fn patch_field_in(
+    conn: &mut SqliteConnection,
+    actor: Actor<'_>,
+    before: &Field,
+    body: PatchField,
+) -> Res<Field> {
     let mut next = before.clone();
     if let Some(name) = body.name {
         next.name = name.trim().to_owned();
@@ -941,15 +976,7 @@ async fn patch_field(
     if let Some(options) = body.options {
         next.options = options;
     }
-    let collection = collections::get_in(&mut tx, &before.collection_id)
-        .await?
-        .ok_or_else(ApiError::not_found)?;
-    let shown = live::Shown::of(&mut tx, &collection.id).await?;
-    let saved = collections::update_field_in(&mut tx, &next, body.accept_loss).await?;
-    let by = (&user, &bypass);
-    let visible = shown
-        .changed(&mut tx, by, &collection, "field.update")
-        .await?;
+    let saved = collections::update_field_in(conn, &next, body.accept_loss).await?;
     let yes = |field: &Field| if field.required { "yes" } else { "no" };
     let mut detail = audit::changes(&[
         ("name", &before.name, &saved.name),
@@ -959,7 +986,7 @@ async fn patch_field(
             before.field_type.as_str(),
             saved.field_type.as_str(),
         ),
-        ("required", yes(&before), yes(&saved)),
+        ("required", yes(before), yes(&saved)),
         (
             "position",
             &before.position.to_string(),
@@ -972,15 +999,11 @@ async fn patch_field(
     }
     if !detail.is_empty() {
         let detail = format!("{}: {detail}", before.name);
-        let (who, ip) = (Some(user.0.user_id.as_str()), ip.to_string());
-        let subject = Some(collection.id.as_str());
+        let (who, about) = (Some(actor.user), Some(before.collection_id.as_str()));
         let event = "field.update";
-        audit::record(&mut *tx, event, who, subject, Some(&ip), Some(&detail)).await?;
+        audit::record(conn, event, who, about, actor.ip, Some(&detail)).await?;
     }
-    let owed = owe_if(&state, visible);
-    tx.commit().await.map_err(DbError::from)?;
-    owed.pay().await;
-    Ok(Json(saved.into()))
+    Ok(saved)
 }
 
 async fn order_fields(

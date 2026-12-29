@@ -497,7 +497,9 @@ async fn new_alt_text_reaches_the_live_images_that_have_none_of_their_own() {
     assert!(live.get("/photo/").await.text.contains("alt=\"A draft\""));
 
     let res = other.send("PATCH", &uri, set("Not allowed")).await;
-    assert_eq!(res.status, StatusCode::FORBIDDEN, "{}", res.text);
+    assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.text);
+    assert_eq!(res.json()["error"], "approval_required");
+    assert!(live.get("/photo/").await.text.contains("alt=\"A draft\""));
     let res = live.send("PATCH", &uri, set(" A quiet room ")).await;
     assert_eq!(res.json()["alt"], "A quiet room");
     let page = live.get("/photo/").await.text;

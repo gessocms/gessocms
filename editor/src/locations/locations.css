@@ -22,7 +22,6 @@
 .loc-list { display: grid; margin: 0; padding: 0; list-style: none; }
 .loc-list > li { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: center; padding: var(--space-3) 0; border-top: 1px solid var(--line); }
 .loc-list > li:first-child { border-top: 0; }
-.loc-shown { width: 100%; height: 420px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--page); }
 button.loc-name { padding: 6px 0; border: 0; background: none; color: inherit; font: inherit; font-weight: var(--medium); text-align: left; cursor: pointer; }
 .loc-list > .is-open > * { flex: 1 1 100%; }
 .loc-name { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
@@ -43,8 +42,6 @@ button.loc-name { padding: 6px 0; border: 0; background: none; color: inherit; f
 .loc-pick .loc-list > li { padding: 6px 0; }
 .loc-pick > .loc-groups { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
 .loc-named, .loc-count { color: var(--muted); font-size: var(--text-ui); }
-.loc-look { display: grid; gap: var(--space-2); padding: var(--space-4); border-radius: var(--radius-control); background: var(--surface); }
-.loc-look p { margin: 0; color: var(--muted); font-size: var(--text-ui); }
 .loc-more > summary { cursor: pointer; font-size: var(--text-ui); }
 .loc-more[open] { display: grid; gap: var(--space-3); }
 .loc-matrix { overflow: auto; }
@@ -56,13 +53,11 @@ button.loc-name { padding: 6px 0; border: 0; background: none; color: inherit; f
 .loc-matrix td.is-own { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .loc-matrix :is(td, .check) > input[type=checkbox] { width: 20px; height: 20px; flex: none; }
 .loc-bulk { display: flex; gap: 4px; }
-.loc-warn { padding-left: var(--space-3); border-left: 2px solid var(--warn); }
-.loc-look p.loc-warn, .loc-says { color: var(--ink); overflow-wrap: anywhere; white-space: pre-line; }
+.loc-says { color: var(--ink); overflow-wrap: anywhere; white-space: pre-line; }
 /* The window around it scrolls, so the buttons stay at its edge. */
 .loc-change > .g-dialog__body { overflow: visible; }
 .loc-bar.loc-bar { bottom: var(--foot, 0px); }
 .loc-change .confirm-actions, .loc-bar { position: sticky; bottom: 0; z-index: 2; padding-block: var(--space-3); background: var(--surface); }
-.loc-change .loc-shown { height: min(420px, 45vh); }
 .loc-bar { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-top: var(--space-3); padding-inline: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-control); }
 .loc-bar > span { flex: 1 1 160px; }
 .loc-matrix td.is-changed { box-shadow: inset 0 0 0 2px var(--accent); }

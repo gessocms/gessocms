@@ -1,6 +1,7 @@
 import { render } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { request } from '../api/request';
+import { Ask, NOBODY, type Person } from '../publish/Ask';
 import { can } from '../state/role';
 import { Button, Dialog, Input } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
@@ -11,7 +12,7 @@ import { t } from '../words';
 export const MIN_REASON = 3;
 
 /** Open the dialog and wait for the outcome. See `withApproval`. */
-export function askForApproval<T>(change: Change | null, send: Send<T>): Promise<{ value: T } | undefined> {
+export function askForApproval<T>(change: Change | null, send?: Send<T>): Promise<{ value: T } | undefined> {
   const place = document.body.appendChild(document.createElement('div'));
   return new Promise((resolve) => {
     const close = (result?: { value: T }) => {
@@ -29,15 +30,23 @@ function ApprovalDialog<T>({
   close,
 }: {
   change: Change | null;
-  send: Send<T>;
+  send?: Send<T>;
   close: (result?: { value: T }) => void;
 }) {
   const [message, setMessage] = useState('');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState('');
+  const [asked, choose] = useState(NOBODY);
+  const [people, know] = useState<Person[]>();
   const errors = useFieldErrors();
-  const { mayClose } = useUnsaved(!sent && (!!message.trim() || !!reason.trim()));
+  const { mayClose } = useUnsaved(!sent && (!!message.trim() || !!reason.trim() || asked !== NOBODY));
+  useEffect(() => {
+    if (!change) return;
+    const query = new URLSearchParams({ kind: change.kind, ...(change.drafts && { drafts: change.drafts.join(',') }) });
+    // Without the list, everybody who may approve is asked.
+    request<{ reviewers: Person[] }>(`/sites/${encodeURIComponent(change.siteId)}/reviews/reviewers?${query}`).then(({ reviewers }) => know(reviewers), () => {});
+  }, []);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -52,13 +61,14 @@ function ApprovalDialog<T>({
 
   const submit = () =>
     run(async () => {
-      const { siteId, ...body } = change!;
-      await request('/sites/' + encodeURIComponent(siteId) + '/reviews', {
+      const { siteId, kind, targetId, change: what, corrects } = change!;
+      const { id } = await request<{ id: string }>('/sites/' + encodeURIComponent(siteId) + '/reviews', {
         method: 'POST',
-        body: { ...body, message: message.trim() },
+        body: { kind, targetId, change: what, corrects, message: message.trim(), reviewers: asked.reviewers, due_on: asked.due || null },
       });
       setBusy(false);
-      setSent(true);
+      setSent(id);
+      change!.sent?.();
     });
 
   if (sent) {
@@ -68,6 +78,7 @@ function ApprovalDialog<T>({
           {t('pages.ApprovalDialog.nothing_has_changed_on_the')}
         </p>
         <div class="confirm-actions">
+          <a class="g-button" href={'?request=' + encodeURIComponent(sent)}>{t('pages.ApprovalDialog.look_at_the_request')}</a>
           <Button variant="primary" onClick={() => close()}>
             {t('pages.ApprovalDialog.done')}
           </Button>
@@ -102,12 +113,15 @@ function ApprovalDialog<T>({
             />
             {errors.note('message')}
           </label>
+          {people?.length === 0 && <p role="status">{t('pages.requestLogic.nobody_else_can_approve_it')}</p>}
+          <Ask people={people ?? []} value={asked} set={choose} disabled={busy} errors={errors} />
+          {errors.note('reviewers')}
           <Button variant="primary" type="submit" disabled={busy}>
             {t('pages.ApprovalDialog.send_for_review')}
           </Button>
         </form>
       )}
-      {can('bypassApproval') && (
+      {send && can('bypassApproval') && (
         <details open={!change}>
           <summary>{t('pages.ApprovalDialog.go_ahead_without_approval')}</summary>
           <form

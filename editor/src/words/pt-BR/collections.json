@@ -920,8 +920,8 @@
     "Google e compartilhamento"
   ],
   "ItemEditor.send_with_a_note": [
-    "Send with a note…",
-    "Enviar com uma nota…"
+    "Send with a note or to somebody…",
+    "Enviar com uma nota ou para alguém…"
   ],
   "ItemEditor.sent_by": [
     " · sent by {submitted_by}",

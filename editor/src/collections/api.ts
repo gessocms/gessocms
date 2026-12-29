@@ -5,6 +5,7 @@ import type { Choice, Collection, Data, Field, FieldOptions, FieldType, ItemDoc,
 import { LANGUAGE } from '../words/speak';
 import type { MediaItem } from '../media/api';
 import type { ApprovalState } from '../pages/Approval';
+import type { Asked } from '../publish/Ask';
 import type { Along, NamedDraft, Others, Planned } from '../publish/checks';
 import type { Standing } from '../state/types';
 import type { Done, With } from '../publish/subject';
@@ -173,11 +174,11 @@ export function pickItems(site: string, slug: string, q: string, after: string |
 export const getItem = (id: string, signal?: AbortSignal) => request<ItemDoc>(`/items/${at(id)}`, { signal });
 export const createItem = (collection: string, data: Data) => post<ItemDoc>(`/collections/${at(collection)}/items`, { data });
 export const duplicateItem = (id: string) => post<ItemDoc>(`/items/${at(id)}/duplicate`);
-/** Ask for a review of the draft, exactly as the server has it now. */
-export async function sendForReview(id: string, note = ''): Promise<ApprovalState> {
+/** Ask for a review of the draft, exactly as the server has it now: somebody in particular, or everybody who may approve. */
+export async function sendForReview(id: string, note = '', { reviewers, due }: Asked = { reviewers: [], due: '' }): Promise<ApprovalState> {
   const path = `/items/${at(id)}/approval`;
   const { revision } = await request<ApprovalState>(path);
-  return post<ApprovalState>(path, { action: 'submit', revision, note });
+  return post<ApprovalState>(path, { action: 'submit', revision, note, reviewers, due_on: due || null });
 }
 /** Publish a draft, and the drafts in `also` in the same step, as somebody was shown them. */
 export const publishItem = (id: string, { seen, also, menu, languages }: With, extra?: Extra) =>

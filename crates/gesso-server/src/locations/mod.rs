@@ -6,6 +6,7 @@
 //! what, changes for many, and the questions of a location. Whoever works on a
 //! part of the site gets only their own locations here.
 
+mod asked;
 mod canvas;
 mod changes;
 mod offers;
@@ -15,9 +16,10 @@ mod table;
 mod tests;
 mod values;
 
+pub(crate) use asked::{Back, EndTrial};
 pub(crate) use canvas::fill_in;
-pub(crate) use changes::{planned_in, Clocks, Looks};
-pub(crate) use offers::questions_in;
+pub(crate) use changes::{planned_in, Clocks, Few, Looks, New};
+pub(crate) use offers::{questions_in, Answer, Cells, WhereBody};
 pub(crate) use one::place_in;
 
 use crate::auth::doors::Part;

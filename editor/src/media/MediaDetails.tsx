@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { AskAi } from '../assist/offer';
 import { withApproval } from '../pages/approvals';
+import { asked as toAsk } from './asked';
 import { Close } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { differs, useUnsaved } from '../ui/unsaved';
@@ -143,7 +144,7 @@ function Words({ item, saved, leave }: FormProps) {
     wait(true);
     errors.clear();
     try {
-      const done = await withApproval('edit', null, (extra) => describeMedia(item.id, change, extra));
+      const done = await withApproval('edit', await toAsk('media.describe', item.id, change, () => { rename(item.name); describe(item.alt); }), (extra) => describeMedia(item.id, change, extra));
       if (done) {
         rename(done.value.name);
         describe(done.value.alt);
@@ -251,7 +252,7 @@ function Captions({ item, saved, leave }: FormProps) {
     event.preventDefault();
     void attempt(t('media.MediaDetails.saving'), async () => {
       const captions = lines.map((line) => ({ ...line, language: line.language.trim(), label: line.label.trim() }));
-      const done = await withApproval('edit', null, (extra) => describeMedia(item.id, { captions }, extra));
+      const done = await withApproval('edit', await toAsk('media.describe', item.id, { captions }, () => setLines(before)), (extra) => describeMedia(item.id, { captions }, extra));
       if (!done) return;
       setLines(done.value.captions.map(({ mediaId, language, label, default: first }) => ({ mediaId, language, label, default: first })));
       saved(done.value);

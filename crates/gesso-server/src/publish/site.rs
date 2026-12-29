@@ -15,7 +15,7 @@ use crate::render::{self, LongText, MediaSource, Subject, Template};
 use gesso_core::content::address::Source as Address;
 use gesso_core::content::{is_address, OnSite, Shape};
 use gesso_db::glance::{self, Stretch, Version};
-use gesso_db::locations::Change;
+use gesso_db::locations::{Change, Setup};
 use gesso_db::published::{self, LiveRow, PublishedItem, PublishedRow};
 use gesso_db::{approvals, drafts, DbError};
 use gesso_render::addon::Blocks;
@@ -148,7 +148,18 @@ pub(super) struct Ask<'a> {
     /// For a single page: the addresses around it. The items are read when
     /// [`Site::fill`] asks for them. Without it, everything is read at once.
     pub near: Option<Nearby>,
-    /// A change for many locations that nobody made yet.
+    /// What nobody made yet, in the place of what is there.
+    pub instead: Instead,
+}
+
+/// What a page is shown with instead of what the site has, before somebody makes
+/// a change.
+#[derive(Default)]
+pub(crate) struct Instead {
+    pub look: Option<crate::appearance::Appearance>,
+    /// Everything about the locations.
+    pub setup: Option<Setup>,
+    /// One more change for many locations.
     pub change: Option<Change>,
 }
 
@@ -296,9 +307,10 @@ impl Site {
         mut ask: Ask<'_>,
     ) -> Result<Self, PublishError> {
         let site_id = found.id.clone();
-        let appearance = match ask.all_drafts {
-            true => crate::appearance::load_drafts(pool, &site_id).await?,
-            false => crate::appearance::load(pool, &site_id).await?,
+        let appearance = match (ask.instead.look.take(), ask.all_drafts) {
+            (Some(look), _) => look,
+            (None, true) => crate::appearance::load_drafts(pool, &site_id).await?,
+            (None, false) => crate::appearance::load(pool, &site_id).await?,
         };
         let globals = appearance.globals();
         let mut conn = pool.acquire().await.map_err(DbError::from)?;
@@ -311,7 +323,7 @@ impl Site {
             .as_ref()
             .map(|near| near.here().unwrap_or_default());
         let mut voices = Voices::load(&mut conn, &found, &appearance, version, here).await?;
-        let mut locals = Locals::load(&mut conn, &site_id, ask.change.take()).await?;
+        let mut locals = Locals::load(&mut conn, &site_id, &mut ask.instead).await?;
         drop(conn);
         let mut shared_uses = Uses::default();
         let spoken = voices.all.iter();

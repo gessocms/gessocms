@@ -5,7 +5,7 @@ import { Button, Close } from '../ui/controls';
 import { Skeleton } from '../ui/kit';
 import { LoadError, useLoaded } from '../ui/loaded';
 import { placeOf, waitsIn, type DeskState } from './desk';
-import { DecidedRequests } from './Requests';
+import { DecidedRequests } from './Decided';
 import { Happened, OpenComments, WaitingList } from './WaitingList';
 import { follow, go } from '../ui/route';
 import { t } from '../words';

@@ -970,6 +970,34 @@ async fn drafts_make_room_for_what_was_public() {
     assert!(lost.iter().any(|l| about(&l)), "{lost:?}");
 }
 
+/// Whoever may not delete asks for it, and it is taken back once somebody
+/// approves.
+#[tokio::test]
+async fn taking_an_import_back_waits_for_an_approval() {
+    let (app, old) = (app().await, Old::start().await);
+    let owner = app.person("ada", "owner").await;
+    let editor = app.person("eddie", "editor").await;
+    let id = upload(&app, &editor, "oak.xml", &old.export()).await;
+    go(&app, &editor, &id).await;
+    let on = json!({ "requireApproval": true });
+    owner.put("/sites/s/policy", on).await.expect(200);
+    let undo = format!("/imports/{id}/undo");
+    let direct = editor.post(&undo, Value::Null).await.expect(409).json();
+    assert_eq!(direct["error"], "approval_required");
+    let ask = json!({ "kind": "import.undo", "targetId": id, "change": {} });
+    let request = editor.post("/sites/s/reviews", ask).await;
+    let request = request.expect(201).json();
+    assert!(request["changes"][0]["before"].is_number(), "{request:#}");
+    work(&app).await;
+    assert_eq!(show(&owner, &id).await["state"], "done");
+    let path = format!("/reviews/{}", request["id"].as_str().unwrap());
+    let yes = json!({ "action": "approve", "digest": request["digest"] });
+    editor.post(&path, yes.clone()).await.expect(403);
+    owner.post(&path, yes).await.expect(200);
+    work(&app).await;
+    assert_eq!(show(&owner, &id).await["state"], "undone");
+}
+
 /// What the old site was going to publish later goes online that day here.
 #[tokio::test]
 async fn what_was_scheduled_keeps_its_day() {

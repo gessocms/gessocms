@@ -6,6 +6,8 @@ import '../state';
 import { NEW } from '../state/standing';
 import { Later, LaterDialog } from './Later';
 
+const ask = vi.hoisted(() => vi.fn());
+vi.mock('../pages/ApprovalDialog', () => ({ askForApproval: ask }));
 const host = document.createElement('div');
 let asked: [string, unknown][] = [];
 let end: object | null = null;
@@ -85,6 +87,20 @@ it('puts a draft into a new release, and what is only online there to go offline
   await show();
   await press('Put it in');
   expect(asked).toEqual([['POST /api/editor/releases/r2/entries', { change: { kind: 'unpublish', id: 'p' } }]]);
+});
+
+it('lets whoever only writes ask for the day, with the same change that would be made', async () => {
+  globalThis.__gesso!.permissions = ['edit'];
+  await show();
+  await type(host.querySelector<HTMLInputElement>('input[type=datetime-local]')!, '2099-05-04T18:00');
+  await press('Take it offline then');
+  await vi.waitFor(() => expect(ask).toHaveBeenCalled());
+  expect(asked).toEqual([]);
+  const { sent, ...change } = ask.mock.calls[0][0];
+  expect(change).toEqual({ siteId: 's', kind: 'page.end', targetId: 'p', change: { endAt: '2099-05-04T18:00:00Z', known: null } });
+  // It says that it is on its way, though nothing is planned yet.
+  await act(() => sent());
+  expect(host.textContent).toContain('Sent for review: goes offline');
 });
 
 it('gives an end, or a place in a release, to something that has nothing to publish', async () => {

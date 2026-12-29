@@ -224,6 +224,13 @@ impl Mover<'_> {
         let end = gesso_db::ends::waiting_in(conn, target).await?;
         let end = end.filter(|end| end.due_at == from).ok_or_else(moved)?;
         self.may(end.bypass)?;
+        let site = Facts::of(conn, target).await?.site;
+        if end.agreed && gesso_db::approvals::binds(conn, target, &site).await? {
+            return Err(ApiError::conflict(
+                "Somebody approved this very day. Ask for another one at the page itself.",
+            )
+            .into());
+        }
         let starts = schedules::due_in(conn, target).await?;
         let now = gesso_db::standing::of(conn, target).await?;
         if !now.is_some_and(|now| now.public) && starts.is_some_and(|starts| starts >= to.due) {

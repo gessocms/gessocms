@@ -463,12 +463,21 @@ impl Within for Reach {
         };
         // What is new has no row yet. The home page is a matter of the site.
         format!(
-            "(({t}.kind IN ('item.update', 'item.unpublish', 'item.delete', 'page.unpublish',
-                 'page.trash') AND {})
+            "(({t}.kind IN ('item.update', 'item.unpublish', 'item.delete', 'item.end',
+                 'page.unpublish', 'page.trash', 'page.end') AND {own})
+              OR ({t}.kind = 'location.offers' AND {own} AND NOT EXISTS (
+                  SELECT 1 FROM json_tree({t}.payload, '$.change') x
+                  WHERE x.path LIKE '%.locations' AND NOT {place}))
+              OR ({t}.kind = 'pages.publish' AND {own}
+                  AND NOT coalesce(json_extract({t}.payload, '$.change.menu'), 0)
+                  AND NOT coalesce(json_extract({t}.payload, '$.change.languages'), 0)
+                  AND NOT EXISTS (
+                  SELECT 1 FROM json_each({t}.payload, '$.change.ids') x WHERE NOT {place}))
               OR ({t}.kind = 'item.create'
-                  AND json_extract({t}.payload, '$.after.collectionId') IN ({})))",
-            self.targets(&format!("{t}.target_id")),
-            listed(&sort(places).collections)
+                  AND json_extract({t}.payload, '$.after.collectionId') IN ({list})))",
+            own = self.targets(&format!("{t}.target_id")),
+            place = self.targets("x.value"),
+            list = listed(&sort(places).collections)
         )
     }
 

@@ -21,7 +21,7 @@ beforeEach(() => {
   document.body.append(host);
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (init?.method === 'PUT') sent = JSON.parse(init.body as string);
-    return Response.json(url.endsWith('/menu') ? { revision: 3, links: [{ label: 'Contact', href: '/contact/' }] } : open);
+    return Response.json(url.endsWith('/appearance') ? { revision: 3, links: [{ label: 'Contact', href: '/contact/' }] } : open);
   });
 });
 afterEach(() => {

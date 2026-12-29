@@ -12,6 +12,7 @@ use crate::http::{ApiError, AppState, ClientIp, Turn};
 use crate::import::migrate::{Choices, ImportBundle, ImportPlan, Limits, Publish, LOCATIONS};
 use crate::media::clean_name;
 use crate::policy::Bypass;
+use crate::reviews::{AtOnce, By, Face, On};
 use axum::extract::multipart::{Field, Multipart, MultipartError, MultipartRejection};
 use axum::extract::{DefaultBodyLimit, Path, Query, State as Shared};
 use axum::http::StatusCode;
@@ -862,6 +863,16 @@ async fn may_take_back(
     job: &Job,
 ) -> Res<()> {
     user.require(Permission::Delete)?;
+    unblocked(conn, job).await?;
+    if imports::is_public_in(conn, &job.id).await? {
+        let (site, id) = (&job.site_id, &job.id);
+        bypass.live(conn, user, site, id, "import.undo").await?;
+    }
+    Ok(())
+}
+
+/// Refuse to take an import back that people have worked with.
+async fn unblocked(conn: &mut SqliteConnection, job: &Job) -> Res<()> {
     let entries = imports::entries_in(conn, &job.id).await?;
     let found = undo::blockers(conn, job, &entries).await?;
     if !found.is_empty() {
@@ -875,10 +886,6 @@ async fn may_take_back(
                 "blockers": &found[..found.len().min(SHOWN)],
             })),
         ));
-    }
-    if imports::is_public_in(conn, &job.id).await? {
-        let (site, id) = (&job.site_id, &job.id);
-        bypass.live(conn, user, site, id, "import.undo").await?;
     }
     Ok(())
 }
@@ -1027,4 +1034,79 @@ async fn remove(
     state.imports.forget(&id);
     remove_folder(&state, &id).await;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// An import that somebody wants to take back, or whose undo should go on, for
+/// a request.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct TakeBack {}
+
+impl WireBody for TakeBack {
+    const MAX_BYTES: usize = 16;
+
+    fn validate(&self) -> Res<()> {
+        Ok(())
+    }
+}
+
+/// What it made and is still there, by step.
+async fn made_in(conn: &mut SqliteConnection, job: &Job) -> Result<Map<String, Value>, DbError> {
+    let mut out: Map<String, Value> = Map::new();
+    if matches!(job.state, State::Undoing | State::Undone) {
+        return Ok(out);
+    }
+    for entry in imports::entries_in(conn, &job.id).await? {
+        if entry.outcome == Outcome::Done {
+            let count = out.entry(entry.step.as_str()).or_insert(json!(0));
+            *count = json!(count.as_u64().unwrap_or(0) + 1);
+        }
+    }
+    Ok(out)
+}
+
+impl AtOnce for TakeBack {
+    const NEEDS: Permission = Permission::Delete;
+
+    async fn check(&self, conn: &mut SqliteConnection, on: On<'_>, user: &AuthUser) -> Res<()> {
+        may_import(user)?;
+        let job = found_in(conn, on.target).await?;
+        unblocked(conn, &job).await
+    }
+
+    async fn face(&self, conn: &mut SqliteConnection, on: On<'_>) -> Res<Option<Face>> {
+        let job = imports::get_in(conn, on.target).await?;
+        let Some(job) = job.filter(|job| job.site_id == on.site) else {
+            return Ok(None);
+        };
+        let shown = json!({ "imported": made_in(conn, &job).await? });
+        let title = format!("Take the import from {} back", job.source);
+        Ok(Some(Face::new(title, shown)))
+    }
+
+    /// It goes on after this, with the rights of whoever of the two may do it.
+    async fn make(
+        self,
+        conn: &mut SqliteConnection,
+        _: &AppState,
+        on: On<'_>,
+        by: By<'_>,
+    ) -> Res<()> {
+        let job = found_in(conn, on.target).await?;
+        if job.started_at.is_none() {
+            return Err(ApiError::conflict("There is nothing to take back.").into());
+        }
+        alone(conn, &job).await?;
+        unblocked(conn, &job).await?;
+        let from: &[State] = match job.is_undo {
+            true => &[State::Cancelled, State::Failed],
+            false => &[State::Done, State::Cancelled, State::Failed],
+        };
+        move_on(conn, &job, from, State::Undoing).await?;
+        imports::set_user(conn, &job.id, by.backer).await?;
+        let (who, about) = (Some(by.actor.user), Some(job.source.as_str()));
+        let event = "import.undo";
+        audit::record(conn, event, who, Some(&job.id), by.actor.ip, about).await?;
+        Ok(())
+    }
 }

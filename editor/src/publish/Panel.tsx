@@ -21,8 +21,9 @@ import { releaseUrl } from './releases';
 import { useRound } from './round';
 import { follows } from './plan';
 import { loadZone, plannedText, siteZone } from './siteZone';
+import { askFor, needsApproval } from '../pages/approvals';
 import { waits } from './standing';
-import { plannedFor, type Mending, type Subject, type With } from './subject';
+import { plannedFor, type Done, type Mending, type Subject, type With } from './subject';
 import { partsLeft, tell } from './went';
 import { When, type Time } from './When';
 import './panel.css';
@@ -148,7 +149,17 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
     const live = found!.checks.standing.public;
     if (typed && !(typed.fits(subject.due) && (!live || (await typed.save())))) return;
     await endReview();
-    const done = await subject.publish(taken(), headers);
+    const what = taken();
+    let done: Done;
+    try {
+      done = await subject.publish(what, headers);
+    } catch (cause) {
+      // The draft was approved, and what leads to it was not.
+      if (!subject.siteId || !needsApproval(cause) || !(what.menu || what.languages)) throw cause;
+      const ids = [id, ...(what.also ?? []).map((one) => one.id)];
+      await askFor({ siteId: subject.siteId, kind: 'pages.publish', targetId: id, change: { ids, menu: what.menu, languages: what.languages }, drafts: ids, sent: close });
+      return;
+    }
     rememberLeft(found!.checks.drafts, chosen);
     // What nobody sees yet can have an end only now.
     if (typed && !live && !(await typed.save())) return endIsOpen();

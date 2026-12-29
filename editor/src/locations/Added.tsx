@@ -28,7 +28,7 @@ export function Added(props: ViewProps) {
   const { siteId, all, reload, websites } = props;
   const got = useLoaded((signal) => read<Found>(siteId, '/added', signal), [siteId]);
   const [act, change] = useState<Act>();
-  const may = can('publish');
+  const may = can('edit');
   const found = got.value;
   if (!found) return <Screen>{got.error ? <Problem retry={got.reload}>{got.error}</Problem> : <Skeleton rows label={t('locations.Added.loading')} />}</Screen>;
   const blocks = [...new Set(found.own.map(({ block }) => block))];
