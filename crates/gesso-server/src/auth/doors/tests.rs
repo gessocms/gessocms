@@ -380,6 +380,8 @@ async fn no_answer_shows_what_is_outside() {
         "/api/editor/sites/{site}/changes/{change}/of/{subject}",
         "/api/editor/sites/{site}/changes/{change}/of/{subject}/checks",
         "/api/auth/keys/change",
+        // This one is about an entry, which shows on no page yet.
+        "/api/editor/reviews/{id}/look/{target}",
         // Never ends. Its own tests ask it.
         "/api/editor/stream",
         // Nobody has added another installation.
@@ -414,6 +416,7 @@ async fn no_answer_shows_what_is_outside() {
             "/api/editor/pages/{target}/suggestions" | "/api/editor/items/{target}/suggestions" => {
                 &["?part=title"]
             }
+            "/api/editor/sites/{site}/reviews/reviewers" => &["?kind=item.end&drafts=THEIRS"],
             _ => &[""],
         };
         for query in queries {

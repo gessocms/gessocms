@@ -6,15 +6,18 @@ import { Button, Dialog, Input, Select } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { Field } from '../ui/kit';
 import { useLoaded } from '../ui/loaded';
+import { Frames } from '../ui/Frames';
 import { useUnsaved } from '../ui/unsaved';
+import { can } from '../state/role';
 import { t } from '../words';
 import { ALL, live, read, send, type Act, type Change, type Look, type Mode, type NewChange, type Offers, type Overview, type Place, type Where as At } from './model';
-import { named, textOf } from './say';
+import { MODES, Own, Reached } from './Reached';
+import { named } from './say';
 import { SectionForm } from './SectionForm';
 import { isSaid, Places, Where } from './Where';
 
 /** One change for as many locations as somebody chooses: what, where, when, a look at what happens, and out. */
-export function ChangeForm({ siteId, all, where: first = ALL, act: given, old, close, done }: {
+export function ChangeForm({ siteId, all, where: first = ALL, act: given, old, corrects, close, done }: {
   siteId: string;
   all: Overview;
   where?: At;
@@ -22,23 +25,25 @@ export function ChangeForm({ siteId, all, where: first = ALL, act: given, old, c
   act?: Act;
   /** One that is there already: with its id it is corrected, without it the same is done once more. */
   old?: NewChange & { id?: string };
+  /** The request that came back and that this one stands for. It has all of what was sent. */
+  corrects?: string;
   close: () => void;
   done: () => void;
 }) {
   const fields = all.fields.filter(({ key }) => key !== 'name');
   const [act, set] = useState<Act>(old?.act ?? given ?? { does: 'field', field: (fields.find(({ key }) => key === 'special_hours') ?? fields[0])?.key ?? '', value: null, mode: 'keep' });
   const [where, at] = useState(old?.where ?? first);
-  const [title, name] = useState(old?.id ? old.title : '');
-  const [from, begin] = useState(old?.id ? old.from ?? '' : '');
-  const [until, end] = useState(old?.id ? old.until ?? '' : '');
-  const [trying, tryFirst] = useState(!!old?.id && !!old.few);
-  const [few, pick] = useState<string[]>(old?.id ? old.few ?? [] : []);
+  const whole = !!(old?.id || (old && corrects));
+  const [title, name] = useState(whole ? old!.title : '');
+  const [from, begin] = useState(whole ? old!.from ?? '' : '');
+  const [until, end] = useState(whole ? old!.until ?? '' : '');
+  const [trying, tryFirst] = useState(whole && !!old!.few);
+  const [few, pick] = useState<string[]>(whole ? old!.few ?? [] : []);
   /** Names in braces that no location has are meant to be read like that. */
-  const [asItIs, mean] = useState(false);
+  const [asItIs, mean] = useState(whole && !!old!.as_it_is);
   const below = useRef<HTMLDivElement>(null);
   const [names, learn] = useState<Names>(NO_NAMES);
   const [seen, look] = useState<Look>();
-  const [shown, show] = useState('');
   const [turn, again] = useState(0);
   const [busy, wait] = useState(false);
   const errors = useFieldErrors();
@@ -76,7 +81,6 @@ export function ChangeForm({ siteId, all, where: first = ALL, act: given, old, c
   const check = async (act: Act) => {
     const found = await send<Look>(siteId, 'POST', '/changes/check', bodyOf(act));
     look(found);
-    show((old) => (found.show.some(({ id }) => id === old) ? old : found.show[0]?.id ?? ''));
     again((n) => n + 1);
   };
   // What was found stands below a long form.
@@ -85,19 +89,15 @@ export function ChangeForm({ siteId, all, where: first = ALL, act: given, old, c
   useEffect(() => { if (isFirst.current) isFirst.current = false; else look(undefined); }, [where, trying, few]);
   const mode = 'mode' in act ? act.mode : 'keep';
   const count = seen ? (trying ? Math.min(few.length, seen.of) : seen.of) : 0;
-  const keepsAll = !!seen?.own_count && 'mode' in act && mode === 'keep';
   const several = field?.type === 'repeater';
-  const modes: [Mode, string][] = [
-    ['keep', t('locations.ChangeForm.keep')], ['replace', t('locations.ChangeForm.replace')],
-    ...(several ? [['add', t('locations.ChangeForm.add')] as [Mode, string]] : []),
-  ];
+  const modes: Mode[] = ['keep', 'replace', ...(several ? ['add' as const] : [])];
   return (
     <Dialog title={old?.id ? old.title : t('locations.HeadOffice.change')} class="loc-change" onDismiss={() => !busy && mayClose() && close()}>
       <form class="stack collections" onSubmit={(event) => {
         event.preventDefault();
         void run(async () => {
           if (!seen) return check(act);
-          if (await live<{ change: Change }>(siteId, old?.id ? 'PUT' : 'POST', '/changes' + (old?.id ? '/' + encodeURIComponent(old.id) : ''), bodyOf(act))) {
+          if (await live<{ change: Change }>(siteId, old?.id ? 'PUT' : 'POST', '/changes' + (old?.id ? '/' + encodeURIComponent(old.id) : ''), bodyOf(act), { corrects, sent: () => { saved(); done(); } })) {
             saved();
             done();
           }
@@ -160,38 +160,26 @@ export function ChangeForm({ siteId, all, where: first = ALL, act: given, old, c
         </details>
         {seen && (
           <div class="loc-look" role="status" ref={below}>
-            <strong>{seen.of ? t('locations.ChangeForm.reaches', { count }) : t('locations.ChangeForm.nobody')}</strong>
-            {!seen.of && <p>{keepsAll ? t('locations.ChangeForm.nobody_keeps') : t('locations.ChangeForm.nobody_same')}</p>}
-            {seen.of > 0 && <p>{seen.names.slice(0, 8).join(', ')}{seen.of > 8 && ' ' + t('locations.model.more', { count: seen.of - 8 })}</p>}
-            {seen.nowhere && <p class="loc-warn">{t('locations.ChangeForm.nowhere', { field: field?.name ?? '' })}</p>}
-            {seen.unknown?.map(({ name: word, near }) => <p class="loc-warn" key={word}>{near ? t('locations.ChangeForm.unknown_near', { name: `{${word}}`, near: `{${near}}` }) : t('locations.ChangeForm.unknown', { name: `{${word}}` })}</p>)}
-            {!!seen.unknown?.length && <label class="check"><input type="checkbox" checked={asItIs} onChange={(event) => mean(event.currentTarget.checked)} /> {t('locations.ChangeForm.as_it_is')}</label>}
-            {seen.lacks?.map(({ name: word, count: many, names: who }) => <p class="loc-warn" key={word}>{t('locations.ChangeForm.lacks', { count: many, name: `{${word}}`, names: who.slice(0, 5).join(', ') + (many > 5 ? ' …' : '') })}</p>)}
-            {seen.page && <p>{seen.page.changes ? t('locations.ChangeForm.page_too', { path: seen.page.path }) : t('locations.ChangeForm.page_not', { path: seen.page.path, price: seen.page.price })}</p>}
+            <Reached seen={seen} act={act} field={field} count={count}>
+              {!!seen.unknown?.length && <label class="check"><input type="checkbox" checked={asItIs} onChange={(event) => mean(event.currentTarget.checked)} /> {t('locations.ChangeForm.as_it_is')}</label>}
+            </Reached>
             {seen.own_count > 0 && 'mode' in act && (
               <fieldset class="loc-modes">
                 <legend>{t('locations.ChangeForm.own', { count: seen.own_count })}</legend>
-                {modes.map(([id, label]) => (
-                  <label class="check" key={id}><input type="radio" name="mode" checked={mode === id} onChange={() => { const next = { ...act, mode: id } as Act; set(next); void run(() => check(next)); }} /> {label}</label>
+                {modes.map((id) => (
+                  <label class="check" key={id}><input type="radio" name="mode" checked={mode === id} onChange={() => { const next = { ...act, mode: id } as Act; set(next); void run(() => check(next)); }} /> {MODES[id]}</label>
                 ))}
-                {seen.own.slice(0, 5).map((one) => <small key={one.id}>{one.name}: {act.does === 'price' ? String(one.value) : textOf(field, one.value)}</small>)}
+                <Own seen={seen} act={act} field={field} />
               </fieldset>
             )}
-            {seen.show.length > 0 && (
-              <>
-                <div class="view-toggle" role="group" aria-label={t('locations.ChangeForm.shown')}>
-                  {seen.show.map(({ id, name: label }) => <button type="button" key={id} aria-pressed={shown === id} onClick={() => show(id)}>{label}</button>)}
-                </div>
-                <iframe key={shown + turn} sandbox="" class="loc-shown" title={seen.show.find(({ id }) => id === shown)?.name} src={`/api/editor/sites/${encodeURIComponent(siteId)}/locations/changes/look/${encodeURIComponent(shown)}#gesso-changed`} />
-              </>
-            )}
+            <Frames turn={turn} label={t('locations.ChangeForm.shown')} frames={seen.show.map(({ id, name }) => ({ name, src: `/api/editor/sites/${encodeURIComponent(siteId)}/locations/changes/look/${encodeURIComponent(id)}` }))} />
           </div>
         )}
         {errors.rest()}
         <div class="confirm-actions">
           <Button disabled={busy} onClick={() => mayClose() && close()}>{t('locations.Parts.cancel')}</Button>
           <Button variant="primary" type="submit" disabled={busy || !ready || (!!seen && (!seen.of || (!!seen.unknown?.length && !asItIs)))}>
-            {!seen ? t('locations.ChangeForm.look') : from ? t('locations.ChangeForm.plan') : t('locations.ChangeForm.publish', { count })}
+            {!seen ? t('locations.ChangeForm.look') : seen.review || !can('publish') ? t('pages.ApprovalDialog.send_for_review') : from ? t('locations.ChangeForm.plan') : t('locations.ChangeForm.publish', { count })}
           </Button>
         </div>
       </form>

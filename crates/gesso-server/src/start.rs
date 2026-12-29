@@ -491,7 +491,9 @@ async fn look(
     Extension(user): Extension<AuthUser>,
     Path(site): Path<String>,
 ) -> Res<Json<Start>> {
-    publisher(&user, &site)?;
+    // Whoever only writes asks somebody else for the rest.
+    user.require(Permission::Edit)?;
+    validate_id(&site).map_err(|_| ApiError::not_found())?;
     let mut tx = state.pool.begin().await.map_err(DbError::from)?;
     let start = read(&mut tx, &site, &user.0.user_id).await?;
     tx.commit().await.map_err(DbError::from)?;

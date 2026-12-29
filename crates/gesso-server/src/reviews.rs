@@ -40,6 +40,8 @@ use sqlx::{Connection, SqliteConnection};
 use std::net::IpAddr;
 
 mod at_once;
+#[cfg(test)]
+mod tests_at_once;
 
 use at_once::of_kind;
 pub(crate) use at_once::{frame, frame_of, line, AtOnce, By, Face, On};
@@ -336,7 +338,8 @@ pub(crate) async fn came_back(
 ) -> Result<Vec<Waiting>, DbError> {
     Ok(sqlx::query_as(
         "SELECT 'request_back' AS kind, r.id, NULL AS page_id, NULL AS item_id,
-          NULL AS collection_id, NULL AS thread_id, r.id AS review_id, r.title, r.note,
+          NULL AS collection_id, NULL AS thread_id, r.id AS review_id, r.title,
+          iif(r.status = 'stale', '', r.note) AS note,
           r.reviewed_at AS at, coalesce(u.display_name, u.name) AS by
          FROM review_requests r LEFT JOIN users u ON u.id = r.reviewed_by
          WHERE r.site_id = ? AND r.requested_by = ? AND r.came_back = 1
@@ -1305,6 +1308,9 @@ async fn reviewers(
         .take(crate::publish::MAX_WITH)
         .map(str::to_owned)
         .collect();
+    // Who worked on what is outside their part of the site is not said.
+    let own = own_roles::within_in(&mut conn, &user.0.reach(), &drafts).await?;
+    let drafts: Vec<String> = drafts.into_iter().filter(|id| own.contains(id)).collect();
     let (me, asker) = (&user.0.user_id, Some(user.0.access()));
     let all = could_in(&mut conn, me, asker, needed, &drafts).await?;
     Ok(Json(json!({ "reviewers": all })))

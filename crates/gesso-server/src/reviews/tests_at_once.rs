@@ -1,0 +1,369 @@
+//! What takes effect at once and somebody else approves: that it is seen as it
+//! will be, that nothing else goes online with it, and what becomes of one that
+//! comes back.
+
+use crate::testkit::{App, Person, Reply, SITE};
+use gesso_db::schedules::moment;
+use serde_json::{json, Value};
+
+const HOUR: i64 = 3_600_000;
+
+struct Team {
+    app: App,
+    olga: Person,
+    eddie: Person,
+    cleo: Person,
+    rita: Person,
+}
+
+impl Team {
+    async fn new() -> Self {
+        Self::on(App::new().await).await
+    }
+
+    async fn on(app: App) -> Self {
+        Self {
+            olga: app.person("olga", "owner").await,
+            eddie: app.person("eddie", "editor").await,
+            cleo: app.person("cleo", "contributor").await,
+            rita: app.person("rita", "reviewer").await,
+            app,
+        }
+    }
+
+    async fn page(&self, slug: &str) -> String {
+        let page = self.app.page(slug).await;
+        self.olga
+            .publish(&format!("/pages/{page}"))
+            .await
+            .expect(200);
+        page
+    }
+
+    async fn ask_for_approval(&self) {
+        let on = json!({ "requireApproval": true });
+        self.olga.put("/sites/s/policy", on).await.expect(200);
+    }
+
+    async fn one(&self, sql: &'static str) -> i64 {
+        let found = sqlx::query_scalar(sql).fetch_one(&self.app.pool).await;
+        found.unwrap()
+    }
+}
+
+async fn ask(by: &Person, kind: &str, target: &str, change: Value) -> Reply {
+    let body = json!({ "kind": kind, "targetId": target, "change": change });
+    by.post("/sites/s/reviews", body).await
+}
+
+async fn asked(by: &Person, kind: &str, target: &str, change: Value) -> Value {
+    let made = ask(by, kind, target, change).await;
+    assert_eq!(made.status.as_u16(), 201, "{kind}: {}", made.text);
+    made.json()
+}
+
+async fn decide(by: &Person, request: &Value, action: &str) -> Reply {
+    let path = format!("/reviews/{}", request["id"].as_str().unwrap());
+    let body = json!({ "action": action, "digest": request["digest"], "note": "Because." });
+    by.post(&path, body).await
+}
+
+async fn waits(person: &Person, kind: &str) -> Vec<Value> {
+    let home = person.get("/sites/s/desk").await.expect(200).json();
+    let all = home["waiting"].as_array().unwrap().clone();
+    all.into_iter().filter(|one| one["kind"] == kind).collect()
+}
+
+fn rows(request: &Value) -> Vec<(String, Value, Value)> {
+    let all = request["changes"].as_array().unwrap().iter();
+    all.map(|row| {
+        let path = row["path"].as_str().unwrap().to_owned();
+        (path, row["before"].clone(), row["after"].clone())
+    })
+    .collect()
+}
+
+#[tokio::test]
+async fn a_page_goes_offline_on_the_day_that_somebody_else_approved() {
+    let team = Team::new().await;
+    let page = team.page("market").await;
+    team.ask_for_approval().await;
+    let now = gesso_db::now_ms();
+    let end = json!({ "endAt": moment(now + HOUR) });
+    // Whoever only writes may ask for it as well.
+    let request = asked(&team.cleo, "page.end", &page, end.clone()).await;
+    assert_eq!(rows(&request)[0].1, Value::Null, "{request:#}");
+    // Neither of the two may publish.
+    assert_eq!(decide(&team.rita, &request, "approve").await.status, 403);
+    decide(&team.cleo, &request, "withdraw").await.expect(200);
+
+    let request = asked(&team.eddie, "page.end", &page, end).await;
+    decide(&team.eddie, &request, "approve").await.expect(403);
+    decide(&team.rita, &request, "approve").await.expect(200);
+    let of = format!("/pages/{page}/end");
+    let day = team.eddie.get(&of).await.expect(200).json();
+    assert_eq!(day["endAt"], json!(moment(now + HOUR)));
+    crate::publish::fire_due(&team.app.state, now + 2 * HOUR)
+        .await
+        .unwrap();
+    let online = "SELECT count(*) FROM pages WHERE published_at IS NOT NULL";
+    assert_eq!(team.one(online).await, 0);
+}
+
+#[tokio::test]
+async fn an_approved_day_is_no_leave_for_another_day() {
+    let team = Team::new().await;
+    let page = team.page("market").await;
+    team.ask_for_approval().await;
+    let now = gesso_db::now_ms();
+    let end = |hours: i64| json!({ "endAt": moment(now + hours * HOUR) });
+    let request = asked(&team.eddie, "page.end", &page, end(5)).await;
+    // Meanwhile somebody goes ahead with another day.
+    let bypass = [(crate::policy::BYPASS_HEADER, "Legal%20asked%20for%20it")];
+    let of = format!("/pages/{page}/end");
+    let post = axum::http::Method::POST;
+    team.olga
+        .call_with(post, &of, end(7), &bypass)
+        .await
+        .expect(200);
+    let path = format!("/reviews/{}", request["id"].as_str().unwrap());
+    let seen = team.rita.get(&path).await.expect(200).json();
+    assert_eq!(seen["outdated"], true);
+    decide(&team.rita, &request, "approve").await.expect(409);
+    let back = waits(&team.eddie, "request_back").await;
+    assert_eq!(back.len(), 1, "it comes back to whoever asked");
+    // Once more, about what is there now. Then the old one is settled.
+    let again = json!({ "endAt": moment(now + 5 * HOUR), "known": moment(now + 7 * HOUR) });
+    let body = json!({ "kind": "page.end", "targetId": page, "change": again,
+        "corrects": request["id"] });
+    let made = team.eddie.post("/sites/s/reviews", body).await.expect(201);
+    assert!(waits(&team.eddie, "request_back").await.is_empty());
+    decide(&team.rita, &made.json(), "approve")
+        .await
+        .expect(200);
+    let day = team.eddie.get(&of).await.expect(200).json();
+    assert_eq!(day["endAt"], json!(moment(now + 5 * HOUR)));
+}
+
+#[tokio::test]
+async fn only_whoever_was_asked_finds_it_on_home_with_the_day() {
+    let team = Team::new().await;
+    let olaf = team.app.person("olaf", "owner").await;
+    let page = team.page("market").await;
+    team.ask_for_approval().await;
+    let end = json!({ "endAt": moment(gesso_db::now_ms() + HOUR) });
+    let could = "/sites/s/reviews/reviewers?kind=page.end";
+    let could = team.cleo.get(could).await.expect(200).json();
+    let names: Vec<&str> = could["reviewers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| one["name"].as_str().unwrap())
+        .collect();
+    // Rita may not publish, and neither may whoever asks.
+    assert_eq!(names, ["eddie", "olaf", "olga"]);
+    let mut body = json!({ "kind": "page.end", "targetId": page, "change": end,
+        "reviewers": [team.rita.id], "due_on": "2031-05-04" });
+    team.cleo
+        .post("/sites/s/reviews", body.clone())
+        .await
+        .expect(422);
+    body["reviewers"] = json!([olaf.id]);
+    let request = team.cleo.post("/sites/s/reviews", body).await.expect(201);
+    let request = request.json();
+    assert_eq!(request["dueOn"], "2031-05-04");
+    assert_eq!(request["asked"][0]["name"], "olaf");
+    let row = waits(&olaf, "request").await;
+    assert_eq!(row[0]["dueOn"], "2031-05-04", "{row:?}");
+    assert!(waits(&team.olga, "request").await.is_empty());
+    // Anybody who may can still decide.
+    decide(&team.olga, &request, "decline").await.expect(200);
+    let back = waits(&team.cleo, "request_back").await;
+    assert_eq!(
+        (&back[0]["note"], &back[0]["by"]),
+        (&json!("Because."), &json!("olga"))
+    );
+    let path = format!("/reviews/{}", request["id"].as_str().unwrap());
+    let leave = json!({ "action": "leave", "digest": request["digest"] });
+    team.eddie.post(&path, leave.clone()).await.expect(403);
+    team.cleo.post(&path, leave).await.expect(200);
+    assert!(waits(&team.cleo, "request_back").await.is_empty());
+}
+
+#[tokio::test]
+async fn entries_get_another_order_unless_somebody_moves_them_first() {
+    let team = Team::new().await;
+    let made = json!({ "name": "Posts", "slug": "posts", "route": "posts" });
+    let made = team.olga.post("/sites/s/collections", made).await;
+    let list = made.expect(201).json()["id"].as_str().unwrap().to_owned();
+    let mut ids = Vec::new();
+    for slug in ["one", "two", "three"] {
+        let item = json!({ "slug": slug, "status": "published", "data": { "title": slug } });
+        let items = format!("/collections/{list}/items");
+        let made = team.olga.post(&items, item);
+        ids.push(made.await.expect(201).json()["id"].clone());
+    }
+    let order = json!({ "settings": { "sort": [{ "field": "position", "descending": false }] } });
+    let _ = team
+        .olga
+        .patch(&format!("/collections/{list}"), order)
+        .await;
+    team.ask_for_approval().await;
+    let first = json!({ "ids": [ids[2]], "after": null });
+    let request = asked(&team.eddie, "item.order", &list, first.clone()).await;
+    let row = &rows(&request)[0];
+    assert_eq!(
+        (row.0.as_str(), &row.1, &row.2),
+        ("order.three", &json!(3), &json!(1))
+    );
+    decide(&team.rita, &request, "approve").await.expect(200);
+    let order = "SELECT position FROM items WHERE slug = 'three'";
+    let top = "SELECT min(position) FROM items";
+    assert_eq!(team.one(order).await, team.one(top).await);
+    // The same change is not asked for a second time: it changes nothing.
+    ask(&team.eddie, "item.order", &list, first)
+        .await
+        .expect(422);
+}
+
+#[tokio::test]
+async fn the_first_pages_go_online_together_as_they_were_seen() {
+    let team = Team::new().await;
+    let (home, about) = (team.app.page("").await, team.app.page("about").await);
+    team.ask_for_approval().await;
+    let both = json!({ "ids": [home, about] });
+    let request = asked(&team.cleo, "pages.publish", &home, both.clone()).await;
+    assert_eq!(
+        request["look"]["frames"].as_array().unwrap().len(),
+        2,
+        "{request:#}"
+    );
+    let rename = json!({ "title": "Other words" });
+    let page = format!("/pages/{about}");
+    team.cleo.patch(&page, rename).await.expect(200);
+    decide(&team.eddie, &request, "approve").await.expect(409);
+    let request = asked(&team.cleo, "pages.publish", &home, both).await;
+    decide(&team.eddie, &request, "approve").await.expect(200);
+    let online = "SELECT count(*) FROM pages WHERE published_at IS NOT NULL";
+    assert_eq!(team.one(online).await, 2);
+}
+
+#[tokio::test]
+async fn nobody_approves_pages_they_wrote_in() {
+    let team = Team::new().await;
+    let home = team.app.page("").await;
+    let page = format!("/pages/{home}");
+    let words = json!({ "title": "Words of Eddie" });
+    team.eddie.patch(&page, words).await.expect(200);
+    team.ask_for_approval().await;
+    let request = asked(&team.cleo, "pages.publish", &home, json!({ "ids": [home] })).await;
+    // The reviewer reads who wrote it, though somebody else asks.
+    assert_eq!(request["waiting"][0]["name"], "eddie", "{request:#}");
+    decide(&team.eddie, &request, "approve").await.expect(403);
+    decide(&team.olga, &request, "approve").await.expect(200);
+}
+
+#[tokio::test]
+async fn own_details_wait_when_the_footer_has_them() {
+    let app = App::new().await;
+    crate::templates::apply(&app.pool, SITE, "portfolio")
+        .await
+        .unwrap();
+    let team = Team::on(app).await;
+    let start = team.olga.get("/sites/s/start").await.expect(200).json();
+    let fact = start["facts"][0].clone();
+    let mut look = team
+        .olga
+        .get("/sites/s/appearance")
+        .await
+        .expect(200)
+        .json();
+    look["footer"] =
+        json!({ "show": true, "text": format!("Write to {}", fact["text"].as_str().unwrap()) });
+    team.olga.put("/sites/s/appearance", look).await.expect(200);
+    let home = start["pages"][0]["id"].as_str().unwrap();
+    team.olga
+        .publish(&format!("/pages/{home}"))
+        .await
+        .expect(200);
+    team.ask_for_approval().await;
+    let own = json!({ "facts": [{ "what": fact["what"], "was": fact["text"], "now": "rosa@flowers.test" }] });
+    let direct = team.eddie.post("/sites/s/start/facts", own.clone()).await;
+    assert_eq!(direct.expect(409).json()["error"], "approval_required");
+    let request = asked(&team.cleo, "site.details", SITE, own).await;
+    assert!(
+        rows(&request)
+            .iter()
+            .any(|(_, _, now)| now == "Write to rosa@flowers.test"),
+        "{request:#}"
+    );
+    let src = request["look"]["frames"][0]["src"].as_str().unwrap();
+    let shown = team
+        .olga
+        .get(src.trim_start_matches("/api/editor"))
+        .await
+        .expect(200);
+    assert!(shown.text.contains("rosa@flowers.test"), "{}", shown.text);
+    let kept = "SELECT count(*) FROM site_appearance WHERE document LIKE '%rosa@%'";
+    assert_eq!(team.one(kept).await, 0, "looking at it changes nothing");
+    decide(&team.olga, &request, "approve").await.expect(200);
+    assert_eq!(team.one(kept).await, 1);
+    // The drafts have the words of whoever sent them.
+    let wrote = format!(
+        "SELECT count(*) FROM draft_editors WHERE user_id = '{}'",
+        team.cleo.id
+    );
+    let wrote: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(wrote))
+        .fetch_one(&team.app.pool)
+        .await
+        .unwrap();
+    assert!(wrote > 0);
+}
+
+#[tokio::test]
+async fn an_earlier_look_and_a_changed_content_type_are_asked_for() {
+    let team = Team::new().await;
+    team.page("").await;
+    let mut look = team
+        .olga
+        .get("/sites/s/appearance")
+        .await
+        .expect(200)
+        .json();
+    for text in ["First", "Second"] {
+        look["footer"] = json!({ "show": true, "text": text });
+        let saved = team.olga.put("/sites/s/appearance", look).await;
+        look = saved.expect(200).json();
+    }
+    let made = json!({ "name": "Posts", "slug": "posts", "route": "posts" });
+    let made = team.olga.post("/sites/s/collections", made).await;
+    let list = made.expect(201).json()["id"].as_str().unwrap().to_owned();
+    let item = json!({ "slug": "one", "status": "published", "data": { "title": "One" } });
+    let items = format!("/collections/{list}/items");
+    let made = team.olga.post(&items, item);
+    made.await.expect(201);
+    team.ask_for_approval().await;
+    let versions = team.olga.get("/sites/s/appearance/versions").await;
+    let versions = versions.expect(200).json();
+    let before = versions["versions"][1]["id"].clone();
+    for (kind, target, change) in [
+        ("appearance.restore", SITE, json!({ "version": before })),
+        (
+            "collection.update",
+            list.as_str(),
+            json!({ "route": "news" }),
+        ),
+    ] {
+        let request = asked(&team.eddie, kind, target, change).await;
+        decide(&team.olga, &request, "approve").await.expect(200);
+    }
+    let now = team
+        .olga
+        .get("/sites/s/appearance")
+        .await
+        .expect(200)
+        .json();
+    assert_eq!(now["footer"]["text"], "First");
+    let route = "SELECT count(*) FROM collections WHERE route = 'news'";
+    assert_eq!(team.one(route).await, 1);
+}

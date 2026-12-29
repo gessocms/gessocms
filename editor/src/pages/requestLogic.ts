@@ -1,5 +1,9 @@
 import { readable } from '../ui/time';
 import type { Others } from '../publish/checks';
+import type { Person } from '../publish/Ask';
+import type { Shown } from '../ui/Frames';
+import type { Look, NewChange, Where } from '../locations/model';
+import { collectionUrl, itemUrl, type Field as OfList } from '../collections/model';
 import { KIND_OPTIONS, type Field } from './formFields';
 import { t } from '../words';
 
@@ -17,7 +21,24 @@ export interface RequestSummary {
   requestedAt: number;
   reviewedBy: string | null;
   reviewedAt: number | null;
+  /** The day it is needed by. */
+  dueOn?: string | null;
+  /** Whoever asked for it still has to say what becomes of it. */
+  cameBack?: boolean;
 }
+
+/** What whoever sent it was shown, besides the differences. */
+export interface Seen extends Partial<Look> {
+  frames?: Shown[];
+  /** Of a change for many locations. */
+  change?: { act: NewChange['act']; where: ToWhom; few: string[] | null; from: string | null; until: string | null };
+  field?: OfList | null;
+  /** The service whose price it is. */
+  entry?: string | null;
+}
+
+/** Which locations, by name. */
+export interface ToWhom { how: Where['how']; names: string[] }
 
 export interface RequestView extends RequestSummary {
   /** Names exactly what is shown here; a decision sends it back. */
@@ -34,12 +55,17 @@ export interface RequestView extends RequestSummary {
   conflict: 'submitted' | 'permission' | 'design' | null;
   canDecline: boolean;
   canWithdraw: boolean;
+  /** Whom somebody asked. Nobody means everybody who may approve. */
+  asked?: Person[];
+  look?: Seen | null;
+  /** What was sent, for whoever sent it. */
+  change?: unknown;
 }
 
 export const STATUS_LABELS: Record<RequestSummary['status'], string> = {
   pending: t('pages.requestLogic.waiting_for_approval'),
   approved: t('pages.requestLogic.approved'),
-  declined: t('pages.requestLogic.declined'),
+  declined: t('pages.review.state.changes_requested'),
   withdrawn: t('pages.requestLogic.withdrawn'),
   stale: t('pages.requestLogic.out_of_date'),
 };

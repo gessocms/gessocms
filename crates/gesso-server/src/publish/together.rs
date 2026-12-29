@@ -2,8 +2,7 @@
 //! first pages of a site, or a page with its entry in the menu. A single draft
 //! has a review of its own.
 
-use super::{go_live, languages_too_in, menu_too_in, seen, too_many, Cleared, MAX_WITH};
-use crate::auth::AuthUser;
+use super::{go_live, languages_too_in, menu_too_in, too_many, Cleared, MAX_WITH};
 use crate::content::live::Actor;
 use crate::http::wire::{Fail, Res, WireBody};
 use crate::http::{ApiError, AppState};
@@ -14,7 +13,7 @@ use gesso_core::roles::Permission;
 use gesso_core::sections::Sample;
 use gesso_db::published::Approval;
 use gesso_db::targets::find_in;
-use gesso_db::{own_roles, revisions, standing, DbError};
+use gesso_db::{own_roles, revisions, schedules, standing, DbError};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use sqlx::SqliteConnection;
@@ -83,22 +82,6 @@ impl AtOnce for Together {
         Ok(self.ids.iter().all(|id| own.contains(id)))
     }
 
-    async fn check(&self, conn: &mut SqliteConnection, on: On<'_>, user: &AuthUser) -> Res<()> {
-        let all = self.all(conn, on.site).await?;
-        for about in &all.ok_or_else(ApiError::not_found)? {
-            if standing::settled_in(conn, &about.target).await? {
-                continue;
-            }
-            let shown = seen::Shown {
-                user,
-                about,
-                seen: None,
-            };
-            shown.clear(conn, false).await?;
-        }
-        Ok(())
-    }
-
     /// It is about the drafts as they are: an edit of one of them makes the
     /// request out of date.
     async fn face(&self, conn: &mut SqliteConnection, on: On<'_>) -> Res<Option<Face>> {
@@ -106,6 +89,7 @@ impl AtOnce for Together {
             return Ok(None);
         };
         let mut pages = Map::new();
+        let mut plans = Map::new();
         let mut at = Vec::with_capacity(all.len());
         for about in &all {
             let settled = standing::settled_in(conn, &about.target).await?;
@@ -116,10 +100,13 @@ impl AtOnce for Together {
                 (false, _) => "draft",
             };
             crate::reviews::line(&mut pages, &about.title, json!(state));
+            if let Some(plan) = schedules::plan_in(conn, &about.target).await? {
+                crate::reviews::line(&mut plans, &about.title, json!(plan.publish_at));
+            }
             let revision = revisions::current_in(conn, &about.target).await?;
             at.push(json!([about.target.id, revision, about.slug]));
         }
-        let mut shown = json!({ "pages": pages });
+        let mut shown = json!({ "pages": pages, "plans": plans });
         if self.menu {
             let look = crate::appearance::load_in(conn, on.site).await?;
             shown["links"] = json!(look.menu_lines());

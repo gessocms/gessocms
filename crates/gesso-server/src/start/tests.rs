@@ -459,7 +459,8 @@ async fn only_a_sample_is_replaced_and_only_by_a_fact() {
     let other = json!({ "facts": [{ "what": "mail", "was": "a", "now": "rosa@flowers.test" }] });
     owner.post(path, other).await.expect(422);
     let writer = app.person("will", "contributor").await;
-    writer.get("/sites/s/start").await.expect(403);
+    // They ask somebody else to put it online.
+    writer.get("/sites/s/start").await.expect(200);
     writer
         .post(path, own("rosa@flowers.test"))
         .await

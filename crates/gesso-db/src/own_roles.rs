@@ -466,7 +466,8 @@ impl Within for Reach {
             "(({t}.kind IN ('item.update', 'item.unpublish', 'item.delete', 'item.end',
                  'page.unpublish', 'page.trash', 'page.end') AND {own})
               OR ({t}.kind = 'location.offers' AND {own} AND NOT EXISTS (
-                  SELECT 1 FROM json_each({t}.payload, '$.change.locations') x WHERE NOT {place}))
+                  SELECT 1 FROM json_tree({t}.payload, '$.change') x
+                  WHERE x.path LIKE '%.locations' AND NOT {place}))
               OR ({t}.kind = 'pages.publish' AND {own}
                   AND NOT coalesce(json_extract({t}.payload, '$.change.menu'), 0)
                   AND NOT coalesce(json_extract({t}.payload, '$.change.languages'), 0)

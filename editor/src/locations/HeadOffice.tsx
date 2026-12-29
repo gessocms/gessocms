@@ -116,14 +116,14 @@ function Locations(props: ViewProps) {
           {can('manageSettings') && <Button onClick={() => rule(true)}>{t('locations.HeadOffice.rules')}</Button>}
           <Button onClick={() => load(true)}>{t('locations.HeadOffice.table')}</Button>
           {can('edit') && <Button onClick={() => go(newItemUrl(collection.id))}>{t('collections.Home.new', { c: lower(singular(collection)) })}</Button>}
-          {can('publish') && all.rows.length > 0 && <Button variant="primary" onClick={() => change({ how: 'all' })}>{t('locations.HeadOffice.change')}</Button>}
+          {can('edit') && all.rows.length > 0 && <Button variant="primary" onClick={() => change({ how: 'all' })}>{t('locations.HeadOffice.change')}</Button>}
         </>
       }
     >
       <PagesTitle of={props} />
       {all.rows.length === 0
         ? <Empty title={t('locations.HeadOffice.empty')}>{t('locations.HeadOffice.empty_help')}</Empty>
-        : <List siteId={siteId} all={all} reload={reload} change={can('publish') ? change : undefined} />}
+        : <List siteId={siteId} all={all} reload={reload} change={can('edit') ? change : undefined} />}
       {changing && <ChangeForm siteId={siteId} all={all} where={changing} close={() => change(undefined)} done={() => { change(undefined); reload(); go(viewUrl('changes')); }} />}
       {importing && <TableDialog siteId={siteId} close={() => load(false)} done={reload} />}
       {ruling && <RulesDialog siteId={siteId} rules={all.rules} close={() => rule(false)} done={() => { rule(false); reload(); }} />}

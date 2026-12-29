@@ -916,8 +916,8 @@
     "Google y compartir"
   ],
   "ItemEditor.send_with_a_note": [
-    "Send with a note…",
-    "Enviar con una nota…"
+    "Send with a note or to somebody…",
+    "Enviar con una nota o a alguien…"
   ],
   "ItemEditor.sent_by": [
     " · sent by {submitted_by}",

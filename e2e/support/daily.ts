@@ -47,7 +47,7 @@ export function writeDaily(browser: Browser, bin: string) {
       await writer.goto(`${base}/editor/?item=${noted.id}`);
       await button(writer, 'More ways to send').focus();
       await writer.keyboard.press('Enter');
-      await button(writer, 'Send with a note…').focus();
+      await button(writer, 'Send with a note or to somebody…').focus();
       await writer.keyboard.press('Enter');
       await writer.getByRole('dialog', { name: 'Send this post for review' }).waitFor();
       await writer.keyboard.type('Is the date right?');

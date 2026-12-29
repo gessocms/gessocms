@@ -1,10 +1,13 @@
 import { render } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { request } from '../api/request';
+import { Ask, NOBODY, type Person } from '../publish/Ask';
 import { can } from '../state/role';
 import { Button, Dialog, Input } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
+import { follow } from '../ui/route';
+import { deskChanged } from './deskChanged';
 import { bypassHeader, type Change, type Send } from './approvals';
 import { t } from '../words';
 
@@ -35,9 +38,17 @@ function ApprovalDialog<T>({
   const [message, setMessage] = useState('');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState('');
+  const [asked, choose] = useState(NOBODY);
+  const [people, know] = useState<Person[]>([]);
   const errors = useFieldErrors();
-  const { mayClose } = useUnsaved(!sent && (!!message.trim() || !!reason.trim()));
+  const { mayClose } = useUnsaved(!sent && (!!message.trim() || !!reason.trim() || asked !== NOBODY));
+  useEffect(() => {
+    if (!change) return;
+    const query = new URLSearchParams({ kind: change.kind, ...(change.drafts && { drafts: change.drafts.join(',') }) });
+    // Without the list, everybody who may approve is asked.
+    request<{ reviewers: Person[] }>(`/sites/${encodeURIComponent(change.siteId)}/reviews/reviewers?${query}`).then(({ reviewers }) => know(reviewers), () => {});
+  }, []);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -52,13 +63,15 @@ function ApprovalDialog<T>({
 
   const submit = () =>
     run(async () => {
-      const { siteId, ...body } = change!;
-      await request('/sites/' + encodeURIComponent(siteId) + '/reviews', {
+      const { siteId, kind, targetId, change: what, corrects } = change!;
+      const { id } = await request<{ id: string }>('/sites/' + encodeURIComponent(siteId) + '/reviews', {
         method: 'POST',
-        body: { ...body, message: message.trim() },
+        body: { kind, targetId, change: what, corrects, message: message.trim(), reviewers: asked.reviewers, due_on: asked.due || null },
       });
       setBusy(false);
-      setSent(true);
+      setSent(id);
+      change!.sent?.();
+      deskChanged();
     });
 
   if (sent) {
@@ -68,6 +81,7 @@ function ApprovalDialog<T>({
           {t('pages.ApprovalDialog.nothing_has_changed_on_the')}
         </p>
         <div class="confirm-actions">
+          <a class="g-button" href={'?request=' + encodeURIComponent(sent)} onClick={(event) => { close(); follow(event); }}>{t('pages.ApprovalDialog.look_at_the_request')}</a>
           <Button variant="primary" onClick={() => close()}>
             {t('pages.ApprovalDialog.done')}
           </Button>
@@ -102,6 +116,8 @@ function ApprovalDialog<T>({
             />
             {errors.note('message')}
           </label>
+          <Ask people={people} value={asked} set={choose} disabled={busy} errors={errors} />
+          {errors.note('reviewers')}
           <Button variant="primary" type="submit" disabled={busy}>
             {t('pages.ApprovalDialog.send_for_review')}
           </Button>

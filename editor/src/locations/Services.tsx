@@ -33,11 +33,11 @@ export function Services(props: ViewProps) {
   /** Boxes that somebody changed and did not publish: whether an entry is offered, by location and entry. */
   const [draft, put] = useState<ReadonlyMap<string, boolean>>(new Map());
   useUnsaved(draft.size > 0);
-  const may = can('publish');
-  const run = async (method: string, rest: string, body: unknown, said?: string) => {
+  const may = can('edit');
+  const run = async (method: string, rest: string, body: unknown, said?: string, sent?: () => void) => {
     wait(true);
     try {
-      const done = await live(siteId, method, rest, body);
+      const done = await live(siteId, method, rest, body, { sent });
       if (done !== undefined && said) announce(said);
       got.reload();
       asked.reload();
@@ -87,17 +87,17 @@ export function Services(props: ViewProps) {
       if (body) body.entries.push(...group.entries);
       else bodies.set(same, group);
     }
-    for (const body of bodies.values()) {
-      if (!(await run('PUT', '/services', body))) return;
-      const done = new Set(body.locations.flatMap((location) => body.entries.map((id) => location + ' ' + id)));
-      put((old) => new Map([...old].filter(([key]) => !done.has(key))));
-    }
+    // All of them are one change, also for whoever approves it.
+    const [first, ...others] = bodies.values();
+    const sent = () => put(new Map());
+    if (!first || !(await run('PUT', '/services', { ...first, more: others }, undefined, sent))) return;
+    sent();
     announce(t('locations.Services.saved'));
   };
   return (
     <Screen about={t('locations.Services.about')}>
       <PagesTitle of={props} />
-      {open.length > 0 && <Questions list={open} busy={busy} may={may} answer={(ids, yes, answer) => run('POST', '/requests', { ids, yes, answer }, yes ? approved(open.filter(({ id }) => ids.includes(id)), day) : t('locations.Services.declined'))} />}
+      {open.length > 0 && <Questions list={open} busy={busy} may={can('publish')} answer={(ids, yes, answer) => run('POST', '/requests', { ids, yes, answer }, yes ? approved(open.filter(({ id }) => ids.includes(id)), day) : t('locations.Services.declined'))} />}
       {!got.value ? got.error ? <Problem retry={got.reload}>{got.error}</Problem> : <Skeleton rows label={t('locations.Services.loading')} />
         : !entries.length || !all.rows.length ? <Empty title={t('locations.Services.none')}>{t('locations.Services.none_help')}</Empty>
         : (
@@ -157,7 +157,7 @@ export function Services(props: ViewProps) {
           </>
         )}
       {about && got.value && <About entry={about} all={all} busy={busy} may={may} offers={got.value} close={() => look(undefined)}
-        save={(where, clear) => void run('PUT', `/services/${about.id}`, { where, clear }, t('locations.Services.saved')).then((done) => done && look(undefined))} />}
+        save={(where, clear) => void run('PUT', `/services/${about.id}`, { where, clear }, t('locations.Services.saved'), () => look(undefined)).then((done) => done && look(undefined))} />}
       {websites}
     </Screen>
   );

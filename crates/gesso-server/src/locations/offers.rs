@@ -91,6 +91,19 @@ pub(crate) struct Cells {
     /// For head office, when a location has to ask.
     #[serde(default)]
     reason: String,
+    /// Other boxes that get something else in the same step.
+    #[serde(default)]
+    more: Vec<Cells>,
+}
+
+/// Most groups of boxes in one step.
+const MAX_MORE: usize = 100;
+
+impl Cells {
+    /// Each group of boxes that get the same.
+    pub(super) fn each(&self) -> impl Iterator<Item = &Self> + Clone {
+        std::iter::once(self).chain(&self.more)
+    }
 }
 
 /// Tells `null` from nothing.
@@ -107,13 +120,22 @@ mod said {
 impl WireBody for Cells {
     const MAX_BYTES: usize = 256 * 1024;
     fn validate(&self) -> Res<()> {
-        let cells = self.locations.len().saturating_mul(self.entries.len());
-        if cells == 0 || cells > MAX_CELLS {
+        let count = |one: &Self| one.locations.len().saturating_mul(one.entries.len());
+        let nested = self.more.iter().any(|one| !one.more.is_empty());
+        let cells = self.each().map(count).fold(0, usize::saturating_add);
+        let many = self.more.len() > MAX_MORE || cells > MAX_CELLS;
+        if nested || many || self.each().any(|one| count(one) == 0) {
             return Err(Fail::field(
                 "locations",
                 "Choose up to 5,000 boxes at a time.",
             ));
         }
+        self.each().try_for_each(Self::says)
+    }
+}
+
+impl Cells {
+    fn says(&self) -> Res<()> {
         if self.from_day.as_deref().is_some_and(|day| !is_date(day)) {
             return Err(Fail::field("from_day", "Enter a day."));
         }
@@ -156,15 +178,19 @@ pub(super) async fn set(
     let by = Some(user.0.user_id.as_str());
     let ip = ip.to_string();
     let asks = body.may_in(&mut tx, &desk, &site, &reach).await?;
-    let changes = body.price.is_some() || body.note.is_some() || (body.offered.is_some() && !asks);
+    let changes = body.each().any(|one| {
+        one.price.is_some() || one.note.is_some() || (one.offered.is_some() && !asks)
+    });
     if changes {
         let subject = body.entries.first().map_or("", String::as_str);
         let about = "location.offers";
         bypass.live(&mut tx, &user, &site, subject, about).await?;
-        let offered = body.offered.filter(|_| !asks);
-        put_in(&mut tx, Actor::of(&user, &ip), &site, &body, offered).await?;
+        put_in(&mut tx, Actor::of(&user, &ip), &site, &body, asks).await?;
     }
-    if let Some(Some(offered)) = body.offered.filter(|_| asks) {
+    for body in body.each() {
+        let Some(Some(offered)) = body.offered.filter(|_| asks) else {
+            continue;
+        };
         for location in &body.locations {
             for entry in &body.entries {
                 let day = body.from_day.as_deref();
@@ -186,6 +212,20 @@ impl Cells {
     /// Refuse what this person may not say about these locations. Whether they
     /// have to ask head office about what they offer.
     pub(super) async fn may_in(
+        &self,
+        conn: &mut SqliteConnection,
+        desk: &Desk,
+        site: &str,
+        reach: &Reach,
+    ) -> Res<bool> {
+        let mut asks = false;
+        for one in self.each() {
+            asks |= one.may_these_in(conn, desk, site, reach).await?;
+        }
+        Ok(asks)
+    }
+
+    async fn may_these_in(
         &self,
         conn: &mut SqliteConnection,
         desk: &Desk,
@@ -216,20 +256,33 @@ impl Cells {
     }
 }
 
-/// `offered` is what of it counts at once.
+/// What a location `asks` about whether it offers something is left out.
 pub(super) async fn put_in(
     conn: &mut SqliteConnection,
     actor: Actor<'_>,
     site: &str,
     body: &Cells,
-    offered: Option<Option<bool>>,
+    asks: bool,
+) -> Res<()> {
+    for one in body.each() {
+        put_these_in(conn, actor, site, one, asks).await?;
+    }
+    Ok(())
+}
+
+async fn put_these_in(
+    conn: &mut SqliteConnection,
+    actor: Actor<'_>,
+    site: &str,
+    body: &Cells,
+    asks: bool,
 ) -> Res<()> {
     let by = Some(actor.user);
     for location in &body.locations {
         let today = locations::today_in(conn, site, location).await?;
         for entry in &body.entries {
             let mut offer = locations::offer_in(conn, location, entry).await?;
-            if let Some(offered) = offered {
+            if let Some(offered) = body.offered.filter(|_| !asks) {
                 offer.switch(offered, body.from_day.as_deref(), &today);
             }
             if let Some(price) = &body.price {

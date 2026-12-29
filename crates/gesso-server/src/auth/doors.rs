@@ -733,7 +733,7 @@ const EDITOR: &[Line] = &[
     (
         "POST",
         "/sites/{site_id}/locations/changes/check",
-        May(Publish),
+        May(Edit),
         Whole,
     ),
     (

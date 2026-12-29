@@ -228,7 +228,7 @@
   "ItemEditor.published_2": "Published {published_at}",
   "ItemEditor.restore_it": "Restore it",
   "ItemEditor.search_and_social": "Google and sharing",
-  "ItemEditor.send_with_a_note": "Send with a note…",
+  "ItemEditor.send_with_a_note": "Send with a note or to somebody…",
   "ItemEditor.sent_by": " · sent by {submitted_by}",
   "ItemEditor.somebody_changed_it_a_moment": "Somebody changed it a moment ago. Look at the latest version, then publish.",
   "ItemEditor.things": "{count} things",

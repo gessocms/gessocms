@@ -52,7 +52,7 @@ export function changeForMany(browser: Browser, bin: string): Promise<Record<str
     await dialog.getByLabel('Service').selectOption({ label: await dialog.getByRole('option', { name: /^Yearly check/ }).innerText() }); steps++;
     await dialog.getByLabel('New price').fill('from €987'); steps++;
     await dialog.getByRole('button', { name: 'See what changes' }).click(); steps++;
-    const before = editor.frameLocator('.loc-shown').getByText('from €987').first();
+    const before = editor.frameLocator('.shown-page').getByText('from €987').first();
     await before.waitFor();
     const real = await dialog.getByRole('group', { name: 'How it looks at' }).getByRole('button').count();
     const early = !(await everywhere('from €987', false));

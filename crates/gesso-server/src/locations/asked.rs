@@ -9,6 +9,7 @@ use super::changes::{self, back_in, look_in, own_of, save_in, stop_in, try_in, F
 use super::offers::{self, answer_in, put_in, title_in, where_in, Answer, Cells, WhereBody};
 use super::{group_names, head_only, Desk};
 use crate::auth::AuthUser;
+use crate::content::schema::FieldOut;
 use crate::http::wire::{Fail, Res, WireBody};
 use crate::http::{ApiError, AppState};
 use crate::publish::Instead;
@@ -23,7 +24,7 @@ use gesso_db::{own_roles, revisions, DbError};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use sqlx::SqliteConnection;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Lines about single locations in a request. All of them count.
 const LINES: usize = 50;
@@ -227,6 +228,10 @@ impl AtOnce for New {
             "few": change.few.as_ref().map(|few| read.names(few)),
             "from": change.starts, "until": change.ends,
         });
+        if let Act::Field { field, .. } = &change.act {
+            let field = read.desk.fields.iter().find(|one| one.key == *field);
+            answer["field"] = json!(field.cloned().map(FieldOut::from));
+        }
         if let Act::Price { entry, .. } = &change.act {
             answer["entry"] = json!(title_in(conn, entry).await?);
         }
@@ -394,6 +399,16 @@ fn offered(offer: &Offer) -> Value {
     })
 }
 
+impl Cells {
+    fn places(&self) -> impl Iterator<Item = &String> {
+        self.each().flat_map(|one| &one.locations)
+    }
+
+    fn offered(&self) -> BTreeSet<&String> {
+        self.each().flat_map(|one| &one.entries).collect()
+    }
+}
+
 impl AtOnce for Cells {
     const NEEDS: Permission = Permission::Publish;
 
@@ -402,7 +417,7 @@ impl AtOnce for Cells {
     }
 
     fn replaces(&self, other: &Self) -> bool {
-        self.locations == other.locations && self.entries == other.entries
+        self.places().eq(other.places()) && self.offered() == other.offered()
     }
 
     async fn is_inside(
@@ -411,7 +426,7 @@ impl AtOnce for Cells {
         _: On<'_>,
         reach: &Reach,
     ) -> Result<bool, DbError> {
-        for id in &self.locations {
+        for id in self.places() {
             if !own_roles::has_in(conn, reach, &Target::item(id)).await? {
                 return Ok(false);
             }
@@ -436,33 +451,37 @@ impl AtOnce for Cells {
             return Ok(None);
         };
         let known = |id: &String| read.all.iter().any(|entry| entry.id == *id);
-        if !self.locations.iter().all(known) {
+        if !self.places().all(known) {
             return Ok(None);
         }
-        let mut titles = Vec::new();
-        for entry in &self.entries {
+        let mut titles = BTreeMap::new();
+        for entry in self.offered() {
             match title_in(conn, entry).await? {
-                Some(title) => titles.push((entry, title)),
+                Some(title) => titles.insert(entry, title),
                 None => return Ok(None),
-            }
+            };
         }
         let mut lines = Map::new();
         let mut every = Vec::new();
-        for (location, name) in self.locations.iter().zip(read.names(&self.locations)) {
-            for (entry, title) in &titles {
-                let offer = read.setup.offer(location, entry).cloned();
-                let says = offered(&offer.unwrap_or_default());
-                if lines.len() < LINES {
-                    line(&mut lines, &format!("{title} · {name}"), says.clone());
+        for one in self.each() {
+            for (location, name) in one.locations.iter().zip(read.names(&one.locations)) {
+                for entry in &one.entries {
+                    let offer = read.setup.offer(location, entry).cloned();
+                    let says = offered(&offer.unwrap_or_default());
+                    if lines.len() < LINES {
+                        let about = format!("{} · {name}", titles[entry]);
+                        line(&mut lines, &about, says.clone());
+                    }
+                    every.push(says);
                 }
-                every.push(says);
             }
         }
-        let names: Vec<&str> = titles.iter().map(|(_, title)| title.as_str()).collect();
-        let title = match (names.as_slice(), self.locations.len()) {
+        let names: Vec<&String> = titles.values().collect();
+        let places: BTreeSet<&String> = self.places().collect();
+        let title = match (names.as_slice(), places.len()) {
             ([one], 1) => format!("Change \"{one}\" at one location"),
             ([one], many) => format!("Change \"{one}\" at {many} locations"),
-            (all, many) => format!("Change {} offers at {many} locations", all.len()),
+            _ => format!("Change what {} locations offer", places.len()),
         };
         Ok(Some(
             Face::new(title, json!({ "offers": lines })).on(json!(every)),
@@ -476,25 +495,23 @@ impl AtOnce for Cells {
         on: On<'_>,
         by: By<'_>,
     ) -> Res<()> {
-        put_in(conn, by.actor, on.site, &self, self.offered).await
+        put_in(conn, by.actor, on.site, &self, false).await
     }
 
     async fn look(&self, conn: &mut SqliteConnection, on: On<'_>, id: &str) -> Res<Value> {
         let read = Read::of(conn, on.site).await?;
         Ok(read.map_or(Value::Null, |read| {
-            read.frames(id, |entry| self.locations.contains(&entry.id))
+            read.frames(id, |entry| self.places().any(|id| *id == entry.id))
         }))
     }
 
     /// Also one that counts from a day on.
     fn seen(&self, _: On<'_>, instead: &mut Instead) {
         for (location, offers) in instead.setup.iter_mut().flat_map(|all| &mut all.offers) {
-            if self.locations.contains(location) {
-                let ours = offers
-                    .iter_mut()
-                    .filter(|(id, _)| self.entries.contains(*id));
-                ours.for_each(|(_, offer)| offer.from_day = None);
-            }
+            let these = self.each().filter(|one| one.locations.contains(location));
+            let entries: BTreeSet<&String> = these.flat_map(|one| &one.entries).collect();
+            let ours = offers.iter_mut().filter(|(id, _)| entries.contains(id));
+            ours.for_each(|(_, offer)| offer.from_day = None);
         }
     }
 }
