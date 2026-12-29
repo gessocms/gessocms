@@ -865,6 +865,7 @@ impl Short {
             said: super::lookup::Said::new(root),
             rendered: 0,
             touched: false,
+            over: Default::default(),
         };
         let now = &mut now;
 

@@ -31,7 +31,7 @@ use super::voices::Resolvers;
 use super::{parallel, PublishError, PublishReport};
 use crate::site::{Info, INFO};
 use gesso_render::{page_path, sitemap_entry, PageMeta, Reads, Resolver};
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -144,6 +144,8 @@ pub(super) struct Now {
     pub rendered: usize,
     /// A file changed.
     pub touched: bool,
+    /// New files that took the place of others, by their names in small letters.
+    pub over: HashMap<String, String>,
 }
 
 /// A file in the staging folder.
@@ -205,6 +207,7 @@ impl Build<'_> {
                 said: Said::new(self.root),
                 rendered: 0,
                 touched: false,
+                over: HashMap::new(),
             },
             dirty,
             steps,
@@ -646,6 +649,17 @@ impl Build<'_> {
             out_dir::begin(self.root)?;
             paths.extend(self.root.parent().filter(|_| cfg!(unix)).map(Into::into));
             out_dir::sync(&now.staging.dir, &paths)?;
+            for file in files.iter().filter(|file| file.new) {
+                if out_dir::respell(self.root, &file.rel)? {
+                    let copies = precompress::names(&file.rel);
+                    for rel in copies.chain([file.rel.clone()]) {
+                        if rel != file.rel {
+                            out_dir::take_out(self.root, &rel)?;
+                        }
+                        now.over.insert(rel.to_lowercase(), rel);
+                    }
+                }
+            }
             let (info, files): (Vec<&Fresh>, _) = files.iter().partition(|file| file.rel == INFO);
             let (first, then): (Vec<&Fresh>, Vec<_>) = files.into_iter().partition(|file| file.new);
             for files in [info, first, then] {
@@ -694,6 +708,13 @@ impl Build<'_> {
         self.remove(now, gone)
     }
 
+    /// Whether the disk has a new file where it is asked for this old one, whose
+    /// name differs in capitals only.
+    fn is_new_one(&self, over: &HashMap<String, String>, old: &str) -> bool {
+        over.get(&old.to_lowercase())
+            .is_some_and(|new| new != old && out_dir::is_one_file(self.root, new, old))
+    }
+
     /// Remove files, unless something else has the name now.
     pub(super) fn remove(&self, now: &mut Now, files: Vec<String>) -> Result<(), PublishError> {
         let others = &now.cache.others;
@@ -713,6 +734,7 @@ impl Build<'_> {
             );
             all.push(rel);
         }
+        all.retain(|rel| !self.is_new_one(&now.over, rel));
         for done in parallel(&all, |rel| out_dir::take_out(self.root, rel)) {
             done?;
         }
@@ -757,7 +779,7 @@ impl Build<'_> {
                 .survey
                 .strays
                 .iter()
-                .filter(|rel| !wanted.contains(*rel))
+                .filter(|rel| !wanted.contains(*rel) && !self.is_new_one(&now.over, rel))
             {
                 out_dir::take_out(self.root, rel)?;
             }

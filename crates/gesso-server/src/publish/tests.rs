@@ -17,6 +17,7 @@ mod actions;
 mod alone;
 mod any_order;
 mod back;
+mod capitals;
 mod incremental;
 mod items;
 mod languages;

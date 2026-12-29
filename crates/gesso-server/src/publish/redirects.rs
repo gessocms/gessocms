@@ -342,9 +342,23 @@ fn parse(body: &str, queries: &str) -> Rules {
     rules
 }
 
+/// Whether the site has a page or a file at exactly this path, capitals
+/// included, also on a disk that takes no notice of them.
+fn is_there(public_dir: &Path, path: &str) -> bool {
+    let plain = |name: &str| !name.is_empty() && !name.starts_with('.') && !name.contains('\\');
+    let page = super::steps::page_file(path);
+    path.split('/').all(plain)
+        && [path, &page].iter().any(|rel| {
+            let file = public_dir.join(rel);
+            let is_file = std::fs::symlink_metadata(&file).is_ok_and(|file| file.is_file());
+            is_file && super::out_dir::is_spelled(public_dir, rel)
+        })
+}
+
 /// The redirect for an old address of the live site: one for exactly this path
-/// and query, else for the path, else for the path in other capitals. The query
-/// of the request is kept unless it named the page.
+/// and query, else for the path, else for the path in other capitals if the
+/// site has nothing at this one. The query of the request is kept unless it
+/// named the page.
 pub(crate) fn redirect(cache: &RuleCache, public_dir: &Path, uri: &Uri) -> Option<Response> {
     let rules = cache.rules(public_dir)?;
     let asked = Source::of(uri.path(), uri.query())?;
@@ -356,9 +370,9 @@ pub(crate) fn redirect(cache: &RuleCache, public_dir: &Path, uri: &Uri) -> Optio
         Some(target) => (StatusCode::MOVED_PERMANENTLY, target.clone()),
         None => {
             let other = || {
-                rules
-                    .paths
-                    .get(rules.lower.get(&asked.path().to_lowercase())?)
+                let known = rules.lower.get(&asked.path().to_lowercase())?;
+                let known = Some(known).filter(|_| !is_there(public_dir, asked.path()));
+                rules.paths.get(known?)
             };
             let (status, target) = rules.paths.get(asked.path()).or_else(other)?;
             let location = match uri.query() {

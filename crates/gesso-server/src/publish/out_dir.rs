@@ -643,6 +643,39 @@ pub(crate) fn stamp_of_new(path: &Path) -> std::io::Result<Stamp> {
     Stamp::of(path).ok_or_else(|| std::io::Error::other(gone()))
 }
 
+/// Whether two names are one file, as `a` and `A` are on a disk that takes no
+/// notice of capitals.
+pub(crate) fn is_one_file(root: &Path, a: &str, b: &str) -> bool {
+    let real = |rel| fs::canonicalize(root.join(rel)).ok();
+    real(a).is_some_and(|a| real(b) == Some(a))
+}
+
+/// Whether what is found as `rel` has exactly this name, capitals included.
+pub(crate) fn is_spelled(root: &Path, rel: &str) -> bool {
+    let (top, real) = (fs::canonicalize(root), fs::canonicalize(root.join(rel)));
+    top.is_ok_and(|top| real.is_ok_and(|real| real.strip_prefix(top) == Ok(Path::new(rel))))
+}
+
+/// Give what is already found as `rel` exactly this name, for a disk that finds
+/// it in other capitals too. Says whether there was anything.
+pub(crate) fn respell(root: &Path, rel: &str) -> std::io::Result<bool> {
+    let path = root.join(rel);
+    if fs::symlink_metadata(&path).is_err() {
+        return Ok(false);
+    }
+    let (top, real) = (fs::canonicalize(root)?, fs::canonicalize(&path)?);
+    let mut at = root.to_owned();
+    if let Ok(real) = real.strip_prefix(top) {
+        for (is, name) in real.components().zip(Path::new(rel).components()) {
+            if is != name {
+                fs::rename(at.join(is), at.join(name))?;
+            }
+            at.push(name);
+        }
+    }
+    Ok(true)
+}
+
 /// Remove a file or an empty folder of `root`, and the folders it leaves empty.
 pub(crate) fn take_out(root: &Path, rel: &str) -> std::io::Result<()> {
     let path = root.join(rel);
