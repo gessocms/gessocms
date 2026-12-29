@@ -178,9 +178,9 @@ pub(super) async fn set(
     let by = Some(user.0.user_id.as_str());
     let ip = ip.to_string();
     let asks = body.may_in(&mut tx, &desk, &site, &reach).await?;
-    let changes = body.each().any(|one| {
-        one.price.is_some() || one.note.is_some() || (one.offered.is_some() && !asks)
-    });
+    let changes = body
+        .each()
+        .any(|one| one.price.is_some() || one.note.is_some() || (one.offered.is_some() && !asks));
     if changes {
         let subject = body.entries.first().map_or("", String::as_str);
         let about = "location.offers";

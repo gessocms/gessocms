@@ -908,10 +908,11 @@ async fn facts_in_a_live_footer_need_what_the_appearance_needs() {
     let online = owner.call_with(Method::POST, &publish, json!({}), &reason);
     online.await.expect(200);
     let id = json!({ "id": start["filled"]["id"] });
-    for (person, status) in [(&writer, 403), (&designer, 409), (&owner, 409)] {
+    // Everybody can ask for it instead, also who only writes.
+    for person in [&writer, &designer, &owner] {
         let no = person.post(facts, own("b@flowers.test")).await;
-        no.expect(status);
-        person.post(undo, id.clone()).await.expect(status);
+        assert_eq!(no.expect(409).json()["error"], "approval_required");
+        person.post(undo, id.clone()).await.expect(409);
     }
     assert_eq!(footer().await, "Write to a@flowers.test");
     // The drafts stay as they are, too: all of it goes through or nothing.

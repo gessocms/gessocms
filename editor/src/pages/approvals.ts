@@ -1,5 +1,6 @@
 import { isRecord } from '../state/guards';
 import { can, type Permission } from '../state/role';
+import { deskChanged } from './deskChanged';
 
 /** Changes without a draft, which another person approves as a whole. */
 export type ChangeKind =
@@ -93,5 +94,6 @@ export async function askFor<T>(change: Change | null, send?: Send<T>): Promise<
   const { askForApproval } = import.meta.env.DEV
     ? await import('./ApprovalDialog')
     : ((await import(/* @vite-ignore */ url)) as typeof import('./ApprovalDialog'));
-  return askForApproval(change, send);
+  // It waits on Home now.
+  return askForApproval(change && { ...change, sent: () => { change.sent?.(); deskChanged(); } }, send);
 }

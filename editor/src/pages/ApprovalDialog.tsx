@@ -6,8 +6,6 @@ import { can } from '../state/role';
 import { Button, Dialog, Input } from '../ui/controls';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
-import { follow } from '../ui/route';
-import { deskChanged } from './deskChanged';
 import { bypassHeader, type Change, type Send } from './approvals';
 import { t } from '../words';
 
@@ -71,7 +69,6 @@ function ApprovalDialog<T>({
       setBusy(false);
       setSent(id);
       change!.sent?.();
-      deskChanged();
     });
 
   if (sent) {
@@ -81,7 +78,7 @@ function ApprovalDialog<T>({
           {t('pages.ApprovalDialog.nothing_has_changed_on_the')}
         </p>
         <div class="confirm-actions">
-          <a class="g-button" href={'?request=' + encodeURIComponent(sent)} onClick={(event) => { close(); follow(event); }}>{t('pages.ApprovalDialog.look_at_the_request')}</a>
+          <a class="g-button" href={'?request=' + encodeURIComponent(sent)}>{t('pages.ApprovalDialog.look_at_the_request')}</a>
           <Button variant="primary" onClick={() => close()}>
             {t('pages.ApprovalDialog.done')}
           </Button>

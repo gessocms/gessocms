@@ -28,7 +28,7 @@ describe('withApproval', () => {
   it('asks when the server wants an approval, and reports that nothing was changed', async () => {
     const send = vi.fn().mockRejectedValue(refusal);
     expect(await withApproval('delete', change, send)).toBeUndefined();
-    expect(ask).toHaveBeenCalledWith(change, send);
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining(change), send);
   });
 
   it('asks at once for somebody who may not make the change', async () => {
