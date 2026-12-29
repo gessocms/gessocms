@@ -246,7 +246,8 @@ struct Desk {
     messages: Messages,
     /// Where visitors find the site. Nothing until a page is online.
     url: Option<String>,
-    /// They find other pages there, and nothing at the address of the site.
+    /// They find other pages there, or entries that have pages of their own, and
+    /// nothing at the address of the site.
     #[serde(rename = "homeWaits")]
     home_waits: bool,
     /// Only this computer can open it.
@@ -591,7 +592,10 @@ async fn desk(
     let messages = messages(&mut tx, &site, &user).await?;
     let front = front_in(&mut tx, &site).await?;
     let languages = translations::languages_in(&mut tx, &site).await?.several();
-    let home_waits = front.is_some() && home_waits_in(&mut tx, &site).await?;
+    let home_waits = match front {
+        Some(_) => home_waits_in(&mut tx, &site).await?,
+        None => is_public(&mut tx, &site).await?,
+    };
     let brand = crate::brand::side_in(&mut tx, &site).await?;
     let installations = crate::installations::shown_in(&mut tx, &user).await?;
     tx.commit().await.map_err(DbError::from)?;

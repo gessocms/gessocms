@@ -976,6 +976,28 @@ async fn a_site_is_online_with_its_home_page() {
     drop(app);
 }
 
+/// A shop with a page for each branch, and a home page that nobody has published:
+/// visitors do see something.
+#[tokio::test]
+async fn entries_with_pages_of_their_own_are_a_site_that_somebody_sees() {
+    let app = App::new().await;
+    let owner = app.person("ada", "owner").await;
+    app.page("").await;
+    let desk = format!("/sites/{SITE}/desk");
+    let waits = || async { owner.get(&desk).await.expect(200).json()["homeWaits"].take() };
+    assert_eq!(waits().await, false);
+    let shops = json!({ "name": "Shops", "slug": "shops", "route": "shops" });
+    let made = format!("/sites/{SITE}/collections");
+    let shops = owner.post(&made, shops).await.expect(201).json();
+    let of = format!("/collections/{}/items", shops["id"].as_str().unwrap());
+    let shop = json!({ "slug": "harbour", "data": { "title": "Harbour" } });
+    let shop = owner.post(&of, shop).await.expect(201).json();
+    assert_eq!(waits().await, false);
+    let item = format!("/items/{}", shop["id"].as_str().unwrap());
+    owner.publish(&item).await.expect(200);
+    assert_eq!(waits().await, true);
+}
+
 /// On somebody's own computer a site is online for nobody else, until it has an
 /// address of its own or was sent to a host.
 #[tokio::test]
