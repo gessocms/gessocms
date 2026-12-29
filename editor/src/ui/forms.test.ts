@@ -11,7 +11,7 @@ const PARTS = ['../auth/PasswordField.tsx', '../pages/Goal.tsx', '../pages/MenuL
 const NOTHING_TO_LOSE = [
   '../auth/Account.tsx', '../auth/RecoveryKey.tsx', '../auth/SsoAccount.tsx', '../connect/Consent.tsx', '../connect/Copyable.tsx', '../connect/EndConnections.tsx',
   '../connect/LevelChoice.tsx', '../pages/Analytics.tsx', '../pages/Audit.tsx', '../pages/Backups.tsx',
-  '../pages/Live.tsx', '../pages/ManyPages.tsx', '../pages/Messages.tsx', '../pages/PageList.tsx', '../pages/Preferences.tsx', '../pages/Seo.tsx', '../share/Given.tsx',
+  '../pages/Live.tsx', '../pages/ManyPages.tsx', '../pages/Messages.tsx', '../pages/PageList.tsx', '../pages/Preferences.tsx', '../pages/SearchFile.tsx', '../pages/Seo.tsx', '../share/Given.tsx',
 ];
 
 it('has a warning for unsaved input on every screen with a form', () => {
