@@ -37,7 +37,18 @@ async function onPage<T>(browser: Browser, bin: string, shots: string | undefine
     await editor.goto(`${base}/editor/?page=${pages.find((page) => !page.slug)!.id}`);
     await editor.waitForFunction(() => !!(globalThis as unknown as Editor).__gesso?.store.getState().page);
     await build(editor);
-    return run(handsOn(editor, shots));
+    const problems: string[] = [];
+    editor.on('console', (line) => void (line.type() === 'error' && problems.push(line.text())));
+    editor.on('pageerror', (error) => void problems.push(String(error)));
+    try {
+      return await run(handsOn(editor, shots));
+    } catch (cause) {
+      // The runner only has a picture of its own page.
+      await editor.screenshot({ path: join(import.meta.dirname, '../.e2e/server/results/canvas-tools-failure.png') }).catch(() => {});
+      const { page: _, ...state } = await stateOf(editor);
+      const inside = await editor.frameLocator('.canvas-frame').locator('body').evaluate((body) => ({ look: body.className, writes: document.activeElement?.outerHTML.slice(0, 200) }));
+      throw new Error(`${String(cause)}\n${JSON.stringify({ at: editor.url(), state, inside, problems })}`.slice(0, 4000));
+    }
   });
 }
 
