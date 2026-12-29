@@ -6,7 +6,9 @@ Railway reads `railway.json` for the build and the health check. Volumes and
 variables have to be set in the project.
 
 1. Create a service from your fork, with the root directory `deploy/railway`.
-2. Attach a volume to it with the mount path `/data`.
+2. Attach a volume to it with the mount path `/data`. Without the volume, each
+   new deploy starts with an empty site: pages, pictures, people and backups are
+   gone.
 3. Under Networking, generate a domain with the target port `4848`.
 4. Set these variables, then deploy:
 

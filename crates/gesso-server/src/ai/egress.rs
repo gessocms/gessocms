@@ -1453,4 +1453,44 @@ mod tests {
         .unwrap_err();
         assert_eq!(err, EgressError::Blocked);
     }
+
+    /// What asks a provider with a key follows no redirect, not even one that
+    /// stays on the same host.
+    #[tokio::test]
+    async fn an_answer_that_arrives_bit_by_bit_follows_no_redirect() {
+        for (to, refused) in [
+            ("/elsewhere", EgressError::Redirect),
+            ("http://169.254.169.254/latest", EgressError::Blocked),
+        ] {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let origin = format!("http://{}", listener.local_addr().unwrap());
+            let asked = tokio::spawn(async move {
+                let mut times = 0;
+                let wait = Duration::from_millis(300);
+                while let Ok(Ok((mut sock, _))) =
+                    tokio::time::timeout(wait, listener.accept()).await
+                {
+                    times += 1;
+                    let mut buf = [0u8; 2048];
+                    let _ = sock.read(&mut buf).await;
+                    let head = format!(
+                        "HTTP/1.1 302 Found\r\nLocation: {to}\r\nContent-Length: 0\r\n\r\n"
+                    );
+                    let _ = sock.write_all(head.as_bytes()).await;
+                }
+                times
+            });
+            let answer = open(
+                &format!("{origin}/v1/chat/completions"),
+                "",
+                &[("authorization", "Bearer sk-test")],
+                b"{}",
+                &Policy::Loopback(parse_test_base(&origin).unwrap()),
+                &ResolverFor::feature(Feature::Ai),
+            )
+            .await;
+            assert_eq!(answer.err(), Some(refused), "{to}");
+            assert_eq!(asked.await.unwrap(), 1, "{to} was asked again");
+        }
+    }
 }

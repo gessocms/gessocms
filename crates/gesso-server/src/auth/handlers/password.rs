@@ -681,3 +681,20 @@ pub(super) async fn invite_accept(
     let cookies = password_cookie(&state, &user.id, &password_hash, false, ip, &headers).await?;
     Ok(created_account(user_json(&user), recovery, cookies))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::validate_password;
+
+    #[test]
+    fn a_password_has_fifteen_characters_or_more() {
+        assert!(validate_password("fourteen chars").is_err());
+        assert!(validate_password("fifteen letters").is_ok());
+        // Characters count, not bytes: these fourteen are 28 bytes.
+        assert!(validate_password(&"\u{e9}".repeat(14)).is_err());
+        assert!(validate_password(&"\u{e9}".repeat(15)).is_ok());
+        assert!(validate_password(&" ".repeat(15)).is_err());
+        assert!(validate_password(&"a".repeat(512)).is_ok());
+        assert!(validate_password(&"a".repeat(513)).is_err());
+    }
+}
