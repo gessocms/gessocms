@@ -29,7 +29,7 @@ RUN npm run build
 # -----------------------------------------------------------------------------
 # Workspace manifests only. A new crate does not require Dockerfile edits.
 # -----------------------------------------------------------------------------
-FROM rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS manifests
+FROM rust:1.100.1-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d AS manifests
 WORKDIR /src
 COPY crates ./crates
 RUN find crates -type f ! -name Cargo.toml -delete
@@ -38,7 +38,7 @@ RUN find crates -type f ! -name Cargo.toml -delete
 # Statically linked musl binary. Bundled SQLite (libsqlite3-sys + cc) is
 # compiled with musl-gcc so the result has no glibc and no libsqlite3.so.
 # -----------------------------------------------------------------------------
-FROM rust:1.100.1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS builder
+FROM rust:1.100.1-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d AS builder
 WORKDIR /src
 
 RUN apt-get update \
