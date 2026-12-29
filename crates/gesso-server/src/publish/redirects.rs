@@ -371,8 +371,10 @@ pub(crate) fn redirect(cache: &RuleCache, public_dir: &Path, uri: &Uri) -> Optio
         None => {
             let other = || {
                 let known = rules.lower.get(&asked.path().to_lowercase())?;
-                let known = Some(known).filter(|_| !is_there(public_dir, asked.path()));
-                rules.paths.get(known?)
+                if is_there(public_dir, asked.path()) {
+                    return None;
+                }
+                rules.paths.get(known)
             };
             let (status, target) = rules.paths.get(asked.path()).or_else(other)?;
             let location = match uri.query() {

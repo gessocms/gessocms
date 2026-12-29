@@ -7,6 +7,8 @@ export type Problem = string;
  * the page behind it cannot be used.
  */
 export function checkScreen(options: { headings: boolean }): Problem[] {
+  // As it is once it stands still: text that fades in is pale for a moment. What goes round for ever is left alone.
+  for (const one of document.getAnimations()) if (one.effect?.getComputedTiming().endTime !== Infinity) one.finish();
   const problems: Problem[] = [];
   const dialogs = [...document.querySelectorAll<HTMLElement>('dialog[open]')].filter((d) => d.matches(':modal'));
   const root: HTMLElement = dialogs.at(-1) ?? document.body;
