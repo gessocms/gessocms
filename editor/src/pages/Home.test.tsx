@@ -74,7 +74,7 @@ it('tells whoever looks after the site that new work is in no backup, and nothin
   const state = { desk, failed: false, reload: () => {} } as unknown as Parameters<typeof Home>[0]['state'];
   const show = () => act(() => render(<Home key={JSON.stringify(backup ?? '')} siteId="s" collections={[]} state={state} asked={null} newPage={() => {}} />, host));
   await show();
-  await vi.waitFor(() => expect(host.textContent).toContain('appears here'));
+  await vi.waitFor(() => expect(host.textContent).toContain('appear here'));
   expect(host.textContent).not.toContain('backup');
   backup = { problem: 'space', lastAt: null };
   await show();

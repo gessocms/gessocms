@@ -1381,8 +1381,8 @@
     "Por exemplo, https://s3.eu-west-1.amazonaws.com"
   ],
   "Deploy.forms_need_gesso": [
-    "Search works there too. Forms, counted visits and preview links do not: they need Gesso itself, on a server that visitors can reach.",
-    "A pesquisa também funciona lá. Formulários, contagem de visitas e links de prévia não: eles precisam do próprio Gesso, em um servidor que os visitantes alcancem."
+    "Search works there too. Forms, counted visits and preview links work only while visitors can reach this Gesso.",
+    "A pesquisa também funciona lá. Formulários, contagem de visitas e links de prévia só funcionam enquanto os visitantes conseguem acessar este Gesso."
   ],
   "Deploy.gesso_removes_files_it_did": [
     "Gesso removes files it did not send from this folder. Without a folder it only touches its own files.",
@@ -1489,8 +1489,8 @@
     "Envia o site para um projeto do Netlify."
   ],
   "Deploy.sends_the_site_to_a_3": [
-    "Sends the site to a Worker, with its forms and views coming back here.",
-    "Envia o site para um Worker. Formulários e visitas voltam para cá."
+    "Sends the site to a Worker. Its forms and counted visits come back here, so visitors have to be able to reach this Gesso.",
+    "Envia o site para um Worker. Os formulários e a contagem de visitas voltam para cá, então os visitantes precisam conseguir acessar este Gesso."
   ],
   "Deploy.set_up": [
     "Set up",
@@ -4422,7 +4422,7 @@
   ],
   "Site.publishing": [
     "Publishing",
-    "Publicando"
+    "Publicação"
   ],
   "Site.put_edit_behind_an_address": [
     "On this site, {code} behind the address of a page or post opens it here. That does not work at a host that only holds the exported files.",
@@ -8269,8 +8269,8 @@
     "Abrindo…"
   ],
   "frame.skip": [
-    "Skip to the screen",
-    "Pular para a tela"
+    "Skip to content",
+    "Ir para o conteúdo"
   ],
   "frame.view_site": [
     "View site",
@@ -8438,7 +8438,7 @@
   ],
   "home.new_one": [
     "New {one}",
-    "Novo: {one}"
+    "Criar {one}"
   ],
   "home.new_page": [
     "New page",
@@ -8453,8 +8453,8 @@
     "O Google e os links compartilhados precisam do endereço do seu site na web."
   ],
   "home.no_drafts": [
-    "What you write and have not published yet appears here.",
-    "O que você escreve e ainda não publica fica aqui."
+    "Pages you change and have not published yet appear here.",
+    "As páginas que você altera e ainda não publicou aparecem aqui."
   ],
   "home.no_next": [
     "Nothing is planned. When you publish, you can choose a day.",
