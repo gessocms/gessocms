@@ -21,7 +21,7 @@ group = "Set it up"
 
 Email is off until an owner sets it up under **Settings → Connections → Mail**, with an SMTP server or a Resend API key. **Send a test to me** checks the settings. Messages wait in a queue. A failed message is tried again after 1 minute, 5 minutes, 30 minutes, 2 hours and 6 hours, and is then listed under **Delivery** with the error for 30 days. What no longer applies when its turn comes is dropped: the member has left or may not see it any more, the page is in the trash, the review was decided.
 
-Each person chooses under **Account → Email notifications** what to receive: mentions, comments, reviews and scheduled pages. These are on by default, but nobody gets mail before the owner enables it. Whoever can read form messages can add one for each new form response, which is off by default. That message names the form and does not contain the answers.
+Each person chooses under **Account → Email notifications** what to receive: mentions, comments, reviews and scheduled pages. These are on by default, but nobody gets mail before the owner enables it. Whoever can read form messages can add one for each new form response, which is off by default. That message names the form and does not contain the answers. The mail that a form itself sends to an address in its settings is tried once and does not wait in the queue. The answers are under **Messages** in any case.
 
 Comments of guests with a [preview link](@/write/show-a-draft.md#what-you-can-choose) come at most once an hour for each site: the first at once, and those of the next hour together, with what you have read in the editor left out.
 

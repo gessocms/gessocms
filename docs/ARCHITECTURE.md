@@ -37,12 +37,11 @@ gessocms/
 Dependencies point one way:
 
 ```
-gesso ──▶ gesso-server ──▶ gesso-db ──▶ gesso-core
-                │                           ▲
-                ├──────────▶ gesso-render ──┘
-                ├───────────────────────────┘
+gesso ──▶ gesso-server ──▶ gesso-db ──▶ gesso-render ──▶ gesso-core
                 └──────────▶ gesso-pictures
 ```
+
+Whoever stands further left may also use everything to the right: the server calls `gesso-render` and `gesso-core` itself. `gesso-db` needs `gesso-render` to clean formatted text and to check an add-on before it stores them.
 
 `gesso-core` never depends on the others. If a rule needs the database, it still belongs in core as pure logic, and db only loads and saves.
 

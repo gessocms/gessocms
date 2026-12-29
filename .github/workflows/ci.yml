@@ -140,7 +140,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
+      # Against main for a pull request, against what was there before for a push.
+      - name: Published migrations stay as they are
+        env:
+          BEFORE: ${{ github.event_name == 'push' && github.event.before || 'origin/main' }}
+        run: bash .github/scripts/check-migrations.sh "$BEFORE"
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.100.1

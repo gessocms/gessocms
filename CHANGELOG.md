@@ -36,7 +36,7 @@ yet, and the [README](README.md#status) lists what else nobody has tried.
   it along, and has files of its own now. See the
   [notes for upgrading](docs-site/content/run/update.md#the-search-file).
 
-- For sites made before 30 December 2026: text follows the text size that a reader
+- For sites made with code from before 0.1.0: text follows the text size that a reader
   set in the browser from the next change of the design on. No page changes by
   itself. See the
   [notes for upgrading](docs-site/content/run/update.md#text-that-follows-the-browser).

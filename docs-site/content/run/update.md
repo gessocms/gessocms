@@ -124,7 +124,7 @@ On a site made before 28 December 2026 nothing changes by itself. Each page, pos
 
 People who need larger letters can set that in their browser. On a new site all text follows: sizes, starters and ready-made sections are measured from the size that the reader chose. Whoever did not choose one sees the same pages as before.
 
-On a site made before 30 December 2026 no page changes by itself:
+On a site made with code from before 0.1.0 no page changes by itself:
 
 - **The sizes of the site** follow from the next change under **Design → Colors and fonts** on. A size that you typed yourself in pixels stays as it is until you set it again there.
 - **A block with a size of its own** keeps it. Type the size again, or choose one of the names of the site, such as **Large**.

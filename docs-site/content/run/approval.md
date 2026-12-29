@@ -16,7 +16,7 @@ group = "People and access"
 <!-- picture -->
 
 3. **Tell the team**
-   **Publish** becomes **Send for review**. [Have a change approved](@/write/review.md) says the rest.
+   Whoever writes without publishing finds **Send for review** in the place of **Publish**. For everybody else it is in the panel that **Publish** opens. [Have a change approved](@/write/review.md) says the rest.
 
 ## How an approval works
 
@@ -76,7 +76,7 @@ The server enforces the rule, so it also covers templates, AI suggestions, impor
 
 ## Changes that have no draft
 
-The appearance, forms, the home page, an end date, the order of a list, a change for many locations, unpublishing and deleting take effect at once, so there is no draft to approve. The same goes for an item that an API client writes as a whole. Putting back what was online a moment ago needs no second approval: exactly that was public already. The audit log says who did it.
+The appearance, forms, the home page, an end date, the order of a list, a change for many locations, unpublishing and deleting take effect at once, so there is no draft to approve. The same goes for an item that an API client writes as a whole. Putting back what was online before needs no second approval, also when [a promotion is taken back](@/build/staging.md#take-it-back): exactly that was public already. The audit log says who did it.
 
 When you try such a change, Gesso offers **Send for review** and stores the change as a request. **Choose who looks at it, and by when** is there, as for a draft. The request waits on the **Home** of those you chose, or of everyone who can approve it. It opens with each difference side by side and, where pages change, with those pages as they will look. For a change at many locations, the reviewer reads the same as you did: how many it reaches, which of them have something of their own, and what becomes of that. Approving applies the change in the same step.
 
