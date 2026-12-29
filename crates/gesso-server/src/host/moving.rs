@@ -3,7 +3,7 @@
 //! through beside the live files, until somebody says yes.
 
 use crate::backup::restore::{self, size, Staged};
-use crate::backup::{BackupError, RemoveOnDrop, DAMAGED, NO_SPACE};
+use crate::backup::{BackupError, RemoveOnDrop, DAMAGED, NO_SPACE, WITHOUT_PICTURES};
 use crate::config::Config;
 use crate::http::{origin_host, ApiError, AppState};
 use crate::secretbox;
@@ -55,6 +55,8 @@ pub(crate) struct Report {
     /// Pictures and files.
     pub files: usize,
     pub bytes: u64,
+    /// So many more belong to it, and are missing or damaged on this server.
+    pub lost: usize,
     /// Where it was.
     pub from: Option<String>,
     /// Passkeys belong to a host name.
@@ -179,7 +181,9 @@ fn refused(error: &BackupError) -> ApiError {
     if has("not enough disk space") {
         return NO_SPACE;
     }
-    ApiError::unprocessable(if has("not a Gesso backup") || has("copy of a database") {
+    ApiError::unprocessable(if has("kept in the folder files") {
+        WITHOUT_PICTURES
+    } else if has("not a Gesso backup") || has("copy of a database") {
         "This is not a backup of Gesso. Choose the .tar.gz file you downloaded there."
     } else if has("newer Gesso") {
         "This backup comes from a newer version of Gesso. Install that version here first."
@@ -225,6 +229,7 @@ pub(crate) async fn arrive(config: &Config, archive: &Path) -> Result<Arrived, B
         people: people.len(),
         files: media.files,
         bytes: media.bytes,
+        lost: staged.lost,
         passkeys_work: from.as_deref().and_then(origin_host) == origin_host(&config.origin),
         passkeys: methods.iter().map(|m| m.passkeys).sum(),
         from,

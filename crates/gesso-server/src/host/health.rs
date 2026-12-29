@@ -139,6 +139,7 @@ pub(crate) async fn look(state: &AppState) -> Result<Health, DbError> {
     .fetch_all(&state.pool)
     .await?;
     let update = super::updates::news(&state.pool).await?;
+    let open_since = crate::backup::nightly::open_since(state).await?;
     let file = config.database().file();
     let (folder, backups) = (config.data_dir.clone(), crate::backup::backups_dir(config));
     let on_disk = tokio::task::spawn_blocking(move || {
@@ -182,7 +183,13 @@ pub(crate) async fn look(state: &AppState) -> Result<Health, DbError> {
             error,
         },
         deploy,
-        backup: judge_backup(&config.host, backup_at, state.started_at * 1000, now),
+        backup: judge_backup(
+            &config.host,
+            backup_at,
+            open_since,
+            state.started_at * 1000,
+            now,
+        ),
         mail: Mail {
             ok: failed == 0 && oldest.is_none_or(|at| now - at < MAIL_LATE_MS),
             waiting,
@@ -231,9 +238,20 @@ fn newest(all: impl IntoIterator<Item = i64>, now: i64) -> Option<i64> {
 
 /// A server without any backup has as long as one may be old, from its start.
 /// One from the future proves nothing: the clock was wrong then or is now.
-fn judge_backup(host: &HostConfig, last: Option<i64>, started: i64, now: i64) -> Backup {
+/// Where Gesso makes them by itself, `open` says since when something is in none:
+/// a site that nobody changes needs no new one.
+fn judge_backup(
+    host: &HostConfig,
+    last: Option<i64>,
+    open: Option<Option<i64>>,
+    started: i64,
+    now: i64,
+) -> Backup {
     let most = host.backup_max_age_hours;
-    let since = last.unwrap_or(started);
+    let since = match open {
+        Some(open) if last.is_some_and(|at| at <= now) => open.unwrap_or(now),
+        _ => last.unwrap_or(started),
+    };
     Backup {
         ok: most.is_none_or(|hours| {
             (-CLOCKS_DIFFER_MS..=i64::from(hours) * HOUR_MS).contains(&(now - since))
@@ -364,8 +382,17 @@ mod tests {
                 backup_max_age_hours: hours,
                 ..HostConfig::default()
             };
-            judge_backup(&host, last, 98 * HOUR_MS, now).ok
+            judge_backup(&host, last, None, 98 * HOUR_MS, now).ok
         };
+        let by_itself = |open: Option<i64>| {
+            let host = HostConfig {
+                backup_max_age_hours: Some(24),
+                ..HostConfig::default()
+            };
+            judge_backup(&host, Some(HOUR_MS), Some(open), 0, now).ok
+        };
+        assert!(by_itself(None), "nothing has changed since");
+        assert!(by_itself(Some(90 * HOUR_MS)) && !by_itself(Some(70 * HOUR_MS)));
         assert!(with(None, None) && with(None, Some(1)));
         assert!(with(Some(24), Some(90 * HOUR_MS)) && !with(Some(24), Some(70 * HOUR_MS)));
         assert!(with(Some(24), None), "it started two hours ago");

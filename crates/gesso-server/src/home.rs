@@ -67,6 +67,9 @@ struct Home {
     /// it look for one.
     #[serde(skip_serializing_if = "Option::is_none")]
     update: Option<crate::host::updates::News>,
+    /// For them as well: that new work is in no backup.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    backup: Option<crate::backup::nightly::Notice>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -141,10 +144,12 @@ async fn home(
         next: Vec::new(),
         many: Vec::new(),
         update: None,
+        backup: None,
     };
     if user.0.access().can(Permission::ManageSettings) {
         let news = crate::host::updates::news(&mut *conn).await?;
         out.update = news.filter(|news| news.newer.is_some());
+        out.backup = crate::backup::nightly::notice(&state).await?;
     }
     let most = if asked.all { MOST } else { FEW };
     for row in edited {

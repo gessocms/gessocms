@@ -20,7 +20,7 @@ use std::time::Duration;
 pub(super) const ABANDONED: Duration = Duration::from_secs(24 * 60 * 60);
 
 const MARK: &str = ".gesso-at-work-";
-const TAGS: [&str; 3] = ["vac", "tar", "key"];
+const TAGS: [&str; 4] = ["vac", "tar", "key", "list"];
 
 /// The place of one backup in one folder. Dropping it removes what it wrote there.
 pub(super) struct Unfinished {

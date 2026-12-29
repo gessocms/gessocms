@@ -76,6 +76,8 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 --         --         --         --         ++         ++         --         --         --         --         PUT /api/editor/audit/keep
 --         --         --         --         ++         --         --         --         --         --         GET /api/editor/backups
 --         --         --         --         ++         --         --         --         --         --         POST /api/editor/backups
+--         --         --         --         ++         --         --         --         --         --         PUT /api/editor/backups/nightly
+--         --         --         --         ++         --         --         --         --         --         POST /api/editor/backups/nightly/delete
 --         --         --         --         ++         --         --         --         --         --         POST /api/editor/backups/restore
 --         --         --         --         ++         --         --         --         --         --         POST /api/editor/backups/restore/file
 --         --         --         --         ++         --         --         --         --         --         POST /api/editor/backups/restore/look
