@@ -48,7 +48,7 @@ export function FieldForm({ siteId, collection, field, type, close, saved, back,
       const body = inputOf(draft);
       const change = { ...body, ...(accept && { accept_loss: true }) };
       const send = (extra?: Record<string, string>) => (field ? patchField(field.id, change, extra) : createField(collection.id, body, extra));
-      const made = await withApproval('manageSchema', field ? { siteId, kind: 'field.update', targetId: field.id, change } : null, send);
+      const made = await withApproval('manageSchema', field ? { siteId, kind: 'field.update', targetId: field.id, change, sent: () => { done(); close(); } } : null, send);
       if (!made) return;
       done();
       saved(made.value.name);

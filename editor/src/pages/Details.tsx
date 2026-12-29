@@ -32,7 +32,7 @@ export function Details({ siteId }: { siteId: string }) {
     errors.clear();
     try {
       const facts = changed.map((fact) => ({ what: fact.what, was: fact.text, now: textOf(fact).trim() }));
-      const next = await withApproval('edit', { siteId, kind: 'site.details', change: { facts } }, (headers) => request<Known>(path, { method: 'POST', headers, body: { facts } }));
+      const next = await withApproval('edit', { siteId, kind: 'site.details', change: { facts }, sent: () => write({}) }, (headers) => request<Known>(path, { method: 'POST', headers, body: { facts } }));
       if (next) {
         set(next.value);
         write({});

@@ -9068,6 +9068,14 @@
     "yes",
     "sim"
   ],
+  "requestLogic.nobody_else_can_approve_it": [
+    "Nobody else can approve it. An owner can make the change where it was asked for, and write down why it needs no approval.",
+    "Ninguém mais pode aprovar. Um proprietário pode fazer a alteração no lugar de onde ela foi pedida e anotar por que não precisa de aprovação."
+  ],
+  "requestLogic.you_wrote_in_it_too": [
+    "You wrote in what would go online, so somebody else has to approve it.",
+    "Você escreveu em algo que iria ao ar, então outra pessoa precisa aprovar."
+  ],
   "requestLogic.you_sent_this_request_so": [
     "You sent this request, so somebody else has to approve it.",
     "Você enviou este pedido, então outra pessoa precisa aprová-lo."
@@ -10033,6 +10041,10 @@
   "start.saving": [
     "Saving…",
     "Salvando…"
+  ],
+  "start.sent": [
+    "Sent for review. Your site goes online once somebody has approved it.",
+    "Enviado para revisão. Seu site vai ao ar assim que alguém aprovar."
   ],
   "start.see": [
     "See the finished page",

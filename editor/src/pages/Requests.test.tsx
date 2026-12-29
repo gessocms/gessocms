@@ -102,3 +102,13 @@ it('leads back to the form with all that was sent for a change at locations', as
   const link = document.querySelector('.confirm-actions a')!;
   expect([link.textContent, link.getAttribute('href')]).toEqual(['Correct it', '?tab=Locations&view=changes&correct=r']);
 });
+
+it('shows the picture that the words are for, and says why somebody cannot approve them', async () => {
+  const mine = { kind: 'media.describe', canApprove: false, conflict: 'edited', look: { picture: '/media/a.png' } } as const;
+  await open(mine);
+  expect(document.querySelector('.request-picture')!.getAttribute('src')).toBe('/media/a.png');
+  expect(document.body.textContent).toContain('You wrote in what would go online');
+  render(null, host);
+  await open({ ...mine, nobodyElse: true });
+  expect(document.body.textContent).toContain('Nobody else can approve it. An owner can');
+});

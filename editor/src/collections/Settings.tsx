@@ -75,7 +75,7 @@ export function CollectionSettings({ collection, saved, deleted }: { collection:
         const { seo, ...settings } = changed(first.settings, draft.settings);
         body.settings = { ...settings, ...(seo && { seo: changed(first.settings.seo, seo) }) };
       }
-      const result = await withApproval('manageSchema', { siteId: collection.site_id, kind: 'collection.update', targetId: collection.id, change: body }, (extra) => patchCollection(collection.id, body, extra));
+      const result = await withApproval('manageSchema', { siteId: collection.site_id, kind: 'collection.update', targetId: collection.id, change: body, sent: () => set(first) }, (extra) => patchCollection(collection.id, body, extra));
       if (!result) return;
       done();
       set(draftOf(result.value));

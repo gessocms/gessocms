@@ -61,6 +61,7 @@ function Steps({ siteId, base, start, set, changed }: { siteId: string; base: st
   const [blocked, block] = useState<{ id: string; message: string }>();
   const errors = useFieldErrors();
   const [refused, refuse] = useState('');
+  const [sent, tell] = useState(false);
   /** One after the other: each answer is the whole state. */
   const queue = useRef(Promise.resolve());
   const form = useRef<HTMLFormElement>(null);
@@ -168,7 +169,7 @@ function Steps({ siteId, base, start, set, changed }: { siteId: string; base: st
       if (Object.keys(typed.current).length) return;
     }
     const main = front && ids.includes(front.id) ? front.id : ids[0];
-    const went = await withApproval('publish', { siteId, kind: 'pages.publish', targetId: main, change: { ids, example }, drafts: ids }, (headers) =>
+    const went = await withApproval('publish', { siteId, kind: 'pages.publish', targetId: main, change: { ids, example }, drafts: ids, sent: () => tell(true) }, (headers) =>
       request(`/pages/${encodeURIComponent(main)}/publish`, { method: 'POST', headers, body: { with: ids.filter((id) => id !== main), example } }));
     if (went) changed();
   });
@@ -256,6 +257,7 @@ function Steps({ siteId, base, start, set, changed }: { siteId: string; base: st
             <Button variant="primary" disabled={busy} onClick={() => (asks ? firstEmpty() : chosen.length ? void publish() : toPages())}>
               {busy ? t('pages.start.busy') : chosen.length ? goLabel(chosen.map(inText), ours) : asks ? firstPut(missing) : t('pages.start.choose')}
             </Button>
+            {sent && <p role="status">{t('pages.start.sent')}</p>}
             <p>
               {!chosen.length ? (asks ? '' : t('pages.start.choose_hint'))
                 : front && !chosen.includes(front) ? t('pages.start.no_home')

@@ -277,7 +277,26 @@ async fn nobody_approves_pages_they_wrote_in() {
     // The reviewer reads who wrote it, though somebody else asks.
     assert_eq!(request["waiting"][0]["name"], "eddie", "{request:#}");
     decide(&team.eddie, &request, "approve").await.expect(403);
+    assert_eq!(why(&team.eddie, &request).await, ("edited".into(), false));
     decide(&team.olga, &request, "approve").await.expect(200);
+
+    // Once everybody who may approve has written in it, it says so.
+    for by in [&team.olga, &team.eddie] {
+        let words = json!({ "title": format!("Words of {}", by.id) });
+        by.patch(&page, words).await.expect(200);
+    }
+    let request = asked(&team.cleo, "pages.publish", &home, json!({ "ids": [home] })).await;
+    assert_eq!(why(&team.olga, &request).await, ("edited".into(), true));
+}
+
+/// Why somebody cannot approve it, and whether nobody else can.
+async fn why(by: &Person, request: &Value) -> (String, bool) {
+    let path = format!("/reviews/{}", request["id"].as_str().unwrap());
+    let view = by.get(&path).await.expect(200).json();
+    (
+        view["conflict"].as_str().unwrap_or_default().to_owned(),
+        view["nobodyElse"].as_bool().unwrap(),
+    )
 }
 
 #[tokio::test]
@@ -440,6 +459,8 @@ async fn words_in_other_languages_a_post_and_a_picture_are_asked_for() {
             "{kind}: {request:#}"
         );
         assert_eq!(team.one(holds).await, 0, "{kind} waits");
+        let picture = request["look"]["picture"].as_str();
+        assert_eq!(picture.is_some(), kind == "media.describe", "{request:#}");
         decide(&team.cleo, &request, "approve").await.expect(403);
         decide(&team.olga, &request, "approve").await.expect(200);
         assert_eq!(team.one(holds).await, 1, "{kind} is carried out");

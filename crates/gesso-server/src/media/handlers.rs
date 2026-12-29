@@ -20,7 +20,7 @@ use gesso_db::sessions::SessionUser;
 use gesso_db::usage::{self, Target};
 use gesso_db::{approvals, own_roles};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{json, Value};
 use sqlx::SqliteConnection;
 use std::collections::HashSet;
 
@@ -294,6 +294,15 @@ impl AtOnce for Description {
         let before = before.ok_or_else(ApiError::not_found)?;
         let after = self.onto(conn, &before).await?;
         Ok(describe_in(conn, by.actor, &before, &after).await?)
+    }
+
+    /// Words for a picture say nothing to somebody who does not see it.
+    async fn look(&self, conn: &mut SqliteConnection, on: On<'_>, _: &str) -> Res<Value> {
+        let file = gesso_db::media::get_in(conn, on.target).await?;
+        let file = file
+            .filter(|file| file.kind == "image")
+            .map(|file| Item::from(&file));
+        Ok(file.map_or(Value::Null, |file| json!({ "picture": file.src() })))
     }
 }
 

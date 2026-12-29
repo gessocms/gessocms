@@ -38,7 +38,7 @@ function ApprovalDialog<T>({
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState('');
   const [asked, choose] = useState(NOBODY);
-  const [people, know] = useState<Person[]>([]);
+  const [people, know] = useState<Person[]>();
   const errors = useFieldErrors();
   const { mayClose } = useUnsaved(!sent && (!!message.trim() || !!reason.trim() || asked !== NOBODY));
   useEffect(() => {
@@ -113,7 +113,8 @@ function ApprovalDialog<T>({
             />
             {errors.note('message')}
           </label>
-          <Ask people={people} value={asked} set={choose} disabled={busy} errors={errors} />
+          {people?.length === 0 && <p role="status">{t('pages.requestLogic.nobody_else_can_approve_it')}</p>}
+          <Ask people={people ?? []} value={asked} set={choose} disabled={busy} errors={errors} />
           {errors.note('reviewers')}
           <Button variant="primary" type="submit" disabled={busy}>
             {t('pages.ApprovalDialog.send_for_review')}

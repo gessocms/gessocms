@@ -137,6 +137,7 @@ export function RequestDialog({ id, close, decided }: { id: string; close: () =>
           ))}
           {view.waiting.length > 0 && <p><strong>{t('publish.others.title')}</strong> {othersText(view.waiting)}.</p>}
           {rows.length > 0 && view.moreChanges > 0 && <p>{t('pages.Requests.and_more_differences', { moreChanges: view.moreChanges })}</p>}
+          {view.look?.picture && <img class="request-picture" src={view.look.picture} alt="" />}
           {!!view.look?.frames?.length && <Frames frames={view.look.frames} label={t('pages.Requests.how_it_will_look')} />}
           {view.reviewedAt !== null && (
             <p>

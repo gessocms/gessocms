@@ -1715,6 +1715,14 @@ async fn view(conn: &mut SqliteConnection, id: &str, user: &AuthUser) -> Res<Val
     });
     view["canApprove"] = json!(decides && conflict.is_none());
     view["conflict"] = json!(conflict);
+    view["nobodyElse"] = json!(match (&stored.requested_by, conflict) {
+        (Some(asker), Some(_)) => {
+            let (needed, drafts) = (proposal.permission(), proposal.drafts()?);
+            let could = could_in(conn, asker, stored.requester, needed, &drafts).await?;
+            could.is_empty()
+        }
+        _ => false,
+    });
     view["canDecline"] = json!(decides && !mine);
     view["canWithdraw"] = json!(pending && (mine || user.can(Permission::BypassApproval)));
     view["asked"] = json!(approvals::asked_in(conn, id).await?);

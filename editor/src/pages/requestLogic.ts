@@ -17,6 +17,8 @@ import { t } from '../words';
 /** What whoever sent it was shown, besides the differences. */
 export interface Seen extends Partial<Look> {
   frames?: Shown[];
+  /** The address of the picture that the words are for. */
+  picture?: string;
   /** Of a change for many locations. */
   change?: { act: NewChange['act']; where: ToWhom; few: string[] | null; from: string | null; until: string | null };
   field?: OfList | null;
@@ -39,7 +41,9 @@ export interface RequestView extends RequestSummary {
   /** The target changed since, so it can no longer be approved. */
   outdated: boolean;
   canApprove: boolean;
-  conflict: 'submitted' | 'permission' | 'design' | null;
+  conflict: 'submitted' | 'edited' | 'permission' | 'design' | null;
+  /** Besides this person, who cannot, there is nobody who could approve it. */
+  nobodyElse?: boolean;
   canDecline: boolean;
   canWithdraw: boolean;
   /** Whom somebody asked. Nobody means everybody who may approve. */
@@ -207,6 +211,8 @@ export const isBack = (view: RequestView): boolean => !!view.cameBack && !!view.
 export function requestHint(view: RequestView): string {
   if (view.status !== 'pending') return '';
   if (view.outdated) return t('pages.requestLogic.what_this_would_change_is');
+  if (view.nobodyElse) return t('pages.requestLogic.nobody_else_can_approve_it');
+  if (view.conflict === 'edited') return t('pages.requestLogic.you_wrote_in_it_too');
   if (view.conflict === 'submitted') return t('pages.requestLogic.you_sent_this_request_so');
   if (view.conflict === 'design') return t('pages.requestLogic.neither_of_you_may_design');
   if (view.conflict === 'permission') return t('pages.requestLogic.neither_of_you_may_make');
