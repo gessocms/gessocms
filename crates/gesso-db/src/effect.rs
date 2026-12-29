@@ -30,6 +30,8 @@ const BESIDE: &[&str] = &[
     "edits",
     "fact_fills",
     "live_items",
+    "live_links",
+    "live_log",
     "looked_drafts",
     "mail_outbox",
     "meta",

@@ -164,7 +164,7 @@ Everything durable is under the data directory (`./data` or `/data`):
 | `uploads/` | In-flight spool files. Usually empty at rest. |
 | `imports/` | Uploaded exports until their import is done. **Not in backups.** |
 | `backups/` | Archives created from **Settings → Backups**, those that Gesso makes at night (`…-nightly.tar.gz`, with their pictures in `files/`), those of `gesso backup --dir` if you name this folder, and database copies from before upgrades. |
-| `public/` | The published site. Not in backups: Gesso builds it again from the database. Beside it `.public.gesso-cache`, what each page was made from. While a large change is under way there are also a folder `.public.gesso-new-…` and the mark `.public.gesso-unfinished`. |
+| `public/` | The published site. Not in backups: Gesso builds it again from the database. Beside it `.public.gesso-cache`, what each page was made from (for a moment also with `-wal` and `-shm` at the end), and `.public.gesso-seen`, up to which change it was published. While a large change is under way there are also a folder `.public.gesso-new-…` and the mark `.public.gesso-unfinished`. |
 | `pre-restore-<date>/` | What a restore replaced, in the browser or with the command. It takes as much room as the site did. Delete it once you are happy with the result. |
 | `gesso.lock` | Held while Gesso runs. |
 

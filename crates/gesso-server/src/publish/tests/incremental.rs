@@ -2,6 +2,8 @@
 //! the pages that changed.
 
 use super::*;
+use crate::publish::build::publish_in_steps;
+use crate::publish::steps::Steps;
 use gesso_core::content::ItemStatus;
 use serde_json::Value;
 
@@ -11,6 +13,10 @@ pub(super) struct Env {
     pub tmp: tempfile::TempDir,
     pub media_dir: PathBuf,
     full_builds: usize,
+    /// Publish as a running server does, which knows what is in the folder.
+    pub trusted: bool,
+    /// How many publishes looked at a part of the site only.
+    pub short: usize,
 }
 
 const PAGES: usize = 80;
@@ -48,6 +54,8 @@ impl Env {
             tmp,
             media_dir,
             full_builds: 0,
+            trusted: false,
+            short: 0,
         }
     }
 
@@ -61,7 +69,16 @@ impl Env {
         req.base_url = None;
         req.media_dir = Some(self.media_dir.clone());
         req.incremental = incremental;
-        publish_site(&self.pool, req).await.unwrap()
+        if self.trusted && incremental {
+            let steps = Steps {
+                trusted: true,
+                ..Steps::default()
+            };
+            // On the heap: a test with many of them has little stack.
+            let done = Box::pin(publish_in_steps(&self.pool, req, steps)).await;
+            return done.unwrap().report;
+        }
+        Box::pin(publish_site(&self.pool, req)).await.unwrap()
     }
 
     /// Publish incrementally, then build the same site from nothing and
@@ -80,9 +97,27 @@ impl Env {
                 "{what}: {file} differs from a full build"
             );
         }
-        assert_eq!(report.files, full.files, "{what}");
+        assert_eq!(report.pages, full.pages, "{what}");
+        if self.trusted && report.files.is_empty() {
+            self.short += 1;
+            if self.short.is_multiple_of(5) {
+                self.is_whole(what).await;
+            }
+        } else {
+            assert_eq!(report.files, full.files, "{what}");
+        }
         assert_eq!(full.rendered, full.pages);
         report
+    }
+
+    /// A look at everything finds nothing to do, so what a small publish
+    /// remembered is right as well.
+    pub(super) async fn is_whole(&mut self, what: &str) {
+        let trusted = std::mem::take(&mut self.trusted);
+        let again = self.publish(&self.live(), true).await;
+        assert_eq!((again.rendered, again.changed), (0, false), "{what}");
+        assert!(!again.files.is_empty());
+        self.trusted = trusted;
     }
 
     pub(super) async fn sql(&self, sql: &'static str, id: &str) {

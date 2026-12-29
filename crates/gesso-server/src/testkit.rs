@@ -207,8 +207,11 @@ impl App {
         waited.expect("nobody asked for a rebuild");
     }
 
-    /// What visitors get is what building the whole site again would give.
+    /// What visitors get is what building the whole site again would give. A
+    /// large publish is answered before its last files and the record of them
+    /// are there, so this looks at what is there at its end.
     pub async fn same_as_a_full_build(&self) {
+        self.state.rebuild.idle().await;
         nothing_astray(&self.pool).await;
         let out = tempfile::tempdir().unwrap();
         let to = out.path().join("site");
@@ -338,11 +341,14 @@ impl App {
     }
 }
 
-/// The short values of all items are those of the items.
+/// The short values of all items are those of the items, and so is what they
+/// point at.
 pub async fn nothing_astray(pool: &sqlx::SqlitePool) {
     let astray: i64 = sqlx::query_scalar(
         "SELECT (SELECT count(*) FROM (SELECT * FROM live_items EXCEPT SELECT * FROM live_items_now))
               + (SELECT count(*) FROM (SELECT * FROM live_items_now EXCEPT SELECT * FROM live_items))
+              + (SELECT count(*) FROM (SELECT * FROM live_links EXCEPT SELECT * FROM live_links_now))
+              + (SELECT count(*) FROM (SELECT * FROM live_links_now EXCEPT SELECT * FROM live_links))
               + (SELECT count(*) FROM (SELECT * FROM draft_items EXCEPT SELECT * FROM draft_items_now))
               + (SELECT count(*) FROM (SELECT * FROM draft_items_now EXCEPT SELECT * FROM draft_items))",
     )

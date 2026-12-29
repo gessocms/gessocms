@@ -1,5 +1,11 @@
 # SQLite counts what it has in memory under one lock for the whole program, so
 # queries on several connections wait for each other. Nobody reads the count.
-# crates/gesso-db/build.rs says so when a build goes without this.
+#
+# It also makes a new plan for a query each time it is asked with other values,
+# although the plan is nearly always the same. That took longer than to find one
+# item. With QPSG a query keeps its plan. So a value that an index is limited to
+# stands in the text of the query: with "status = ?" an index
+# WHERE status = 'pending' is not used.
+# crates/gesso-db/build.rs says so when a build goes without these.
 [env]
-LIBSQLITE3_FLAGS = "-DSQLITE_DEFAULT_MEMSTATUS=0"
+LIBSQLITE3_FLAGS = "-DSQLITE_DEFAULT_MEMSTATUS=0 -DSQLITE_ENABLE_QPSG"

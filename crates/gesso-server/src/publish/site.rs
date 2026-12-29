@@ -2,6 +2,7 @@
 //! items, and how each page of the new site is put together from them. A single
 //! page is put together the same way, from only what it shows.
 
+use super::build::Other;
 use super::locals::{self, Belongs, Is, Locals};
 use super::media::MediaFiles;
 use super::nearby::Nearby;
@@ -14,7 +15,7 @@ use crate::forms::page::{file as form_page, Frame};
 use crate::render::{self, LongText, MediaSource, Subject, Template};
 use gesso_core::content::address::Source as Address;
 use gesso_core::content::{is_address, OnSite, Shape};
-use gesso_db::glance::{self, Stretch, Version};
+use gesso_db::glance::{self, Linked, Stretch, Version};
 use gesso_db::locations::{Change, Setup};
 use gesso_db::published::{self, LiveRow, PublishedItem, PublishedRow};
 use gesso_db::{approvals, drafts, DbError};
@@ -30,7 +31,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use tokio_stream::{Stream, StreamExt};
 
 static NO_SEO: LazyLock<Map<String, Value>> = LazyLock::new(Map::new);
@@ -73,6 +74,38 @@ impl Uses {
         Ok(uses)
     }
 
+    /// What these use together, each once.
+    fn all<'a>(all: impl Iterator<Item = &'a Self>) -> Self {
+        let mut out = Self::default();
+        for uses in all {
+            out.collections.extend(uses.collections.iter().cloned());
+            out.images.extend(uses.images.iter().cloned());
+            out.forms.extend(uses.forms.iter().cloned());
+            out.addons.extend(uses.addons.iter().cloned());
+            out.search |= uses.search;
+        }
+        for words in [
+            &mut out.collections,
+            &mut out.images,
+            &mut out.forms,
+            &mut out.addons,
+        ] {
+            words.sort_unstable();
+            words.dedup();
+        }
+        out
+    }
+
+    /// Whether the site as a whole is the same with `self` in the place of
+    /// `other`. The files are for the caller to look at.
+    pub(super) fn is_like(&self, other: &Self) -> bool {
+        let but_images = |uses: &Self| Self {
+            images: Vec::new(),
+            ..uses.clone()
+        };
+        but_images(self) == but_images(other)
+    }
+
     /// What `media` and the add-ons have for them, to notice when it changes.
     fn found(&self, media: &MediaFiles, blocks: &Blocks) -> Vec<String> {
         let images = self.images.iter();
@@ -89,6 +122,7 @@ impl Uses {
 }
 
 /// A published page or template as stored.
+#[derive(Clone)]
 pub(super) struct Row {
     pub row: PublishedRow,
     /// Hash of all of it.
@@ -148,6 +182,9 @@ pub(super) struct Ask<'a> {
     /// For a single page: the addresses around it. The items are read when
     /// [`Site::fill`] asks for them. Without it, everything is read at once.
     pub near: Option<Nearby>,
+    /// With `near`, but as a build has it, for [`super::short`]: what is made
+    /// from it goes online. It has what all pages use, and `rows` can be empty.
+    pub part: Option<&'a Uses>,
     /// What nobody made yet, in the place of what is there.
     pub instead: Instead,
 }
@@ -207,16 +244,17 @@ pub(super) struct Site {
     /// The addresses around a single page.
     pub near: Option<Nearby>,
     /// The items around it that were not read at once.
-    stock: Option<Stock>,
-    library: Library,
+    pub(super) stock: Option<Stock>,
+    pub(super) library: Library,
     /// By id of the collection: a key of everything a template brings along,
     /// and the template.
     templates: HashMap<String, (String, Template)>,
     /// Keys of the templates where visitors can look for a location.
     finders: HashSet<String>,
     finds_everywhere: bool,
-    /// Path of every published page, and its title.
-    titles: HashMap<String, String>,
+    /// Path of every published page, and its title. With [`Site::leads`] only of
+    /// those that somebody asked for.
+    pub(super) titles: HashMap<String, String>,
     /// Hash of what every page shares.
     shared: String,
     /// Pages that went online after this moment tell more, see migration 0115.
@@ -225,6 +263,21 @@ pub(super) struct Site {
     tell_more: HashSet<String>,
     /// The business behind the site, from its own details that visitors can read.
     about: Option<Value>,
+    /// Files of the library that items ask for, by the id of the item. Not kept
+    /// for a preview.
+    pub brings: HashMap<String, Vec<String>>,
+    /// What all pages use together.
+    pub uses: Uses,
+    /// Where old addresses lead, looked up as links ask for them. Without it,
+    /// `redirects` has all.
+    pub leads: Option<Leads>,
+}
+
+/// See [`Site::leads`].
+#[derive(Default)]
+pub(super) struct Leads {
+    pub known: HashMap<String, Option<String>>,
+    pub asked: Mutex<BTreeSet<String>>,
 }
 
 /// Something with a page of its own on the new site.
@@ -318,10 +371,8 @@ impl Site {
             true => gesso_db::parts::Version::Draft,
             false => gesso_db::parts::Version::Live,
         };
-        let here = ask
-            .near
-            .as_ref()
-            .map(|near| near.here().unwrap_or_default());
+        let near = ask.near.as_ref().filter(|_| ask.part.is_none());
+        let here = near.map(|near| near.here().unwrap_or_default());
         let mut voices = Voices::load(&mut conn, &found, &appearance, version, here).await?;
         let mut locals = Locals::load(&mut conn, &site_id, &mut ask.instead).await?;
         drop(conn);
@@ -346,6 +397,7 @@ impl Site {
                 .iter()
                 .chain(templates.iter().map(|(_, row)| row))
                 .map(|row| &row.uses)
+                .chain(ask.part)
                 .chain([&shared_uses])
                 .collect(),
         };
@@ -362,7 +414,7 @@ impl Site {
             true => published::tell_more(pool, &site_id).await?,
             false => HashSet::new(),
         };
-        let about = match locals.is_none() && ask.near.is_none() {
+        let about = match locals.is_none() && (ask.near.is_none() || ask.part.is_some()) {
             true => crate::start::business(pool, &site_id, found.starter()).await?,
             false => None,
         };
@@ -385,6 +437,7 @@ impl Site {
         let mut read = Reading {
             texts: Texts::new(ask.out),
             media_ids: BTreeSet::new(),
+            brings: HashMap::new(),
         };
         let mut stock = ask.near.is_some().then(|| Stock {
             version: match ask.all_drafts {
@@ -394,6 +447,7 @@ impl Site {
             own: Vec::new(),
             asked: HashSet::new(),
             known: Partly::default(),
+            counted: Mutex::default(),
         });
         let mut conn = pool.acquire().await.map_err(DbError::from)?;
         for (at, shape) in schema.iter().enumerate() {
@@ -409,6 +463,7 @@ impl Site {
                         let any = Stretch {
                             oldest: false,
                             after: None,
+                            skip: 0,
                             most: 1,
                         };
                         let nothing = ask.stand_ins
@@ -495,10 +550,15 @@ impl Site {
                 }
             }
         }
-        let Reading { texts, media_ids } = read;
+        let Reading {
+            texts,
+            media_ids,
+            brings,
+        } = read;
         let media_ids: Vec<String> = media_ids.into_iter().collect();
         let srcs = all.iter().flat_map(|u| &u.images).chain(&own_srcs);
         let srcs: BTreeSet<&String> = srcs.collect();
+        let uses = Uses::all(all.iter().copied());
         let library = Library {
             pool: pool.clone(),
             dir: ask.media_dir.map(Path::to_path_buf),
@@ -570,12 +630,7 @@ impl Site {
                 let offline = offline.map(str::to_owned).collect();
                 let led = leads_to().filter_map(|path| Some((path, near.led(path)?)));
                 let led = led.map(|(path, to)| (path.to_owned(), to.to_owned()));
-                (
-                    redirects::Map::new(),
-                    HashMap::new(),
-                    offline,
-                    led.collect(),
-                )
+                (redirects::Map::new(), Words::new(), offline, led.collect())
             }
             None => {
                 let paths = [new_paths, feed_files].concat();
@@ -677,7 +732,7 @@ impl Site {
             texts,
             drafts_of,
             menu_drafts,
-            near: ask.near,
+            near: ask.near.filter(|_| ask.part.is_none()),
             stock,
             library,
             templates,
@@ -686,6 +741,9 @@ impl Site {
             tells_since,
             tell_more,
             about,
+            brings,
+            uses,
+            leads: ask.part.map(|_| Leads::default()),
         };
         site.voices.dress(
             &site.render,
@@ -698,7 +756,7 @@ impl Site {
                 own.cloned().collect()
             },
         );
-        if site.stock.is_none() {
+        if site.stock.is_none() || ask.part.is_some() {
             site.fingerprint(&shared_uses)?;
         }
         super::blocking(move || {
@@ -823,7 +881,7 @@ impl Site {
     }
 
     /// Read items by id, and those that lists ask for.
-    async fn read(mut self, missing: Gaps) -> Result<Self, PublishError> {
+    pub(super) async fn read(mut self, missing: Gaps) -> Result<Self, PublishError> {
         let Some(mut stock) = self.stock.take() else {
             return Ok(self);
         };
@@ -862,6 +920,7 @@ impl Site {
         let mut read = Reading {
             texts: std::mem::replace(&mut self.texts, Texts::new(None)),
             media_ids: BTreeSet::new(),
+            brings: std::mem::take(&mut self.brings),
         };
         let mut made = Vec::new();
         for (at, loaded) in self.loaded.iter().enumerate() {
@@ -875,6 +934,7 @@ impl Site {
             }
         }
         self.texts = read.texts;
+        self.brings = read.brings;
         let media_ids: Vec<String> = read.media_ids.into_iter().collect();
         if !media_ids.is_empty() {
             self.media.extend(self.library.files([], &media_ids).await?);
@@ -1160,7 +1220,7 @@ impl Site {
         path.is_empty() || self.voices.all.iter().any(|voice| voice.folder == path)
     }
 
-    fn page_key(&self, row: &Row) -> String {
+    pub(super) fn page_key(&self, row: &Row) -> String {
         let shared = self.shared_at(&row.row.slug).to_owned();
         let mut parts = vec![shared, row.hash.clone()];
         let about = self.about.as_ref().filter(|_| self.is_front(&row.row.slug));
@@ -1360,9 +1420,18 @@ impl Site {
     /// page or an item, so they follow it to its address of today and, on a
     /// page in another language, to its translation once that is online.
     fn led<'s>(&'s self, path: &str, voice: Option<&'s Voice>) -> Option<&'s str> {
-        let moved = match &self.near {
-            Some(near) => near.led(path),
-            None => {
+        let moved = match (&self.near, &self.leads) {
+            (Some(near), _) => near.led(path),
+            (None, Some(leads)) => match leads.known.get(path) {
+                Some(to) => to.as_deref(),
+                None => {
+                    let asked = leads.asked.lock();
+                    let mut asked = asked.unwrap_or_else(PoisonError::into_inner);
+                    asked.insert(path.to_owned());
+                    None
+                }
+            },
+            (None, None) => {
                 let source = Address::parse(path).ok();
                 source.and_then(|source| self.redirects.get(&source).map(String::as_str))
             }
@@ -1460,6 +1529,74 @@ impl Site {
         Ok(self.changers.change(html, about))
     }
 
+    /// Whether every page sees the items as they are: no other language, no
+    /// location, and no program that changes pages.
+    pub(super) fn is_alone(&self) -> bool {
+        self.voices.all.is_empty()
+            && self.render.languages.is_empty()
+            && self.locals.is_none()
+            && self.changers.key().is_none()
+    }
+
+    /// Whether no file but the sitemap is made from all pages.
+    pub(super) fn is_plain(&self) -> bool {
+        !self.render.lookup
+            && !self.render.search
+            && !gesso_render::reads_all_pages(&self.extensions)
+            && self.titles.contains_key("")
+    }
+
+    /// Changes with whatever is outside of the items and of the pages. It asks
+    /// for the titles in [`Self::above_all`].
+    pub(super) fn outside(&self) -> String {
+        let mut parts = vec![
+            self.shared.clone(),
+            format!("{:?}", self.schema),
+            self.tells_since.to_string(),
+        ];
+        parts.extend(self.about.as_ref().map(Value::to_string));
+        parts.extend(self.uses.forms.iter().map(|id| {
+            let form = self.media.form(id);
+            format!("{id} {}", form.unwrap_or_default())
+        }));
+        for shape in &self.schema {
+            if let Some(route) = &shape.collection.route {
+                let crumbs = self.crumbs(&gesso_core::languages::item_path(route, "x"));
+                parts.push(self.shape_key(shape, "x"));
+                parts.push(self.crumbs_key(&crumbs));
+            }
+        }
+        hash(parts.iter().map(String::as_bytes))
+    }
+
+    /// [`Stock::live`].
+    pub(super) async fn live(
+        &self,
+        id: &str,
+        linked: Option<Linked<'_>>,
+    ) -> Result<usize, DbError> {
+        match &self.stock {
+            Some(stock) => stock.live(&self.library, id, linked).await,
+            None => Ok(0),
+        }
+    }
+
+    /// The front page and the pages above all items.
+    pub(super) fn above_all(&self) -> BTreeSet<String> {
+        let routes = (self.schema.iter()).filter_map(|shape| shape.collection.route.as_ref());
+        let paths: Vec<String> = routes
+            .map(|route| gesso_core::languages::item_path(route, "x"))
+            .collect();
+        let above = paths.iter().flat_map(|path| above(path));
+        above.chain([""]).map(str::to_owned).collect()
+    }
+
+    pub(super) fn brings_in_order(&self) -> impl Iterator<Item = (String, &String)> {
+        let all: BTreeMap<_, _> = self.brings.iter().collect();
+        let all = all.into_iter();
+        all.flat_map(|(item, media)| media.iter().map(move |id| (item.clone(), id)))
+    }
+
     /// Files besides pages and media: 404, the page around forms, sitemap,
     /// robots, feeds, search, redirects, the security policy, and a front page
     /// when no page is the home page.
@@ -1468,9 +1605,34 @@ impl Site {
         pages: &[PageMeta],
         resolvers: &Resolvers<'_>,
         moved: &redirects::Map,
-    ) -> Result<Vec<(String, Vec<u8>)>, PublishError> {
+    ) -> Result<Vec<Other>, PublishError> {
         let resolver = &resolvers.main;
         let mut files = site_files(&self.render, pages, &self.extensions)?;
+        let live = pages.iter().map(|p| p.slug.as_str()).collect();
+        let moved = redirects::files(moved, &live);
+        let home_moved = moved.iter().any(|(rel, _)| rel == "index.html");
+        files.extend(moved);
+        if !home_moved {
+            if let Some(home) = fallback_home(&self.render, pages) {
+                let home = self.dress(home, "", resolver)?;
+                files.push(("index.html".into(), self.html(&home)?));
+            }
+        }
+        if pages.iter().any(|page| page.outside.finds.is_some()) {
+            let all = self.finder_file();
+            files.extend(all.map(|all| (local::FINDER_FILE.to_owned(), all)));
+        }
+        let files = files.into_iter();
+        let files = files.map(|(rel, text)| Other::new(rel, text.into_bytes()));
+        let around = self.around(resolvers)?;
+        let host = self.host(pages, &self.media.download_rules())?;
+        Ok(files.chain(around).chain(host).collect())
+    }
+
+    /// The feeds, the page for an address that nothing has, and the page around
+    /// forms.
+    pub(super) fn around(&self, resolvers: &Resolvers<'_>) -> Result<Vec<Other>, PublishError> {
+        let mut files = Vec::new();
         let others = self
             .voices
             .all
@@ -1498,34 +1660,36 @@ impl Site {
                 serde_json::to_string(&form).map_err(DbError::from)?,
             ));
         }
-        let live = pages.iter().map(|p| p.slug.as_str()).collect();
-        let moved = redirects::files(moved, &live);
-        let home_moved = moved.iter().any(|(rel, _)| rel == "index.html");
-        files.extend(moved);
-        if !home_moved {
-            if let Some(home) = fallback_home(&self.render, pages) {
-                let home = self.dress(home, "", resolver)?;
-                files.push(("index.html".into(), self.html(&home)?));
-            }
-        }
-        if pages.iter().any(|page| page.outside.finds.is_some()) {
-            let all = self.finder_file();
-            files.extend(all.map(|all| (local::FINDER_FILE.to_owned(), all)));
-        }
+        let files = files.into_iter();
+        Ok(files
+            .map(|(rel, text)| Other::named(rel, text.into_bytes()))
+            .collect())
+    }
+
+    /// What the server and other hosts are told. Of `pages` only counts what they
+    /// need from elsewhere.
+    pub(super) fn host(
+        &self,
+        pages: &[PageMeta],
+        downloads: &str,
+    ) -> Result<Vec<Other>, PublishError> {
         let host = crate::site::host_files(&self.render, pages, &self.extensions);
         let host = host.map_err(DbError::from)?;
-        let downloads = self.media.download_rules();
         let host = host.into_iter().map(|(rel, mut body)| {
             if rel == crate::site::HEADERS {
                 body.extend_from_slice(downloads.as_bytes());
             }
-            (rel, body)
+            Other::named(rel, body)
         });
-        let text = files.into_iter().map(|(rel, s)| (rel, s.into_bytes()));
-        Ok(text.chain(host).collect())
+        Ok(host.collect())
     }
 
-    fn feeds(&self, folder: &str, render: &RenderSite, resolver: &Resolver<'_>) -> Vec<Feed> {
+    pub(super) fn feeds(
+        &self,
+        folder: &str,
+        render: &RenderSite,
+        resolver: &Resolver<'_>,
+    ) -> Vec<Feed> {
         let loaded = self.loaded.iter().zip(&self.render.collections);
         let fed = loaded.filter_map(|(loaded, items)| {
             let shape = &self.schema[loaded.shape];
@@ -1561,6 +1725,23 @@ impl Site {
         fed.collect()
     }
 
+    /// How many of these items the feed at this route may name.
+    pub(super) fn fed(&self, route: &str, ids: &HashSet<&str>) -> usize {
+        let loaded = self.loaded.iter().zip(&self.render.collections);
+        let own = loaded.filter_map(|(loaded, items)| {
+            let shape = &self.schema[loaded.shape];
+            let is_own = shape.collection.route.as_deref() == Some(route);
+            is_own.then(|| (shape, items.items.iter().zip(&loaded.seo)))
+        });
+        own.flat_map(|(shape, items)| items.map(move |(item, seo)| (shape, item, seo)))
+            .filter(|(_, item, _)| ids.contains(item.id.as_str()))
+            .filter(|(shape, item, seo)| {
+                let subject = self.subject(shape, item, seo);
+                !subject.seo(&self.render.zone).noindex
+            })
+            .count()
+    }
+
     /// `None` for an item that asks not to be found.
     fn feed_entry(&self, subject: Subject<'_>, resolver: &Resolver<'_>) -> Option<FeedEntry> {
         let seo = subject.seo(&self.render.zone);
@@ -1591,7 +1772,7 @@ fn on_site(href: &str) -> Option<(&str, &str)> {
 }
 
 /// The paths above `path`, from the shortest on.
-fn above(path: &str) -> impl Iterator<Item = &str> {
+pub(super) fn above(path: &str) -> impl Iterator<Item = &str> {
     path.match_indices('/').map(|(at, _)| &path[..at])
 }
 
@@ -1760,6 +1941,8 @@ fn binary_stamp() -> String {
 struct Reading {
     texts: Texts,
     media_ids: BTreeSet<String>,
+    /// See [`Site::brings`].
+    brings: HashMap<String, Vec<String>>,
 }
 
 /// The items in some rows, read a part at a time.
@@ -1787,7 +1970,10 @@ async fn items_of(
             });
             for read in read {
                 let (media, item, mut texts) = read?;
-                so_far.media_ids.extend(media);
+                if !media.is_empty() {
+                    so_far.media_ids.extend(media.iter().cloned());
+                    so_far.brings.insert(item.id.clone(), media);
+                }
                 for text in &mut texts {
                     text.html = so_far.texts.keep(std::mem::take(&mut text.html))?;
                 }

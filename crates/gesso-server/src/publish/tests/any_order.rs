@@ -1,0 +1,334 @@
+//! Changes in an order that nobody thought of, on a site with more posts than a
+//! feed has: after each of them the folder, and what the next publish goes by, is
+//! what a build from nothing gives. Now and then the server starts again, and
+//! finds that no file has to change.
+
+use super::items::{list, node, page_of, Blog};
+use super::*;
+use gesso_core::content::{Collection, Field, FieldType, Item};
+use gesso_db::collections;
+use serde_json::Value;
+use sqlx::{ConnectOptions, Connection};
+use std::collections::BTreeMap;
+
+const POSTS: usize = 56;
+
+struct Dice(u64);
+
+impl Dice {
+    fn roll(&mut self, sides: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 20) as usize % sides
+    }
+}
+
+/// A blog, and a collection whose entries no page shows. They have pictures.
+pub(super) struct Lab {
+    pub blog: Blog,
+    pub hidden: Collection,
+    tags: Collection,
+    dice: Dice,
+    made: usize,
+}
+
+fn field(of: &str, key: &str, field_type: FieldType, options: Value) -> Field {
+    Field {
+        id: new_id(),
+        collection_id: of.into(),
+        name: key.into(),
+        key: key.into(),
+        field_type,
+        options: serde_json::from_value(options).unwrap(),
+        ..Field::default()
+    }
+}
+
+/// `field` of an entry is the one around the list.
+fn of(field: &str, mut config: Value) -> Value {
+    config["filter"] = json!([{ "field": field, "op": "contains", "value": "$current" }]);
+    config
+}
+
+impl Lab {
+    pub(super) async fn new(posts: usize) -> Self {
+        let mut blog = Blog::new(0).await;
+        let env = &blog.env;
+        let site = env.f.site_id.clone();
+        let plain = "UPDATE sites SET settings_json = '{\"base_url\":\"https://acme.test\"}'
+             WHERE id = ?";
+        env.sql(plain, &site).await;
+        for one in ["c", "d"] {
+            media(&env.pool, &env.media_dir, &one.repeat(64), one).await;
+        }
+        let related = json!({ "collection": "articles" });
+        let related = field(&blog.posts.id, "related", FieldType::MultiRef, related);
+        collections::create_field(&env.pool, related).await.unwrap();
+        let id = new_id();
+        let hidden = Collection {
+            id: id.clone(),
+            site_id: site.clone(),
+            name: "Hidden".into(),
+            slug: "hidden".into(),
+            title_field: Some("title".into()),
+            ..Collection::default()
+        };
+        let fields = [
+            field(&id, "title", FieldType::Text, json!({})),
+            field(&id, "cover", FieldType::Image, json!({})),
+        ];
+        let mut tx = gesso_db::begin_immediate(&env.pool).await.unwrap();
+        collections::create_with_fields_in(&mut tx, &hidden, &fields)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        for n in 0..posts {
+            tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+            blog.post(n).await;
+        }
+
+        let on = |kind: &str, field: &str| {
+            let binding = json!({ "collection": "articles", "field": field });
+            node(&field.replace(['$', '.'], "-"), kind, binding)
+        };
+        let post = page_of(&[
+            on("heading", "$title"),
+            on("text", "author.$title"),
+            on("image", "cover"),
+            on("rich-text", "body"),
+            list("near", "articles", json!({ "near": true, "limit": 2 })),
+            list("back", "articles", of("related", json!({ "limit": 3 }))),
+        ]);
+        blog.template(&blog.posts, post).await;
+        let all = collections::list(&blog.env.pool, &site).await.unwrap();
+        let tags = all.into_iter().find(|own| own.slug == "topics").unwrap();
+        for (own, field) in [(&blog.people, "author"), (&tags, "tags")] {
+            let title = json!({ "collection": own.slug, "field": "$title" });
+            let mine = list("mine", "articles", of(field, json!({ "per_page": 12 })));
+            let tree = page_of(&[node("h", "heading", title), mine]);
+            blog.template(own, tree).await;
+        }
+        let paged = list("all", "articles", json!({ "per_page": 12 }));
+        blog.design(&blog.index, page_of(&[paged])).await;
+        let sort = json!([{ "field": "$title", "dir": "asc" }]);
+        // The entries of the other collection are read for it, and shown nowhere.
+        let none = json!([{ "field": "$title", "op": "eq", "value": "nobody" }]);
+        let archive = page_of(&[
+            list("old", "articles", json!({ "limit": 4, "sort": sort })),
+            list("none", "hidden", json!({ "limit": 2, "filter": none })),
+        ]);
+        let archive = fixture::page(&blog.env.pool, &site, "archive", "Archive", archive).await;
+        published::publish_page(&blog.env.pool, &archive)
+            .await
+            .unwrap();
+        blog.env.check("first").await;
+        blog.env.trusted = true;
+        Self {
+            blog,
+            hidden,
+            tags,
+            dice: Dice(0x2026_1229),
+            made: posts,
+        }
+    }
+
+    pub(super) async fn set(&self, id: &str, key: &str, value: Value) {
+        let set = |item: &mut Item| drop(item.data.insert(key.into(), value));
+        self.blog.edit(id, set, true).await;
+    }
+
+    async fn ids(&self, of: &Collection) -> Vec<String> {
+        let all = "SELECT id FROM items WHERE collection_id = ? ORDER BY id";
+        let all = sqlx::query_scalar(all).bind(&of.id);
+        all.fetch_all(&self.blog.env.pool).await.unwrap()
+    }
+
+    async fn any(&mut self, of: &Collection) -> String {
+        let all = self.ids(of).await;
+        all[self.dice.roll(all.len())].clone()
+    }
+
+    fn picture(&mut self) -> Value {
+        match self.dice.roll(5) {
+            0 => Value::Null,
+            n => json!(["a", "b", "c", "d"][n - 1].repeat(64)),
+        }
+    }
+
+    /// One change, and what it was.
+    async fn step(&mut self) -> String {
+        let (posts, people) = (self.blog.posts.clone(), self.blog.people.clone());
+        let (tags, hidden) = (self.tags.clone(), self.hidden.clone());
+        let pool = self.blog.env.pool.clone();
+        let post = self.any(&posts).await;
+        let n = self.made;
+        self.made += 1;
+        let day = 1_700_000_000_000 + 86_400_000 * self.dice.roll(POSTS + 9) as i64;
+        let dated = "UPDATE items SET first_published_at = ? WHERE id = ?";
+        match self.dice.roll(19) {
+            0 | 1 => {
+                let id = self.blog.post(n).await;
+                let dated = sqlx::query(dated).bind(day).bind(&id);
+                dated.execute(&pool).await.unwrap();
+                "a new post".into()
+            }
+            2 | 3 => {
+                let dated = sqlx::query(dated).bind(day).bind(&post);
+                dated.execute(&pool).await.unwrap();
+                format!("another date of {post}")
+            }
+            4 => {
+                let title = format!("{}{n}", ["A", "Z"][self.dice.roll(2)]);
+                self.set(&post, "title", json!(title)).await;
+                format!("another title of {post}")
+            }
+            5 | 6 => {
+                let to = self.dice.roll(POSTS);
+                let picture = ["a", "b", "c", "d"][self.dice.roll(4)].repeat(64);
+                let text = match self.dice.roll(3) {
+                    0 => format!("<p>Text {n}</p>"),
+                    1 => format!("<p><a href=\"/blog/post-{to}\">There</a> {n}</p>"),
+                    _ => format!("<p>{n}</p><img src=\"/media/{picture}.jpg\" alt=\"x\">"),
+                };
+                self.set(&post, "body", json!(text)).await;
+                format!("another text of {post}: {text}")
+            }
+            7 | 8 => {
+                let hide = self.dice.roll(3) > 0;
+                let seo = |item: &mut Item| drop(item.seo.insert("noindex".into(), json!(hide)));
+                self.blog.edit(&post, seo, true).await;
+                format!("{post} asks not to be found: {hide}")
+            }
+            9 => {
+                let picture = self.picture();
+                self.set(&post, "cover", picture).await;
+                format!("another picture of {post}")
+            }
+            10 => {
+                let person = self.any(&people).await;
+                self.set(&post, "author", json!(person)).await;
+                format!("another author of {post}")
+            }
+            11 => {
+                let other = self.any(&posts).await;
+                self.set(&post, "related", json!([other])).await;
+                format!("{post} names {other}")
+            }
+            12 => {
+                let mut conn = pool.acquire().await.unwrap();
+                // It may be offline already.
+                let _ = published::unpublish_in(&mut conn, &Target::item(&post)).await;
+                format!("{post} goes offline")
+            }
+            13 | 14 => {
+                let _ = published::publish_item(&pool, &post).await;
+                format!("{post} is online as it is")
+            }
+            15 => {
+                let slug = |item: &mut Item| item.slug = format!("post-{n}");
+                self.blog.edit(&post, slug, true).await;
+                format!("another address of {post}")
+            }
+            16 => {
+                let which = [people, tags][self.dice.roll(2)].clone();
+                let id = self.any(&which).await;
+                self.set(&id, "title", json!(format!("Name {n}"))).await;
+                format!("another name in {}", which.slug)
+            }
+            17 => {
+                let cover = self.picture();
+                let entry = json!({ "title": format!("Entry {n}"), "cover": cover });
+                self.blog.add(&hidden, &format!("entry-{n}"), entry).await;
+                "an entry that no page shows".into()
+            }
+            _ => match self.ids(&hidden).await.last() {
+                Some(id) => {
+                    self.set(id, "cover", Value::Null).await;
+                    "an entry without its picture".into()
+                }
+                None => "nothing".into(),
+            },
+        }
+    }
+
+    /// The files are those of a build from nothing, and so is what the store
+    /// says.
+    pub(super) async fn check(&mut self, what: &str) -> PublishReport {
+        let report = self.blog.env.check(what).await;
+        let fresh = self.blog.env.tmp.path().join("fresh");
+        let trusted = std::mem::take(&mut self.blog.env.trusted);
+        self.blog.env.publish(&fresh, true).await;
+        self.blog.env.trusted = trusted;
+        let live = remembered(&self.blog.env.live()).await;
+        let full = remembered(&fresh).await;
+        for (key, value) in &full {
+            assert_eq!(live.get(key), Some(value), "{what}: {key}");
+        }
+        for key in live.keys() {
+            assert!(full.contains_key(key), "{what}: {key} is left over");
+        }
+        fs::remove_dir_all(&fresh).unwrap();
+        fs::remove_file(out_dir::cache_file(&fresh).unwrap()).unwrap();
+        report
+    }
+}
+
+/// What the store of `root` says, without times and counters.
+async fn remembered(root: &Path) -> BTreeMap<String, String> {
+    let options = sqlx::sqlite::SqliteConnectOptions::new();
+    let options = options.filename(out_dir::cache_file(root).unwrap());
+    let mut conn = options.connect().await.unwrap();
+    let mut out = BTreeMap::new();
+    for sql in [
+        // How many pages there are is right on the first one.
+        "SELECT 'page ' || path, json_array(first, nr, owner, title, outside,
+             json_remove(entry, '$.stamp', iif(nr > 1, '$.pages', '$.stamp'))) FROM pages",
+        "SELECT 'map ' || place || ' ' || path, map FROM maps",
+        "SELECT 'shows ' || path || ' ' || item, '' FROM shows",
+        "SELECT 'asks ' || a.path || ' ' || a.question, q.got || f.collection || f.read
+             FROM asks a LEFT JOIN questions q ON q.id = a.question
+             LEFT JOIN families f ON f.id = q.family",
+        "SELECT 'brings ' || item || ' ' || media, '' FROM brings",
+        "SELECT 'moved ' || source, leads FROM moved",
+        "SELECT 'other ' || rel, hash FROM others",
+        "SELECT 'packed ' || rel, '' FROM packed",
+        "SELECT 'media ' || name, '' FROM media",
+        "SELECT k, json_remove(v, '$.seen', '$.brings', '$.missing') FROM meta",
+    ] {
+        let rows: Vec<(String, Option<String>)> =
+            sqlx::query_as(sql).fetch_all(&mut conn).await.unwrap();
+        out.extend(rows.into_iter().map(|(k, v)| (k, v.unwrap_or_default())));
+    }
+    conn.close().await.unwrap();
+    out
+}
+
+#[tokio::test]
+async fn any_changes_in_any_order_are_a_full_build() {
+    let mut lab = Lab::new(POSTS).await;
+    let mut before = Vec::new();
+    let (mut small, mut idle) = (0, 0);
+    for nr in 0..60 {
+        let mut what = lab.step().await;
+        if lab.dice.roll(4) == 0 {
+            what = format!("{what}, and {}", lab.step().await);
+        }
+        // The server starts again.
+        let started = lab.dice.roll(4) == 0;
+        before.push(format!(
+            "{nr}: {what}{}",
+            if started { " (start)" } else { "" }
+        ));
+        lab.blog.env.trusted = !started;
+        let last = before.len().saturating_sub(5);
+        let report = lab.check(&before[last..].join("\n")).await;
+        lab.blog.env.trusted = true;
+        small += usize::from(report.files.is_empty());
+        idle += usize::from(started && !report.changed);
+    }
+    assert!(
+        small > 15 && idle > 0,
+        "{small} small, {idle} without a change"
+    );
+}

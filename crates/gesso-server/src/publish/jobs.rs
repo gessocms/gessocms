@@ -87,6 +87,9 @@ pub struct Rebuild {
     /// When the folder was last found to hold what was written there. The next
     /// rebuild looks at every file when it is not known.
     looked: Mutex<Option<Instant>>,
+    /// While a test holds it, no rebuild goes on after its first step.
+    #[cfg(test)]
+    pub(crate) gate: Arc<Mutex<()>>,
 }
 
 impl Default for Rebuild {
@@ -97,6 +100,8 @@ impl Default for Rebuild {
             rules: RuleCache::default(),
             due: Mutex::default(),
             looked: Mutex::default(),
+            #[cfg(test)]
+            gate: Arc::default(),
         }
     }
 }
@@ -345,10 +350,10 @@ async fn look(state: &AppState) {
         return;
     }
     let dir = state.public_dir.clone();
-    let same = super::blocking(move || {
+    let same = async {
         let cache = out_dir::cache_file(&dir)?;
-        Ok(steps::intact(&dir, &cache)?)
-    });
+        steps::intact(&dir, &cache).await
+    };
     match same.await {
         Ok(true) => *state.rebuild.looked() = Some(Instant::now()),
         Ok(false) => {
@@ -378,11 +383,15 @@ async fn export(
     loop {
         let (online, first) = oneshot::channel();
         let queue = state.rebuild.clone();
+        #[cfg(test)]
+        let gate = state.rebuild.gate.clone();
         let steps = Steps {
             trusted: state.rebuild.looked().is_some(),
             resume: left.take(),
             online: Some(Box::new(move |report| {
                 let _ = online.send(report);
+                #[cfg(test)]
+                drop(gate.lock());
             })),
             newer: Some(Box::new(move || queue.queue().asked > covered)),
         };
@@ -592,6 +601,12 @@ impl Drop for Owed {
     }
 }
 
+/// Wait until everything that was asked for so far is online, or failed.
+pub(super) async fn answered(state: &AppState) {
+    let ticket = state.rebuild.queue().asked;
+    wait(state, ticket, Duration::MAX).await;
+}
+
 pub(super) async fn update_within(
     state: &AppState,
     limit: Duration,
@@ -627,6 +642,10 @@ pub(super) fn catch_up(state: &AppState) {
         let images = crate::media::webp::catch_up(&state).await;
         if images > 0 {
             tracing::info!(images, "made WebP versions of images uploaded earlier");
+            // They are files beside the images, and no row says so.
+            if let Err(error) = gesso_db::live_log::look_at_all(&state.pool).await {
+                tracing::warn!(%error, "could not note the new versions of images");
+            }
             request(&state);
         }
     });

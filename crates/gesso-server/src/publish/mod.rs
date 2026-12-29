@@ -32,9 +32,11 @@ pub(crate) mod releases;
 pub(crate) mod schedule;
 pub(crate) mod sections;
 pub(crate) mod seen;
+mod short;
 mod site;
 mod steps;
 mod stock;
+mod store;
 #[cfg(test)]
 mod tests;
 mod texts;
@@ -73,7 +75,7 @@ pub(crate) use ends::SetEnd;
 pub(crate) use jobs::last_build;
 pub use jobs::Rebuild;
 pub(crate) use jobs::{owe, owe_if, Owed};
-pub(crate) use managed::start;
+pub(crate) use managed::{forget, is_ready, start};
 pub(crate) use media::count_deleted;
 pub use origin::parse_public_url;
 pub(crate) use origin::{
@@ -82,6 +84,7 @@ pub(crate) use origin::{
 pub(crate) use redirects::{all_follow, redirect, redirects_of, Old, MAX_ALIASES};
 #[cfg(test)]
 pub(crate) use schedule::fire_due;
+pub(crate) use schedule::make_up;
 pub(crate) use schedule::plan_in;
 pub(crate) use seen::{Along, Cleared, Shown};
 pub(crate) use site::Instead;
@@ -133,6 +136,9 @@ pub enum PublishError {
     TooLarge(u64),
     #[error("database: {0}")]
     Db(#[from] gesso_db::DbError),
+    /// Only within a publish, which does without it then.
+    #[error("the publish cache is broken: {0}")]
+    Store(String),
     #[error("io: {0}")]
     Io(#[from] std::io::Error),
 }
@@ -147,7 +153,8 @@ pub struct PublishReport {
     pub rendered: usize,
     /// `false` when the output was already exactly this site.
     pub changed: bool,
-    /// Files of the site, relative to `out`, sorted.
+    /// Files of the site, relative to `out`, sorted. Empty after a small publish,
+    /// which looks at a few of them only.
     pub files: Vec<String>,
     /// How the programs did that change pages.
     pub(crate) news: Vec<crate::addons::hooks::News>,

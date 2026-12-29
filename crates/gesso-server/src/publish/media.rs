@@ -21,7 +21,6 @@ use gesso_db::DbError;
 use gesso_render::{CaptionAsset, FileAsset, ImageAsset, ImageVariant};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -36,6 +35,8 @@ pub(crate) struct MediaFiles {
     /// Addresses of files that are neither in the library nor on disk, and ids
     /// that the library does not have.
     deleted: BTreeSet<String>,
+    /// Ids that somebody asked for and the library does not have.
+    pub(super) absent: BTreeSet<String>,
     /// Files visitors download: their name in the site and the one to save
     /// them under.
     downloads: BTreeMap<String, String>,
@@ -127,6 +128,8 @@ impl MediaFiles {
         hashes.dedup();
         let rows = gesso_db::media::get_many(pool, &hashes).await?;
         let mut out = Self::default();
+        let absent = hashes.iter().filter(|hash| !rows.contains_key(**hash));
+        out.absent = absent.map(|hash| (*hash).to_owned()).collect();
         let mut by_hash: HashMap<&str, ImageAsset> = HashMap::new();
         for hash in hashes {
             if let Some(asset) = rows.get(hash).and_then(|row| out.asset(media_dir, row)) {
@@ -167,6 +170,7 @@ impl MediaFiles {
         self.assets.extend(more.assets);
         self.names.extend(more.names);
         self.deleted.extend(more.deleted);
+        self.absent.extend(more.absent);
         self.downloads.extend(more.downloads);
         self.files.extend(more.files);
         self.variant_dimensions.extend(more.variant_dimensions);
@@ -264,9 +268,20 @@ impl MediaFiles {
         const MAX: usize = 90;
         let mut out = String::new();
         for (file, called) in self.downloads.iter().take(MAX) {
-            let _ = write!(out, "{PREFIX}{file}\n  Content-Disposition: {called}\n");
+            out.push_str(&rule(file, called));
         }
         out
+    }
+
+    /// Names of the files, as the site has them below `media/`.
+    pub(super) fn names(&self) -> BTreeSet<&str> {
+        self.files.iter().map(|file| file.name.as_str()).collect()
+    }
+
+    /// Whether `rules` from [`Self::download_rules`] have every file here.
+    pub(super) fn downloads_in(&self, rules: &str) -> bool {
+        let mut all = self.downloads.iter();
+        all.all(|(file, called)| rules.contains(&rule(file, called)))
     }
 
     /// Everything a page shows of the image at `src`.
@@ -384,6 +399,10 @@ pub(crate) fn listing(copies: &Copies) -> impl Iterator<Item = (String, u64)> + 
     copies
         .iter()
         .map(|(name, c)| (format!("media/{name}"), c.to.len()))
+}
+
+fn rule(file: &str, called: &str) -> String {
+    format!("{PREFIX}{file}\n  Content-Disposition: {called}\n")
 }
 
 /// The WebP version of a JPEG or PNG in the library, with its width.

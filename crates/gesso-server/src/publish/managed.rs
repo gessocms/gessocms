@@ -130,13 +130,46 @@ fn is_mount_point(_root: &Path, _parent: &Path) -> bool {
     false
 }
 
-/// Bring the public folder up to date with the database before the first
-/// visitor arrives, then start the work that can happen behind the server's
-/// back. A failure is logged and does not stop the editor from starting.
+/// Bring the public folder up to date with the database, then start the work
+/// that can happen behind the server's back. A failure is logged and does not
+/// stop the editor from starting.
 pub(crate) async fn start(state: &AppState) {
-    crate::deploy::recover(state).await;
     ensure_current(state).await;
     jobs::catch_up(state);
+}
+
+/// Whether visitors can have what is in the folder before [`start`] has looked
+/// at it: a whole site, made from this database, where no page and no item
+/// changed since, and nothing for a location began or ended. After a restored
+/// backup, or when the server went down in the middle of a publish, they wait for
+/// the site of now.
+pub(crate) async fn is_ready(state: &AppState) -> bool {
+    let Ok(dir) = state.public_dir.canonicalize() else {
+        return false;
+    };
+    let whole = out_dir::live_build(&dir).is_some() && !out_dir::is_unfinished(&dir);
+    let Some((seen, due)) = out_dir::read_seen(&dir).filter(|_| whole) else {
+        return false;
+    };
+    if due.is_some_and(|due| due <= gesso_db::now_ms()) {
+        return false;
+    }
+    match gesso_db::live_log::last(&state.pool).await {
+        Ok(last) => last == seen,
+        Err(error) => {
+            tracing::error!(%error, "could not look what the public site was made from");
+            false
+        }
+    }
+}
+
+/// Another database takes the place of the one that the folder was made from.
+pub(crate) fn forget(config: &Config) -> std::io::Result<()> {
+    match config.public_dir().canonicalize() {
+        Ok(dir) => out_dir::write_seen(&dir, None, None),
+        // There is nothing that visitors could get.
+        Err(_) => Ok(()),
+    }
 }
 
 async fn ensure_current(state: &AppState) {
@@ -194,9 +227,5 @@ async fn stale(
     if built.build.is_empty() {
         return Ok(Some("it was built by an older version"));
     }
-    let complete = built
-        .files
-        .iter()
-        .all(|file| state.public_dir.join(file).is_file());
-    Ok((!complete).then_some("files are missing"))
+    Ok(None)
 }

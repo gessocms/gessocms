@@ -249,6 +249,39 @@ async fn right_to_left_says_so_and_turns_the_design() {
     paper.app.same_as_a_full_build().await;
 }
 
+/// Every page follows a new language, so this is a publish in two steps. It is
+/// answered after the first one, and the record of all files comes last.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_publish_in_two_steps_is_a_full_build_at_its_end() {
+    let paper = Paper::translated().await;
+    paper.app.state.rebuild.idle().await;
+    let gate = paper.app.state.rebuild.gate.clone();
+    let (held, ready) = std::sync::mpsc::channel();
+    let (go_on, wait) = std::sync::mpsc::channel::<()>();
+    let holds = std::thread::spawn(move || {
+        let _held = gate.lock();
+        held.send(()).unwrap();
+        let _ = wait.recv();
+    });
+    ready.recv().unwrap();
+    let home = json!({ "$title": "الرئيسية" });
+    let path = format!("/pages/{}", paper.home);
+    paper.say(&path, "ar", home).await;
+
+    let root = &paper.app.state.public_dir;
+    let compare = paper.app.same_as_a_full_build();
+    tokio::pin!(compare);
+    // The answer came, and the rest is under way: too early to compare.
+    assert!(paper.app.state.rebuild.is_running());
+    assert!(crate::publish::out_dir::is_unfinished(root));
+    let pause = std::time::Duration::from_millis(500);
+    assert!(tokio::time::timeout(pause, &mut compare).await.is_err());
+    go_on.send(()).unwrap();
+    compare.await;
+    assert!(!crate::publish::out_dir::is_unfinished(root));
+    holds.join().unwrap();
+}
+
 #[tokio::test]
 async fn an_edit_of_the_original_says_what_is_old_now() {
     let paper = Paper::translated().await;

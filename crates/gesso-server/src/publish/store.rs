@@ -1,0 +1,843 @@
+//! What a publish remembers for the next one, in a small SQLite file beside the
+//! folder of the site.
+//!
+//! A build of the whole site reads all of it and writes back what it changed. A
+//! small publish ([`super::short`]) asks for a few pages: which ones show an item,
+//! and what each list had. The file follows from the site, so losing it costs a
+//! full build and nothing else. It is written after the folder is complete, and
+//! says for which build it is.
+
+use super::build::{Cache, PageEntry, Whole};
+use super::lookup::Kept;
+use super::media::{Copied, Copies};
+use super::out_dir::{self, Stamp};
+use super::PublishError;
+use gesso_db::DbError;
+use gesso_render::{ListRead, Outside};
+use serde::de::DeserializeOwned;
+use serde::Serialize;
+use serde_json::{json, Value};
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqliteRow, SqliteSynchronous};
+use sqlx::{ConnectOptions, Connection, FromRow, SqliteConnection};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::ops::Deref;
+use std::path::Path;
+use tokio_stream::StreamExt;
+
+/// Another number is another file: what is there is thrown away.
+const VERSION: i64 = 3;
+/// Rows that go to SQLite in one piece.
+const PART: usize = 256;
+/// Rows whose text is in memory together while they are read.
+const AT_ONCE: usize = 1024;
+
+const TABLES: &str = "
+CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE pages (
+    path    TEXT PRIMARY KEY,
+    first   TEXT NOT NULL,
+    nr      INTEGER NOT NULL,
+    owner   TEXT NOT NULL,
+    title   TEXT,
+    outside TEXT,
+    entry   TEXT NOT NULL
+);
+CREATE INDEX pages_first ON pages (first, nr);
+CREATE INDEX pages_owner ON pages (owner);
+CREATE INDEX pages_outside ON pages (outside) WHERE outside IS NOT NULL;
+CREATE TABLE maps (place TEXT NOT NULL, path TEXT NOT NULL, map TEXT NOT NULL,
+    PRIMARY KEY (place, path)) WITHOUT ROWID;
+CREATE INDEX maps_path ON maps (path);
+CREATE TABLE shows (path TEXT NOT NULL, item TEXT NOT NULL, PRIMARY KEY (path, item)) WITHOUT ROWID;
+CREATE INDEX shows_item ON shows (item, path);
+CREATE TABLE families (id INTEGER PRIMARY KEY, collection TEXT NOT NULL, read TEXT NOT NULL);
+CREATE TABLE questions (
+    id      INTEGER PRIMARY KEY,
+    family  INTEGER NOT NULL,
+    page    INTEGER NOT NULL,
+    current TEXT,
+    got     TEXT NOT NULL
+);
+CREATE INDEX questions_of ON questions (family, current);
+CREATE TABLE asks (path TEXT NOT NULL, question INTEGER NOT NULL, PRIMARY KEY (path, question)) WITHOUT ROWID;
+CREATE INDEX asks_question ON asks (question, path);
+CREATE TABLE brings (item TEXT NOT NULL, media TEXT NOT NULL, PRIMARY KEY (item, media)) WITHOUT ROWID;
+CREATE INDEX brings_media ON brings (media, item);
+CREATE TABLE moved (source TEXT PRIMARY KEY, leads TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE others (rel TEXT PRIMARY KEY, hash TEXT NOT NULL, stamp TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE packed (rel TEXT PRIMARY KEY, stamp TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE media (name TEXT PRIMARY KEY, copied TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE rooms (folder TEXT NOT NULL, nr INTEGER NOT NULL, kept TEXT NOT NULL, PRIMARY KEY (folder, nr));
+";
+
+/// A map that knows which of its entries are not in the file yet.
+#[derive(Debug)]
+pub(super) struct Table<V> {
+    all: HashMap<String, V>,
+    touched: HashSet<String>,
+}
+
+impl<V> Default for Table<V> {
+    fn default() -> Self {
+        Self {
+            all: HashMap::new(),
+            touched: HashSet::new(),
+        }
+    }
+}
+
+impl<V> Deref for Table<V> {
+    type Target = HashMap<String, V>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.all
+    }
+}
+
+impl<V> Table<V> {
+    /// As it is in the file.
+    pub(super) fn stored(all: HashMap<String, V>) -> Self {
+        Self {
+            all,
+            touched: HashSet::new(),
+        }
+    }
+
+    pub(super) fn insert(&mut self, key: String, value: V) {
+        self.touched.insert(key.clone());
+        self.all.insert(key, value);
+    }
+
+    pub(super) fn remove(&mut self, key: &str) -> Option<V> {
+        let gone = self.all.remove(key)?;
+        self.touched.insert(key.to_owned());
+        Some(gone)
+    }
+
+    pub(super) fn retain(&mut self, mut keep: impl FnMut(&str, &V) -> bool) {
+        let touched = &mut self.touched;
+        self.all.retain(|key, value| {
+            let keep = keep(key, value);
+            if !keep {
+                touched.insert(key.clone());
+            }
+            keep
+        });
+    }
+
+    pub(super) fn extend(&mut self, more: impl IntoIterator<Item = (String, V)>) {
+        for (key, value) in more {
+            self.insert(key, value);
+        }
+    }
+
+    /// What is new or different, and the keys of what is gone.
+    fn news(&self) -> (Vec<(&str, &V)>, Vec<&str>) {
+        let mut new = Vec::new();
+        let mut gone = Vec::new();
+        for key in &self.touched {
+            match self.all.get(key) {
+                Some(value) => new.push((key.as_str(), value)),
+                None => gone.push(key.as_str()),
+            }
+        }
+        (new, gone)
+    }
+}
+
+/// The file of one site, open.
+pub(super) struct Store(pub(super) SqliteConnection);
+
+fn text<T: Serialize>(value: &T) -> Result<String, PublishError> {
+    Ok(serde_json::to_string(value).map_err(DbError::from)?)
+}
+
+fn value<T: DeserializeOwned>(text: &str) -> Result<T, PublishError> {
+    serde_json::from_str(text).map_err(|error| PublishError::Store(error.to_string()))
+}
+
+/// Says whether the file itself is broken, or something else is in the way, such
+/// as a full disk.
+fn failed(error: sqlx::Error) -> PublishError {
+    /// `SQLITE_CORRUPT` and `SQLITE_NOTADB`, the lowest byte of the code.
+    const BROKEN: [i32; 2] = [11, 26];
+    let is_broken = match &error {
+        sqlx::Error::Database(error) => {
+            let code = error.code().and_then(|code| code.parse::<i32>().ok());
+            code.is_some_and(|code| BROKEN.contains(&(code & 0xff)))
+        }
+        sqlx::Error::ColumnDecode { .. } | sqlx::Error::Decode(_) => true,
+        _ => false,
+    };
+    match is_broken {
+        true => PublishError::Store(error.to_string()),
+        false => PublishError::Db(DbError::from(error)),
+    }
+}
+
+impl Store {
+    /// The file at `path`, when there is one that this version wrote.
+    pub(super) async fn open(path: &Path) -> Option<Self> {
+        if !path.is_file() {
+            return None;
+        }
+        let mut store = Self(Self::options(path).connect().await.ok()?);
+        let version = sqlx::query_scalar::<_, i64>("PRAGMA user_version");
+        if !matches!(version.fetch_one(&mut store.0).await, Ok(VERSION)) {
+            store.close().await;
+            return None;
+        }
+        Some(store)
+    }
+
+    fn options(path: &Path) -> SqliteConnectOptions {
+        SqliteConnectOptions::new()
+            .filename(path)
+            .create_if_missing(true)
+            .journal_mode(SqliteJournalMode::Wal)
+            // Whole after a power cut, but maybe from before the last publish.
+            // That is noticed by its build.
+            .synchronous(SqliteSynchronous::Normal)
+    }
+
+    /// Take a broken one away. The next build is one of everything.
+    pub(super) fn remove(path: &Path) -> std::io::Result<()> {
+        for behind in ["", "-wal", "-shm"] {
+            let mut name = path.as_os_str().to_owned();
+            name.push(behind);
+            match std::fs::remove_file(name) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// An empty one, in the place of what is there.
+    async fn new(path: &Path) -> Result<Self, PublishError> {
+        Self::remove(path)?;
+        let mut store = Self(Self::options(path).connect().await.map_err(failed)?);
+        let made = format!("BEGIN; {TABLES} PRAGMA user_version = {VERSION}; COMMIT;");
+        store.raw(made).await?;
+        Ok(store)
+    }
+
+    async fn raw(&mut self, sql: String) -> Result<(), PublishError> {
+        let done = sqlx::raw_sql(sqlx::AssertSqlSafe(sql)).execute(&mut self.0);
+        done.await.map(drop).map_err(failed)
+    }
+
+    /// From here on nothing counts until [`Self::finish`].
+    pub(super) async fn begin(&mut self) -> Result<(), PublishError> {
+        self.raw("BEGIN IMMEDIATE".into()).await
+    }
+
+    /// All of it is about this build.
+    pub(super) async fn finish(&mut self, build: &str, whole: &Whole) -> Result<(), PublishError> {
+        let meta = json!([["build", text(&build)?], ["whole", text(whole)?]]);
+        let sql = "INSERT OR REPLACE INTO meta (k, v)
+             SELECT value ->> 0, value ->> 1 FROM json_each(?)";
+        run(&mut self.0, sql, &text(&meta)?).await?;
+        self.raw("COMMIT".into()).await
+    }
+
+    pub(super) async fn close(self) {
+        let _ = self.0.close().await;
+    }
+
+    async fn meta<T: DeserializeOwned>(&mut self, key: &str) -> Result<Option<T>, PublishError> {
+        let found = sqlx::query_scalar::<_, String>("SELECT v FROM meta WHERE k = ?");
+        let found = found.bind(key).fetch_optional(&mut self.0).await;
+        found.map_err(failed)?.as_deref().map(value).transpose()
+    }
+
+    /// The build that it describes. Empty when there is none.
+    pub(super) async fn build(&mut self) -> Result<String, PublishError> {
+        Ok(self.meta("build").await?.unwrap_or_default())
+    }
+
+    pub(super) async fn whole(&mut self) -> Result<Whole, PublishError> {
+        Ok(self.meta("whole").await?.unwrap_or_default())
+    }
+
+    /// Two columns of text. `args` go to `?1` as a list.
+    async fn pairs<V: DeserializeOwned + Send>(
+        &mut self,
+        sql: &'static str,
+        args: &[impl Serialize],
+    ) -> Result<HashMap<String, V>, PublishError> {
+        let mut rows = sqlx::query_as::<_, (String, String)>(sql)
+            .bind(text(&args)?)
+            .fetch(&mut self.0);
+        let mut out = HashMap::new();
+        // The text of a large site is many times what is kept of it.
+        let mut part = Vec::new();
+        loop {
+            let row = rows.next().await.transpose().map_err(failed)?;
+            let is_last = row.is_none();
+            part.extend(row);
+            if part.len() < AT_ONCE && !is_last {
+                continue;
+            }
+            let found = super::parallel(&part, |(_, found)| value(found));
+            for ((key, _), found) in part.drain(..).zip(found) {
+                out.insert(key, found?);
+            }
+            if is_last {
+                return Ok(out);
+            }
+        }
+    }
+
+    /// One column of text.
+    async fn words(&mut self, sql: &'static str, arg: String) -> Result<Vec<String>, PublishError> {
+        let rows = sqlx::query_scalar(sql).bind(arg);
+        rows.fetch_all(&mut self.0).await.map_err(failed)
+    }
+
+    async fn all(&mut self) -> Result<Cache, PublishError> {
+        let build = self.build().await?;
+        let whole = self.whole().await?;
+        let nothing: [&str; 0] = [];
+        let pages = "SELECT path, entry FROM pages WHERE ?1 IS NOT NULL";
+        let pages: HashMap<String, PageEntry> = self.pairs(pages, &nothing).await?;
+        let media = "SELECT name, copied FROM media WHERE ?1 IS NOT NULL";
+        let media: HashMap<String, Copied> = self.pairs(media, &nothing).await?;
+        let packed = "SELECT rel, stamp FROM packed WHERE ?1 IS NOT NULL";
+        let packed: HashMap<String, Stamp> = self.pairs(packed, &nothing).await?;
+        let others = "SELECT rel, json_array(hash, json(stamp)) FROM others WHERE ?1 IS NOT NULL";
+        let others: HashMap<String, (String, Stamp)> = self.pairs(others, &nothing).await?;
+        let rooms = "SELECT folder, kept FROM rooms ORDER BY folder, nr";
+        let rooms = sqlx::query_as::<_, (String, String)>(rooms);
+        let mut lookup: BTreeMap<String, Vec<Kept>> = BTreeMap::new();
+        for (folder, kept) in rooms.fetch_all(&mut self.0).await.map_err(failed)? {
+            lookup.entry(folder).or_default().push(value(&kept)?);
+        }
+        Ok(Cache {
+            build,
+            pages: Table::stored(pages),
+            media: media.into_iter().collect(),
+            others: Table::stored(others),
+            packed: Table::stored(packed),
+            lookup,
+            whole,
+            brings: HashMap::new(),
+            moved: Vec::new(),
+            stored: true,
+            part: false,
+        })
+    }
+
+    /// Everything, when it is about the site in `root`.
+    pub(super) async fn load(path: &Path, root: &Path) -> Option<Cache> {
+        let mut store = Self::open(path).await?;
+        let build = store.build().await.unwrap_or_default();
+        let fits = !build.is_empty()
+            && out_dir::live_build(root)
+                .is_some_and(|live| live == build || out_dir::is_unfinished(root));
+        let cache = match fits {
+            true => store.all().await.ok(),
+            false => None,
+        };
+        store.close().await;
+        cache
+    }
+
+    /// Write what `cache` has that the file has not.
+    pub(super) async fn save(path: &Path, cache: &Cache) -> Result<(), PublishError> {
+        let mut store = match cache.stored {
+            true => Self::open(path).await,
+            false => None,
+        };
+        let mut store = match store.take() {
+            Some(store) => store,
+            // It was there a moment ago. The next publish makes another one.
+            None if cache.stored => return Ok(()),
+            None => Self::new(path).await?,
+        };
+        let saved = async {
+            let before = store.whole().await?;
+            store.begin().await?;
+            store.write(cache, &before).await?;
+            store.finish(&cache.build, &cache.whole).await
+        };
+        let saved = saved.await;
+        store.close().await;
+        saved
+    }
+
+    /// No page and no file is different. What the site was compared with can be,
+    /// and what items bring that no page shows.
+    pub(super) async fn note(path: &Path, cache: &Cache) -> Result<(), PublishError> {
+        let Some(mut store) = Self::open(path).await else {
+            return Ok(());
+        };
+        let noted = async {
+            let before = store.whole().await?;
+            if before == cache.whole || store.build().await? != cache.build {
+                return Ok(());
+            }
+            store.begin().await?;
+            store.write_outside(cache, &before).await?;
+            store.finish(&cache.build, &cache.whole).await
+        };
+        let noted = noted.await;
+        store.close().await;
+        noted
+    }
+
+    /// Everything of `cache` but the build. `before` is what the file says of
+    /// the whole site.
+    pub(super) async fn write(
+        &mut self,
+        cache: &Cache,
+        before: &Whole,
+    ) -> Result<(), PublishError> {
+        let conn = &mut self.0;
+        write_pages(conn, cache).await?;
+        write_files(conn, cache).await?;
+        self.write_outside(cache, before).await?;
+        let conn = &mut self.0;
+        let rooms = cache.lookup.iter().flat_map(|(folder, rooms)| {
+            let rooms = rooms.iter().enumerate();
+            rooms.map(move |(nr, kept)| Ok(json!([folder, nr, text(kept)?])))
+        });
+        let rooms: Vec<Value> = rooms.collect::<Result<_, PublishError>>()?;
+        run(conn, "DELETE FROM rooms WHERE ? IS NOT NULL", "").await?;
+        let sql = "INSERT INTO rooms (folder, nr, kept)
+             SELECT value ->> 0, value ->> 1, value ->> 2 FROM json_each(?)";
+        run(conn, sql, &text(&rooms)?).await
+    }
+
+    /// What is not of one page or file: the hashes of it are in [`Whole`].
+    async fn write_outside(&mut self, cache: &Cache, before: &Whole) -> Result<(), PublishError> {
+        let conn = &mut self.0;
+        if cache.whole.brings != before.brings {
+            run(conn, "DELETE FROM brings WHERE ? IS NOT NULL", "").await?;
+            insert_brings(conn, cache.brings.iter()).await?;
+        }
+        if cache.whole.moved != before.moved {
+            run(conn, "DELETE FROM moved WHERE ? IS NOT NULL", "").await?;
+            let sql = "INSERT INTO moved (source, leads)
+                 SELECT value ->> 0, value ->> 1 FROM json_each(?)";
+            run(conn, sql, &text(&cache.moved)?).await?;
+        }
+        Ok(())
+    }
+
+    /// The pages of `cache` that are new or different, and those that went.
+    pub(super) async fn write_pages(&mut self, cache: &Cache) -> Result<(), PublishError> {
+        write_pages(&mut self.0, cache).await
+    }
+
+    /// Its other files.
+    pub(super) async fn write_files(&mut self, cache: &Cache) -> Result<(), PublishError> {
+        write_files(&mut self.0, cache).await
+    }
+
+    /// What these items ask for in the place of what they did.
+    pub(super) async fn write_brings(
+        &mut self,
+        brings: &HashMap<String, Vec<String>>,
+        items: &[&String],
+    ) -> Result<(), PublishError> {
+        let sql = "DELETE FROM brings WHERE item IN (SELECT value FROM json_each(?))";
+        run(&mut self.0, sql, &text(&items)?).await?;
+        let brings = items.iter().filter_map(|item| brings.get_key_value(*item));
+        insert_brings(&mut self.0, brings).await
+    }
+}
+
+async fn insert_brings(
+    conn: &mut SqliteConnection,
+    brings: impl Iterator<Item = (&String, &Vec<String>)>,
+) -> Result<(), PublishError> {
+    let brings: Vec<(&String, &String)> = brings
+        .flat_map(|(item, media)| media.iter().map(move |id| (item, id)))
+        .collect();
+    let sql = "INSERT OR IGNORE INTO brings (item, media)
+         SELECT value ->> 0, value ->> 1 FROM json_each(?)";
+    run(conn, sql, &text(&brings)?).await
+}
+
+/// A page that is in the store.
+#[derive(Debug, FromRow)]
+pub(super) struct There {
+    pub first: String,
+    pub nr: u32,
+    pub owner: String,
+    /// Of a page that is not of an item.
+    pub title: Option<String>,
+}
+
+/// A list that a page asked for, see [`super::build::Asked`].
+#[derive(Debug, FromRow)]
+pub(super) struct Known {
+    pub id: i64,
+    pub page: u32,
+    pub current: Option<String>,
+    pub got: String,
+}
+
+/// What a small publish asks. Everything goes by an index.
+impl Store {
+    async fn rows<T>(&mut self, sql: &'static str, arg: String) -> Result<Vec<T>, PublishError>
+    where
+        T: for<'r> FromRow<'r, SqliteRow> + Send + Unpin,
+    {
+        let rows = sqlx::query_as(sql).bind(arg).fetch_all(&mut self.0);
+        rows.await.map_err(failed)
+    }
+
+    pub(super) async fn entries(
+        &mut self,
+        paths: &[impl Serialize],
+    ) -> Result<HashMap<String, PageEntry>, PublishError> {
+        let sql = "SELECT path, entry FROM pages WHERE path IN (SELECT value FROM json_each(?1))";
+        self.pairs(sql, paths).await
+    }
+
+    pub(super) async fn there(
+        &mut self,
+        paths: &[impl Serialize],
+    ) -> Result<Vec<There>, PublishError> {
+        let sql = "SELECT first, nr, owner, title FROM pages
+             WHERE path IN (SELECT value FROM json_each(?1))";
+        self.rows(sql, text(&paths)?).await
+    }
+
+    /// All pages of these items.
+    pub(super) async fn there_of(
+        &mut self,
+        owners: &[impl Serialize],
+    ) -> Result<Vec<There>, PublishError> {
+        let sql = "SELECT first, nr, owner, title FROM pages
+             WHERE owner IN (SELECT value FROM json_each(?1)) ORDER BY first, nr";
+        self.rows(sql, text(&owners)?).await
+    }
+
+    /// Paths of the pages that have one of these items on them, or would have if
+    /// it was there. One more than `most` when there are more.
+    pub(super) async fn showing(
+        &mut self,
+        items: &[impl Serialize],
+        most: usize,
+    ) -> Result<BTreeSet<String>, PublishError> {
+        let sql = "SELECT DISTINCT path FROM shows
+             WHERE item IN (SELECT value FROM json_each(?1 ->> 0)) LIMIT ?1 ->> 1";
+        let arg = text(&(text(&items)?, most + 1))?;
+        Ok(self.words(sql, arg).await?.into_iter().collect())
+    }
+
+    /// Paths of the pages with one of these lists.
+    pub(super) async fn asking(&mut self, questions: &[i64]) -> Result<Vec<String>, PublishError> {
+        let sql = "SELECT DISTINCT path FROM asks
+             WHERE question IN (SELECT value FROM json_each(?1))";
+        self.words(sql, text(&questions)?).await
+    }
+
+    /// Every list of the site, once for all its pages and items around it.
+    pub(super) async fn families(&mut self) -> Result<Vec<(i64, ListRead)>, PublishError> {
+        let all = sqlx::query_as::<_, (i64, String)>("SELECT id, read FROM families");
+        let all = all.fetch_all(&mut self.0).await.map_err(failed)?;
+        let all = all.into_iter();
+        all.map(|(id, read)| Ok((id, value(&read)?))).collect()
+    }
+
+    /// The lists of a family around these items, and those around none. All of
+    /// them without `around`, but not many more than are asked again.
+    pub(super) async fn questions(
+        &mut self,
+        family: i64,
+        around: Option<&BTreeSet<String>>,
+    ) -> Result<Vec<Known>, PublishError> {
+        let Some(around) = around else {
+            let sql = "SELECT id, page, current, got FROM questions WHERE family = ?1 ->> 0
+                 LIMIT 100";
+            return self.rows(sql, text(&[family])?).await;
+        };
+        let sql = "SELECT id, page, current, got FROM questions
+             WHERE family = ?1 ->> 0 AND current IN (SELECT value FROM json_each(?1 ->> 1))
+             UNION ALL
+             SELECT id, page, current, got FROM questions
+             WHERE family = ?1 ->> 0 AND current IS NULL";
+        self.rows(sql, text(&(family, text(around)?))?).await
+    }
+
+    pub(super) async fn questions_by_id(
+        &mut self,
+        ids: &[i64],
+    ) -> Result<Vec<Known>, PublishError> {
+        let sql = "SELECT id, page, current, got FROM questions
+             WHERE id IN (SELECT value FROM json_each(?1))";
+        self.rows(sql, text(&ids)?).await
+    }
+
+    /// Ids of the items with a list of this family that had one of `items` in it.
+    pub(super) async fn currents_showing(
+        &mut self,
+        family: i64,
+        items: &BTreeSet<String>,
+    ) -> Result<Vec<String>, PublishError> {
+        let sql = "SELECT DISTINCT q.current FROM json_each(?1 ->> 1) v
+             CROSS JOIN shows s ON s.item = v.value
+             CROSS JOIN asks a ON a.path = s.path
+             CROSS JOIN questions q ON q.id = a.question
+             WHERE q.family = ?1 ->> 0 AND q.current IS NOT NULL LIMIT 100";
+        self.words(sql, text(&(family, text(items)?))?).await
+    }
+
+    /// Titles of the pages at these paths. Not of items.
+    pub(super) async fn titles(
+        &mut self,
+        paths: &BTreeSet<String>,
+    ) -> Result<Vec<(String, String)>, PublishError> {
+        let sql = "SELECT path, title FROM pages
+             WHERE path IN (SELECT value FROM json_each(?1)) AND nr = 1 AND title IS NOT NULL";
+        self.rows(sql, text(paths)?).await
+    }
+
+    /// Where these old addresses lead.
+    pub(super) async fn moved(
+        &mut self,
+        sources: &[String],
+    ) -> Result<HashMap<String, String>, PublishError> {
+        let sql = "SELECT source, leads FROM moved
+             WHERE source IN (SELECT value FROM json_each(?1))";
+        let rows: Vec<(String, String)> = self.rows(sql, text(&sources)?).await?;
+        Ok(rows.into_iter().collect())
+    }
+
+    /// Whether an old address leads to one of these paths.
+    pub(super) async fn is_led_to(&mut self, paths: &[&String]) -> Result<bool, PublishError> {
+        let sql = "SELECT source FROM moved
+             WHERE leads IN (SELECT value FROM json_each(?1)) LIMIT 1";
+        Ok(!self.words(sql, text(&paths)?).await?.is_empty())
+    }
+
+    /// What the pages need from elsewhere, each once, without these pages.
+    pub(super) async fn outside(
+        &mut self,
+        but: impl Iterator<Item = &String>,
+    ) -> Result<Vec<Outside>, PublishError> {
+        let but: Vec<&String> = but.collect();
+        let sql = "SELECT DISTINCT outside FROM pages WHERE outside IS NOT NULL
+             AND path NOT IN (SELECT value FROM json_each(?1))";
+        let all = self.words(sql, text(&but)?).await?;
+        all.iter().map(|own| value(own)).collect()
+    }
+
+    pub(super) async fn media(&mut self, names: &[&str]) -> Result<Copies, PublishError> {
+        let sql = "SELECT name, copied FROM media
+             WHERE name IN (SELECT value FROM json_each(?1))";
+        Ok(self.pairs(sql, names).await?.into_iter().collect())
+    }
+
+    pub(super) async fn others(
+        &mut self,
+        names: &[String],
+    ) -> Result<HashMap<String, (String, Stamp)>, PublishError> {
+        let sql = "SELECT rel, json_array(hash, json(stamp)) FROM others
+             WHERE rel IN (SELECT value FROM json_each(?1))";
+        self.pairs(sql, names).await
+    }
+
+    pub(super) async fn packed(
+        &mut self,
+        names: &[String],
+    ) -> Result<HashMap<String, Stamp>, PublishError> {
+        let sql = "SELECT rel, stamp FROM packed
+             WHERE rel IN (SELECT value FROM json_each(?1))";
+        self.pairs(sql, names).await
+    }
+
+    /// Files of the library that these items ask for, and no other item.
+    pub(super) async fn brought_only_by(
+        &mut self,
+        items: &[impl Serialize],
+    ) -> Result<Vec<String>, PublishError> {
+        let sql = "SELECT DISTINCT media FROM brings b
+             WHERE item IN (SELECT value FROM json_each(?1))
+               AND NOT EXISTS (SELECT 1 FROM brings o WHERE o.media = b.media
+                               AND o.item NOT IN (SELECT value FROM json_each(?1)))";
+        self.words(sql, text(&items)?).await
+    }
+
+    /// How many pages the sitemap has.
+    pub(super) async fn mapped(&mut self) -> Result<usize, PublishError> {
+        let all = sqlx::query_scalar::<_, i64>("SELECT count(*) FROM maps");
+        let all = all.fetch_one(&mut self.0).await.map_err(failed)?;
+        Ok(usize::try_from(all).unwrap_or(usize::MAX))
+    }
+
+    /// What the sitemap says of all pages, those of these collections one after
+    /// the other.
+    pub(super) async fn sitemap(&mut self, places: &[String]) -> Result<String, PublishError> {
+        let mut all = String::new();
+        for place in places {
+            let own = "SELECT group_concat(map, '' ORDER BY path) FROM maps WHERE place = ?";
+            let own = sqlx::query_scalar::<_, Option<String>>(own).bind(place);
+            let own = own.fetch_one(&mut self.0).await.map_err(failed)?;
+            all.push_str(&own.unwrap_or_default());
+        }
+        Ok(all)
+    }
+}
+
+/// Pages that are new or different, with what they show, and those that went.
+async fn write_pages(conn: &mut SqliteConnection, cache: &Cache) -> Result<(), PublishError> {
+    let (mut pages, gone) = cache.pages.news();
+    if pages.is_empty() && gone.is_empty() {
+        return Ok(());
+    }
+    pages.sort_unstable_by_key(|(path, _)| *path);
+    if cache.stored {
+        let away: Vec<&str> = pages.iter().map(|(path, _)| *path).chain(gone).collect();
+        for part in away.chunks(PART) {
+            let part = text(&part)?;
+            for sql in [
+                "DELETE FROM shows WHERE path IN (SELECT value FROM json_each(?))",
+                "DELETE FROM asks WHERE path IN (SELECT value FROM json_each(?))",
+                "DELETE FROM maps WHERE path IN (SELECT value FROM json_each(?))",
+                "DELETE FROM pages WHERE path IN (SELECT value FROM json_each(?))",
+            ] {
+                run(conn, sql, &part).await?;
+            }
+        }
+    }
+    for part in pages.chunks(PART) {
+        let rows = super::parallel(part, |(path, page)| {
+            let beside = page.beside.as_deref();
+            let outside = &page.meta.outside;
+            let outside = (*outside != Default::default()).then(|| text(outside));
+            Ok::<_, PublishError>(json!([
+                path,
+                beside.map_or("", |b| &b.first),
+                beside.map_or(1, |b| b.nr),
+                beside.map_or("", |b| &b.owner),
+                beside.and_then(|b| b.title.as_ref()),
+                outside.transpose()?,
+                text(page)?,
+            ]))
+        });
+        let rows: Vec<Value> = rows.into_iter().collect::<Result<_, _>>()?;
+        let sql = "INSERT INTO pages (path, first, nr, owner, title, outside, entry)
+             SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3, value ->> 4,
+                    value ->> 5, value ->> 6 FROM json_each(?)";
+        run(conn, sql, &text(&rows)?).await?;
+        let (mut maps, mut shows, mut asks) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut questions, mut families) = (BTreeMap::new(), BTreeMap::new());
+        for (path, page) in part {
+            let Some(beside) = page.beside.as_deref() else {
+                continue;
+            };
+            maps.extend(
+                beside
+                    .map
+                    .iter()
+                    .map(|map| json!([beside.place, path, map])),
+            );
+            shows.extend(beside.shows.iter().map(|item| json!([path, item])));
+            for asked in &beside.asks {
+                asks.push(json!([path, asked.id]));
+                let read = || json!([asked.family, asked.collection, asked.read]);
+                families.entry(asked.family).or_insert_with(read);
+                let own = || json!([asked.id, asked.family, asked.page, asked.current, asked.got]);
+                questions.entry(asked.id).or_insert_with(own);
+            }
+        }
+        let questions: Vec<Value> = questions.into_values().collect();
+        let families: Vec<Value> = families.into_values().collect();
+        for (sql, rows) in [
+            (
+                "INSERT INTO maps (place, path, map)
+                 SELECT value ->> 0, value ->> 1, value ->> 2 FROM json_each(?)",
+                &maps,
+            ),
+            (
+                "INSERT OR IGNORE INTO shows (path, item)
+                 SELECT value ->> 0, value ->> 1 FROM json_each(?)",
+                &shows,
+            ),
+            (
+                "INSERT OR IGNORE INTO asks (path, question)
+                 SELECT value ->> 0, value ->> 1 FROM json_each(?)",
+                &asks,
+            ),
+            (
+                "INSERT OR IGNORE INTO families (id, collection, read)
+                 SELECT value ->> 0, value ->> 1, value ->> 2 FROM json_each(?)",
+                &families,
+            ),
+            (
+                "INSERT INTO questions (id, family, page, current, got)
+                 SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3, value ->> 4
+                 FROM json_each(?) WHERE true
+                 ON CONFLICT (id) DO UPDATE SET got = excluded.got",
+                &questions,
+            ),
+        ] {
+            if !rows.is_empty() {
+                run(conn, sql, &text(rows)?).await?;
+            }
+        }
+    }
+    if !cache.part && cache.stored {
+        for sql in [
+            "DELETE FROM questions WHERE id NOT IN (SELECT question FROM asks) AND ? IS NOT NULL",
+            "DELETE FROM families WHERE id NOT IN (SELECT family FROM questions) AND ? IS NOT NULL",
+        ] {
+            run(conn, sql, "").await?;
+        }
+    }
+    Ok(())
+}
+
+/// The files besides the pages.
+async fn write_files(conn: &mut SqliteConnection, cache: &Cache) -> Result<(), PublishError> {
+    let (new, gone) = cache.others.news();
+    let new: Vec<Value> = new
+        .into_iter()
+        .map(|(rel, (hash, stamp))| Ok(json!([rel, hash, text(stamp)?])))
+        .collect::<Result<_, PublishError>>()?;
+    let sql = "INSERT OR REPLACE INTO others (rel, hash, stamp)
+         SELECT value ->> 0, value ->> 1, value ->> 2 FROM json_each(?)";
+    run(conn, sql, &text(&new)?).await?;
+    let sql = "DELETE FROM others WHERE rel IN (SELECT value FROM json_each(?))";
+    run(conn, sql, &text(&gone)?).await?;
+
+    let (new, gone) = cache.packed.news();
+    let new: Vec<Value> = new
+        .into_iter()
+        .map(|(rel, stamp)| Ok(json!([rel, text(stamp)?])))
+        .collect::<Result<_, PublishError>>()?;
+    let sql = "INSERT OR REPLACE INTO packed (rel, stamp)
+         SELECT value ->> 0, value ->> 1 FROM json_each(?)";
+    run(conn, sql, &text(&new)?).await?;
+    let sql = "DELETE FROM packed WHERE rel IN (SELECT value FROM json_each(?))";
+    run(conn, sql, &text(&gone)?).await?;
+
+    let media: Vec<Value> = (cache.media.iter())
+        .map(|(name, copied)| Ok(json!([name, text(copied)?])))
+        .collect::<Result<_, PublishError>>()?;
+    let sql = "INSERT INTO media (name, copied)
+         SELECT value ->> 0, value ->> 1 FROM json_each(?) WHERE true
+         ON CONFLICT (name) DO UPDATE SET copied = excluded.copied
+         WHERE copied <> excluded.copied";
+    run(conn, sql, &text(&media)?).await?;
+    if !cache.part {
+        let names: Vec<&String> = cache.media.keys().collect();
+        let sql = "DELETE FROM media WHERE name NOT IN (SELECT value FROM json_each(?))";
+        run(conn, sql, &text(&names)?).await?;
+    }
+    Ok(())
+}
+
+async fn run(
+    conn: &mut SqliteConnection,
+    sql: &'static str,
+    arg: &str,
+) -> Result<(), PublishError> {
+    let done = sqlx::query(sql).bind(arg).execute(conn).await;
+    done.map(drop).map_err(failed)
+}

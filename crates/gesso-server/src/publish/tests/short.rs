@@ -1,0 +1,455 @@
+//! Publishes of a few changes one after the other, as in a running server: each
+//! looks at a part of the site only, and leaves what a build from nothing makes.
+
+use super::any_order::Lab;
+use super::items::{list, node, page_of, Blog};
+use super::*;
+use crate::publish::build::publish_in_steps;
+use crate::publish::steps::Steps;
+use gesso_core::content::Item;
+use serde_json::Value;
+use std::sync::mpsc;
+
+fn put(key: &str, value: Value) -> impl FnOnce(&mut Item) {
+    let key = key.to_owned();
+    move |item| drop(item.data.insert(key, value))
+}
+
+fn heading(collection: &str) -> Value {
+    let id = format!("{collection}-h");
+    node(
+        &id,
+        "heading",
+        json!({ "collection": collection, "field": "$title" }),
+    )
+}
+
+/// A blog with lists of every kind that the short way knows: over pages, the
+/// newest and the oldest, by title, those next to a post, and those of a person.
+async fn blog(posts: usize) -> Blog {
+    let mut blog = Blog::new(posts).await;
+    let site = blog.env.f.site_id.clone();
+    blog.env
+        .sql(
+            "UPDATE sites SET settings_json = '{\"base_url\":\"https://acme.test\"}' WHERE id = ?",
+            &site,
+        )
+        .await;
+    let author = json!({ "collection": "articles", "field": "author",
+        "props": { "href": "author.$url" } });
+    let post = page_of(&[
+        heading("articles"),
+        node("a", "link", author),
+        node(
+            "c",
+            "image",
+            json!({ "collection": "articles", "field": "cover" }),
+        ),
+        node(
+            "b",
+            "rich-text",
+            json!({ "collection": "articles", "field": "body" }),
+        ),
+        list("near", "articles", json!({ "near": true, "limit": 2 })),
+    ]);
+    blog.template(&blog.posts, post).await;
+    let of_them = |field: &str| {
+        json!({ "per_page": 2,
+            "filter": [{ "field": field, "op": "contains", "value": "$current" }] })
+    };
+    let person = page_of(&[
+        heading("people"),
+        list("mine", "articles", of_them("author")),
+    ]);
+    blog.template(&blog.people, person).await;
+    let sort = |field: &str, dir: &str| json!([{ "field": field, "dir": dir }]);
+    let archive = page_of(&[
+        list(
+            "old",
+            "articles",
+            json!({ "limit": 3, "sort": sort("$published_at", "asc") }),
+        ),
+        list(
+            "title",
+            "articles",
+            json!({ "per_page": 4, "sort": sort("$title", "asc") }),
+        ),
+        list(
+            "by",
+            "articles",
+            json!({ "limit": 4, "sort": sort("author", "desc") }),
+        ),
+    ]);
+    let archive = fixture::page(&blog.env.pool, &site, "archive", "Archive", archive).await;
+    published::publish_page(&blog.env.pool, &archive)
+        .await
+        .unwrap();
+    blog.env.check("first").await;
+    blog.env.trusted = true;
+    blog
+}
+
+async fn date(blog: &Blog, id: &str, day: i64) {
+    sqlx::query("UPDATE items SET first_published_at = ? WHERE id = ?")
+        .bind(1_700_000_000_000 + 86_400_000 * day + 7)
+        .bind(id)
+        .execute(&blog.env.pool)
+        .await
+        .unwrap();
+}
+
+async fn unpublish(blog: &Blog, id: &str) {
+    let mut conn = blog.env.pool.acquire().await.unwrap();
+    published::unpublish_in(&mut conn, &Target::item(id))
+        .await
+        .unwrap();
+}
+
+/// What a publish of a small change is, and that it was one.
+async fn small(blog: &mut Blog, what: &str) -> PublishReport {
+    let before = blog.env.short;
+    let report = blog.env.check(what).await;
+    assert_eq!(blog.env.short, before + 1, "{what}: looked at everything");
+    report
+}
+
+#[tokio::test]
+async fn small_publishes_one_after_the_other_are_a_full_build() {
+    let mut blog = blog(14).await;
+    assert!(!small(&mut blog, "nothing").await.changed);
+
+    blog.post(14).await;
+    let new = small(&mut blog, "a new post").await;
+    assert!(new.changed && new.rendered < 14, "{}", new.rendered);
+    assert!(blog.read("blog/feed.xml").contains("Post 14"));
+    assert!(blog.read("sitemap.xml").contains("/blog/post-14/"));
+
+    let id = blog.id(&blog.posts, "post-14").await;
+    blog.edit(&id, put("title", json!("Zebra")), true).await;
+    small(&mut blog, "another title").await;
+    assert!(blog.read("news/index.html").contains("Zebra"));
+    blog.edit(&id, put("body", json!("<p>Only on its page</p>")), true)
+        .await;
+    // Its own page, and nothing else shows the text.
+    assert!(small(&mut blog, "another text").await.rendered < 9);
+    assert!(!blog.env.publish(&blog.env.live(), true).await.changed);
+
+    let old = blog.id(&blog.posts, "post-2").await;
+    blog.edit(&old, put("title", json!("An old one")), true)
+        .await;
+    small(&mut blog, "an old post").await;
+    let ann = json!(blog.id(&blog.people, "ann").await);
+    let bob = json!(blog.id(&blog.people, "bob").await);
+    blog.edit(&old, put("author", bob), true).await;
+    small(&mut blog, "of somebody else").await;
+    blog.edit(&old, put("author", Value::Null), true).await;
+    small(&mut blog, "of nobody").await;
+    blog.edit(&old, put("author", ann), true).await;
+    small(&mut blog, "and back").await;
+    date(&blog, &old, 9).await;
+    small(&mut blog, "it moves up in the lists").await;
+    date(&blog, &old, 90).await;
+    small(&mut blog, "to the top").await;
+    date(&blog, &old, 1).await;
+    small(&mut blog, "and down").await;
+
+    // Several at once, one of them in the middle.
+    for (n, day) in [(20, 20), (21, 5), (22, 22)] {
+        let id = blog.post(n).await;
+        date(&blog, &id, day).await;
+    }
+    blog.edit(&id, put("cover", json!("a".repeat(64))), true)
+        .await;
+    small(&mut blog, "three posts and a picture").await;
+    for slug in ["post-22", "post-7", "post-0"] {
+        let id = blog.id(&blog.posts, slug).await;
+        unpublish(&blog, &id).await;
+        small(&mut blog, slug).await;
+        assert!(!blog.has(&format!("blog/{slug}/index.html")), "{slug}");
+    }
+    let back = blog.id(&blog.posts, "post-7").await;
+    published::publish_item(&blog.env.pool, &back)
+        .await
+        .unwrap();
+    small(&mut blog, "one is back").await;
+
+    let cat = json!({ "title": "Cat" });
+    let cat = blog.add(&blog.people, "cat", cat).await;
+    small(&mut blog, "somebody new").await;
+    blog.edit(&back, put("author", json!(cat)), true).await;
+    small(&mut blog, "with a first post").await;
+    assert!(blog.read("people/cat/index.html").contains("Post 7"));
+    blog.edit(&cat, put("title", json!("Catherine")), true)
+        .await;
+    small(&mut blog, "who has another name").await;
+    assert!(blog.read("blog/post-7/index.html").contains("Catherine"));
+
+    // A page of its own among them.
+    let about = blog.env.f.about_id.clone();
+    let words = json!({ "id": "w", "kind": "text", "props": { "text": "New words" } });
+    blog.design(&about, page_of(&[words])).await;
+    let title = "UPDATE pages SET title = published_title WHERE id = ?";
+    blog.env.sql(title, &about).await;
+    blog.env.check("a page").await;
+    blog.env.is_whole("at the end").await;
+}
+
+/// Lists over many pages about somebody: whoever changes a post is not asked
+/// for all of them.
+#[tokio::test]
+async fn a_long_list_about_somebody_is_a_full_build() {
+    let mut blog = blog(40).await;
+    let mut people = Vec::new();
+    for slug in ["ann", "bob"] {
+        people.push(json!(blog.id(&blog.people, slug).await));
+    }
+    let mut dice = 20_261_230_u64;
+    let mut dice = move |sides: usize| {
+        dice ^= dice << 13;
+        dice ^= dice >> 7;
+        dice ^= dice << 17;
+        dice as usize % sides
+    };
+    for step in 0..50 {
+        let id = blog.id(&blog.posts, &format!("post-{}", dice(40))).await;
+        let what = match dice(5) {
+            0 => {
+                blog.post(40 + step).await;
+                "a new post"
+            }
+            1 => {
+                let title = json!(format!("Title {step}"));
+                blog.edit(&id, put("title", title), true).await;
+                "a title"
+            }
+            2 => {
+                date(&blog, &id, dice(60) as i64).await;
+                "a date"
+            }
+            both => {
+                blog.edit(&id, put("author", people[dice(2)].clone()), true)
+                    .await;
+                if both == 3 {
+                    date(&blog, &id, dice(60) as i64).await;
+                }
+                "an author"
+            }
+        };
+        let report = small(&mut blog, &format!("{step}: {what}")).await;
+        assert!(report.rendered <= 50, "{step}: {what} {}", report.rendered);
+    }
+}
+
+/// What a small publish cannot know leads to a look at everything.
+#[tokio::test]
+async fn what_is_not_certain_is_looked_at_as_a_whole() {
+    let mut blog = blog(6).await;
+    async fn whole(blog: &mut Blog, what: &str) {
+        let before = blog.env.short;
+        blog.env.check(what).await;
+        assert_eq!(blog.env.short, before, "{what}");
+        blog.post(100 + blog.env.short).await;
+        small(blog, "and the next one").await;
+    }
+    let id = blog.id(&blog.posts, "post-3").await;
+    blog.edit(&id, |item| item.slug = "moved".into(), true)
+        .await;
+    whole(&mut blog, "another address").await;
+    assert!(blog.read("blog/post-3/index.html").contains("/blog/moved/"));
+    unpublish(&blog, &id).await;
+    whole(&mut blog, "an old address leads to it").await;
+    let back = published::publish_item(&blog.env.pool, &id).await;
+    back.unwrap();
+    whole(&mut blog, "and again").await;
+    let alt = "UPDATE media SET alt = 'Another' WHERE id = ?";
+    blog.env.sql(alt, &"a".repeat(64)).await;
+    whole(&mut blog, "a picture").await;
+    let site = blog.env.f.site_id.clone();
+    let name = "UPDATE sites SET name = 'Other' WHERE id = ?";
+    blog.env.sql(name, &site).await;
+    whole(&mut blog, "the name of the site").await;
+    let sort = "UPDATE collections SET settings_json =
+         '{\"feed\":true,\"sort\":[{\"field\":\"$title\",\"dir\":\"asc\"}]}' WHERE id = ?";
+    let posts = blog.posts.id.clone();
+    blog.env.sql(sort, &posts).await;
+    whole(&mut blog, "the order of a collection").await;
+    // Another file in the place of what was remembered.
+    let cache = out_dir::cache_file(&blog.env.live()).unwrap();
+    fs::write(&cache, "not a database").unwrap();
+    whole(&mut blog, "a damaged store").await;
+}
+
+/// On a large site whoever publishes does not wait for the sitemap.
+#[tokio::test]
+async fn the_sitemap_of_a_large_site_follows_after_the_answer() {
+    let mut blog = blog(20).await;
+    small(&mut blog, "nothing").await;
+    blog.post(20).await;
+    let live = blog.env.live();
+    let (tell, told) = mpsc::channel();
+    let root = live.clone();
+    let steps = Steps {
+        trusted: true,
+        online: Some(Box::new(move |report| {
+            let read = |rel: &str| fs::read_to_string(root.join(rel)).unwrap();
+            let there = [
+                "blog/post-20/index.html",
+                "blog/index.html",
+                "blog/feed.xml",
+            ]
+            .map(|rel| read(rel).contains("Post 20"));
+            let begun = out_dir::is_unfinished(&root);
+            tell.send((report, there, begun, read("sitemap.xml")))
+                .unwrap();
+        })),
+        ..Steps::default()
+    };
+    let mut req = request(&live, &blog.env.tmp.path().join("data"));
+    req.base_url = None;
+    req.media_dir = Some(blog.env.media_dir.clone());
+    req.incremental = true;
+    let done = publish_in_steps(&blog.env.pool, req, steps).await.unwrap();
+    assert!(done.left.is_none() && done.report.files.is_empty());
+    let (first, there, begun, map) = told.recv().unwrap();
+    assert!(first.changed && first.site_id == blog.env.f.site_id);
+    assert_eq!((there, begun), ([true; 3], true));
+    assert!(!map.contains("post-20"));
+    assert!(blog.read("sitemap.xml").contains("post-20"));
+    assert!(!out_dir::is_unfinished(&live));
+    blog.env.is_whole("after it").await;
+}
+
+/// Publish a change of one text, and say whether that was a small publish.
+async fn is_small(lab: &mut Lab, id: &str, text: &str) -> bool {
+    lab.set(id, "body", json!(format!("<p>{text}</p>"))).await;
+    let before = lab.blog.env.short;
+    lab.check(text).await;
+    lab.blog.env.short > before
+}
+
+#[tokio::test]
+async fn a_feed_does_not_take_an_old_post_for_one_that_is_not_to_be_found() {
+    let mut lab = Lab::new(56).await;
+    let new = lab.blog.id(&lab.blog.posts, "post-54").await;
+    let hide = |item: &mut Item| drop(item.seo.insert("noindex".into(), json!(true)));
+    lab.blog.edit(&new, hide, true).await;
+    lab.check("one of the newest asks not to be found").await;
+    let old = lab.blog.id(&lab.blog.posts, "post-0").await;
+    assert!(is_small(&mut lab, &old, "a word in the oldest").await);
+    let feed = lab.blog.read("blog/feed.json");
+    assert!(feed.contains("/blog/post-5/") && !feed.contains("/blog/post-0/"));
+}
+
+/// Two have the same picture, one of them on no page. First that one gives it
+/// back, in a build of everything that finds no page to make.
+#[tokio::test]
+async fn a_picture_that_nobody_has_any_more_goes_offline() {
+    let mut lab = Lab::new(6).await;
+    let picture = "c".repeat(64);
+    let hidden = json!({ "title": "Hidden", "cover": picture });
+    let hidden = lab.blog.add(&lab.hidden, "hidden", hidden).await;
+    let post = lab.blog.id(&lab.blog.posts, "post-3").await;
+    lab.set(&post, "cover", json!(picture)).await;
+    lab.check("both have it").await;
+    lab.blog.env.trusted = false;
+    lab.set(&hidden, "cover", Value::Null).await;
+    assert!(!lab.check("one gives it back").await.changed);
+    lab.blog.env.trusted = true;
+    lab.set(&post, "cover", Value::Null).await;
+    lab.check("the other one as well").await;
+    assert!(!lab.blog.has(&format!("media/{picture}.jpg")));
+}
+
+#[tokio::test]
+async fn after_a_time_with_another_language_publishes_are_small_again() {
+    let mut lab = Lab::new(6).await;
+    let post = lab.blog.id(&lab.blog.posts, "post-3").await;
+    let site = lab.blog.env.f.site_id.clone();
+    for (settings, small) in [
+        (
+            r#"{"base_url":"https://acme.test","languages":["pt-BR"]}"#,
+            false,
+        ),
+        (r#"{"base_url":"https://acme.test"}"#, true),
+    ] {
+        let set = sqlx::query("UPDATE sites SET settings_json = ? WHERE id = ?");
+        let set = set.bind(settings).bind(&site);
+        set.execute(&lab.blog.env.pool).await.unwrap();
+        lab.check(settings).await;
+        assert_eq!(is_small(&mut lab, &post, settings).await, small);
+    }
+}
+
+#[tokio::test]
+async fn a_post_that_names_one_that_is_offline_is_a_small_publish() {
+    let mut lab = Lab::new(6).await;
+    let post = lab.blog.id(&lab.blog.posts, "post-3").await;
+    let author = lab.blog.id(&lab.blog.people, "ann").await;
+    lab.set(&post, "author", json!(author)).await;
+    lab.check("it names somebody").await;
+    unpublish(&lab.blog, &author).await;
+    lab.check("who goes offline").await;
+    for text in ["one", "two"] {
+        assert!(is_small(&mut lab, &post, text).await, "{text}");
+    }
+}
+
+/// Publish as the server does when it knows the folder.
+async fn publish(blog: &Blog) -> PublishReport {
+    let live = blog.env.live();
+    let steps = Steps {
+        trusted: true,
+        ..Steps::default()
+    };
+    let mut req = request(&live, &blog.env.tmp.path().join("data"));
+    req.base_url = None;
+    req.media_dir = Some(blog.env.media_dir.clone());
+    req.incremental = true;
+    let done = Box::pin(publish_in_steps(&blog.env.pool, req, steps)).await;
+    done.unwrap().report
+}
+
+/// The store can be opened, and a part of it is not readable.
+#[tokio::test]
+async fn a_store_that_is_broken_inside_is_not_in_the_way() {
+    const PAGE: usize = 4096;
+    let mut lab = Lab::new(14).await;
+    let post = lab.blog.id(&lab.blog.posts, "post-3").await;
+    let cache = out_dir::cache_file(&lab.blog.env.live()).unwrap();
+    for part in 1..8 {
+        let mut bytes = fs::read(&cache).unwrap();
+        let pages = bytes.len() / PAGE;
+        bytes[pages * part / 8 * PAGE..pages * (part + 1) / 8 * PAGE].fill(0x5A);
+        fs::write(&cache, &bytes).unwrap();
+        lab.set(&post, "title", json!(format!("Title {part}")))
+            .await;
+        publish(&lab.blog).await;
+        let page = lab.blog.read("blog/post-3/index.html");
+        assert!(page.contains(&format!("Title {part}")), "{part}");
+        // Another store is there, or this one is as good as another one.
+        lab.blog.env.check(&format!("part {part}")).await;
+        fs::remove_file(&cache).unwrap();
+        publish(&lab.blog).await;
+        assert!(is_small(&mut lab, &post, &format!("after {part}")).await);
+    }
+}
+
+/// The power went off after the last publish. All files are there, but the one
+/// that says which build it is, is from before.
+#[tokio::test]
+async fn the_folder_says_which_build_it_is_after_a_power_cut() {
+    let mut lab = Lab::new(6).await;
+    let live = lab.blog.env.live();
+    let manifest = live.join(out_dir::MANIFEST);
+    let old = fs::read(&manifest).unwrap();
+    let post = lab.blog.id(&lab.blog.posts, "post-3").await;
+    assert!(is_small(&mut lab, &post, "again").await);
+    let new = fs::read(&manifest).unwrap();
+    assert!(old != new);
+    fs::write(&manifest, &old).unwrap();
+    out_dir::begin(&live).unwrap();
+    publish(&lab.blog).await;
+    assert!(fs::read(&manifest).unwrap() == new);
+    assert!(!out_dir::is_unfinished(&live));
+    assert!(is_small(&mut lab, &post, "and again").await);
+}

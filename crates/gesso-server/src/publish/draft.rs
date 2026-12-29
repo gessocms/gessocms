@@ -367,6 +367,7 @@ impl Draft {
             all_drafts,
             out: Some(&state.public_dir),
             near: Some(Nearby::new(&facts.site, all_drafts, row.as_deref()).from(path.as_deref())),
+            part: None,
             instead,
         };
         let site = Site::load(pool, site, &[], &templates, ask)

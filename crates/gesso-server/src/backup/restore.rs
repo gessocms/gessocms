@@ -235,6 +235,9 @@ pub async fn restore(
         fs::create_dir_all(&dest)?;
         datadir::restrict_dir(&dest)?;
     }
+    // If this ends here, the next start looks at the whole site, as it does
+    // after every restore.
+    crate::publish::forget(config)?;
     let result = locked(&dest, &config.data_dir, &database, archive, kind, confirm).await;
     if created && !matches!(result, Ok(Some(_))) {
         // Nothing of value can be in a directory made a moment ago.

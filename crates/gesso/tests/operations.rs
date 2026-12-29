@@ -240,12 +240,49 @@ async fn a_current_public_folder_is_not_built_again() {
 
     fs::remove_file(data.join("public/robots.txt")).unwrap();
     let repaired = Server::start(tmp.path(), &args);
-    assert!(
-        repaired.log().contains("files are missing"),
-        "{}",
-        repaired.log()
-    );
-    assert_eq!(repaired.get("/robots.txt").0, 200);
+    // Visitors had the pages before somebody looked at every file.
+    let started = Instant::now();
+    while repaired.get("/robots.txt").0 != 200
+        || !repaired.log().contains("rendered=0 changed=true")
+    {
+        let log = repaired.log();
+        assert!(started.elapsed() < Duration::from_secs(30), "{log}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// While something else holds the folder, nobody can look whether it is up to
+/// date. Visitors get it at once when the database says so, and only then.
+#[tokio::test]
+async fn visitors_do_not_wait_for_the_look_at_a_current_site() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    let args = ["--data-dir", data.to_str().unwrap()];
+    published_site(&data).await.close().await;
+    drop(Server::start(tmp.path(), &args));
+
+    let hold = || {
+        let lock = fs::File::create(data.join(".public.gesso-lock")).unwrap();
+        lock.lock().unwrap();
+        lock
+    };
+    let held = hold();
+    let started = Instant::now();
+    let server = Server::start(tmp.path(), &args);
+    assert!(server.get("/").1.contains("First title"));
+    // A look would have waited half a minute for the folder.
+    assert!(started.elapsed() < Duration::from_secs(20));
+    drop((server, held));
+
+    rename_page(&data, "Second title").await;
+    let held = hold();
+    let wait = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(1));
+        drop(held);
+    });
+    let server = Server::start(tmp.path(), &args);
+    assert!(server.get("/").1.contains("Second title"));
+    wait.join().unwrap();
 }
 
 /// Every file below `dir` and what is in it.
@@ -1216,4 +1253,50 @@ async fn many_pages_at_once_that_are_cut_off_are_each_whole() {
     let made = run(&["publish", args[0], args[1], "--out", copy.to_str().unwrap()]);
     assert!(made.status.success(), "{}", stderr(&made));
     assert!(contents(&data.join("public")) == contents(&copy));
+}
+
+/// The day on which a page ends came while the server was off, and the look at
+/// the files takes long after the start.
+#[tokio::test]
+async fn what_ended_while_the_server_was_off_is_not_shown_again() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    let args = ["--data-dir", data.to_str().unwrap()];
+    let pool = published_site(&data).await;
+    for sql in [
+        "INSERT INTO pages (id, site_id, slug, title, tree_json, seo_json, updated_at, published_slug,
+                            published_title, published_tree_json, published_seo_json, published_at)
+         SELECT '01MAFBXSMBHPK0093D2EP00001', site_id, 'offer', 'Offer', tree_json, '{}', 0,
+                'offer', 'Offer', tree_json, '{}', 1 FROM pages LIMIT 1",
+        "INSERT INTO users (id, name, role, created_at) VALUES ('01MAFBXSMBHPK0093D2ET2C9RK', 'Ada', 'owner', 0)",
+    ] {
+        sqlx::query(sql).execute(&pool).await.unwrap();
+    }
+    pool.close().await;
+    let server = Server::start(tmp.path(), &args);
+    assert_eq!(server.get("/offer").0, 200);
+    drop(server);
+
+    let pool = open(&data).await;
+    let ended = "INSERT INTO end_dates (target_kind, target_id, actor, end_at, due_at, bypass)
+         VALUES ('page', '01MAFBXSMBHPK0093D2EP00001', '01MAFBXSMBHPK0093D2ET2C9RK',
+                  '2024-01-01T00:00:00.000Z', 1704067200000, 1)";
+    sqlx::query(ended).execute(&pool).await.unwrap();
+    pool.close().await;
+    let lock = fs::File::create(data.join(".public.gesso-lock")).unwrap();
+    lock.lock().unwrap();
+    let held = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(3));
+        drop(lock);
+    });
+    let server = Server::start(tmp.path(), &args);
+    assert_eq!(server.get("/offer").0, 404, "{}", server.log());
+    held.join().unwrap();
+    drop(server);
+
+    // Nothing is due any more, and nobody waits for the look.
+    let lock = fs::File::create(data.join(".public.gesso-lock")).unwrap();
+    lock.lock().unwrap();
+    let server = Server::start(tmp.path(), &args);
+    assert_eq!(server.get("/offer").0, 404, "{}", server.log());
 }

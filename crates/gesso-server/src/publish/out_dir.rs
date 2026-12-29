@@ -26,6 +26,7 @@
 //!   the last complete one wrote ([`survey`]).
 
 use super::PublishError;
+use gesso_db::live_log::Seen;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Write;
@@ -249,6 +250,44 @@ pub(crate) fn end(root: &Path) -> Result<(), PublishError> {
 /// A publish began to change `root` and has not come to its end.
 pub(crate) fn is_unfinished(root: &Path) -> bool {
     beside(root, "unfinished").is_ok_and(|mark| fs::symlink_metadata(mark).is_ok())
+}
+
+/// What the database had last when `root` was brought up to date, and when
+/// something for a location begins or ends after that.
+pub(crate) fn read_seen(root: &Path) -> Option<(Seen, Option<i64>)> {
+    let text = fs::read_to_string(beside(root, "seen").ok()?).ok()?;
+    let (seen, due) = match text.split_once('\n') {
+        Some((seen, due)) => (seen, Some(due.parse().ok()?)),
+        None => (text.as_str(), None),
+    };
+    Some((Seen::parse(seen)?, due))
+}
+
+/// Write it down, or forget it. Losing it only costs time at the next start.
+pub(crate) fn write_seen(
+    root: &Path,
+    seen: Option<&Seen>,
+    due: Option<i64>,
+) -> std::io::Result<()> {
+    let Ok(file) = beside(root, "seen") else {
+        return Ok(());
+    };
+    let Some(seen) = seen else {
+        return match fs::remove_file(file) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        };
+    };
+    let mut text = seen.text();
+    if let Some(due) = due {
+        text = format!("{text}\n{due}");
+    }
+    if fs::read_to_string(&file).is_ok_and(|before| before == text) {
+        return Ok(());
+    }
+    let new = file.with_extension("gesso-seen-new");
+    fs::write(&new, text)?;
+    fs::rename(new, file)
 }
 
 /// Remove the second copy of the site that Gesso kept until version 0.1.
@@ -643,7 +682,10 @@ pub(crate) struct Manifest {
     /// site can be told to be the same. Empty when an older Gesso wrote it.
     #[serde(default)]
     pub build: String,
-    pub files: Vec<String>,
+    /// Always empty: what is there is what the folder holds. Older versions want
+    /// it to be here.
+    #[serde(default)]
+    files: Vec<String>,
 }
 
 /// The manifest of an earlier publish, or `None` when `dir` has none.
@@ -651,12 +693,12 @@ pub(crate) fn read_manifest(dir: &Path) -> Option<Manifest> {
     serde_json::from_slice(&fs::read(dir.join(MANIFEST)).ok()?).ok()
 }
 
-/// Record what this publish wrote. Marks the folder as gesso's.
-pub(crate) fn write_manifest(dir: &Path, build: &str, files: &[&str]) -> Result<(), PublishError> {
+/// Record which site this is. Marks the folder as gesso's.
+pub(crate) fn write_manifest(dir: &Path, build: &str) -> Result<(), PublishError> {
     let body = serde_json::to_vec_pretty(&Manifest {
         version: 1,
         build: build.to_owned(),
-        files: files.iter().map(|file| (*file).to_owned()).collect(),
+        files: Vec::new(),
     })
     .map_err(|e| PublishError::OutDir(format!("manifest: {e}")))?;
     write_new(&dir.join(MANIFEST), &body)

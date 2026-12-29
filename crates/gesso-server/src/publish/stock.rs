@@ -15,7 +15,7 @@ use gesso_core::content::{
     Dir, FieldType, Filter, FilterOp, ListConfig, Shape, SortKey, MAX_LIST_ITEMS,
 };
 use gesso_core::zone::Zone;
-use gesso_db::glance::{self, Date, Speaks, Stretch, Version, Which};
+use gesso_db::glance::{self, Date, Linked, Speaks, Stretch, Version, Which};
 use gesso_db::published::PublishedItem;
 use gesso_db::DbError;
 use gesso_render::{
@@ -23,9 +23,9 @@ use gesso_render::{
 };
 use sqlx::pool::PoolConnection;
 use sqlx::{Sqlite, SqlitePool};
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// Items that are looked at first when a filter goes through them in the order
 /// of the list. It ends once there are enough, and else takes more each time.
@@ -66,7 +66,13 @@ pub(super) struct Stock {
     /// Ids that were looked up, also those nothing was found for.
     pub asked: HashSet<String>,
     pub known: Partly,
+    /// How many items visitors see, by the id of the collection and what they
+    /// point at. Lists over pages ask for it again and again.
+    pub counted: Mutex<HashMap<Counted, usize>>,
 }
+
+/// Id of the collection, and the field and the item it has.
+type Counted = (String, Option<(String, String)>);
 
 /// The site around a list.
 pub(super) struct Desk<'a> {
@@ -80,6 +86,30 @@ pub(super) struct Desk<'a> {
 }
 
 impl Stock {
+    /// How many items of the collection with this id visitors see, or only of
+    /// those that point at one.
+    pub(super) async fn live(
+        &self,
+        library: &Library,
+        id: &str,
+        linked: Option<Linked<'_>>,
+    ) -> Result<usize, DbError> {
+        let to = linked.map(|linked| (linked.key.to_owned(), linked.to.to_owned()));
+        let of = (id.to_owned(), to);
+        let counted = || self.counted.lock().unwrap_or_else(PoisonError::into_inner);
+        let known = counted().get(&of).copied();
+        if let Some(known) = known {
+            return Ok(known);
+        }
+        let mut conn = library.conn().await?;
+        let count = match linked {
+            Some(linked) => glance::count_linked(&mut conn, id, linked).await?,
+            None => glance::count(&mut conn, id, Version::Live, None, &[]).await?,
+        };
+        counted().insert(of, count);
+        Ok(count)
+    }
+
     /// Which items the page of a list shows. `current` is the item around it,
     /// with the slug of its collection.
     pub(super) async fn answer(
@@ -137,23 +167,39 @@ impl Stock {
             let count = match read.enough() {
                 Some(_) => None,
                 None => {
-                    let stored = glance::count(
-                        &mut *desk.library.conn().await?,
-                        id,
-                        self.version,
-                        speaks,
-                        &own_ids,
-                    )
-                    .await?;
+                    let whole = speaks.is_none() && own_ids.is_empty();
+                    let stored = match whole && self.version == Version::Live {
+                        true => self.live(desk.library, id, None).await?,
+                        false => {
+                            let mut conn = desk.library.conn().await?;
+                            glance::count(&mut conn, id, self.version, speaks, &own_ids).await?
+                        }
+                    };
                     Some(stored + own.len())
                 }
             };
+            if let Some(count) = count.filter(|_| own_ids.is_empty()) {
+                let (range, total) = read.window(count, sort);
+                let stretch = Stretch {
+                    oldest,
+                    after: None,
+                    skip: range.start,
+                    most: range.len(),
+                };
+                let mut conn = desk.library.conn().await?;
+                let dates = glance::dates(&mut conn, id, self.version, speaks, stretch).await?;
+                return Ok(Answer {
+                    ids: dates.into_iter().map(|date| date.id).collect(),
+                    total,
+                });
+            }
             let last = read
                 .enough()
                 .or(count.map(|count| read.window(count, sort).0.end));
             let stretch = Stretch {
                 oldest,
                 after: None,
+                skip: 0,
                 // Those that are replaced are still among them.
                 most: last.unwrap_or_default() + own_ids.len(),
             };
@@ -179,6 +225,26 @@ impl Stock {
             });
         }
 
+        let linked = linked(shape, &read.list, current.map(|(_, item)| &*item.id));
+        let linked = linked
+            .filter(|_| self.version == Version::Live && tongue.is_none() && self.own.is_empty());
+        if let Some((oldest, linked)) = oldest.zip(linked) {
+            let count = self.live(desk.library, id, Some(linked)).await?;
+            let mut conn = desk.library.conn().await?;
+            let (range, total) = read.window(count, sort);
+            let stretch = Stretch {
+                oldest,
+                after: None,
+                skip: range.start,
+                most: range.len(),
+            };
+            let dates = glance::dates_linked(&mut conn, id, Some(linked), stretch).await?;
+            return Ok(Answer {
+                ids: dates.into_iter().map(|date| date.id).collect(),
+                total,
+            });
+        }
+
         let mut sieve = Sieve::new(self, desk, shape, sort, &read.list, current);
         sieve.tongue.clone_from(&tongue);
         let enough = read.enough().unwrap_or(usize::MAX);
@@ -195,6 +261,7 @@ impl Stock {
                     Stretch {
                         oldest,
                         after: after.as_ref(),
+                        skip: 0,
                         most: size,
                     },
                 ),
@@ -272,6 +339,7 @@ impl Stock {
                 let stretch = Stretch {
                     oldest,
                     after: around.as_ref(),
+                    skip: 0,
                     // Those that are replaced are still among them.
                     most: left + next.own_ids.len(),
                 };
@@ -317,6 +385,25 @@ impl Stock {
         let ids = ids.filter(|id| Some(*id) != own.as_ref() && fits.contains(*id));
         Ok(answer(ids.take(most).cloned().collect()))
     }
+}
+
+/// When a list has what points at the item `current` with one field, and nothing
+/// else decides about it.
+pub(super) fn linked<'a>(
+    shape: &'a Shape,
+    list: &'a ListConfig,
+    current: Option<&'a str>,
+) -> Option<Linked<'a>> {
+    let [only] = list.filter.as_slice() else {
+        return None;
+    };
+    let points = only.value.as_str() == Some(CURRENT)
+        && matches!(only.op, FilterOp::Eq | FilterOp::Contains);
+    let Some(Source::Field(key)) = Source::parse(&only.field) else {
+        return None;
+    };
+    shape.field(key)?.refers_to().filter(|_| points)?;
+    Some(Linked { key, to: current? })
 }
 
 /// What [`Stock::near`] has to know.

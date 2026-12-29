@@ -21,17 +21,17 @@
 //! whole, and the next build finds what is left by comparing the folder with the
 //! cache.
 
-use super::build::{Cache, Other, PageEntry};
+use super::build::{Asked, Beside, BuildId, Cache, Other, PageEntry, Whole};
 use super::lookup::{Named, Said};
 use super::media;
 use super::out_dir::{self, Stamp, Survey};
 use super::precompress::{self, Plain};
-use super::site::{hash, Hashes, Site, Source, What};
+use super::site::{hash, Hashes, Site, Source, Uses, What};
 use super::voices::Resolvers;
 use super::{parallel, PublishError, PublishReport};
 use crate::site::{Info, INFO};
-use gesso_render::{page_path, PageMeta, Resolver};
-use std::collections::HashSet;
+use gesso_render::{page_path, sitemap_entry, PageMeta, Reads, Resolver};
+use std::collections::{BTreeSet, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -69,6 +69,8 @@ pub(super) struct Build<'a> {
     pub max_bytes: Option<u64>,
     /// The new site replaces the folder as a whole.
     pub swap: bool,
+    /// The last change that is in it.
+    pub seen: String,
 }
 
 /// How a build ended.
@@ -134,22 +136,22 @@ pub(super) struct Now {
     pub cache: Cache,
     /// For each source and each of its pages in the folder: a build would make
     /// the same.
-    known: Vec<Vec<bool>>,
+    pub known: Vec<Vec<bool>>,
     pub survey: Survey,
-    staging: Staging,
+    pub staging: Staging,
     /// What the search boxes find the new pages by.
     pub said: Said,
-    rendered: usize,
+    pub rendered: usize,
     /// A file changed.
-    touched: bool,
+    pub touched: bool,
 }
 
 /// A file in the staging folder.
 pub(super) struct Fresh {
-    rel: String,
-    bytes: u64,
+    pub rel: String,
+    pub bytes: u64,
     /// The site has nothing with this name yet.
-    new: bool,
+    pub new: bool,
 }
 
 /// Work for the second step.
@@ -160,7 +162,7 @@ enum Later {
 }
 
 impl Build<'_> {
-    pub(super) fn run(&self, cache: Cache, steps: Steps) -> Result<Done, PublishError> {
+    pub(super) fn run(&self, mut cache: Cache, steps: Steps) -> Result<Done, PublishError> {
         let survey = match self.swap || steps.trusted {
             true => Survey::default(),
             false => out_dir::survey(self.root, &cache.files())?,
@@ -178,6 +180,10 @@ impl Build<'_> {
             if let Some(lookup) = self.lookup_as_it_is(&cache) {
                 let (build, files) = self.build_id(&cache, &others, &lookup);
                 if build == cache.build {
+                    if let Some(path) = self.cache {
+                        self.note_outside(&mut cache, &others);
+                        cache.note(path);
+                    }
                     let report = report(cache.pages.len(), 0, false, files);
                     return Ok(Done { report, left: None });
                 }
@@ -211,24 +217,26 @@ impl Build<'_> {
         let Some(first) = before.pages.get(&source.path) else {
             return Vec::new();
         };
-        let current = source.what.current();
-        let base = self.resolvers.at(&source.path);
-        let still = |entry: &PageEntry| {
-            let seen =
-                |resolver: &Resolver<'_>| self.hashes.digest(&entry.reads, current, resolver);
-            entry.key == source.key
-                && (survey.bad.is_empty() || !survey.bad.contains(&page_file(&entry.meta.slug)))
-                && entry.got == {
-                    let got = self.site.seen(&source.what, base, false, seen);
-                    self.site.with_links(got, &entry.reads.links, &source.path)
-                }
-        };
         (1..=first.pages.max(1))
             .map(|n| {
                 let entry = before.pages.get(&page_path(&source.path, n));
-                entry.is_some_and(still)
+                entry.is_some_and(|entry| self.still(source, entry, survey))
             })
             .collect()
+    }
+
+    /// Whether a build would make this page of a source again as it is.
+    pub(super) fn still(&self, source: &Source<'_>, entry: &PageEntry, survey: &Survey) -> bool {
+        let current = source.what.current();
+        let base = self.resolvers.at(&source.path);
+        let seen = |resolver: &Resolver<'_>| self.hashes.digest(&entry.reads, current, resolver);
+        entry.key == source.key
+            && (entry.alone || !self.site.is_alone())
+            && (survey.bad.is_empty() || !survey.bad.contains(&page_file(&entry.meta.slug)))
+            && entry.got == {
+                let got = self.site.seen(&source.what, base, false, seen);
+                self.site.with_links(got, &entry.reads.links, &source.path)
+            }
     }
 
     fn make(&self, mut now: Now, dirty: usize, steps: Steps) -> Result<Done, PublishError> {
@@ -359,7 +367,7 @@ impl Build<'_> {
     /// The pages after the first of a source that have to be made, and whether
     /// they go first: those that are new, and the two next to the first, where a
     /// new entry pushes the others.
-    fn rest(&self, now: &Now, at: usize) -> Vec<(u32, bool)> {
+    pub(super) fn rest(&self, now: &Now, at: usize) -> Vec<(u32, bool)> {
         let path = &self.sources[at].path;
         let last = now.cache.pages.get(path).map_or(1, |first| first.pages);
         let known = &now.known[at];
@@ -372,7 +380,11 @@ impl Build<'_> {
     }
 
     /// Make pages, and write those that differ from what the folder has.
-    fn render(&self, now: &mut Now, pages: &[(usize, u32)]) -> Result<Vec<Fresh>, PublishError> {
+    pub(super) fn render(
+        &self,
+        now: &mut Now,
+        pages: &[(usize, u32)],
+    ) -> Result<Vec<Fresh>, PublishError> {
         let made = parallel(pages, |(at, page)| self.page(now, *at, *page));
         let mut fresh = Vec::new();
         now.rendered += pages.len();
@@ -424,6 +436,7 @@ impl Build<'_> {
         if let Some(words) = words {
             now.said.keep(&path, words)?;
         }
+        let beside = self.beside(source, number, &filled.reads, &meta);
         let entry = PageEntry {
             row: self.own(source),
             uses,
@@ -434,8 +447,44 @@ impl Build<'_> {
             meta,
             html: hash,
             stamp,
+            alone: self.site.is_alone(),
+            beside: Some(Box::new(beside)),
         };
         Ok((entry, file))
+    }
+
+    /// By what the next publish finds this page.
+    fn beside(&self, source: &Source<'_>, nr: u32, reads: &Reads, meta: &PageMeta) -> Beside {
+        let current = source.what.current();
+        let resolver = self.resolvers.at(&source.path);
+        let mut shows: BTreeSet<&str> = reads.items.iter().map(String::as_str).collect();
+        let mut asks = Vec::with_capacity(reads.lists.len());
+        for list in &reads.lists {
+            let seen = resolver.shown(list, current);
+            shows.extend(seen.items.iter().map(|item| item.id.as_str()));
+            let around = current.map(|c| (c.collection, &*c.item.id));
+            asks.push(Asked::of(list, around, &seen));
+        }
+        let mut title = None;
+        let (owner, place) = match &source.what {
+            What::Page(row) => {
+                title = Some(row.row.title.clone());
+                (&row.row.id, "")
+            }
+            What::Item(own) | What::There(own, _) | What::Own(own, _) => {
+                (&own.item.id, &*own.shape.collection.id)
+            }
+        };
+        Beside {
+            first: source.path.clone(),
+            nr,
+            owner: owner.clone(),
+            title,
+            place: place.to_owned(),
+            map: sitemap_entry(&self.site.render.base_url, meta),
+            shows: shows.into_iter().map(str::to_owned).collect(),
+            asks,
+        }
     }
 
     /// The pages of `cache` in the order of the sources, first pages first.
@@ -451,13 +500,46 @@ impl Build<'_> {
 
     fn others(&self, cache: &Cache) -> Result<Vec<Other>, PublishError> {
         let metas: Vec<PageMeta> = self.in_order(cache).map(|p| p.meta.clone()).collect();
-        let files = self.site.other_files(&metas, self.resolvers, &self.moved)?;
-        let files = files.into_iter().map(|(rel, body)| Other::new(rel, body));
-        Ok(files.collect())
+        self.site.other_files(&metas, self.resolvers, &self.moved)
+    }
+
+    /// What to remember of the site as a whole.
+    fn whole(&self, cache: &Cache, others: &[Other]) -> Whole {
+        let named = others.iter().filter(|other| other.named);
+        let mut named: Vec<String> = named.map(|other| other.rel.clone()).collect();
+        named.sort_unstable();
+        Whole {
+            seen: self.seen.clone(),
+            outside: self.site.outside(),
+            downloads: self.site.media.download_rules(),
+            named,
+            missing: self.site.media.absent.iter().cloned().collect(),
+            moved: hash_pairs(
+                self.site
+                    .redirects
+                    .iter()
+                    .map(|(from, to)| (from.text(), to)),
+            ),
+            brings: hash_pairs(self.site.brings_in_order()),
+            pages: cache.pages.len(),
+            uses: Uses {
+                images: Vec::new(),
+                ..self.site.uses.clone()
+            },
+            plain: self.site.is_alone() && self.site.is_plain(),
+        }
+    }
+
+    /// What `cache` has besides pages and files, as this site has it.
+    fn note_outside(&self, cache: &mut Cache, others: &[Other]) {
+        cache.whole = self.whole(cache, others);
+        cache.brings.clone_from(&self.site.brings);
+        let moved = self.site.redirects.iter();
+        cache.moved = moved.map(|(from, to)| (from.text(), to.clone())).collect();
     }
 
     /// The note for the server that fits the pages of now and of before.
-    fn for_both(&self, others: &[Other]) -> Result<Option<Other>, PublishError> {
+    pub(super) fn for_both(&self, others: &[Other]) -> Result<Option<Other>, PublishError> {
         if self.swap {
             return Ok(None);
         }
@@ -503,7 +585,7 @@ impl Build<'_> {
     }
 
     /// Give new files their compressed copies and put all in place.
-    fn apply(&self, now: &mut Now, files: Vec<Fresh>) -> Result<(), PublishError> {
+    pub(super) fn apply(&self, now: &mut Now, files: Vec<Fresh>) -> Result<(), PublishError> {
         let written: HashSet<&str> = files.iter().map(|file| file.rel.as_str()).collect();
         let mut plain: Vec<Plain> = files
             .iter()
@@ -559,9 +641,11 @@ impl Build<'_> {
         now.touched = true;
         if !self.swap {
             let paths = files.iter().map(|file| &file.rel).chain(new.keys());
-            let paths: Vec<PathBuf> = paths.map(|rel| now.staging.dir.join(rel)).collect();
-            out_dir::sync(&now.staging.dir, &paths)?;
+            let mut paths: Vec<PathBuf> = paths.map(|rel| now.staging.dir.join(rel)).collect();
+            // The mark has to last as long as the first file that is put in place.
             out_dir::begin(self.root)?;
+            paths.extend(self.root.parent().filter(|_| cfg!(unix)).map(Into::into));
+            out_dir::sync(&now.staging.dir, &paths)?;
             let (info, files): (Vec<&Fresh>, _) = files.iter().partition(|file| file.rel == INFO);
             let (first, then): (Vec<&Fresh>, Vec<_>) = files.into_iter().partition(|file| file.new);
             for files in [info, first, then] {
@@ -611,7 +695,7 @@ impl Build<'_> {
     }
 
     /// Remove files, unless something else has the name now.
-    fn remove(&self, now: &mut Now, files: Vec<String>) -> Result<(), PublishError> {
+    pub(super) fn remove(&self, now: &mut Now, files: Vec<String>) -> Result<(), PublishError> {
         let others = &now.cache.others;
         let files: Vec<String> = files
             .into_iter()
@@ -657,11 +741,11 @@ impl Build<'_> {
         let kept = kept.chain(lookup.iter().map(|(rel, _)| rel.as_str()));
         let kept: HashSet<&str> = kept.collect();
         now.cache.others.retain(|rel, _| {
-            let keep = kept.contains(rel.as_str());
+            let keep = kept.contains(rel);
             let page = rel.strip_suffix("index.html");
             let page = page.map(|path| path.trim_end_matches('/'));
             if !keep && !page.is_some_and(|path| live.contains(path)) {
-                gone.push(rel.clone());
+                gone.push(rel.to_owned());
             }
             keep
         });
@@ -680,27 +764,26 @@ impl Build<'_> {
         }
 
         let (build, files) = self.build_id(&now.cache, others, &lookup);
-        let changed = now.touched || build != now.cache.build;
+        // After a power cut the folder can say another one than the cache.
+        let is_said = |build: &String| out_dir::live_build(self.root).as_ref() == Some(build);
+        let changed = now.touched || build != now.cache.build || !is_said(&build);
         if changed {
-            let packed = now.cache.packed.keys();
-            let mut listed: Vec<&str> = files.iter().chain(packed).map(String::as_str).collect();
-            listed.sort_unstable();
-            let manifest = Path::new(out_dir::MANIFEST);
-            out_dir::write_manifest(&now.staging.dir, &build, &listed)?;
-            let staged = now.staging.dir.join(manifest);
+            out_dir::write_manifest(&now.staging.dir, &build)?;
+            let staged = now.staging.dir.join(out_dir::MANIFEST);
             now.staging.room.take(fs::metadata(&staged)?.len())?;
             if self.swap {
-                let written: Vec<PathBuf> =
-                    listed.iter().map(|rel| now.staging.dir.join(rel)).collect();
-                out_dir::sync(&now.staging.dir, &[&written[..], &[staged]].concat())?;
+                let listed = files.iter().chain(now.cache.packed.keys());
+                let listed = listed.map(|rel| now.staging.dir.join(rel));
+                let written: Vec<PathBuf> = listed.chain([staged]).collect();
+                out_dir::sync(&now.staging.dir, &written)?;
                 out_dir::commit(self.root, &now.staging.dir)?;
             } else {
-                out_dir::sync(&now.staging.dir, std::slice::from_ref(&staged))?;
-                fs::rename(staged, self.root.join(manifest))?;
+                self.put_manifest(now, &staged)?;
             }
         }
         now.cache.build = build;
         if let Some(path) = self.cache {
+            self.note_outside(&mut now.cache, others);
             now.cache.save(path);
         }
         out_dir::end(self.root)?;
@@ -708,6 +791,12 @@ impl Build<'_> {
             report: report(now.cache.pages.len(), now.rendered, changed, files),
             left: None,
         })
+    }
+
+    /// The folder is the site that this says.
+    pub(super) fn put_manifest(&self, now: &Now, staged: &PathBuf) -> Result<(), PublishError> {
+        out_dir::sync(&now.staging.dir, std::slice::from_ref(staged))?;
+        Ok(fs::rename(staged, self.root.join(out_dir::MANIFEST))?)
     }
 
     /// Hash of every path and its content, and the sorted file list without the
@@ -725,10 +814,11 @@ impl Build<'_> {
                 .map(|(rel, hash)| (rel.clone(), hash.as_str().into())),
         );
         all.sort_unstable();
-        let id = hash(
-            all.iter()
-                .flat_map(|(rel, content)| [rel.as_bytes(), content.as_bytes()]),
-        );
+        let mut id = BuildId::default();
+        for (rel, content) in &all {
+            id.add(rel, content);
+        }
+        let id = id.text();
         let files = all.into_iter().map(|(rel, _)| rel);
         (id, files.filter(|rel| !rel.starts_with('.')).collect())
     }
@@ -755,7 +845,23 @@ fn drop_pages(cache: &mut Cache, live: &HashSet<String>) -> Vec<String> {
     gone
 }
 
-fn report(pages: usize, rendered: usize, changed: bool, files: Vec<String>) -> PublishReport {
+fn hash_pairs<'a>(pairs: impl Iterator<Item = (String, &'a String)>) -> String {
+    let mut own = blake3::Hasher::new();
+    for (one, other) in pairs {
+        for text in [&one, other] {
+            own.update(&(text.len() as u64).to_le_bytes());
+            own.update(text.as_bytes());
+        }
+    }
+    own.finalize().to_hex().to_string()
+}
+
+pub(super) fn report(
+    pages: usize,
+    rendered: usize,
+    changed: bool,
+    files: Vec<String>,
+) -> PublishReport {
     PublishReport {
         site_id: String::new(),
         out: PathBuf::new(),
@@ -779,14 +885,18 @@ pub(super) fn page_file(slug: &str) -> String {
 
 /// Whether the folder holds exactly what the last publish wrote there. True when
 /// a publish has begun since, which looks for itself.
-pub(super) fn intact(root: &Path, cache: &Path) -> std::io::Result<bool> {
-    let before = Cache::load(Some(cache), root);
+pub(super) async fn intact(root: &Path, cache: &Path) -> Result<bool, PublishError> {
+    let before = Cache::load(Some(cache), root).await;
     if before.build.is_empty() {
         return Ok(true);
     }
-    let survey = out_dir::survey(root, &before.files())?;
-    let same = survey.bad.is_empty() && survey.strays.is_empty();
-    Ok(same
-        || out_dir::live_build(root).as_ref() != Some(&before.build)
-        || out_dir::is_unfinished(root))
+    let root = root.to_path_buf();
+    super::blocking(move || {
+        let survey = out_dir::survey(&root, &before.files())?;
+        let same = survey.bad.is_empty() && survey.strays.is_empty();
+        Ok(same
+            || out_dir::live_build(&root).as_ref() != Some(&before.build)
+            || out_dir::is_unfinished(&root))
+    })
+    .await
 }

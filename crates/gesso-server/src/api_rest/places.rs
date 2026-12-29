@@ -79,11 +79,18 @@ impl Places {
 
     /// The turn of a request from `who`, or `None` when none came up in `wait`.
     pub async fn turn(&self, who: IpAddr, wait: Duration) -> Option<Turn> {
-        let place = self.wait(who, false, wait).await?;
+        let mut place = self.join(who, false);
+        let at_once = place.try_recv().ok();
+        let waited = at_once.is_none();
+        let place = match at_once {
+            Some(place) => place,
+            None => tokio::time::timeout(wait, place).await.ok()?.ok()?,
+        };
         Some(Turn(Arc::new(Inner {
             places: self.clone(),
             who,
             wait,
+            waited,
             place: Mutex::new(Some(place)),
             refused: AtomicBool::new(false),
             look: Mutex::default(),
@@ -183,6 +190,7 @@ struct Inner {
     places: Places,
     who: IpAddr,
     wait: Duration,
+    waited: bool,
     place: Mutex<Option<Place>>,
     refused: AtomicBool,
     /// See [`Turn::look`].
@@ -232,6 +240,11 @@ impl Turn {
         self.0.ready.store(again, Ordering::Relaxed);
         *lock(&self.0.news) = Some(news);
         Err(Busy)
+    }
+
+    /// Whether no place was free when the request came.
+    pub(crate) fn waited(&self) -> bool {
+        self.0.waited
     }
 
     /// How to find out what happened when this has waited for its first long

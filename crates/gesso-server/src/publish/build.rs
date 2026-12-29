@@ -13,21 +13,27 @@
 //! written where it differs: a site can have thousands of old addresses.
 //! The result is byte for byte what a full build would write, because a page
 //! is only reused when nothing it is made from differs.
+//!
+//! Most publishes do not come this far: [`super::short`] makes a few changes
+//! without a look at the rest, and leaves to this module what it is not sure of.
 
 use super::lookup::Rooms;
 use super::media::Copies;
 use super::out_dir::{self, Stamp};
-use super::precompress::Packed;
+use super::short::{Short, Way};
 use super::site::{hash, Ask, Hashes, Instead, Row, Site, Uses};
 use super::steps::{page_file, Build, Done, Steps};
+use super::store::{Store, Table};
 use super::{parallel, PublishError, PublishReport, PublishRequest};
 use gesso_core::content::address::Source as Address;
+use gesso_core::content::binding::CURRENT;
+use gesso_db::live_log::Seen;
 use gesso_db::published::{self, PublishedRow};
-use gesso_render::{PageMeta, Reads};
+use gesso_render::{ListRead, PageMeta, Reads, Seen as Listed};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 
 /// One page of the last publish.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -49,24 +55,150 @@ pub(super) struct PageEntry {
     /// Hash of the rendered HTML.
     pub html: String,
     pub stamp: Stamp,
+    /// What the store has beside it is all of it: when it was made, the site was
+    /// one without languages and locations, whose pages see the items in their
+    /// own way.
+    #[serde(default)]
+    pub alone: bool,
+    /// By what a small publish finds it. Only of a page that this build made.
+    #[serde(skip)]
+    pub beside: Option<Box<Beside>>,
 }
 
-/// Remembered from the last publish. Only trusted while the live site still
-/// carries the same build id, or a publish was cut off, after which every file is
-/// looked at. So a lost or stale cache costs a full build and nothing else.
-#[derive(Default, Serialize, Deserialize)]
+/// What [`Store`] keeps beside a page.
+#[derive(Debug, Clone)]
+pub(super) struct Beside {
+    /// Path of its first page, and which one it is.
+    pub first: String,
+    pub nr: u32,
+    /// Id of the page or item.
+    pub owner: String,
+    /// The title of a page.
+    pub title: Option<String>,
+    /// Id of the collection. Empty for a page.
+    pub place: String,
+    /// What the sitemap says of it.
+    pub map: Option<String>,
+    /// Ids of all items that are on it.
+    pub shows: Vec<String>,
+    pub asks: Vec<Asked>,
+}
+
+/// A list on a page, and which items it had. What is in them counts by
+/// [`Beside::shows`].
+#[derive(Debug, Clone)]
+pub(super) struct Asked {
+    pub id: i64,
+    pub collection: String,
+    /// The same list on other pages, and around other items.
+    pub family: i64,
+    pub page: u32,
+    /// Id of the item around it, when that decides what it has.
+    pub current: Option<String>,
+    /// The [`ListRead`] of the family, for its first page.
+    pub read: String,
+    pub got: String,
+}
+
+impl Asked {
+    /// `around` is the slug of its collection and the id of the item around the
+    /// list.
+    pub(super) fn of(read: &ListRead, around: Option<(&str, &str)>, seen: &Listed<'_>) -> Self {
+        let first = ListRead {
+            page: 1,
+            ..read.clone()
+        };
+        // Plain data, which can always be written.
+        let text = serde_json::to_string(&first).unwrap_or_default();
+        // Next to an item of another collection it is where the list starts.
+        let compares = read
+            .list
+            .filter
+            .iter()
+            .any(|f| f.value.as_str() == Some(CURRENT));
+        let (slug, id) = around.unzip();
+        let current = id.filter(|_| compares || (read.list.near && slug == Some(&read.collection)));
+        let family = number([text.as_bytes()]);
+        let own = Self::id(family, read.page, current);
+        let about = seen.about.map(|n| (n as u64).to_le_bytes());
+        let ids = seen.items.iter().map(|item| item.id.as_bytes());
+        let got = hash(about.iter().map(|n| &n[..]).chain(ids));
+        Self {
+            id: own,
+            collection: read.collection.clone(),
+            family,
+            page: read.page,
+            current: current.map(str::to_owned),
+            read: text,
+            got,
+        }
+    }
+
+    pub(super) fn id(family: i64, page: u32, current: Option<&str>) -> i64 {
+        let own = [&family.to_le_bytes()[..], &page.to_le_bytes()];
+        number(own.into_iter().chain(current.map(str::as_bytes)))
+    }
+}
+
+/// A hash that SQLite takes as a key, never negative.
+fn number<'a>(parts: impl IntoIterator<Item = &'a [u8]>) -> i64 {
+    let text = hash(parts);
+    let own = text
+        .get(..15)
+        .and_then(|own| i64::from_str_radix(own, 16).ok());
+    own.unwrap_or_default()
+}
+
+/// What is remembered of a whole site besides its pages and files. A small
+/// publish ([`super::short`]) stands on it: as long as `outside` is the same,
+/// only the pages that show a changed item can be different.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub(super) struct Whole {
+    /// The last change that is in it, see `gesso_db::live_log`.
+    pub seen: String,
+    /// [`Site::outside`].
+    pub outside: String,
+    /// Rules for files that visitors download.
+    pub downloads: String,
+    /// The files besides pages and media that every publish makes again.
+    pub named: Vec<String>,
+    /// Files that items ask for and the library does not have.
+    pub missing: Vec<String>,
+    /// Hashes of [`Cache::moved`] and [`Cache::brings`].
+    pub moved: String,
+    pub brings: String,
+    pub pages: usize,
+    /// What all pages use together, but the files.
+    #[serde(default)]
+    pub uses: Uses,
+    /// A small publish can say what every file of this site is.
+    pub plain: bool,
+}
+
+/// Remembered from the last publish, in a [`Store`]. Only trusted while the live
+/// site still carries the same build id, or a publish was cut off, after which
+/// every file is looked at. So a lost or stale one costs a full build and nothing
+/// else.
+#[derive(Default)]
 pub(super) struct Cache {
     pub build: String,
-    pub pages: HashMap<String, PageEntry>,
+    pub pages: Table<PageEntry>,
     pub media: Copies,
     /// Hash of each file that is neither a page nor media, and what it looks like.
-    #[serde(default)]
-    pub others: HashMap<String, (String, Stamp)>,
-    #[serde(default)]
-    pub packed: Packed,
+    pub others: Table<(String, Stamp)>,
+    /// Compressed copies.
+    pub packed: Table<Stamp>,
     /// Of the search boxes. Their files are among the others.
-    #[serde(default)]
     pub lookup: Rooms,
+    pub whole: Whole,
+    /// Files of the library that items ask for, by the id of the item.
+    pub brings: HashMap<String, Vec<String>>,
+    /// Old addresses, and where they lead.
+    pub moved: Vec<(String, String)>,
+    /// The rest of it is in the file already.
+    pub stored: bool,
+    /// Only what a small publish asked for.
+    pub part: bool,
 }
 
 /// A file besides pages and media.
@@ -74,24 +206,81 @@ pub(super) struct Other {
     pub rel: String,
     pub body: Vec<u8>,
     pub hash: String,
+    /// See [`Whole::named`].
+    pub named: bool,
 }
 
 impl Other {
     pub(super) fn new(rel: String, body: Vec<u8>) -> Self {
         let hash = hash([body.as_slice()]);
-        Self { rel, body, hash }
+        Self {
+            rel,
+            body,
+            hash,
+            named: false,
+        }
+    }
+
+    pub(super) fn named(rel: String, body: Vec<u8>) -> Self {
+        Self {
+            named: true,
+            ..Self::new(rel, body)
+        }
+    }
+}
+
+/// Says which files a site has and what is in them, whatever their order: a sum,
+/// so that a small publish takes away what was and adds what is.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct BuildId([u64; 4]);
+
+impl BuildId {
+    fn each(rel: &str, content: &str) -> [u64; 4] {
+        let mut own = blake3::Hasher::new();
+        for part in [rel, content] {
+            own.update(&(part.len() as u64).to_le_bytes());
+            own.update(part.as_bytes());
+        }
+        let own = own.finalize();
+        let mut out = [0; 4];
+        for (to, from) in out.iter_mut().zip(own.as_bytes().as_chunks::<8>().0) {
+            *to = u64::from_le_bytes(*from);
+        }
+        out
+    }
+
+    pub(super) fn add(&mut self, rel: &str, content: &str) {
+        for (sum, own) in self.0.iter_mut().zip(Self::each(rel, content)) {
+            *sum = sum.wrapping_add(own);
+        }
+    }
+
+    /// Put the files of `new` in the place of those of `old`.
+    pub(super) fn swap(&mut self, old: Self, new: Self) {
+        for ((sum, old), new) in self.0.iter_mut().zip(old.0).zip(new.0) {
+            *sum = sum.wrapping_sub(old).wrapping_add(new);
+        }
+    }
+
+    pub(super) fn text(self) -> String {
+        self.0.map(|part| format!("{part:016x}")).concat()
+    }
+
+    pub(super) fn parse(text: &str) -> Option<Self> {
+        let mut out = Self::default();
+        for (nr, part) in out.0.iter_mut().enumerate() {
+            *part = u64::from_str_radix(text.get(nr * 16..nr * 16 + 16)?, 16).ok()?;
+        }
+        (text.len() == 64).then_some(out)
     }
 }
 
 impl Cache {
-    pub(super) fn load(path: Option<&Path>, root: &Path) -> Self {
-        path.and_then(|p| fs::read(p).ok())
-            .and_then(|body| serde_json::from_slice::<Self>(&body).ok())
-            .filter(|cache| {
-                out_dir::live_build(root)
-                    .is_some_and(|live| live == cache.build || out_dir::is_unfinished(root))
-            })
-            .unwrap_or_default()
+    pub(super) async fn load(path: Option<&Path>, root: &Path) -> Self {
+        match path {
+            Some(path) => Store::load(path, root).await.unwrap_or_default(),
+            None => Self::default(),
+        }
     }
 
     /// Every file it describes, and what each looks like.
@@ -106,16 +295,52 @@ impl Cache {
         pages.chain(media).chain(others).chain(packed).collect()
     }
 
-    /// Losing the cache is harmless, so failures are only logged.
-    pub(super) fn save(&self, path: &Path) {
-        let tmp = path.with_extension("tmp");
-        let saved = serde_json::to_vec(self)
-            .map_err(std::io::Error::from)
-            .and_then(|body| fs::write(&tmp, body))
-            .and_then(|()| fs::rename(&tmp, path));
-        if let Err(e) = saved {
-            tracing::warn!(error = %e, "could not save the publish cache");
+    /// What the files in it add to the build.
+    pub(super) fn sum(&self) -> BuildId {
+        let mut sum = BuildId::default();
+        for (path, page) in self.pages.iter() {
+            sum.add(&page_file(path), &page.html);
         }
+        for (rel, len) in super::media::listing(&self.media) {
+            sum.add(&rel, &len.to_string());
+        }
+        for (rel, (hash, _)) in self.others.iter() {
+            sum.add(rel, hash);
+        }
+        sum
+    }
+
+    /// Losing the cache is harmless, so failures are only logged. Not on a thread
+    /// that runs other tasks.
+    pub(super) fn save(&self, path: &Path) {
+        let saved = tokio::runtime::Handle::current().block_on(Store::save(path, self));
+        if let Err(e) = saved {
+            not_saved(path, &e);
+        }
+    }
+
+    /// Only what the site was compared with is different.
+    pub(super) fn note(&self, path: &Path) {
+        let noted = tokio::runtime::Handle::current().block_on(Store::note(path, self));
+        if let Err(e) = noted {
+            not_saved(path, &e);
+        }
+    }
+}
+
+fn not_saved(path: &Path, error: &PublishError) {
+    tracing::warn!(%error, "could not save the publish cache");
+    forget_broken(path, error);
+}
+
+/// A broken store would be in the way of every publish. Without one the next
+/// build makes everything, and another store. Nothing in it is of value.
+fn forget_broken(path: &Path, error: &PublishError) {
+    if !matches!(error, PublishError::Store(_)) {
+        return;
+    }
+    if let Err(error) = Store::remove(path) {
+        tracing::warn!(%error, "could not remove the publish cache");
     }
 }
 
@@ -138,31 +363,73 @@ pub(super) async fn publish_in_steps(
     let root = out_dir::plan(req.out, &req.protected)?;
     // Held until the new site is swapped in (moved into the blocking task).
     let lock = out_dir::lock(&root)?;
+    // Before anything else is read: what is stored from here on is news to the
+    // next publish.
+    let seen = gesso_db::live_log::last(pool).await?;
     let found = super::resolve_site(pool, req.site).await?;
     let site_id = found.id.clone();
-    let rows = published::list_rows(pool, &site_id).await?;
-    if let Some(bad) = rows.iter().find(|p| !super::is_publishable_slug(&p.slug)) {
-        return Err(PublishError::Slug(bad.slug.clone()));
-    }
     let templates = published::template_rows(pool, &site_id).await?;
+    let templates = super::blocking(move || {
+        let templates = templates.into_iter();
+        let templates = templates.map(|(collection, row)| Ok((collection, Row::new(row)?)));
+        templates.collect::<Result<Vec<_>, PublishError>>()
+    });
+    let templates = templates.await?;
+    let lock = Arc::new(lock);
 
     let cache_file = req
         .incremental
         .then(|| out_dir::cache_file(&root))
         .transpose()?;
-    let (live, cached) = (root.clone(), cache_file.clone());
     let resume = steps.resume.take();
     if resume.is_none() && out_dir::is_unfinished(&root) {
         steps.trusted = false;
     }
-    let (cache, rows, templates) = super::blocking(move || {
-        let cache = resume.unwrap_or_else(|| Cache::load(cached.as_deref(), &live));
-        let rows = scan(rows, &cache)?;
-        let templates = templates
-            .into_iter()
-            .map(|(collection, row)| Ok((collection, Row::new(row)?)));
-        let templates: Result<Vec<_>, PublishError> = templates.collect();
-        Ok((cache, rows, templates?))
+    let mut short = None;
+    if let Some(file) = cache_file.as_deref() {
+        if steps.trusted && resume.is_none() && req.max_bytes.is_none() {
+            short = Box::pin(Short::open(file, &root, pool)).await?;
+        }
+    }
+    if let Some((short, file)) = short.zip(cache_file.as_deref()) {
+        let way = Way {
+            pool,
+            found: &found,
+            root: &root,
+            base_url: req.base_url,
+            default_url: req.default_url,
+            media_dir: req.media_dir.as_deref(),
+            pretty: req.pretty,
+            seen: &seen,
+            lock: lock.clone(),
+        };
+        // On the heap, or every publish has room for it on its stack.
+        let report = Box::pin(short.publish(way, &templates, &mut steps));
+        match report.await {
+            Ok(Some(report)) => {
+                note_seen(&root, &seen, None);
+                return Ok(Done { report, left: None });
+            }
+            Ok(None) => {}
+            // It goes by a file that is only there to save time.
+            Err(error) => {
+                tracing::warn!(%error, "a small publish did not work, building the whole site");
+                forget_broken(file, &error);
+                steps.trusted = false;
+            }
+        }
+    }
+    let rows = published::list_rows(pool, &site_id).await?;
+    if let Some(bad) = rows.iter().find(|p| !super::is_publishable_slug(&p.slug)) {
+        return Err(PublishError::Slug(bad.slug.clone()));
+    }
+    let cache = match resume {
+        Some(cache) => cache,
+        None => Cache::load(cache_file.as_deref(), &root).await,
+    };
+    let (cache, rows) = super::blocking(move || {
+        let rows = scan(rows, &cache.pages)?;
+        Ok((cache, rows))
     })
     .await?;
     let ask = Ask {
@@ -176,10 +443,12 @@ pub(super) async fn publish_in_steps(
         all_drafts: false,
         out: Some(&root),
         near: None,
+        part: None,
         instead: Instead::default(),
     };
-    let site = Site::load(pool, found, &rows, &templates, ask).await?;
+    let site = Box::pin(Site::load(pool, found, &rows, &templates, ask)).await?;
     let changers = site.changers.clone();
+    let note = seen.text();
     super::blocking(move || {
         let _lock = lock;
         let resolvers = site.resolvers();
@@ -226,8 +495,12 @@ pub(super) async fn publish_in_steps(
             root: &root,
             cache: cache_file.as_deref(),
             max_bytes: req.max_bytes,
+            seen: note,
         };
         let mut done = build.run(cache, steps)?;
+        if cache_file.is_some() && done.left.is_none() {
+            note_seen(&root, &seen, due);
+        }
         let full = told.lock().unwrap_or_else(|e| e.into_inner()).take();
         done.report = match full {
             Some(full) => full.with(done.report),
@@ -238,12 +511,21 @@ pub(super) async fn publish_in_steps(
     .await
 }
 
+fn note_seen(root: &Path, seen: &Seen, due: Option<i64>) {
+    if let Err(error) = out_dir::write_seen(root, Some(seen), due) {
+        tracing::warn!(%error, "could not note what the published site has");
+    }
+}
+
 /// Hash every row, and read what a page uses unless the last publish already
 /// did so for the same row.
-fn scan(rows: Vec<PublishedRow>, cache: &Cache) -> Result<Vec<Row>, PublishError> {
+fn scan(
+    rows: Vec<PublishedRow>,
+    pages: &HashMap<String, PageEntry>,
+) -> Result<Vec<Row>, PublishError> {
     let read = parallel(&rows, |row| {
         let hash = Row::hash_of(row);
-        let known = cache.pages.get(&row.slug).filter(|p| p.row == hash);
+        let known = pages.get(&row.slug).filter(|p| p.row == hash);
         let uses = match known {
             Some(page) => page.uses.clone(),
             None => Uses::of(row)?,

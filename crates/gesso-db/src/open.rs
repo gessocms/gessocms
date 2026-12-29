@@ -480,18 +480,17 @@ mod tests {
     }
 
     /// Readers on several connections do not wait for a lock around numbers that
-    /// nobody reads. See .cargo/config.toml.
+    /// nobody reads, and a query keeps its plan. See .cargo/config.toml.
     #[tokio::test]
-    async fn sqlite_is_built_for_several_readers() {
+    async fn sqlite_is_built_for_several_readers_and_for_queries_that_come_again() {
         let pool = crate::test_pool().await;
         let options: Vec<String> = sqlx::query_scalar("PRAGMA compile_options")
             .fetch_all(&pool)
             .await
             .unwrap();
-        assert!(
-            options.iter().any(|one| one == "DEFAULT_MEMSTATUS=0"),
-            "{options:?}"
-        );
+        for wanted in ["DEFAULT_MEMSTATUS=0", "ENABLE_QPSG"] {
+            assert!(options.iter().any(|one| one == wanted), "{options:?}");
+        }
     }
 
     #[tokio::test]

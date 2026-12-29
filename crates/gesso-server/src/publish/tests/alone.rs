@@ -99,6 +99,7 @@ impl<'a> Around<'a> {
             all_drafts: self.drafts,
             out: Some(&live),
             near,
+            part: None,
             instead: crate::publish::Instead::default(),
         };
         let rows: Vec<Row> = match ask.near {

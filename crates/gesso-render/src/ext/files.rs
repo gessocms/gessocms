@@ -31,6 +31,13 @@ pub(crate) fn extra_files_for(
     files
 }
 
+/// Whether one of those files is made from all pages.
+#[must_use]
+pub fn reads_all_pages(ext: &ExtensionRuntime) -> bool {
+    let mut all = ["rss-feed", "llms-txt", "publish-stats"].into_iter();
+    all.any(|id| ext.is_enabled(id))
+}
+
 fn rss(site: &RenderSite, pages: &[PageMeta], ext: &ExtensionRuntime) -> String {
     let limit = ext.int("rss-feed", "limit", 20).clamp(1, 100) as usize;
     let title = ext.str("rss-feed", "title", site.name.as_str());
