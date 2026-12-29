@@ -141,7 +141,7 @@ it('lets people say what a column is, and tells which lines have the same proble
   const file = document.querySelector<HTMLInputElement>('input[type=file]')!;
   Object.defineProperty(file, 'files', { value: [{ text: async () => 'Outlet,Town\nHarbour,Salem\n' }] });
   await act(() => void file.dispatchEvent(new Event('change', { bubbles: true })));
-  await vi.waitFor(() => expect(box.textContent).toContain('Choose above which column has the names of the locations.'));
+  await vi.waitFor(() => expect(box.textContent).toContain('Choose which column has the names of the locations.'));
   const what = document.querySelector<HTMLSelectElement>('[aria-label="What “Outlet” is"]')!;
   expect(what.closest('details')!.open).toBe(true);
   expect([...what.options].map(({ text }) => text)).toEqual(['Leave out', 'Web address', 'Name', 'Town', 'Monday']);

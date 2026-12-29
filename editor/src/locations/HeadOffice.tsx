@@ -258,6 +258,7 @@ export function TableDialog({ siteId, close, done }: { siteId: string; close: ()
         </div>
         {busy && <p role="status">{t('locations.HeadOffice.table_reading')}</p>}
         {error && <Problem>{error}</Problem>}
+        {found?.nameless && <p role="status">{t('locations.HeadOffice.table_nameless')}</p>}
         {/* It stays while a column is chosen, so that nobody loses the place. */}
         {found && !!found.read.length && <ChooseColumns list={found.read} choices={found.choices} choose={(column, key) => {
           const columns = { ...chosen, [column]: key };
@@ -268,8 +269,7 @@ export function TableDialog({ siteId, close, done }: { siteId: string; close: ()
         }} />}
         {found && !busy && (
           <div role="status" class="stack">
-            <p>{found.nameless ? t('locations.HeadOffice.table_nameless')
-              : nothing && !found.problem_count ? t('locations.HeadOffice.table_same') : t('locations.HeadOffice.table_found', { changed: found.changed, added: found.new })}</p>
+            {!found.nameless && <p>{nothing && !found.problem_count ? t('locations.HeadOffice.table_same') : t('locations.HeadOffice.table_found', { changed: found.changed, added: found.new })}</p>}
             {found.unknown.length > 0 && <p>{t('locations.HeadOffice.table_unknown', { names: found.unknown.join(', ') })}</p>}
             {found.problem_count > 0 && (
               <>

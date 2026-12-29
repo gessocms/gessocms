@@ -624,8 +624,8 @@
     "Linhas {rows}, {field}: {message}"
   ],
   "HeadOffice.table_nameless": [
-    "Choose above which column has the names of the locations.",
-    "Escolha acima qual coluna tem os nomes das unidades."
+    "Choose which column has the names of the locations.",
+    "Escolha qual coluna tem os nomes das unidades."
   ],
   "HeadOffice.table_out": [
     "Save as CSV",

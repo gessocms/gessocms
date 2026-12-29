@@ -173,7 +173,7 @@
   "HeadOffice.table_in": "Bring a CSV file",
   "HeadOffice.table_line": "Line {row}, {field}: {message}",
   "HeadOffice.table_lines": "Lines {rows}, {field}: {message}",
-  "HeadOffice.table_nameless": "Choose above which column has the names of the locations.",
+  "HeadOffice.table_nameless": "Choose which column has the names of the locations.",
   "HeadOffice.table_out": "Save as CSV",
   "HeadOffice.table_problems": {
     "one": "One line has to be repaired first. Nothing of the table is saved until then.",

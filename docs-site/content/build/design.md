@@ -46,7 +46,7 @@ Behind **Other moments** is what a link or button looks like while it is pressed
 **Design → Colors and fonts** holds the names and styles, beside a page of your site in the look you are making. Visitors see it when you choose **Publish changes**.
 
 - **Colors and font** has the colors and the font of the site, and your own colors under a name.
-- **Sizes** are the sizes of text, the spaces and the corners to choose from. A size of text can grow with the screen. Below them are widths, shadows, fonts, weights and line heights.
+- **Sizes** are the sizes of text, the spaces and the corners to choose from. The fields show pixels, as most readers see them. For readers who set a larger text in their browser, the text of the site grows with it. A size of text can also grow with the screen. Below them are widths, shadows, fonts, weights and line heights.
 - **Text styles** and **Button styles** change every block that uses the style, on all pages. A style can differ on tablets and phones, while pointed at, and with the keyboard focus.
 - **Block styles** fit every kind of block, and a block can have several. Where two of them say something different, the one further down in this list wins. What a block says itself wins over both. The list says how many blocks have each one, and where. To start from a block you have, choose **Make a block style from this block** in its settings.
 - **Icon and web font** holds the rest: the small picture in the browser tab, the web font and, for owners, code for the head of every page.
