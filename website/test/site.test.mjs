@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { serve } from '../scripts/serve.mjs';
-import { read, table } from '../scripts/speed.mjs';
+import { read as measured, table } from '../scripts/speed.mjs';
 import { home, LANGUAGES, SYSTEMS } from '../src/page.mjs';
 
 const at = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
@@ -285,7 +285,7 @@ test('of a run it takes the results with 500 posts, and the commit of the progra
     }
     writeFileSync(join(folder, 'save-speed.json'), '{}');
     writeFileSync(join(folder, 'README.md'), '');
-    const { place, systems } = table(read(folder));
+    const { place, systems } = table(measured(folder));
     assert.equal(place.posts, 500);
     assert.equal(systems.find((one) => one.system === 'gesso').version, COMMIT.slice(0, 8));
     const lean = every('gesso', { ...OWN, program: { commit: COMMIT, profile: 'LEAN_BUILD=1, as in deploy/lean.toml' } });
