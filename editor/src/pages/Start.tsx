@@ -78,7 +78,7 @@ function Steps({ siteId, base, start, set, changed }: { siteId: string; base: st
   // Once visitors read some pages, only the home page and what its buttons lead to are meant for sure.
   const chosen = pages.filter((page) => picked[page.id] ?? (!page.held && (!start.begun || page === front || front?.leads.includes(page.id)) && !page.left.some(({ holds }) => holds)));
   const others = pages.filter((page) => !chosen.includes(page));
-  const nameOf = (page: StartPage) => page.title || page.slug;
+  const nameOf = (page: StartPage) => (page.title || page.slug) + (page.language ? ` (${page.language})` : '');
   /** Among other pages in a sentence. The home page has the name of the site. */
   const inText = (page: StartPage) => (page === front ? t('pages.start.the_home') : nameOf(page));
   const dead = others.filter(({ id }) => chosen.some(({ leads }) => leads.includes(id))).map(inText);

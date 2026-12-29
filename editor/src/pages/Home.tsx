@@ -35,6 +35,8 @@ interface Work {
   /** When it was edited last, or when it goes live. */
   at: number;
   standing: Standing;
+  /** What its language is called, on a site with several: two pages can have the same title. */
+  language?: string;
 }
 interface HomeData {
   drafts: Work[];
@@ -67,7 +69,7 @@ function Row({ work, note, state }: { work: Work; note: string; state: preact.Co
     <li>
       <div>
         <a href={editorHref(work.id, work.kind)} onClick={work.kind === 'item' ? follow : undefined}>{work.title || t('pages.home.untitled')}</a>
-        <p>{note}</p>
+        <p>{note}{work.language && ` · ${work.language}`}</p>
       </div>
       <span class="row-state">{state}</span>
     </li>

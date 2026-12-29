@@ -11,7 +11,7 @@ use crate::standing::{
 };
 use crate::stop::Watch;
 use crate::targets::item_title;
-use crate::{map_db_err, DbError, MAX_PAGE_BYTES};
+use crate::{map_db_err, translations, DbError, MAX_PAGE_BYTES};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use futures_util::TryStreamExt;
@@ -766,6 +766,10 @@ pub struct Found {
     #[sqlx(skip)]
     pub standing: Standing,
     pub updated_at: i64,
+    /// What its language is called, on a site with several.
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
 }
 
 /// Items outside the trash whose title or slug has the words of `text`, the
@@ -811,7 +815,10 @@ pub async fn find_in(
     qb.push(" LIMIT ").push_bind(limit.clamp(1, MAX_LIMIT));
     let watch = Watch::over(conn).await?;
     let mut found: Vec<Found> = qb.build_query_as().fetch_all(&mut *conn).await?;
+    let ids = found.iter().map(|item| &*item.id);
+    let mut languages = translations::names_of(conn, site_id, ids).await?;
     for item in &mut found {
+        item.language = languages.remove(&item.id);
         let standing = standing::of(conn, &Target::item(&item.id)).await?;
         item.standing = standing.unwrap_or_default();
     }

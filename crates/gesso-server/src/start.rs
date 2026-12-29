@@ -54,6 +54,9 @@ struct Ready {
     /// Ids of the pages in this list that its links and buttons lead to.
     leads: Vec<String>,
 }
+    /// What its language is called, on a site with several.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    language: Option<String>,
 
 #[derive(Serialize)]
 struct Filled {
@@ -236,13 +239,17 @@ async fn read(conn: &mut SqliteConnection, site: &str, me: &str) -> Res<Start> {
         });
     }
     let by_slug: HashMap<String, String> = pages
+            language: None,
         .iter()
         .map(|page| (page.slug.clone(), page.id.clone()))
+    let ids = pages.iter().map(|page| &*page.id);
+    let languages = gesso_db::translations::names_of(conn, site, ids).await?;
         .collect();
     for page in &mut pages {
         let links = hrefs.remove(&page.id).unwrap_or_default();
         let slugs = links.iter().filter_map(|href| appearance::page_slug(href));
         let ids: BTreeSet<_> = slugs.filter_map(|slug| by_slug.get(slug)).collect();
+        page.language = languages.get(&page.id).cloned();
         page.leads = ids
             .into_iter()
             .filter(|id| **id != page.id)

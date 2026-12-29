@@ -22,6 +22,8 @@ export interface StartPage {
   held: boolean;
   /** Ids of the pages that its links and buttons lead to. */
   leads: string[];
+  /** What its language is called, on a site with several. */
+  language?: string;
 }
 export interface StartState {
   /** Visitors find a page at the address of the site. */

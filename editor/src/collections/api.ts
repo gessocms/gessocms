@@ -147,6 +147,8 @@ export interface Found {
   state: Row['state'];
   standing: Standing;
   updatedAt: number;
+  /** What its language is called, on a site with several. */
+  language?: string;
 }
 export const findItems = (site: string, q: string, limit: number, signal?: AbortSignal) =>
   request<{ items: Found[] }>(`/sites/${at(site)}/find?${new URLSearchParams({ q, limit: String(limit) })}`, { signal }).then(
