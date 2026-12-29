@@ -155,7 +155,7 @@ Each location is a program of its own with a folder of its own. At rest it does 
 
 Measured in one run on December 27, 2026 with Gesso 0.0.1 (commit `2bdc1f77`): one head office and 120 locations as 121 programs on one laptop (Apple M5, 10 cores, 24 GB, macOS), each website with ten pages and four services:
 
-| | |
+| What | Measured |
 | --- | --- |
 | Memory of all together, at rest | 2.8 GB, 23 MB for each |
 | Processor of all together, at rest | one percent of one core |

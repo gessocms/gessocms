@@ -1405,6 +1405,10 @@
       "means": "One page of a release goes online now, and the rest of the release waits."
     },
     {
+      "label": "Publish these pages",
+      "means": "Look through the online pages that wait for nothing but the details changed just now, and put them online."
+    },
+    {
       "label": "Publish without a review",
       "means": "Go on without the review somebody asked for."
     },
@@ -2943,6 +2947,34 @@
     {
       "label": "From other services",
       "means": "The part of the list of blocks to add with what an owner let in."
+    },
+    {
+      "label": "Delete the nightly backups?",
+      "means": "The question before the backups that the server made by itself are deleted."
+    },
+    {
+      "label": "Delete them",
+      "means": "Yes to that question: all of them at once."
+    },
+    {
+      "label": "At night, by itself",
+      "means": "The backups that the server makes without anybody asking, and their switch."
+    },
+    {
+      "label": "Delete the nightly backups",
+      "means": "Ask before all backups that the server made by itself go. Only while no new ones are made."
+    },
+    {
+      "label": "Put your site on the internet",
+      "means": "Show the two ways from this computer to visitors: a host, or a server."
+    },
+    {
+      "label": "Without a server",
+      "means": "The way where Gesso stays on this computer and a host gets the finished pages."
+    },
+    {
+      "label": "On a server",
+      "means": "The way where Gesso itself runs on a rented computer."
     }
   ],
   "retired": [
@@ -3444,8 +3476,10 @@
     "Send",
     "Send a test to me",
     "Send again",
+    "Send it again as it is",
+    "Send it back",
     "Send this for review",
-    "Send with a note",
+    "Send with a note or to somebody",
     "Sending",
     "Sent for review",
     "Serif",

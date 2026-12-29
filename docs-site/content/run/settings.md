@@ -40,8 +40,9 @@ Flags and env vars are equivalent unless noted. The Docker image sets the first 
 | `--smtp-username` / `--smtp-password` | `GESSO_SMTP_USERNAME` / `GESSO_SMTP_PASSWORD` | unset | Never logged. Prefer the variables: others on the machine can read a command line. |
 | `--smtp-plain` | `GESSO_SMTP_PLAIN` | off | No encryption, only for a server on this machine or in a private network. |
 | `--storage-limit-mib` | `GESSO_STORAGE_LIMIT_MIB` | unset | Most that pictures and files may take together. See [Limits](@/run/monitor.md#limits). |
-| `--backups-keep` | `GESSO_BACKUPS_KEEP` | `20` | How many backups made in the editor stay on the server. |
-| `--backup-max-age-hours` | `GESSO_BACKUP_MAX_AGE_HOURS` | unset | `/healthz/details` reports a problem when the last backup is older. |
+| `--backups-keep` | `GESSO_BACKUPS_KEEP` | `20` | How many backups made in the editor stay on the server. Those that Gesso makes at night are not counted. |
+| `--no-nightly-backups` | `GESSO_NO_NIGHTLY_BACKUPS` | off | Makes no [backups by itself](@/run/backup.md#every-night-by-itself). |
+| `--backup-max-age-hours` | `GESSO_BACKUP_MAX_AGE_HOURS` | unset | `/healthz/details` reports a problem when a change has been in no backup for longer, or the last backup is older if Gesso makes none by itself. |
 | `--source-url` | `GESSO_SOURCE_URL` | the Gesso repository | Where people get the source of the Gesso that runs here. **Account** links to it. Set it when you run a changed version: the AGPL asks you to offer its source. |
 | `--ai-test-base-url` | `GESSO_AI_TEST_BASE_URL` | unset | Test-only loopback provider origin. HTTP cannot set it. |
 | `--addon-hosts` | `GESSO_ADDON_HOSTS` | any public host | Hosts that [add-ons](@/run/addons.md) may be loaded from, separated by commas, or `none`. |
@@ -71,7 +72,7 @@ Without a subcommand, `gesso` serves the editor and APIs. `gesso --version` prin
 | Command | Does |
 | --- | --- |
 | `gesso publish --out <dir>` | Writes the static site. See [Publish, and see what is online](@/write/publish.md). |
-| `gesso backup [--out <file>]` | Writes the database and media to one archive. Works while Gesso runs. A file that is there is not replaced. For [every night](@/run/backup.md#every-night-by-itself) there is `--dir <folder> --keep <count>`: each file has the date in its name, and only the newest stay. |
+| `gesso backup [--out <file>]` | Writes the database and media to one archive. Works while Gesso runs. A file that is there is not replaced. For [every night](@/run/backup.md#to-another-computer-with-a-scheduler) there is `--dir <folder> --keep <count>`: each file has the date in its name, and only the newest stay. |
 | `gesso export [--out <file>]` | Writes all content and files to one ZIP, as Markdown and as JSON, for another system. Works while Gesso runs. `--site` as for `publish`. See [Take your content with you](@/run/take-along.md). |
 | `gesso restore [--yes] <file>` | Puts a backup in place and keeps what was there. See [Back up and restore](@/run/backup.md#what-a-backup-holds). |
 | `gesso switch --read-only on --offline on` | Closes the site to changes or to visitors, and ends that again with `off`. What an owner closed in the settings stays closed, and the command tells you. Works while Gesso runs. See [Close or delete the site](@/run/close.md#what-the-switches-do). |

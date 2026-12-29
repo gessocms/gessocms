@@ -40,6 +40,7 @@ mod store;
 #[cfg(test)]
 mod tests;
 mod texts;
+pub(crate) mod together;
 pub(crate) mod voices;
 
 use crate::auth::AuthUser;
@@ -70,6 +71,7 @@ pub(crate) use draft::{
     but_me_in, checks_if, draft_html, held, offers, offers_of_pages, page_path, preview_as,
     samples as whole, shown, with_change, Others,
 };
+pub(crate) use ends::SetEnd;
 pub(crate) use jobs::last_build;
 pub use jobs::Rebuild;
 pub(crate) use jobs::{owe, owe_if, Owed};
@@ -80,9 +82,12 @@ pub(crate) use origin::{
     configured, language, parse_language, public_url, searchable, LANG_KEY, SEARCH_KEY, URL_KEY,
 };
 pub(crate) use redirects::{all_follow, redirect, redirects_of, Old, MAX_ALIASES};
+#[cfg(test)]
+pub(crate) use schedule::fire_due;
 pub(crate) use schedule::make_up;
 pub(crate) use schedule::plan_in;
 pub(crate) use seen::{Along, Cleared, Shown};
+pub(crate) use site::Instead;
 
 /// Flags for `gesso publish`.
 #[derive(Debug, Clone, clap::Args)]
@@ -648,6 +653,19 @@ async fn menu_too(
     actor: Actor<'_>,
     about: &Facts,
 ) -> Res<()> {
+    if gesso_db::approvals::required(conn, &about.site).await? {
+        bypass
+            .admit(conn, user, &about.site, "appearance.update")
+            .await?;
+    }
+    menu_too_in(conn, actor, about).await
+}
+
+async fn menu_too_in(
+    conn: &mut sqlx::SqliteConnection,
+    actor: Actor<'_>,
+    about: &Facts,
+) -> Res<()> {
     if draft::is_translated(conn, about).await? {
         let message = "Only a page in the main language can be put into the menu. The menus of the other languages follow it.";
         return Err(Fail::field("menu", message));
@@ -664,11 +682,6 @@ async fn menu_too(
         }
         _ => return Err(Fail::field("menu", "Only a page can be put into the menu.")),
     };
-    if gesso_db::approvals::required(conn, &about.site).await? {
-        bypass
-            .admit(conn, user, &about.site, "appearance.update")
-            .await?;
-    }
     let (title, slug, online) = page;
     crate::appearance::add_to_menu_in(conn, actor, &about.site, (title, slug), !online).await
 }
@@ -685,6 +698,14 @@ pub(crate) async fn languages_too(
     if gesso_db::approvals::required(conn, site).await? {
         bypass.admit(conn, user, site, "appearance.update").await?;
     }
+    languages_too_in(conn, actor, site).await
+}
+
+async fn languages_too_in(
+    conn: &mut sqlx::SqliteConnection,
+    actor: Actor<'_>,
+    site: &str,
+) -> Res<()> {
     crate::appearance::languages::link_in(conn, actor, site).await
 }
 

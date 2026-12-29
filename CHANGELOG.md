@@ -33,13 +33,23 @@ There is no release yet. This is what the first one will contain.
   it along, and has files of its own now. See the
   [notes for upgrading](docs-site/content/run/update.md#the-search-file).
 
+- For sites made before 30 December 2026: text follows the text size that a reader
+  set in the browser from the next change of the design on. No page changes by
+  itself. See the
+  [notes for upgrading](docs-site/content/run/update.md#text-that-follows-the-browser).
+- Every site makes [backups by itself](docs-site/content/run/backup.md#every-night-by-itself)
+  from now on, also one that exists already. If you have a scheduler for that, it
+  goes on, and Gesso makes its own only when something changed after it. To have
+  none, switch them off in **Settings → Backups**, or start with
+  `GESSO_NO_NIGHTLY_BACKUPS=1`.
+
 ### Added
 
 **Pages**
 
 - A visual editor: click the page to change it, with layers, undo, named
   versions and a visual comparison. Every screen follows the text size that is
-  set in the browser. Words that are selected in any text or heading become
+  set in the browser, and so do the pages that visitors read. Words that are selected in any text or heading become
   bold, italic or a link right there, also on a phone.
 - 48 ready-made sections, and lists, quotes, tables, tabs, code, recordings,
   empty space, breadcrumbs, a table of contents and a search box as blocks.
@@ -94,7 +104,9 @@ There is no release yet. This is what the first one will contain.
   office before it switches one on or off.
 - Parts of the layout that a shop may change, and places where it may add
   sections. Changes of the layout keep what shops wrote.
-- All facts of all shops as a table, out to a spreadsheet and back.
+- All facts of all shops as a table, out to a spreadsheet and back. A table from
+  another program works too: you see what each column is taken for and can change
+  it.
 - An import of a chain, from one export or from a website for each location,
   becomes locations with one layout, and asks about each difference before.
 - **Brand network**, off by default: one head office, and a website for each
@@ -145,7 +157,8 @@ There is no release yet. This is what the first one will contain.
   **Choose several** in **Pages**. Each page keeps its own checks and reviews.
 - **Your own details** in the settings: a phone number, opening hours or an
   address changes everywhere at once, also when the site is online. The panel
-  before publishing names pages that still have the old number.
+  before publishing names pages that still have the old number, and the settings
+  offer to publish the pages where only that is new.
 - Moving in from a WordPress export, spreadsheets and other files, with a plan
   to check first and a way to take it back.
   The title of a picture in Markdown becomes its caption, and a post of a blog
@@ -199,6 +212,9 @@ There is no release yet. This is what the first one will contain.
 - Publishing as plain HTML, served by Gesso, downloaded as a zip, or sent to
   Cloudflare Pages, Cloudflare Workers, Netlify, S3 or a webhook. Only what
   changed is built again. Cloudflare Workers take files over 25 MiB from R2.
+- Whoever publishes on their own computer is shown two ways to visitors: sending
+  the finished pages to a host, without a server, or Gesso on a server. Each says
+  what it needs and what does not work with it.
 - When many visitors come at once without a proxy in front, connections that
   have nothing to do make room for new ones.
 - Every page says what visitors see and what is only in the draft. A page that
@@ -209,6 +225,12 @@ There is no release yet. This is what the first one will contain.
   corrections. **Approve and publish** is one step. In a second round it shows
   what is new since your last look, below what you asked for, and whoever has the
   draft open sees each step at once.
+- With approval on, whoever may edit can send changes without a draft for
+  review, too: a change for many locations and who offers what, an end date, the order
+  of a list, the menu and forms in other languages, your own details, the first
+  **Put your site online** and taking an import back. The reviewer sees the same
+  preview, asks for changes or approves, and an approval counts only for what they
+  saw.
 - Reviewers and a day can be chosen for a review, and a draft can be compared
   with what was approved last. Whoever may comment can suggest another text for
   a block or a field.
@@ -227,7 +249,8 @@ There is no release yet. This is what the first one will contain.
 - Two people write in one article or in one text of a page: their paragraphs are
   put together, and it says who is writing where. When both changed the same
   paragraph, one of them chooses, and the other version stays in the history.
-  Whoever was not chosen hears of it at once and can bring theirs back.
+  Whoever was not chosen hears of it at once and can bring theirs back, and then
+  the other one hears of that.
 - Changes and comments of others appear at once, on one connection for each tab
   that ends when nobody looks at the tab.
 - Preview links also lead to a website that you built yourself, once you say
@@ -296,14 +319,24 @@ There is no release yet. This is what the first one will contain.
   apart. Only the team reads it.
 - Access for support: a named person comes in for a limited time, and what they
   look at and do is listed.
-- The editor in Portuguese (Brazil) and Spanish, chosen under **Account** for
-  each browser. No native speaker has read these translations yet.
+- The editor in Portuguese (Brazil) and Spanish. It opens in the language of the
+  browser, and **Account** changes that for each browser. No native speaker has
+  read these translations yet.
 
 **Running it**
 
+- A guide for a Linux server without Docker, with a systemd unit that nobody has
+  tried yet, and a list of the browsers that were tried.
 - The editor opens in few round trips, and the browser keeps every one of its
   files until it changes.
-- `gesso backup` and `gesso restore`. For every night there is
+- **Backups by themselves**: in the night after a day with changes, without any
+  setting. The last seven stay and one for each of four weeks before, the pictures
+  are on the disk only once, and the oldest make room when the disk gets full.
+  A large library on another disk is not copied: then the pictures are not in
+  these backups, and the screen says so.
+  **Home** says so when there is no new one. They are on the same disk as the
+  site, so keep a copy elsewhere as well.
+- `gesso backup` and `gesso restore`. For every night on a server there is
   `gesso backup --dir … --keep …`: files with a date, of which the newest stay.
 - All content in one ZIP for other systems: every page and item as Markdown and
   as JSON, with the pictures and files. In **Settings → Backups**, and as
@@ -315,7 +348,8 @@ There is no release yet. This is what the first one will contain.
 - **Restore a backup from the browser**: owners choose one of the list or a file under
   **Settings → Backups** and see what is in it. Gesso makes a backup of the present
   state first, which has everything that was saved until then, and puts everything
-  back if it does not start with the old one. A
+  back if it does not start with the old one. The question says how many messages
+  of visitors go. A
   new, empty server takes a backup on its first screen.
 - **Close the site for a while**: nobody can change anything, or visitors see a
   notice. Also `gesso switch`.

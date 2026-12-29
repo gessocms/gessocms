@@ -36,7 +36,7 @@ export function Languages({ siteId }: { siteId: string }) {
     return (
       <Screen>
         <Empty title={t('languages.Languages.one')} action={can('manageSettings') && <a class="g-button" href={tabUrl('Site settings') + '&part=languages'} onClick={follow}>{t('languages.Languages.settings')}</a>}>
-          {t('languages.Languages.one_how')}
+          {can('manageSettings') ? t('languages.Languages.one_yours') : t('languages.Languages.one_how')}
         </Empty>
       </Screen>
     );
@@ -45,7 +45,7 @@ export function Languages({ siteId }: { siteId: string }) {
     ...(collections ?? []).map(({ id, name }): [string, string] => [id, name]),
     ...(everywhere() ? [['parts', t('pages.settingsTabs.shared_parts')] as [string, string]] : []),
     ...(everywhere() && collections?.some(({ route }) => route) ? [['templates', t('pages.settingsTabs.templates')] as [string, string]] : []),
-    ...(can('publish') && everywhere() ? [['menu', t('languages.Languages.menu')], ['forms', t('languages.Languages.forms')]] as [string, string][] : []),
+    ...(can('edit') && everywhere() ? [['menu', t('languages.Languages.menu')], ['forms', t('languages.Languages.forms')]] as [string, string][] : []),
   ];
   return (
     <Screen about={of === 'menu' || of === 'forms' ? t('languages.Languages.about_words') : t('languages.Languages.about')}>

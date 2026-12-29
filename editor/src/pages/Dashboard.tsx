@@ -39,7 +39,7 @@ export const starters = [
 ];
 
 /** What most people come for, in this order. The rest is one button away. */
-const FIRST = ['local-business', 'blog', 'portfolio', 'north-studio', 'blank'];
+const FIRST = ['local-business', 'restaurant', 'blog', 'portfolio', 'blank'];
 const place = ({ id }: { id: string }) => FIRST.indexOf(id);
 const first = starters.filter((s) => place(s) >= 0).sort((a, b) => place(a) - place(b));
 const more = starters.filter((s) => place(s) < 0);
@@ -277,7 +277,7 @@ export function Dashboard() {
           {firstSite && <PageActions dashboard />}
         </header>
         <main>
-          {failed ? <LoadError retry={startAgain}>{t('pages.Dashboard.couldnt_open_the_dashboard')}</LoadError>
+          {failed ? <LoadError retry={startAgain}>{t('pages.Dashboard.did_not_open', { name: tabLabel(tab) })}</LoadError>
             : <FirstSite />}
         </main>
       </>}

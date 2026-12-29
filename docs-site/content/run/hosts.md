@@ -8,6 +8,18 @@ caption = "Deploy now sends only the files that changed."
 group = "The server"
 +++
 
+This is the way onto the internet without a server. You need an account at a host, and a key that it gives you. Netlify and Cloudflare Pages are the usual choice for a first site.
+
+| | At the host |
+| --- | --- |
+| Pages, posts, pictures and films | Work, also while your computer is off. |
+| Search on the site | Works. |
+| Forms, counted visits | Need Gesso where visitors can reach it. From a computer at home they do not work. Write a mail address or a phone number on the page instead. |
+| Preview links for others | Need Gesso where others can reach it. |
+| Changes at a planned time | Go out only while Gesso runs. |
+
+If you need these, [put Gesso on a server](@/run/internet.md). You can do that later and take everything along.
+
 1. **Open Settings, then Site**
    **Deploy** is the last part. Choose the host there.
 2. **Enter what it asks for**

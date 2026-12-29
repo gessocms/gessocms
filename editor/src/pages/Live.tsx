@@ -11,6 +11,7 @@ import { putBack, tell, useWent } from '../publish/went';
 import { PartsLeft } from '../publish/PartsLeft';
 import { deployLine, frontLine, livePage, makeHome, readStatus, rebuild, type LivePage, type Status } from './liveApi';
 import { Problem } from '../ui/loaded';
+import { ToInternet } from './toInternet';
 import { t } from '../words';
 
 const SEEN = 'gesso:seen-failure';
@@ -168,7 +169,7 @@ export function Live() {
           : line && <p>{line}</p>}
       {!failed && !!went?.older && <p><Button variant="ghost" onClick={() => { const { look } = went; dismiss(); look?.(); }}>{went.older}</Button></p>}
       {homeless && <p class="live-address">{result?.onlyHere
-        ? <>{t('publish.said.onlyHere')} <a href="https://docs.gessocms.com/run/internet/" target="_blank" rel="noopener noreferrer">{t('pages.start.to_internet')}</a></>
+        ? <>{t('publish.said.onlyHere')} <ToInternet quiet /></>
         : <>{t('publish.said.noAddress')} <a href="?tab=Site%20settings">{t('publish.said.addAddress')}</a></>}</p>}
       {!failed && !!went?.parts?.length && <p><PartsLeft parts={went.parts} /></p>}
       {!!went?.list && !went.menu && everywhere() && can('publish') && <p><a href="?tab=Navigation">{t('publish.said.toMenu', { list: went.list })}</a></p>}

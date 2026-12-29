@@ -18,7 +18,7 @@ use super::nearby::Nearby;
 use super::out_dir::{self, PublishLock, Survey};
 use super::precompress;
 use super::redirects;
-use super::site::{above, Ask, Hashes, Row, Site, What};
+use super::site::{above, Ask, Hashes, Instead, Row, Site, What};
 use super::steps::{page_file, report, Build, Now, Room, Staging, Steps};
 use super::stock::linked;
 use super::store::{Known, Store, Table, There};
@@ -239,7 +239,7 @@ impl Short {
             out: Some(way.root),
             near: Some(Nearby::new(&way.found.id, false, None)),
             part: Some(&uses),
-            change: None,
+            instead: Instead::default(),
         };
         let site = Site::load(way.pool, way.found.clone(), &rows, templates, ask);
         let mut site = Box::pin(site).await?;

@@ -339,5 +339,18 @@ it('says that visitors see the site only when others can open it', async () => {
   const here = await done(true);
   expect(here).toContain('Your site is online on this computer');
   expect(here).not.toContain('Visitors can see it now');
-  expect([...host.querySelectorAll('a')].map((a) => a.href)).toContain('https://docs.gessocms.com/run/internet/');
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; };
+  globalThis.__gesso!.permissions = ['publish', 'manageSettings'];
+  const way = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Put your site on the internet')!;
+  await act(async () => way.click());
+  await vi.waitFor(() => expect(document.querySelector('dialog')).not.toBeNull());
+  // Whoever has no server finds a way that needs none, before the one that does.
+  const ways = [...document.querySelectorAll('dialog h3')].map((h) => h.textContent);
+  expect(ways).toEqual(['Without a server', 'On a server']);
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('dialog a')].map((a) => a.getAttribute('href'));
+  expect(links).toEqual(['?tab=Site%20settings&part=deploy', 'https://docs.gessocms.com/run/internet/']);
+  expect(document.querySelector('dialog')!.textContent).toContain('Forms, counted visits and preview links do not work');
+  await act(async () => document.querySelector<HTMLElement>('dialog .g-dialog__header button')!.click());
+  expect(document.querySelector('dialog')).toBeNull();
 });

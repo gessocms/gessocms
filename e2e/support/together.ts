@@ -158,8 +158,10 @@ export function bringBack(browser: Browser, bin: string, look: Look = async () =
       await button(note, 'Bring mine back').click();
       await until(editor, 0, 'The owner says one.');
       await until(other, 0, 'The owner says one.');
+      // Bea decided, and hears that those words are out again.
+      const heard = await other.locator('.save-panel.is-note h2').innerText();
       const { versions } = await call<{ versions: { name?: string | null; decided_by?: string }[] }>(editor, 'GET', `/api/editor/sites/${posts.site}/items/${id}/versions`);
-      return { bar, here, told, reads: await reads(editor), decided: versions.find((one) => one.decided_by)?.decided_by };
+      return { bar, here, told, heard, reads: await reads(editor), decided: versions.filter((one) => one.decided_by).map((one) => one.decided_by) };
     } finally {
       await other.context().close();
     }

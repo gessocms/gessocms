@@ -34,7 +34,7 @@ API, webhook payloads, and the data folder.
 | `gesso-<target>` | The program, for Linux and macOS on x86_64 and aarch64, and Windows on x86_64 |
 | `SHA256SUMS` | Checksums of the programs, `gesso.cdx.json` and `gesso.rb` |
 | `SHA256SUMS.sigstore.json` | Signature of the checksums, made by the release workflow |
-| `gesso.cdx.json` | Everything that is inside the program (CycloneDX 1.6) |
+| `gesso.cdx.json` | The crates and npm packages that are inside the program (CycloneDX 1.6). The standard library of Rust and the C library musl are not listed |
 | `gesso.rb` | The Homebrew formula for this version |
 | `ghcr.io/gessocms/gessocms:<tag>` | The image, for linux/amd64 and linux/arm64, signed |
 

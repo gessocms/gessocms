@@ -2,13 +2,14 @@
 //! backup archives. [`super::here`] puts one in place.
 
 use super::{
-    archive_path, backups_dir, list_stored, new_archive_id, prune_stored, verify_archive,
-    BackupError, RemoveOnDrop, DAMAGED, NO_SPACE,
+    archive_path, backups_dir, list_stored, new_archive_id, prune_stored, shelf, verify_archive,
+    BackupError, RemoveOnDrop, DAMAGED, NO_SPACE, WITHOUT_PICTURES,
 };
 use crate::auth::AuthUser;
 use crate::auth::Proof;
 use crate::config::Config;
 use crate::host::health::LAST_BACKUP;
+use crate::host::moving;
 use crate::host::switch::Stopped;
 use crate::http::wire::{Res, Wire};
 use crate::http::{ApiError, AppState, ClientIp};
@@ -43,6 +44,7 @@ pub fn router() -> Router<AppState> {
             post(verify).layer(DefaultBodyLimit::max(cap)),
         )
         .merge(super::here::router())
+        .merge(super::nightly::router())
 }
 
 pub(super) fn require_owner(user: &AuthUser) -> Res<()> {
@@ -82,6 +84,13 @@ pub(super) struct BackupOut {
     bytes: u64,
     /// Whoever has it can read the saved passwords.
     with_key: bool,
+    /// The server made it by itself.
+    nightly: bool,
+    /// The pictures and files are not in it.
+    database_only: bool,
+    /// Belongs to it and is not on this server any more.
+    #[serde(flatten)]
+    lost: moving::Lost,
 }
 
 #[derive(Serialize)]
@@ -97,6 +106,7 @@ struct ListBody {
     /// How many stay here.
     keep: u32,
     backups: Vec<BackupOut>,
+    nightly: super::nightly::Nightly,
     restore: RestoreOut,
     /// Another one after each start, so that the editor notices it.
     run: String,
@@ -111,6 +121,10 @@ struct VerifyOut {
     created_at: i64,
     files: usize,
     bytes: u64,
+    /// The rest of it can be put in place.
+    #[serde(flatten)]
+    lost: moving::Lost,
+    database_only: bool,
 }
 
 /// `newest` is the latest backup kept on this server, so that the command
@@ -155,7 +169,13 @@ fn sh_single_quote(value: &str) -> String {
     out
 }
 
-fn join<T>(r: Result<Result<T, BackupError>, tokio::task::JoinError>) -> Result<T, ApiError> {
+pub(super) fn busy() -> ApiError {
+    ApiError::unavailable("a backup is already in progress")
+}
+
+pub(super) fn join<T>(
+    r: Result<Result<T, BackupError>, tokio::task::JoinError>,
+) -> Result<T, ApiError> {
     r.map_err(|_| ApiError::internal())?.map_err(map_err)
 }
 
@@ -166,6 +186,9 @@ fn to_out(row: super::StoredBackup) -> BackupOut {
         created_at: row.created_at,
         bytes: row.bytes,
         with_key: row.with_key,
+        nightly: row.nightly,
+        database_only: false,
+        lost: moving::Lost::default(),
     }
 }
 
@@ -188,6 +211,9 @@ fn map_err(err: BackupError) -> ApiError {
         {
             NO_SPACE
         }
+        BackupError::Message(m) if m.contains("kept in the folder files") => {
+            ApiError::unprocessable(WITHOUT_PICTURES)
+        }
         BackupError::Damaged(why) => {
             tracing::warn!(why, "a backup is damaged");
             ApiError::unprocessable(DAMAGED)
@@ -206,11 +232,51 @@ async fn list(
     require_owner(&user)?;
     let dir = backups_dir(&state.config);
     let stored = dir.clone();
-    let backups = join(tokio::task::spawn_blocking(move || list_stored(&stored)).await)?;
+    let found = join(
+        tokio::task::spawn_blocking(move || {
+            let found = list_stored(&stored)?.into_iter().map(to_out);
+            let mut found: Vec<_> = found.map(|one| (one, Vec::new())).collect();
+            let place = |one: &BackupOut| stored.join(&one.filename);
+            for (one, _) in &mut found {
+                let Some(head) = shelf::head(&place(one)) else {
+                    continue;
+                };
+                // With the pictures that are kept beside it, as somebody gets it.
+                one.bytes += head.beside.bytes;
+                one.database_only = head.database_only;
+            }
+            let nights = |(one, _): &(BackupOut, _)| one.nightly;
+            let paths = found.iter().filter(|one| nights(one));
+            let paths: Vec<_> = paths.map(|(one, _)| place(one)).collect();
+            // On a full disk there is no room for the lists, and still for this one.
+            match shelf::lost_of(&stored, &paths) {
+                Ok(lost) => {
+                    let nights = found.iter_mut().filter(|one| nights(one));
+                    for ((_, gone), lost) in nights.zip(lost) {
+                        *gone = lost;
+                    }
+                }
+                Err(error) => tracing::warn!(%error, "could not look for lost pictures"),
+            }
+            Ok(found)
+        })
+        .await,
+    )?;
+    let mut backups = Vec::new();
+    for (mut one, gone) in found {
+        one.lost = moving::Lost::of(&state.pool, &gone).await?;
+        backups.push(one);
+    }
     let newest = backups.first().and_then(|b| archive_path(&dir, &b.id));
+    let mut nightly = super::nightly::told(&state).await?;
+    // Also right after a restore, when the database knows an older state.
+    if let Some(last) = backups.iter().find(|b| b.nightly) {
+        nightly.without_pictures = last.database_only;
+    }
     Ok(Json(ListBody {
         keep: state.config.host.backups_keep,
-        backups: backups.into_iter().map(to_out).collect(),
+        backups,
+        nightly,
         restore: restore_help(&state.config, newest.as_deref()),
         run: state.run.to_string(),
         problem: state.config.handed.problem,
@@ -256,18 +322,20 @@ pub(super) async fn pack(
     with_key: bool,
     prune: bool,
 ) -> Res<BackupOut> {
-    let made = produce(state, user, with_key, prune).await?;
+    let made = produce(state, user, with_key, prune, true).await?;
     record(state, "backup.create", user, &made.id).await?;
     Ok(made)
 }
 
-/// The backup of what is here before another one takes its place.
+/// The backup of what is here before another one takes its place. Without the
+/// `pictures` when they stay where they are.
 pub(super) async fn pack_before(
     state: &AppState,
     user: &AuthUser,
     stopped: &Stopped,
+    pictures: bool,
 ) -> Res<BackupOut> {
-    let made = produce(state, user, false, false).await?;
+    let made = produce(state, user, false, false, pictures).await?;
     let mut tx = stopped.begin(&state.pool).await?;
     Asked::By(&user.0).still_in(&mut tx).await?;
     let now = made.created_at.to_string();
@@ -276,13 +344,19 @@ pub(super) async fn pack_before(
     Ok(made)
 }
 
-async fn produce(state: &AppState, user: &AuthUser, with_key: bool, prune: bool) -> Res<BackupOut> {
+async fn produce(
+    state: &AppState,
+    user: &AuthUser,
+    with_key: bool,
+    prune: bool,
+    pictures: bool,
+) -> Res<BackupOut> {
     require_owner(user)?;
     let slot = state
         .backup_slots
         .clone()
         .try_acquire_owned()
-        .map_err(|_| ApiError::unavailable("a backup is already in progress"))?;
+        .map_err(|_| busy())?;
     let config = Arc::clone(&state.config);
     let handle = tokio::runtime::Handle::current();
     // Hold the slot on the blocking worker so a cancelled/timed-out request
@@ -290,7 +364,7 @@ async fn produce(state: &AppState, user: &AuthUser, with_key: bool, prune: bool)
     Ok(join(
         tokio::task::spawn_blocking(move || {
             let _slot = slot;
-            snapshot(&handle, &config, with_key, prune)
+            snapshot(&handle, &config, with_key, prune, pictures)
         })
         .await,
     )?)
@@ -301,13 +375,15 @@ fn snapshot(
     config: &Config,
     with_key: bool,
     prune: bool,
+    pictures: bool,
 ) -> Result<BackupOut, BackupError> {
     let dir = backups_dir(config);
-    std::fs::create_dir_all(&dir)?;
-    super::restrict_dir(&dir)?;
     let id = unique_id(&dir, with_key);
     let path = dir.join(format!("{id}.tar.gz"));
-    handle.block_on(super::write_backup(config, &path, with_key))?;
+    std::fs::create_dir_all(&dir)
+        .and_then(|()| super::restrict_dir(&dir))
+        .map_err(|e| super::on_full(e.into(), &path))?;
+    handle.block_on(super::write_backup(config, &path, with_key, pictures))?;
     if prune {
         prune_stored(&dir, &id, config.host.backups_keep as usize)?;
     }
@@ -320,6 +396,9 @@ fn snapshot(
         created_at,
         bytes: meta.len(),
         with_key,
+        nightly: false,
+        database_only: !pictures,
+        lost: moving::Lost::default(),
     })
 }
 
@@ -364,19 +443,64 @@ async fn download(
     if let Err(error) = record(&state, "backup.download", &user, &id).await {
         return error.into_response();
     }
-    let filename = format!("{id}.tar.gz");
-    let mut res = Response::new(Body::from_stream(ReaderStream::new(file)));
+    // What leaves this server is whole, and has the name of such a one.
+    let whole = id.strip_suffix(super::NIGHTLY);
+    let filename = format!("{}.tar.gz", whole.unwrap_or(&id));
+    let mut res = Response::new(match whole {
+        Some(_) => whole_body(path),
+        None => Body::from_stream(ReaderStream::new(file)),
+    });
     let headers = res.headers_mut();
     headers.insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/gzip"),
     );
-    headers.insert(header::CONTENT_LENGTH, meta.len().into());
+    if whole.is_none() {
+        headers.insert(header::CONTENT_LENGTH, meta.len().into());
+    }
     if let Ok(disp) = HeaderValue::from_str(&format!("attachment; filename=\"{filename}\"")) {
         headers.insert(header::CONTENT_DISPOSITION, disp);
     }
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     res
+}
+
+/// A nightly backup with its pictures, put together while it is sent.
+fn whole_body(archive: PathBuf) -> Body {
+    let (to, from) = tokio::sync::mpsc::channel(4);
+    tokio::task::spawn_blocking(move || {
+        let mut out = std::io::BufWriter::with_capacity(PIECE, Sender(to.clone()));
+        let done = shelf::write_whole(&archive, &mut out);
+        let done = done.and_then(|()| Ok(std::io::Write::flush(&mut out)?));
+        // Whoever left gets nothing more, and so does the buffer.
+        drop(out.into_parts());
+        if let Err(error) = done {
+            if !to.is_closed() {
+                tracing::warn!(%error, "could not send a nightly backup");
+                // The browser says that the download failed.
+                let _ = to.blocking_send(Err(std::io::Error::other("incomplete")));
+            }
+        }
+    });
+    Body::from_stream(tokio_stream::wrappers::ReceiverStream::new(from))
+}
+
+const PIECE: usize = 64 * 1024;
+
+struct Sender(tokio::sync::mpsc::Sender<std::io::Result<axum::body::Bytes>>);
+
+impl std::io::Write for Sender {
+    fn write(&mut self, piece: &[u8]) -> std::io::Result<usize> {
+        let sent = self
+            .0
+            .blocking_send(Ok(axum::body::Bytes::copy_from_slice(piece)));
+        sent.map_err(|_| std::io::ErrorKind::BrokenPipe)?;
+        Ok(piece.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 async fn verify(
@@ -389,7 +513,7 @@ async fn verify(
         .backup_slots
         .clone()
         .try_acquire_owned()
-        .map_err(|_| ApiError::unavailable("a backup is already in progress"))?;
+        .map_err(|_| busy())?;
     let mut mp = multipart.map_err(|_| ApiError::bad_request("expected a multipart upload"))?;
     let dir = backups_dir(&state.config);
     tokio::fs::create_dir_all(&dir)
@@ -411,6 +535,8 @@ async fn verify(
         created_at: report.created_at,
         files: report.files,
         bytes: report.bytes,
+        lost: moving::Lost::of(&state.pool, &report.lost).await?,
+        database_only: report.database_only,
     }))
 }
 

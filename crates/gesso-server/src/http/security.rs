@@ -166,7 +166,7 @@ pub(crate) fn origin_host(origin: &str) -> Option<&str> {
         .map(without_port)
 }
 
-fn without_port(authority: &str) -> &str {
+pub(super) fn without_port(authority: &str) -> &str {
     match authority.rsplit_once(':') {
         Some((host, port)) if port.bytes().all(|b| b.is_ascii_digit()) => host,
         _ => authority,

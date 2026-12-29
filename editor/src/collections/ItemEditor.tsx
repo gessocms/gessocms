@@ -5,6 +5,7 @@ import type { Status } from '../api/queue';
 import { SaveStatus } from '../api/SaveStatus';
 import { whoIsAt } from '../api/whereabouts';
 import { isReady, lookAgain, mayGoAnyway, type ApprovalState } from '../pages/Approval';
+import type { Asked } from '../publish/Ask';
 import { begin } from '../publish/begin';
 import { checksOf, type Checks } from '../publish/checks';
 import { follows } from '../publish/plan';
@@ -472,7 +473,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     }
   }
   /** Says what went wrong when somebody wrote a note, so that the note can stay. */
-  async function send(note = ''): Promise<string | undefined> {
+  async function send(note = '', asked?: Asked): Promise<string | undefined> {
     if (busy) return;
     insist(true);
     // A review stops the release that is planned. That is said there, before it happens.
@@ -484,14 +485,14 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
         show(undefined);
         return void requestAnimationFrame(() => reveal(item.doc.problems[0].field));
       }
-      setApproval(await sendForReview(item.id, note));
+      setApproval(await sendForReview(item.id, note, asked));
       insist(false);
       show(undefined);
       // The button that opened the note is gone.
-      if (note) requestAnimationFrame(() => document.querySelector<HTMLElement>('.publish-split button')?.focus());
+      if (asked) requestAnimationFrame(() => document.querySelector<HTMLElement>('.publish-split button')?.focus());
       announce({ text: t('collections.ItemEditor.is_sent_for_review_somebody', { called, note: note && t('collections.ItemEditor.with_your_note') }), action: { label: t('collections.ItemEditor.look_at_the_review'), run: look } });
     } catch (cause) {
-      if (note) return messageOf(cause);
+      if (asked) return messageOf(cause);
       if (!queue.problem) announce(messageOf(cause));
     } finally {
       wait(false);
@@ -748,7 +749,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
       {panel && panel.what !== 'publish' && Panels && (
         <Panels.ItemPanel
           what={panel.what} thread={panel.thread} item={item}
-          plan={plan?.status === 'pending' ? { publishAt: plan.publish_at, by: plan.by ?? null, you: !!plan.you, current: plan.current !== false } : undefined} site={site} field={field} reveal={reveal} busy={busy} send={send}
+          plan={plan?.status === 'pending' ? { publishAt: plan.publish_at, by: plan.by ?? null, you: !!plan.you, current: plan.current !== false } : undefined} site={site} field={field} reveal={reveal} busy={busy} people={approval?.can_ask} send={send}
           trashed={() => {
             forget(item.id);
             go(listUrl(collection.id));

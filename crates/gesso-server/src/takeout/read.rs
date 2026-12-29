@@ -20,7 +20,7 @@ const PAGES: i64 = 50;
 const ITEMS: i64 = 200;
 const FILES: i64 = 500;
 
-const README: &str = include_str!("README.txt");
+pub(crate) const README: &str = include_str!("README.txt");
 
 /// What the files and items that a text names are called in the ZIP.
 #[derive(Default)]

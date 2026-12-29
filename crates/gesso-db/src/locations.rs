@@ -1132,6 +1132,23 @@ pub async fn requests_in(
     .await?)
 }
 
+/// One of these questions, answered or not.
+pub async fn request_in(
+    conn: &mut SqliteConnection,
+    site: &str,
+    id: &str,
+) -> Result<Option<Request>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT r.id, r.location_id, r.item_id, r.offered, r.reason, r.from_day, r.status,
+                r.asked_by, NULL AS asked_name, r.asked_at, r.answered_at, r.answer
+         FROM location_requests r WHERE r.id = ? AND r.site_id = ?",
+    )
+    .bind(id)
+    .bind(site)
+    .fetch_optional(conn)
+    .await?)
+}
+
 /// Answer an open question. With a yes, the location offers it or stops. `None`
 /// when it is not open any more.
 pub async fn answer_in(

@@ -14,10 +14,22 @@ pub struct End {
     pub actor: Option<String>,
     pub end_at: String,
     pub due_at: i64,
+    /// An owner let it go past the approval of the site.
     pub bypass: bool,
+    /// Somebody else approved this very day.
+    pub agreed: bool,
     /// `pending`, `done` or `failed`.
     pub status: String,
     pub reason: Option<String>,
+}
+
+/// How a day got past the approval that the site asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Past {
+    /// The site asks for none.
+    Nothing,
+    Bypassed,
+    Agreed,
 }
 
 impl End {
@@ -29,7 +41,7 @@ impl End {
 
 /// The day that was chosen last, also when it is over.
 pub async fn of(conn: &mut SqliteConnection, target: &Target) -> Result<Option<End>, DbError> {
-    let sql = "SELECT actor, end_at, due_at, bypass, status, reason FROM end_dates
+    let sql = "SELECT actor, end_at, due_at, bypass, agreed, status, reason FROM end_dates
                WHERE target_id = ?";
     Ok(sqlx::query_as(sql)
         .bind(&target.id)
@@ -50,13 +62,14 @@ pub async fn set_in(
     target: &Target,
     actor: &str,
     (end_at, due_at): (&str, i64),
-    bypass: bool,
+    past: Past,
 ) -> Result<(), DbError> {
     let end = End {
         actor: Some(actor.to_owned()),
         end_at: end_at.to_owned(),
         due_at,
-        bypass,
+        bypass: past == Past::Bypassed,
+        agreed: past == Past::Agreed,
         status: "pending".into(),
         reason: None,
     };
@@ -65,10 +78,10 @@ pub async fn set_in(
 
 async fn store_in(conn: &mut SqliteConnection, target: &Target, end: &End) -> Result<(), DbError> {
     sqlx::query(
-        "INSERT INTO end_dates (target_kind, target_id, actor, end_at, due_at, bypass, status, reason)
-         VALUES (?, ?, (SELECT id FROM users WHERE id = ?), ?, ?, ?, ?, ?)
+        "INSERT INTO end_dates (target_kind, target_id, actor, end_at, due_at, bypass, agreed, status, reason)
+         VALUES (?, ?, (SELECT id FROM users WHERE id = ?), ?, ?, ?, ?, ?, ?)
          ON CONFLICT(target_id) DO UPDATE SET actor = excluded.actor, end_at = excluded.end_at,
-             due_at = excluded.due_at, bypass = excluded.bypass, status = excluded.status,
+             due_at = excluded.due_at, bypass = excluded.bypass, agreed = excluded.agreed, status = excluded.status,
              reason = excluded.reason",
     )
     .bind(target.kind.as_str())
@@ -77,6 +90,7 @@ async fn store_in(conn: &mut SqliteConnection, target: &Target, end: &End) -> Re
     .bind(&end.end_at)
     .bind(end.due_at)
     .bind(end.bypass)
+    .bind(end.agreed)
     .bind(&end.status)
     .bind(&end.reason)
     .execute(conn)

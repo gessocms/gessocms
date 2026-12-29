@@ -732,7 +732,83 @@ mod tests {
             .await
             .unwrap();
 
+        // Each of these with the context that its own module uses.
+        let parts = |purpose, context: &str| {
+            seal_parts(OTHER, purpose, context.as_bytes(), b"kept-value").unwrap()
+        };
+        let rows = [
+            (
+                "INSERT INTO sso (id, label, issuer, client_id, nonce, ciphertext, metadata,
+                     checked_at, rules, updated_at)
+                 VALUES ('main', 'l', 'https://id.example.com', 'c', ?, ?, '{}', 0, '{}', 0)",
+                parts(Purpose::Sso, "main"),
+            ),
+            (
+                "INSERT INTO installations (id, name, url, nonce, ciphertext, created_at)
+                 VALUES ('i1', 'n', 'https://cms.example.com', ?, ?, 0)",
+                parts(Purpose::Sites, "i1"),
+            ),
+            (
+                "INSERT INTO installation_key (id, public, nonce, ciphertext)
+                 VALUES ('main', 'p', ?, ?)",
+                parts(Purpose::Sites, "main"),
+            ),
+        ];
+        for (sql, (nonce, sealed)) in rows {
+            sqlx::query(sql)
+                .bind(nonce.to_vec())
+                .bind(sealed)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        sqlx::query("INSERT INTO sites (id, domain, name, created_at) VALUES ('s', 's', 's', 0)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        for (sql, context) in [
+            (
+                "INSERT INTO brand_offices (site_id, brand_id, name, public_key, sealed_key)
+                 VALUES ('s', 'b', 'n', 'p', ?)",
+                "b",
+            ),
+            (
+                "INSERT INTO brand_homes (site_id, brand_id, name, location_id, address, public_key,
+                     sealed_token, joined_at)
+                 VALUES ('s', 'b', 'n', 'l', 'https://head.example.com', 'p', ?, 0)",
+                "s",
+            ),
+        ] {
+            sqlx::query(sql)
+                .bind(seal(OTHER, Purpose::Brand, context, "kept-value").unwrap())
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+
         migrate(&pool, &keyring(SERVER, Some(OTHER))).await.unwrap();
+
+        for (table, purpose, context) in [
+            ("sso", Purpose::Sso, "main"),
+            ("installations", Purpose::Sites, "i1"),
+            ("installation_key", Purpose::Sites, "main"),
+        ] {
+            let sql = format!("SELECT nonce, ciphertext FROM {table}");
+            let (nonce, sealed): (Vec<u8>, Vec<u8>) = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            let opened = open_parts(SERVER, purpose, context.as_bytes(), &nonce, &sealed);
+            assert_eq!(opened.unwrap().as_slice(), b"kept-value", "{table}");
+        }
+        for (sql, context) in [
+            ("SELECT sealed_key FROM brand_offices", "b"),
+            ("SELECT sealed_token FROM brand_homes", "s"),
+        ] {
+            let sealed: String = sqlx::query_scalar(sql).fetch_one(&pool).await.unwrap();
+            let opened = open(SERVER, Purpose::Brand, context, &sealed);
+            assert_eq!(opened.unwrap(), "kept-value", "{sql}");
+        }
 
         let app = gesso_db::two_factor::get(&pool, "u")
             .await

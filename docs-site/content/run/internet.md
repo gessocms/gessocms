@@ -1,18 +1,21 @@
 +++
 title = "Put your site on the internet"
-description = "One server, Docker Compose and Caddy: the editor and the website with https."
+description = "Send the finished pages to a host, or run Gesso on a server of your own."
 weight = 27
 [extra]
 group = "Every site"
 +++
 
-This is the way we recommend. You need a server with Docker and [Caddy](https://caddyserver.com/docs/install), and two names that lead to it: one for the website, such as `www.example.com`, and one for the editor, such as `cms.example.com`.
+There are two ways:
 
-What has been tried, of the files in `deploy/`: on December 26, 2026, on one computer, `deploy/make-env.sh` was tried, the image was built with `LEAN_BUILD=1`, and `docker-compose.yml` started it. `nginx.conf` was tried there too, with Gesso 0.0.1, nginx 1.30.9 and a certificate made there: the editor and the published site answered on their addresses. The `Caddyfile` has not been tried, and nothing here has been carried out on a real server yet.
+- **Without a server.** Gesso stays on your computer, and a host such as Netlify or Cloudflare gets the finished pages. Forms, counted visits and preview links do not work for others then. See [Send the site to a host](@/run/hosts.md).
+- **On a server.** Gesso runs day and night, everything works, and you can write from any computer. You need some practice with servers. The rest of this page is about this way.
+
+## On a server
+
+You need a server with Docker and [Caddy](https://caddyserver.com/docs/install), and two names that lead to it: one for the website, such as `www.example.com`, and one for the editor, such as `cms.example.com`.
 
 For the sites of several clients, do this once and then see [The sites of several clients](@/run/agency.md).
-
-Would you rather keep Gesso on your computer and only send the finished pages somewhere? See [Send the site to a host](@/run/hosts.md).
 
 1. **Get the files**
    On the server, as there is no finished image yet:
@@ -36,7 +39,7 @@ deploy/make-env.sh cms.example.com
 3. **Build and start it**
    Building needs more than 8 GB of memory. With 8 GB, write `LEAN_BUILD=1` into `deploy/.env` first: that took 6 minutes on an Apple M5. Has your server less? Then build on another computer, see [A small server](#a-small-server).
 
-<!-- not run: starts containers; see "What has been tried" on this page -->
+<!-- not run: starts containers; see "What has been tried" at the end of this page -->
 ```sh
 docker compose -f deploy/docker-compose.yml up --build -d
 ```
@@ -62,7 +65,7 @@ www.example.com {
 6. **Enter the address of the website**
    Under **Settings**, then **Site**: `https://www.example.com`. Publish, and look at it from a phone.
 7. **Make sure that you get your data back**
-   Set up [backups](@/run/backup.md) before you do anything else.
+   Gesso makes [backups](@/run/backup.md) by itself, on the same disk. Get one of them now, and see there how a copy reaches another computer every night.
 
 ## A small server
 
@@ -166,3 +169,7 @@ Do you want no program between your visitors and the files? Then there are two m
 - [Serve the finished folder](@/run/proxy.md#serve-the-finished-folder) with Caddy or nginx, on the same server.
 
 Forms and the count of visits need Gesso itself to be reachable.
+
+## What has been tried
+
+Of the files in `deploy/`: on December 26, 2026, on one computer, `deploy/make-env.sh` was tried, the image was built with `LEAN_BUILD=1`, and `docker-compose.yml` started it. `nginx.conf` was tried there too, with Gesso 0.0.1, nginx 1.30.9 and a certificate made there: the editor and the published site answered on their addresses. The `Caddyfile` has not been tried, and nothing here has been carried out on a real server yet.

@@ -195,6 +195,30 @@ export function checkLargeText(browser: Browser, bin: string): Promise<{ opened:
   });
 }
 
+/** The page editor on a phone and a page as visitors get it, with the text of the browser at 200 percent. Lists what stays small or covers other text. */
+export async function largePage({ base, editor, pages }: Pick<Site, 'base' | 'editor' | 'pages'>): Promise<string[]> {
+  const home = pages.find((page) => !page.slug)!.id;
+  await call(editor, 'POST', `/api/editor/pages/${home}/publish`);
+  await editor.setViewportSize({ width: 390, height: 844 });
+  const problems: string[] = [];
+  for (const [name, path, there] of [['page editor', `/editor/?page=${home}`, '.topbar'], ['published page', '/', 'h1']] as const) {
+    await editor.goto(base + path);
+    await editor.locator(there).first().waitFor();
+    await editor.waitForLoadState('networkidle');
+    const before = await editor.evaluate(textSizes);
+    await editor.evaluate(() => void (document.documentElement.style.fontSize = '200%'));
+    const after = await editor.evaluate(textSizes);
+    after.forEach(([text, size], i) => {
+      const [same, was] = before[i] ?? [];
+      if (same === text && size < was! * 1.75) problems.push(`${name}: ${text} stays at ${size}px`);
+    });
+    problems.push(...(await editor.evaluate(printedOver)).map((problem) => `${name}: ${problem}`));
+  }
+  return problems;
+}
+
+export const checkLargePage = (browser: Browser, bin: string): Promise<string[]> => withSite(browser, bin, 'local-business', largePage);
+
 /** Go through the dashboard with the browser's Back and Forward, and leave a half-written setting. */
 export function leaveScreens(browser: Browser, bin: string): Promise<Record<string, unknown>> {
   return withSite(browser, bin, 'north-studio', async ({ base, editor }) => {

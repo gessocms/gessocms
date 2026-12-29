@@ -158,7 +158,7 @@ pub(super) async fn look(
         out: Some(&state.public_dir),
         near: Some(Nearby::new(going.site, false, next)),
         part: None,
-        change: None,
+        instead: crate::publish::Instead::default(),
     };
     let site = Site::load(pool, site, &[], &designs, ask)
         .await

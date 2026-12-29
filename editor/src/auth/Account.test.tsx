@@ -28,6 +28,8 @@ it('offers no way to sign in where the note says that there is none', async () =
 it('leads whoever writes to their own key for the AI', async () => {
   vi.stubGlobal('__gesso', { permissions: ['edit'] });
   expect(await links({ connections: 2 })).toContain('AI settings');
+  // The number has the keys of scripts too.
+  expect(host.textContent).toContain('AI apps and keys 2');
   render(null, host);
   expect(await links({ connections: 2, demo: 'Not in the demo.' })).not.toContain('AI settings');
 });

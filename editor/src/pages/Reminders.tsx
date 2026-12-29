@@ -8,6 +8,7 @@ import { Button } from '../ui/controls';
 import { Problem, useLoaded } from '../ui/loaded';
 import { announce } from '../ui/notice';
 import { follow } from '../ui/route';
+import type { Data } from './Appearance';
 import { withApproval } from './approvals';
 import { tabUrl } from './settingsTabs';
 import { listed, placeUrl, stillMadeUp, type Left } from './startLogic';
@@ -68,10 +69,11 @@ export function Reminders({ siteId, list }: { siteId: string; list?: string }) {
     fail('');
     try {
       const path = `/sites/${encodeURIComponent(siteId)}/menu`;
-      const saved = await withApproval('publish', null, async (headers) => {
-        const menu = await request<{ revision: number; links: object[] }>(path);
-        return request(path, { method: 'PUT', headers, body: { ...menu, links: [...menu.links, { label: title.slice(0, 60), href: `/${slug}/` }] } });
-      });
+      const { offline: _, ...look } = await request<Data & { offline?: unknown }>(`/sites/${encodeURIComponent(siteId)}/appearance`);
+      const { revision } = look;
+      const links = [...look.links, { label: title.slice(0, 60), href: `/${slug}/` }];
+      const saved = await withApproval('publish', { siteId, kind: 'appearance.update', change: { ...look, links } }, (headers) =>
+        request(path, { method: 'PUT', headers, body: { revision, links } }));
       if (saved) {
         set({ ...value!, lists: value!.lists.filter((one) => one.id !== id) });
         announce(t('pages.reminders.in_menu', { list: title }));

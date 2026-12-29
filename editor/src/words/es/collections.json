@@ -767,6 +767,10 @@
     "There are no content types yet. An editor or owner can add one.",
     "Aún no hay tipos de contenido. Un editor o propietario puede añadir uno."
   ],
+  "Home.nothing_more": [
+    "Everything here is in the menu.",
+    "Todo lo que hay aquí está en el menú."
+  ],
   "Home.this_deletes_for_good_it": [
     "This deletes {items} for good{value}. It cannot be undone.",
     "Esto elimina {items} para siempre{value}. No se puede deshacer."
@@ -916,8 +920,8 @@
     "Google y compartir"
   ],
   "ItemEditor.send_with_a_note": [
-    "Send with a note…",
-    "Enviar con una nota…"
+    "Send with a note or to somebody…",
+    "Enviar con una nota o a alguien…"
   ],
   "ItemEditor.sent_by": [
     " · sent by {submitted_by}",

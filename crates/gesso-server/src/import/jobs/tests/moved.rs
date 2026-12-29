@@ -39,7 +39,7 @@ async fn text(app: &App, sql: &'static str) -> String {
 
 async fn look(app: &App) -> String {
     // What is kept about a site without a look of its own does not count.
-    let sql = "SELECT coalesce((SELECT json_remove(document, '$.revision') FROM site_appearance LIMIT 1), '{\"components\":[],\"links\":[],\"theme\":null,\"look\":2}')";
+    let sql = "SELECT coalesce((SELECT json_remove(document, '$.revision') FROM site_appearance LIMIT 1), '{\"components\":[],\"links\":[],\"theme\":null,\"look\":3}')";
     text(app, sql).await
 }
 

@@ -31,6 +31,87 @@ pub(super) const MAX_BYTES: usize = 8 * 1024 * 1024;
 const MAX_ROWS: usize = 5_000;
 /// Problems in an answer. More do not help anybody.
 const TOLD: usize = 50;
+/// Numbers of the lines that have the same problem.
+const LINES: usize = 20;
+/// The column with the last part of the address of a location's page. Files of
+/// before call it `address`.
+const WEB: &str = "web_address";
+/// What other programs and languages call a column, small and without signs.
+const ALSO: &[(&str, &[&str])] = &[
+    (WEB, &["webaddress", "slug"]),
+    (
+        "name",
+        &[
+            "storename",
+            "shopname",
+            "locationname",
+            "branchname",
+            "store",
+            "shop",
+            "location",
+            "branch",
+            "nome",
+            "nomedaloja",
+            "loja",
+            "nombre",
+            "nombredelatienda",
+            "tienda",
+        ],
+    ),
+    (
+        "street",
+        &[
+            "streetaddress",
+            "address1",
+            "addressline1",
+            "streetandnumber",
+            "endereço",
+            "endereco",
+            "rua",
+            "dirección",
+            "direccion",
+            "calle",
+        ],
+    ),
+    (
+        "postcode",
+        &[
+            "zip",
+            "zipcode",
+            "postalcode",
+            "cep",
+            "códigopostal",
+            "codigopostal",
+        ],
+    ),
+    ("town", &["city", "cidade", "ciudad"]),
+    (
+        "region",
+        &["state", "province", "county", "estado", "provincia"],
+    ),
+    ("country", &["país", "pais"]),
+    (
+        "phone",
+        &[
+            "phonenumber",
+            "telephone",
+            "tel",
+            "telefone",
+            "teléfono",
+            "telefono",
+        ],
+    ),
+    ("email", &["mail", "emailaddress"]),
+    ("lat", &["latitude"]),
+    ("lng", &["longitude", "lon", "long"]),
+    ("mon", &["monday", "segunda", "segundafeira", "lunes"]),
+    ("tue", &["tuesday", "terça", "terçafeira", "martes"]),
+    ("wed", &["wednesday", "quarta", "quartafeira", "miércoles"]),
+    ("thu", &["thursday", "quinta", "quintafeira", "jueves"]),
+    ("fri", &["friday", "sexta", "sextafeira", "viernes"]),
+    ("sat", &["saturday", "sábado", "sabado"]),
+    ("sun", &["sunday", "domingo"]),
+];
 /// Rows that are written before others get their turn.
 const AT_ONCE: usize = 100;
 
@@ -56,7 +137,7 @@ fn has(desk: &Desk, key: &str) -> bool {
 }
 
 fn columns(desk: &Desk) -> Vec<String> {
-    let mut out = vec!["address".to_owned()];
+    let mut out = vec![WEB.to_owned()];
     out.extend(
         desk.fields
             .iter()
@@ -99,7 +180,7 @@ fn cell(entry: &Entry, column: &str) -> String {
         return open.join(", ");
     }
     match column {
-        "address" => entry.slug.clone(),
+        WEB => entry.slug.clone(),
         "groups" => {
             let names: Vec<String> = rows_of(&entry.data, "groups")
                 .map(|r| of(r, "name"))
@@ -184,6 +265,10 @@ pub(super) struct File {
     /// Write it. Without, the answer says what would change.
     #[serde(default)]
     apply: bool,
+    /// What somebody said a column is, by the name in the first line: a key, or
+    /// nothing to leave it out. The others are recognised by their names.
+    #[serde(default)]
+    columns: HashMap<String, String>,
 }
 
 impl WireBody for File {
@@ -194,8 +279,9 @@ impl WireBody for File {
 }
 
 /// The cells of a CSV file, with commas or semicolons between them. Cells in
-/// quotation marks can go over several lines.
-fn read_csv(text: &str) -> Vec<Vec<String>> {
+/// quotation marks can go over several lines. Each row has the number that the
+/// spreadsheet shows beside it, also below rows that are empty.
+fn read_csv(text: &str) -> Vec<(usize, Vec<String>)> {
     let text = text.trim_start_matches('\u{feff}');
     let first = text.lines().next().unwrap_or_default();
     let by = match first.matches(';').count() > first.matches(',').count() {
@@ -229,8 +315,11 @@ fn read_csv(text: &str) -> Vec<Vec<String>> {
         row.push(cell);
         rows.push(row);
     }
-    rows.retain(|row| row.iter().any(|cell| !cell.trim().is_empty()));
-    rows
+    let filled = |row: &Vec<String>| row.iter().any(|cell| !cell.trim().is_empty());
+    let rows = rows.into_iter().enumerate();
+    rows.map(|(n, row)| (n + 1, row))
+        .filter(|(_, row)| filled(row))
+        .collect()
 }
 
 /// `9:00-12:30` as two times with two digits each.
@@ -283,6 +372,123 @@ fn parts_of(text: &str, by: char) -> impl Iterator<Item = &str> {
         .filter(|part| !part.is_empty())
 }
 
+/// The key behind each name in the first line, each key once. What somebody
+/// chose comes first, then the names that Gesso itself uses, then other words.
+fn assign(
+    desk: &Desk,
+    known: &[String],
+    head: &[String],
+    rows: &[(usize, Vec<String>)],
+    chosen: &HashMap<String, String>,
+) -> Vec<Option<String>> {
+    let mut out: Vec<Option<String>> = vec![None; head.len()];
+    let mut taken: HashSet<String> = HashSet::new();
+    let mut put = |at: usize, key: &str| {
+        if out[at].is_none() && taken.insert(key.to_owned()) {
+            out[at] = Some(key.to_owned());
+        }
+    };
+    let named = |at: usize| head[at].trim();
+    let open: Vec<usize> = (0..head.len())
+        .filter(|at| !named(*at).is_empty() && !chosen.contains_key(named(*at)))
+        .collect();
+    for at in 0..head.len() {
+        if let Some(key) = chosen.get(named(at)).filter(|key| !key.is_empty()) {
+            put(at, key);
+        }
+    }
+    // For many people the address is the street. Files of before mean the page.
+    let is_page = |at: usize| {
+        let cells = rows.iter().filter_map(|(_, row)| row.get(at));
+        cells
+            .map(|cell| cell.trim())
+            .filter(|cell| !cell.is_empty())
+            .all(|cell| validate_slug(cell, false).is_ok())
+    };
+    for &at in &open {
+        let name = named(at);
+        let same = known.iter().find(|key| key.eq_ignore_ascii_case(name));
+        let field = desk
+            .fields
+            .iter()
+            .find(|f| f.name.eq_ignore_ascii_case(name) && known.contains(&f.key));
+        if let Some(key) = same.or(field.map(|f| &f.key)) {
+            put(at, key);
+        } else if name.eq_ignore_ascii_case("address") {
+            let key = if is_page(at) { WEB } else { "street" };
+            if known.iter().any(|one| one == key) {
+                put(at, key);
+            }
+        }
+    }
+    for at in open {
+        let name: String = named(at)
+            .chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect();
+        let other = ALSO.iter().find(|(_, also)| also.contains(&name.as_str()));
+        let title = desk.collection.title_field.as_deref();
+        let key = other.map(|(key, _)| match *key {
+            "name" => title.unwrap_or(key),
+            key => key,
+        });
+        if let Some(key) = key.filter(|key| known.iter().any(|one| one == key)) {
+            put(at, key);
+        }
+    }
+    out
+}
+
+/// One entry for all lines with the same problem.
+struct Problems {
+    /// Lines that have one.
+    count: usize,
+    /// The field, what is wrong, and the lines.
+    list: Vec<(String, String, Vec<usize>, usize)>,
+    /// Where each is in the list.
+    places: HashMap<(String, String), usize>,
+}
+
+impl Problems {
+    fn new() -> Self {
+        Self {
+            count: 0,
+            list: Vec::new(),
+            places: HashMap::new(),
+        }
+    }
+
+    fn add(&mut self, line: usize, field: &str, message: &str) {
+        self.count += 1;
+        let key = (field.to_owned(), message.to_owned());
+        let next = self.list.len();
+        let at = *self.places.entry(key).or_insert(next);
+        if at == next {
+            let (field, message) = (field.to_owned(), message.to_owned());
+            self.list.push((field, message, Vec::new(), 0));
+        }
+        let (_, _, lines, count) = &mut self.list[at];
+        *count += 1;
+        if lines.len() < LINES {
+            lines.push(line);
+        }
+    }
+
+    fn told(&self) -> Vec<Value> {
+        let told = self.list.iter().take(TOLD);
+        told.map(|(field, message, lines, count)| {
+            let mut one = json!({ "row": lines[0], "field": field, "message": message });
+            if *count > 1 {
+                one["rows"] = json!(lines);
+                one["count"] = json!(count);
+            }
+            one
+        })
+        .collect()
+    }
+}
+
 /// Put the cells of a row into the values of a location.
 fn put_row(
     desk: &Desk,
@@ -316,7 +522,7 @@ fn put_row(
             continue;
         }
         let value = match column.as_str() {
-            "address" => continue,
+            WEB => continue,
             "groups" => parts_of(cell, ';')
                 .map(|name| json!({ "name": name }))
                 .collect(),
@@ -434,8 +640,8 @@ pub(super) async fn import(
     let desk = Desk::open(&mut conn, &site).await?;
     let all = desk.entries(&mut conn, &reach).await?;
     let mut rows = read_csv(&body.csv).into_iter();
-    let head = rows.next().unwrap_or_default();
-    let rows: Vec<Vec<String>> = rows.collect();
+    let (_, head) = rows.next().unwrap_or_default();
+    let rows: Vec<(usize, Vec<String>)> = rows.collect();
     if rows.is_empty() || rows.len() > MAX_ROWS {
         return Err(Fail::field(
             "csv",
@@ -443,63 +649,67 @@ pub(super) async fn import(
         ));
     }
     let known = self::columns(&desk);
-    let mut unknown = Vec::new();
-    let columns: Vec<Option<String>> = (head.iter())
-        .map(|name| {
-            let name = name.trim();
-            let key = known.iter().find(|key| key.eq_ignore_ascii_case(name));
-            let by_name = desk
-                .fields
-                .iter()
-                .find(|f| f.name.eq_ignore_ascii_case(name));
-            let key = key.or_else(|| by_name.map(|f| &f.key).filter(|key| known.contains(key)));
-            if key.is_none() && !name.is_empty() {
-                unknown.push(name.to_owned());
-            }
-            key.cloned()
-        })
+    if (body.columns.values()).any(|key| !key.is_empty() && !known.contains(key)) {
+        return Err(Fail::field("columns", "There is no such column."));
+    }
+    let columns = assign(&desk, &known, &head, &rows, &body.columns);
+    let named = head.iter().map(|name| name.trim()).zip(&columns);
+    let unknown: Vec<&str> = named
+        .filter(|(name, key)| !name.is_empty() && key.is_none())
+        .map(|(name, _)| name)
         .collect();
     // The first line below the names shows whether each is read as it was meant.
     let example = rows.first();
+    let name_of = |key: &str| desk.fields.iter().find(|f| f.key == key).map(|f| &f.name);
     let read: Vec<Value> = head
         .iter()
         .zip(&columns)
         .enumerate()
         .filter_map(|(at, (named, key))| {
-            let cell = example.and_then(|row| row.get(at)).map_or("", |c| c.trim());
-            let key = key.as_ref()?;
-            let name = desk.fields.iter().find(|f| f.key == *key).map(|f| &f.name);
-            Some(json!({ "column": named.trim(), "key": key, "name": name, "example": cell }))
+            let cell = example.and_then(|(_, row)| row.get(at)).map_or("", |c| c.trim());
+            let (column, key) = (named.trim(), key.as_deref());
+            (!column.is_empty()).then(
+                || json!({ "column": column, "key": key, "name": key.and_then(name_of), "example": cell }),
+            )
         })
+        .collect();
+    let choices: Vec<Value> = known
+        .iter()
+        .map(|key| json!({ "key": key, "name": name_of(key) }))
         .collect();
     let title = desk.collection.title_field.clone().unwrap_or_default();
     let place = |key: &str| columns.iter().position(|c| c.as_deref() == Some(key));
-    let (address, name) = (place("address"), place(&title));
-    if address.is_none() && name.is_none() {
+    let (address, name) = (place(WEB), place(&title));
+    // Nothing can be compared yet. The answer has what is needed to say which it is.
+    let nameless = address.is_none() && name.is_none();
+    if nameless && body.apply {
         return Err(Fail::field(
             "csv",
-            "The first line has to name a column \"address\" or \"name\".",
+            "Say which column has the name of the location, or its web address.",
         ));
     }
     let by_slug: HashMap<&str, &Entry> = all.iter().map(|e| (e.slug.as_str(), e)).collect();
     let mut taken: HashSet<String> = HashSet::new();
-    let mut problems = Vec::new();
+    let mut problems = Problems::new();
     let mut out = Vec::new();
-    for (n, row) in rows.iter().enumerate() {
+    let compared = if nameless { &[] } else { rows.as_slice() };
+    for (line, row) in compared {
         let at = |place: Option<usize>| place.and_then(|at| row.get(at)).map_or("", |c| c.trim());
         let slug = match at(address) {
             "" => slugify(at(name)),
             slug => slug.to_owned(),
         };
-        let mut wrong = |field: &str, message: &str| {
-            problems.push(json!({ "row": n + 2, "field": field, "message": message }));
-        };
+        let mut wrong = |field: &str, message: &str| problems.add(*line, field, message);
         if validate_slug(&slug, false).is_err() {
-            wrong("address", "This line has no name and no address.");
+            match (at(address), at(name)) {
+                ("", "") => wrong(&title, "This line has no name."),
+                ("", _) => wrong(&title, "This name makes no web address. Give this line one in a column web_address, such as main-street."),
+                _ => wrong(WEB, "This is no web address. Write small letters, digits and hyphens, such as main-street."),
+            }
             continue;
         }
         if !taken.insert(slug.clone()) {
-            wrong("address", "Another line has this address.");
+            wrong(WEB, "Another line has the same web address or name.");
             continue;
         }
         let old = by_slug.get(slug.as_str());
@@ -517,17 +727,17 @@ pub(super) async fn import(
         }
         match old {
             Some(old) if old.data == data => {}
-            Some(old) => out.push(Row::Changed(n + 2, old.id.clone(), row)),
+            Some(old) => out.push(Row::Changed(*line, old.id.clone(), row)),
             None => {
                 let taken = items::slug_in_the_way(&mut conn, &desk.collection, &slug, None);
                 // One in the trash gives way.
                 let taken = taken.await?.filter(|taken| !taken.trashed);
                 if let Some(taken) = taken {
                     let why = format!("“{}” has this address already.", taken.title);
-                    wrong("address", &why);
+                    wrong(WEB, &why);
                     continue;
                 }
-                out.push(Row::New(n + 2, slug, data));
+                out.push(Row::New(*line, slug, data));
             }
         }
     }
@@ -537,7 +747,7 @@ pub(super) async fn import(
     // Nothing is written while a line has a problem. Others work between the
     // pieces of a long table, so a line that cannot be written any more is
     // named, and the rest is saved. The same file again changes only that one.
-    if body.apply && problems.is_empty() {
+    if body.apply && problems.count == 0 {
         let ip = ip.to_string();
         let actor = Actor::of(&user, &ip);
         let mut tx = user.begin(&state.pool).await?;
@@ -558,20 +768,18 @@ pub(super) async fn import(
                         return Err(fail_of(status, body));
                     }
                     let (Row::New(line, ..) | Row::Changed(line, ..)) = row;
-                    problems.push(json!({
-                        "row": line, "field": body["field"], "message": body["message"],
-                    }));
+                    let text = |key: &str| body[key].as_str().unwrap_or_default();
+                    problems.add(*line, text("field"), text("message"));
                 }
             }
         }
         tx.commit().await.map_err(DbError::from)?;
         crate::webhooks::wake(&state);
     }
-    let count = problems.len();
-    problems.truncate(TOLD);
     Ok(Json(json!({
-        "rows": rows.len(), "new": new, "changed": out.len() - new, "problems": problems,
-        "problem_count": count, "unknown": unknown, "read": read, "written": changed,
+        "rows": rows.len(), "new": new, "changed": out.len() - new, "problems": problems.told(),
+        "problem_count": problems.count, "unknown": unknown, "read": read, "choices": choices,
+        "nameless": nameless, "written": changed,
     })))
 }
 
@@ -584,9 +792,14 @@ mod tests {
         let read = read_csv("\u{feff}name;mon\r\n\"Hill; \"\"St\"\"\";09:00-12:00\r\n\r\nB;\n");
         assert_eq!(
             read,
-            [["name", "mon"], ["Hill; \"St\"", "09:00-12:00"], ["B", ""]]
+            [
+                (1, vec!["name".to_owned(), "mon".to_owned()]),
+                (2, vec!["Hill; \"St\"".to_owned(), "09:00-12:00".to_owned()]),
+                // The empty row above it counts, as it does in the spreadsheet.
+                (4, vec!["B".to_owned(), String::new()])
+            ]
         );
-        assert_eq!(read_csv("a,b\n\"1\n2\",3")[1], ["1\n2", "3"]);
+        assert_eq!(read_csv("a,b\n\"1\n2\",3")[1].1, ["1\n2", "3"]);
     }
 
     #[test]

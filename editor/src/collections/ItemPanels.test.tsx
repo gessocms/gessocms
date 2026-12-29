@@ -27,17 +27,18 @@ it('sends a draft with a note, and keeps the note when that fails', async () => 
   const send = vi.fn(async (_: string) => 'The connection was lost.' as string | undefined);
   const host = document.body.appendChild(document.createElement('div'));
   const item = { id: 'i', collection: { name: 'Posts', singular_name: 'Post' } };
-  await act(() => render(<ItemPanel {...({ what: 'note', item, send, close() {} } as unknown as Parameters<typeof ItemPanel>[0])} />, host));
+  await act(() => render(<ItemPanel {...({ what: 'note', item, people: [{ id: 'r', name: 'Rita' }], send, close() {} } as unknown as Parameters<typeof ItemPanel>[0])} />, host));
   const note = host.querySelector('textarea')!;
   expect([document.activeElement, note.labels![0].textContent]).toEqual([note, 'Note for the reviewer']);
   const button = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Send for review')!;
-  expect(button.disabled).toBe(true);
+  expect(button.disabled).toBe(false);
+  await act(() => host.querySelector<HTMLInputElement>('input[type=checkbox]')!.click());
   await act(() => {
     note.value = ' Is the price right? ';
     note.dispatchEvent(new InputEvent('input', { bubbles: true }));
   });
   await act(async () => void host.querySelector('form')!.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true })));
-  expect(send).toHaveBeenCalledWith('Is the price right?');
+  expect(send).toHaveBeenCalledWith('Is the price right?', { reviewers: ['r'], due: '' });
   expect(host.querySelector('[role=alert]')!.textContent).toBe('The connection was lost.');
   expect(host.querySelector('textarea')!.value).toBe(' Is the price right? ');
   await act(() => render(null, host));

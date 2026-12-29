@@ -5,7 +5,7 @@
 use super::blocking;
 use super::draft::broken;
 use super::nearby::Nearby;
-use super::site::{Ask, Row, Shown, Site, Which};
+use super::site::{Ask, Instead, Row, Shown, Site, Which};
 use crate::http::wire::Res;
 use crate::http::{ApiError, AppState, Turn};
 use axum::extract::{Path, Query, State};
@@ -306,7 +306,7 @@ async fn preview(
         out: None,
         near: Some(Nearby::new(&found.id, false, None)),
         part: None,
-        change: None,
+        instead: Instead::default(),
     };
     let site = Site::load(pool, found, &[], &[], ask)
         .await

@@ -16,11 +16,12 @@ import { follow, go } from '../ui/route';
 import { Screen } from '../ui/Screen';
 import { editorHref } from './activity';
 import { addsPages, asksIn, waitsIn, type DeskState } from './desk';
-import { HostPart, type News } from './hostParts';
+import { HostPart, type News, type NoBackup } from './hostParts';
 import type { Site } from './liveApi';
 import { viewUrl } from './views';
 import { tabUrl } from './settingsTabs';
 import { StillOpen } from './StillOpen';
+import { ToInternet } from './toInternet';
 import { OpenComments, WaitingList } from './WaitingList';
 import './home.css';
 import { t } from '../words';
@@ -41,6 +42,8 @@ interface HomeData {
   many?: Planned[];
   /** A newer Gesso, where an owner lets the server look for one. */
   update?: News;
+  /** For whoever looks after the site: that new work is in no backup. */
+  backup?: NoBackup;
 }
 /** What head office planned for many locations. */
 export interface Planned { id: string; title: string; at: number; network?: boolean }
@@ -192,7 +195,7 @@ export function Home({ siteId, main, lacksPosts, collections, state, asked, newP
   const [starting, start] = useState(false);
   const [making, make] = useState(false);
   useEffect(() => {
-    if (desk && (!desk.url || desk.homeWaits) && can('publish') && everywhere()) start(true);
+    if (desk && (!desk.url || desk.homeWaits) && can('edit') && everywhere()) start(true);
   }, [desk]);
   /** Whoever types the address of the site finds something there. */
   const online = desk?.homeWaits ? null : (desk?.url ?? null);
@@ -216,6 +219,7 @@ export function Home({ siteId, main, lacksPosts, collections, state, asked, newP
           <OpenComments siteId={siteId} count={desk.comments} />
         </section>
       )}
+      {data.value?.backup && <HostPart part="OldBackup" backup={data.value.backup} />}
       {data.value?.update && <HostPart part="NewVersion" news={data.value.update} />}
       {starting && <Online siteId={siteId} url={online} onlyHere={desk?.onlyHere} changed={reload} />}
       {desk?.url && can('publish') && everywhere() && <StillOpen key={desk.url} siteId={siteId} />}
@@ -231,6 +235,10 @@ export function Home({ siteId, main, lacksPosts, collections, state, asked, newP
       {desk?.url && (Offer || noAddress) && (
         <section class="home-asks" aria-labelledby="home-asks">
           <h2 id="home-asks">{t('pages.home.asks')}</h2>
+          {noAddress && desk.onlyHere && !starting && <div class="home-ask">
+            <p>{t('publish.said.onlyHere')}</p>
+            <ToInternet />
+          </div>}
           {noAddress && <div class="home-ask">
             <p>{t('pages.home.no_address')}</p>
             <a class="g-button" href={tabUrl('Site settings')} onClick={follow}>{t('pages.home.add_address')}</a>

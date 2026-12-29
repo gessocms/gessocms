@@ -449,6 +449,21 @@
     "Event",
     "the menu",
     "{1} a minute, {2} a day, {3} edits in a call, {4} KB",
-    "make the rows of a table uneven: {name}"
+    "make the rows of a table uneven: {name}",
+    "Take \"{1}\" offline on a day",
+    "Try the new layout at a few locations",
+    "Stop trying the new layout",
+    "Change \"{one}\" at one location",
+    "Change \"{one}\" at {many} locations",
+    "Change what {1} locations offer",
+    "Who offers \"{title}\"",
+    "Say yes to a question of a location",
+    "Say yes to {many} questions of locations",
+    "Bring back an earlier look",
+    "Change your own details",
+    "Take your own details back",
+    "Take the import from {1} back",
+    "Change the content type \"{1}\"",
+    "Describe the file \"{1}\""
   ]
 }

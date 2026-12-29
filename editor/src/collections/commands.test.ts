@@ -68,6 +68,7 @@ it('knows the words that people have for a screen', () => {
     ['password', 'Account'], ['two step', 'Account'], ['smtp', 'Mail'], ['contact form', 'Messages'],
     ['chatgpt', 'AI apps'], ['keys', 'AI apps'], ['share', 'Preview links'], ['guests', 'Preview links'],
   ]) expect(first(search!), search).toContain(screen);
+  expect(first('opening hours')[0]).toBe('Site settings');
 });
 
 /** What the screens and their other words say in another language. */

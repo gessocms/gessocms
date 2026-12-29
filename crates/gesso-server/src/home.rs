@@ -67,6 +67,9 @@ struct Home {
     /// it look for one.
     #[serde(skip_serializing_if = "Option::is_none")]
     update: Option<crate::host::updates::News>,
+    /// For them as well: that new work is in no backup.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    backup: Option<crate::backup::nightly::Notice>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -141,10 +144,12 @@ async fn home(
         next: Vec::new(),
         many: Vec::new(),
         update: None,
+        backup: None,
     };
     if user.0.access().can(Permission::ManageSettings) {
         let news = crate::host::updates::news(&mut *conn).await?;
         out.update = news.filter(|news| news.newer.is_some());
+        out.backup = crate::backup::nightly::notice(&state).await?;
     }
     let most = if asked.all { MOST } else { FEW };
     for row in edited {
@@ -192,7 +197,8 @@ fn work(about: Entered, at: i64, standing: Standing) -> Work {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Waiting {
     /// `review`, `changes`, `ready` for what is approved and nobody has
-    /// published, `request`, `unread`, `suggestion` of an app,
+    /// published, `request`,
+    /// `request_back` for one that came back, `unread`, `suggestion` of an app,
     /// `suggested` by a person, `location_request` of somebody who works for a
     /// location, or the kind of a notification.
     pub kind: String,
@@ -241,7 +247,8 @@ struct Desk {
     messages: Messages,
     /// Where visitors find the site. Nothing until a page is online.
     url: Option<String>,
-    /// They find other pages there, and nothing at the address of the site.
+    /// They find other pages there, or entries that have pages of their own, and
+    /// nothing at the address of the site.
     #[serde(rename = "homeWaits")]
     home_waits: bool,
     /// Only this computer can open it.
@@ -319,6 +326,8 @@ async fn waiting(
     let news = format!(
         "SELECT *, rowid AS made FROM editorial_notifications
          WHERE recipient_id = ?3 AND read_at IS NULL AND kind NOT IN ({TASKS})
+           AND (review_id IS NULL OR kind NOT IN ('request_declined', 'request_stale')
+                OR review_id NOT IN (SELECT id FROM review_requests WHERE came_back = 1))
            AND NOT (?8 AND (kind = 'release_approved' OR (kind = 'review_approved'
                AND target_id NOT IN (SELECT target_id FROM schedules WHERE status = 'pending')
                AND target_id NOT IN ({WITH_A_RELEASE}))))"
@@ -414,11 +423,12 @@ async fn waiting(
     {
         row.count = change_sets::size_in(conn, &row.id).await?;
     }
+    out.extend(reviews::came_back(conn, site, user).await?);
     if user.can(Permission::Approve) {
         out.extend(reviews::to_decide(conn, site, user).await?);
-        out.sort_by_key(|row| std::cmp::Reverse(row.at));
-        out.truncate(MOST);
     }
+    out.sort_by_key(|row| std::cmp::Reverse(row.at));
+    out.truncate(MOST);
     Ok(out)
 }
 
@@ -586,7 +596,10 @@ async fn desk(
     let messages = messages(&mut tx, &site, &user).await?;
     let front = front_in(&mut tx, &site).await?;
     let languages = translations::languages_in(&mut tx, &site).await?.several();
-    let home_waits = front.is_some() && home_waits_in(&mut tx, &site).await?;
+    let home_waits = match front {
+        Some(_) => home_waits_in(&mut tx, &site).await?,
+        None => is_public(&mut tx, &site).await?,
+    };
     let brand = crate::brand::side_in(&mut tx, &site).await?;
     let installations = crate::installations::shown_in(&mut tx, &user).await?;
     tx.commit().await.map_err(DbError::from)?;

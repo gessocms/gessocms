@@ -243,6 +243,8 @@ const NAMES: Record<string, string> = {
   'form.submissions.delete': t('pages.auditLogic.ev_form_submissions_delete'),
   'form.submissions.expire': t('pages.auditLogic.ev_form_submissions_expire'),
   'backup.create': t('pages.auditLogic.ev_backup_create'),
+  'backup.nightly': t('pages.auditLogic.ev_backup_nightly'),
+  'backup.delete': t('pages.auditLogic.ev_backup_delete'),
   'backup.download': t('pages.auditLogic.ev_backup_download'),
   'audit.export': t('pages.auditLogic.ev_audit_export'),
   'appearance.update': t('pages.auditLogic.ev_appearance_update'),

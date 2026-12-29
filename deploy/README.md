@@ -4,6 +4,7 @@
 | --- | --- | --- |
 | `docker-compose.yml`, `Caddyfile`, `nginx.conf` | Your own server, see [the docs](https://docs.gessocms.com/run/internet/) | Partly, see below |
 | `new-site.sh` | One more site on your own server, see [the docs](https://docs.gessocms.com/run/agency/) | The script, and that Compose accepts what it writes. Its commands: nobody yet. |
+| `gesso.service` | A Linux server without Docker, see [the docs](https://docs.gessocms.com/run/install/#on-a-linux-server-without-docker) | **Untested.** Nobody yet. |
 | `railway/` | [Railway](https://railway.com) | **Untested.** Nobody yet. |
 | `render/` | [Render](https://render.com) | **Untested.** Nobody yet. |
 | `fly/` | [Fly.io](https://fly.io) | **Untested.** Nobody yet. |
@@ -56,3 +57,7 @@ image has no shell that could change that. The files for these three start Gesso
 as root inside of its container. The image holds no other program, but this is
 one wall less than on your own server. If your host lets that user write to the
 disk, remove the `USER` line.
+
+CasaOS makes its folder as root, so its file starts Gesso as root too, with
+`user: "0:0"`. Its port is open on every address of the box, because the reverse
+proxy is often another app there. Do not forward that port in your router.

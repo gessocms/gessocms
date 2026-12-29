@@ -76,6 +76,8 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 --         --         --         --         ++         ++         --         --         --         --         PUT /api/editor/audit/keep
 --         --         --         --         ++         --         --         --         --         --         GET /api/editor/backups
 --         --         --         --         ++         --         --         --         --         --         POST /api/editor/backups
+--         --         --         --         ++         --         --         --         --         --         PUT /api/editor/backups/nightly
+--         --         --         --         ++         --         --         --         --         --         POST /api/editor/backups/nightly/delete
 --         --         --         --         ++         --         --         --         --         --         POST /api/editor/backups/restore
 --         --         --         --         ++         --         --         --         --         --         POST /api/editor/backups/restore/file
 --         --         --         --         ++         --         --         --         --         --         POST /api/editor/backups/restore/look
@@ -266,6 +268,7 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 --         --         --         ++         ++         ++         ++         --         oo         --         POST /api/editor/releases/{id}/schedule
 --         ++         ++         ++         ++         ++         ++         --         +o         --         GET /api/editor/reviews/{id}
 ++         ++         ++         ++         ++         ++         ++         ++         +o         +o         POST /api/editor/reviews/{id}
+--         ++         ++         ++         ++         ++         ++         --         +o         --         GET /api/editor/reviews/{id}/look/{target}
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sections
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{id}/sections
@@ -367,7 +370,7 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 ++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site_id}/locations/added
 ++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site_id}/locations/changes
 --         --         --         ++         ++         ++         ++         --         oo         --         POST /api/editor/sites/{site_id}/locations/changes
---         --         --         ++         ++         ++         ++         --         oo         --         POST /api/editor/sites/{site_id}/locations/changes/check
+--         --         ++         ++         ++         ++         ++         --         oo         --         POST /api/editor/sites/{site_id}/locations/changes/check
 ++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site_id}/locations/changes/look/{item}
 --         --         --         ++         ++         ++         ++         --         oo         --         DELETE /api/editor/sites/{site_id}/locations/changes/{id}
 --         --         --         ++         ++         ++         ++         --         oo         --         PUT /api/editor/sites/{site_id}/locations/changes/{id}
@@ -452,6 +455,7 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 ++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site}/reminders
 --         ++         ++         ++         ++         ++         ++         --         ++         --         GET /api/editor/sites/{site}/reviews  asks
 --         --         ++         ++         ++         ++         ++         --         ++         --         POST /api/editor/sites/{site}/reviews  asks
+--         --         ++         ++         ++         ++         ++         --         ++         --         GET /api/editor/sites/{site}/reviews/reviewers  asks
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site}/seo  asks
 ++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site}/start
 ++         ++         ++         ++         ++         ++         ++         ++         oo         oo         GET /api/editor/sites/{site}/start/facts

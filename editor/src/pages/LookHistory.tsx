@@ -106,7 +106,7 @@ export function LookHistory({ siteId, now, restored, close }: {
       restore={{
         label: t('versions.history.look.restore'),
         async run(row) {
-          const done = await withApproval('manageAppearance', null, (extra) =>
+          const done = await withApproval('manageAppearance', { siteId, kind: 'appearance.restore', change: { version: row.id } }, (extra) =>
             request<Data>(at(row) + '/restore', { method: 'POST', headers: extra, body: { revision: now.revision } }));
           if (done) restored(done.value);
         },

@@ -115,6 +115,10 @@
     "Spring campaign",
     "Campaña de primavera"
   ],
+  "Later.sent_for_review": [
+    "Sent for review: goes offline {endAt}, once somebody has approved it.",
+    "Enviado a revisión: se retira del sitio el {endAt}, cuando alguien lo apruebe."
+  ],
   "Later.take_it_offline_then": [
     "Take it offline then",
     "Retirarlo ese día"

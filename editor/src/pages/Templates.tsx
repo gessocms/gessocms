@@ -30,6 +30,7 @@ export interface Template {
 }
 export interface Designed {
   id: string;
+  site_id: string;
   name: string;
   slug: string;
   singular_name: string;
@@ -52,7 +53,7 @@ async function create(collection: Designed, copyOf?: string): Promise<string> {
 }
 
 const change = (collection: Designed, body: object) =>
-  withApproval('manageSchema', null, (headers) =>
+  withApproval('manageSchema', { siteId: collection.site_id, kind: 'collection.update', targetId: collection.id, change: body }, (headers) =>
     request(`/collections/${encodeURIComponent(collection.id)}`, { method: 'PATCH', body, headers }));
 
 /** Opens the page that every item of a collection is shown with, or starts one. */

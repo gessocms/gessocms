@@ -15,11 +15,12 @@ setup.
    issue form "I tried a deploy file".
    *Done when:* the table there has a date instead of "Nobody yet", and the
    files contain what you had to change.
-2. **A systemd unit.** `deploy/` has files for Docker, Caddy and nginx, and none
-   for a server without Docker. Write `deploy/gesso.service` with its own user, a
-   data folder in `/var/lib/gesso`, and the hardening options of systemd.
-   *Done when:* `systemd-analyze verify` is quiet, Gesso starts with it, and
-   the Deploy page explains it.
+2. **Try the systemd unit.** `deploy/gesso.service` was written on a Mac and
+   nobody has started it yet. Follow
+   [On a Linux server without Docker](https://docs.gessocms.com/run/install/#on-a-linux-server-without-docker).
+   *Done when:* `systemd-analyze verify` is quiet, you can sign in, upload a
+   picture and publish, and the table in `deploy/README.md` names the system, the
+   date and what you had to change.
 3. **An example for Traefik**, next to the ones for Caddy and nginx, with the
    right value for `GESSO_TRUSTED_PROXY`.
    *Done when:* you can sign in through it, and the log has no line that says

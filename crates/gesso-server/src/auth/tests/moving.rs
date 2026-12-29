@@ -129,7 +129,8 @@ impl Site {
         let ask = json!({ "currentPassword": password });
         let begun = owner.post("/api/auth/two-factor/begin", ask).await;
         let codes = begun.body["secret"].as_str().unwrap().to_owned();
-        let code = totp::current_code(&codes, gesso_db::now_ms() - 30_000);
+        // The code of this moment stays good while the next half minute begins.
+        let code = totp::current_code(&codes, gesso_db::now_ms());
         let on = json!({ "code": code });
         let on = owner.post("/api/auth/two-factor/enable", on).await;
         assert_eq!(on.status, 200, "{:?}", on.body);
@@ -726,6 +727,40 @@ async fn an_owner_puts_a_backup_in_place_of_a_site_that_runs_and_goes_back() {
     let a = a.next().await;
     assert_eq!(a.one(MINE).await, "now");
     site.lives_at(&a).await;
+}
+
+#[tokio::test]
+async fn a_restore_says_how_many_messages_of_visitors_go() {
+    let one = tempfile::tempdir().unwrap();
+    let a = Server::open(one.path(), |_| {}).await;
+    let (site, mut owner) = Site::make(&a).await;
+    let made = owner.post("/api/editor/backups", json!({})).await;
+    a.run(
+        "INSERT INTO forms (id, site_id, title, fields, created_at)
+         SELECT 'f', id, 'Contact', '[]', 1 FROM sites",
+    )
+    .await;
+    let write = "INSERT INTO form_submissions (form_id, answers, created_at) VALUES ('f', '[]', 1)";
+    a.run(write).await;
+    let later = owner.post("/api/editor/backups", json!({})).await;
+    a.run(write).await;
+    a.run(write).await;
+    for (backup, gone) in [(made, 3), (later, 2)] {
+        let ask = json!({ "backup": backup.body["id"] });
+        let report = owner.post(&format!("{RESTORE}/look"), ask).await.body;
+        assert_eq!(report["messages"], gone, "{report}");
+    }
+
+    // Those of the night go with a proof, and the others stay.
+    let folder = a.data().join("backups");
+    std::fs::write(folder.join("gesso-5-nightly.tar.gz"), b"x").unwrap();
+    let delete = "/api/editor/backups/nightly/delete";
+    let wrong = json!({ "currentPassword": test_secret() });
+    assert_eq!(owner.post(delete, wrong).await.status, 401);
+    assert_eq!(names(&folder).len(), 3);
+    let done = owner.post(delete, site.proof()).await;
+    assert_eq!(done.status, 200, "{:?}", done.body);
+    assert_eq!(names(&folder).len(), 2);
 }
 
 /// People go on saving while the backup before a restore is made. Whatever was

@@ -392,7 +392,7 @@ const AHEAD_MS: i64 = 10 * 60_000;
 /// then, or is wrong now. Nothing is changed.
 pub async fn warn_about_the_clock(config: &Config, pool: &SqlitePool) {
     let now = gesso_db::now_ms();
-    let newest = gesso_db::meta::newest_entry(pool).await;
+    let newest = gesso_db::meta::newest_entry(pool, i64::MAX).await;
     let files = fs::read_dir(backup::backups_dir(config));
     let files = files.into_iter().flatten().filter_map(|entry| {
         let changed = entry.ok()?.metadata().ok()?.modified().ok()?;

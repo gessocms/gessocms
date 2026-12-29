@@ -451,6 +451,14 @@
     "is “{name}”",
     "é “{name}”"
   ],
+  "HeadOffice.column_out": [
+    "Leave out",
+    "Deixar de fora"
+  ],
+  "HeadOffice.column_what": [
+    "What “{column}” is",
+    "O que é “{column}”"
+  ],
   "HeadOffice.columns": [
     {
       "one": "1 column is understood",
@@ -611,6 +619,14 @@
     "Line {row}, {field}: {message}",
     "Linha {row}, {field}: {message}"
   ],
+  "HeadOffice.table_lines": [
+    "Lines {rows}, {field}: {message}",
+    "Linhas {rows}, {field}: {message}"
+  ],
+  "HeadOffice.table_nameless": [
+    "Choose which column has the names of the locations.",
+    "Escolha qual coluna tem os nomes das unidades."
+  ],
   "HeadOffice.table_out": [
     "Save as CSV",
     "Salvar como CSV"
@@ -650,6 +666,10 @@
       "one": "1 versão própria",
       "other": "{count} versões próprias"
     }
+  ],
+  "HeadOffice.web_address": [
+    "Web address",
+    "Endereço na web"
   ],
   "HeadOffice.with_a_page": [
     "Locations with a page on this website",

@@ -127,7 +127,7 @@ export function Account({ close, inline }: { close: () => void; inline?: boolean
               const mod = await (import.meta.env.DEV ? import('./TwoFactor') : import(/* @vite-ignore */ url));
               setTwoStep(() => mod.TwoFactor);
             }, t('auth.Account.couldnt_open_settings_try_again'))}>{t('auth.Account.two_step_sign_in')} <span aria-hidden="true">›</span></button>}
-            {user.connections !== undefined && everywhere() && <a class="security-link" href="?tab=AI%20apps" onClick={inline ? follow : undefined}>{t('pages.settingsTabs.ai_apps')} <span>{user.connections} ›</span></a>}
+            {user.connections !== undefined && everywhere() && <a class="security-link" href="?tab=AI%20apps" onClick={inline ? follow : undefined}>{t('auth.Account.apps_and_keys')} <span>{user.connections} ›</span></a>}
             {!user.demo && can('edit') && <a class="security-link" href="?tab=AI%20settings" onClick={inline ? follow : undefined}>{t('pages.settingsTabs.ai_settings')} <span aria-hidden="true">›</span></a>}
             <button class="security-link" disabled={busy} onClick={openPreferences}>{t('auth.Account.email_notifications')} <span aria-hidden="true">›</span></button>
             <label>{t('auth.Account.colours_of_the_editor')}

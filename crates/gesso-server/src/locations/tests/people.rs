@@ -123,7 +123,7 @@ async fn a_table_names_addresses_that_are_taken_before_it_writes_anything() {
     let look = chain.import(csv, false).await;
     assert_eq!(
         look["problems"],
-        json!([{ "row": 3, "field": "address", "message": "“The old shop” has this address already." }])
+        json!([{ "row": 3, "field": "web_address", "message": "“The old shop” has this address already." }])
     );
     let applied = chain.import(csv, true).await;
     assert_eq!(applied["written"], json!([]));
@@ -131,6 +131,100 @@ async fn a_table_names_addresses_that_are_taken_before_it_writes_anything() {
         look["read"][2],
         json!({ "column": "town", "key": "town", "name": "Town", "example": "Here" })
     );
+}
+
+#[tokio::test]
+async fn a_spreadsheet_of_ones_own_is_understood_and_columns_can_be_chosen() {
+    let chain = Chain::new(1, 1).await;
+    let keys = |look: &Value| -> Vec<String> {
+        let read = look["read"].as_array().unwrap().iter();
+        read.map(|one| one["key"].as_str().unwrap_or("-").to_owned())
+            .collect()
+    };
+    let own = "Store name;Street;ZIP;City;Phone;Monday\nElm Street;Elm Street 1;04101;Portland;555 1;9-17\n";
+    let look = chain.import(own, false).await;
+    assert_eq!(
+        keys(&look),
+        ["name", "street", "postcode", "town", "phone", "mon"]
+    );
+    assert_eq!(
+        (&look["new"], &look["problem_count"]),
+        (&json!(1), &json!(0))
+    );
+
+    // A street below "Address" is a street, and the web address comes from the name.
+    let mut many = String::from("Name,Address,City\n");
+    for n in 0..30 {
+        many.push_str(&format!("Branch {n},Main Street {n},Salem\n"));
+    }
+    let look = chain.import(&many, false).await;
+    assert_eq!(keys(&look), ["name", "street", "town"]);
+    assert_eq!(
+        (&look["new"], &look["problem_count"]),
+        (&json!(30), &json!(0))
+    );
+    // As in files that Gesso wrote before.
+    let look = chain.import("address,town\nshop-0,Salem\n", false).await;
+    assert_eq!(keys(&look), ["web_address", "town"]);
+    assert_eq!(look["changed"], 1);
+
+    // Without a name nothing is compared, and the answer has what it takes to say which it is.
+    let csv = "Outlet,Boss,Place\nHarbour,Ann,Salem\nHill,Bob,Bath\n";
+    let look = chain.import(csv, false).await;
+    assert_eq!((&look["nameless"], &look["new"]), (&json!(true), &json!(0)));
+    assert_eq!(look["unknown"], json!(["Outlet", "Boss", "Place"]));
+    assert_eq!(look["choices"][1], json!({ "key": "name", "name": "Name" }));
+    let send = |columns: Value, apply: bool| {
+        let body = json!({ "csv": csv, "apply": apply, "columns": columns });
+        let head = &chain.head;
+        async move { head.post(&at("/table"), body).await }
+    };
+    let refused = send(json!({}), true).await.expect(422).json();
+    assert_eq!(refused["field"], "csv");
+    let refused = send(json!({ "Boss": "nothing" }), false).await;
+    assert_eq!(refused.expect(422).json()["field"], "columns");
+    let chosen = json!({ "Outlet": "name", "Place": "town", "Boss": "" });
+    let look = send(chosen.clone(), false).await.expect(200).json();
+    assert_eq!(keys(&look), ["name", "-", "town"]);
+    assert_eq!(look["new"], 2);
+    let done = send(chosen, true).await.expect(200).json();
+    assert_eq!(done["written"].as_array().unwrap().len(), 2);
+    let item = chain.item("harbour").await;
+    let item = chain.head.get(&format!("/items/{item}")).await.expect(200);
+    assert_eq!(item.json()["data"]["town"], "Salem");
+}
+
+#[tokio::test]
+async fn lines_of_a_table_with_the_same_problem_are_named_together() {
+    let chain = Chain::new(1, 1).await;
+    let mut csv = String::from("web_address,name,mon\n\n,,9-17\nMain Street,Main,\n,Hill,late\n");
+    for _ in 0..30 {
+        csv.push_str(",Dock,\n");
+    }
+    let look = chain.import(&csv, false).await;
+    assert_eq!(look["problem_count"], 32);
+    let problems = look["problems"].as_array().unwrap();
+    let short: Vec<_> = (problems.iter())
+        .map(|one| {
+            (
+                one["row"].as_u64().unwrap(),
+                one["field"].as_str().unwrap(),
+                one["count"].as_u64(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        short,
+        [
+            (3, "name", None),
+            (4, "web_address", None),
+            (5, "mon", None),
+            (7, "web_address", Some(29)),
+        ],
+        "{problems:?}"
+    );
+    assert_eq!(problems[0]["message"], "This line has no name.");
+    assert_eq!(problems[3]["rows"].as_array().unwrap().len(), 20);
 }
 
 #[tokio::test]

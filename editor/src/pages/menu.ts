@@ -33,14 +33,15 @@ export interface Tab {
 const waits = (label: string, count: number) => (count > 0 ? `${label} (${count})` : label);
 
 /** The parts of the screen with all locations: those with a page in this website, and those with a website of their own. */
-export function officeTabs(pages: boolean, brand?: Desk['brand']): Tab[] {
+export function officeTabs(pages: boolean, brand?: Desk['brand'], publishes = true): Tab[] {
   const view = (name: string, label: string): Tab => ({ id: viewTab(name), label, url: viewUrl(name) });
   const office = brand?.side === 'office';
   if (!pages && !office) return [];
   return [
     view('changes', t('pages.menu.for_many')),
     view('services', waits(t('pages.menu.who_offers'), office ? brand.requests - brand.content : 0)),
-    view('added', waits(t('pages.menu.added'), office ? brand.content : 0)),
+    // Whoever only writes asks for a change of the first two. What locations added is for whoever answers for it.
+    ...(publishes ? [view('added', waits(t('pages.menu.added'), office ? brand.content : 0))] : []),
     ...(office ? [view('shared', t('pages.menu.shared'))] : []),
   ];
 }
@@ -96,8 +97,10 @@ export function sortOut(all: Collection[]): Sorted {
   const theirs = chain ? roots.filter((c) => c.chain && c !== chain) : [];
   if (chain && theirs.length) under.set(chain.id, [...theirs, ...theirs.flatMap((c) => under.get(c.id) ?? []), ...(under.get(chain.id) ?? [])]);
   const own = roots.filter((c) => !theirs.includes(c));
-  // Those with pages of their own come first. One entry for a single kind would only hide its name.
-  const inOrder = [...own.filter((c) => c.route !== null), ...own.filter((c) => c.route === null)];
+  // Those with pages of their own come first, and of them those that belong to several others go last: posts
+  // and recipes before the authors of both. One entry for a single kind would only hide its name.
+  const order = (c: Collection) => (c.route === null ? 2 : +(usedBy.get(c.slug)?.size! > 1));
+  const inOrder = [...own].sort((a, b) => order(a) - order(b));
   const main = inOrder.slice(0, own.length === IN_MENU + 1 ? own.length : IN_MENU);
   return { main, more: own.filter((c) => !main.includes(c)), under };
 }
@@ -171,7 +174,7 @@ export function tabsOf(sorted: Sorted, id: string, may?: May, brand?: Desk['bran
   if (root.chain === 'locations') {
     return [
       list(root),
-      ...officeTabs(!!may?.('publish'), may?.('manageSettings') ? brand : undefined),
+      ...officeTabs(!!may?.('edit'), may?.('manageSettings') ? brand : undefined, may?.('publish')),
       ...(sorted.under.get(root.id) ?? []).map(list),
     ];
   }

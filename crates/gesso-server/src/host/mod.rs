@@ -75,6 +75,11 @@ pub struct HostConfig {
     )]
     pub backups_keep: u32,
 
+    /// Make no backups by itself. Without this, Gesso makes one in the night after
+    /// a day with changes, and keeps a few of them in the data folder.
+    #[arg(long, env = "GESSO_NO_NIGHTLY_BACKUPS")]
+    pub no_nightly_backups: bool,
+
     /// `GET /healthz/details` reports a problem when the last backup is older
     /// than this. Without it the age is only shown.
     #[arg(

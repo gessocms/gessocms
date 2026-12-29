@@ -17,7 +17,7 @@ use axum::{
 use gesso_core::blocks;
 use gesso_core::changes::{apply_mut, looks_like_href, Node, Op, MAX_NODES};
 use gesso_core::content::address;
-use gesso_core::design::Design;
+use gesso_core::design::{Design, Group, Named};
 use gesso_core::roles::Permission;
 use gesso_db::{approvals, parts::Version, DbError};
 use gesso_render::{
@@ -39,7 +39,7 @@ mod brand;
 mod code;
 pub(crate) use code::placeable_in;
 mod design;
-mod history;
+pub(crate) mod history;
 pub(crate) mod languages;
 mod menu;
 mod moved;
@@ -75,9 +75,13 @@ pub fn router() -> Router<AppState> {
 /// the site name, and the paper colour fills the window. Documents without a
 /// `look` are from before, and keep the plain list of links they had. A later
 /// number has what would change the pages of a site that is online already.
-const CURRENT_LOOK: u8 = BUTTONS_LOOK;
+const CURRENT_LOOK: u8 = SIZES_LOOK;
 /// Buttons that lead nowhere yet have the type of the site.
 const BUTTONS_LOOK: u8 = 2;
+/// The sizes that the site has not chosen follow the text size that a visitor
+/// set in the browser. A site from before has them from the next change of its
+/// design on.
+const SIZES_LOOK: u8 = 3;
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -612,6 +616,27 @@ impl Appearance {
         &self.links
     }
 
+    /// The design as the pages have it: a site from before keeps the sizes it
+    /// did not choose as they were.
+    fn drawn_design(&self) -> Design {
+        let mut design = self.design.clone();
+        if self.look >= Some(SIZES_LOOK) {
+            return design;
+        }
+        for built_in in Design::built_in().names(Group::Type) {
+            let was = built_in.value.as_deref().and_then(design::in_pixels);
+            match design.sizes.iter_mut().find(|own| own.id == built_in.id) {
+                Some(own) if own.value.is_none() => own.value = was,
+                Some(_) => {}
+                None => design.sizes.push(Named {
+                    value: was,
+                    ..built_in.clone()
+                }),
+            }
+        }
+        design
+    }
+
     /// Theme colours, header and footer. Links to `offline` pages (their slugs)
     /// stay out of the menu until the pages are published.
     pub fn shell(&self, offline: &HashSet<String>) -> SiteShell {
@@ -623,7 +648,7 @@ impl Appearance {
         if !self.is_current() {
             return SiteShell {
                 theme,
-                design: self.design.clone(),
+                design: self.drawn_design(),
                 ..SiteShell::default()
             };
         }
@@ -632,7 +657,7 @@ impl Appearance {
             fill: theme.is_some(),
             buttons: self.look >= Some(BUTTONS_LOOK),
             theme,
-            design: self.design.clone(),
+            design: self.drawn_design(),
             menu: menu(&self.links, offline),
             header: header
                 .map_or(!self.links.is_empty(), |h| h.show)
@@ -1147,12 +1172,18 @@ impl Appearance {
         Ok(removed)
     }
 
+    /// The menu as somebody reads it: one entry to a line, with its address.
+    pub(crate) fn menu_lines(&self) -> Vec<String> {
+        lines_of(&self.links)
+    }
+
     /// Names of the parts that differ, for the audit log and webhooks.
     fn changed(&self, next: &Appearance) -> Vec<String> {
         let parts = |doc: &Appearance| json!(doc).as_object().cloned().unwrap_or_default();
         let (mut old, mut new) = (parts(self), parts(next));
-        if self.is_blank() {
-            // Every site starts out with it, so it says nothing about the change.
+        if self.is_blank() || self.look >= Some(BUTTONS_LOOK) {
+            // Every site starts out with it, or gets it with a change that has a
+            // name of its own, so it says nothing about the change.
             old.remove("look");
             new.remove("look");
         }
@@ -1166,6 +1197,45 @@ impl Appearance {
         names.dedup();
         names
     }
+}
+
+fn lines_of(links: &[MenuEntry]) -> Vec<String> {
+    let line = |link: &MenuEntry| {
+        let below = "– ".repeat(usize::from(link.depth));
+        format!("{below}{} ({})", link.label, link.href)
+    };
+    links.iter().map(line).collect()
+}
+
+/// The page of the site at this address that visitors can open, to show a
+/// change of what is around it: its id and its title.
+pub(crate) async fn page_at(
+    conn: &mut SqliteConnection,
+    site: &str,
+    slug: &str,
+) -> Result<Option<(String, String)>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT id, published_title FROM pages
+         WHERE site_id = ? AND page_kind = 'page' AND published_at IS NOT NULL
+           AND deleted_at IS NULL
+         ORDER BY published_slug = ? DESC, published_slug <> '', id LIMIT 1",
+    )
+    .bind(site)
+    .bind(slug)
+    .fetch_optional(conn)
+    .await?)
+}
+
+/// What a request about the look shows: the front page as it will be.
+pub(crate) async fn front_frame(
+    conn: &mut SqliteConnection,
+    site: &str,
+    slug: &str,
+    request: &str,
+) -> Result<Value, DbError> {
+    let page = page_at(conn, site, slug).await?;
+    let frame = |(id, title): (String, String)| crate::reviews::frame_of(request, &id, &title);
+    Ok(json!({ "frames": page.map(frame).into_iter().collect::<Vec<_>>() }))
 }
 
 /// Store a cleaned document, record it, and tell the webhooks. Its `revision`
@@ -1188,6 +1258,10 @@ pub(crate) async fn write_in(
         design::check_unused(conn, id, &gone).await?;
     }
     around::settle(conn, id, &previous, &mut doc).await?;
+    let designed = doc.design != previous.design || doc.theme != previous.theme;
+    if designed && doc.look == Some(BUTTONS_LOOK) {
+        doc.look = Some(SIZES_LOOK);
+    }
     doc.revision = doc.revision.checked_add(1).ok_or_else(ApiError::internal)?;
     sqlx::query(
         "INSERT INTO site_appearance (site_id, revision, document) VALUES (?, ?, ?)
@@ -1535,6 +1609,55 @@ mod tests {
         .await
         .unwrap()
         .id
+    }
+
+    /// Its pages are written out again after an update, though nobody edited them.
+    #[tokio::test]
+    async fn a_site_from_before_keeps_its_sizes_until_its_design_changes() {
+        let app = crate::testkit::App::new().await;
+        let olga = app.person("olga", "owner").await;
+        let own = json!([{ "id": "lead", "name": "Large", "value": "30px" }, { "id": "small", "name": "Fine print" }]);
+        let doc =
+            json!({ "revision": 1, "links": [], "look": BUTTONS_LOOK, "design": { "type": own } });
+        sqlx::query("INSERT INTO site_appearance(site_id,revision,document) VALUES(?,1,?)")
+            .bind(crate::testkit::SITE)
+            .bind(doc.to_string())
+            .execute(&app.pool)
+            .await
+            .unwrap();
+        let mut conn = app.pool.acquire().await.unwrap();
+        let sizes = |doc: &Appearance| {
+            let design = doc.shell(&HashSet::new()).design;
+            ["small", "normal", "lead", "heading-l"]
+                .map(|id| design.value(Group::Type, id).unwrap().to_owned())
+        };
+        let mut doc = load_in(&mut conn, crate::testkit::SITE).await.unwrap();
+        assert_eq!(sizes(&doc), ["14px", "17px", "30px", "56px"]);
+        doc.footer = Some(Footer {
+            show: true,
+            text: "Salem".into(),
+            menu: false,
+        });
+        let actor = Actor {
+            user: &olga.id,
+            ip: None,
+        };
+        let mut doc = write_in(&mut conn, actor, crate::testkit::SITE, doc)
+            .await
+            .ok()
+            .unwrap();
+        assert_eq!(sizes(&doc), ["14px", "17px", "30px", "56px"]);
+
+        doc.design.sizes.pop();
+        let doc = write_in(&mut conn, actor, crate::testkit::SITE, doc)
+            .await
+            .ok()
+            .unwrap();
+        assert_eq!(
+            sizes(&doc),
+            ["0.875rem", "1.0625rem", "30px", "3.5rem"],
+            "what the site chose stays"
+        );
     }
 
     #[test]

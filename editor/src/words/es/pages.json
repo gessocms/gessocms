@@ -569,6 +569,10 @@
     "Go ahead without approval",
     "Seguir sin aprobación"
   ],
+  "ApprovalDialog.look_at_the_request": [
+    "Look at the request",
+    "Ver la solicitud"
+  ],
   "ApprovalDialog.make_this_change_now": [
     "Make this change now",
     "Hacer este cambio ahora"
@@ -797,6 +801,10 @@
     "Loading backups…",
     "Cargando las copias de seguridad…"
   ],
+  "Backups.made_at_night": [
+    "made by itself",
+    "hecha sin que nadie la pida"
+  ],
   "Backups.no_backups_on_this_server": [
     "No backups on this server yet.",
     "Aún no hay copias de seguridad en este servidor."
@@ -829,9 +837,13 @@
     "Size",
     "Tamaño"
   ],
+  "Backups.the_first_one_comes": [
+    "The first one comes in the night after a day with changes.",
+    "La primera llega en la noche después de un día con cambios."
+  ],
   "Backups.this_server_keeps_the_newest": [
-    "This server keeps the newest {keep}.",
-    "Este servidor guarda las {keep} más recientes."
+    "Of those that people make, this server keeps the newest {keep}.",
+    "De las que hacen las personas, este servidor guarda las {keep} más recientes."
   ],
   "Backups.use_the_same_as_this": [
     "Use the same {code} as this process ({dataDir}).",
@@ -844,6 +856,10 @@
   "Backups.with_the_key": [
     "with the key",
     "con la clave"
+  ],
+  "Backups.without_the_pictures": [
+    "without the pictures",
+    "sin las imágenes"
   ],
   "Backups.working": [
     "Working…",
@@ -1076,9 +1092,9 @@
     "Club or association",
     "Club o asociación"
   ],
-  "Dashboard.couldnt_open_the_dashboard": [
-    "Home did not open.",
-    "Inicio no se abrió."
+  "Dashboard.did_not_open": [
+    "{name} did not open.",
+    "No se pudo abrir {name}."
   ],
   "Dashboard.create_site": [
     "Create site",
@@ -1193,8 +1209,8 @@
     "Nadie ve tu sitio hasta que lo publiques."
   ],
   "Dashboard.north_studio": [
-    "North Studio",
-    "North Studio"
+    "Architecture or design",
+    "Arquitectura o diseño"
   ],
   "Dashboard.one_heading_nothing_else": [
     "One heading. Nothing else.",
@@ -1364,6 +1380,10 @@
     "For example, https://s3.eu-west-1.amazonaws.com",
     "Por ejemplo, https://s3.eu-west-1.amazonaws.com"
   ],
+  "Deploy.forms_need_gesso": [
+    "Search works there too. Forms, counted visits and preview links do not: they need Gesso itself, on a server that visitors can reach.",
+    "La búsqueda también funciona allí. Los formularios, el recuento de visitas y los enlaces de vista previa no: necesitan el propio Gesso, en un servidor al que lleguen los visitantes."
+  ],
   "Deploy.gesso_removes_files_it_did": [
     "Gesso removes files it did not send from this folder. Without a folder it only touches its own files.",
     "Gesso quita de esta carpeta los archivos que no envió. Sin una carpeta, solo toca sus propios archivos."
@@ -1519,6 +1539,16 @@
   "Details.changing": [
     "Changing…",
     "Cambiando…"
+  ],
+  "Details.publish_them": [
+    {
+      "one": "Publish this page",
+      "other": "Publish these {count} pages"
+    },
+    {
+      "one": "Publicar esta página",
+      "other": "Publicar estas {count} páginas"
+    }
   ],
   "Details.see_your_drafts": [
     "see your drafts",
@@ -1916,6 +1946,10 @@
     "change and publish pages, and change the design",
     "cambiar y publicar páginas, y cambiar el diseño"
   ],
+  "Host.changes_in_no_backup": [
+    "What was changed in the last days is in no backup.",
+    "Lo que cambió en los últimos días no está en ninguna copia de seguridad."
+  ],
   "Host.close_the_site_for_a": [
     "Close the site for a while",
     "Cerrar el sitio por un tiempo"
@@ -1943,6 +1977,18 @@
   "Host.delete_older_entries_2": [
     "Delete older entries",
     "Eliminar los registros más antiguos"
+  ],
+  "Host.delete_the_nights": [
+    "Delete the nightly backups…",
+    "Eliminar las copias de la noche…"
+  ],
+  "Host.delete_the_nights_ask": [
+    "Delete the nightly backups?",
+    "¿Eliminar las copias de la noche?"
+  ],
+  "Host.delete_them": [
+    "Delete them",
+    "Eliminarlas"
   ],
   "Host.deletes_the_site_its_pictures": [
     "Deletes the site, its pictures, all people and every backup on this server. Copies at other hosts and backups you downloaded stay where they are.",
@@ -1972,6 +2018,10 @@
     "Entries older than {asked} are deleted now and from then on. They cannot be brought back, except from a backup.",
     "Los registros de más de {asked} se eliminan ahora y en adelante. No se pueden recuperar, salvo desde una copia de seguridad."
   ],
+  "Host.every_night": [
+    "At night, by itself",
+    "De noche, sin que nadie lo pida"
+  ],
   "Host.every_page_and_every_item": [
     "Every page and every item as Markdown and as JSON, with all pictures and files, in one ZIP that other systems can read. Drafts are in it. To move to another Gesso, make a backup instead.",
     "Todas las páginas y todos los elementos en Markdown y en JSON, con todas las imágenes y archivos, en un ZIP que otros sistemas pueden leer. Los borradores van incluidos. Para pasar a otro Gesso, haz una copia de seguridad."
@@ -2000,6 +2050,10 @@
     "Forms on the site take no messages in that time either.",
     "En ese tiempo, los formularios del sitio tampoco aceptan mensajes."
   ],
+  "Host.how_many_nights": [
+    "The last seven stay, and one for each of the four weeks before. When the disk gets full, the oldest go first. If this computer is off at night, the backup follows after the next start.",
+    "Se quedan las siete últimas y una de cada una de las cuatro semanas anteriores. Cuando el disco se llena, las más antiguas se van primero. Si este equipo está apagado de noche, la copia llega después del siguiente inicio."
+  ],
   "Host.how_to_update": [
     "How to update",
     "Cómo actualizar"
@@ -2011,6 +2065,14 @@
   "Host.keep_entries": [
     "Keep entries",
     "Guardar registros"
+  ],
+  "Host.keep_one_elsewhere": [
+    "They are on the same disk as your site. If it breaks, both are gone. So download one now and then and keep it on another computer.",
+    "Están en el mismo disco que tu sitio. Si se rompe, se pierden los dos. Por eso, de vez en cuando descarga una y guárdala en otro equipo."
+  ],
+  "Host.last_backup": [
+    "The last backup is from {when}.",
+    "La última copia es del {when}."
   ],
   "Host.last_looked": [
     "Last list: {when}",
@@ -2056,6 +2118,10 @@
     "Make a link",
     "Crear un enlace"
   ],
+  "Host.make_one_at_night": [
+    "Make a backup in the night after a day with changes",
+    "Hacer una copia en la noche después de un día con cambios"
+  ],
   "Host.make_the_backup": [
     "Make the backup",
     "Hacer la copia"
@@ -2076,9 +2142,33 @@
     "Updates of Gesso",
     "Actualizaciones de Gesso"
   ],
+  "Host.nights_take": [
+    "They take {size} of extra space here.",
+    "Ocupan {size} más aquí."
+  ],
+  "Host.nights_without_pictures": [
+    "The pictures are not in these backups. This server cannot share them with your library, and a copy of all of them would take too much room. Keep a copy of the folder “media” yourself.",
+    "Las imágenes no están en estas copias. Este servidor no puede compartirlas con tu biblioteca, y una copia de todas ocuparía demasiado espacio. Guarda tú una copia de la carpeta “media”."
+  ],
   "Host.no_answer_from_github": [
     "GitHub gave no list the last time. Gesso asks again tomorrow.",
     "GitHub no dio ninguna lista la última vez. Gesso vuelve a preguntar mañana."
+  ],
+  "Host.no_backup_at_all": [
+    "There is no backup of this site on this server.",
+    "No hay ninguna copia de este sitio en este servidor."
+  ],
+  "Host.no_backup_disk_full": [
+    "There is no new backup, because the disk of the server is nearly full.",
+    "No hay una copia nueva, porque el disco del servidor está casi lleno."
+  ],
+  "Host.no_backup_failed": [
+    "The backup of the night could not be made. The log of the server says why.",
+    "No se pudo hacer la copia de la noche. El registro del servidor dice por qué."
+  ],
+  "Host.no_nights_on_this_server": [
+    "Whoever runs this server has switched this off.",
+    "Quien administra este servidor lo ha desactivado."
   ],
   "Host.no_release_yet": [
     "There is no release of Gesso yet.",
@@ -2184,6 +2274,14 @@
     "The password or passkey is not right. Nothing was changed.",
     "La contraseña o la clave de acceso no es correcta. No cambió nada."
   ],
+  "Host.to_the_backups": [
+    "Go to the backups",
+    "Ir a las copias"
+  ],
+  "Host.tries_the_next_night": [
+    "Gesso tries again the next night.",
+    "Gesso lo intenta de nuevo la noche siguiente."
+  ],
   "Host.type_it_as_it_is": [
     "Type it as it is in the settings.",
     "Escríbelo como está en los ajustes."
@@ -2204,6 +2302,10 @@
     "We are back on Monday.",
     "Volvemos el lunes."
   ],
+  "Host.what_stays_without_nights": [
+    "They cannot be brought back. The backups you made yourself stay.",
+    "No se pueden recuperar. Las copias que hiciste tú se quedan."
+  ],
   "Host.what_they_come_for": [
     "What they come for",
     "Para qué viene"
@@ -2223,6 +2325,54 @@
   "Host.your_password": [
     "Your password",
     "Tu contraseña"
+  ],
+  "Internet.an_owner_chooses": [
+    "An owner can choose a host in the settings of the site.",
+    "Un propietario puede elegir un host en los ajustes del sitio."
+  ],
+  "Internet.choose_a_host": [
+    "Choose a host",
+    "Elegir un host"
+  ],
+  "Internet.does_not_work_there": [
+    "Forms, counted visits and preview links do not work for others. They need Gesso itself.",
+    "Los formularios, el recuento de visitas y los enlaces de vista previa no funcionan para otras personas. Necesitan el propio Gesso."
+  ],
+  "Internet.everything_works": [
+    "Forms, counted visits and preview links work, and you can write from any computer.",
+    "Los formularios, el recuento de visitas y los enlaces de vista previa funcionan, y puedes escribir desde cualquier equipo."
+  ],
+  "Internet.gesso_runs_there": [
+    "Gesso runs there day and night, with your site in it.",
+    "Gesso funciona allí día y noche, con tu sitio dentro."
+  ],
+  "Internet.gesso_stays_here": [
+    "Gesso stays on this computer and sends the finished pages to a host, each time you publish.",
+    "Gesso se queda en este equipo y envía las páginas terminadas a un host, cada vez que publicas."
+  ],
+  "Internet.on_a_server": [
+    "On a server",
+    "En un servidor"
+  ],
+  "Internet.read_how": [
+    "Read how",
+    "Leer cómo se hace"
+  ],
+  "Internet.without_a_server": [
+    "Without a server",
+    "Sin servidor"
+  ],
+  "Internet.works_there": [
+    "Pages, pictures and search work there, also while this computer is off.",
+    "Las páginas, las imágenes y la búsqueda funcionan allí, también con este equipo apagado."
+  ],
+  "Internet.you_need_a_server": [
+    "You need a rented server with Docker, a name for the website and one for the editor.",
+    "Necesitas un servidor alquilado con Docker, un nombre para el sitio y otro para el editor."
+  ],
+  "Internet.you_need_an_account": [
+    "You need an account at a host such as Netlify or Cloudflare, and a key from there.",
+    "Necesitas una cuenta en un host como Netlify o Cloudflare, y una clave de allí."
   ],
   "Library.all_activity": [
     "← All activity",
@@ -3454,9 +3604,13 @@
     "Approve and apply",
     "Aprobar y aplicar"
   ],
-  "Requests.decline": [
-    "Decline",
-    "Rechazar"
+  "Requests.change_it_there": [
+    "Change it",
+    "Cambiarlo"
+  ],
+  "Requests.correct_it": [
+    "Correct it",
+    "Corregirlo"
   ],
   "Requests.former_member": [
     "Former member",
@@ -3465,6 +3619,14 @@
   "Requests.gesso": [
     "Gesso",
     "Gesso"
+  ],
+  "Requests.how_it_will_look": [
+    "How it will look",
+    "Cómo quedará"
+  ],
+  "Requests.it_came_back": [
+    "Nothing has changed on the site. Correct it and send it again, or leave it.",
+    "No ha cambiado nada en el sitio. Corrígelo y envíalo de nuevo, o déjalo así."
   ],
   "Requests.loading_decisions": [
     "Loading decisions…",
@@ -3502,6 +3664,14 @@
     "Review request",
     "Solicitud de revisión"
   ],
+  "Requests.send_it_back": [
+    "Send it back",
+    "Devolver"
+  ],
+  "Requests.send_it_again": [
+    "Send it again as it is",
+    "Enviar de nuevo tal cual"
+  ],
   "Requests.what": [
     "What",
     "Qué"
@@ -3514,6 +3684,10 @@
     "Withdraw request",
     "Retirar la solicitud"
   ],
+  "Restore.all_but_the_pictures": [
+    "The site goes back to this backup: pages, posts, people and settings. What was changed since then is gone from the site. The pictures are not in this backup: those in your library stay as they are.",
+    "El sitio vuelve a esta copia: páginas, posts, personas y ajustes. Lo que cambió desde entonces desaparece del sitio. Las imágenes no están en esta copia: las de tu biblioteca se quedan como están."
+  ],
   "Restore.everybody_signs_in_again": [
     "Everybody signs in again, with the password they had when this backup was made. Meanwhile nobody can work here.",
     "Todos vuelven a entrar, con la contraseña que tenían cuando se hizo esta copia. Mientras tanto, nadie puede trabajar aquí."
@@ -3525,6 +3699,16 @@
   "Restore.key_of_the_server_that_made": [
     "Key of the server that made it",
     "Clave del servidor que la hizo"
+  ],
+  "Restore.messages_go_too": [
+    {
+      "one": "One message from a visitor that came since then goes too.",
+      "other": "{count} messages from visitors that came since then go too."
+    },
+    {
+      "one": "Un mensaje de un visitante que llegó desde entonces también desaparece.",
+      "other": "{count} mensajes de visitantes que llegaron desde entonces también desaparecen."
+    }
   ],
   "Restore.only_if_no_owner_knows": [
     "Only if no owner knows the password from that time.",
@@ -6322,9 +6506,17 @@
     "Backup created",
     "Copia de seguridad creada"
   ],
+  "auditLogic.ev_backup_delete": [
+    "Nightly backups deleted",
+    "Copias de la noche eliminadas"
+  ],
   "auditLogic.ev_backup_download": [
     "Backup downloaded",
     "Copia de seguridad descargada"
+  ],
+  "auditLogic.ev_backup_nightly": [
+    "Nightly backups switched",
+    "Copias de la noche activadas o desactivadas"
   ],
   "auditLogic.ev_brand_agreed": [
     "Request of a location approved",
@@ -8772,6 +8964,14 @@
     "Address",
     "Dirección"
   ],
+  "requestLogic.all_locations": [
+    "All locations",
+    "Todas las sedes"
+  ],
+  "requestLogic.all_locations_except": [
+    "All locations except",
+    "Todas las sedes excepto"
+  ],
   "requestLogic.allowed_origins": [
     "Allowed origins",
     "Orígenes permitidos"
@@ -8784,13 +8984,37 @@
     "Approving makes this change on the site at once.",
     "Al aprobarlo, este cambio se hace en el sitio al instante."
   ],
+  "requestLogic.as_for_all": [
+    "as for all locations",
+    "como para todas las sedes"
+  ],
+  "requestLogic.belongs_to": [
+    "Belongs to",
+    "Pertenece a"
+  ],
   "requestLogic.bot_check": [
     "Bot check",
     "Protección contra bots"
   ],
-  "requestLogic.declined": [
-    "Declined",
-    "Rechazado"
+  "requestLogic.button_of_the_header": [
+    "Button of the header",
+    "Botón del encabezado"
+  ],
+  "requestLogic.captions": [
+    "Captions",
+    "Subtítulos"
+  ],
+  "requestLogic.counts": [
+    "Counts",
+    "Vigente"
+  ],
+  "requestLogic.description": [
+    "Description",
+    "Descripción"
+  ],
+  "requestLogic.description_of_the_picture": [
+    "Description of the picture",
+    "Descripción de la imagen"
   ],
   "requestLogic.empty": [
     "(empty)",
@@ -8800,9 +9024,37 @@
     "Everything",
     "Todo"
   ],
+  "requestLogic.field_with_the_title": [
+    "Field with the title",
+    "Campo con el título"
+  ],
   "requestLogic.fields": [
     "Fields",
     "Campos"
+  ],
+  "requestLogic.file_name": [
+    "Name of the file",
+    "Nombre del archivo"
+  ],
+  "requestLogic.first_at": [
+    "First at",
+    "Primero en"
+  ],
+  "requestLogic.from": [
+    "From",
+    "Desde"
+  ],
+  "requestLogic.goes_offline": [
+    "Goes offline",
+    "Se retira del sitio"
+  ],
+  "requestLogic.header_and_footer": [
+    "Header and footer",
+    "Encabezado y pie de página"
+  ],
+  "requestLogic.help": [
+    "Help",
+    "Ayuda"
   ],
   "requestLogic.home_page": [
     "Home page",
@@ -8816,17 +9068,41 @@
     "Items",
     "Elementos"
   ],
+  "requestLogic.key": [
+    "Key",
+    "Clave"
+  ],
+  "requestLogic.kind": [
+    "Kind",
+    "Tipo"
+  ],
   "requestLogic.last_change": [
     "Last change",
     "Último cambio"
+  ],
+  "requestLogic.layout": [
+    "Layout",
+    "Maquetación"
+  ],
+  "requestLogic.map": [
+    "Map",
+    "Mapa"
   ],
   "requestLogic.maximum_submissions": [
     "Most messages",
     "Máximo de mensajes"
   ],
+  "requestLogic.menu": [
+    "Menu",
+    "Menú"
+  ],
   "requestLogic.name": [
     "Name",
     "Nombre"
+  ],
+  "requestLogic.needed_to_publish": [
+    "Needed to publish",
+    "Necesario para publicar"
   ],
   "requestLogic.neither_of_you_may_design": [
     "Neither of you may make this change. Somebody who may change the design has to approve it.",
@@ -8840,21 +9116,61 @@
     "no",
     "no"
   ],
+  "requestLogic.not_online": [
+    "Not online",
+    "No está en línea"
+  ],
   "requestLogic.nothing": [
     "nothing",
     "nada"
+  ],
+  "requestLogic.offers_it": [
+    "Offers it",
+    "Lo ofrece"
   ],
   "requestLogic.on_the_live_site": [
     "On the live site",
     "En el sitio"
   ],
+  "requestLogic.one_of_them": [
+    "One of them",
+    "Uno de ellos"
+  ],
+  "requestLogic.online": [
+    "Online",
+    "En línea"
+  ],
+  "requestLogic.online_with_a_draft": [
+    "Online, with a newer draft",
+    "En línea, con un borrador más nuevo"
+  ],
+  "requestLogic.only_these_locations": [
+    "Only",
+    "Solo"
+  ],
+  "requestLogic.options": [
+    "Options",
+    "Opciones"
+  ],
   "requestLogic.out_of_date": [
     "Out of date",
     "Desactualizado"
   ],
+  "requestLogic.place": [
+    "Place in the list",
+    "Lugar en la lista"
+  ],
+  "requestLogic.plan_of": [
+    "{name}: goes online on",
+    "{name}: se publica el"
+  ],
   "requestLogic.planned_for": [
     "Planned for",
     "Programado para"
+  ],
+  "requestLogic.price": [
+    "Price",
+    "Precio"
   ],
   "requestLogic.published": [
     "Published",
@@ -8868,9 +9184,21 @@
     "required",
     "obligatorio"
   ],
+  "requestLogic.sentence": [
+    "Sentence",
+    "Frase"
+  ],
+  "requestLogic.settings": [
+    "Settings",
+    "Ajustes"
+  ],
   "requestLogic.status": [
     "Status",
     "Estado"
+  ],
+  "requestLogic.taken_back": [
+    "Taken back",
+    "Deshecho"
   ],
   "requestLogic.this_request_waits_for_somebody": [
     "This request waits for somebody who can approve it.",
@@ -8884,6 +9212,10 @@
     "Turnstile site key",
     "Clave del sitio en Turnstile"
   ],
+  "requestLogic.until": [
+    "Until",
+    "Hasta"
+  ],
   "requestLogic.used_in": [
     "Used in",
     "Se usa en"
@@ -8893,8 +9225,16 @@
     "En espera de aprobación"
   ],
   "requestLogic.what_this_would_change_is": [
-    "What this would change is different now, so it cannot be approved. Ask for it to be sent again.",
-    "Lo que esto cambiaría ahora es distinto, así que no se puede aprobar. Pide que se envíe de nuevo."
+    "What this would change is different now, so it cannot be approved. It has to be sent again.",
+    "Lo que esto cambiaría ahora es distinto, así que no se puede aprobar. Hay que enviarlo de nuevo."
+  ],
+  "requestLogic.where": [
+    "Where",
+    "Dónde"
+  ],
+  "requestLogic.with_something_of_their_own": [
+    "Locations with something of their own",
+    "Sedes con algo propio"
   ],
   "requestLogic.withdrawn": [
     "Withdrawn",
@@ -8903,6 +9243,14 @@
   "requestLogic.yes": [
     "yes",
     "sí"
+  ],
+  "requestLogic.nobody_else_can_approve_it": [
+    "Nobody else can approve it. An owner can make the change where it was asked for, and write down why it needs no approval.",
+    "Nadie más puede aprobarlo. Un propietario puede hacer el cambio donde se pidió y anotar por qué no necesita aprobación."
+  ],
+  "requestLogic.you_wrote_in_it_too": [
+    "You wrote in what would go online, so somebody else has to approve it.",
+    "Escribiste en lo que se publicaría, así que otra persona tiene que aprobarlo."
   ],
   "requestLogic.you_sent_this_request_so": [
     "You sent this request, so somebody else has to approve it.",
@@ -9870,6 +10218,10 @@
     "Saving…",
     "Guardando…"
   ],
+  "start.sent": [
+    "Sent for review. Your site goes online once somebody has approved it.",
+    "Enviado a revisión. Tu sitio se publica cuando alguien lo apruebe."
+  ],
   "start.see": [
     "See the finished page",
     "Ver la página terminada"
@@ -10115,10 +10467,6 @@
   "waiting.request_approved": [
     "approved what you asked for",
     "aprobó lo que pediste"
-  ],
-  "waiting.request_declined": [
-    "said no to what you asked for",
-    "rechazó lo que pediste"
   ],
   "waiting.request_stale": [
     "This has changed since you asked. Ask again",

@@ -3,7 +3,7 @@
 //! through beside the live files, until somebody says yes.
 
 use crate::backup::restore::{self, size, Staged};
-use crate::backup::{BackupError, RemoveOnDrop, DAMAGED, NO_SPACE};
+use crate::backup::{BackupError, RemoveOnDrop, DAMAGED, NO_SPACE, WITHOUT_PICTURES};
 use crate::config::Config;
 use crate::http::{origin_host, ApiError, AppState};
 use crate::secretbox;
@@ -55,6 +55,12 @@ pub(crate) struct Report {
     /// Pictures and files.
     pub files: usize,
     pub bytes: u64,
+    #[serde(flatten)]
+    pub lost: Lost,
+    /// The pictures and files are not in it. Those that are here stay.
+    pub database_only: bool,
+    /// Messages of visitors that are here and not in it.
+    pub messages: i64,
     /// Where it was.
     pub from: Option<String>,
     /// Passkeys belong to a host name.
@@ -133,18 +139,19 @@ pub(crate) async fn receive(state: &AppState, request: Request) -> Result<Remove
 }
 
 /// Look through the archive at `path` and say what is in it. It waits in `slot`
-/// for a yes. `upload` goes once it is unpacked.
+/// for a yes. `until` is dropped once it is unpacked: an upload, or what keeps the
+/// one on this server in its place.
 pub(crate) async fn look(
     state: &AppState,
     mut slot: Slot,
     path: PathBuf,
-    upload: Option<RemoveOnDrop>,
+    until: impl Send + 'static,
 ) -> Result<Response, ApiError> {
-    let config = state.config.clone();
+    let (config, live) = (state.config.clone(), state.pool.clone());
     let here = tokio::runtime::Handle::current();
     let arrived = tokio::task::spawn_blocking(move || {
-        let _upload = upload;
-        here.block_on(arrive(&config, &path))
+        let _until = until;
+        here.block_on(arrive(&config, &path, &live))
     })
     .await
     .map_err(|_| ApiError::internal())?
@@ -179,7 +186,9 @@ fn refused(error: &BackupError) -> ApiError {
     if has("not enough disk space") {
         return NO_SPACE;
     }
-    ApiError::unprocessable(if has("not a Gesso backup") || has("copy of a database") {
+    ApiError::unprocessable(if has("kept in the folder files") {
+        WITHOUT_PICTURES
+    } else if has("not a Gesso backup") || has("copy of a database") {
         "This is not a backup of Gesso. Choose the .tar.gz file you downloaded there."
     } else if has("newer Gesso") {
         "This backup comes from a newer version of Gesso. Install that version here first."
@@ -193,7 +202,12 @@ fn refused(error: &BackupError) -> ApiError {
 }
 
 /// Unpack and look through the archive. Blocks for as long as that takes.
-pub(crate) async fn arrive(config: &Config, archive: &Path) -> Result<Arrived, BackupError> {
+/// `live` is the database that it would take the place of.
+pub(crate) async fn arrive(
+    config: &Config,
+    archive: &Path,
+    live: &sqlx::SqlitePool,
+) -> Result<Arrived, BackupError> {
     let staged = restore::arrive(config, archive).await?;
     let media = staged.media.unwrap_or_default();
     let pool = gesso_db::open::open(&Database::File(staged.database()), false).await?;
@@ -218,6 +232,10 @@ pub(crate) async fn arrive(config: &Config, archive: &Path) -> Result<Arrived, B
     if owners.is_empty() {
         return Err(message("a site that nobody owns"));
     }
+    let mut lost = staged.lost.clone();
+    if staged.media.is_none() {
+        lost.extend(missing_in(&pool, &config.media_dir()).await?);
+    }
     let report = Report {
         id: gesso_core::content::new_id(),
         site: gesso_db::sites::first_name(&pool).await?,
@@ -225,6 +243,9 @@ pub(crate) async fn arrive(config: &Config, archive: &Path) -> Result<Arrived, B
         people: people.len(),
         files: media.files,
         bytes: media.bytes,
+        lost: Lost::of(&pool, &lost).await?,
+        database_only: staged.media.is_none(),
+        messages: messages_beside(&pool, live).await?,
         passkeys_work: from.as_deref().and_then(origin_host) == origin_host(&config.origin),
         passkeys: methods.iter().map(|m| m.passkeys).sum(),
         from,
@@ -234,6 +255,85 @@ pub(crate) async fn arrive(config: &Config, archive: &Path) -> Result<Arrived, B
     };
     pool.close().await;
     Ok(Arrived { staged, report })
+}
+
+/// Pictures and files that `pool` knows and the library in `media` does not have.
+async fn missing_in(
+    pool: &sqlx::SqlitePool,
+    media: &Path,
+) -> Result<Vec<String>, gesso_db::DbError> {
+    let sql = "SELECT substr(id, 1, 2) || '/' || id || '.' || ext FROM media ORDER BY id";
+    let mut known = sqlx::query_scalar::<_, String>(sql).fetch(pool);
+    let mut gone = Vec::new();
+    while let Some(path) = known.next().await.transpose()? {
+        if !media.join(&path).is_file() {
+            gone.push(path);
+        }
+    }
+    Ok(gone)
+}
+
+/// Pictures and files that are missing or damaged, for people.
+#[derive(Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Lost {
+    /// Several sizes of a picture are one.
+    pub lost: usize,
+    /// What the library calls the first of them.
+    pub lost_names: Vec<String>,
+}
+
+impl Lost {
+    /// Of the files at `paths`. One that `pool` does not know has its name on the
+    /// disk.
+    pub async fn of(pool: &sqlx::SqlitePool, paths: &[String]) -> Result<Self, gesso_db::DbError> {
+        const NAMED: usize = 5;
+        let files = paths
+            .iter()
+            .map(|path| path.rsplit('/').next().unwrap_or(path));
+        let ids: std::collections::BTreeSet<&str> =
+            files.map(|file| file.get(..64).unwrap_or(file)).collect();
+        let mut lost_names = Vec::new();
+        for id in ids.iter().take(NAMED) {
+            let name = sqlx::query_scalar("SELECT original_name FROM media WHERE id = ?");
+            let name: Option<String> = name.bind(id).fetch_optional(pool).await?;
+            let name = name.filter(|name| !name.is_empty());
+            lost_names.push(name.unwrap_or_else(|| (*id).to_owned()));
+        }
+        Ok(Self {
+            lost: ids.len(),
+            lost_names,
+        })
+    }
+}
+
+/// How many messages of visitors `live` has that are not in `backup`. Of another
+/// site none of them is in it. Numbers are not enough: once an older backup was put
+/// in place, they are given a second time.
+async fn messages_beside(
+    backup: &sqlx::SqlitePool,
+    live: &sqlx::SqlitePool,
+) -> Result<i64, gesso_db::DbError> {
+    let sites = "SELECT id FROM sites ORDER BY id";
+    let theirs: Vec<String> = sqlx::query_scalar(sites).fetch_all(backup).await?;
+    let ours: Vec<String> = sqlx::query_scalar(sites).fetch_all(live).await?;
+    if theirs != ours {
+        let all = sqlx::query_scalar("SELECT count(*) FROM form_submissions");
+        return Ok(all.fetch_one(live).await?);
+    }
+    type Row = (i64, String, i64);
+    let rows = "SELECT id, form_id, created_at FROM form_submissions ORDER BY id";
+    let mut theirs = sqlx::query_as::<_, Row>(rows).fetch(backup);
+    let mut ours = sqlx::query_as::<_, Row>(rows).fetch(live);
+    let mut kept = theirs.next().await.transpose()?;
+    let mut count = 0;
+    while let Some(row) = ours.next().await.transpose()? {
+        while kept.as_ref().is_some_and(|kept| kept.0 < row.0) {
+            kept = theirs.next().await.transpose()?;
+        }
+        count += i64::from(kept.as_ref() != Some(&row));
+    }
+    Ok(count)
 }
 
 /// Also leaves behind a key that came and opens nothing, or the one of this
@@ -351,4 +451,41 @@ pub(crate) async fn settle(
     pool.close().await;
     arrived.report.key = if lost { Key::Missing } else { Key::Here };
     Ok(Ok(opened))
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::testkit::App;
+
+    #[tokio::test]
+    async fn messages_with_the_number_of_another_one_are_counted() {
+        let (kept, live) = (App::new().await, App::new().await);
+        let put = |app: &App, at: i64| {
+            let pool = app.pool.clone();
+            async move {
+                let mut on = pool.acquire().await.unwrap();
+                let off = sqlx::query("PRAGMA foreign_keys = OFF");
+                off.execute(&mut *on).await.unwrap();
+                let sql = "INSERT INTO form_submissions (form_id, answers, created_at) VALUES ('f', '[]', ?)";
+                sqlx::query(sql).bind(at).execute(&mut *on).await.unwrap();
+            }
+        };
+        let count = || super::messages_beside(&kept.pool, &live.pool);
+        for at in 1..=5 {
+            put(&kept, at).await;
+        }
+        for at in 1..=3 {
+            put(&live, at).await;
+        }
+        assert_eq!(count().await.unwrap(), 0);
+        // An older backup was put in place, and visitors write again.
+        for at in [100, 101, 102] {
+            put(&live, at).await;
+        }
+        assert_eq!(count().await.unwrap(), 3);
+        // One that was deleted here is none that goes.
+        let gone = sqlx::query("DELETE FROM form_submissions WHERE id = 1");
+        gone.execute(&live.pool).await.unwrap();
+        assert_eq!(count().await.unwrap(), 3);
+    }
 }

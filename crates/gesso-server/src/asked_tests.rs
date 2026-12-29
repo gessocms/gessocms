@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 use std::path::Path;
 use std::time::Duration;
 use tokio::sync::{mpsc, watch};
+use tokio_stream::StreamExt;
 
 /// Everything here that somebody gets in with, or that leaves for elsewhere.
 const KEPT: &str = "SELECT json_array(
@@ -499,7 +500,17 @@ fn files(dir: &Path) -> usize {
 // ------------------------------------------------- while the body arrives
 
 /// The end of a body that is held back until somebody says so.
-fn held(start: &str, end: &str, mut go: watch::Receiver<bool>) -> Body {
+fn held(start: &str, end: &str, go: watch::Receiver<bool>) -> Body {
+    noticed(start, end, go, watch::channel(false).0)
+}
+
+/// The same, and says when somebody begins to read it.
+fn noticed(
+    start: &str,
+    end: &str,
+    mut go: watch::Receiver<bool>,
+    read: watch::Sender<bool>,
+) -> Body {
     let (send, parts) = mpsc::channel::<Result<String, std::io::Error>>(1);
     let (start, end) = (start.to_owned(), end.to_owned());
     tokio::spawn(async move {
@@ -507,7 +518,11 @@ fn held(start: &str, end: &str, mut go: watch::Receiver<bool>) -> Body {
         let _ = go.wait_for(|go| *go).await;
         let _ = send.send(Ok(end)).await;
     });
-    Body::from_stream(tokio_stream::wrappers::ReceiverStream::new(parts))
+    let parts = tokio_stream::wrappers::ReceiverStream::new(parts);
+    Body::from_stream(parts.map(move |part| {
+        read.send_replace(true);
+        part
+    }))
 }
 
 const JSON: &str = "application/json";
@@ -518,6 +533,21 @@ const FORMS: &[&str] = &[
     "/api/editor/import",
     "/api/editor/sites/{site}/imports",
     "/api/editor/backups/verify",
+];
+
+/// Heavy work, which stands in a line before it reads the body. Here the line
+/// is full, because nobody in it gets to the end.
+const IN_LINE: &[&str] = &[
+    "/api/editor/collections/{id}/addon-files/{addon}/{format}",
+    "/api/editor/collections/{id}/own",
+    "/api/editor/imports/{id}/choices",
+    "/api/editor/imports/{id}/compare",
+    "/api/editor/imports/{id}/run",
+    "/api/editor/pages/{id}/bound",
+    "/api/editor/sites/{site_id}/addon-file",
+    "/api/editor/sites/{site_id}/design/preview",
+    "/api/editor/sites/{site_id}/pages/drafts",
+    "/api/editor/sites/{site}/changes/{change}/picture",
 ];
 
 /// Every address that changes something, with a body that comes late. Whoever
@@ -565,11 +595,24 @@ async fn a_body_that_comes_late_is_not_taken_from_somebody_else() {
                 ),
                 false => (JSON, "{", "}"),
             };
-            let body = held(start, end, held_back);
+            let (reads, mut read) = watch::channel(false);
+            let body = noticed(start, end, held_back, reads);
             let (owner, verb) = (&owner, method.clone());
             let mut sent = Box::pin(async move { owner.send_body(verb, &uri, kind, body).await });
-            // Only one that waits for the body has nothing to say yet.
-            let early = tokio::time::timeout(Duration::from_millis(60), &mut sent).await;
+            // One that reads the body waits for its end.
+            let patience = match IN_LINE.contains(&path) {
+                true => Duration::from_millis(60),
+                false => Duration::from_secs(20),
+            };
+            let early = tokio::select! {
+                biased;
+                reply = &mut sent => Ok(reply),
+                Ok(_) = read.wait_for(|read| *read) => Err(()),
+                () = tokio::time::sleep(patience) => {
+                    assert!(IN_LINE.contains(&path), "{method} {path} does nothing");
+                    Err(())
+                }
+            };
             match early {
                 Ok(_) => unheld.push(format!("{method} {path}")),
                 Err(_) => waiting.push((method, path, sent, go)),
@@ -742,6 +785,11 @@ const UNASKED: &[(&str, &str, &str)] = &[
         "notes what was asked about already",
     ),
     ("auth/handlers/support.rs", "tell", "the server's own work"),
+    (
+        "backup/nightly.rs",
+        "make_now",
+        "the clock makes it, and nobody asked for it",
+    ),
     (
         "brand/door.rs",
         "ask",

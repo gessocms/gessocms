@@ -4,6 +4,7 @@ import { readable } from '../ui/time';
 import { LEAVE, useUnsaved } from '../ui/unsaved';
 import { fetchStatus } from './api';
 import { messageFrom, Refused, send } from './send';
+import { lostText } from './lacks';
 import { FAILED, files, people, uploadBackup, type Report } from './upload';
 import { isRecord } from './webauthn';
 import './arrive.css';
@@ -94,6 +95,7 @@ export function Move({ needsToken, problem, back }: { needsToken: boolean; probl
     <ul class="steps">
       {report.createdAt && <li>{report.from ? t('auth.Arrive.backup_from_made', { from: report.from, createdAt: readable(report.createdAt) }) : t('auth.Arrive.backup_made', { createdAt: readable(report.createdAt) })}</li>}
       <li>{people(report.people)}, {files(report.files)}, {formatBytes(report.bytes)}</li>
+      {report.databaseOnly ? <li><strong>{t('auth.Arrive.pictures_are_not_in_it')}</strong></li> : report.lost > 0 && <li><strong>{lostText(report)}</strong></li>}
       <li>{t('auth.Arrive.passwords_keep_working')}</li>
       {report.passkeys > 0 && <li>{report.passkeysWork ? t('auth.Arrive.passkeys_keep_working') : t('auth.Arrive.passkeys_do_not_work_at')}</li>}
       <li>{t('auth.Arrive.connected_hosts_webhooks_and_mail')}</li>

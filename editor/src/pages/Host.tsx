@@ -12,10 +12,10 @@ import { readable } from '../ui/time';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import { LANGUAGE } from '../words/speak';
 import { detailText, eventName, subjectName } from './auditLogic';
-import { downloadBackup, type Backup } from './backupsApi';
+import { downloadBackup, formatBytes, type Backup, type Nightly as NightlyBackups } from './backupsApi';
 import { refusal, useProof } from './ownerProof';
 import './host.css';
-import type { News } from './hostParts';
+import type { News, NoBackup } from './hostParts';
 import { t } from '../words';
 
 const FAILED = t('pages.Host.that_didnt_work_try_again');
@@ -93,6 +93,79 @@ export function NewVersion({ news }: { news?: News }) {
       <a class="g-button" href={HOW_TO_UPDATE}>{t('pages.Host.how_to_update')}</a>
     </div>
   </section> : null;
+}
+
+/** The line on Home about work that is in no backup. */
+export function OldBackup({ backup }: { backup?: NoBackup }) {
+  if (!backup) return null;
+  const { problem, lastAt } = backup;
+  return <section class="home-asks home-asks--line" aria-label={t('pages.settingsTabs.backups')}>
+    <div class="home-ask">
+      <p>{problem === 'space' ? t('pages.Host.no_backup_disk_full') : problem ? t('pages.Host.no_backup_failed') : t('pages.Host.changes_in_no_backup')}{' '}
+        {lastAt ? t('pages.Host.last_backup', { when: readable(lastAt) }) : t('pages.Host.no_backup_at_all')}</p>
+      <a class="g-button" href="?tab=Backups">{t('pages.Host.to_the_backups')}</a>
+    </div>
+  </section>;
+}
+
+/** All of them at once, and a proof that it is an owner who asks. */
+function DeleteNights({ done, close }: { done: (now: NightlyBackups) => void; close: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState('');
+  const proof = useProof();
+  const remove = async () => {
+    setBusy(true);
+    setFailed('');
+    try {
+      done(await request<NightlyBackups>('/backups/nightly/delete', { method: 'POST', body: await proof.prove() }));
+    } catch (cause) {
+      setFailed(refusal(cause));
+      setBusy(false);
+    }
+  };
+  return <Dialog title={t('pages.Host.delete_the_nights_ask')} onDismiss={() => { if (!busy) close(); }}>
+    <form class="settings-fields owner-proof" onSubmit={(e) => { e.preventDefault(); void remove(); }}>
+      <p>{t('pages.Host.what_stays_without_nights')}</p>
+      {proof.field}
+      {failed && <Problem>{failed}</Problem>}
+      <div class="settings-actions">
+        <Button disabled={busy} onClick={close}>{t('pages.Host.cancel')}</Button>
+        <Button type="submit" variant="danger" disabled={busy}>{busy ? t('pages.Host.please_wait') : t('pages.Host.delete_them')}</Button>
+      </div>
+    </form>
+  </Dialog>;
+}
+
+/** The backups that the server makes by itself: how, how much room they take, and the switch. */
+export function Nightly({ nightly, made: refresh }: { nightly?: NightlyBackups; made?: () => void }) {
+  const [now, set] = useState(nightly!);
+  const [busy, setBusy] = useState(false);
+  const [asking, ask] = useState(false);
+  const [failed, setFailed] = useState('');
+  const turn = async (on: boolean) => {
+    setBusy(true);
+    setFailed('');
+    try {
+      set(await request<NightlyBackups>('/backups/nightly', { method: 'PUT', body: { on } }));
+    } catch (cause) {
+      setFailed(messageOf(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <section class="settings-card">
+    <h2>{t('pages.Host.every_night')}</h2>
+    <label class="check"><input type="checkbox" checked={now.on} disabled={busy || now.held} onChange={(e) => void turn(e.currentTarget.checked)} /> {t('pages.Host.make_one_at_night')}</label>
+    {now.held && <p>{t('pages.Host.no_nights_on_this_server')}</p>}
+    {now.on && now.problem && <Problem>{now.problem === 'space' ? t('pages.Host.no_backup_disk_full') : t('pages.Host.no_backup_failed')} {t('pages.Host.tries_the_next_night')}</Problem>}
+    {now.on && <p>{t('pages.Host.how_many_nights')}</p>}
+    {now.withoutPictures && <p><strong>{t('pages.Host.nights_without_pictures')}</strong></p>}
+    {!now.held && <p>{t('pages.Host.keep_one_elsewhere')}</p>}
+    {!!now.bytes && <p>{t('pages.Host.nights_take', { size: formatBytes(now.bytes) })}</p>}
+    {failed && <Problem>{failed}</Problem>}
+    {!now.on && now.bytes !== 0 && <div class="settings-actions"><Button disabled={busy} onClick={() => ask(true)}>{t('pages.Host.delete_the_nights')}</Button></div>}
+    {asking && <DeleteNights close={() => ask(false)} done={(next) => { ask(false); set(next); refresh?.(); }} />}
+  </section>;
 }
 
 /** What the last look found, in one sentence. */

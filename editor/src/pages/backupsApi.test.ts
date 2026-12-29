@@ -11,9 +11,10 @@ import {
   verifyBackup,
 } from './backupsApi';
 
-const backup = { id: 'gesso-10', filename: 'gesso-10.tar.gz', createdAt: 10, bytes: 2048 };
+const backup = { id: 'gesso-10', filename: 'gesso-10.tar.gz', createdAt: 10, bytes: 2048, lost: 0, lostNames: [] };
 const list = {
   keep: 20,
+  nightly: { on: true, held: false, problem: null, bytes: 0 },
   backups: [backup],
   restore: { stop: 'Stop first.', command: 'gesso restore --data-dir ./data ./gesso-<timestamp>.tar.gz', dataDir: './data' },
 };
@@ -31,6 +32,7 @@ describe('backup shapes', () => {
     expect(isBackupList({ backups: [backup] })).toBe(false);
     expect(isBackupList({ ...list, keep: undefined })).toBe(false);
     expect(isBackup({ ...backup, id: 'gesso-10-key', withKey: true })).toBe(true);
+    expect(isBackup({ ...backup, id: 'gesso-10-nightly', nightly: true })).toBe(true);
   });
 });
 
@@ -60,7 +62,7 @@ describe('backup client', () => {
       'fetch',
       vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
         expect(init?.body).toBeInstanceOf(FormData);
-        return new Response(JSON.stringify({ ok: true, createdAt: 10, files: 2, bytes: 9 }));
+        return new Response(JSON.stringify({ ok: true, createdAt: 10, files: 2, bytes: 9, lost: 0, lostNames: [] }));
       }),
     );
     const report = await verifyBackup(new File(['gz'], 'gesso-10.tar.gz'), 'gesso_csrf=tok');
@@ -80,5 +82,8 @@ describe('backup client', () => {
     expect(next).toHaveLength(20);
     expect(next[0]?.id).toBe('gesso-99');
     expect(next.at(-1)?.id).toBe('gesso-19');
+    // Those of the server neither count nor go.
+    const nights = rows.map((row, at) => ({ ...row, nightly: at > 1 }));
+    expect(keepRecent(nights, created, 2).map((row) => row.id)).toEqual(['gesso-99', nights[0]!.id, ...nights.slice(2).map((row) => row.id)]);
   });
 });

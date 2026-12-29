@@ -77,7 +77,7 @@ server {
 
 Run `cloudflared` on the same host as Gesso, pointing a public hostname at `http://127.0.0.1:4848`. Set `GESSO_ORIGIN` to the public `https://` hostname and `GESSO_RP_ID` to its registrable domain. Set `GESSO_TRUSTED_PROXY=127.0.0.1` so Gesso reads the last `X-Forwarded-For` hop that cloudflared sends.
 
-The session cookie is `__Host-gesso_session`: `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`. Browsers require HTTPS (or localhost). A tunnel that serves HTTP will not keep people signed in.
+The session cookie is `__Host-gesso_session`: `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`. Browsers require HTTPS (or localhost). Safari refuses such a cookie on `http://localhost` too, so there, and only there, Gesso gives it one named `gesso_session` without `Secure`. A tunnel that serves HTTP will not keep people signed in.
 
 Give the website a name of its own. At the name of the editor every visitor reaches the page to sign in.
 

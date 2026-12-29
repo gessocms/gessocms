@@ -4,10 +4,10 @@ import type { Ahead, Ticked } from './Later';
 
 /** What this person can choose for later, as a heading and as an entry in a menu. */
 export const laterTitle = (): string =>
-  !(can('edit') && everywhere()) ? t('publish.Later.end_date') : can('publish') ? t('publish.Panel.end_date_and_release') : t('publish.Later.release');
+  everywhere() ? t('publish.Panel.end_date_and_release') : t('publish.Later.end_date');
 
 /** Whether there is anything of it for this person. */
-export const hasLater = (): boolean => can('publish') || (can('edit') && everywhere());
+export const hasLater = (): boolean => can('edit');
 
 /** The end date and the release of something that is online, where nothing is there to publish. */
 export async function showLater(about: Ahead): Promise<void> {

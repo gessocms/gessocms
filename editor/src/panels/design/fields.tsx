@@ -190,7 +190,7 @@ export function LengthField({
       <div class="d-row">
         <span>{label}</span>
         <span class="d-len">
-          <span class="d-named">{named.name} <small>{named.value}</small></span>
+          <span class="d-named">{named.name} <small>{named.shown ?? named.value}</small></span>
           <button type="button" class="d-names" aria-label={t('panels.design.fields.use_an_own_value_for', { label })}
             onClick={() => onChange(named.value)}>×</button>
           <NamesButton label={label} names={names} value={value} onChange={onChange} />

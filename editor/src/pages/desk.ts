@@ -14,7 +14,7 @@ const EVERY_MS = 60_000;
 export const addsPages = () => can('edit') && (everywhere() || globalThis.__gesso!.places!.some(({ kind }) => kind === 'folder'));
 
 export interface Waiting {
-  /** `review`, `changes`, `request`, `suggestion` of an app, `suggested` by a person, `unread`, or the kind of a notification. */
+  /** `review`, `changes`, `request`, `request_back` for one that came back, `suggestion` of an app, `suggested` by a person, `unread`, or the kind of a notification. */
   kind: string;
   /** Of the page or the item, of the request or the suggestion, or of the notification. */
   id: string;
@@ -129,6 +129,7 @@ const DID: Record<string, string> = {
   review: t('pages.waiting.review'),
   changes: t('pages.waiting.changes'),
   request: t('pages.waiting.request'),
+  request_back: t('pages.waiting.changes'),
   location_request: t('pages.waiting.request'),
   unread: t('pages.waiting.unread'),
   comment: t('pages.waiting.comment'),
@@ -144,7 +145,7 @@ const DID: Record<string, string> = {
   review_withdrawn: t('pages.waiting.review_withdrawn'),
   request_submitted: t('pages.waiting.request'),
   request_approved: t('pages.waiting.request_approved'),
-  request_declined: t('pages.waiting.request_declined'),
+  request_declined: t('pages.waiting.changes'),
   schedule_cancelled: t('pages.waiting.schedule_cancelled'),
   release_review: t('pages.waiting.review'),
   release_changes: t('pages.waiting.changes'),
@@ -174,6 +175,7 @@ type Event = Pick<Waiting, 'kind' | 'by'> & Partial<Pick<Waiting, 'guest' | 'cou
 /** What happened, under the title: words, the name of a person, words. */
 export function whatHappened({ kind, by, guest, count = 0 }: Event): [string, string, string] {
   if (EVENTS[kind]) return [EVENTS[kind], '', ''];
+  if (kind === 'request_back' && !by) return [EVENTS.request_stale!, '', ''];
   const who = by || t('pages.waiting.somebody');
   if (kind === 'release_published' && !by) return [EVENTS.schedule_published!, '', ''];
   if (kind === 'suggestion' || kind === 'suggested') return ['', who, ' ' + t('pages.waiting.suggestion', { count: count || 1 })];
@@ -182,7 +184,7 @@ export function whatHappened({ kind, by, guest, count = 0 }: Event): [string, st
 }
 
 /** Tasks go when they are done. Everything else goes when somebody has read it. */
-export const isTask = (kind: string): boolean => ['review', 'changes', 'request', 'location_request', 'suggestion', 'suggested', 'unread', 'release_review', 'release_changes', 'ready', 'release_ready'].includes(kind);
+export const isTask = (kind: string): boolean => ['review', 'changes', 'request', 'request_back', 'location_request', 'suggestion', 'suggested', 'unread', 'release_review', 'release_changes', 'ready', 'release_ready'].includes(kind);
 
 /** Whether the note is what a person wrote, and no sentence of ours. */
 export const isSaid = (kind: string): boolean => !/^(schedule|end)_|^release_(failed|cancelled|published)$/.test(kind) && !['app_connected', 'key_made', 'api_key_made'].includes(kind);

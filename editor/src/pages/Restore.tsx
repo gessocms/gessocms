@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { request } from '../api/request';
+import { lostText } from '../auth/lacks';
 import { FAILED, files, isReport, people, uploadBackup, type Report } from '../auth/upload';
 import { Refused } from '../auth/send';
 import { isRecord } from '../state/guards';
@@ -100,8 +101,10 @@ export function Restore({ from, close }: { from: Backup | File; close: () => voi
       <p><strong>{report.site}</strong> {report.createdAt && <>{t('auth.Arrive.backup_made', { createdAt: readable(report.createdAt) })}. </>}
         {people(report.people)}{report.files > 0 && <>, {files(report.files)}, {formatBytes(report.bytes)}</>}.</p>
       <ul class="restore-says">
-        <li>{t('pages.Restore.the_whole_site_goes_back')}</li>
+        <li>{report.databaseOnly ? t('pages.Restore.all_but_the_pictures') : t('pages.Restore.the_whole_site_goes_back')}</li>
+        {report.messages > 0 && <li>{t('pages.Restore.messages_go_too', { count: report.messages })}</li>}
         <li>{t('pages.Restore.first_the_site_as_it_is')}</li>
+        {report.lost > 0 && <li><strong>{lostText(report)}</strong></li>}
         <li>{t('pages.Restore.everybody_signs_in_again')}</li>
         {report.passkeys > 0 && !report.passkeysWork && <li>{t('auth.Arrive.passkeys_do_not_work_at')}</li>}
       </ul>

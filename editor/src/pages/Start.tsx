@@ -12,12 +12,10 @@ import { useUnsaved } from '../ui/unsaved';
 import { withApproval } from './approvals';
 import { isOwn, factName, fields, firstPut, goLabel, home, keyOf, leftName, leftOn, listed, placesOf, placeUrl, stateOf, type Left, type Sample, type StartPage, type StartState } from './startLogic';
 import { Thumbnail } from './Thumbnail';
+import { ToInternet } from './toInternet';
 import './start.css';
 import { t } from '../words';
 import { LANGUAGE } from '../words/speak';
-
-/** How others get to see a site that is only on this computer. */
-const INTERNET = 'https://docs.gessocms.com/run/internet/';
 
 export function Start({ siteId, url, onlyHere, changed }: {
   siteId: string;
@@ -34,19 +32,19 @@ export function Start({ siteId, url, onlyHere, changed }: {
       <section class="start start--done" aria-labelledby="start-done">
         <h2 id="start-done">{onlyHere ? t('pages.start.here') : t('pages.start.done')}</h2>
         <p>{onlyHere ? t('pages.start.here_hint') : t('pages.start.done_hint')} <a href={url} target="_blank" rel="noopener noreferrer">{t('pages.frame.view_site')}</a></p>
-        {onlyHere && <p><a href={INTERNET} target="_blank" rel="noopener noreferrer">{t('pages.start.to_internet')}</a></p>}
+        {onlyHere && <p><ToInternet /></p>}
       </section>
     );
   }
   if (error) return <LoadError retry={reload}>{t('pages.start.failed')}</LoadError>;
   if (!value) return <Skeleton label={t('pages.start.loading')} lines={5} />;
   if (value.online || !value.pages.length) return null;
-  return <Steps base={base} start={value} set={set} changed={changed} />;
+  return <Steps siteId={siteId} base={base} start={value} set={set} changed={changed} />;
 }
 
 type Saving = 'saving' | 'saved';
 
-function Steps({ base, start, set, changed }: { base: string; start: StartState; set: (next: StartState) => void; changed: () => void }) {
+function Steps({ siteId, base, start, set, changed }: { siteId: string; base: string; start: StartState; set: (next: StartState) => void; changed: () => void }) {
   /** What is typed and not stored yet, by field. */
   const [typing, show] = useState<Record<string, string>>({});
   const typed = useRef(typing);
@@ -61,6 +59,7 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
   const [blocked, block] = useState<{ id: string; message: string }>();
   const errors = useFieldErrors();
   const [refused, refuse] = useState('');
+  const [sent, tell] = useState(false);
   /** One after the other: each answer is the whole state. */
   const queue = useRef(Promise.resolve());
   const form = useRef<HTMLFormElement>(null);
@@ -86,7 +85,9 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
   const ours = leftOn(chosen);
   const around = leftOn(start.pages).filter(({ pageId }) => !pageId);
 
-  const send = (body: object) => request<StartState>(base + '/facts', { method: 'POST', body, keepalive: true });
+  /** The header and the footer have no draft. Once visitors read them, somebody else may have to approve it. */
+  const send = async (change: object) => (await withApproval('edit', { siteId, kind: 'site.details', change }, (headers) =>
+    request<StartState>(base + '/facts', { method: 'POST', body: change, headers, keepalive: true })))?.value;
   /** The field shows what is stored again, unless somebody typed on meanwhile. */
   function forget(key: string, sent: string) {
     const { [key]: now, ...rest } = typed.current;
@@ -104,9 +105,10 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
     note(key, 'saving');
     queue.current = queue.current.then(async () => {
       try {
-        set(await send({ facts: [{ what: fact.what, was: fact.text, now }] }));
+        const next = await send({ facts: [{ what: fact.what, was: fact.text, now }] });
+        if (next) set(next);
         forget(key, sent);
-        note(key, 'saved');
+        note(key, next && 'saved');
       } catch (cause) {
         note(key);
         refuse(key);
@@ -115,7 +117,7 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
     });
   }
   const showMap = (map: boolean) => {
-    queue.current = queue.current.then(() => send({ map }).then(set, errors.fail));
+    queue.current = queue.current.then(() => send({ map }).then((next) => next && set(next), errors.fail));
   };
 
   async function run(act: () => Promise<void>) {
@@ -141,7 +143,11 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
   }
   const undo = () => run(async () => {
     await queue.current;
-    const { kept, ...next } = await request<StartState & { kept: number }>(base + '/undo', { method: 'POST', body: { id: start.filled!.id } });
+    const change = { id: start.filled!.id };
+    const done = await withApproval('edit', { siteId, kind: 'site.details.undo', change }, (headers) =>
+      request<StartState & { kept: number }>(base + '/undo', { method: 'POST', body: change, headers }));
+    if (!done) return;
+    const { kept, ...next } = done.value;
     write({});
     mark({});
     set(next);
@@ -161,7 +167,7 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
       if (Object.keys(typed.current).length) return;
     }
     const main = front && ids.includes(front.id) ? front.id : ids[0];
-    const went = await withApproval('publish', null, (headers) =>
+    const went = await withApproval('publish', { siteId, kind: 'pages.publish', targetId: main, change: { ids, example }, drafts: ids, sent: () => tell(true) }, (headers) =>
       request(`/pages/${encodeURIComponent(main)}/publish`, { method: 'POST', headers, body: { with: ids.filter((id) => id !== main), example } }));
     if (went) changed();
   });
@@ -249,6 +255,7 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
             <Button variant="primary" disabled={busy} onClick={() => (asks ? firstEmpty() : chosen.length ? void publish() : toPages())}>
               {busy ? t('pages.start.busy') : chosen.length ? goLabel(chosen.map(inText), ours) : asks ? firstPut(missing) : t('pages.start.choose')}
             </Button>
+            {sent && <p role="status">{t('pages.start.sent')}</p>}
             <p>
               {!chosen.length ? (asks ? '' : t('pages.start.choose_hint'))
                 : front && !chosen.includes(front) ? t('pages.start.no_home')

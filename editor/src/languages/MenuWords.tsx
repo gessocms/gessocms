@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { withApproval } from '../pages/approvals';
+import { can } from '../state/role';
 import { Goal } from '../pages/Goal';
 import type { Tongue } from '../pages/liveApi';
 import { MenuLinks } from '../pages/MenuLinks';
@@ -36,8 +37,8 @@ function Form({ siteId, tongue, main, value, set }: { siteId: string; tongue: To
     errors.clear();
     const { links, button, footer } = own;
     try {
-      const done = await withApproval('publish', null, (headers) =>
-        saveAround(siteId, tongue.lang, { revision: value.revision, links, button: button?.label || button?.href ? button : undefined, footer: footer?.trim() ? footer : undefined }, headers));
+      const words = { revision: value.revision, links, button: button?.label || button?.href ? button : undefined, footer: footer?.trim() ? footer : undefined };
+      const done = await withApproval('publish', { siteId, kind: 'menu.words', change: { lang: tongue.lang, words }, sent: () => change(value.own) }, (headers) => saveAround(siteId, tongue.lang, words, headers));
       if (done) {
         set(done.value);
         announce(t('languages.MenuWords.saved'));
@@ -76,7 +77,7 @@ function Form({ siteId, tongue, main, value, set }: { siteId: string; tongue: To
         {errors.note('footer')}
       </label>}
       <div class="settings-actions">
-        <Button variant="primary" type="submit" disabled={busy || !dirty}>{busy ? t('pages.Site.saving') : t('languages.MenuWords.save')}</Button>
+        <Button variant="primary" type="submit" disabled={busy || !dirty}>{busy ? t('pages.Site.saving') : can('publish') ? t('languages.MenuWords.save') : t('pages.ApprovalDialog.send_for_review')}</Button>
         {errors.rest()}
       </div>
     </form>

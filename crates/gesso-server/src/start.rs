@@ -9,6 +9,7 @@ use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::policy::Bypass;
 use crate::publish::whole::{self, Trade};
+use crate::reviews::{AtOnce, By, Face, On};
 use crate::samples::{self, Left};
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -23,7 +24,7 @@ use gesso_db::targets::Doc;
 use gesso_db::versions::{self, BEFORE_BULK};
 use gesso_db::{audit, sites, DbError};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{json, Value};
 use sqlx::SqliteConnection;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -485,12 +486,18 @@ fn publisher(user: &AuthUser, site: &str) -> Result<(), ApiError> {
     validate_id(site).map_err(|_| ApiError::not_found())
 }
 
+/// Whoever only writes asks somebody else for the part that visitors see at once.
+fn writer(user: &AuthUser, site: &str) -> Result<(), ApiError> {
+    user.require(Permission::Edit)?;
+    validate_id(site).map_err(|_| ApiError::not_found())
+}
+
 async fn look(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     Path(site): Path<String>,
 ) -> Res<Json<Start>> {
-    publisher(&user, &site)?;
+    writer(&user, &site)?;
     let mut tx = state.pool.begin().await.map_err(DbError::from)?;
     let start = read(&mut tx, &site, &user.0.user_id).await?;
     tx.commit().await.map_err(DbError::from)?;
@@ -513,7 +520,7 @@ async fn details(
     Extension(user): Extension<AuthUser>,
     Path(site): Path<String>,
 ) -> Res<Json<Details>> {
-    publisher(&user, &site)?;
+    writer(&user, &site)?;
     let mut tx = state.pool.begin().await.map_err(DbError::from)?;
     let trade = trade(&mut tx, &site).await?;
     let own = last_fill(&mut tx, &site).await?;
@@ -545,7 +552,7 @@ fn one_answer<'a>(left: impl Iterator<Item = &'a Left>) -> Vec<Sample> {
     facts
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Own {
     what: Fact,
@@ -557,7 +564,7 @@ struct Own {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Facts {
+pub(crate) struct Facts {
     #[serde(default)]
     facts: Vec<Own>,
     /// Show the address on a map, which visitors get from Google. As it was
@@ -725,7 +732,7 @@ fn put(doc: &mut Doc, sample: &Sample, own: &str, map: bool) -> usize {
 }
 
 /// Everything in a document that a fact can stand in.
-fn content(doc: &Doc) -> Result<serde_json::Value, DbError> {
+fn content(doc: &Doc) -> Result<Value, DbError> {
     Ok(match doc {
         Doc::Page(page) => serde_json::to_value((&page.tree, &page.seo))?,
         Doc::Item { item, .. } => serde_json::to_value((&item.data, &item.seo))?,
@@ -742,7 +749,9 @@ async fn may_change_frame(
     site: &str,
 ) -> Res<()> {
     if crate::home::is_public(conn, site).await? {
-        user.require(Permission::ManageAppearance)?;
+        if !user.can(Permission::ManageAppearance) {
+            return Err(ApiError::approval_required().into());
+        }
         bypass
             .live(conn, user, site, site, "appearance.update")
             .await?;
@@ -756,22 +765,43 @@ async fn fill(
     ClientIp(ip): ClientIp,
     bypass: Bypass,
     Path(site): Path<String>,
-    Wire(Facts { facts, map }): Wire<Facts>,
+    Wire(facts): Wire<Facts>,
 ) -> Res<Json<Start>> {
-    publisher(&user, &site)?;
+    writer(&user, &site)?;
     let ip = ip.to_string();
     let actor = Actor::of(&user, &ip);
     let mut tx = user.begin(&state.pool).await?;
-    trade(&mut tx, &site).await?;
+    let look = fill_in(&mut tx, actor, actor.user, &site, facts).await?;
+    if look {
+        may_change_frame(&mut tx, &user, &bypass, &site).await?;
+    }
+    let start = read(&mut tx, &site, &user.0.user_id).await?;
+    let owed = crate::publish::owe_if(&state, look);
+    tx.commit().await.map_err(DbError::from)?;
+    crate::webhooks::wake(&state);
+    owed.pay().await;
+    Ok(Json(start))
+}
+
+/// Put the facts of this person everywhere, and say whether visitors read
+/// them at once in the header or the footer.
+async fn fill_in(
+    tx: &mut SqliteConnection,
+    actor: Actor<'_>,
+    writer: &str,
+    site: &str,
+    Facts { facts, map }: Facts,
+) -> Res<bool> {
+    trade(tx, site).await?;
     // Rows from before one's own facts were kept stay as they are.
-    let last = last_fill(&mut tx, &site).await?;
+    let last = last_fill(tx, site).await?;
     let last = last.filter(|(_, places)| !places.own.is_empty());
     let (id, mut places) = last.map_or_else(|| (None, Places::default()), |(id, p)| (Some(id), p));
     let change = Change::of(&places, checked(facts, &places.own)?, map);
 
     let mut changed = 0;
-    for target in everywhere(&mut tx, &site).await? {
-        let Some(mut doc) = Doc::get_in(&mut tx, &target).await? else {
+    for target in everywhere(tx, site).await? {
+        let Some(mut doc) = Doc::get_in(tx, &target).await? else {
             continue;
         };
         let was = content(&doc)?;
@@ -781,9 +811,9 @@ async fn fill(
         if let Some(place) = known.map(|at| &places.docs[at]) {
             if place.at == stored_at(&doc) {
                 let id = &place.version;
-                if let Some(version) = versions::get_for(&mut tx, &site, &target, id).await? {
-                    back = Some(versions::authors_of(&mut tx, &version).await?);
-                    doc.load_in(&mut tx, version.snapshot).await?;
+                if let Some(version) = versions::get_for(tx, site, &target, id).await? {
+                    back = Some(versions::authors_of(tx, &version).await?);
+                    doc.load_in(tx, version.snapshot).await?;
                 }
             }
         }
@@ -798,16 +828,16 @@ async fn fill(
         let version = match known {
             Some(_) => None,
             None => {
-                let by = Some(actor.user);
-                Some(versions::safety_in(&mut tx, &site, &target, by, BEFORE_BULK).await?)
+                let by = Some(writer);
+                Some(versions::safety_in(tx, site, &target, by, BEFORE_BULK).await?)
             }
         };
         let author = Author {
             back: back.as_deref().filter(|_| change.returns),
-            ..Author::user(actor.user)
+            ..Author::user(writer)
         };
         let right = Right::Allowed(Because::NoLook);
-        let doc = doc.update_in(&mut tx, &author, right).await?;
+        let doc = doc.update_in(tx, &author, right).await?;
         let at = stored_at(&doc);
         if let Some(version) = version {
             places.docs.push(Place {
@@ -823,7 +853,7 @@ async fn fill(
         }
     }
 
-    let mut frame = appearance::load_in(&mut tx, &site).await?;
+    let mut frame = appearance::load_in(tx, site).await?;
     let was: Vec<String> = (frame.own_words().iter())
         .map(|text| (**text).clone())
         .collect();
@@ -855,8 +885,7 @@ async fn fill(
     if look {
         changed += 1;
         let edited = known.is_some() && back.is_none();
-        may_change_frame(&mut tx, &user, &bypass, &site).await?;
-        let after = appearance::write_in(&mut tx, actor, &site, frame).await?;
+        let after = appearance::write_in(tx, actor, site, frame).await?;
         places.around = match places.around.take() {
             Some(around) if edited => Some(around),
             Some((before, _)) => Some((before, after.revision())),
@@ -870,25 +899,20 @@ async fn fill(
     // Hours like those of the example change no page, and are one's own from now on.
     let same = places.own.iter().any(|put| put.now == put.sample.text);
     if news && (id.is_some() || changed > 0 || same) {
-        store(&mut tx, actor, &site, id.as_deref(), &places).await?;
+        store(tx, writer, site, id.as_deref(), &places).await?;
     }
     if changed > 0 {
         let detail = format!("in {}", audit::counted(changed, "place"));
-        record(&mut tx, "site.facts", actor, &site, &detail).await?;
+        record(tx, "site.facts", actor, site, &detail).await?;
     }
-    let start = read(&mut tx, &site, &user.0.user_id).await?;
-    let owed = crate::publish::owe_if(&state, look);
-    tx.commit().await.map_err(DbError::from)?;
-    crate::webhooks::wake(&state);
-    owed.pay().await;
-    Ok(Json(start))
+    Ok(look)
 }
 
 /// Facts that are put in one after the other are one change, to take back at
 /// once. With none left there is nothing to take back.
 async fn store(
     conn: &mut SqliteConnection,
-    actor: Actor<'_>,
+    writer: &str,
     site: &str,
     id: Option<&str>,
     places: &Places,
@@ -899,7 +923,7 @@ async fn store(
         Some(id) => sqlx::query(
             "UPDATE fact_fills SET user_id = ?, at = ?, places_json = ?, undone_at = ? WHERE id = ?",
         )
-        .bind(actor.user)
+        .bind(writer)
         .bind(now)
         .bind(json)
         .bind(places.own.is_empty().then_some(now))
@@ -909,7 +933,7 @@ async fn store(
         )
         .bind(new_id())
         .bind(site.to_owned())
-        .bind(actor.user)
+        .bind(writer)
         .bind(now)
         .bind(json),
     };
@@ -937,7 +961,7 @@ async fn record(
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Undo {
+pub(crate) struct Undo {
     id: String,
 }
 
@@ -965,13 +989,31 @@ async fn undo(
     Path(site): Path<String>,
     Wire(Undo { id }): Wire<Undo>,
 ) -> Res<Json<Undone>> {
-    publisher(&user, &site)?;
+    writer(&user, &site)?;
     let ip = ip.to_string();
     let actor = Actor::of(&user, &ip);
     let mut tx = user.begin(&state.pool).await?;
-    let last = last_fill(&mut tx, &site)
-        .await?
-        .filter(|(last, _)| *last == id);
+    let (kept, look) = undo_in(&mut tx, actor, actor.user, &site, &id).await?;
+    if look {
+        may_change_frame(&mut tx, &user, &bypass, &site).await?;
+    }
+    let start = read(&mut tx, &site, &user.0.user_id).await?;
+    let owed = crate::publish::owe_if(&state, look);
+    tx.commit().await.map_err(DbError::from)?;
+    crate::webhooks::wake(&state);
+    owed.pay().await;
+    Ok(Json(Undone { kept, start }))
+}
+
+/// How many places stay as they are, and whether the header or the footer changed.
+async fn undo_in(
+    tx: &mut SqliteConnection,
+    actor: Actor<'_>,
+    writer: &str,
+    site: &str,
+    id: &str,
+) -> Res<(usize, bool)> {
+    let last = last_fill(tx, site).await?.filter(|(last, _)| last == id);
     let (_, places) = last.ok_or_else(ApiError::not_found)?;
     let total = places.count();
     let mut back = 0;
@@ -981,54 +1023,143 @@ async fn undo(
         at,
     } in places.docs
     {
-        let doc = Doc::get_in(&mut tx, &target).await?;
+        let doc = Doc::get_in(tx, &target).await?;
         let Some(mut doc) = doc.filter(|doc| stored_at(doc) == at) else {
             continue;
         };
-        let Some(version) = versions::get_for(&mut tx, &site, &target, &version).await? else {
+        let Some(version) = versions::get_for(tx, site, &target, &version).await? else {
             continue;
         };
         // What stood there is still by whoever wrote it.
-        let authors = versions::authors_of(&mut tx, &version).await?;
+        let authors = versions::authors_of(tx, &version).await?;
         let by = Author {
             back: Some(&authors),
-            ..Author::user(actor.user)
+            ..Author::user(writer)
         };
-        doc.load_in(&mut tx, version.snapshot).await?;
+        doc.load_in(tx, version.snapshot).await?;
         let right = Right::Allowed(Because::WasHere);
-        doc.update_in(&mut tx, &by, right).await?;
+        doc.update_in(tx, &by, right).await?;
         back += 1;
     }
     let mut look = false;
     if let Some((before, revision)) = places.around {
-        let mut frame = appearance::load_in(&mut tx, &site).await?;
+        let mut frame = appearance::load_in(tx, site).await?;
         if frame.revision() == revision {
-            may_change_frame(&mut tx, &user, &bypass, &site).await?;
             for (text, was) in frame.own_words().into_iter().zip(before) {
                 *text = was;
             }
-            appearance::write_in(&mut tx, actor, &site, frame).await?;
+            appearance::write_in(tx, actor, site, frame).await?;
             look = true;
             back += 1;
         }
     }
     sqlx::query("UPDATE fact_fills SET undone_at = ? WHERE id = ?")
         .bind(gesso_db::now_ms())
-        .bind(&id)
+        .bind(id)
         .execute(&mut *tx)
         .await
         .map_err(DbError::from)?;
     let detail = format!("in {}", audit::counted(back, "place"));
-    record(&mut tx, "site.facts.undo", actor, &site, &detail).await?;
-    let start = read(&mut tx, &site, &user.0.user_id).await?;
-    let owed = crate::publish::owe_if(&state, look);
-    tx.commit().await.map_err(DbError::from)?;
-    crate::webhooks::wake(&state);
-    owed.pay().await;
-    Ok(Json(Undone {
-        kept: total - back,
-        start,
-    }))
+    record(tx, "site.facts.undo", actor, site, &detail).await?;
+    Ok((total - back, look))
+}
+
+/// The header and the footer as they are, with the facts that are in place.
+async fn around(conn: &mut SqliteConnection, site: &str) -> Res<(Vec<String>, Places)> {
+    let mut look = appearance::load_in(conn, site).await?;
+    let words = look
+        .own_words()
+        .iter()
+        .map(|text| (**text).clone())
+        .collect();
+    let last = last_fill(conn, site).await?;
+    Ok((words, last.map(|(_, places)| places).unwrap_or_default()))
+}
+
+/// Which of them is in the pages, by the example that it stands for.
+fn in_place<'a>(
+    places: &Places,
+    samples: impl Iterator<Item = &'a str>,
+) -> serde_json::Map<String, Value> {
+    let mut out = serde_json::Map::new();
+    for sample in samples {
+        let own = places.own.iter().find(|put| put.sample.text == sample);
+        out.insert(sample.to_owned(), json!(own.map_or(sample, |put| &put.now)));
+    }
+    out
+}
+
+/// The drafts get their own details with it, and it says which ones: only the
+/// header and the footer have no draft, and so need the approval.
+impl AtOnce for Facts {
+    const NEEDS: Permission = Permission::ManageAppearance;
+
+    fn target(&self, site: &str, _: Option<&str>) -> Option<String> {
+        Some(site.to_owned())
+    }
+
+    async fn face(&self, conn: &mut SqliteConnection, on: On<'_>) -> Res<Option<Face>> {
+        let (words, places) = around(conn, on.site).await?;
+        let samples = self.facts.iter().map(|fact| fact.was.as_str());
+        let shown = json!({
+            "facts": in_place(&places, samples),
+            "map": self.map.map(|_| places.map),
+            "around": words,
+        });
+        Ok(Some(Face::new("Change your own details".to_owned(), shown)))
+    }
+
+    async fn make(
+        self,
+        conn: &mut SqliteConnection,
+        _: &AppState,
+        on: On<'_>,
+        by: By<'_>,
+    ) -> Res<()> {
+        fill_in(conn, by.actor, by.writer, on.site, self)
+            .await
+            .map(drop)
+    }
+
+    async fn look(&self, conn: &mut SqliteConnection, on: On<'_>, id: &str) -> Res<Value> {
+        Ok(appearance::front_frame(conn, on.site, "", id).await?)
+    }
+}
+
+impl AtOnce for Undo {
+    const NEEDS: Permission = Permission::ManageAppearance;
+
+    fn target(&self, site: &str, _: Option<&str>) -> Option<String> {
+        Some(site.to_owned())
+    }
+
+    async fn face(&self, conn: &mut SqliteConnection, on: On<'_>) -> Res<Option<Face>> {
+        let last = last_fill(conn, on.site).await?.map(|(id, _)| id);
+        let (words, places) = around(conn, on.site).await?;
+        let samples = places.own.iter().map(|put| put.sample.text.as_str());
+        let shown = json!({
+            "facts": in_place(&places, samples),
+            "around": words,
+        });
+        let title = "Take your own details back".to_owned();
+        Ok(Some(Face::new(title, shown).on(json!(last))))
+    }
+
+    async fn make(
+        self,
+        conn: &mut SqliteConnection,
+        _: &AppState,
+        on: On<'_>,
+        by: By<'_>,
+    ) -> Res<()> {
+        undo_in(conn, by.actor, by.writer, on.site, &self.id)
+            .await
+            .map(drop)
+    }
+
+    async fn look(&self, conn: &mut SqliteConnection, on: On<'_>, id: &str) -> Res<Value> {
+        Ok(appearance::front_frame(conn, on.site, "", id).await?)
+    }
 }
 
 mod reminders;

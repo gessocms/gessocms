@@ -142,6 +142,54 @@ Notes:
 
 For a server, use Docker Compose as in [Put your site on the internet](@/run/internet.md).
 
+## On a Linux server without Docker
+
+`deploy/gesso.service` starts Gesso with the server, as a user of its own that may write to `/var/lib/gesso` and nowhere else, and starts it again if it stops by itself. Nobody has tried this file on a server yet: if something is wrong with it, [say so](https://github.com/gessocms/gessocms/issues).
+
+You need a server with systemd, the program built for its kind of processor, and a web server in front with https. Run these commands in the folder of the source:
+
+<!-- not run: needs a Linux server with systemd -->
+```sh
+sudo install -m 755 target/release/gesso /usr/local/bin/gesso
+sudo useradd --system --home-dir /var/lib/gesso --shell /usr/sbin/nologin gesso
+deploy/make-env.sh cms.example.com
+sudo install -m 600 deploy/.env /etc/gesso.env
+sudo install -m 644 deploy/gesso.service /etc/systemd/system/gesso.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now gesso
+```
+
+`make-env.sh` shows the key of the site, which you save in your password manager, and the setup token for the first account. It also leaves both in `deploy/.env`. Once `/etc/gesso.env` is in place, delete that copy.
+
+Then give your web server the two names, as in [step 4 for Caddy](@/run/internet.md), and open the address of the editor.
+
+- **What Gesso says** is in `journalctl -u gesso`.
+- **A setting** is a line in `/etc/gesso.env`, with a name from [All settings of the server](@/run/settings.md). It counts after `sudo systemctl restart gesso`.
+- **Other commands**, such as `gesso reset-owner`, need the same user, folder and key:
+
+<!-- not run: needs a Linux server with systemd -->
+```sh
+sudo systemd-run --pty --uid=gesso --gid=gesso \
+  --property=EnvironmentFile=/etc/gesso.env \
+  --setenv=GESSO_DATA_DIR=/var/lib/gesso --working-directory=/var/lib/gesso \
+  /usr/local/bin/gesso reset-owner
+```
+
+- **A new version**: read [Update Gesso](@/run/update.md) first. Then put the new program in the same place with the first command, and restart.
+
+## Which browsers work
+
+For visitors, the pages are plain HTML and CSS. For the editor:
+
+| Browser | What has been tried |
+| --- | --- |
+| Chromium, which Chrome and Edge are built on | The automatic tests of every change run in it, on a wide screen and at the size of a phone |
+| Firefox | Tried once, on December 28, 2026, with Firefox 151 on a Mac: sign in, Home, edit a page in place, reload, select a word, publish, and the finished page at the width of a phone. All of it worked. Nothing tests it with each change |
+| Safari on a Mac | Tried once, on December 29, 2026, with the engine of Safari 26.6: create the account and a site, reload, edit a page in place, publish, and the finished page. All of it worked. Nothing tests it with each change |
+| Safari on an iPhone or iPad | Nobody has tried it yet |
+
+Real phones have not been tried either, only their screen sizes. If something does not work in your browser, [tell us](https://github.com/gessocms/gessocms/issues) which one and its version.
+
 ## Hear of security fixes
 
 Gesso does not update itself. Subscribe to `https://github.com/gessocms/gessocms/releases.atom` in a feed reader, or let your Gesso look once a day: [Hear of a new version](@/run/update.md#hear-of-a-new-version) has both.

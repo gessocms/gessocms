@@ -78,9 +78,12 @@ async fn look(
     let path = archive_path(&backups_dir(&state.config), &body.backup)
         .filter(|path| path.is_file())
         .ok_or(ApiError::missing("This backup is not here any more."))?;
+    // Nobody removes it or its pictures while it is unpacked.
+    let kept = state.backup_slots.clone().try_acquire_owned();
+    let kept = kept.map_err(|_| super::routes::busy())?;
     let mut slot = moving::waiting(&state)?;
     *slot = None;
-    Ok(moving::look(&state, slot, path, None).await?)
+    Ok(moving::look(&state, slot, path, kept).await?)
 }
 
 /// The body is the archive.
@@ -94,7 +97,7 @@ async fn bring(
     *slot = None;
     let archive = moving::receive(&state, request).await?;
     let path = archive.0.clone();
-    Ok(moving::look(&state, slot, path, Some(archive)).await?)
+    Ok(moving::look(&state, slot, path, archive).await?)
 }
 
 #[derive(Deserialize)]
@@ -131,6 +134,8 @@ async fn restore(
     drop(user.begin(&state.pool).await.map_err(|e| plain(e.into()))?);
     let mut slot = moving::waiting(&state).map_err(IntoResponse::into_response)?;
     let arrived = moving::found(&mut slot, &body.id).map_err(IntoResponse::into_response)?;
+    // What is not replaced needs no second copy.
+    let pictures = arrived.staged.media.is_some();
     let (key, owner) = (body.key.as_deref(), body.owner.as_deref());
     let by = (moving::RESTORED, Some(user.0.name.as_str()));
     let reset = moving::settle(arrived, key, owner, by, &ip.to_string())
@@ -146,7 +151,9 @@ async fn restore(
     let stopped = Stopped::after(&state, last).await;
     let stopped = stopped.map_err(|e| plain(e.into()))?;
     // The state to come back to. Nothing was touched if there is no room for it.
-    let kept = pack_before(&state, &user, &stopped).await.map_err(plain)?;
+    let kept = pack_before(&state, &user, &stopped, pictures)
+        .await
+        .map_err(plain)?;
     let next = slot.take();
     let next = next.map(|arrived| Next::Install(Box::new(arrived), Some(stopped)));
     if !next.is_some_and(|next| state.leaving.leave(next)) {

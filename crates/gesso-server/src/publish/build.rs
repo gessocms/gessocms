@@ -18,7 +18,7 @@ use super::lookup::Rooms;
 use super::media::Copies;
 use super::out_dir::{self, Stamp};
 use super::short::{Short, Way};
-use super::site::{hash, Ask, Hashes, Row, Site, Uses};
+use super::site::{hash, Ask, Hashes, Instead, Row, Site, Uses};
 use super::steps::{page_file, Build, Done, Steps};
 use super::store::{Store, Table};
 use super::{parallel, PublishError, PublishReport, PublishRequest};
@@ -441,7 +441,7 @@ pub(super) async fn publish_in_steps(
         out: Some(&root),
         near: None,
         part: None,
-        change: None,
+        instead: Instead::default(),
     };
     let site = Box::pin(Site::load(pool, found, &rows, &templates, ask)).await?;
     let changers = site.changers.clone();
