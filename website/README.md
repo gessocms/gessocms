@@ -56,7 +56,7 @@ node website/scripts/pictures.mjs edit       # only this one
 
 Both start a Gesso of their own. The second one makes the site of a flower shop, changes a price and opens the publish panel, and photographs that in the light and the dark look. It contacts nothing but this computer. Look at the pictures before you commit them. The README shows `edit`.
 
-The examples stand in folders of this website, so `examples.mjs` puts the folder in front of their addresses and their styles into files, keeps only the WebP pictures, and switches off their forms. The rest is what Gesso wrote. Search engines are asked to leave them out.
+The examples stand in folders of this website, so `examples.mjs` puts the folder in front of their addresses and their styles into files, keeps only the WebP pictures, and switches off their forms. The rest is what Gesso wrote. A line on top of each page says that it is an example and that its names are made up.
 
 ## The speed tables
 
@@ -76,7 +76,7 @@ npm ci
 npx wrangler deploy
 ```
 
-Wrangler builds the page first. Headers and cache rules are in `public/_headers`; unknown addresses get `404.html`. Keep **Web Analytics** off for this zone, or at least its automatic setup: it adds a script of another host to the page, which the policy refuses.
+Wrangler builds the page first. The build puts the styles into the pages, so that a phone draws them at once, and their hashes into the policy. Headers and cache rules are in `public/_headers`; unknown addresses get `404.html`. Keep **Web Analytics** off for this zone, or at least its automatic setup: it adds a script of another host to the page, which the policy refuses.
 
 ### www
 

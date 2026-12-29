@@ -36,7 +36,7 @@ const row = ([name, text], href) => [name, linked(text, href)];
 /** Where the page stands in each language, for search engines and for whoever changes it. */
 const others = (site) => [...LANGUAGES.map(({ lang, path }) => [lang, path]), ['x-default', LANGUAGES[0].path]].map(([lang, path]) => `<link rel="alternate" hreflang="${lang}" href="${site.url}${path}">`).join('\n');
 
-function head({ site, t, title, description, path, hash }) {
+function head({ site, t, title, description, path, hash, style }) {
   return `<!doctype html>
 <html lang="${t.lang}">
 <head>
@@ -64,7 +64,7 @@ ${others(site)}
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preload" href="/geist.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/${hash('style.css')}">
+<style>${style}</style>
 <script type="module" src="/${hash('page.js')}"></script>
 </head>
 <body>

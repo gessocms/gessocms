@@ -8,7 +8,7 @@ import { gzipSync } from 'node:zlib';
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.sh': 'text/plain; charset=utf-8', '.xml': 'application/xml' };
 
-/** The rules of _headers: a path, maybe with one star, and the headers for it. */
+/** The rules of _headers: a path, maybe with one star, and the headers for it. `! Name` takes away what a rule before it set. */
 export function rules(text) {
   const out = [];
   for (const line of text.split('\n')) {
@@ -40,7 +40,11 @@ export function serve(port = 0) {
     const type = TYPES[extname(file)] ?? 'application/octet-stream';
     for (const { path: at, headers } of all) {
       // On localhost there is no https to upgrade to.
-      if (at.test(path)) for (const [name, value] of headers) response.setHeader(name, value.replace('; upgrade-insecure-requests', ''));
+      if (at.test(path)) for (const [name, value] of headers) {
+        if (name.startsWith('! ')) response.removeHeader(name.slice(2));
+        // Two rules with the same header: both values count.
+        else response.setHeader(name, [response.getHeader(name), value.replace('; upgrade-insecure-requests', '')].filter(Boolean).join(', '));
+      }
     }
     response.setHeader('content-type', type);
     let body = readFileSync(file);
