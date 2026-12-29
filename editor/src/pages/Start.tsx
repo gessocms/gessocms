@@ -41,12 +41,12 @@ export function Start({ siteId, url, onlyHere, changed }: {
   if (error) return <LoadError retry={reload}>{t('pages.start.failed')}</LoadError>;
   if (!value) return <Skeleton label={t('pages.start.loading')} lines={5} />;
   if (value.online || !value.pages.length) return null;
-  return <Steps base={base} start={value} set={set} changed={changed} />;
+  return <Steps siteId={siteId} base={base} start={value} set={set} changed={changed} />;
 }
 
 type Saving = 'saving' | 'saved';
 
-function Steps({ base, start, set, changed }: { base: string; start: StartState; set: (next: StartState) => void; changed: () => void }) {
+function Steps({ siteId, base, start, set, changed }: { siteId: string; base: string; start: StartState; set: (next: StartState) => void; changed: () => void }) {
   /** What is typed and not stored yet, by field. */
   const [typing, show] = useState<Record<string, string>>({});
   const typed = useRef(typing);

@@ -11,7 +11,7 @@ let sent: unknown[];
 
 beforeEach(() => {
   sent = [];
-  globalThis.__gesso!.permissions = ['publish'];
+  globalThis.__gesso!.permissions = ['edit', 'publish'];
   document.body.append(host);
   vi.stubGlobal('fetch', async (_: string, init?: RequestInit) => {
     if (init?.method === 'POST') sent.push(JSON.parse(init.body as string));

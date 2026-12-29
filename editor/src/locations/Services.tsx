@@ -90,7 +90,7 @@ export function Services(props: ViewProps) {
     // All of them are one change, also for whoever approves it.
     const [first, ...others] = bodies.values();
     const sent = () => put(new Map());
-    if (!first || !(await run('PUT', '/services', { ...first, more: others }, undefined, sent))) return;
+    if (!first || !(await run('PUT', '/services', { ...first, ...(others.length && { more: others }) }, undefined, sent))) return;
     sent();
     announce(t('locations.Services.saved'));
   };

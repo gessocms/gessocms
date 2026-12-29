@@ -60,7 +60,7 @@ export function RequestDialog({ id, close, decided }: { id: string; close: () =>
   }, [answered]);
 
   function load() {
-    return Promise.all([request<RequestView>(path), loadZone()]).then(([found]) => setView(found));
+    return Promise.all([request<RequestView>(path), loadZone().catch(() => {})]).then(([found]) => setView(found));
   }
   useEffect(() => {
     load().catch((cause) => setError(messageOf(cause)));

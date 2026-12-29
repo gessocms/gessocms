@@ -10353,5 +10353,177 @@
   "webhooksApi.will_retry": [
     "Will retry",
     "Vai tentar de novo"
+  ],
+  "ApprovalDialog.look_at_the_request": [
+    "Look at the request",
+    "Ver o pedido"
+  ],
+  "Requests.how_it_will_look": [
+    "How it will look",
+    "Como vai ficar"
+  ],
+  "Requests.it_came_back": [
+    "Nothing has changed on the site. Correct it and send it again, or leave it.",
+    "Nada mudou no site. Corrija e envie de novo, ou deixe assim."
+  ],
+  "Requests.send_it_again": [
+    "Send it again as it is",
+    "Enviar de novo como está"
+  ],
+  "Requests.correct_it": [
+    "Correct it",
+    "Corrigir"
+  ],
+  "Requests.change_it_there": [
+    "Change it",
+    "Mudar"
+  ],
+  "requestLogic.goes_offline": [
+    "Goes offline",
+    "Sai do ar"
+  ],
+  "requestLogic.file_name": [
+    "Name of the file",
+    "Nome do arquivo"
+  ],
+  "requestLogic.description_of_the_picture": [
+    "Description of the picture",
+    "Descrição da imagem"
+  ],
+  "requestLogic.captions": [
+    "Captions",
+    "Legendas"
+  ],
+  "requestLogic.menu": [
+    "Menu",
+    "Menu"
+  ],
+  "requestLogic.button_of_the_header": [
+    "Button of the header",
+    "Botão do cabeçalho"
+  ],
+  "requestLogic.map": [
+    "Map",
+    "Mapa"
+  ],
+  "requestLogic.header_and_footer": [
+    "Header and footer",
+    "Cabeçalho e rodapé"
+  ],
+  "requestLogic.first_at": [
+    "First at",
+    "Primeiro em"
+  ],
+  "requestLogic.from": [
+    "From",
+    "A partir de"
+  ],
+  "requestLogic.until": [
+    "Until",
+    "Até"
+  ],
+  "requestLogic.taken_back": [
+    "Taken back",
+    "Desfeito"
+  ],
+  "requestLogic.counts": [
+    "Counts",
+    "Vale"
+  ],
+  "requestLogic.with_something_of_their_own": [
+    "Locations with something of their own",
+    "Unidades com algo próprio"
+  ],
+  "requestLogic.belongs_to": [
+    "Belongs to",
+    "Pertence a"
+  ],
+  "requestLogic.where": [
+    "Where",
+    "Onde"
+  ],
+  "requestLogic.one_of_them": [
+    "One of them",
+    "Um deles"
+  ],
+  "requestLogic.description": [
+    "Description",
+    "Descrição"
+  ],
+  "requestLogic.layout": [
+    "Layout",
+    "Layout"
+  ],
+  "requestLogic.field_with_the_title": [
+    "Field with the title",
+    "Campo com o título"
+  ],
+  "requestLogic.settings": [
+    "Settings",
+    "Configurações"
+  ],
+  "requestLogic.key": [
+    "Key",
+    "Chave"
+  ],
+  "requestLogic.kind": [
+    "Kind",
+    "Tipo"
+  ],
+  "requestLogic.needed_to_publish": [
+    "Needed to publish",
+    "Necessário para publicar"
+  ],
+  "requestLogic.place": [
+    "Place in the list",
+    "Posição na lista"
+  ],
+  "requestLogic.help": [
+    "Help",
+    "Ajuda"
+  ],
+  "requestLogic.options": [
+    "Options",
+    "Opções"
+  ],
+  "requestLogic.offers_it": [
+    "Offers it",
+    "Oferece"
+  ],
+  "requestLogic.price": [
+    "Price",
+    "Preço"
+  ],
+  "requestLogic.sentence": [
+    "Sentence",
+    "Frase"
+  ],
+  "requestLogic.all_locations": [
+    "All locations",
+    "Todas as unidades"
+  ],
+  "requestLogic.all_locations_except": [
+    "All locations except",
+    "Todas as unidades, exceto"
+  ],
+  "requestLogic.only_these_locations": [
+    "Only",
+    "Só"
+  ],
+  "requestLogic.online": [
+    "Online",
+    "No ar"
+  ],
+  "requestLogic.online_with_a_draft": [
+    "Online, with a newer draft",
+    "No ar, com um rascunho mais novo"
+  ],
+  "requestLogic.not_online": [
+    "Not online",
+    "Fora do ar"
+  ],
+  "requestLogic.plan_of": [
+    "{name}: goes online on",
+    "{name}: entra no ar em"
   ]
 }

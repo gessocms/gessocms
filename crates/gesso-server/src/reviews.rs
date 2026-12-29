@@ -41,7 +41,7 @@ use std::net::IpAddr;
 
 mod at_once;
 #[cfg(test)]
-mod tests_at_once;
+mod at_once_tests;
 
 use at_once::of_kind;
 pub(crate) use at_once::{frame, frame_of, line, AtOnce, By, Face, On};

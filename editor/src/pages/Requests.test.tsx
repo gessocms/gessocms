@@ -5,6 +5,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { RequestView } from './requestLogic';
 import { RequestDialog } from './Requests';
 
+const ask = vi.hoisted(() => vi.fn());
+vi.mock('./ApprovalDialog', () => ({ askForApproval: ask }));
+
 const asked: RequestView = {
   id: 'r', siteId: 's', kind: 'item.update', targetId: 'i', title: 'Change "Soup" in Posts', status: 'pending', message: '', note: '',
   requestedBy: 'Cora', requestedAt: 1, reviewedBy: null, reviewedAt: null, digest: 'd', moreChanges: 0, outdated: false,
@@ -38,4 +41,64 @@ it('shows the unpublished text of a colleague that a request would replace', asy
   const said = document.querySelector('.request-replaces')!;
   expect(said.querySelector('p')!.textContent).toBe('Replaces unpublished text: excerpt, changes by Ana.');
   expect(said.querySelector('blockquote')!.textContent).toBe('Only on Fridays');
+});
+
+const button = (name: string) => [...document.querySelectorAll('button')].find((one) => one.textContent === name)!;
+const open = async (view: Partial<RequestView>, close = () => {}) => {
+  const sent: unknown[] = [];
+  vi.stubGlobal('fetch', async (_: string, init?: RequestInit) => {
+    if (init?.method === 'POST') sent.push(JSON.parse(init.body as string));
+    return Response.json({ ...asked, waiting: [], ...view });
+  });
+  await act(async () => render(<RequestDialog id="r" close={close} decided={() => {}} />, host));
+  await vi.waitFor(() => expect(document.body.textContent).toContain('Cora'));
+  return sent;
+};
+
+it('shows a change for many locations the way whoever sent it saw it', async () => {
+  await open({
+    kind: 'location.change', dueOn: '2027-01-08', asked: [{ id: 'ana', name: 'Ana' }], changes: [{ path: 'puts.value', before: null, after: '+1 555 7777' }],
+    look: {
+      of: 12, names: ['Austin', 'Boston'], own: [{ id: 'l1', name: 'Austin', value: '+1 555 0001' }], own_count: 1, keeps: true, show: [], unknown: [], lacks: [], page: null, nowhere: false,
+      field: { id: 'f', key: 'phone', name: 'Phone', type: 'text', required: false, position: 0, help: '', options: {} } as never,
+      change: { act: { does: 'field', field: 'phone', value: '+1 555 7777', mode: 'keep' }, where: { how: 'except', names: ['Texas'] }, few: null, from: '2027-02-01T09:00', until: null },
+      frames: [{ name: 'Austin', src: '/api/editor/reviews/r/look/l1' }, { name: 'Boston', src: '/api/editor/reviews/r/look/l2' }],
+    },
+  });
+  const text = document.body.textContent!;
+  for (const part of ['Asked: Ana', '+1 555 7777', 'All locations except Texas', '12 locations', 'Austin: +1 555 0001']) expect(text).toContain(part);
+  // The same twice says less, so there is no table of what is new altogether.
+  expect(document.querySelector('.request-dialog table')).toBeNull();
+  const frame = () => document.querySelector<HTMLIFrameElement>('.request-dialog iframe')!.getAttribute('src');
+  expect(frame()).toContain('/look/l1');
+  await act(async () => button('Boston').click());
+  expect(frame()).toContain('/look/l2');
+});
+
+it('asks for changes only with a word about what should change', async () => {
+  const sent = await open({});
+  await act(async () => button('Ask for changes').click());
+  expect(sent).toEqual([]);
+  expect(document.body.textContent).toContain('Write what should change.');
+  const note = document.querySelector('textarea')!;
+  await act(async () => { note.value = 'The price is old'; note.dispatchEvent(new InputEvent('input', { bubbles: true })); });
+  await act(async () => button('Ask for changes').click());
+  await vi.waitFor(() => expect(sent).toEqual([{ action: 'decline', digest: 'd', note: 'The price is old' }]));
+});
+
+it('offers whoever asked to correct it, to send it again or to leave it', async () => {
+  const change = { endAt: '2027-02-01T09:00:00Z', known: null };
+  const sent = await open({ kind: 'item.end', status: 'declined', cameBack: true, canApprove: false, canDecline: false, note: 'A week later, please', change });
+  expect(document.querySelector('.confirm-actions a')!.getAttribute('href')).toBe('?item=i');
+  await act(async () => button('Send it again as it is').click());
+  await vi.waitFor(() => expect(ask).toHaveBeenCalled());
+  expect(ask.mock.calls[0][0]).toMatchObject({ siteId: 's', kind: 'item.end', targetId: 'i', change, corrects: 'r' });
+  await act(async () => button('Leave it').click());
+  await vi.waitFor(() => expect(sent).toEqual([{ action: 'leave', digest: 'd', note: '' }]));
+});
+
+it('leads back to the form with all that was sent for a change at locations', async () => {
+  await open({ kind: 'location.change', status: 'declined', cameBack: true, canApprove: false, canDecline: false, change: { title: 'Phone' } });
+  const link = document.querySelector('.confirm-actions a')!;
+  expect([link.textContent, link.getAttribute('href')]).toEqual(['Correct it', '?tab=Locations&view=changes&correct=r']);
 });

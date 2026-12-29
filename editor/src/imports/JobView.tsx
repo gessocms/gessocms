@@ -5,7 +5,6 @@ import { collectionsChanged } from '../collections/changed';
 import { deskChanged } from '../pages/deskChanged';
 import { viewUrl } from '../pages/views';
 import { withApproval } from '../pages/approvals';
-import { can } from '../state/role';
 import { Button, Dialog } from '../ui/controls';
 import { follow, go } from '../ui/route';
 import { cancelJob, getJob, resumeJob, resumeUndo, undoJob, UndoBlocked, type Job } from './api';

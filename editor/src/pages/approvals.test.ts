@@ -114,3 +114,15 @@ it('the review section starts open for those who cannot publish without it', () 
   expect(reviewFirst({ ...page, required: true }, true)).toBe(true);
   expect(reviewFirst({ ...page, status: 'in_review' }, true)).toBe(true);
 });
+
+it('names what a change without a draft puts in place of what, also when a name has dots', () => {
+  expect(rowName('offers.Dr. Cut · Berlin.price')).toBe('Dr. Cut · Berlin: Price');
+  expect(rowName('order.St. Patrick’s Day')).toBe('St. Patrick’s Day');
+  expect(rowName('imported.item')).toBe('Items');
+  expect([rowName('links.1'), rowName('links.3')]).toEqual(['Menu', 'Menu (3)']);
+  expect(rowName('plans.News')).toBe('News: goes online on');
+  expect(shown('draft', 'pages.Home')).toBe('Not online');
+  expect(shown('except', 'where.how')).toBe('All locations except');
+  expect(shown('2027-02-01T09:00', 'starts')).toContain('2027');
+  expect(shown('2027-02-01T09:00:00Z', 'goesOffline')).toContain('2027');
+});
