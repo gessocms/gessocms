@@ -71,7 +71,7 @@ it('says that a page opens only on this computer, and how others get to see it',
   await act(() => tell({ what: 'online', subject: subject(), done: { ...done, onlyHere: true } }));
   expect(host.textContent).toContain('So far it opens only on this computer.');
   expect(host.textContent).not.toContain('Search engines and feeds need');
-  expect((button('Put your site on the internet') as HTMLAnchorElement).href).toBe('https://docs.gessocms.com/run/internet/');
+  expect(button('Put your site on the internet')!.getAttribute('aria-haspopup')).toBe('dialog');
 });
 
 it('says once what visitors see while a publish that failed is tried again and again', async () => {

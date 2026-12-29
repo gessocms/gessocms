@@ -743,6 +743,11 @@ const UNASKED: &[(&str, &str, &str)] = &[
     ),
     ("auth/handlers/support.rs", "tell", "the server's own work"),
     (
+        "backup/nightly.rs",
+        "make_now",
+        "the clock makes it, and nobody asked for it",
+    ),
+    (
         "brand/door.rs",
         "ask",
         "the key of the location is who it is",

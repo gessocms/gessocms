@@ -12,12 +12,10 @@ import { useUnsaved } from '../ui/unsaved';
 import { withApproval } from './approvals';
 import { isOwn, factName, fields, firstPut, goLabel, home, keyOf, leftName, leftOn, listed, placesOf, placeUrl, stateOf, type Left, type Sample, type StartPage, type StartState } from './startLogic';
 import { Thumbnail } from './Thumbnail';
+import { ToInternet } from './toInternet';
 import './start.css';
 import { t } from '../words';
 import { LANGUAGE } from '../words/speak';
-
-/** How others get to see a site that is only on this computer. */
-const INTERNET = 'https://docs.gessocms.com/run/internet/';
 
 export function Start({ siteId, url, onlyHere, changed }: {
   siteId: string;
@@ -34,7 +32,7 @@ export function Start({ siteId, url, onlyHere, changed }: {
       <section class="start start--done" aria-labelledby="start-done">
         <h2 id="start-done">{onlyHere ? t('pages.start.here') : t('pages.start.done')}</h2>
         <p>{onlyHere ? t('pages.start.here_hint') : t('pages.start.done_hint')} <a href={url} target="_blank" rel="noopener noreferrer">{t('pages.frame.view_site')}</a></p>
-        {onlyHere && <p><a href={INTERNET} target="_blank" rel="noopener noreferrer">{t('pages.start.to_internet')}</a></p>}
+        {onlyHere && <p><ToInternet /></p>}
       </section>
     );
   }

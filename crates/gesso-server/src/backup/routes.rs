@@ -2,8 +2,8 @@
 //! backup archives. [`super::here`] puts one in place.
 
 use super::{
-    archive_path, backups_dir, list_stored, new_archive_id, prune_stored, verify_archive,
-    BackupError, RemoveOnDrop, DAMAGED, NO_SPACE,
+    archive_path, backups_dir, list_stored, new_archive_id, prune_stored, shelf, verify_archive,
+    BackupError, RemoveOnDrop, DAMAGED, NO_SPACE, WITHOUT_PICTURES,
 };
 use crate::auth::AuthUser;
 use crate::auth::Proof;
@@ -43,6 +43,7 @@ pub fn router() -> Router<AppState> {
             post(verify).layer(DefaultBodyLimit::max(cap)),
         )
         .merge(super::here::router())
+        .merge(super::nightly::router())
 }
 
 pub(super) fn require_owner(user: &AuthUser) -> Res<()> {
@@ -82,6 +83,8 @@ pub(super) struct BackupOut {
     bytes: u64,
     /// Whoever has it can read the saved passwords.
     with_key: bool,
+    /// The server made it by itself.
+    nightly: bool,
 }
 
 #[derive(Serialize)]
@@ -97,6 +100,7 @@ struct ListBody {
     /// How many stay here.
     keep: u32,
     backups: Vec<BackupOut>,
+    nightly: super::nightly::Nightly,
     restore: RestoreOut,
     /// Another one after each start, so that the editor notices it.
     run: String,
@@ -155,7 +159,13 @@ fn sh_single_quote(value: &str) -> String {
     out
 }
 
-fn join<T>(r: Result<Result<T, BackupError>, tokio::task::JoinError>) -> Result<T, ApiError> {
+pub(super) fn busy() -> ApiError {
+    ApiError::unavailable("a backup is already in progress")
+}
+
+pub(super) fn join<T>(
+    r: Result<Result<T, BackupError>, tokio::task::JoinError>,
+) -> Result<T, ApiError> {
     r.map_err(|_| ApiError::internal())?.map_err(map_err)
 }
 
@@ -166,6 +176,7 @@ fn to_out(row: super::StoredBackup) -> BackupOut {
         created_at: row.created_at,
         bytes: row.bytes,
         with_key: row.with_key,
+        nightly: row.nightly,
     }
 }
 
@@ -188,6 +199,9 @@ fn map_err(err: BackupError) -> ApiError {
         {
             NO_SPACE
         }
+        BackupError::Message(m) if m.contains("kept in the folder files") => {
+            ApiError::unprocessable(WITHOUT_PICTURES)
+        }
         BackupError::Damaged(why) => {
             tracing::warn!(why, "a backup is damaged");
             ApiError::unprocessable(DAMAGED)
@@ -206,11 +220,23 @@ async fn list(
     require_owner(&user)?;
     let dir = backups_dir(&state.config);
     let stored = dir.clone();
-    let backups = join(tokio::task::spawn_blocking(move || list_stored(&stored)).await)?;
+    let backups = join(
+        tokio::task::spawn_blocking(move || {
+            let mut found = list_stored(&stored)?;
+            // With the pictures that are kept beside it, as somebody gets it.
+            for one in found.iter_mut().filter(|one| one.nightly) {
+                let beside = shelf::beside(&stored.join(&one.filename));
+                one.bytes += beside.map_or(0, |beside| beside.bytes);
+            }
+            Ok(found)
+        })
+        .await,
+    )?;
     let newest = backups.first().and_then(|b| archive_path(&dir, &b.id));
     Ok(Json(ListBody {
         keep: state.config.host.backups_keep,
         backups: backups.into_iter().map(to_out).collect(),
+        nightly: super::nightly::told(&state).await?,
         restore: restore_help(&state.config, newest.as_deref()),
         run: state.run.to_string(),
         problem: state.config.handed.problem,
@@ -282,7 +308,7 @@ async fn produce(state: &AppState, user: &AuthUser, with_key: bool, prune: bool)
         .backup_slots
         .clone()
         .try_acquire_owned()
-        .map_err(|_| ApiError::unavailable("a backup is already in progress"))?;
+        .map_err(|_| busy())?;
     let config = Arc::clone(&state.config);
     let handle = tokio::runtime::Handle::current();
     // Hold the slot on the blocking worker so a cancelled/timed-out request
@@ -303,10 +329,11 @@ fn snapshot(
     prune: bool,
 ) -> Result<BackupOut, BackupError> {
     let dir = backups_dir(config);
-    std::fs::create_dir_all(&dir)?;
-    super::restrict_dir(&dir)?;
     let id = unique_id(&dir, with_key);
     let path = dir.join(format!("{id}.tar.gz"));
+    std::fs::create_dir_all(&dir)
+        .and_then(|()| super::restrict_dir(&dir))
+        .map_err(|e| super::on_full(e.into(), &path))?;
     handle.block_on(super::write_backup(config, &path, with_key))?;
     if prune {
         prune_stored(&dir, &id, config.host.backups_keep as usize)?;
@@ -320,6 +347,7 @@ fn snapshot(
         created_at,
         bytes: meta.len(),
         with_key,
+        nightly: false,
     })
 }
 
@@ -364,19 +392,64 @@ async fn download(
     if let Err(error) = record(&state, "backup.download", &user, &id).await {
         return error.into_response();
     }
-    let filename = format!("{id}.tar.gz");
-    let mut res = Response::new(Body::from_stream(ReaderStream::new(file)));
+    // What leaves this server is whole, and has the name of such a one.
+    let whole = id.strip_suffix(super::NIGHTLY);
+    let filename = format!("{}.tar.gz", whole.unwrap_or(&id));
+    let mut res = Response::new(match whole {
+        Some(_) => whole_body(path),
+        None => Body::from_stream(ReaderStream::new(file)),
+    });
     let headers = res.headers_mut();
     headers.insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/gzip"),
     );
-    headers.insert(header::CONTENT_LENGTH, meta.len().into());
+    if whole.is_none() {
+        headers.insert(header::CONTENT_LENGTH, meta.len().into());
+    }
     if let Ok(disp) = HeaderValue::from_str(&format!("attachment; filename=\"{filename}\"")) {
         headers.insert(header::CONTENT_DISPOSITION, disp);
     }
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     res
+}
+
+/// A nightly backup with its pictures, put together while it is sent.
+fn whole_body(archive: PathBuf) -> Body {
+    let (to, from) = tokio::sync::mpsc::channel(4);
+    tokio::task::spawn_blocking(move || {
+        let mut out = std::io::BufWriter::with_capacity(PIECE, Sender(to.clone()));
+        let done = shelf::write_whole(&archive, &mut out);
+        let done = done.and_then(|()| Ok(std::io::Write::flush(&mut out)?));
+        // Whoever left gets nothing more, and so does the buffer.
+        drop(out.into_parts());
+        if let Err(error) = done {
+            if !to.is_closed() {
+                tracing::warn!(%error, "could not send a nightly backup");
+                // The browser says that the download failed.
+                let _ = to.blocking_send(Err(std::io::Error::other("incomplete")));
+            }
+        }
+    });
+    Body::from_stream(tokio_stream::wrappers::ReceiverStream::new(from))
+}
+
+const PIECE: usize = 64 * 1024;
+
+struct Sender(tokio::sync::mpsc::Sender<std::io::Result<axum::body::Bytes>>);
+
+impl std::io::Write for Sender {
+    fn write(&mut self, piece: &[u8]) -> std::io::Result<usize> {
+        let sent = self
+            .0
+            .blocking_send(Ok(axum::body::Bytes::copy_from_slice(piece)));
+        sent.map_err(|_| std::io::ErrorKind::BrokenPipe)?;
+        Ok(piece.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 async fn verify(
@@ -389,7 +462,7 @@ async fn verify(
         .backup_slots
         .clone()
         .try_acquire_owned()
-        .map_err(|_| ApiError::unavailable("a backup is already in progress"))?;
+        .map_err(|_| busy())?;
     let mut mp = multipart.map_err(|_| ApiError::bad_request("expected a multipart upload"))?;
     let dir = backups_dir(&state.config);
     tokio::fs::create_dir_all(&dir)

@@ -10,6 +10,7 @@ import {
   listBackups,
   verifyBackup,
   type Backup,
+  type Nightly,
   type RestoreHelp,
 } from './backupsApi';
 import { readable } from '../ui/time';
@@ -36,6 +37,7 @@ export function Backups() {
   const [rows, setRows] = useState<Backup[]>();
   const [restore, setRestore] = useState<RestoreHelp>();
   const [keep, setKeep] = useState(20);
+  const [nightly, setNightly] = useState<Nightly>();
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -46,6 +48,7 @@ export function Backups() {
     setRows(data.backups);
     setRestore(data.restore);
     setKeep(data.keep);
+    setNightly(data.nightly);
     setProblem(data.problem ?? '');
   }
 
@@ -74,19 +77,20 @@ export function Backups() {
     {notice && <p role="status">{notice}</p>}
     <section class="settings-card">
       <h2>{t('pages.Backups.recent_backups')}</h2>
-      {rows && rows.length > 0 && <p>{t('pages.Backups.this_server_keeps_the_newest', { keep })}</p>}
+      {rows && rows.some((row) => !row.nightly) && <p>{t('pages.Backups.this_server_keeps_the_newest', { keep })}</p>}
       {!rows && busy && <Skeleton label={t('pages.Backups.loading_backups')} />}
-      {rows?.length === 0 && <p>{t('pages.Backups.no_backups_on_this_server')}</p>}
+      {rows?.length === 0 && <p>{t('pages.Backups.no_backups_on_this_server')}{nightly?.on && !nightly.problem && <> {t('pages.Backups.the_first_one_comes')}</>}</p>}
       {rows && rows.length > 0 && <Table caption={t('pages.Backups.recent_backups')}>
         <thead><tr><th scope="col">{t('pages.Backups.created')}</th><th scope="col">{t('pages.Backups.size')}</th><th scope="col">{t('pages.Backups.download_or_restore')}</th></tr></thead>
         <tbody>{rows.map((row) => <tr key={row.id}>
-          <td><time dateTime={new Date(row.createdAt).toISOString()}>{readable(row.createdAt)}</time> <code>{row.filename}</code>{row.withKey && <small> {t('pages.Backups.with_the_key')}</small>}</td>
+          <td><time dateTime={new Date(row.createdAt).toISOString()}>{readable(row.createdAt)}</time> <code>{row.filename}</code>{row.withKey && <small> {t('pages.Backups.with_the_key')}</small>}{row.nightly && <small> {t('pages.Backups.made_at_night')}</small>}</td>
           <td>{formatBytes(row.bytes)}</td>
           <td class="backup-acts"><a class="g-button" href={backupDownloadHref(row.id)} download={row.filename}>{t('pages.Backups.download')}</a>
             <Button disabled={busy} aria-label={t('pages.Backups.restore_the_backup_from', { created: readable(row.createdAt) })} onClick={() => setFrom(row)}>{t('pages.Backups.restore_2')}</Button></td>
         </tr>)}</tbody>
       </Table>}
     </section>
+    {nightly && <HostPart part="Nightly" nightly={nightly} made={() => void run(refresh)} />}
     {restore && <section class="settings-card">
       <h2>{t('pages.Backups.restore')}</h2>
       {problem && <Problem>{problem}</Problem>}

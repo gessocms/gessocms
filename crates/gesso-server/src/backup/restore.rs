@@ -85,6 +85,8 @@ pub struct Restored {
     pub database_bytes: u64,
     /// `None` when media was left as it was.
     pub media: Option<Media>,
+    /// Pictures and files that were not found beside a nightly backup.
+    pub lost: usize,
     /// Folders that hold the replaced data. Empty when there was none.
     pub previous: Vec<PathBuf>,
 }
@@ -183,6 +185,12 @@ fn describe(r: &Restored) -> String {
         text.push_str(&format!(", {} media file{s}, {}", m.files, size(m.bytes)));
     }
     text.push(')');
+    if r.lost > 0 {
+        text.push_str(&format!(
+            ". {} of its pictures and files are missing or damaged",
+            r.lost
+        ));
+    }
     text
 }
 
@@ -285,6 +293,9 @@ pub(crate) struct Staged {
     pub created_at: Option<i64>,
     /// `None` when the archive says nothing about media.
     pub media: Option<Media>,
+    /// Pictures and files that belong to a nightly backup and are not beside
+    /// it any more.
+    pub lost: usize,
     cleanup: Cleanup,
 }
 
@@ -311,10 +322,11 @@ async fn stage(
     datadir::restrict_dir(&incoming)?;
     let cleanup = Cleanup(vec![incoming.clone()]);
 
+    let mut lost = 0;
     let created_at = match kind {
         Kind::Archive => {
-            let report = super::unpack(archive, &incoming, Room::on(&incoming, limit))
-                .and_then(|()| super::report_staging(&incoming))?;
+            lost = super::unpack(archive, &incoming, Room::on(&incoming, limit))?;
+            let report = super::report_staging(&incoming)?;
             fs::remove_file(incoming.join(MANIFEST_NAME))?;
             // A backup without media means a site without media.
             fs::create_dir_all(incoming.join(MEDIA_PREFIX))?;
@@ -342,6 +354,7 @@ async fn stage(
         dir: incoming,
         created_at,
         media,
+        lost,
         cleanup,
     })
 }
@@ -494,6 +507,7 @@ async fn put(
         dir: incoming,
         created_at,
         media,
+        lost,
         mut cleanup,
     } = staged;
     if database.is_file() && gesso_db::open::in_use(database).await {
@@ -517,6 +531,7 @@ async fn put(
             .transpose()?
             .unwrap_or(0),
         media,
+        lost,
         previous: Vec::new(),
     };
     if had_data {

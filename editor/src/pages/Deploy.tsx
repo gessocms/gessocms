@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { request, RequestError } from '../api/request';
 import { isRecord } from '../state/guards';
@@ -188,6 +188,14 @@ export function Deploy({ site, saved }: { site: Site; saved: (site: Site) => voi
   const [targets, setTargets] = useState<Target[]>();
   const [failed, fail] = useState(false);
   const [asking, ask] = useState<Kind>();
+  const here = useRef<HTMLElement>(null);
+  // Whoever came to choose a host begins here, and not at the top of the settings.
+  useEffect(() => {
+    if (!targets || new URLSearchParams(location.search).get('part') !== 'deploy') return;
+    history.replaceState(history.state, '', '?tab=Site%20settings');
+    here.current?.scrollIntoView?.({ block: 'start' });
+    here.current?.querySelector('h2')?.focus({ preventScroll: true });
+  }, [!targets]);
   const load = () => read().then(rows => { setTargets(rows); fail(false); }, () => fail(true));
   const running = targets?.some(t => t.lastStatus === 'running');
   useEffect(() => {
@@ -204,10 +212,11 @@ export function Deploy({ site, saved }: { site: Site; saved: (site: Site) => voi
       ? <LoadError retry={() => void load()}>{t('pages.Deploy.couldnt_load_the_deploy_settings')}</LoadError>
       : <Skeleton label={t('pages.Deploy.loading_deploy_settings')} />;
   }
-  return <section class="settings-section">
+  return <section class="settings-section" ref={here}>
     <header>
-      <h2>{t('pages.Deploy.deploy')}</h2>
+      <h2 tabIndex={-1}>{t('pages.Deploy.deploy')}</h2>
       <p>{t('pages.Deploy.gesso_serves_the_live_site')}</p>
+      <p>{t('pages.Deploy.forms_need_gesso')}</p>
     </header>
     {asking && <Dialog class="address-dialog" title={t('pages.Deploy.deploy_without_a_public_address')} onDismiss={() => ask(undefined)}>
       <AddressPrompt siteId={site.id} owner saved={next => { saved(next); ask(undefined); void start(asking); }} />

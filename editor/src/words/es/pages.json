@@ -797,6 +797,10 @@
     "Loading backups…",
     "Cargando las copias de seguridad…"
   ],
+  "Backups.made_at_night": [
+    "made by itself",
+    "hecha sin que nadie la pida"
+  ],
   "Backups.no_backups_on_this_server": [
     "No backups on this server yet.",
     "Aún no hay copias de seguridad en este servidor."
@@ -829,9 +833,13 @@
     "Size",
     "Tamaño"
   ],
+  "Backups.the_first_one_comes": [
+    "The first one comes in the night after a day with changes.",
+    "La primera llega en la noche después de un día con cambios."
+  ],
   "Backups.this_server_keeps_the_newest": [
-    "This server keeps the newest {keep}.",
-    "Este servidor guarda las {keep} más recientes."
+    "Of those that people make, this server keeps the newest {keep}.",
+    "De las que hacen las personas, este servidor guarda las {keep} más recientes."
   ],
   "Backups.use_the_same_as_this": [
     "Use the same {code} as this process ({dataDir}).",
@@ -1363,6 +1371,10 @@
   "Deploy.for_example_httpss3eu_west_1amazonawscom": [
     "For example, https://s3.eu-west-1.amazonaws.com",
     "Por ejemplo, https://s3.eu-west-1.amazonaws.com"
+  ],
+  "Deploy.forms_need_gesso": [
+    "Search works there too. Forms, counted visits and preview links do not: they need Gesso itself, on a server that visitors can reach.",
+    "La búsqueda también funciona allí. Los formularios, el recuento de visitas y los enlaces de vista previa no: necesitan el propio Gesso, en un servidor al que lleguen los visitantes."
   ],
   "Deploy.gesso_removes_files_it_did": [
     "Gesso removes files it did not send from this folder. Without a folder it only touches its own files.",
@@ -1926,6 +1938,10 @@
     "change and publish pages, and change the design",
     "cambiar y publicar páginas, y cambiar el diseño"
   ],
+  "Host.changes_in_no_backup": [
+    "What was changed in the last days is in no backup.",
+    "Lo que cambió en los últimos días no está en ninguna copia de seguridad."
+  ],
   "Host.close_the_site_for_a": [
     "Close the site for a while",
     "Cerrar el sitio por un tiempo"
@@ -1953,6 +1969,18 @@
   "Host.delete_older_entries_2": [
     "Delete older entries",
     "Eliminar los registros más antiguos"
+  ],
+  "Host.delete_the_nights": [
+    "Delete the nightly backups…",
+    "Eliminar las copias de la noche…"
+  ],
+  "Host.delete_the_nights_ask": [
+    "Delete the nightly backups?",
+    "¿Eliminar las copias de la noche?"
+  ],
+  "Host.delete_them": [
+    "Delete them",
+    "Eliminarlas"
   ],
   "Host.deletes_the_site_its_pictures": [
     "Deletes the site, its pictures, all people and every backup on this server. Copies at other hosts and backups you downloaded stay where they are.",
@@ -1982,6 +2010,10 @@
     "Entries older than {asked} are deleted now and from then on. They cannot be brought back, except from a backup.",
     "Los registros de más de {asked} se eliminan ahora y en adelante. No se pueden recuperar, salvo desde una copia de seguridad."
   ],
+  "Host.every_night": [
+    "At night, by itself",
+    "De noche, sin que nadie lo pida"
+  ],
   "Host.every_page_and_every_item": [
     "Every page and every item as Markdown and as JSON, with all pictures and files, in one ZIP that other systems can read. Drafts are in it. To move to another Gesso, make a backup instead.",
     "Todas las páginas y todos los elementos en Markdown y en JSON, con todas las imágenes y archivos, en un ZIP que otros sistemas pueden leer. Los borradores van incluidos. Para pasar a otro Gesso, haz una copia de seguridad."
@@ -2010,6 +2042,10 @@
     "Forms on the site take no messages in that time either.",
     "En ese tiempo, los formularios del sitio tampoco aceptan mensajes."
   ],
+  "Host.how_many_nights": [
+    "The last seven stay, and one for each of the four weeks before. When the disk gets full, the oldest go first. If this computer is off at night, the backup follows after the next start.",
+    "Se quedan las siete últimas y una de cada una de las cuatro semanas anteriores. Cuando el disco se llena, las más antiguas se van primero. Si este equipo está apagado de noche, la copia llega después del siguiente inicio."
+  ],
   "Host.how_to_update": [
     "How to update",
     "Cómo actualizar"
@@ -2021,6 +2057,14 @@
   "Host.keep_entries": [
     "Keep entries",
     "Guardar registros"
+  ],
+  "Host.keep_one_elsewhere": [
+    "They are on the same disk as your site. If it breaks, both are gone. So download one now and then and keep it on another computer.",
+    "Están en el mismo disco que tu sitio. Si se rompe, se pierden los dos. Por eso, de vez en cuando descarga una y guárdala en otro equipo."
+  ],
+  "Host.last_backup": [
+    "The last backup is from {when}.",
+    "La última copia es del {when}."
   ],
   "Host.last_looked": [
     "Last list: {when}",
@@ -2066,6 +2110,10 @@
     "Make a link",
     "Crear un enlace"
   ],
+  "Host.make_one_at_night": [
+    "Make a backup in the night after a day with changes",
+    "Hacer una copia en la noche después de un día con cambios"
+  ],
   "Host.make_the_backup": [
     "Make the backup",
     "Hacer la copia"
@@ -2086,9 +2134,29 @@
     "Updates of Gesso",
     "Actualizaciones de Gesso"
   ],
+  "Host.nights_take": [
+    "They take {size} of extra space here.",
+    "Ocupan {size} más aquí."
+  ],
   "Host.no_answer_from_github": [
     "GitHub gave no list the last time. Gesso asks again tomorrow.",
     "GitHub no dio ninguna lista la última vez. Gesso vuelve a preguntar mañana."
+  ],
+  "Host.no_backup_at_all": [
+    "There is no backup of this site yet.",
+    "Aún no hay ninguna copia de este sitio."
+  ],
+  "Host.no_backup_disk_full": [
+    "There is no new backup, because the disk of the server is nearly full.",
+    "No hay una copia nueva, porque el disco del servidor está casi lleno."
+  ],
+  "Host.no_backup_failed": [
+    "The backup of the night could not be made. The log of the server says why.",
+    "No se pudo hacer la copia de la noche. El registro del servidor dice por qué."
+  ],
+  "Host.no_nights_on_this_server": [
+    "Whoever runs this server has switched this off.",
+    "Quien administra este servidor lo ha desactivado."
   ],
   "Host.no_release_yet": [
     "There is no release of Gesso yet.",
@@ -2194,6 +2262,14 @@
     "The password or passkey is not right. Nothing was changed.",
     "La contraseña o la clave de acceso no es correcta. No cambió nada."
   ],
+  "Host.to_the_backups": [
+    "Go to the backups",
+    "Ir a las copias"
+  ],
+  "Host.tries_every_hour": [
+    "Gesso tries again every hour.",
+    "Gesso lo intenta de nuevo cada hora."
+  ],
   "Host.type_it_as_it_is": [
     "Type it as it is in the settings.",
     "Escríbelo como está en los ajustes."
@@ -2214,6 +2290,10 @@
     "We are back on Monday.",
     "Volvemos el lunes."
   ],
+  "Host.what_stays_without_nights": [
+    "They cannot be brought back. The backups you made yourself stay.",
+    "No se pueden recuperar. Las copias que hiciste tú se quedan."
+  ],
   "Host.what_they_come_for": [
     "What they come for",
     "Para qué viene"
@@ -2233,6 +2313,54 @@
   "Host.your_password": [
     "Your password",
     "Tu contraseña"
+  ],
+  "Internet.an_owner_chooses": [
+    "An owner can choose a host in the settings of the site.",
+    "Un propietario puede elegir un host en los ajustes del sitio."
+  ],
+  "Internet.choose_a_host": [
+    "Choose a host",
+    "Elegir un host"
+  ],
+  "Internet.does_not_work_there": [
+    "Forms, counted visits and preview links do not work for others. They need Gesso itself.",
+    "Los formularios, el recuento de visitas y los enlaces de vista previa no funcionan para otras personas. Necesitan el propio Gesso."
+  ],
+  "Internet.everything_works": [
+    "Forms, counted visits and preview links work, and you can write from any computer.",
+    "Los formularios, el recuento de visitas y los enlaces de vista previa funcionan, y puedes escribir desde cualquier equipo."
+  ],
+  "Internet.gesso_runs_there": [
+    "Gesso runs there day and night, with your site in it.",
+    "Gesso funciona allí día y noche, con tu sitio dentro."
+  ],
+  "Internet.gesso_stays_here": [
+    "Gesso stays on this computer and sends the finished pages to a host, each time you publish.",
+    "Gesso se queda en este equipo y envía las páginas terminadas a un host, cada vez que publicas."
+  ],
+  "Internet.on_a_server": [
+    "On a server",
+    "En un servidor"
+  ],
+  "Internet.read_how": [
+    "Read how",
+    "Leer cómo se hace"
+  ],
+  "Internet.without_a_server": [
+    "Without a server",
+    "Sin servidor"
+  ],
+  "Internet.works_there": [
+    "Pages, pictures and search work there, also while this computer is off.",
+    "Las páginas, las imágenes y la búsqueda funcionan allí, también con este equipo apagado."
+  ],
+  "Internet.you_need_a_server": [
+    "You need a rented server with Docker, a name for the website and one for the editor.",
+    "Necesitas un servidor alquilado con Docker, un nombre para el sitio y otro para el editor."
+  ],
+  "Internet.you_need_an_account": [
+    "You need an account at a host such as Netlify or Cloudflare, and a key from there.",
+    "Necesitas una cuenta en un host como Netlify o Cloudflare, y una clave de allí."
   ],
   "Library.all_activity": [
     "← All activity",
@@ -3528,6 +3656,16 @@
     "Everybody signs in again, with the password they had when this backup was made. Meanwhile nobody can work here.",
     "Todos vuelven a entrar, con la contraseña que tenían cuando se hizo esta copia. Mientras tanto, nadie puede trabajar aquí."
   ],
+  "Restore.files_are_lost": [
+    {
+      "one": "One picture or file of this backup is missing or damaged on this server. The site comes back without it.",
+      "other": "{count} pictures and files of this backup are missing or damaged on this server. The site comes back without them."
+    },
+    {
+      "one": "Una imagen o un archivo de esta copia falta o está dañado en este servidor. El sitio vuelve sin él.",
+      "other": "{count} imágenes y archivos de esta copia faltan o están dañados en este servidor. El sitio vuelve sin ellos."
+    }
+  ],
   "Restore.first_the_site_as_it_is": [
     "Before that, Gesso makes a backup of the site as it is now. You find it in this list if you want to go back.",
     "Antes, Gesso hace una copia del sitio tal como está ahora. La encuentras en esta lista si quieres volver atrás."
@@ -3535,6 +3673,16 @@
   "Restore.key_of_the_server_that_made": [
     "Key of the server that made it",
     "Clave del servidor que la hizo"
+  ],
+  "Restore.messages_go_too": [
+    {
+      "one": "One message from a visitor that came since then goes too.",
+      "other": "{count} messages from visitors that came since then go too."
+    },
+    {
+      "one": "Un mensaje de un visitante que llegó desde entonces también desaparece.",
+      "other": "{count} mensajes de visitantes que llegaron desde entonces también desaparecen."
+    }
   ],
   "Restore.only_if_no_owner_knows": [
     "Only if no owner knows the password from that time.",
@@ -6332,9 +6480,17 @@
     "Backup created",
     "Copia de seguridad creada"
   ],
+  "auditLogic.ev_backup_delete": [
+    "Nightly backups deleted",
+    "Copias de la noche eliminadas"
+  ],
   "auditLogic.ev_backup_download": [
     "Backup downloaded",
     "Copia de seguridad descargada"
+  ],
+  "auditLogic.ev_backup_nightly": [
+    "Nightly backups switched",
+    "Copias de la noche activadas o desactivadas"
   ],
   "auditLogic.ev_brand_agreed": [
     "Request of a location approved",

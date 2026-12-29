@@ -266,7 +266,8 @@ declare -A ON_DEMAND=(
   # Leads to the questions of locations (0.1 KB, shared).
   # Lists planned changes for many locations with what goes live next (0.3 KB).
   # Leads to host.js when a newer Gesso is out (0.2 KB).
-  ["${DIST}/assets/home.js"]="${HOME_BUDGET_BYTES:-15808}"
+  # Leads from a site that only this computer opens to the ways online, and says that work is in no backup (0.1 KB).
+  ["${DIST}/assets/home.js"]="${HOME_BUDGET_BYTES:-15872}"
   # Links its own styles (1.3 KB), which used to be in the initial CSS. For pages and items.
   # Deletes what a guest began, after asking (0.2 KB).
   ["${DIST}/assets/comments.js"]="${COMMENTS_BUDGET_BYTES:-6016}"
@@ -495,7 +496,8 @@ declare -A ON_DEMAND=(
   # Says how many are kept and which hold a key, and leads to host.js (0.6 KB).
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.1 KB).
   # Offers to restore each of them, and a file (0.3 KB).
-  ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-3008}"
+  # Says which backups the server made by itself at night, and downloads those whole (0.2 KB).
+  ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-3200}"
   # The frame of every screen: the menu that is sorted by role and content, the tabs,
   # what waits, the page list with its previews, the activity, and the settings, which
   # used to load as a file of their own (6 KB).
@@ -509,7 +511,8 @@ declare -A ON_DEMAND=(
   # Shares the names of screens, with the one for other sites.
   # Its shared files grew with the joining of paragraphs (0.1 KB).
   # Puts posts before the authors that several kinds of content share (0.02 KB).
-  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-39616}"
+  # Its shared files know the way to the screen that puts a site on the internet (0.1 KB).
+  ["${DIST}/assets/library.js"]="${LIBRARY_BUDGET_BYTES:-39744}"
   # The roles of the site, and the choice of the parts of it that somebody works on. Loads for owners
   # who look at the roles, and when somebody gets a role that asks where.
   # Names the part of the site that a role is for (0.4 KB).
@@ -558,6 +561,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/dashboard.js"]="${DASHBOARD_BUDGET_BYTES:-47488}"
   # Says when only this computer can open the site (0.1 KB).
   ["${DIST}/assets/live.js"]="${LIVE_BUDGET_BYTES:-19584}"
+  # The two ways to visitors from a computer at home. Loads when somebody asks for them.
+  ["${DIST}/assets/internet.js"]="${INTERNET_BUDGET_BYTES:-1216}"
   # Mostly text: seven answers of the address check, three apps, and why one stopped. The page that
   # asks for consent shares a chunk with it, for the words and the levels.
   # Names the tools of an app in the language of the editor, with what translates the answers of the server (1.2 KB).
@@ -674,7 +679,8 @@ declare -A ON_DEMAND=(
   # With the block that leads to the other languages.
   # Offers the blocks of add-ons too, and asks for them when the list opens (0.3 KB).
   # Its shared files grew with the joining of paragraphs (0.1 KB).
-  ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-44544}"
+  # Its shared files know the way to the screen that puts a site on the internet (0.1 KB).
+  ["${DIST}/assets/edit.js"]="${EDIT_BUDGET_BYTES:-44672}"
   ["${DIST}/assets/move.js"]="${MOVE_BUDGET_BYTES:-1472}"
   # Undo, the save queue, its status and conflict panel, and presence. Loads with every page.
   # The queue also keeps items, and goes on with the others when one edit is refused.
@@ -687,7 +693,8 @@ declare -A ON_DEMAND=(
   # Somebody else decided against the words of this person: says so, and brings them back. Loads once changes
   # of somebody else came in.
   ["${DIST}/assets/lost.js"]="${LOST_BUDGET_BYTES:-960}"
-  ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-57600}"
+  # Its shared files know the way to the screen that puts a site on the internet (0.1 KB).
+  ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-57728}"
   # Asks what bindings show, holds the first paint until it is known, opens the menu of fields, and
   # answers what the text that is written on the canvas needs from outside its sandbox: links to
   # pages, items and files, with the styles of that list. Reads the shared parts of a page (1.3 KB).
@@ -695,7 +702,8 @@ declare -A ON_DEMAND=(
   # Tells the page which moment or mode to show (0.2 KB).
   # Has the zoom, a width of the page that is dragged, several selected blocks, and the keys of the canvas in the panels (1.2 KB).
   # Leaves out pictures of other sites in a draft that nobody has read, and offers to load them (0.2 KB).
-  ["${DIST}/assets/canvas.js"]="${CANVAS_BUDGET_BYTES:-27840}"
+  # Its shared files know the way to the screen that puts a site on the internet (0.1 KB).
+  ["${DIST}/assets/canvas.js"]="${CANVAS_BUDGET_BYTES:-27904}"
   # Tools at a block, one more of it, dragging, the keyboard and the clipboard. Loads in the
   # sandbox of the canvas once somebody who may edit opens a page, so it brings the colours of the
   # editor (2 KB) and the registry of blocks (1.5 KB) with it.
@@ -783,10 +791,13 @@ declare -A ON_DEMAND=(
   # All content as Markdown and JSON to take along (0.2 KB).
   # The same names for what came from another installation and for preview addresses.
   # Shares the names of all events, those of other sites too (0.1 KB).
-  ["${DIST}/assets/host.js"]="${HOST_BUDGET_BYTES:-17728}"
+  # The backups of the night: how many, their space, their switch, deleting them, and what to do when the newest
+  # is old (1.0 KB).
+  ["${DIST}/assets/host.js"]="${HOST_BUDGET_BYTES:-18752}"
   # What is in a backup, and putting it in place of the site. Loads when an owner chooses one.
   # Shares the styles of host.js, which know the look for a newer Gesso too (24 bytes).
-  ["${DIST}/assets/restore.js"]="${RESTORE_BUDGET_BYTES:-8064}"
+  # Names the messages of visitors that go, and the pictures that are missing (0.2 KB).
+  ["${DIST}/assets/restore.js"]="${RESTORE_BUDGET_BYTES:-8320}"
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-10112}"
   # Publishing asks for approval or a reason, and says when the draft changed. A new page can be
   # drafted by the AI (0.3 KB).
@@ -795,7 +806,8 @@ declare -A ON_DEMAND=(
   # Leads to the end date and the release of a page that is online (0.3 KB).
   # Shares the parts that know what head office keeps the same (0.1 KB).
   # New page offers five kinds more (0.1 KB).
-  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-29120}"
+  # Its shared files know the way to the screen that puts a site on the internet (0.1 KB).
+  ["${DIST}/assets/pages.js"]="${PAGES_BUDGET_BYTES:-29248}"
   # Renaming a page, a new address, and the choice of the home page.
   # Shares how a page is made with the first site, which sends its language (0.1 KB).
   ["${DIST}/assets/pageAddress.js"]="${PAGE_ADDRESS_BUDGET_BYTES:-2240}"
@@ -822,7 +834,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/changes.js"]="${CHANGES_BUDGET_BYTES:-10816}"
   # Settings per host, what each host shows now, and the address question.
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.1 KB).
-  ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-3712}"
+  # Says what forms, visits and the preview need, and is where the way without a server leads (0.2 KB).
+  ["${DIST}/assets/deploy.js"]="${DEPLOY_BUDGET_BYTES:-3904}"
   # Includes the code step, reset links, required two-step enrolment, and the
   # brush beside the form with its still picture (2.8 KB, see brushPanel.js), and
   # room for the identity provider (0.3 KB; what it shows is in sso.js).
@@ -1065,7 +1078,8 @@ gather page "${start[@]}"
 # Both have New page, which offers five kinds more, each with its name and a drawing (0.2 KB).
 # 128 bytes more for the line of the menu that leads to other sites, which nobody sees who has none, and in the
 # page for what an owner let in from other services, in the list of blocks to add.
-for set in "workspace ${WORKSPACE_BUDGET_BYTES:-64704}" "page ${PAGE_BUDGET_BYTES:-76288}"; do
+# 64 bytes more in the page for the way to the screen that puts a site on the internet.
+for set in "workspace ${WORKSPACE_BUDGET_BYTES:-64704}" "page ${PAGE_BUDGET_BYTES:-76352}"; do
   read -r name budget <<<"$set"
   size="$(weigh "$name")"
   printf '  %8d  all of the %s before anything opens there (budget %d)\n' "$size" "$name" "$budget"

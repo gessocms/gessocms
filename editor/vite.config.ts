@@ -79,6 +79,7 @@ const ENTRIES = {
   arrivals: 'src/auth/Arrivals.tsx',
   arrive: 'src/auth/Arrive.tsx',
   host: 'src/pages/Host.tsx',
+  internet: 'src/pages/Internet.tsx',
   restore: 'src/pages/Restore.tsx',
   signInRules: 'src/pages/SignInRules.tsx',
   ownRoles: 'src/pages/OwnRoles.tsx',

@@ -19,6 +19,22 @@ group = "Every site"
 
 ## Every night, by itself
 
+You need not set up anything: in the night after a day with changes, Gesso makes a backup. They are in the same list under **Settings → Backups**, with the note *made by itself*.
+
+- **When.** Shortly after 4 o'clock, on the clock of the site. If the computer is off then, five minutes after Gesso starts the next time. When nothing changed, there is no new one. Views alone are no change.
+- **How many.** The last seven, and one for each of the four weeks before.
+- **How much space.** Little: a picture is on the disk once, however many backups it is in. Only the database is copied each time. Together they take at most a tenth of the disk, but the last two always stay.
+- **When the disk gets full.** The oldest go first, to leave room for your site. The newest never goes. When there is no room for a new one, **Home** says so, and Gesso tries again every hour. It also says so when changes have been in no backup for a week.
+- **Not wanted?** Switch off **Make a backup in the night after a day with changes** in **Settings → Backups**. Those that are there stay until you delete them. For a whole server, there is `GESSO_NO_NIGHTLY_BACKUPS=1`.
+
+They are on the same disk as your site. If the disk breaks or the computer is lost, both are gone. So get one from the list now and then and keep it elsewhere, or let the scheduler do it as below. The key is not in them.
+
+A picture that you delete stays in the backups that have it, until the last of them has gone.
+
+## To another computer, with a scheduler
+
+Whoever looks after a server can have a complete file every night as well. Then Gesso makes none of its own, unless something changed after that file.
+
 1. **Let the scheduler of the server run this every night**
 
 ```sh
@@ -49,14 +65,14 @@ docker compose -f deploy/docker-compose.yml cp gesso:/data/backups ./
 ```
 
 3. **Make sure that somebody hears of a night without a backup**
-   Set `GESSO_BACKUP_MAX_AGE_HOURS=26`, with Docker Compose in `deploy/.env`. Your [monitor](@/run/monitor.md) then finds `backup` under `problems` when the last complete one is older. That works also when the scheduler itself has stopped. The command says what went wrong and ends with an error, which most schedulers can report too. Neither knows whether your copy on the other computer worked.
+   Set `GESSO_BACKUP_MAX_AGE_HOURS=26`, with Docker Compose in `deploy/.env`. Your [monitor](@/run/monitor.md) then finds `backup` under `problems` when a change has been in no backup for longer. That works also when the scheduler itself has stopped, but the backups that Gesso makes by itself count too. To hear of the scheduler alone, switch those off: then the age of the last backup counts, whether something changed or not. The command says what went wrong and ends with an error, which most schedulers can report too. Neither knows whether your copy on the other computer worked.
 
 ## Get everything back
 
 1. **Open Settings, then Backups, and choose Restore… beside a backup**
    **Restore from a file…** takes one from your computer. Gesso shows what is in it before anything changes.
 2. **Choose Restore the whole site**
-   Only an owner can do this, with their password or passkey. The whole site goes back: what was changed since the backup is gone from it, also what others did meanwhile. First Gesso makes a backup of the site as it is now. It is in the same list, so you can go back. From then on nothing can be saved: whoever tries reads that a backup is being put in place, and everything that was saved before is in that backup.
+   Only an owner can do this, with their password or passkey. The whole site goes back: what was changed since the backup is gone from it, also what others did meanwhile. First Gesso makes a backup of the site as it is now. It is in the same list, so you can go back. If visitors wrote messages since the backup, the question says how many go. From then on nothing can be saved: whoever tries reads that a backup is being put in place, and everything that was saved before is in that backup.
 3. **Sign in again**
    Gesso starts again, which can take some minutes on a large site. Until then nobody can work, and visitors may see an error for a moment. Everybody signs in with the password they had when the backup was made.
 
@@ -114,6 +130,8 @@ Only Gesso reads a backup. For all pages, posts and pictures as Markdown and JSO
 - **It says that Gesso is running.** Stop it first. Two programs never use one data folder.
 - **`the backup is damaged or incomplete`** Nothing was changed. Copy the file from the other computer again. If that does not help, take the one before, or one from `backups` in the data folder.
 - **`the disk that holds … is full`** There is no new backup, and nothing was changed. Meanwhile a backup needs room for a second copy of the database in the data folder, and for itself where it is written.
+- **`the pictures of a nightly backup are kept in the folder files beside it`** Somebody copied one of these files from `backups` without the folder `files`. Choose **Download** in the list instead, which puts all of it into one file, or copy the whole folder `backups`.
+- **It says that pictures are missing.** They are in the backup by name, but not on the disk any more. Everything else comes back.
 - **You restored the wrong one.** In the browser: the backup that Gesso made just before is in the list. After a command: what was there is in `pre-restore-<date>` in the data folder.
 - **The file is too large for the web server in front.** Raise its limit for `/api/editor/backups/restore/file`, or copy the file to the server and use the command.
 - **It says that whoever runs this server has closed it to changes.** They used [`gesso switch`](@/run/close.md), and only they open it again.
@@ -144,7 +162,7 @@ Everything durable is under the data directory (`./data` or `/data`):
 | `media/` | Content-addressed originals and variants. |
 | `uploads/` | In-flight spool files. Usually empty at rest. |
 | `imports/` | Uploaded exports until their import is done. **Not in backups.** |
-| `backups/` | Archives created from **Settings → Backups**, those of `gesso backup --dir` if you name this folder, and database copies from before upgrades. |
+| `backups/` | Archives created from **Settings → Backups**, those that Gesso makes at night (`…-nightly.tar.gz`, with their pictures in `files/`), those of `gesso backup --dir` if you name this folder, and database copies from before upgrades. |
 | `public/` | The published site. Not in backups: Gesso builds it again from the database. Beside it `.public.gesso-cache`, what each page was made from. While a large change is under way there are also a folder `.public.gesso-new-…` and the mark `.public.gesso-unfinished`. |
 | `pre-restore-<date>/` | What a restore replaced, in the browser or with the command. It takes as much room as the site did. Delete it once you are happy with the result. |
 | `gesso.lock` | Held while Gesso runs. |
@@ -165,4 +183,6 @@ Restore also reads backups made with an older version; the database is upgraded 
 
 The database is not a substitute for the media folder. Rows without files are broken images.
 
-The editor keeps its newest 20 backups on the server. `GESSO_BACKUPS_KEEP` changes that number. **Settings → Backups** lists only those made there, and `gesso backup --keep` counts only those made with `--dir`, so neither removes a file of the other.
+A nightly backup is a small archive of the database and a list. The pictures are in `backups/files`, one of each. Where the file system can do that, they are hard links to those in `media/`, which take no space until the picture is deleted. Otherwise they are copies. To copy these backups with a tool such as `rsync`, take the whole folder `backups`, with `files` in it.
+
+The editor keeps the newest 20 backups that people make there. `GESSO_BACKUPS_KEEP` changes that number. **Settings → Backups** lists these and those of the night, and `gesso backup --keep` counts only those made with `--dir`, so neither removes a file of the other. Those of the night are counted apart.

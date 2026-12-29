@@ -3,7 +3,7 @@
 //! through beside the live files, until somebody says yes.
 
 use crate::backup::restore::{self, size, Staged};
-use crate::backup::{BackupError, RemoveOnDrop, DAMAGED, NO_SPACE};
+use crate::backup::{BackupError, RemoveOnDrop, DAMAGED, NO_SPACE, WITHOUT_PICTURES};
 use crate::config::Config;
 use crate::http::{origin_host, ApiError, AppState};
 use crate::secretbox;
@@ -55,6 +55,10 @@ pub(crate) struct Report {
     /// Pictures and files.
     pub files: usize,
     pub bytes: u64,
+    /// So many more belong to it, and are missing or damaged on this server.
+    pub lost: usize,
+    /// Messages of visitors that are here and not in it.
+    pub messages: i64,
     /// Where it was.
     pub from: Option<String>,
     /// Passkeys belong to a host name.
@@ -140,11 +144,11 @@ pub(crate) async fn look(
     path: PathBuf,
     upload: Option<RemoveOnDrop>,
 ) -> Result<Response, ApiError> {
-    let config = state.config.clone();
+    let (config, live) = (state.config.clone(), state.pool.clone());
     let here = tokio::runtime::Handle::current();
     let arrived = tokio::task::spawn_blocking(move || {
         let _upload = upload;
-        here.block_on(arrive(&config, &path))
+        here.block_on(arrive(&config, &path, &live))
     })
     .await
     .map_err(|_| ApiError::internal())?
@@ -179,7 +183,9 @@ fn refused(error: &BackupError) -> ApiError {
     if has("not enough disk space") {
         return NO_SPACE;
     }
-    ApiError::unprocessable(if has("not a Gesso backup") || has("copy of a database") {
+    ApiError::unprocessable(if has("kept in the folder files") {
+        WITHOUT_PICTURES
+    } else if has("not a Gesso backup") || has("copy of a database") {
         "This is not a backup of Gesso. Choose the .tar.gz file you downloaded there."
     } else if has("newer Gesso") {
         "This backup comes from a newer version of Gesso. Install that version here first."
@@ -193,7 +199,12 @@ fn refused(error: &BackupError) -> ApiError {
 }
 
 /// Unpack and look through the archive. Blocks for as long as that takes.
-pub(crate) async fn arrive(config: &Config, archive: &Path) -> Result<Arrived, BackupError> {
+/// `live` is the database that it would take the place of.
+pub(crate) async fn arrive(
+    config: &Config,
+    archive: &Path,
+    live: &sqlx::SqlitePool,
+) -> Result<Arrived, BackupError> {
     let staged = restore::arrive(config, archive).await?;
     let media = staged.media.unwrap_or_default();
     let pool = gesso_db::open::open(&Database::File(staged.database()), false).await?;
@@ -225,6 +236,8 @@ pub(crate) async fn arrive(config: &Config, archive: &Path) -> Result<Arrived, B
         people: people.len(),
         files: media.files,
         bytes: media.bytes,
+        lost: staged.lost,
+        messages: messages_beside(&pool, live).await?,
         passkeys_work: from.as_deref().and_then(origin_host) == origin_host(&config.origin),
         passkeys: methods.iter().map(|m| m.passkeys).sum(),
         from,
@@ -234,6 +247,29 @@ pub(crate) async fn arrive(config: &Config, archive: &Path) -> Result<Arrived, B
     };
     pool.close().await;
     Ok(Arrived { staged, report })
+}
+
+/// How many messages of visitors `live` has that came after `backup` was made. Of
+/// another site none of them is in it.
+async fn messages_beside(
+    backup: &sqlx::SqlitePool,
+    live: &sqlx::SqlitePool,
+) -> Result<i64, gesso_db::DbError> {
+    let sites = "SELECT id FROM sites ORDER BY id";
+    let theirs: Vec<String> = sqlx::query_scalar(sites).fetch_all(backup).await?;
+    let ours: Vec<String> = sqlx::query_scalar(sites).fetch_all(live).await?;
+    let last: i64 = match theirs == ours {
+        // Numbers are never given twice, also not after a message was deleted.
+        true => {
+            sqlx::query_scalar("SELECT seq FROM sqlite_sequence WHERE name = 'form_submissions'")
+                .fetch_optional(backup)
+                .await?
+                .unwrap_or(0)
+        }
+        false => 0,
+    };
+    let more = sqlx::query_scalar("SELECT count(*) FROM form_submissions WHERE id > ?");
+    Ok(more.bind(last).fetch_one(live).await?)
 }
 
 /// Also leaves behind a key that came and opens nothing, or the one of this

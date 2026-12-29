@@ -194,6 +194,8 @@ const EDITOR: &[Line] = &[
     ("GET PUT", "/audit/keep", May(ManageSettings), Whole),
     ("GET POST", "/backups", Owner, Whole),
     ("GET", "/backups/{id}", Owner, Whole),
+    ("PUT", "/backups/nightly", Owner, Whole),
+    ("POST", "/backups/nightly/delete", Owner, Whole),
     ("POST", "/backups/verify", Owner, Whole),
     ("POST", "/backups/with-key", Owner, Whole),
     ("POST", "/backups/restore", Owner, Whole),
