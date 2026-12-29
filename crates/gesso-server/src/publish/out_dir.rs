@@ -26,6 +26,7 @@
 //!   the last complete one wrote ([`survey`]).
 
 use super::PublishError;
+use gesso_db::live_log::Seen;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Write;
@@ -249,6 +250,31 @@ pub(crate) fn end(root: &Path) -> Result<(), PublishError> {
 /// A publish began to change `root` and has not come to its end.
 pub(crate) fn is_unfinished(root: &Path) -> bool {
     beside(root, "unfinished").is_ok_and(|mark| fs::symlink_metadata(mark).is_ok())
+}
+
+/// What the database had last when `root` was brought up to date.
+pub(crate) fn read_seen(root: &Path) -> Option<Seen> {
+    Seen::parse(&fs::read_to_string(beside(root, "seen").ok()?).ok()?)
+}
+
+/// Write it down, or forget it. Losing it only costs time at the next start.
+pub(crate) fn write_seen(root: &Path, seen: Option<&Seen>) -> std::io::Result<()> {
+    let Ok(file) = beside(root, "seen") else {
+        return Ok(());
+    };
+    let Some(seen) = seen else {
+        return match fs::remove_file(file) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        };
+    };
+    let text = seen.text();
+    if fs::read_to_string(&file).is_ok_and(|before| before == text) {
+        return Ok(());
+    }
+    let new = file.with_extension("gesso-seen-new");
+    fs::write(&new, text)?;
+    fs::rename(new, file)
 }
 
 /// Remove the second copy of the site that Gesso kept until version 0.1.

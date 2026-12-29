@@ -130,13 +130,42 @@ fn is_mount_point(_root: &Path, _parent: &Path) -> bool {
     false
 }
 
-/// Bring the public folder up to date with the database before the first
-/// visitor arrives, then start the work that can happen behind the server's
-/// back. A failure is logged and does not stop the editor from starting.
+/// Bring the public folder up to date with the database, then start the work
+/// that can happen behind the server's back. A failure is logged and does not
+/// stop the editor from starting.
 pub(crate) async fn start(state: &AppState) {
-    crate::deploy::recover(state).await;
     ensure_current(state).await;
     jobs::catch_up(state);
+}
+
+/// Whether visitors can have what is in the folder before [`start`] has looked
+/// at it: a whole site, made from this database, where no page and no item
+/// changed since. After a restored backup, or when the server went down in the
+/// middle of a publish, they wait for the site of now.
+pub(crate) async fn is_ready(state: &AppState) -> bool {
+    let Ok(dir) = state.public_dir.canonicalize() else {
+        return false;
+    };
+    let whole = out_dir::live_build(&dir).is_some() && !out_dir::is_unfinished(&dir);
+    let Some(seen) = out_dir::read_seen(&dir).filter(|_| whole) else {
+        return false;
+    };
+    match gesso_db::live_log::last(&state.pool).await {
+        Ok(last) => last == seen,
+        Err(error) => {
+            tracing::error!(%error, "could not look what the public site was made from");
+            false
+        }
+    }
+}
+
+/// Another database takes the place of the one that the folder was made from.
+pub(crate) fn forget(config: &Config) -> std::io::Result<()> {
+    match config.public_dir().canonicalize() {
+        Ok(dir) => out_dir::write_seen(&dir, None),
+        // There is nothing that visitors could get.
+        Err(_) => Ok(()),
+    }
 }
 
 async fn ensure_current(state: &AppState) {

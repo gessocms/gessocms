@@ -71,7 +71,7 @@ pub(crate) use draft::{
 pub(crate) use jobs::last_build;
 pub use jobs::Rebuild;
 pub(crate) use jobs::{owe, owe_if, Owed};
-pub(crate) use managed::start;
+pub(crate) use managed::{forget, is_ready, start};
 pub(crate) use media::count_deleted;
 pub use origin::parse_public_url;
 pub(crate) use origin::{

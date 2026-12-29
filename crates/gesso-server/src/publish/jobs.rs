@@ -627,6 +627,10 @@ pub(super) fn catch_up(state: &AppState) {
         let images = crate::media::webp::catch_up(&state).await;
         if images > 0 {
             tracing::info!(images, "made WebP versions of images uploaded earlier");
+            // They are files beside the images, and no row says so.
+            if let Err(error) = gesso_db::live_log::look_at_all(&state.pool).await {
+                tracing::warn!(%error, "could not note the new versions of images");
+            }
             request(&state);
         }
     });

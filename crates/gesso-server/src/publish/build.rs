@@ -138,6 +138,9 @@ pub(super) async fn publish_in_steps(
     let root = out_dir::plan(req.out, &req.protected)?;
     // Held until the new site is swapped in (moved into the blocking task).
     let lock = out_dir::lock(&root)?;
+    // Before anything else is read: what is stored from here on is news to the
+    // next publish.
+    let seen = gesso_db::live_log::last(pool).await?;
     let found = super::resolve_site(pool, req.site).await?;
     let site_id = found.id.clone();
     let rows = published::list_rows(pool, &site_id).await?;
@@ -228,6 +231,11 @@ pub(super) async fn publish_in_steps(
             max_bytes: req.max_bytes,
         };
         let mut done = build.run(cache, steps)?;
+        if cache_file.is_some() && done.left.is_none() {
+            if let Err(error) = out_dir::write_seen(&root, Some(&seen)) {
+                tracing::warn!(%error, "could not note what the published site has");
+            }
+        }
         let full = told.lock().unwrap_or_else(|e| e.into_inner()).take();
         done.report = match full {
             Some(full) => full.with(done.report),

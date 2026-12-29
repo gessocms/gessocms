@@ -107,8 +107,8 @@ pub async fn run(mut config: Config) -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
-/// Claim the data directory, bring the database up to date, make sure the
-/// public site is there, and serve until SIGINT or SIGTERM.
+/// Claim the data directory, bring the database up to date, make sure a public
+/// site is there, and serve until SIGINT or SIGTERM.
 pub async fn serve(mut config: Config) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(problem) = config.auth_problem() {
         return Err(problem.into());
@@ -158,6 +158,8 @@ async fn start(
     let Some(installed) = installed else {
         return make_ready(config.clone()).await;
     };
+    // The folder of the public site has what was here before.
+    publish::forget(config)?;
     let error = match make_ready(config.clone()).await {
         Ok(state) => return Ok(state),
         Err(error) => startup::one_line(&*error),
@@ -201,7 +203,12 @@ async fn serve_once(
     state: AppState,
     listener: &tokio::net::TcpListener,
 ) -> Result<Option<host::leave::Next>, Box<dyn std::error::Error>> {
-    publish::start(&state).await;
+    deploy::recover(&state).await;
+    // Visitors do not wait for the look at everything that is published.
+    let ready = publish::is_ready(&state).await;
+    if !ready {
+        publish::start(&state).await;
+    }
     startup::greet_first_owner(config, &state).await;
     let (up, is_up) = tokio::sync::oneshot::channel();
     let router = http::app_with_state(state.clone());
@@ -211,6 +218,9 @@ async fn serve_once(
             // Work that could take the server down must not keep it from
             // answering at all.
             let _ = is_up.await;
+            if ready {
+                publish::start(&state).await;
+            }
             background(state.clone()).await;
         } => unreachable!("background work must run until shutdown"),
     };

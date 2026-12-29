@@ -245,7 +245,46 @@ async fn a_current_public_folder_is_not_built_again() {
         "{}",
         repaired.log()
     );
-    assert_eq!(repaired.get("/robots.txt").0, 200);
+    // Visitors had the pages before somebody looked at every file.
+    let started = Instant::now();
+    while repaired.get("/robots.txt").0 != 200 {
+        assert!(started.elapsed() < Duration::from_secs(30));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// While something else holds the folder, nobody can look whether it is up to
+/// date. Visitors get it at once when the database says so, and only then.
+#[tokio::test]
+async fn visitors_do_not_wait_for_the_look_at_a_current_site() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    let args = ["--data-dir", data.to_str().unwrap()];
+    published_site(&data).await.close().await;
+    drop(Server::start(tmp.path(), &args));
+
+    let hold = || {
+        let lock = fs::File::create(data.join(".public.gesso-lock")).unwrap();
+        lock.lock().unwrap();
+        lock
+    };
+    let held = hold();
+    let started = Instant::now();
+    let server = Server::start(tmp.path(), &args);
+    assert!(server.get("/").1.contains("First title"));
+    // A look would have waited half a minute for the folder.
+    assert!(started.elapsed() < Duration::from_secs(20));
+    drop((server, held));
+
+    rename_page(&data, "Second title").await;
+    let held = hold();
+    let wait = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(1));
+        drop(held);
+    });
+    let server = Server::start(tmp.path(), &args);
+    assert!(server.get("/").1.contains("Second title"));
+    wait.join().unwrap();
 }
 
 /// Every file below `dir` and what is in it.
