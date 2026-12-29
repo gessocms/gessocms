@@ -162,7 +162,7 @@ pub(super) async fn look(
     let site = Site::load(pool, site, &[], &designs, ask)
         .await
         .map_err(broken)?;
-    let trade = site.trade;
+    let trade = site.trade();
     let shown = all.iter().map(|read| {
         let what = match &read.row {
             Some(row) => Which::Page(row.clone()),
@@ -319,7 +319,7 @@ impl Desk<'_> {
                 template && s.collection.template_page_id.as_deref() == Some(&*row.row.id)
             });
         let own = own.map(|s| s.collection.slug.as_str());
-        let trade = self.site.trade;
+        let trade = self.site.trade();
         written(&tree, &page.title, &page.seo, template, trade, &mut found);
         code_gone(&tree, &self.site.render, &mut found);
         broken_bindings(&tree, &self.site.schema, own, &mut found);
@@ -346,7 +346,7 @@ impl Desk<'_> {
         found.extend(made_up(
             &subject.shape.collection,
             &item.data,
-            self.site.trade,
+            self.site.trade(),
         ));
         let (Some(path), Some(filled)) = (&read.path, filled) else {
             return Ok((found, BTreeSet::new()));

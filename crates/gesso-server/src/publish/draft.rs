@@ -828,7 +828,7 @@ async fn examine(state: &AppState, draft: Draft, drafts: Vec<Choice>) -> Res<Exa
             let row = as_row(page)?.parse()?;
             let tree = render::tree_with_props(&row);
             let no_page = !page.has_address();
-            let trade = draft.site.trade;
+            let trade = draft.site.trade();
             along::written(&tree, &page.title, &page.seo, no_page, trade, &mut found);
             along::code_gone(&tree, &draft.site.render, &mut found);
             let shell = &draft.site.render.shell;
@@ -864,7 +864,7 @@ async fn examine(state: &AppState, draft: Draft, drafts: Vec<Choice>) -> Res<Exa
     near.look(&mut conn, linked.paths()).await?;
     near.add(below);
     let mut hidden = linked.check(&near, &mut findings);
-    hidden.around.extend(draft.site.menu_drafts);
+    hidden.around.extend(draft.site.menu_drafts.iter().cloned());
     // A sample item says nothing about where a template would be, and a shared
     // part has no place of its own.
     let own = match &draft.doc {
@@ -879,7 +879,7 @@ async fn examine(state: &AppState, draft: Draft, drafts: Vec<Choice>) -> Res<Exa
         TargetKind::Item => !crate::home::is_public(&mut conn, site).await?,
     };
     if first && path.is_some() {
-        let left = crate::samples::on_every_page(&mut conn, site, draft.site.trade).await?;
+        let left = crate::samples::on_every_page(&mut conn, site, draft.site.trade()).await?;
         findings.extend(samples::around(&left));
     }
     Ok(Examined {
@@ -1871,7 +1871,7 @@ fn content(draft: &Draft, drafts: &[Choice], out: &mut Vec<Finding>) {
     out.extend(along::made_up(
         &subject.shape.collection,
         &item.data,
-        draft.site.trade,
+        draft.site.trade(),
     ));
 }
 

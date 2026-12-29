@@ -163,11 +163,16 @@ pub(super) struct Loaded {
     seo: Vec<Map<String, Value>>,
 }
 
+/// What a site began with, and the opening hours that it gave since.
+struct Begun {
+    starter: Option<String>,
+    hours: Vec<String>,
+}
+
 /// Everything read from the database for one build.
 pub(super) struct Site {
     id: String,
-    /// The trade that its starter was chosen for.
-    pub trade: super::whole::Trade,
+    begun: Begun,
     pub render: RenderSite,
     /// Its other languages.
     pub voices: Voices,
@@ -275,6 +280,14 @@ pub(super) struct Filled {
 }
 
 impl Site {
+    /// The trade that its starter was chosen for. Only the checks ask: it takes
+    /// every text of every starter, in all their languages.
+    pub fn trade(&self) -> super::whole::Trade {
+        let trade = super::whole::Trade::of(self.begun.starter.as_deref(), &self.id);
+        let given = self.begun.hours.iter();
+        given.fold(trade, |trade, hours| trade.open_at(hours))
+    }
+
     pub(super) async fn load(
         pool: &sqlx::SqlitePool,
         found: gesso_core::content::Site,
@@ -602,14 +615,16 @@ impl Site {
             Some(near) => near.opens(folder) == Some(true),
             None => titles.contains_key(folder),
         });
-        let trade = super::whole::Trade::of(found.starter(), &found.id);
         let mut conn = pool.acquire().await.map_err(DbError::from)?;
-        let trade = crate::start::own_hours(&mut conn, trade, &site_id).await?;
+        let begun = Begun {
+            starter: found.starter().map(str::to_owned),
+            hours: crate::start::given_hours(&mut conn, &site_id).await?,
+        };
         drop(conn);
         let mut site = Self {
             id: site_id,
             voices,
-            trade,
+            begun,
             render: RenderSite {
                 feeds,
                 search: origin::searchable(&found),

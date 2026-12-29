@@ -345,10 +345,21 @@ pub(crate) async fn own_hours(
     trade: Trade,
     site: &str,
 ) -> Result<Trade, DbError> {
+    let given = given_hours(conn, site).await?;
+    Ok(given
+        .iter()
+        .fold(trade, |trade, hours| trade.open_at(hours)))
+}
+
+/// The opening hours that a site gave as its own.
+pub(crate) async fn given_hours(
+    conn: &mut SqliteConnection,
+    site: &str,
+) -> Result<Vec<String>, DbError> {
     let own = last_fill(conn, site).await?.map(|(_, last)| last.own);
     let own = own.unwrap_or_default().into_iter();
     let given = own.filter(|put| put.sample.what == Fact::Hours && put.is_own());
-    Ok(given.fold(trade, |trade, put| trade.open_at(&put.now)))
+    Ok(given.map(|put| put.now).collect())
 }
 
 /// One's own details, each once, as long as the site still says them: a ready-made
