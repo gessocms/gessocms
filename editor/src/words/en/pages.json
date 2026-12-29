@@ -210,7 +210,7 @@
   "Backups.restore_the_backup_from": "Restore the backup from {created}",
   "Backups.size": "Size",
   "Backups.the_first_one_comes": "The first one comes in the night after a day with changes.",
-  "Backups.this_server_keeps_the_newest": "This server keeps the newest {keep}.",
+  "Backups.this_server_keeps_the_newest": "Of those that people make, this server keeps the newest {keep}.",
   "Backups.use_the_same_as_this": "Use the same {code} as this process ({dataDir}).",
   "Backups.verify_an_archive": "Verify an archive",
   "Backups.with_the_key": "with the key",

@@ -78,7 +78,7 @@ it('says how the backups of the night are, and deletes them only once they are o
   expect(box.textContent).toContain('made by itself');
   expect(box.textContent).toContain('the disk of the server is nearly full');
   expect(box.textContent).toContain('keep it on another computer');
-  expect(box.textContent).not.toContain('keeps the newest');
+  expect(box.textContent).not.toContain('this server keeps');
   expect(box.textContent).not.toContain('Delete the nightly backups');
   await act(async () => box.querySelector<HTMLInputElement>('.check input')!.click());
   await settle();

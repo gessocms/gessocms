@@ -838,8 +838,8 @@
     "La primera llega en la noche después de un día con cambios."
   ],
   "Backups.this_server_keeps_the_newest": [
-    "This server keeps the newest {keep}.",
-    "Este servidor guarda las {keep} más recientes."
+    "Of those that people make, this server keeps the newest {keep}.",
+    "De las que hacen las personas, este servidor guarda las {keep} más recientes."
   ],
   "Backups.use_the_same_as_this": [
     "Use the same {code} as this process ({dataDir}).",
