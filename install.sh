@@ -45,7 +45,10 @@ sha256() {
 
 # A pre-release is only installed when somebody asks for it by name.
 latest_tag() {
-  found=$(get -o /dev/null -w '%{url_effective}' "${BASE}/latest" | sed 's|.*/||')
+  # Not in a pipe: that would hide that curl failed.
+  found=$(get -o /dev/null -w '%{url_effective}' "${BASE}/latest") ||
+    err "could not ask GitHub for the latest release. Check the connection and try again, or name a release with GESSO_VERSION"
+  found=${found##*/}
   # Without a release GitHub answers with the list of releases.
   case "$found" in
     v[0-9]*) printf '%s\n' "$found" ;;

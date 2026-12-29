@@ -29,7 +29,7 @@ cat <<EOF
 
 ### Check what you downloaded
 
-\`install.sh\` and Homebrew do this for you. By hand:
+\`install.sh\` and Homebrew check the checksum. \`install.sh\` also checks the signature, if [cosign](https://docs.sigstore.dev) is installed. Neither checks the attestations, which say where the files were built. By hand:
 
 \`\`\`sh
 sha256sum --check --ignore-missing SHA256SUMS
@@ -37,5 +37,5 @@ gh attestation verify gesso-x86_64-unknown-linux-musl --repo gessocms/gessocms
 gh attestation verify oci://ghcr.io/gessocms/gessocms:v${version} --repo gessocms/gessocms
 \`\`\`
 
-\`gesso.cdx.json\` lists everything that is inside the program (CycloneDX).
+\`gesso.cdx.json\` lists the crates and npm packages that are inside the program (CycloneDX).
 EOF

@@ -40,6 +40,8 @@ done
 [[ "$url" == https://github.com/gessocms/gessocms/releases/* ]] || exit 91
 path="${url#https://github.com/gessocms/gessocms/releases/}"
 if [[ "$path" == latest ]]; then
+  # As curl says that it reached nobody.
+  [[ -f "$FAKE_WEB/latest" ]] || { echo "curl: (7) Failed to connect" >&2; exit 7; }
   latest="$(cat "$FAKE_WEB/latest")"
   [[ "$write" == '%{url_effective}' ]] || exit 92
   printf '%s' "https://github.com/gessocms/gessocms/${latest}"
@@ -118,6 +120,7 @@ release; expect ok "signature was not checked" "checksum only"
 release; expect ok "Installed v1.2.3" "a named version" GESSO_VERSION=v1.2.3
 release; expect fail "cosign is not installed" "signature wanted, no cosign" GESSO_REQUIRE_SIGNATURE=1
 release; echo "releases" > "$work/web/latest"; expect fail "there is no release yet" "no release at all"
+release; rm "$work/web/latest"; expect fail "could not ask GitHub" "GitHub out of reach"
 release; echo more >> "$dir/$asset"; expect fail "SHA-256 mismatch" "a changed binary"
 release; echo "0  other" > "$dir/SHA256SUMS"; expect fail "no build for this computer" "a missing build"
 release; expect fail "is a tag like" "a tag that is a path" GESSO_VERSION=v1/../../x
