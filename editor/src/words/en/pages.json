@@ -2650,7 +2650,6 @@
   "waiting.reply": "answered a comment",
   "waiting.request": "asks if this may be done",
   "waiting.request_approved": "approved what you asked for",
-  "waiting.request_declined": "said no to what you asked for",
   "waiting.request_stale": "This has changed since you asked. Ask again",
   "waiting.resolved": "resolved a comment",
   "waiting.review": "sent this for review",

@@ -37,9 +37,13 @@
 .settings-wide td { overflow-wrap: break-word; max-width: 24rem; }
 .settings-wide td > time { white-space: nowrap; }
 .settings-deliveries small { display: block; color: var(--muted); }
-.approval-dialog, .request-dialog { white-space: normal; }
+.g-dialog:is(.approval-dialog, .request-dialog) { white-space: normal; }
+.g-dialog.request-dialog { width: min(760px, calc(100% - 32px)); }
 .approval-dialog .g-dialog__body, .request-dialog .g-dialog__body, .approval-dialog form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
-.approval-dialog p, .request-dialog p { margin: 0; }
+.g-dialog:is(.approval-dialog, .request-dialog) p { margin: 0; }
+/* The decision stays in sight below a long change. */
+.request-dialog > .g-dialog__body { overflow: visible; }
+.request-dialog .confirm-actions { position: sticky; bottom: 0; z-index: 2; padding-block: var(--space-3); background: var(--surface); }
 .approval-dialog form { justify-items: start; margin-top: var(--space-3); }
 .approval-dialog label, .request-dialog label { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); width: 100%; }
 .approval-dialog textarea, .request-dialog textarea { padding: 10px; color: inherit; font: inherit; border: 1px solid var(--line); border-radius: var(--radius-control); resize: vertical; }
@@ -51,7 +55,6 @@
 .request-many dd { margin: 0; overflow-wrap: anywhere; }
 @media (max-width: 560px) { .request-many > div { grid-template-columns: minmax(0, 1fr); gap: 0; } }
 .request-dialog td { min-width: 5.5rem; max-width: 16rem; overflow-wrap: anywhere; white-space: pre-line; }
-.request-dialog { width: min(760px, calc(100% - 32px)); }
 .settings-card small, .settings-note { color: var(--muted); font-size: var(--text-caption); line-height: var(--leading-body); }
 .settings-card :is(.g-select, small) { max-width: 46rem; }
 .settings-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }

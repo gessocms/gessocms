@@ -128,6 +128,9 @@ describe('head office', () => {
     expect(labels(officeTabs(false, office))).toEqual(['Changed for many', 'Who offers what (2)', 'Added by locations (1)', 'Shared']);
     expect(labels(tabsOf(sortOut(chain), 'locations', may('owner'), office))).toEqual(['Locations', ...labels(officeTabs(true, office)), 'Services']);
     expect(officeTabs(false, home)).toEqual([]);
+    // Whoever only writes asks for such a change.
+    expect(labels(tabsOf(sortOut(chain), 'locations', may('contributor'), office))).toEqual(['Locations', ...parts.slice(0, 2), 'Services']);
+    expect(labels(tabsOf(sortOut(chain), 'locations', may('reviewer'), office))).toEqual(['Locations', 'Services']);
   });
 });
 

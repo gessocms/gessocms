@@ -145,7 +145,7 @@ const DID: Record<string, string> = {
   review_withdrawn: t('pages.waiting.review_withdrawn'),
   request_submitted: t('pages.waiting.request'),
   request_approved: t('pages.waiting.request_approved'),
-  request_declined: t('pages.waiting.request_declined'),
+  request_declined: t('pages.waiting.changes'),
   schedule_cancelled: t('pages.waiting.schedule_cancelled'),
   release_review: t('pages.waiting.review'),
   release_changes: t('pages.waiting.changes'),

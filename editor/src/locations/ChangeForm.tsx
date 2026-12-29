@@ -64,7 +64,10 @@ export function ChangeForm({ siteId, all, where: first = ALL, act: given, old, c
       media: new Map([...old.media, ...(media ?? []).map((file) => [file.id, file] as const)]),
     })),
   }), [siteId, names]);
-  const said = title.trim() || named(act, fields, act.does === 'price' ? more.value?.entries.find(({ id }) => id === act.entry)?.title : '');
+  const nameOf = (act: Act) => named(act, fields, act.does === 'price' ? more.value?.entries.find(({ id }) => id === act.entry)?.title : '');
+  // Nobody wrote a name that only says what the change says, so it changes along.
+  const own = old && title === nameOf(old.act) ? '' : title;
+  const said = own.trim() || nameOf(act);
   const bodyOf = (act: Act): NewChange => ({ title: said, act, where, few: trying ? few : null, from: from || null, until: until || null, ...(asItIs && { as_it_is: true }) });
   const ready = isSaid(where) && (!trying || few.length > 0) && (act.does !== 'section' || !!act.section.at) && (act.does !== 'price' || !!act.entry);
   const run = async (action: () => Promise<void>) => {
@@ -150,7 +153,7 @@ export function ChangeForm({ siteId, all, where: first = ALL, act: given, old, c
         <Where value={where} onChange={at} groups={all.groups} rows={all.rows} label={t('locations.ChangeForm.where')} />
         <details class="loc-more">
           <summary>{t('locations.ChangeForm.more')}</summary>
-          <Field label={t('locations.ChangeForm.name')}>{(props) => <Input {...props} maxLength={200} placeholder={said} value={title} onInput={(event) => name(event.currentTarget.value)} />}</Field>
+          <Field label={t('locations.ChangeForm.name')}>{(props) => <Input {...props} maxLength={200} placeholder={said} value={own} onInput={(event) => name(event.currentTarget.value)} />}</Field>
           <div class="loc-row">
             <Field label={t('locations.ChangeForm.from')} help={t('locations.ChangeForm.clock')}>{(props) => <Input {...props} type="datetime-local" value={from} onInput={(event) => { begin(event.currentTarget.value); look(undefined); }} />}</Field>
             <Field label={t('locations.ChangeForm.until')} help={t('locations.ChangeForm.until_help')}>{(props) => <Input {...props} type="datetime-local" value={until} onInput={(event) => { end(event.currentTarget.value); look(undefined); }} />}</Field>

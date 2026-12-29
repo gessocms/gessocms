@@ -36,10 +36,10 @@ function Many({ look }: { look: Seen }) {
         {from && <div><dt>{t('pages.requestLogic.from')}</dt><dd>{clock(from)}</dd></div>}
         {until && <div><dt>{t('pages.requestLogic.until')}</dt><dd>{clock(until)}</dd></div>}
       </dl>
-      <div class="loc-look">
+      {seen.of !== undefined && <div class="loc-look">
         <Reached seen={seen} act={act} field={field} count={few ? Math.min(few.length, seen.of) : seen.of} />
         {seen.own_count > 0 && 'mode' in act && <div class="loc-modes"><p>{t('locations.ChangeForm.own', { count: seen.own_count })} <strong>{MODES[act.mode]}</strong></p><Own seen={seen} act={act} field={field} /></div>}
-      </div>
+      </div>}
     </>
   );
 }

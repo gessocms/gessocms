@@ -1228,12 +1228,20 @@ async fn corrected_in(conn: &mut SqliteConnection, id: &str, by: &str) -> Res<Op
     Ok(Some(id.to_owned()))
 }
 
-/// Whoever asked for it knows what becomes of it.
+/// Whoever asked for it knows what becomes of it, so it is no news any more.
 async fn leave_in(conn: &mut SqliteConnection, id: &str) -> Result<(), DbError> {
     sqlx::query("UPDATE review_requests SET came_back = 0 WHERE id = ?")
         .bind(id)
-        .execute(conn)
+        .execute(&mut *conn)
         .await?;
+    sqlx::query(
+        "UPDATE editorial_notifications SET read_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         WHERE review_id = ? AND read_at IS NULL
+           AND kind IN ('request_declined', 'request_stale')",
+    )
+    .bind(id)
+    .execute(conn)
+    .await?;
     Ok(())
 }
 
@@ -1712,7 +1720,7 @@ async fn view(conn: &mut SqliteConnection, id: &str, user: &AuthUser) -> Res<Val
     view["asked"] = json!(approvals::asked_in(conn, id).await?);
     view["look"] = match pending && !outdated {
         true => look_of(conn, &stored.proposal, id).await?,
-        false => Value::Null,
+        false => said_of(conn, &stored.proposal, id).await,
     };
     // For whoever asked for it, to correct it or to ask once more.
     if let Some(change) = stored.proposal.change().filter(|_| mine) {
@@ -1732,6 +1740,22 @@ async fn look_of(conn: &mut SqliteConnection, proposal: &Proposal, id: &str) -> 
         }
         _ => Ok(Value::Null),
     })
+}
+
+/// What was asked for, in the words of a change for many locations. How many it
+/// would reach by now says nothing about one that is decided.
+async fn said_of(conn: &mut SqliteConnection, proposal: &Proposal, id: &str) -> Value {
+    if proposal.kind != Kind::LocationChange {
+        return Value::Null;
+    }
+    // Something that it was about may be gone. Then the lines have to do.
+    let look = look_of(conn, proposal, id).await.unwrap_or_default();
+    match look.get("change") {
+        Some(change) => json!({
+            "change": change, "field": look["field"], "entry": look["entry"],
+        }),
+        None => Value::Null,
+    }
 }
 
 /// List every value that differs, by path.

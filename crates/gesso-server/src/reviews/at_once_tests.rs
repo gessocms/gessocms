@@ -49,6 +49,13 @@ impl Team {
         let found = sqlx::query_scalar(sql).fetch_one(&self.app.pool).await;
         found.unwrap()
     }
+
+    /// How much news about a request that came back is still unread.
+    async fn news(&self) -> i64 {
+        let news = "SELECT count(*) FROM editorial_notifications WHERE read_at IS NULL
+             AND kind IN ('request_declined', 'request_stale')";
+        self.one(news).await
+    }
 }
 
 async fn ask(by: &Person, kind: &str, target: &str, change: Value) -> Reply {
@@ -132,12 +139,14 @@ async fn an_approved_day_is_no_leave_for_another_day() {
     decide(&team.rita, &request, "approve").await.expect(409);
     let back = waits(&team.eddie, "request_back").await;
     assert_eq!(back.len(), 1, "it comes back to whoever asked");
+    assert_eq!(team.news().await, 1);
     // Once more, about what is there now. Then the old one is settled.
     let again = json!({ "endAt": moment(now + 5 * HOUR), "known": moment(now + 7 * HOUR) });
     let body = json!({ "kind": "page.end", "targetId": page, "change": again,
         "corrects": request["id"] });
     let made = team.eddie.post("/sites/s/reviews", body).await.expect(201);
     assert!(waits(&team.eddie, "request_back").await.is_empty());
+    assert_eq!(team.news().await, 0);
     decide(&team.rita, &made.json(), "approve")
         .await
         .expect(200);
@@ -186,8 +195,10 @@ async fn only_whoever_was_asked_finds_it_on_home_with_the_day() {
     let path = format!("/reviews/{}", request["id"].as_str().unwrap());
     let leave = json!({ "action": "leave", "digest": request["digest"] });
     team.eddie.post(&path, leave.clone()).await.expect(403);
+    assert_eq!(team.news().await, 1);
     team.cleo.post(&path, leave).await.expect(200);
     assert!(waits(&team.cleo, "request_back").await.is_empty());
+    assert_eq!(team.news().await, 0);
 }
 
 #[tokio::test]
@@ -366,4 +377,60 @@ async fn an_earlier_look_and_a_changed_content_type_are_asked_for() {
     assert_eq!(now["footer"]["text"], "First");
     let route = "SELECT count(*) FROM collections WHERE route = 'news'";
     assert_eq!(team.one(route).await, 1);
+}
+
+#[tokio::test]
+async fn words_in_other_languages_a_post_and_a_picture_are_asked_for() {
+    let team = Team::new().await;
+    team.page("").await;
+    let more = json!({ "languages": ["pt"] });
+    team.olga.patch("/sites/s", more).await.expect(200);
+    let form = json!({ "title": "Survey", "fields": [{ "label": "Name", "kind": "text", "required": true }] });
+    let form = team.olga.post("/sites/s/forms", form).await;
+    let form = form.expect(201).json()["id"].as_str().unwrap().to_owned();
+    let picture = team.olga.upload(9).await["id"].as_str().unwrap().to_owned();
+    let made = json!({ "name": "Posts", "slug": "posts", "route": "posts" });
+    let made = team.olga.post("/sites/s/collections", made).await;
+    let list = made.expect(201).json()["id"].as_str().unwrap().to_owned();
+    let post = json!({ "slug": "one", "status": "published", "data": { "title": "One" } });
+    let items = format!("/collections/{list}/items");
+    let post = team.olga.post(&items, post).await.expect(201).json();
+    let post = post["id"].as_str().unwrap().to_owned();
+    team.ask_for_approval().await;
+    let look = team.olga.get("/sites/s/appearance").await;
+    let revision = look.expect(200).json()["revision"].clone();
+    let end = moment(gesso_db::now_ms() + HOUR);
+    for (kind, target, change, holds) in [
+        (
+            "menu.words",
+            SITE,
+            json!({ "lang": "pt", "words": { "revision": revision, "footer": "Volte logo" } }),
+            "SELECT count(*) FROM site_appearance WHERE document LIKE '%Volte logo%'",
+        ),
+        (
+            "form.words",
+            form.as_str(),
+            json!({ "lang": "pt", "words": { "title": "Pesquisa", "fields": [{ "label": "Nome" }] } }),
+            "SELECT count(*) FROM forms WHERE words LIKE '%Pesquisa%'",
+        ),
+        (
+            "media.describe",
+            picture.as_str(),
+            json!({ "alt": "A grey wall" }),
+            "SELECT count(*) FROM media WHERE alt = 'A grey wall'",
+        ),
+        (
+            "item.end",
+            post.as_str(),
+            json!({ "endAt": end }),
+            "SELECT count(*) FROM audit_log WHERE event = 'item.end.plan'",
+        ),
+    ] {
+        let request = asked(&team.cleo, kind, target, change).await;
+        assert!(!rows(&request).is_empty(), "{kind}: {request:#}");
+        assert_eq!(team.one(holds).await, 0, "{kind} waits");
+        decide(&team.cleo, &request, "approve").await.expect(403);
+        decide(&team.olga, &request, "approve").await.expect(200);
+        assert_eq!(team.one(holds).await, 1, "{kind} is carried out");
+    }
 }

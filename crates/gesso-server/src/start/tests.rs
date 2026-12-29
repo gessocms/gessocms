@@ -927,10 +927,10 @@ async fn facts_in_a_live_footer_need_what_the_appearance_needs() {
     let skipped = skipped.last().unwrap().2.clone().unwrap();
     assert_eq!(skipped, "appearance.update: Ann is alone today");
 
-    // Without the setting, a designer needs nobody. The right is still needed.
+    // Without the setting, a designer needs nobody. Whoever only writes still asks.
     let policy = json!({ "requireApproval": false });
     owner.put("/sites/s/policy", policy).await.expect(200);
-    writer.post(undo, id.clone()).await.expect(403);
+    writer.post(undo, id.clone()).await.expect(409);
     designer.post(undo, id).await.expect(200);
     assert_eq!(footer().await, format!("Write to {MADE_UP}"));
 }
