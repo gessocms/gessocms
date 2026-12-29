@@ -11,7 +11,7 @@ import {
   verifyBackup,
 } from './backupsApi';
 
-const backup = { id: 'gesso-10', filename: 'gesso-10.tar.gz', createdAt: 10, bytes: 2048 };
+const backup = { id: 'gesso-10', filename: 'gesso-10.tar.gz', createdAt: 10, bytes: 2048, lost: 0, lostNames: [] };
 const list = {
   keep: 20,
   nightly: { on: true, held: false, problem: null, bytes: 0 },
@@ -62,7 +62,7 @@ describe('backup client', () => {
       'fetch',
       vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
         expect(init?.body).toBeInstanceOf(FormData);
-        return new Response(JSON.stringify({ ok: true, createdAt: 10, files: 2, bytes: 9 }));
+        return new Response(JSON.stringify({ ok: true, createdAt: 10, files: 2, bytes: 9, lost: 0, lostNames: [] }));
       }),
     );
     const report = await verifyBackup(new File(['gz'], 'gesso-10.tar.gz'), 'gesso_csrf=tok');

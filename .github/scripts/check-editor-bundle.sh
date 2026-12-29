@@ -497,7 +497,8 @@ declare -A ON_DEMAND=(
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.1 KB).
   # Offers to restore each of them, and a file (0.3 KB).
   # Says which backups the server made by itself at night, and downloads those whole (0.2 KB).
-  ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-3200}"
+  # Says beside a backup that the pictures are not in it, or which are missing (0.3 KB).
+  ["${DIST}/assets/backups.js"]="${BACKUPS_BUDGET_BYTES:-3520}"
   # The frame of every screen: the menu that is sorted by role and content, the tabs,
   # what waits, the page list with its previews, the activity, and the settings, which
   # used to load as a file of their own (6 KB).
@@ -779,7 +780,8 @@ declare -A ON_DEMAND=(
   # Also asks for a link by mail (0.3 KB).
   # A site that moves here from another server, on the first screen, and the door for somebody from support.
   # Shares the upload with restore.js, in a file of its own, and says that it takes any backup (0.3 KB).
-  ["${DIST}/assets/arrive.js"]="${ARRIVE_BUDGET_BYTES:-10560}"
+  # Names the pictures that a backup lacks (0.2 KB).
+  ["${DIST}/assets/arrive.js"]="${ARRIVE_BUDGET_BYTES:-10880}"
   # What only an owner needs who also looks after the server: closing the site, support, how long the audit log
   # goes back, a backup for another server and deleting everything. Loads where one of them is shown.
   # 4.5 KB are its own, the rest is shared with the log, the backups and the forms of Settings. The log says
@@ -793,11 +795,13 @@ declare -A ON_DEMAND=(
   # Shares the names of all events, those of other sites too (0.1 KB).
   # The backups of the night: how many, their space, their switch, deleting them, and what to do when the newest
   # is old (1.0 KB).
-  ["${DIST}/assets/host.js"]="${HOST_BUDGET_BYTES:-18752}"
+  # Says when the backups of the night lack the pictures (0.1 KB).
+  ["${DIST}/assets/host.js"]="${HOST_BUDGET_BYTES:-18880}"
   # What is in a backup, and putting it in place of the site. Loads when an owner chooses one.
   # Shares the styles of host.js, which know the look for a newer Gesso too (24 bytes).
   # Names the messages of visitors that go, and the pictures that are missing (0.2 KB).
-  ["${DIST}/assets/restore.js"]="${RESTORE_BUDGET_BYTES:-8320}"
+  # Names the pictures that a backup lacks, or says that those here stay (0.1 KB).
+  ["${DIST}/assets/restore.js"]="${RESTORE_BUDGET_BYTES:-8512}"
   ["${DIST}/assets/password.js"]="${PASSWORD_BUDGET_BYTES:-10112}"
   # Publishing asks for approval or a reason, and says when the draft changed. A new page can be
   # drafted by the AI (0.3 KB).

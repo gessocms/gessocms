@@ -67,6 +67,7 @@
   .settings-row { flex-direction: column; align-items: stretch; }
   .settings-row > :first-child { flex: none; }
 }
+.backup-lost { display: block; font-size: var(--text-caption); }
 .backup-acts > * { margin: 2px 4px 2px 0; }
 td:has(+ td + .backup-acts) { overflow-wrap: anywhere; }
 td:has(+ td + .backup-acts) code { display: block; color: var(--muted); font-size: var(--text-caption); }

@@ -157,12 +157,13 @@ export function Nightly({ nightly, made: refresh }: { nightly?: NightlyBackups; 
     <h2>{t('pages.Host.every_night')}</h2>
     <label class="check"><input type="checkbox" checked={now.on} disabled={busy || now.held} onChange={(e) => void turn(e.currentTarget.checked)} /> {t('pages.Host.make_one_at_night')}</label>
     {now.held && <p>{t('pages.Host.no_nights_on_this_server')}</p>}
-    {now.on && now.problem && <Problem>{now.problem === 'space' ? t('pages.Host.no_backup_disk_full') : t('pages.Host.no_backup_failed')} {t('pages.Host.tries_every_hour')}</Problem>}
+    {now.on && now.problem && <Problem>{now.problem === 'space' ? t('pages.Host.no_backup_disk_full') : t('pages.Host.no_backup_failed')} {t('pages.Host.tries_the_next_night')}</Problem>}
     {now.on && <p>{t('pages.Host.how_many_nights')}</p>}
+    {now.withoutPictures && <p><strong>{t('pages.Host.nights_without_pictures')}</strong></p>}
     {!now.held && <p>{t('pages.Host.keep_one_elsewhere')}</p>}
-    {now.bytes > 0 && <p>{t('pages.Host.nights_take', { size: formatBytes(now.bytes) })}</p>}
+    {!!now.bytes && <p>{t('pages.Host.nights_take', { size: formatBytes(now.bytes) })}</p>}
     {failed && <Problem>{failed}</Problem>}
-    {!now.on && now.bytes > 0 && <div class="settings-actions"><Button disabled={busy} onClick={() => ask(true)}>{t('pages.Host.delete_the_nights')}</Button></div>}
+    {!now.on && now.bytes !== 0 && <div class="settings-actions"><Button disabled={busy} onClick={() => ask(true)}>{t('pages.Host.delete_the_nights')}</Button></div>}
     {asking && <DeleteNights close={() => ask(false)} done={(next) => { ask(false); set(next); refresh?.(); }} />}
   </section>;
 }

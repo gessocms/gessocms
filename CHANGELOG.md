@@ -326,6 +326,8 @@ There is no release yet. This is what the first one will contain.
 - **Backups by themselves**: in the night after a day with changes, without any
   setting. The last seven stay and one for each of four weeks before, the pictures
   are on the disk only once, and the oldest make room when the disk gets full.
+  A large library on another disk is not copied: then the pictures are not in
+  these backups, and the screen says so.
   **Home** says so when there is no new one. They are on the same disk as the
   site, so keep a copy elsewhere as well.
 - `gesso backup` and `gesso restore`. For every night on a server there is

@@ -64,7 +64,7 @@ it('tells whoever looks after the site that new work is in no backup, and nothin
   expect(host.textContent).not.toContain('backup');
   backup = { problem: 'space', lastAt: null };
   await show();
-  await vi.waitFor(() => expect(host.textContent).toContain('the disk of the server is nearly full. There is no backup of this site yet.'));
+  await vi.waitFor(() => expect(host.textContent).toContain('the disk of the server is nearly full. There is no backup of this site on this server.'));
   expect([...host.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toContain('?tab=Backups');
 });
 

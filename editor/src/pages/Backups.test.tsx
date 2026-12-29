@@ -5,10 +5,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Backups } from './Backups';
 import { Restore } from './Restore';
 
-const row = { id: 'gesso-1700000000000', filename: 'gesso.tar.gz', bytes: 2048, createdAt: 1_700_000_000_000, withKey: false };
+const row = { id: 'gesso-1700000000000', filename: 'gesso.tar.gz', bytes: 2048, createdAt: 1_700_000_000_000, withKey: false, lost: 0, lostNames: [] as string[] };
 const report = {
   id: 'r1', site: 'Studio', createdAt: row.createdAt, people: 2, files: 3, bytes: 4096, from: null, passkeysWork: true, passkeys: 0,
-  key: 'here', twoFactor: 0, lost: 0, messages: 0, owners: [{ id: 'u1', name: 'Olga', email: 'olga@studio.test', password: true, twoFactor: false }],
+  key: 'here', twoFactor: 0, lost: 0, lostNames: [], messages: 0, owners: [{ id: 'u1', name: 'Olga', email: 'olga@studio.test', password: true, twoFactor: false }],
 };
 const nightly = { on: true, held: false, problem: null as string | null, bytes: 0 };
 const list = { backups: [row], nightly, keep: 20, run: 'one', problem: null, restore: { stop: 'Stop it.', command: 'gesso restore', dataDir: './data' } };
@@ -92,12 +92,32 @@ it('says how the backups of the night are, and deletes them only once they are o
 });
 
 it('names the messages of visitors that a restore removes, and pictures that are lost', async () => {
-  answers['POST /api/editor/backups/restore/look'] = () => Response.json({ ...report, messages: 1, lost: 2 });
+  answers['POST /api/editor/backups/restore/look'] = () => Response.json({ ...report, messages: 1, lost: 2, lostNames: ['tulips.jpg', 'roses.jpg'] });
   await act(() => render(<Restore from={row} close={() => {}} />, box));
   await settle();
   const said = document.querySelector('dialog')!.textContent!;
   expect(said).toContain('One message from a visitor that came since then goes too.');
-  expect(said).toContain('2 pictures and files of this backup are missing or damaged');
+  expect(said).toContain('2 pictures and files of this backup are missing or damaged: tulips.jpg, roses.jpg.');
+});
+
+it('says beside a backup and before a restore that the pictures are not in it, or which are missing', async () => {
+  const night = { ...row, id: 'gesso-1700000000001-nightly', nightly: true };
+  const rows = [{ ...night, databaseOnly: true }, { ...row, lost: 7, lostNames: ['tulips.jpg'] }];
+  answers['GET /api/editor/backups'] = () => Response.json({ ...list, backups: rows, nightly: { ...nightly, bytes: null, withoutPictures: true } });
+  answers['POST /api/editor/backups/restore/look'] = () => Response.json({ ...report, files: 0, databaseOnly: true });
+  await act(() => render(<Backups />, box));
+  await settle();
+  const said = [...box.querySelectorAll('tbody tr')].map((tr) => tr.textContent);
+  expect(said[0]).toContain('without the pictures');
+  expect(said[1]).toContain('7 pictures and files of this backup are missing or damaged: tulips.jpg ….');
+  await vi.waitFor(() => expect(box.textContent).toContain('The pictures are not in these backups.'));
+  // Where the server cannot tell their size, it says none.
+  expect(box.textContent).not.toContain('extra space');
+  await act(() => render(<Restore from={night} close={() => {}} />, box));
+  await settle();
+  const asks = document.querySelector('dialog')!.textContent!;
+  expect(asks).toContain('those in your library stay as they are');
+  expect(asks).not.toContain('The whole site goes back');
 });
 
 it('shows what is in a backup and what happens, and restores it only with a proof', async () => {
