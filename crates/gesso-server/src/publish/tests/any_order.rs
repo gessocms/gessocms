@@ -166,7 +166,7 @@ impl Lab {
         self.made += 1;
         let day = 1_700_000_000_000 + 86_400_000 * self.dice.roll(POSTS + 9) as i64;
         let dated = "UPDATE items SET first_published_at = ? WHERE id = ?";
-        match self.dice.roll(16) {
+        match self.dice.roll(19) {
             0 | 1 => {
                 let id = self.blog.post(n).await;
                 let dated = sqlx::query(dated).bind(day).bind(&id);
@@ -221,13 +221,22 @@ impl Lab {
                 let _ = published::unpublish_in(&mut conn, &Target::item(&post)).await;
                 format!("{post} goes offline")
             }
-            13 => {
+            13 | 14 => {
+                let _ = published::publish_item(&pool, &post).await;
+                format!("{post} is online as it is")
+            }
+            15 => {
+                let slug = |item: &mut Item| item.slug = format!("post-{n}");
+                self.blog.edit(&post, slug, true).await;
+                format!("another address of {post}")
+            }
+            16 => {
                 let which = [people, tags][self.dice.roll(2)].clone();
                 let id = self.any(&which).await;
                 self.set(&id, "title", json!(format!("Name {n}"))).await;
                 format!("another name in {}", which.slug)
             }
-            14 => {
+            17 => {
                 let cover = self.picture();
                 let entry = json!({ "title": format!("Entry {n}"), "cover": cover });
                 self.blog.add(&hidden, &format!("entry-{n}"), entry).await;

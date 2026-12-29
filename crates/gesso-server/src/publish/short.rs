@@ -83,6 +83,8 @@ struct Plan {
     looks: BTreeMap<String, Look>,
     /// What the folder has of all these pages.
     before: HashMap<String, PageEntry>,
+    /// Paths of the pages of items that go.
+    gone: Vec<String>,
     /// The files around the pages, as they are now.
     around: Vec<Other>,
 }
@@ -266,6 +268,7 @@ impl Short {
         let own = self.store.there_of(&ids).await?;
         let mut looks: BTreeMap<String, Look> = BTreeMap::new();
         let mut places: HashMap<String, Vec<Date>> = HashMap::new();
+        let mut gone: BTreeSet<String> = BTreeSet::new();
         for (id, was) in &self.changed {
             let now = site.find(id);
             let collection = now.as_ref().map(|now| &now.shape.collection);
@@ -280,8 +283,15 @@ impl Short {
                     look.is_item = true;
                 }
                 (Some(_), Some(_)) => return no("an item has another address"),
-                // Its address is an old one from now on.
-                (Some(_), None) => return no("a page of an item goes"),
+                (Some(old), None) => {
+                    if self.store.is_led_to(&[&old.first]).await?
+                        || behind(way, id, &old.first).await?
+                    {
+                        return no("an old address has to do with a page that goes");
+                    }
+                    let pages = own.iter().filter(|page| page.owner == *id);
+                    gone.extend(pages.map(|page| page_path(&page.first, page.nr)));
+                }
                 (None, Some(new)) => {
                     if !self.store.there(&[new]).await?.is_empty()
                         || in_the_way(way, id, new).await?
@@ -328,6 +338,7 @@ impl Short {
         };
         site = after;
         paths.extend(self.store.asking(&asked).await?);
+        paths.retain(|path| !gone.contains(path));
         if paths.len() > MOST_PAGES {
             return no("many pages can be different");
         }
@@ -347,6 +358,7 @@ impl Short {
             wanted.extend([first.clone(), page_path(first, look.pages.max(1))]);
             wanted.extend(look.numbers.iter().map(|nr| page_path(first, *nr)));
         }
+        wanted.extend(gone.iter().cloned());
         let wanted: Vec<&String> = wanted.iter().collect();
         let before = self.store.entries(&wanted).await?;
         // The other pages with something of that, and the names above all of them.
@@ -377,6 +389,7 @@ impl Short {
             places: std::iter::once(String::new()).chain(places).collect(),
             looks,
             before,
+            gone: gone.into_iter().collect(),
             around,
         };
         Ok(Some((site, rows, plan)))
@@ -862,7 +875,7 @@ impl Short {
         let first: Vec<(usize, u32)> = first.map(|at| (at, 1)).collect();
         let mut fresh = build.render(now, &first)?;
         let mut more = Vec::new();
-        let mut gone: Vec<String> = Vec::new();
+        let mut gone: Vec<String> = plan.gone;
         for at in all {
             more.extend(build.rest(now, at).into_iter().map(|(nr, _)| (at, nr)));
             let path = &build.sources[at].path;
@@ -1172,6 +1185,22 @@ async fn numbers(
 /// Whether an old address has to do with a page that comes to `path`: it leads to
 /// it, is hidden by it, or its file would be in the same place.
 async fn in_the_way(way: &Way<'_>, id: &str, path: &str) -> Result<bool, DbError> {
+    let is_led = gesso_db::redirects::lead_to(way.pool, &way.found.id, id, path).await?;
+    Ok(is_led || !around(way, path).await?.is_empty())
+}
+
+/// Whether an old address was hidden by the page at `path`, or has its file near
+/// it. That of the item `id` itself, which was there, leads nowhere now.
+async fn behind(way: &Way<'_>, id: &str, path: &str) -> Result<bool, DbError> {
+    let mut conn = way.pool.acquire().await?;
+    let own = gesso_db::redirects::to_in(&mut conn, &way.found.id, id).await?;
+    drop(conn);
+    let is_own = |source: &String| source == path && own.contains(source);
+    Ok(!around(way, path).await?.iter().all(is_own))
+}
+
+/// The old addresses at `path`, below it or above it, however they are written.
+async fn around(way: &Way<'_>, path: &str) -> Result<Vec<String>, DbError> {
     let own = path.to_lowercase();
     let near = |source: Address| {
         let there = source.path().to_lowercase();
@@ -1187,11 +1216,9 @@ async fn in_the_way(way: &Way<'_>, id: &str, path: &str) -> Result<bool, DbError
             || below(&there, &own)
             || (one != other && one.to_lowercase() == other.to_lowercase())
     };
-    if gesso_db::redirects::lead_to(way.pool, &way.found.id, id, path).await? {
-        return Ok(true);
-    }
     let aliases = published::own_aliases(way.pool, &way.found.id).await?;
     let stored = gesso_db::redirects::sources_around(way.pool, &way.found.id, path).await?;
-    let mut all = aliases.iter().chain(&stored);
-    Ok(all.any(|source| source.is_empty() || Address::parse(source).is_ok_and(near)))
+    let all = aliases.into_iter().chain(stored);
+    let all = all.filter(|source| source.is_empty() || Address::parse(source).is_ok_and(near));
+    Ok(all.collect())
 }

@@ -164,14 +164,14 @@ async fn small_publishes_one_after_the_other_are_a_full_build() {
     for slug in ["post-22", "post-7", "post-0"] {
         let id = blog.id(&blog.posts, slug).await;
         unpublish(&blog, &id).await;
-        blog.env.check(slug).await;
+        small(&mut blog, slug).await;
         assert!(!blog.has(&format!("blog/{slug}/index.html")), "{slug}");
     }
     let back = blog.id(&blog.posts, "post-7").await;
     published::publish_item(&blog.env.pool, &back)
         .await
         .unwrap();
-    blog.env.check("one is back").await;
+    small(&mut blog, "one is back").await;
 
     let cat = json!({ "title": "Cat" });
     let cat = blog.add(&blog.people, "cat", cat).await;
@@ -258,6 +258,9 @@ async fn what_is_not_certain_is_looked_at_as_a_whole() {
     assert!(blog.read("blog/post-3/index.html").contains("/blog/moved/"));
     unpublish(&blog, &id).await;
     whole(&mut blog, "an old address leads to it").await;
+    let back = published::publish_item(&blog.env.pool, &id).await;
+    back.unwrap();
+    whole(&mut blog, "and again").await;
     let alt = "UPDATE media SET alt = 'Another' WHERE id = ?";
     blog.env.sql(alt, &"a".repeat(64)).await;
     whole(&mut blog, "a picture").await;

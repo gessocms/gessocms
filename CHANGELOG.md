@@ -365,7 +365,7 @@ There is no release yet. This is what the first one will contain.
 - With a full disk visitors keep the published site, also after a restart, and
   the editor comes back once there is space.
 - Lists on the page of an item can show the items next to it.
-- A new or corrected post is online in about the same time however many posts
+- A post is online, corrected or offline in about the same time however many posts
   there are, because a publish reads and writes only the pages that show it. After
   a restart visitors get the site at once, and Gesso compares the files
   afterwards. What ended while the server was off is taken offline first.

@@ -608,6 +608,13 @@ impl Store {
         Ok(rows.into_iter().collect())
     }
 
+    /// Whether an old address leads to one of these paths.
+    pub(super) async fn is_led_to(&mut self, paths: &[&String]) -> Result<bool, PublishError> {
+        let sql = "SELECT source FROM moved
+             WHERE leads IN (SELECT value FROM json_each(?1)) LIMIT 1";
+        Ok(!self.words(sql, text(&paths)?).await?.is_empty())
+    }
+
     /// What the pages need from elsewhere, each once, without these pages.
     pub(super) async fn outside(
         &mut self,
