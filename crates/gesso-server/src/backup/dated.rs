@@ -37,7 +37,7 @@ pub(super) async fn write(
         // Two within one second.
         tokio::time::sleep(Duration::from_millis(100)).await;
     };
-    super::write_backup(config, &written, include_key).await?;
+    super::write_backup(config, &written, include_key, true).await?;
     let mut night = Night {
         written,
         removed: Vec::new(),

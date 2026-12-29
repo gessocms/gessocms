@@ -14,6 +14,11 @@ export interface Backup {
   withKey?: boolean;
   /** The server made it by itself. */
   nightly?: boolean;
+  /** The pictures and files are not in it. */
+  databaseOnly?: boolean;
+  /** Pictures and files that belong to it and are not on this server any more, and the names of the first. */
+  lost: number;
+  lostNames: string[];
 }
 
 const ID = /^gesso-\d+(-key|-nightly)?$/;
@@ -24,8 +29,10 @@ export interface Nightly {
   /** Whoever runs the server does not want them. */
   held: boolean;
   problem: 'space' | 'failed' | null;
-  /** What all of them take on the disk. */
-  bytes: number;
+  /** What all of them take on the disk. `null` where the server cannot tell. */
+  bytes: number | null;
+  /** The newest one lacks the pictures. */
+  withoutPictures: boolean;
 }
 
 export interface RestoreHelp {
@@ -49,6 +56,10 @@ export interface VerifyReport {
   createdAt: number;
   files: number;
   bytes: number;
+  /** Missing or damaged. The rest can be put in place. */
+  lost: number;
+  lostNames: string[];
+  databaseOnly: boolean;
 }
 
 export function isBackup(v: unknown): v is Backup {
@@ -60,7 +71,9 @@ export function isBackup(v: unknown): v is Backup {
     typeof v.createdAt === 'number' &&
     typeof v.bytes === 'number' &&
     Number.isFinite(v.bytes) &&
-    v.bytes >= 0
+    v.bytes >= 0 &&
+    typeof v.lost === 'number' &&
+    Array.isArray(v.lostNames)
   );
 }
 
@@ -83,7 +96,9 @@ export function isVerifyReport(v: unknown): v is VerifyReport {
     v.ok === true &&
     typeof v.createdAt === 'number' &&
     typeof v.files === 'number' &&
-    typeof v.bytes === 'number'
+    typeof v.bytes === 'number' &&
+    typeof v.lost === 'number' &&
+    Array.isArray(v.lostNames)
   );
 }
 

@@ -1,9 +1,12 @@
 //! The pictures and files of the nightly backups. A file of the library never
 //! changes under its name, so all these backups share one copy, in a folder
-//! beside them: a second name for the same bytes where the disk can do that,
-//! which takes no room, and a real copy elsewhere. Each archive has a list of
-//! the files that belong to it, with their checksums. That way a night costs a
-//! copy of the database, and no gigabytes of pictures.
+//! beside them: a second name for the same bytes, which takes no room. Each
+//! archive has a list of the files that belong to it, with their checksums. That
+//! way a night costs a copy of the database, and no gigabytes of pictures.
+//!
+//! Where the library is on another disk, or the disk knows no second names, only a
+//! small library is copied. What it would take is added up before the first copy.
+//! With a larger one the backup holds the database alone, and says so.
 //!
 //! What was deleted in the library stays here until the last backup that lists
 //! it is gone.
@@ -14,7 +17,7 @@ use super::{
     MEDIA_PREFIX,
 };
 use crate::datadir::{create_private_file, sync_dir};
-use sha2::{Digest, Sha256};
+use std::cell::Cell;
 use std::cmp::Ordering;
 use std::fs::{self, File, Metadata};
 use std::io::{self, BufRead, BufReader, BufWriter, ErrorKind, Read, Write};
@@ -98,8 +101,9 @@ fn take_list(archive: &Path, to: &Path) -> Result<bool, BackupError> {
     Ok(false)
 }
 
-/// How much belongs to `archive` beside it, without reading all of it.
-pub(super) fn beside(archive: &Path) -> Option<Beside> {
+/// What the first entry of an archive says. `None` when the manifest is not the
+/// first: the backups that people make have it at the end.
+pub(super) fn head(archive: &Path) -> Option<Head> {
     let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(File::open(archive).ok()?));
     let mut first = tar.entries().ok()?.next()?.ok()?;
     if first.path().ok()?.as_ref() != Path::new(MANIFEST_NAME) {
@@ -107,18 +111,38 @@ pub(super) fn beside(archive: &Path) -> Option<Beside> {
     }
     let mut text = Vec::new();
     first.by_ref().take(1 << 20).read_to_end(&mut text).ok()?;
-    serde_json::from_slice::<Manifest>(&text).ok()?.beside
+    let read: Manifest = serde_json::from_slice(&text).ok()?;
+    Some(Head {
+        beside: read.beside.unwrap_or_default(),
+        database_only: read.database_only,
+    })
+}
+
+pub(super) struct Head {
+    /// How much belongs to it beside it.
+    pub beside: Beside,
+    pub database_only: bool,
 }
 
 // ------------------------------------------------------------ into the shelf
 
+/// Gives a file a second name.
+pub(super) type Link = fn(&Path, &Path) -> io::Result<()>;
+
 /// Puts what is new in a library on the shelf, and writes the list of all of it.
 pub(super) struct Shelving<'a> {
-    pub media: &'a Path,
-    pub shelf: &'a Path,
+    media: &'a Path,
+    shelf: &'a Path,
     /// The disk keeps this much for everybody else.
-    pub reserve: u64,
-    pub watch: &'a Watch,
+    reserve: u64,
+    /// The most that copies may take in all, where the pictures cannot be shared.
+    copies: u64,
+    link: Link,
+    watch: &'a Watch,
+    /// The disk does not share them. Found out with the first one.
+    apart: Cell<bool>,
+    /// It was added up what copies would take.
+    counted: Cell<bool>,
 }
 
 /// What the backup before this one listed. A file that is still on the shelf as
@@ -152,7 +176,26 @@ impl Before {
     }
 }
 
-impl Shelving<'_> {
+impl<'a> Shelving<'a> {
+    pub fn new(
+        media: &'a Path,
+        shelf: &'a Path,
+        (reserve, copies): (u64, u64),
+        link: Link,
+        watch: &'a Watch,
+    ) -> Self {
+        Self {
+            media,
+            shelf,
+            reserve,
+            copies,
+            link,
+            watch,
+            apart: Cell::new(false),
+            counted: Cell::new(false),
+        }
+    }
+
     /// `previous` is an archive whose list saves reading what is known.
     /// `scratch` is a name for a file that this may write.
     pub fn run(
@@ -234,6 +277,9 @@ impl Shelving<'_> {
         let known = before.find(&path);
         match (&known, fs::symlink_metadata(&there)) {
             (Some(kept), Ok(meta)) if meta.is_file() && meta.len() == kept.size => {
+                if copied(&meta) && !self.apart.get() {
+                    self.share_again(kept, &there)?;
+                }
                 return Ok(known);
             }
             // Not what it was: take it from the library once more.
@@ -258,18 +304,71 @@ impl Shelving<'_> {
         }))
     }
 
+    /// The site came here with a tool that made two files of one. The library has
+    /// the same bytes: `there` becomes a second name for them again.
+    fn share_again(&self, kept: &Kept, there: &Path) -> Result<(), BackupError> {
+        let part = RemoveOnDrop(there.with_extension("part"));
+        let _ = fs::remove_file(&part.0);
+        match (self.link)(&self.media.join(&kept.path), &part.0) {
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+            Err(_) => {
+                self.apart.set(true);
+                return Ok(());
+            }
+            Ok(()) => {}
+        }
+        let hashed = hash(self.watch.over(File::open(&part.0)?))?;
+        if hashed.size == kept.size && hex(&hashed.hash) == kept.sha256 {
+            fs::rename(&part.0, there)?;
+        }
+        Ok(())
+    }
+
+    /// What the library has and the shelf does not, in bytes.
+    fn missing(&self, rel: &Path) -> io::Result<u64> {
+        let mut bytes = 0;
+        for entry in fs::read_dir(self.media.join(rel))? {
+            self.watch.look()?;
+            let entry = entry?;
+            let path = rel.join(entry.file_name());
+            if entry.file_name().to_string_lossy().starts_with('.') {
+                continue;
+            }
+            let kind = entry.file_type()?;
+            if kind.is_dir() {
+                bytes += self.missing(&path)?;
+            } else if kind.is_file() {
+                let size = entry.metadata()?.len();
+                let there = fs::symlink_metadata(self.shelf.join(&path));
+                if !there.is_ok_and(|there| there.len() == size) {
+                    bytes += size;
+                }
+            }
+        }
+        Ok(bytes)
+    }
+
+    /// Before the first copy: whether all of them fit.
+    fn may_copy(&self) -> io::Result<bool> {
+        let new = self.missing(Path::new(""))?;
+        let mut alone = Vec::new();
+        lone_in(self.shelf, "", &mut alone)?;
+        let there: u64 = alone.iter().map(|one| one.size).sum();
+        let free = crate::host::health::disk(self.shelf).map_or(0, |(free, _)| free);
+        Ok(there.saturating_add(new) <= self.copies && free >= new.saturating_add(self.reserve))
+    }
+
     fn put(&self, from: &Path, to: &Path) -> io::Result<()> {
-        match fs::hard_link(from, to) {
+        match (self.link)(from, to) {
             Err(e) if e.kind() == ErrorKind::NotFound => return Err(e),
             Err(_) => {}
             Ok(()) => return Ok(()),
         }
-        let source = File::open(from)?;
-        let size = source.metadata()?.len();
-        let free = crate::host::health::disk(self.shelf).map_or(u64::MAX, |(free, _)| free);
-        if free < size.saturating_add(self.reserve) {
+        self.apart.set(true);
+        if !self.counted.replace(true) && !self.may_copy()? {
             return Err(ErrorKind::StorageFull.into());
         }
+        let source = File::open(from)?;
         let part = RemoveOnDrop(to.with_extension("part"));
         let _ = fs::remove_file(&part.0);
         let mut file = create_private_file(&part.0)?;
@@ -290,6 +389,12 @@ fn only_here(meta: &Metadata) -> bool {
 #[cfg(not(unix))]
 fn only_here(_meta: &Metadata) -> bool {
     true
+}
+
+/// Whether the library cannot have the same bytes under its own name. Only where
+/// the system says so, or each night would read everything again.
+fn copied(meta: &Metadata) -> bool {
+    cfg!(unix) && only_here(meta)
 }
 
 struct Lone {
@@ -368,17 +473,68 @@ fn lone_in(shelf: &Path, rel: &str, out: &mut Vec<Lone>) -> io::Result<()> {
     Ok(())
 }
 
+/// What each of `archives` lists that is not on the shelf, or has another size.
+/// Reads no picture, and holds none of the lists in memory.
+pub(super) fn lost_of(
+    backups: &Path,
+    archives: &[PathBuf],
+) -> Result<Vec<Vec<String>>, BackupError> {
+    let shelf = backups.join(FOLDER);
+    let mut lost = vec![Vec::new(); archives.len()];
+    let (mut lists, mut scratches) = (Vec::new(), Vec::new());
+    for archive in archives {
+        let scratch = RemoveOnDrop(super::child_temp(backups, "snapshot")?);
+        let mut list = match take_list(archive, &scratch.0)? {
+            true => Some(List::open(&scratch.0)?),
+            false => None,
+        };
+        scratches.push(scratch);
+        let first = list.as_mut().and_then(Iterator::next).transpose()?;
+        lists.push((first, list));
+    }
+    // All of them at once, in their order: most files are in every list, and
+    // each is looked at only once.
+    loop {
+        let heads = lists.iter().filter_map(|(head, _)| head.as_ref());
+        let Some(next) = heads.min_by(|a, b| order(&a.path, &b.path)) else {
+            return Ok(lost);
+        };
+        let path = next.path.clone();
+        let there = fs::symlink_metadata(shelf.join(&path)).ok();
+        let size = there.filter(Metadata::is_file).map(|meta| meta.len());
+        for ((head, list), lost) in lists.iter_mut().zip(&mut lost) {
+            if head.as_ref().is_some_and(|kept| kept.path == path) {
+                if head.as_ref().map(|kept| kept.size) != size {
+                    lost.push(path.clone());
+                }
+                *head = list.as_mut().and_then(Iterator::next).transpose()?;
+            }
+        }
+    }
+}
+
+/// The file of `kept` on `shelf`, when it is what it was.
+fn good(shelf: &Path, kept: &Kept) -> Option<File> {
+    let from = shelf.join(&kept.path);
+    let meta = fs::symlink_metadata(&from).ok()?;
+    if !meta.is_file() || meta.len() != kept.size {
+        return None;
+    }
+    let now = hash(File::open(&from).ok()?).ok()?;
+    (now.size == kept.size && hex(&now.hash) == kept.sha256).then(|| File::open(&from).ok())?
+}
+
 /// Fill the library in `staging` with what belongs to `archive`, by the list that
-/// was unpacked there. Returns how many files are missing or damaged: a site
+/// was unpacked there. Returns which files are missing or damaged: a site
 /// without some pictures is better than none.
 pub(super) fn take_back(
     archive: &Path,
     staging: &Path,
     room: &mut Room,
-) -> Result<usize, BackupError> {
+) -> Result<Vec<String>, BackupError> {
     let shelf = archive.with_file_name(FOLDER);
     let list = staging.join(LIST);
-    let mut lost = 0;
+    let mut lost = Vec::new();
     for kept in List::open(&list)? {
         let kept = kept?;
         let name = archive_path_ok(Path::new(&format!("{MEDIA_PREFIX}/{}", kept.path)))?;
@@ -388,13 +544,9 @@ pub(super) fn take_back(
             )));
         }
         let from = shelf.join(&kept.path);
-        let good = fs::symlink_metadata(&from).is_ok_and(|meta| meta.is_file())
-            && File::open(&from).is_ok_and(|file| {
-                hash(file).is_ok_and(|now| now.size == kept.size && hex(&now.hash) == kept.sha256)
-            });
-        if !good {
+        if good(&shelf, &kept).is_none() {
             tracing::warn!(file = kept.path, "missing or damaged beside this backup");
-            lost += 1;
+            lost.push(kept.path);
             continue;
         }
         let to = staging.join(&name);
@@ -411,24 +563,9 @@ pub(super) fn take_back(
     Ok(lost)
 }
 
-/// What goes through, counted and with its checksum.
-struct Counted<R> {
-    from: R,
-    sum: Sha256,
-    size: u64,
-}
-
-impl<R: Read> Read for Counted<R> {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let n = self.from.read(buf)?;
-        self.sum.update(&buf[..n]);
-        self.size += n as u64;
-        Ok(n)
-    }
-}
-
 /// Write a nightly archive as one that has everything in it, for another
-/// computer. It is made while it is sent and takes no room here.
+/// computer. It is made while it is sent and takes no room here. What is missing or
+/// damaged is left out, and named in it.
 pub(super) fn write_whole(archive: &Path, to: impl Write) -> Result<(), BackupError> {
     let shelf = archive.with_file_name(FOLDER);
     let folder = archive.parent().unwrap_or(Path::new("."));
@@ -462,25 +599,23 @@ pub(super) fn write_whole(archive: &Path, to: impl Write) -> Result<(), BackupEr
     for kept in List::open(&scratch.0)? {
         let kept = kept?;
         let name = archive_path_ok(Path::new(&format!("{MEDIA_PREFIX}/{}", kept.path)))?;
-        let mut file = match File::open(shelf.join(&kept.path)) {
-            Ok(file) => Counted {
-                from: file,
-                sum: Sha256::new(),
-                size: 0,
-            },
+        let Some(file) = good(&shelf, &kept) else {
             // The backup itself has gone meanwhile, or only this file has.
-            Err(e) if !archive.exists() => return Err(e.into()),
-            Err(e) => {
-                tracing::warn!(file = kept.path, error = %e, "missing beside a nightly backup");
-                continue;
+            if !archive.exists() {
+                return Err(io::Error::from(ErrorKind::NotFound).into());
             }
+            tracing::warn!(
+                file = kept.path,
+                "missing or damaged beside a nightly backup"
+            );
+            whole.lost.push(kept.path);
+            continue;
         };
-        let size = file.from.metadata()?.len();
-        tar.append(&super::header_for(&name, size)?, &mut file)?;
+        tar.append(&super::header_for(&name, kept.size)?, file)?;
         whole.files.push(ManifestFile {
             path: name,
-            sha256: hex(&file.sum.finalize()),
-            size: file.size,
+            sha256: kept.sha256,
+            size: kept.size,
         });
     }
     let text =
@@ -491,10 +626,10 @@ pub(super) fn write_whole(archive: &Path, to: impl Write) -> Result<(), BackupEr
 }
 
 /// Write the archive itself: the manifest and the list first, so that both can be
-/// read without the database behind them.
+/// read without the database behind them. Without `beside`, the pictures are not in it.
 pub(super) fn pack(
     (database, list): (&Path, &Path),
-    beside: Beside,
+    beside: Option<Beside>,
     archive_tmp: &Path,
     watch: &Watch,
 ) -> Result<(), BackupError> {
@@ -511,7 +646,9 @@ pub(super) fn pack(
         version: super::NIGHTLY_VERSION,
         created_at: gesso_db::now_ms(),
         files,
-        beside: Some(beside),
+        beside: Some(beside.unwrap_or_default()),
+        database_only: beside.is_none(),
+        lost: Vec::new(),
     };
     let text =
         serde_json::to_vec_pretty(&manifest).map_err(|e| BackupError::Message(e.to_string()))?;

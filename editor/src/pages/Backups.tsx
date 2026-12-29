@@ -13,6 +13,7 @@ import {
   type Nightly,
   type RestoreHelp,
 } from './backupsApi';
+import { lostText } from '../auth/lacks';
 import { readable } from '../ui/time';
 import { LoadError, Problem, startAgain, useScreen } from '../ui/loaded';
 import { Skeleton } from '../ui/kit';
@@ -83,7 +84,7 @@ export function Backups() {
       {rows && rows.length > 0 && <Table caption={t('pages.Backups.recent_backups')}>
         <thead><tr><th scope="col">{t('pages.Backups.created')}</th><th scope="col">{t('pages.Backups.size')}</th><th scope="col">{t('pages.Backups.download_or_restore')}</th></tr></thead>
         <tbody>{rows.map((row) => <tr key={row.id}>
-          <td><time dateTime={new Date(row.createdAt).toISOString()}>{readable(row.createdAt)}</time> <code>{row.filename}</code>{row.withKey && <small> {t('pages.Backups.with_the_key')}</small>}{row.nightly && <small> {t('pages.Backups.made_at_night')}</small>}</td>
+          <td><time dateTime={new Date(row.createdAt).toISOString()}>{readable(row.createdAt)}</time> <code>{row.filename}</code><small> {[row.withKey && t('pages.Backups.with_the_key'), row.nightly && t('pages.Backups.made_at_night'), row.databaseOnly && t('pages.Backups.without_the_pictures')].filter(Boolean).join(', ')}</small>{row.lost > 0 && <strong class="backup-lost"> {lostText(row)}</strong>}</td>
           <td>{formatBytes(row.bytes)}</td>
           <td class="backup-acts"><a class="g-button" href={backupDownloadHref(row.id)} download={row.filename}>{t('pages.Backups.download')}</a>
             <Button disabled={busy} aria-label={t('pages.Backups.restore_the_backup_from', { created: readable(row.createdAt) })} onClick={() => setFrom(row)}>{t('pages.Backups.restore_2')}</Button></td>
@@ -120,7 +121,9 @@ export function Backups() {
           if (!archive) return;
           void run(async () => {
             const report = await verifyBackup(archive);
-            setNotice(t('pages.Backups.archive_is_valid', { files: report.files, size: formatBytes(report.bytes) }));
+            const valid = t('pages.Backups.archive_is_valid', { files: report.files, size: formatBytes(report.bytes) });
+            setNotice(report.databaseOnly ? `${valid} (${t('pages.Backups.without_the_pictures')})` : valid);
+            if (report.lost) setError(lostText(report));
           });
         }} />
       <Button disabled={busy} onClick={() => file.current?.click()}>{t('pages.Backups.choose_archive')}</Button>

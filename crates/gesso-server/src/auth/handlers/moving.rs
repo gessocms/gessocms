@@ -38,7 +38,7 @@ pub(super) async fn bring(
     *waiting = None;
     let archive = moving::receive(&state, request).await?;
     let path = archive.0.clone();
-    Ok(moving::look(&state, waiting, path, Some(archive)).await?)
+    Ok(moving::look(&state, waiting, path, archive).await?)
 }
 
 #[derive(Deserialize)]

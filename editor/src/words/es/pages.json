@@ -857,6 +857,10 @@
     "with the key",
     "con la clave"
   ],
+  "Backups.without_the_pictures": [
+    "without the pictures",
+    "sin las imágenes"
+  ],
   "Backups.working": [
     "Working…",
     "Trabajando…"
@@ -2142,13 +2146,17 @@
     "They take {size} of extra space here.",
     "Ocupan {size} más aquí."
   ],
+  "Host.nights_without_pictures": [
+    "The pictures are not in these backups. This server cannot share them with your library, and a copy of all of them would take too much room. Keep a copy of the folder “media” yourself.",
+    "Las imágenes no están en estas copias. Este servidor no puede compartirlas con tu biblioteca, y una copia de todas ocuparía demasiado espacio. Guarda tú una copia de la carpeta “media”."
+  ],
   "Host.no_answer_from_github": [
     "GitHub gave no list the last time. Gesso asks again tomorrow.",
     "GitHub no dio ninguna lista la última vez. Gesso vuelve a preguntar mañana."
   ],
   "Host.no_backup_at_all": [
-    "There is no backup of this site yet.",
-    "Aún no hay ninguna copia de este sitio."
+    "There is no backup of this site on this server.",
+    "No hay ninguna copia de este sitio en este servidor."
   ],
   "Host.no_backup_disk_full": [
     "There is no new backup, because the disk of the server is nearly full.",
@@ -2270,9 +2278,9 @@
     "Go to the backups",
     "Ir a las copias"
   ],
-  "Host.tries_every_hour": [
-    "Gesso tries again every hour.",
-    "Gesso lo intenta de nuevo cada hora."
+  "Host.tries_the_next_night": [
+    "Gesso tries again the next night.",
+    "Gesso lo intenta de nuevo la noche siguiente."
   ],
   "Host.type_it_as_it_is": [
     "Type it as it is in the settings.",
@@ -3676,19 +3684,13 @@
     "Withdraw request",
     "Retirar la solicitud"
   ],
+  "Restore.all_but_the_pictures": [
+    "The site goes back to this backup: pages, posts, people and settings. What was changed since then is gone from the site. The pictures are not in this backup: those in your library stay as they are.",
+    "El sitio vuelve a esta copia: páginas, posts, personas y ajustes. Lo que cambió desde entonces desaparece del sitio. Las imágenes no están en esta copia: las de tu biblioteca se quedan como están."
+  ],
   "Restore.everybody_signs_in_again": [
     "Everybody signs in again, with the password they had when this backup was made. Meanwhile nobody can work here.",
     "Todos vuelven a entrar, con la contraseña que tenían cuando se hizo esta copia. Mientras tanto, nadie puede trabajar aquí."
-  ],
-  "Restore.files_are_lost": [
-    {
-      "one": "One picture or file of this backup is missing or damaged on this server. The site comes back without it.",
-      "other": "{count} pictures and files of this backup are missing or damaged on this server. The site comes back without them."
-    },
-    {
-      "one": "Una imagen o un archivo de esta copia falta o está dañado en este servidor. El sitio vuelve sin él.",
-      "other": "{count} imágenes y archivos de esta copia faltan o están dañados en este servidor. El sitio vuelve sin ellos."
-    }
   ],
   "Restore.first_the_site_as_it_is": [
     "Before that, Gesso makes a backup of the site as it is now. You find it in this list if you want to go back.",

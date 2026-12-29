@@ -23,13 +23,14 @@ You need not set up anything: in the night after a day with changes, Gesso makes
 
 - **When.** Shortly after 4 o'clock, on the clock of the site. If the computer is off then, five minutes after Gesso starts the next time. When nothing changed, there is no new one. Views alone are no change.
 - **How many.** The last seven, and one for each of the four weeks before.
-- **How much space.** Little: a picture is on the disk once, however many backups it is in. Only the database is copied each time. Together they take at most a tenth of the disk, but the last two always stay.
-- **When the disk gets full.** The oldest go first, to leave room for your site. The newest never goes. When there is no room for a new one, **Home** says so, and Gesso tries again every hour. It also says so when changes have been in no backup for a week.
+- **How much space.** Little on most computers: a picture is on the disk once, however many backups it is in. Only the database is copied each time. Together, with the pictures that only they still have, they take at most a tenth of the disk, but the last two always stay.
+- **When the pictures are on another disk.** Then, and on a disk that cannot give a file two names, such as a memory stick, the pictures would have to be copied. Gesso does that only while all of them take less than 1 GB and a tenth of the disk. With a larger library, **the pictures are not in these backups**. The list and the screen say so. Keep a copy of the folder `media` yourself. Such a backup brings back pages, posts, people and settings, and leaves the pictures as they are.
+- **When the disk gets full.** The oldest go first, to leave room for your site. The newest never goes. When there is no room for a new one, **Home** says so, and Gesso tries again the next night. On Windows, Gesso does not know how full the disk is: there only the number of backups is limited, and a night without room is noticed when writing fails. It also says so when changes have been in no backup for a week.
 - **Not wanted?** Switch off **Make a backup in the night after a day with changes** in **Settings → Backups**. Those that are there stay until you delete them. For a whole server, there is `GESSO_NO_NIGHTLY_BACKUPS=1`.
 
 They are on the same disk as your site. If the disk breaks or the computer is lost, both are gone. So get one from the list now and then and keep it elsewhere, or let the scheduler do it as below. The key is not in them.
 
-A picture that you delete stays in the backups that have it, until the last of them has gone.
+A picture that you delete stays in the backups that have it, until the last of them has gone. If many large files were deleted, the older backups go sooner, to keep to the limit.
 
 ## To another computer, with a scheduler
 
@@ -72,7 +73,7 @@ docker compose -f deploy/docker-compose.yml cp gesso:/data/backups ./
 1. **Open Settings, then Backups, and choose Restore… beside a backup**
    **Restore from a file…** takes one from your computer. Gesso shows what is in it before anything changes.
 2. **Choose Restore the whole site**
-   Only an owner can do this, with their password or passkey. The whole site goes back: what was changed since the backup is gone from it, also what others did meanwhile. First Gesso makes a backup of the site as it is now. It is in the same list, so you can go back. If visitors wrote messages since the backup, the question says how many go. From then on nothing can be saved: whoever tries reads that a backup is being put in place, and everything that was saved before is in that backup.
+   Only an owner can do this, with their password or passkey. The whole site goes back: what was changed since the backup is gone from it, also what others did meanwhile. First Gesso makes a backup of the site as it is now, without the pictures if the one that you restore has none, as they stay. It is in the same list, so you can go back. If visitors wrote messages since the backup, the question says how many go. From then on nothing can be saved: whoever tries reads that a backup is being put in place, and everything that was saved before is in that backup.
 3. **Sign in again**
    Gesso starts again, which can take some minutes on a large site. Until then nobody can work, and visitors may see an error for a moment. Everybody signs in with the password they had when the backup was made.
 
@@ -131,7 +132,7 @@ Only Gesso reads a backup. For all pages, posts and pictures as Markdown and JSO
 - **`the backup is damaged or incomplete`** Nothing was changed. Copy the file from the other computer again. If that does not help, take the one before, or one from `backups` in the data folder.
 - **`the disk that holds … is full`** There is no new backup, and nothing was changed. Meanwhile a backup needs room for a second copy of the database in the data folder, and for itself where it is written.
 - **`the pictures of a nightly backup are kept in the folder files beside it`** Somebody copied one of these files from `backups` without the folder `files`. Choose **Download** in the list instead, which puts all of it into one file, or copy the whole folder `backups`.
-- **It says that pictures are missing.** They are in the backup by name, but not on the disk any more. Everything else comes back.
+- **It says that pictures are missing or damaged, and names them.** They belong to the backup, but are not on the disk any more, or not as they were. Everything else comes back. A backup that you download without them names them too, when you verify or restore it. Look for them in another backup.
 - **You restored the wrong one.** In the browser: the backup that Gesso made just before is in the list. After a command: what was there is in `pre-restore-<date>` in the data folder.
 - **The file is too large for the web server in front.** Raise its limit for `/api/editor/backups/restore/file`, or copy the file to the server and use the command.
 - **It says that whoever runs this server has closed it to changes.** They used [`gesso switch`](@/run/close.md), and only they open it again.
@@ -183,6 +184,6 @@ Restore also reads backups made with an older version; the database is upgraded 
 
 The database is not a substitute for the media folder. Rows without files are broken images.
 
-A nightly backup is a small archive of the database and a list. The pictures are in `backups/files`, one of each. Where the file system can do that, they are hard links to those in `media/`, which take no space until the picture is deleted. Otherwise they are copies. To copy these backups with a tool such as `rsync`, take the whole folder `backups`, with `files` in it.
+A nightly backup is a small archive of the database and a list. The pictures are in `backups/files`, one of each. Where the file system can do that, they are hard links to those in `media/`, which take no space until the picture is deleted. Otherwise a small library is copied, and a large one is left out. To copy these backups with a tool such as `rsync`, take the whole folder `backups`, with `files` in it. When you move the whole data folder, `rsync -H` keeps the links. Without them the pictures are there twice until the next nightly backup, which links them again.
 
 The editor keeps the newest 20 backups that people make there. `GESSO_BACKUPS_KEEP` changes that number. **Settings → Backups** lists these and those of the night, and `gesso backup --keep` counts only those made with `--dir`, so neither removes a file of the other. Those of the night are counted apart.

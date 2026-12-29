@@ -85,8 +85,9 @@ pub struct Restored {
     pub database_bytes: u64,
     /// `None` when media was left as it was.
     pub media: Option<Media>,
-    /// Pictures and files that were not found beside a nightly backup.
-    pub lost: usize,
+    /// Pictures and files that belong to it and are missing or damaged, by
+    /// their path in the library.
+    pub lost: Vec<String>,
     /// Folders that hold the replaced data. Empty when there was none.
     pub previous: Vec<PathBuf>,
 }
@@ -185,10 +186,13 @@ fn describe(r: &Restored) -> String {
         text.push_str(&format!(", {} media file{s}, {}", m.files, size(m.bytes)));
     }
     text.push(')');
-    if r.lost > 0 {
+    if !r.lost.is_empty() {
+        let first = r.lost.iter().take(10).map(String::as_str);
+        let first = first.collect::<Vec<_>>().join(", ");
+        let more = if r.lost.len() > 10 { " and more" } else { "" };
         text.push_str(&format!(
-            ". {} of its pictures and files are missing or damaged",
-            r.lost
+            ". {} of its pictures and files are missing or damaged: {first}{more}",
+            r.lost.len()
         ));
     }
     text
@@ -291,11 +295,11 @@ pub(crate) struct Staged {
     pub dir: PathBuf,
     /// When the backup was made. `None` for a plain database copy.
     pub created_at: Option<i64>,
-    /// `None` when the archive says nothing about media.
+    /// `None` when the archive has the database alone.
     pub media: Option<Media>,
-    /// Pictures and files that belong to a nightly backup and are not beside
-    /// it any more.
-    pub lost: usize,
+    /// Pictures and files that belong to it and are missing or damaged, by
+    /// their path in the library.
+    pub lost: Vec<String>,
     cleanup: Cleanup,
 }
 
@@ -322,14 +326,19 @@ async fn stage(
     datadir::restrict_dir(&incoming)?;
     let cleanup = Cleanup(vec![incoming.clone()]);
 
-    let mut lost = 0;
+    let mut lost = Vec::new();
+    let mut with_media = kind == Kind::Archive;
     let created_at = match kind {
         Kind::Archive => {
             lost = super::unpack(archive, &incoming, Room::on(&incoming, limit))?;
-            let report = super::report_staging(&incoming)?;
+            let report = super::report_staging(&incoming, Vec::new())?;
             fs::remove_file(incoming.join(MANIFEST_NAME))?;
-            // A backup without media means a site without media.
-            fs::create_dir_all(incoming.join(MEDIA_PREFIX))?;
+            with_media = !report.database_only;
+            // A site without media has a backup without media. One that left
+            // them out leaves those here alone.
+            if with_media {
+                fs::create_dir_all(incoming.join(MEDIA_PREFIX))?;
+            }
             drop_damaged_key(&incoming.join(KEY_FILE))?;
             Some(report.created_at)
         }
@@ -346,9 +355,9 @@ async fn stage(
                 "cannot prepare the database in this backup: {e}. Nothing was changed"
             ))
         })?;
-    let media = match kind {
-        Kind::Archive => Some(measure(&incoming.join(MEDIA_PREFIX))?),
-        Kind::Database => None,
+    let media = match with_media {
+        true => Some(measure(&incoming.join(MEDIA_PREFIX))?),
+        false => None,
     };
     Ok(Staged {
         dir: incoming,

@@ -14,7 +14,7 @@ use super::routes::require_owner;
 use super::unfinished::Unfinished;
 use super::{
     backups_dir, copy_database, list_stored, on_full, shelf, BackupError, Left, StoredBackup,
-    Watch, NIGHTLY,
+    Watch, LAST_HERE, NIGHTLY,
 };
 use crate::alarm::Alarm;
 use crate::auth::{AuthUser, Proof};
@@ -50,10 +50,8 @@ const DAY_MS: i64 = 24 * HOUR_MS;
 const QUIET_HOUR: &str = "04";
 /// A start has enough to do.
 const AFTER_START_MS: i64 = 5 * MINUTE_MS;
-/// Clocks are set by less than this.
+/// Clocks are set by less than this. What is dated further ahead says nothing.
 const CLOCK_MS: i64 = 5 * MINUTE_MS;
-/// After one that did not work out.
-const AGAIN_MS: i64 = HOUR_MS;
 /// People signed in and nothing says that they changed something: one a week is
 /// enough for what is not noticed, see [`changed_at`].
 const LOOSELY_MS: i64 = 7 * DAY_MS;
@@ -63,6 +61,10 @@ const OLD_MS: i64 = 7 * DAY_MS;
 /// The newest ones stay, and of the time before them the last of each week.
 const NEWEST: usize = 7;
 const WEEKS: usize = 4;
+
+/// Pictures that cannot be shared with the library are copied as long as all of
+/// them take less than this. A large library is not copied by itself.
+const COPIES: u64 = 1 << 30;
 
 /// Tables with nothing in them that anybody would want back: who is signed in,
 /// what was sent, counted or read. A new table counts as work until it is here.
@@ -106,6 +108,8 @@ struct Known {
     problem: Option<Problem>,
     /// What all of them take on the disk.
     bytes: u64,
+    /// The newest one has the database alone.
+    without_pictures: bool,
 }
 
 async fn known(pool: &SqlitePool) -> Result<Known, DbError> {
@@ -147,16 +151,27 @@ fn quiet_after(at: i64, zone: &Zone, spread: u32) -> i64 {
         .unwrap_or(at + DAY_MS)
 }
 
-/// Those of `made` that go, the newest first in and out. What is dated after `now`
-/// was made while the clock was ahead, and never takes the place of a real one.
-fn too_many(made: &[StoredBackup], now: i64) -> Vec<&StoredBackup> {
-    let mut listed: Vec<&StoredBackup> = made.iter().collect();
-    listed.sort_by_key(|one| one.created_at > now + CLOCK_MS);
+/// The nightly ones in `dir`, [`in_order`].
+fn stored(dir: &Path, now: i64) -> Result<Vec<StoredBackup>, BackupError> {
+    let mut made = list_stored(dir)?;
+    made.retain(|one| one.nightly);
+    Ok(in_order(made, now))
+}
+
+/// The newest first, as `made` is. What is dated after `now` was made while the
+/// clock was ahead, and comes last: it never takes the place of a real one.
+fn in_order(mut made: Vec<StoredBackup>, now: i64) -> Vec<StoredBackup> {
+    made.sort_by_key(|one| one.created_at > now + CLOCK_MS);
+    made
+}
+
+/// Those of `listed` that go, in the order of [`stored`].
+fn too_many(listed: &[StoredBackup]) -> Vec<&StoredBackup> {
     let week = |one: &StoredBackup| one.created_at.div_euclid(7 * DAY_MS);
-    let mut weeks: Vec<i64> = listed.iter().take(NEWEST).map(|one| week(one)).collect();
+    let mut weeks: Vec<i64> = listed.iter().take(NEWEST).map(&week).collect();
     let recent = weeks.len();
     listed
-        .into_iter()
+        .iter()
         .skip(NEWEST)
         .filter(|one| {
             let its = week(one);
@@ -179,25 +194,24 @@ fn share(total: u64) -> u64 {
     total / 10
 }
 
-fn stored(dir: &Path) -> Result<Vec<StoredBackup>, BackupError> {
-    let mut made = list_stored(dir)?;
-    made.retain(|one| one.nightly);
-    Ok(made)
-}
-
 fn paths(dir: &Path, made: &[StoredBackup]) -> Vec<PathBuf> {
     made.iter().map(|one| dir.join(&one.filename)).collect()
 }
 
 /// Remove `old`, and the pictures that only it still had.
-fn remove(dir: &Path, old: &StoredBackup) -> Result<(), BackupError> {
+/// Returns what the shelf takes now.
+fn remove(dir: &Path, old: &StoredBackup) -> Result<u64, BackupError> {
     match fs::remove_file(dir.join(&old.filename)) {
         Err(e) if e.kind() != ErrorKind::NotFound => return Err(e.into()),
         _ => {}
     }
     tracing::info!(backup = old.id, "removed an old nightly backup");
-    shelf::sweep(dir, &paths(dir, &stored(dir)?))?;
-    Ok(())
+    clear(dir)
+}
+
+/// Take from the shelf what no backup lists.
+fn clear(dir: &Path) -> Result<u64, BackupError> {
+    shelf::sweep(dir, &paths(dir, &stored(dir, i64::MAX - CLOCK_MS)?))
 }
 
 /// What the disk with `dir` has free. Where the system does not say, whoever
@@ -208,14 +222,14 @@ fn free(dir: &Path) -> u64 {
 
 /// Remove the oldest while less than `need` is `free`, except for the newest.
 /// Whether there is so much now.
-fn make_room(dir: &Path, need: u64, free: impl Fn() -> u64) -> Result<bool, BackupError> {
+fn make_room(dir: &Path, need: u64, now: i64, free: impl Fn() -> u64) -> Result<bool, BackupError> {
     loop {
         if free() >= need {
             return Ok(true);
         }
-        let made = stored(dir)?;
+        let made = stored(dir, now)?;
         match made.last() {
-            Some(oldest) if made.len() > 1 => remove(dir, oldest)?,
+            Some(oldest) if made.len() > 1 => drop(remove(dir, oldest)?),
             _ => return Ok(false),
         }
     }
@@ -239,10 +253,27 @@ struct Made {
     /// What is in it was here at this time.
     began: i64,
     bytes: u64,
+    without_pictures: bool,
+}
+
+/// The most that copies of pictures may take. Nothing where the system does not say
+/// how large the disk is.
+fn copies(total: Option<u64>) -> u64 {
+    total.map_or(0, |total| share(total).min(COPIES))
+}
+
+async fn make(config: &Config) -> Result<Made, BackupError> {
+    make_with(config, None, |from, to| fs::hard_link(from, to)).await
 }
 
 /// Write one, and remove those that are too many. Dropping this stops the work.
-async fn make(config: &Config) -> Result<Made, BackupError> {
+/// `most` is for copies of pictures, instead of [`copies`], where `link` does not
+/// work.
+async fn make_with(
+    config: &Config,
+    most: Option<u64>,
+    link: shelf::Link,
+) -> Result<Made, BackupError> {
     let database = config.database();
     let db_file = database
         .file()
@@ -251,7 +282,9 @@ async fn make(config: &Config) -> Result<Made, BackupError> {
     super::restore::refuse_if_interrupted(&config.data_dir)?;
     let dir = backups_dir(config);
     crate::datadir::create_private(&dir)?;
-    let total = health::disk(&dir).map_or(u64::MAX, |(_, total)| total);
+    let disk = health::disk(&dir).map(|(_, total)| total);
+    let most = most.unwrap_or_else(|| copies(disk));
+    let total = disk.unwrap_or(u64::MAX);
     let spare = reserve(total);
     let size: u64 = crate::datadir::database_files(&db_file)
         .iter()
@@ -264,8 +297,12 @@ async fn make(config: &Config) -> Result<Made, BackupError> {
     let need = size.saturating_mul(2).saturating_add(spare);
     let (room_in, folder) = (dir.clone(), db_file.parent().map(Path::to_path_buf));
     let roomy = tokio::task::spawn_blocking(move || {
+        if free(&room_in) < need {
+            // One that was cut short can have left something.
+            clear(&room_in)?;
+        }
         let elsewhere = folder.is_none_or(|folder| free(&folder) >= need);
-        Ok::<_, BackupError>(make_room(&room_in, need, || free(&room_in))? && elsewhere)
+        Ok::<_, BackupError>(make_room(&room_in, need, began, || free(&room_in))? && elsewhere)
     });
     if !roomy.await.map_err(|_| worker())?? {
         return Err(no_space());
@@ -283,59 +320,82 @@ async fn make(config: &Config) -> Result<Made, BackupError> {
     let left = Left::default();
     let watch = Watch::new(&left, true);
     let made_id = id.clone();
-    let bytes = tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         let _unfinished = (beside_db, beside_out);
-        let before = stored(&dir)?;
-        let shelving = shelf::Shelving {
-            media: &media,
-            shelf: &dir.join(shelf::FOLDER),
-            reserve: spare,
-            watch: &watch,
+        let folder = dir.join(shelf::FOLDER);
+        // The archive is still to come.
+        let spare = spare.saturating_add(size);
+        let work = || {
+            let shelving = shelf::Shelving::new(&media, &folder, (spare, most), link, &watch);
+            let before = stored(&dir, began)?;
+            // The last one that knows the pictures saves reading them.
+            let newest = paths(&dir, &before)
+                .into_iter()
+                .find(|one| shelf::head(one).is_some_and(|head| !head.database_only));
+            let beside = match shelving.run(newest.as_deref(), &scratch, &list) {
+                // The words are worth more than no backup at all.
+                Err(error) if is_space(&error) => {
+                    clear(&dir)?;
+                    let _ = fs::remove_file(&list);
+                    crate::datadir::create_private_file(&list)?;
+                    None
+                }
+                beside => Some(beside?),
+            };
+            shelf::pack((&copy, &list), beside, &archive_tmp, &watch)?;
+            super::put_beside_others(&archive_tmp, &out)?;
+            Ok::<_, BackupError>(beside.is_none())
         };
-        let newest = before.first().map(|one| dir.join(&one.filename));
-        let beside = shelving.run(newest.as_deref(), &scratch, &list)?;
-        shelf::pack((&copy, &list), beside, &archive_tmp, &watch)?;
-        super::put_beside_others(&archive_tmp, &out)?;
-        tidy(&dir, &made_id, began, share(total))
+        let without_pictures = work().inspect_err(|_| {
+            if let Err(error) = clear(&dir) {
+                tracing::warn!(%error, "could not remove what an unfinished backup left");
+            }
+        })?;
+        Ok(Made {
+            bytes: tidy(&dir, &made_id, began, share(total))?,
+            id: made_id,
+            began,
+            without_pictures,
+        })
     })
     .await
-    .map_err(|_| worker())??;
-    Ok(Made { id, began, bytes })
+    .map_err(|_| worker())?
 }
 
 fn worker() -> BackupError {
     BackupError::Message("backup worker failed".into())
 }
 
-/// The new one is there: old ones go. Returns what the others take in all. That
-/// some could not be removed does not make the new one worse.
+/// The new one is there: old ones go. Returns what the others take in all, with
+/// the pictures that only they have. That some could not be removed does not make
+/// the new one worse.
 fn tidy(dir: &Path, new: &str, now: i64, share: u64) -> Result<u64, BackupError> {
-    let mut made = stored(dir)?;
-    let mut gone: Vec<String> = too_many(&made, now)
-        .iter()
-        .map(|one| one.id.clone())
-        .collect();
-    made.retain(|one| !gone.contains(&one.id));
-    let mut all: u64 = made.iter().map(|one| one.bytes).sum();
-    // Two always stay: the last one can have what somebody wants to undo.
-    while all > share && made.len() > 2 {
-        let Some(oldest) = made.pop() else { break };
-        all -= oldest.bytes;
-        gone.push(oldest.id);
-    }
-    for id in gone.iter().filter(|id| *id != new) {
-        let file = dir.join(format!("{id}{}", super::ARCHIVE_SUFFIX));
-        if let Err(error) = fs::remove_file(file) {
-            tracing::warn!(%error, backup = id, "could not remove an old nightly backup");
+    for one in too_many(&stored(dir, now)?) {
+        if one.id != new {
+            let _ = fs::remove_file(dir.join(&one.filename)).inspect_err(
+                |error| tracing::warn!(%error, backup = one.id, "could not remove an old nightly backup"),
+            );
         }
     }
-    let made = stored(dir)?;
-    let archives: u64 = made.iter().map(|one| one.bytes).sum();
-    let alone = shelf::sweep(dir, &paths(dir, &made)).unwrap_or_else(|error| {
+    let mut alone = clear(dir).unwrap_or_else(|error| {
         tracing::warn!(%error, "could not look for pictures that no backup needs any more");
         0
     });
-    Ok(archives + alone)
+    loop {
+        let made = stored(dir, now)?;
+        let all = alone + made.iter().map(|one| one.bytes).sum::<u64>();
+        // Two always stay: the last one can have what somebody wants to undo.
+        let Some(oldest) = made.last().filter(|_| all > share && made.len() > 2) else {
+            return Ok(all);
+        };
+        alone = match remove(dir, oldest) {
+            Ok(alone) => alone,
+            Err(error) => {
+                tracing::warn!(%error, backup = oldest.id, "could not remove an old nightly backup");
+                return Ok(all);
+            }
+        };
+    }
 }
 
 // ------------------------------------------------------------------- the worker
@@ -362,11 +422,17 @@ pub(crate) async fn run(state: AppState) {
 }
 
 /// The last change that is known: `noted` while this process runs, and of pages
-/// and entries also what another program wrote.
-async fn changed_at(pool: &SqlitePool, noted: &AtomicI64) -> Result<Option<i64>, DbError> {
-    let entry = meta::newest_entry(pool).await?;
-    let noted = Some(noted.load(Ordering::Relaxed)).filter(|at| *at > 0);
-    Ok(entry.max(noted))
+/// and entries also what another program wrote. A date that is still to come would
+/// be a new change every night.
+async fn changed_at(
+    pool: &SqlitePool,
+    noted: &AtomicI64,
+    now: i64,
+) -> Result<Option<i64>, DbError> {
+    let latest = now + CLOCK_MS;
+    let entry = meta::newest_entry(pool, latest).await?;
+    let noted = noted.load(Ordering::Relaxed);
+    Ok(entry.max(Some(noted).filter(|at| (1..=latest).contains(at))))
 }
 
 /// Make one when it is time. Returns when to look again.
@@ -381,7 +447,7 @@ async fn once(state: &AppState, now: i64, noted: &Arc<AtomicI64>) -> Result<Opti
     let covered = covered(pool, now).await?;
     let open = |at: i64| covered.is_none_or(|covered| at > covered);
     next.since = next.since.map(|at| at.min(now)).filter(|at| open(*at));
-    if next.since.is_none() && changed_at(pool, noted).await?.is_some_and(open) {
+    if next.since.is_none() && changed_at(pool, noted, now).await?.is_some_and(open) {
         next.since = Some(now);
     }
     if next.since.is_none() {
@@ -404,10 +470,15 @@ async fn once(state: &AppState, now: i64, noted: &Arc<AtomicI64>) -> Result<Opti
         return Ok(None);
     };
     let (zone, spread) = clock(pool).await?;
-    let mut due = quiet_after(from, &zone, spread).max(state.started_at * 1000 + AFTER_START_MS);
+    let mut due = quiet_after(from, &zone, spread);
     // Further ahead than this, the clock has been set back since.
-    if let Some(tried) = next.tried.filter(|tried| *tried <= now + CLOCK_MS) {
-        due = due.max(tried + AGAIN_MS);
+    let known = |at: &i64| *at <= now + CLOCK_MS;
+    if let Some(started) = Some(state.started_at * 1000).filter(known) {
+        due = due.max(started + AFTER_START_MS);
+    }
+    // What stood in the way is rarely gone in an hour, and trying is work.
+    if let Some(tried) = next.tried.filter(known) {
+        due = due.max(quiet_after(tried, &zone, spread));
     }
     if due > now {
         return Ok(Some(due));
@@ -434,14 +505,19 @@ async fn make_now(state: &AppState, mut known: Known, now: i64) -> Result<(), Db
     match make(&state.config).await {
         Ok(made) => {
             tracing::info!(backup = made.id, "made the nightly backup");
+            if made.without_pictures && !known.without_pictures {
+                tracing::warn!("the pictures are not in the nightly backups: the library shares no disk with them, and a copy would take too much room");
+            }
             let known = Known {
                 bytes: made.bytes,
+                without_pictures: made.without_pictures,
                 ..Known::default()
             };
             let text = serde_json::to_string(&known)?;
             let began = made.began.to_string();
             let mut tx = gesso_db::begin_immediate(&state.pool).await?;
             meta::set(&mut *tx, LAST_BACKUP, Some(&began)).await?;
+            meta::set(&mut *tx, LAST_HERE, Some(&made.id)).await?;
             meta::set(&mut *tx, KEY, Some(&text)).await?;
             audit::record(&mut *tx, "backup.create", None, None, None, Some(&made.id)).await?;
             tx.commit().await?;
@@ -478,7 +554,7 @@ async fn keep_free(state: &AppState) {
     let freed = tokio::task::spawn_blocking(move || {
         let _slot = slot;
         let total = health::disk(&dir).map_or(0, |(_, total)| total);
-        make_room(&dir, reserve(total), || free(&dir))
+        make_room(&dir, reserve(total), now_ms(), || free(&dir))
     });
     if let Ok(Err(error)) = freed.await {
         tracing::warn!(%error, "could not make room on a disk that is nearly full");
@@ -502,14 +578,34 @@ pub(crate) async fn notice(state: &AppState) -> Result<Option<Notice>, DbError> 
     }
     let now = now_ms();
     let known = known(&state.pool).await?;
+    let off = meta::get(&state.pool, OFF).await?.is_some();
+    // Nothing is tried any more. That work is in no backup is still true.
+    let problem = known.problem.filter(|_| !off);
     let old = known.since.is_some_and(|at| now - at > OLD_MS);
-    if known.problem.is_none() && !old {
+    if problem.is_none() && !old {
         return Ok(None);
     }
     Ok(Some(Notice {
-        problem: known.problem,
-        last_at: covered(&state.pool, now).await?,
+        problem,
+        last_at: last_there(state, now).await?,
     }))
+}
+
+/// When the last backup was made that can still be there: whether one that was
+/// written elsewhere is, nobody here knows.
+async fn last_there(state: &AppState, now: i64) -> Result<Option<i64>, DbError> {
+    let last = covered(&state.pool, now).await?;
+    let Some(here) = meta::get(&state.pool, LAST_HERE).await? else {
+        return Ok(last);
+    };
+    let dir = backups_dir(&state.config);
+    let left = tokio::task::spawn_blocking(move || list_stored(&dir)).await;
+    let left = left.ok().and_then(Result::ok).unwrap_or_default();
+    if left.iter().any(|one| one.id == here) {
+        return Ok(last);
+    }
+    let left = left.iter().map(|one| one.created_at);
+    Ok(left.filter(|at| *at <= now + CLOCK_MS).max())
 }
 
 /// Since when something waits for the next one, where they are made by themselves.
@@ -528,8 +624,15 @@ pub(super) struct Nightly {
     /// Whoever runs the server does not want them.
     held: bool,
     problem: Option<Problem>,
-    /// What all of them take on the disk.
-    bytes: u64,
+    /// What all of them take on the disk. `None` where the system does not say
+    /// which pictures the library has as well.
+    bytes: Option<u64>,
+    /// The newest one has the database alone.
+    pub(super) without_pictures: bool,
+}
+
+fn shown(bytes: u64, shared: bool) -> Option<u64> {
+    (shared || bytes == 0).then_some(bytes)
 }
 
 pub(super) async fn told(state: &AppState) -> Result<Nightly, DbError> {
@@ -539,7 +642,8 @@ pub(super) async fn told(state: &AppState) -> Result<Nightly, DbError> {
         on: !held && meta::get(&state.pool, OFF).await?.is_none(),
         held,
         problem: known.problem,
-        bytes: known.bytes,
+        bytes: shown(known.bytes, cfg!(unix)),
+        without_pictures: known.without_pictures,
     })
 }
 
@@ -578,6 +682,12 @@ async fn switch(
         .map_err(DbError::from)?;
     if was_off == wanted.on {
         meta::set(&mut *tx, OFF, (!wanted.on).then_some("1")).await?;
+        // What went wrong before is over, and whoever wants them again need not
+        // wait another night.
+        let mut known = known(&state.pool).await?;
+        (known.problem, known.tried) = (None, None);
+        let text = serde_json::to_string(&known).map_err(DbError::from)?;
+        meta::set(&mut *tx, KEY, Some(&text)).await?;
         let (actor, ip) = (Some(user.0.user_id.as_str()), ip.to_string());
         let detail = if wanted.on { "on" } else { "off" };
         audit::record(
@@ -615,6 +725,7 @@ async fn delete(
         let mut tx = user.begin(&state.pool).await?;
         let mut known = known(&state.pool).await?;
         known.bytes = 0;
+        known.without_pictures = false;
         // Nothing here holds the site any more.
         known.since = Some(now_ms());
         let text = serde_json::to_string(&known).map_err(DbError::from)?;
@@ -625,7 +736,7 @@ async fn delete(
         let dir = backups_dir(&state.config);
         let gone = tokio::task::spawn_blocking(move || {
             let _slot = slot;
-            for one in stored(&dir)? {
+            for one in stored(&dir, now_ms())? {
                 fs::remove_file(dir.join(&one.filename))?;
             }
             shelf::sweep(&dir, &[])
