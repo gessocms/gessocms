@@ -34,6 +34,8 @@ export function wayBack(browser: Browser, bin: string) {
     const first = (await panel.locator('.panel-effect').innerText()).split('.')[0];
     await button(panel, 'Publish').click();
     await says(editor, 'Live');
+    // The bar says so a moment before the panel is gone, which would take the first click.
+    await panel.waitFor({ state: 'detached' });
     const before = await headline(site);
 
     // Nothing new to look at, so a change goes online with one press.
