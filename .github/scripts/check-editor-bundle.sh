@@ -566,8 +566,9 @@ declare -A ON_DEMAND=(
   # Loaded only by whoever opens that screen.
   ["${DIST}/assets/sites.js"]="${SITES_BUDGET_BYTES:-10624}"
   # What an owner lets in from other services: frames to place, and hosts for scripts.
-  # Loaded only by whoever opens that screen.
-  ["${DIST}/assets/outside.js"]="${OUTSIDE_BUDGET_BYTES:-4160}"
+  # Loaded only by whoever opens that screen. 64 bytes more: the repairs after the review of
+  # wave 7 changed this screen on two branches, and together they are 23 bytes over.
+  ["${DIST}/assets/outside.js"]="${OUTSIDE_BUDGET_BYTES:-4224}"
   # Explains a request that cannot be answered, a full list, and what the app has already.
   # Names the tools of an app in the language of the editor, with what translates the answers of the server (1.1 KB).
   # Its shared files grew a little.
