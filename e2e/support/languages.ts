@@ -59,7 +59,7 @@ export function offerLanguage(browser: Browser, bin: string): Promise<Record<str
       await page.goto(`${base}/editor/`);
       await page.getByLabel('Contraseña', { exact: true }).waitFor();
       const [first, none] = [await spoken(page), await offers.allInnerTexts()];
-      await context.addCookies([{ name: 'gesso_language', value: 'en', url: `${base}/editor/` }]);
+      await context.addCookies([{ name: 'gesso_language', value: 'en', domain: new URL(base).hostname, path: '/editor' }]);
       await page.reload();
       await page.getByRole('button', { name: 'Continuar en español' }).waitFor();
       const before = await spoken(page);

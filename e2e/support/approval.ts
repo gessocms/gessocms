@@ -111,7 +111,7 @@ export function askForAnEnd(browser: Browser, bin: string): Promise<Record<strin
       await owner.goto(`${base}/editor/`);
       await owner.locator('main').getByText(`Take "${post.title}" offline on a day`).first().click();
       const request = owner.getByRole('dialog', { name: `Take "${post.title}" offline on a day` });
-      const day = await request.getByRole('cell', { name: /2099/ }).isVisible();
+      const day = await request.getByRole('cell', { name: /2099/ }).waitFor().then(() => true);
       await button(request, 'Approve and apply').click();
       await request.getByText('Approved', { exact: true }).waitFor();
       const after = await planned();
