@@ -179,7 +179,8 @@ declare -A ON_DEMAND=(
   # saving, about 30 KB), which a browser loads once.
   # The content workspace, one entry a screen: the collections and the way to a new one,
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (0.9 KB).
-  ["${DIST}/assets/collections.js"]="${COLLECTIONS_BUDGET_BYTES:-36352}"
+  # Says on the screen More when there is nothing more (0.1 KB).
+  ["${DIST}/assets/collections.js"]="${COLLECTIONS_BUDGET_BYTES:-36416}"
   # the list with its search, filters, columns, views and changes of many items, and the
   # drafts that many posts need when they go out together with what is wrong with each (0.4 KB)
   # (also in publish and imports),
@@ -588,7 +589,8 @@ declare -A ON_DEMAND=(
   # Names each city of a time zone as its people write it (0.4 KB), and the search file went to extensions.js.
   ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-15808}"
   # One's own number, hours, address and mail, for a site that is online.
-  ["${DIST}/assets/details.js"]="${DETAILS_BUDGET_BYTES:-12096}"
+  # Offers to publish the pages that wait for nothing but these details (0.3 KB).
+  ["${DIST}/assets/details.js"]="${DETAILS_BUDGET_BYTES:-12352}"
   # Passkeys, sessions, password and two-step sign-in offer to end AI apps with other sessions, and say which
   # of them wait for two-step sign-in (0.6 KB, shared).
   ["${DIST}/assets/devices.js"]="${DEVICES_BUDGET_BYTES:-5440}"

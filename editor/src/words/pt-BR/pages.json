@@ -1520,6 +1520,16 @@
     "Changing…",
     "Alterando…"
   ],
+  "Details.publish_them": [
+    {
+      "one": "Publish this page",
+      "other": "Publish these {count} pages"
+    },
+    {
+      "one": "Publicar esta página",
+      "other": "Publicar estas {count} páginas"
+    }
+  ],
   "Details.see_your_drafts": [
     "see your drafts",
     "ver seus rascunhos"

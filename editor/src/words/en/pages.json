@@ -382,6 +382,10 @@
   "Details.change_them_everywhere": "Change them everywhere",
   "Details.changed_in_the_drafts_visitors": "Changed in the drafts. Visitors read it once you publish these pages: {a}.",
   "Details.changing": "Changing…",
+  "Details.publish_them": {
+    "one": "Publish this page",
+    "other": "Publish these {count} pages"
+  },
   "Details.see_your_drafts": "see your drafts",
   "Details.they_stand_in_several_places": "They appear in several places on your site. Change one here, and every place follows.",
   "EditorAddress.copied": "Copied",

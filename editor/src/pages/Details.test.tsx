@@ -8,12 +8,15 @@ import { Details } from './Details';
 const host = document.createElement('div');
 let known: object;
 let sent: unknown[];
+let waiting: string[];
 
 beforeEach(() => {
   sent = [];
+  waiting = [];
   globalThis.__gesso!.permissions = ['publish'];
   document.body.append(host);
-  vi.stubGlobal('fetch', async (_: string, init?: RequestInit) => {
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.includes('dashboard/pages?status=changed')) return Response.json({ pages: waiting.map((id) => ({ id })), more: false });
     if (init?.method === 'POST') sent.push(JSON.parse(init.body as string));
     return Response.json(known);
   });
@@ -44,6 +47,25 @@ it('changes a detail in every place after the site went online', async () => {
   await vi.waitFor(() => expect(host.querySelector('[role=status]')).not.toBeNull());
   expect(sent).toEqual([{ facts: [{ what: 'phone', was: '0555 0100', now: '0221 555 0777' }] }]);
   expect(host.querySelector('[role=status]')!.textContent).toContain('Visitors read it once you publish');
+});
+
+it('offers to publish the pages that wait for nothing else', async () => {
+  known = { own: [{ what: 'phone', text: '0555 0100', now: '0221 555 0142' }], facts: [] };
+  waiting = ['half-written'];
+  await show();
+  await vi.waitFor(() => expect(host.querySelectorAll('input')).toHaveLength(1));
+  const phone = host.querySelector('input')!;
+  await act(() => {
+    phone.value = '0221 555 0777';
+    phone.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  });
+  const { fetch } = globalThis;
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+    if (init?.method === 'POST') waiting = ['half-written', 'home', 'contact'];
+    return fetch(url, init);
+  });
+  await act(async () => host.querySelector('form')!.requestSubmit());
+  await vi.waitFor(() => expect(host.textContent).toContain('Publish these 2 pages'));
 });
 
 it('is not there on a site without such details', async () => {

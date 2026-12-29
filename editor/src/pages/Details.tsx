@@ -2,6 +2,7 @@
 import { useState } from 'preact/hooks';
 import { request } from '../api/request';
 import { Button, Input } from '../ui/controls';
+import { can } from '../state/role';
 import { useFieldErrors } from '../ui/fieldErrors';
 import { useLoaded } from '../ui/loaded';
 import { follow } from '../ui/route';
@@ -13,12 +14,26 @@ import { t } from '../words';
 
 type Known = Pick<StartState, 'own' | 'facts'>;
 
+/** Online pages with a newer draft, as long as they are few enough to look through at once. */
+async function changedPages(): Promise<string[] | undefined> {
+  const { pages, more } = await request<{ pages: { id: string }[]; more: boolean }>('/dashboard/pages?status=changed');
+  return more ? undefined : pages.map(({ id }) => id);
+}
+
+async function publishAll(siteId: string, ids: string[], done: () => void): Promise<void> {
+  const url = './manyPages.js';
+  const { openMany }: typeof import('./ManyPages') = await (import.meta.env.DEV ? import('./ManyPages') : import(/* @vite-ignore */ url));
+  openMany({ siteId, action: 'publish', ids, done });
+}
+
 export function Details({ siteId }: { siteId: string }) {
   const path = `/sites/${encodeURIComponent(siteId)}/start/facts`;
   const { value, set } = useLoaded((signal) => request<Known>(path, { signal }), [siteId]);
   const [typed, write] = useState<Record<string, string>>({});
   const [busy, wait] = useState(false);
   const [done, finish] = useState(false);
+  /** Pages that wait for nothing but these details. */
+  const [ready, offer] = useState<string[]>([]);
   const errors = useFieldErrors();
   const all = value ? fields(value) : [];
   const textOf = (fact: (typeof all)[number]) => typed[keyOf(fact)] ?? fact.now;
@@ -32,10 +47,13 @@ export function Details({ siteId }: { siteId: string }) {
     errors.clear();
     try {
       const facts = changed.map((fact) => ({ what: fact.what, was: fact.text, now: textOf(fact).trim() }));
+      const before = await changedPages().catch(() => undefined);
       const next = await withApproval('publish', null, (headers) => request<Known>(path, { method: 'POST', headers, body: { facts } }));
       if (next) {
         set(next.value);
         write({});
+        const after = before && await changedPages().catch(() => undefined);
+        offer((after ?? []).filter((id) => ready.includes(id) || !before!.includes(id)));
         finish(true);
       }
     } catch (cause) {
@@ -63,6 +81,7 @@ export function Details({ siteId }: { siteId: string }) {
         <Button variant="primary" type="submit" disabled={busy || !changed.length}>{busy ? t('pages.Details.changing') : t('pages.Details.change_them_everywhere')}</Button>
         {errors.rest()}
         {done && <span role="status">{t('pages.Details.changed_in_the_drafts_visitors', { a: <a href={tabUrl('Overview')} onClick={follow}>{t('pages.Details.see_your_drafts')}</a> })}</span>}
+        {done && ready.length > 0 && can('publish') && <Button onClick={() => void publishAll(siteId, ready, () => { offer([]); finish(false); }).catch((cause) => errors.fail(cause))}>{t('pages.Details.publish_them', { count: ready.length })}</Button>}
       </div>
     </form>
   );
