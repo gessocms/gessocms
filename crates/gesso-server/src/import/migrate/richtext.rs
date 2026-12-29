@@ -642,6 +642,14 @@ impl Cleaner<'_> {
                         | "thead"
                         | "tr"
                 );
+                let class = e.attr("class").unwrap_or("");
+                if class.split_whitespace().any(|c| c == "wp-block-columns") {
+                    self.assets.note(
+                        NoteKind::Block,
+                        "columns",
+                        "Its columns are below each other now.",
+                    );
+                }
                 if known {
                     self.flush(f);
                 } else {
@@ -1708,6 +1716,18 @@ mod tests {
             classic("See\n\nhttps://vimeo.com/76979871\n\nand https://vimeo.com/76979871 too"),
             r#"<p>See</p><figure data-embed="https://vimeo.com/76979871"></figure><p>and https://vimeo.com/76979871 too</p>"#
         );
+    }
+
+    #[test]
+    fn columns_of_wordpress_are_named() {
+        let (out, notes) = run(
+            "<!-- wp:columns --><div class=\"wp-block-columns\"><!-- wp:column --><div class=\"wp-block-column\"><p>Left</p></div><!-- /wp:column -->\
+             <!-- wp:column --><div class=\"wp-block-column\"><p>Right</p></div><!-- /wp:column --></div><!-- /wp:columns -->",
+            true,
+        );
+        assert_eq!(out, "<p>Left</p><p>Right</p>");
+        let notes: Vec<_> = notes.iter().map(|n| (n.kind, n.name.as_str())).collect();
+        assert_eq!(notes, [(NoteKind::Block, "columns")]);
     }
 
     #[test]

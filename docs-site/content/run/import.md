@@ -32,6 +32,7 @@ You have to be an owner or an editor. If you may not publish, or the site asks f
 | A site that an AI made | Ask for finished HTML pages and pack them as above. See [Pages from an AI builder](#pages-from-an-ai-builder). |
 | Another system | There is a guide: [Move from Drupal](@/run/drupal.md), [Move from Squarespace](@/run/squarespace.md), [Move from Wix](@/run/wix.md), [Move from Contentful](@/run/contentful.md), [Move from Sanity](@/run/sanity.md), [Move from Strapi](@/run/strapi.md), [Move from Payload](@/run/payload.md) and [Move from Directus](@/run/directus.md). |
 | A spreadsheet or a script | `.csv` with the names of the columns in the first row, or `.json` with a list of objects. |
+| Another Gesso | Not the ZIP from **Download the content**: it is made for other systems, and only its texts and pictures come along. To move a whole site, [restore a backup](@/run/backup.md). |
 | A feed | Enter the address of the site or of its RSS or Atom feed under **From an address**. Feeds usually hold only the newest posts. |
 
 Files can have up to 512 MB. **Leave the old site online until the import is done.** Most exports only name the pictures, and Gesso fetches them from there.
