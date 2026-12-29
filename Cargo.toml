@@ -23,7 +23,7 @@ rust-version = "1.89"
 wasmi = { version = "2.0.6", default-features = false, features = ["std", "validate", "stable", "auto-dispatch"] }
 # Programs for its tests.
 wat = "1"
-argon2 = { version = "0.5.3", features = ["zeroize"] }
+argon2 = { version = "0.6.0", features = ["zeroize"] }
 gesso-core = { path = "crates/gesso-core" }
 gesso-db = { path = "crates/gesso-db" }
 gesso-pictures = { path = "crates/gesso-pictures" }
@@ -81,7 +81,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 png = "0.18"
 # In the tree through image already. Reads a large photo smaller.
 zune-jpeg = "0.5.19"
-quick-xml = "0.42"
+quick-xml = "0.43"
 # In the tree through sqlx already. Reads rows one after the other.
 futures-util = { version = "0.3", default-features = false }
 tokio-stream = { version = "0.1", default-features = false }
@@ -100,7 +100,7 @@ tokio-rustls = { version = "0.26", default-features = false, features = ["tls12"
 webpki-roots = "1.0"
 url = "2"
 # Only data: the rules of every time zone, about 250 KB.
-jiff-tzdb = "0.1"
+jiff-tzdb = "1.0"
 zeroize = { version = "1", features = ["alloc"] }
 blake3 = { version = "1.5", default-features = false }
 
