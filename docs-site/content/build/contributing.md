@@ -37,12 +37,11 @@ These docs are in `docs-site`. [Its README](https://github.com/gessocms/gessocms
 
 <!-- not run: the CI does all of it, in .github/workflows/ci.yml -->
 ```sh
-cargo fmt --all --check
-cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo test --workspace --locked
+scripts/check.py --plan   # only says which checks your change needs
+scripts/check.py          # runs them
 ```
 
-Editor changes also need `npm run lint`, `npm test` and `npm run build` in `editor/`. New texts of the editor go into its catalogue: run `node scripts/words.mjs` there, and [translate them](#languages-of-the-editor). Docs-only changes need `zola build` in `docs-site/`.
+[CONTRIBUTING.md](https://github.com/gessocms/gessocms/blob/main/CONTRIBUTING.md) says more about it. New texts of the editor go into its catalogue: run `node scripts/words.mjs` there, and [translate them](#languages-of-the-editor). Changes of the docs need [Zola](https://www.getzola.org/) 0.23.6.
 
 ## Languages of the editor
 

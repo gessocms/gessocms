@@ -48,6 +48,13 @@ import from wordpress | run/wordpress
 leave wix | run/wix
 start a blog | run/blog
 download gesso | run/install
+put my site online | run/internet run/hosts
+how do i put my website online | run/internet run/hosts
+connect domain | run/internet run/site-settings
+connect my domain | run/internet run/site-settings
+which browser do i need | run/install
+does it work in safari or firefox | run/install
+run without docker | run/install
 use my own domain | run/internet run/site-settings
 emails are not arriving | run/mail
 how many visitors do i have | run/statistics

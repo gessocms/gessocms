@@ -16,7 +16,7 @@ const LIGHT = new Set('all find gesso get keep leave make new page put see show 
 
 /** Several words that mean one thing. */
 const TOGETHER = [[/\b(log|sign)(ged)? ?in(to)?\b/g, 'login'], [/\b(log|sign) ?out\b/g, 'logout'], [/\b(two|2)[ -]?(factor|step)\b/g, '2fa'], [/\bgo(es|ing)? back\b/g, 'undo'],
-  [/\bgo(es|ing)? live\b/g, 'publish'], [/\bhow many (people|visitors|visits|readers)\b/g, 'visitors statistics'], [/\bopening times\b/g, 'opening hours'], [/\bgoogle analytics\b/g, 'statistics'], [/\bwho (can|may|is allowed to)\b/g, 'role'], [/\bwho (changed|edited|deleted|did|published)\b/g, 'activity'],
+  [/\b(put|get|bring) ((my|our|the|a|this) )?(web ?)?site (online|live|on the web)\b/g, 'internet'], [/\bgo(es|ing)? live\b/g, 'publish'], [/\bconnect ((my|our|the|a) )?(own )?domain\b/g, 'internet domain'], [/\bhow many (people|visitors|visits|readers)\b/g, 'visitors statistics'], [/\bopening times\b/g, 'opening hours'], [/\bgoogle analytics\b/g, 'statistics'], [/\bwho (can|may|is allowed to)\b/g, 'role'], [/\bwho (changed|edited|deleted|did|published)\b/g, 'activity'],
   [/\b(own|custom) domain\b/g, 'domain'], [/\b((can ?no|do no|does no|can'|don'|doesn')t (visitors |people |anybody |anyone )?(see|show|appear)|not (visible|showing|there yet))\b/g, 'publish see']];
 
 /** What people say, and the words that the docs use for it. */
@@ -28,7 +28,7 @@ const ALSO = Object.fromEntries(Object.entries({
   'homepage frontpage start': 'home',
   'nav navigation navbar': 'menu',
   'url slug link': 'address',
-  'domain dns hostname': 'address internet',
+  'domain dns hostname': 'internet address',
   'colour color palette': 'color design',
   'font typeface typography': 'font design',
   'logo favicon': 'logo header',
