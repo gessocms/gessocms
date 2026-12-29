@@ -1,6 +1,6 @@
 # website
 
-The website at [gessocms.com](https://gessocms.com): one page of plain HTML and CSS, in English, Portuguese (`/pt-br/`) and Spanish (`/es/`). It loads nothing from another host and counts nobody. Its only script (`src/page.ts`) moves the brush, copies the commands, closes the menu on a phone and lets the keyboard scroll what is too wide.
+The website at [gessocms.com](https://gessocms.com): one page of plain HTML and CSS, in English, Portuguese (`/pt-br/`) and Spanish (`/es/`). The files here load nothing from another host. Cloudflare adds one script to the pages that it sends, which counts visits without cookies (**Web Analytics**). The only script of our own (`src/page.ts`) moves the brush, copies the commands, closes the menu on a phone and lets the keyboard scroll what is too wide.
 
 | | |
 | --- | --- |
@@ -76,7 +76,7 @@ npm ci
 npx wrangler deploy
 ```
 
-Wrangler builds the page first. The build puts the styles into the pages, so that a phone draws them at once, and their hashes into the policy. Headers and cache rules are in `public/_headers`; unknown addresses get `404.html`. Keep **Web Analytics** off for this zone, or at least its automatic setup: it adds a script of another host to the page, which the policy refuses.
+Wrangler builds the page first. The build puts the styles into the pages, so that a phone draws them at once, and their hashes into the policy. Headers and cache rules are in `public/_headers`; unknown addresses get `404.html`. **Web Analytics** with its automatic setup counts the visits; the policy allows its script and no other from outside.
 
 ### www
 

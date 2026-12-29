@@ -34,8 +34,9 @@ test('nothing is loaded from another host', () => {
     for (const address of loaded) assert.match(address, /^\//);
   }
   const rules = readFileSync(at('dist/_headers'), 'utf8');
-  assert.doesNotMatch(rules, /https?:/);
-  assert.match(rules, /default-src 'none'; script-src 'self'; style-src 'sha256-/);
+  // Cloudflare adds its count of visits to the pages that it sends. Nobody else gets in.
+  assert.deepEqual([...new Set(all(rules, /(https?:[^\s;]*)/g))], ['https://static.cloudflareinsights.com', 'https://cloudflareinsights.com']);
+  assert.match(rules, /default-src 'none'; script-src 'self' https:\/\/static\.cloudflareinsights\.com; style-src 'sha256-/);
   assert.doesNotMatch(rules, /unsafe/);
   // The policy would refuse all of these.
   for (const html of pages) assert.doesNotMatch(html, /\sstyle="|<script>|\son\w+="/);
