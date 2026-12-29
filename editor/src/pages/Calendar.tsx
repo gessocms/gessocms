@@ -17,6 +17,7 @@ import { plainDay } from '../ui/time';
 import { useUnsaved } from '../ui/unsaved';
 import { editorHref } from './activity';
 import { viewUrl } from './views';
+import './calendar.css';
 import { t } from '../words';
 
 type Entry = { kind: string; id: string; title: string; standing: Standing };

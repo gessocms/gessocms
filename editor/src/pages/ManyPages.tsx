@@ -12,6 +12,7 @@ import { Skeleton } from '../ui/kit';
 import { LoadError, Problem } from '../ui/loaded';
 import { Menu } from '../ui/Menu';
 import { editorHref } from './activity';
+import './many-pages.css';
 import { t } from '../words';
 
 export type Deed = 'publish' | 'unpublish' | 'trash';

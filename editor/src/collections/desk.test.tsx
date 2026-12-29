@@ -97,12 +97,12 @@ describe('two people in one article', () => {
     }));
     await item.pull();
     expect(item.content.data.body).toBe('<p>One by Bea</p><p>Two</p>');
-    await vi.waitFor(() => expect(item.lost).toEqual({ version: 'v1', by: 'Bea', only: ['body'] }));
-    await item.bringBack();
+    await vi.waitFor(() => expect(item.lost).toBeDefined());
+    (item.lost!.props as unknown as { bringBack: () => void }).bringBack();
+    await vi.waitFor(() => expect(item.note).toBe('Your version is back. The other one is in the history.'));
     expect(asked).toEqual([['/api/editor/sites/s/items/i2/versions/v1/restore', expect.objectContaining({ base: 2, only: ['body'] })]]);
     expect(item.content.data.body).toBe('<p>One</p><p>Two</p>');
     expect(item.lost).toBeUndefined();
-    expect(item.note).toBe('Your version is back. The other one is in the history.');
   });
 
   it('keeps a word that was typed meanwhile, and sends it as made on the older text', async () => {

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { request, RequestError } from '../api/request';
-import { HERE, zoneName, zones, zoneText } from '../collections/zones';
+import { zoneName, zones } from '../collections/zoneList';
+import { HERE, zoneText } from '../collections/zones';
 import { DaysQuestion, unclearIn, type MidnightDates, type Unclear } from '../publish/DaysQuestion';
 import { knowZone } from '../publish/siteZone';
 import { can } from '../state/role';

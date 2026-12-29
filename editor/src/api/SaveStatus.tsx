@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { Button } from '../ui/controls';
 import type { Problem, Status } from './queue';
@@ -39,8 +40,8 @@ export interface SaveView {
   copy: () => string;
   /** What a conflict is about. */
   sides: Side[];
-  /** Who kept their own words instead of those of this person. */
-  lostTo?: string;
+  /** Somebody else kept their own words instead of those of this person. */
+  lost?: ComponentChildren;
   /** Other documents whose unsaved edits need a decision. */
   elsewhere: { href: string; name: string }[];
 }
@@ -50,26 +51,9 @@ export interface SaveActions {
   keepMine(): void;
   useTheirs(): void;
   discard(): void;
-  /** Put back what somebody else did not choose, or leave it as it is. */
-  bringBack?(): void;
-  letGo?(): void;
 }
 
 const SHOWN = 4;
-
-/** Somebody decided against the words of this person, who would not notice otherwise. */
-function NotKept({ by, act }: { by: string; act: SaveActions }) {
-  return (
-    <section class="save-panel is-note" role="alert">
-      <h2>{t('api.SaveStatus.kept_theirs', { name: by })}</h2>
-      <p>{t('api.SaveStatus.yours_is_in_history')}</p>
-      <div class="save-actions">
-        <Button variant="primary" onClick={act.bringBack}>{t('api.SaveStatus.bring_mine_back')}</Button>
-        <Button onClick={act.letGo}>{t('api.SaveStatus.use_theirs')}</Button>
-      </div>
-    </section>
-  );
-}
 
 function Attention({ problem, view, act }: { problem: Problem<unknown>; view: SaveView; act: SaveActions }) {
   const [copied, setCopied] = useState('');
@@ -207,8 +191,8 @@ export function SaveStatus({ view, act }: { view: SaveView; act: SaveActions }) 
       )}
       {!!view.here?.length && !(problem && open) && <span class="people-here" role="status">{writingHere(view.here)}</span>}
       {problem && open && <Attention key={problem.message} problem={problem} view={view} act={act} />}
-      {!problem && view.lostTo && <NotKept by={view.lostTo} act={act} />}
-      {!problem && !view.lostTo && elsewhere.length > 0 && (
+      {!problem && view.lost}
+      {!problem && !view.lost && elsewhere.length > 0 && (
         <section class="save-panel" role="alert" aria-label={t('api.SaveStatus.edits_not_saved')}>
           <h2>{t('api.SaveStatus.edits_on_another_arent_saved', { noun: view.noun })}</h2>
           <ul>

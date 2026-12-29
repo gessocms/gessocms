@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { toLocal, toUtc, zoneName } from './zones';
+import { zoneName } from './zoneList';
+import { toLocal, toUtc } from './zones';
 
 describe('moments in a time zone', () => {
   it('goes there and back, in summer and winter', () => {
