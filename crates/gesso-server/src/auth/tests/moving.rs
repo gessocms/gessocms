@@ -129,7 +129,8 @@ impl Site {
         let ask = json!({ "currentPassword": password });
         let begun = owner.post("/api/auth/two-factor/begin", ask).await;
         let codes = begun.body["secret"].as_str().unwrap().to_owned();
-        let code = totp::current_code(&codes, gesso_db::now_ms() - 30_000);
+        // The code of this moment stays good while the next half minute begins.
+        let code = totp::current_code(&codes, gesso_db::now_ms());
         let on = json!({ "code": code });
         let on = owner.post("/api/auth/two-factor/enable", on).await;
         assert_eq!(on.status, 200, "{:?}", on.body);
