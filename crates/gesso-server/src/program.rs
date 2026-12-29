@@ -10,6 +10,11 @@ use std::process::ExitCode;
 /// wait for each other, and the same page costs up to eight times the processor.
 const ANSWERING: usize = 2;
 
+/// Windows gives the first thread of a program 1 MB of stack, Linux and macOS
+/// 8 MB. So the server and every command run on a thread of their own, and
+/// where it starts it does not make a difference. Only what is used takes memory.
+const STACK: usize = 8 << 20;
+
 /// What `main.rs` of the package `gesso` runs. It is here and not there, or the compiler would make
 /// everything the server waits for once for the library and once for the command.
 pub fn main() -> ExitCode {
@@ -28,9 +33,15 @@ pub fn main() -> ExitCode {
             }
         };
     }
-    match runtime() {
-        Ok(runtime) => runtime.block_on(serve(config)),
-        Err(err) => {
+    let work = move || Ok(runtime()?.block_on(serve(config)));
+    let thread = std::thread::Builder::new()
+        .name("gesso".to_owned())
+        .stack_size(STACK);
+    match thread.spawn(work).map(std::thread::JoinHandle::join) {
+        Ok(Ok(Ok(code))) => code,
+        // What a program ends with when it panics. The message is out already.
+        Ok(Err(_)) => ExitCode::from(101),
+        Ok(Ok(Err(err))) | Err(err) => {
             tell(format_args!("gesso: {err}"));
             ExitCode::FAILURE
         }

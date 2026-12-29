@@ -726,6 +726,38 @@ async fn data_is_private_and_logs_are_plain() {
 
 /// A log that takes nothing any more, such as a file on a full disk or a pipe
 /// that nobody reads, costs its lines and nothing else.
+/// Windows gives the first thread of a program 1 MB of stack, and the server
+/// needs more in a build for tests. Here the shell takes the rest away.
+#[cfg(unix)]
+#[test]
+fn a_small_stack_as_on_windows_is_enough() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    let log = tmp.path().join("log");
+    let mut child = Command::new("sh")
+        .args(["-c", "ulimit -s 1024 && exec \"$0\" \"$@\""])
+        .args([env!("CARGO_BIN_EXE_gesso"), "--addr", "127.0.0.1:0"])
+        .args(["--data-dir", data.to_str().unwrap()])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(fs::File::create(&log).unwrap())
+        .spawn()
+        .unwrap();
+    let started = Instant::now();
+    let said = || fs::read_to_string(&log).unwrap();
+    while !said().contains(" listening on ") {
+        let ended = child.try_wait().unwrap();
+        let late = started.elapsed() > Duration::from_secs(30);
+        if ended.is_some() || late {
+            let _ = child.kill();
+            panic!("{ended:?}: {}", said());
+        }
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    child.kill().unwrap();
+    child.wait().unwrap();
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn a_log_that_cannot_be_written_does_not_stop_the_site() {
