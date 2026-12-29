@@ -97,6 +97,18 @@ it('offers whoever asked to correct it, to send it again or to leave it', async 
   await vi.waitFor(() => expect(sent).toEqual([{ action: 'leave', digest: 'd', note: '' }]));
 });
 
+it('lets whoever asked leave one of the older kinds, which cannot be sent again as it is', async () => {
+  const sent = await open({ kind: 'page.trash', status: 'declined', cameBack: true, canApprove: false, canDecline: false, note: 'Keep it' });
+  expect(button('Send it again as it is')).toBeUndefined();
+  await act(async () => button('Leave it').click());
+  await vi.waitFor(() => expect(sent).toEqual([{ action: 'leave', digest: 'd', note: '' }]));
+});
+
+it('names the values that are lost with a new kind of a field', async () => {
+  await open({ kind: 'field.update', changes: [{ path: 'type', before: 'text', after: 'number' }], look: { loss: { lost: 3, examples: [{ title: 'Soup', value: 'very big' }] } } });
+  for (const part of ['Values that would be lost: 3', 'Soup: very big', 'And 2 more.']) expect(document.body.textContent).toContain(part);
+});
+
 it('leads back to the form with all that was sent for a change at locations', async () => {
   await open({ kind: 'location.change', status: 'declined', cameBack: true, canApprove: false, canDecline: false, change: { title: 'Phone' } });
   const link = document.querySelector('.confirm-actions a')!;

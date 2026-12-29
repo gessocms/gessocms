@@ -86,5 +86,5 @@ it('asks for a reason when the address needs an approval', async () => {
   vi.stubGlobal('fetch', async () => json({ error: 'approval_required', message: 'Approval is needed.' }, 409));
   ask.mockResolvedValue(undefined);
   expect(await saveSite('s', { publicUrl: 'https://x.test' })).toBeUndefined();
-  expect(ask).toHaveBeenCalledWith(null, expect.any(Function));
+  expect(ask).toHaveBeenCalledWith(null, expect.any(Function), undefined);
 });

@@ -19,6 +19,8 @@ export interface Seen extends Partial<Look> {
   frames?: Shown[];
   /** The address of the picture that the words are for. */
   picture?: string;
+  /** Values that do not survive the new kind of a field. */
+  loss?: { lost: number; examples: { title: string; value: string }[] };
   /** Of a change for many locations. */
   change?: { act: NewChange['act']; where: ToWhom; few: string[] | null; from: string | null; until: string | null };
   field?: OfList | null;
@@ -220,7 +222,7 @@ const PLACES: Partial<Record<ChangeKind, (view: Placed) => string>> = {
 export const placeOf = (view: Placed): string | undefined => PLACES[view.kind as ChangeKind]?.(view);
 
 /** Whoever asked for it can say what becomes of it. */
-export const isBack = (view: RequestView): boolean => !!view.cameBack && !!view.change && (view.status === 'declined' || view.status === 'stale');
+export const isBack = (view: RequestView): boolean => !!view.cameBack && (view.status === 'declined' || view.status === 'stale');
 
 /** Why this person can only look, or what will happen when they approve. */
 export function requestHint(view: RequestView): string {
