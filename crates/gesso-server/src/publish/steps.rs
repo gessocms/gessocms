@@ -773,8 +773,9 @@ impl Build<'_> {
             now.staging.room.take(fs::metadata(&staged)?.len())?;
             if self.swap {
                 let listed = files.iter().chain(now.cache.packed.keys());
-                let written: Vec<PathBuf> = listed.map(|rel| now.staging.dir.join(rel)).collect();
-                out_dir::sync(&now.staging.dir, &[&written[..], &[staged]].concat())?;
+                let listed = listed.map(|rel| now.staging.dir.join(rel));
+                let written: Vec<PathBuf> = listed.chain([staged]).collect();
+                out_dir::sync(&now.staging.dir, &written)?;
                 out_dir::commit(self.root, &now.staging.dir)?;
             } else {
                 self.put_manifest(now, &staged)?;

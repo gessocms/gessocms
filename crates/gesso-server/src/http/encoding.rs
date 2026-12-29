@@ -161,12 +161,22 @@ pub(crate) async fn compress_public_api(req: Request, next: Next) -> Response {
     Response::from_parts(parts, Body::from(packed))
 }
 
+/// How far back brotli looks, as a power of two: as far as there is something.
+/// It takes a buffer of twice that, 8 MB with the usual 22, for every file and on
+/// every thread. Below 17 it would look in another way.
+fn window(bytes: usize) -> u32 {
+    // The last bytes of a window are not for use.
+    let all = (bytes.min(1 << 22) + 16).next_power_of_two();
+    all.ilog2().clamp(17, 22)
+}
+
 /// `quality` is brotli's 0 to 11; gzip uses its own scale's nearest step.
 pub(crate) fn compress(bytes: &[u8], coding: Coding, quality: u32) -> std::io::Result<Vec<u8>> {
     let mut out = Vec::with_capacity(bytes.len() / 3);
     match coding {
         Coding::Br => {
-            let mut enc = brotli::CompressorWriter::new(&mut out, 16 * 1024, quality, 22);
+            let window = window(bytes.len());
+            let mut enc = brotli::CompressorWriter::new(&mut out, 16 * 1024, quality, window);
             enc.write_all(bytes)?;
         }
         Coding::Gzip => {
@@ -198,6 +208,31 @@ pub(crate) fn unpacks_to(packed: &[u8], coding: Coding, plain: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_smaller_window_loses_nothing() {
+        for (bytes, bits) in [(0, 17), (131_056, 17), (131_057, 18), (usize::MAX, 22)] {
+            assert_eq!(window(bytes), bits, "{bytes}");
+        }
+        // The same words at both ends, as far from each other as can be.
+        let words: String = (0..9_000).map(|n| format!("{} ", n * n % 9_973)).collect();
+        let text = format!(
+            "{words}{}{words}",
+            "-".repeat(130_000 - 2 * words.len() % 130_000)
+        );
+        let packed = compress(text.as_bytes(), Coding::Br, 6).unwrap();
+        assert!(unpacks_to(&packed, Coding::Br, text.as_bytes()));
+        let mut usual = Vec::new();
+        let mut enc = brotli::CompressorWriter::new(&mut usual, 16 * 1024, 6, 22);
+        enc.write_all(text.as_bytes()).unwrap();
+        drop(enc);
+        assert!(
+            packed.len() <= usual.len(),
+            "{} {}",
+            packed.len(),
+            usual.len()
+        );
+    }
     use axum::routing::get;
     use axum::Router;
     use tower::ServiceExt;
