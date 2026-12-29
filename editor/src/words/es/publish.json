@@ -806,6 +806,10 @@
     "No new problems found",
     "No se encontraron problemas nuevos"
   ],
+  "problems.beside": [
+    "Compare with the original",
+    "Comparar con el original"
+  ],
   "problems.describe": [
     "What does it show?",
     "¿Qué muestra?"

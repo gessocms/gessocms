@@ -186,6 +186,9 @@ pub(crate) struct Count {
     pub outdated: usize,
     /// The original has other sections, or looks different.
     pub layout: bool,
+    /// Pictures, buttons and other blocks in the texts of the original that
+    /// are not in the translation.
+    pub lacking: usize,
 }
 
 impl Count {
@@ -204,10 +207,15 @@ impl Count {
         let mut out = Self::default();
         for unit in original.units() {
             out.texts += 1;
-            match state(&unit, own.say(&node, &unit.key), seen.get(&unit.key)) {
+            let said = own.say(&node, &unit.key);
+            match state(&unit, said, seen.get(&unit.key)) {
                 Worth::Missing => out.missing += 1,
                 Worth::Outdated => out.outdated += 1,
                 Worth::Done => {}
+            }
+            if let Some(said) = said.filter(|_| unit.rich) {
+                let gone = languages::lacking(&unit.text, said);
+                out.lacking += gone.map(|(_, count)| count).sum::<usize>();
             }
         }
         let blocks = matches!(original.doc, Doc::Page(_));
@@ -219,7 +227,9 @@ impl Count {
     pub(crate) fn state(self) -> Worth {
         match self {
             Self { missing: 1.., .. } => Worth::Missing,
-            Self { outdated: 1.., .. } | Self { layout: true, .. } => Worth::Outdated,
+            Self { outdated: 1.., .. } | Self { layout: true, .. } | Self { lacking: 1.., .. } => {
+                Worth::Outdated
+            }
             _ => Worth::Done,
         }
     }
@@ -230,6 +240,60 @@ fn other_layout(original: &Node, own: &Node, seen: &Seen) -> bool {
     let mut original = original.clone();
     original.id.clone_from(&own.id);
     differs(&original, own, seen)
+}
+
+/// What a translation does not have of its original: how many blocks of each
+/// kind, and how many sections and blocks of a page (`block`).
+pub(crate) struct Lacks {
+    pub original: Target,
+    pub lang: String,
+    pub blocks: BTreeMap<&'static str, usize>,
+}
+
+/// `None` for what is no translation, and for one that has everything.
+pub(crate) async fn lacks(conn: &mut SqliteConnection, own: Doc) -> Result<Option<Lacks>, DbError> {
+    let target = own.target();
+    let Some(link) = translations::get_in(conn, &target.id).await? else {
+        return Ok(None);
+    };
+    let Some(id) = &link.original else {
+        return Ok(None);
+    };
+    let original = Target {
+        id: id.clone(),
+        kind: target.kind,
+    };
+    // It is in the trash, or was never there.
+    let Some(first) = Text::read(conn, &original).await? else {
+        return Ok(None);
+    };
+    let own = Text {
+        doc: own,
+        fields: Vec::new(),
+        collection: None,
+    };
+    let node = own.doc.node();
+    let mut blocks = BTreeMap::new();
+    for unit in first.units().iter().filter(|unit| unit.rich) {
+        // A block that is not there counts as one, below.
+        let Some(said) = own.say(&node, &unit.key) else {
+            continue;
+        };
+        for (kind, count) in languages::lacking(&unit.text, said) {
+            *blocks.entry(kind).or_default() += count;
+        }
+    }
+    if matches!(first.doc, Doc::Page(_)) {
+        let gone = languages::blocks_gone(&first.doc.node(), &node);
+        if gone > 0 {
+            blocks.insert("block", gone);
+        }
+    }
+    Ok((!blocks.is_empty()).then_some(Lacks {
+        original,
+        lang: link.lang,
+        blocks,
+    }))
 }
 
 /// The language of a site that somebody names. The main one is refused where
@@ -536,6 +600,7 @@ async fn group(
             "texts": count.texts,
             "missing": count.missing,
             "outdated": count.outdated,
+            "lacking": count.lacking,
         }));
     }
     Ok(Json(json!({

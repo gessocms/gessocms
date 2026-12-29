@@ -547,7 +547,7 @@
   ],
   "NextSteps.on_the_day_that_was": [
     "On the day that was planned at the old site.",
-    "No dia que estava planejado no site antigo."
+    "No dia que estava agendado no site antigo."
   ],
   "NextSteps.online_by": [
     "{planned} online by {value}",
@@ -567,7 +567,7 @@
   ],
   "NextSteps.public_or_planned_at_the": [
     "{drafts} public or planned at the old site",
-    "{drafts} do que era público ou planejado no site antigo"
+    "{drafts} do que era público ou agendado no site antigo"
   ],
   "NextSteps.publish": [
     "Publish {page}?",
@@ -1299,7 +1299,7 @@
   ],
   "Review.publish_later_on_the_day": [
     "Publish {scheduled} later, on the day that was planned at the old site.",
-    "Publicar {scheduled} mais tarde, no dia que estava planejado no site antigo."
+    "Publicar {scheduled} mais tarde, no dia que estava agendado no site antigo."
   ],
   "Review.publish_what_was_public": [
     "Publish what was public",

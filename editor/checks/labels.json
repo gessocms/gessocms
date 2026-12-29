@@ -77,6 +77,10 @@
       "means": "Opens the list of drafts that can go into a release."
     },
     {
+      "label": "Add from the original",
+      "means": "Brings the pictures, buttons and other blocks over that only the original has."
+    },
+    {
       "label": "Add it",
       "means": "Adds what was just described."
     },
@@ -269,6 +273,10 @@
       "means": "Suggests again what somebody has just discarded."
     },
     {
+      "label": "Bring mine back",
+      "means": "Puts back what this person wrote after somebody else kept their own version of the same text."
+    },
+    {
       "label": "Bring this look back",
       "means": "Use an earlier menu, header, footer and colors again."
     },
@@ -335,6 +343,10 @@
     {
       "label": "Change where it leads",
       "means": "Opens the address of a button."
+    },
+    {
+      "label": "Changed after its review",
+      "means": "Heads the review of a draft that is not as it was when somebody looked at it."
     },
     {
       "label": "Changes not published",
@@ -451,6 +463,10 @@
     {
       "label": "API keys",
       "means": "The list of these keys, in Settings."
+    },
+    {
+      "label": "kept their own version",
+      "means": "Says whose words stand there after two people changed the same."
     },
     {
       "label": "Other sites",
@@ -1633,6 +1649,10 @@
       "means": "A field where visitors find pages of the site."
     },
     {
+      "label": "Search file",
+      "means": "Heads the choice to put all titles and texts in one file for a program."
+    },
+    {
       "label": "Section",
       "means": "A band across the page that holds other blocks."
     },
@@ -1787,6 +1807,10 @@
     {
       "label": "Start with",
       "means": "What a new page begins with: nothing, an article, a landing page or a template of the site."
+    },
+    {
+      "label": "Start with the original",
+      "means": "Puts the text of the original with all its blocks into a translation that is empty."
     },
     {
       "label": "Statistics",

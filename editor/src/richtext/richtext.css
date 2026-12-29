@@ -19,7 +19,7 @@
 
 /* A paragraph that somebody else writes in. The name stands in the gap above it. */
 .rt-text .rt-writer { position: relative; box-shadow: -3px 0 0 -1px var(--accent); }
-.rt-text .rt-writer::before { content: attr(data-writer); position: absolute; z-index: 1; inset-block-end: 100%; inset-inline-end: 0; padding: 0 6px; border-radius: 6px; color: var(--page); background: var(--accent); font: 500 .6875rem/1.5 var(--font-ui, sans-serif); pointer-events: none; }
+.rt-text .rt-writer::before { content: attr(data-writer); position: absolute; z-index: 1; inset-block-end: 100%; inset-inline-end: 0; padding: 0 6px; border-radius: 6px; color: var(--on-ink); background: var(--accent); font: 500 .6875rem/1.5 var(--font-ui, sans-serif); pointer-events: none; }
 
 /* Tools */
 .rt-top { container-type: inline-size; border-bottom: 1px solid var(--line); }

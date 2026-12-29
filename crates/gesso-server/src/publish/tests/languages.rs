@@ -1207,3 +1207,104 @@ async fn every_page_needs_its_own_approval_and_the_header_too() {
     let ok = |at: usize| went["results"][at]["ok"] == true;
     assert!(ok(0) && !ok(1), "{went}");
 }
+
+/// A post whose translation forgot the gallery and the button was called
+/// translated, and went online without a word.
+#[tokio::test]
+async fn whoever_publishes_a_translation_hears_which_blocks_it_does_not_have() {
+    let paper = Paper::new().await;
+    paper.speak(json!(["pt-BR"])).await;
+    let picture = |nr: &str| {
+        let src = nr.repeat(64);
+        format!("<li><figure><img src=\"/media/{src}.jpg\" alt=\"\"></figure></li>")
+    };
+    let body = format!(
+        "<p>On Saturday.</p><ul data-gallery=\"2\">{}{}</ul><p data-button=\"filled\"><a href=\"/\">Come along</a></p>",
+        picture("a"),
+        picture("b")
+    );
+    let item = json!({ "data": { "title": "A walk", "body": body }, "slug": "walk" });
+    let path = format!("/collections/{}/items", paper.posts);
+    let post = paper.owner.post(&path, item).await.expect(201).json();
+    let post = format!("/items/{}", post["id"].as_str().unwrap());
+
+    let path = format!("{post}/languages/pt-BR");
+    let texts =
+        json!({ "title": { "text": "Um passeio" }, "body": { "text": "<p>No sábado.</p>" } });
+    let made = paper.owner.post(&path, json!({ "texts": texts })).await;
+    let made = made.expect(201).json();
+    let own = format!("/items/{}", made["own"]["id"].as_str().unwrap());
+
+    let missing = |checks: &Value| -> Vec<String> {
+        let found = checks["findings"].as_array().unwrap().iter();
+        let found = found.filter(|f| f["code"] == "translation_lacks");
+        let message = |f: &Value| f["message"].as_str().unwrap().to_owned();
+        found.map(message).collect()
+    };
+    let checks = paper.owner.get(&format!("{own}/checks")).await;
+    let checks = checks.expect(200).json();
+    assert_eq!(
+        missing(&checks),
+        [
+            "Buttons that only the original has: 1.",
+            "Galleries that only the original has: 1.",
+            "Pictures that only the original has: 2.",
+        ]
+    );
+    assert_eq!(checks["atOnce"], json!(false));
+    let found = checks["findings"].as_array().unwrap().iter();
+    let beside = found.filter_map(|f| f.get("translation")).next().unwrap();
+    let id = post.rsplit('/').next().unwrap();
+    assert_eq!(
+        *beside,
+        json!({ "lang": "pt-BR", "kind": "item", "id": id })
+    );
+    let list = format!("/sites/s/languages/pt-BR?of={}", paper.posts);
+    let state = |list: Value| {
+        let rows = list["rows"].as_array().unwrap().iter();
+        let row = rows.into_iter().find(|row| row["id"] == *id).unwrap();
+        (row["state"].clone(), row["lacking"].clone())
+    };
+    let rows = paper.owner.get(&list).await.expect(200).json();
+    assert_eq!(state(rows), (json!("outdated"), json!(4)));
+
+    // With everything in it, there is nothing to say.
+    let whole = body.replace("On Saturday", "No sábado");
+    let next =
+        json!({ "revision": made["own"]["revision"], "texts": { "body": { "text": whole } } });
+    paper.owner.put(&path, next).await.expect(200);
+    let checks = paper.owner.get(&format!("{own}/checks")).await;
+    assert_eq!(missing(&checks.expect(200).json()), Vec::<String>::new());
+    let rows = paper.owner.get(&list).await.expect(200).json();
+    assert_eq!(state(rows), (json!("done"), json!(0)));
+}
+
+/// The same for a page whose original has a new block.
+#[tokio::test]
+async fn whoever_publishes_a_translated_page_hears_of_a_new_block() {
+    let paper = Paper::translated().await;
+    let group = format!("/pages/{}/languages", paper.about);
+    let group = paper.owner.get(&group).await.expect(200).json();
+    let own = group["languages"][1]["own"]["id"].as_str().unwrap();
+    let own = format!("/pages/{own}/checks");
+    let codes = |checks: Value| -> Vec<Value> {
+        let found = checks["findings"].as_array().unwrap().iter();
+        let found = found.filter(|f| f["code"] == "translation_lacks");
+        found.map(|f| f["message"].clone()).collect()
+    };
+    let before = paper.owner.get(&own).await.expect(200).json();
+    assert_eq!(codes(before), Vec::<Value>::new());
+    let add = json!([{ "op": "insert", "parent": paper.about, "index": 1,
+        "node": text("01J0000000000000000000000X", "New") }]);
+    let path = format!("/sites/s/pages/{}/changes", paper.about);
+    let body = json!({ "keep": true, "patch": add });
+    paper.owner.post(&path, body).await.expect(201);
+    let after = paper.owner.get(&own).await.expect(200).json();
+    let said = json!("Sections and blocks that only the original has: 1.");
+    assert_eq!(codes(after.clone()), [said]);
+    // Visitors do not see the block now either, and that is no reason to be
+    // silent.
+    let known = |f: &Value| f["code"] == "translation_lacks" && f["known"] == true;
+    assert!(!after["findings"].as_array().unwrap().iter().any(known));
+    assert_eq!(after["atOnce"], false);
+}

@@ -57,4 +57,18 @@ describe('the colours of the editor', () => {
     for (const [text, under] of pairs) expect(contrast(of(text), of(under)), `${text} on ${under}`).toBeGreaterThanOrEqual(4.5);
     expect(contrast(of('focus'), of('surface'))).toBeGreaterThanOrEqual(3);
   });
+
+  it('can be read in both looks wherever one rule names the words and what is behind them', () => {
+    const fixed = new Map(Array.from(tokens.split('.rt--full')[0].matchAll(/--([\w-]+):\s*(#\w+)\s*;/g), ([, name, colour]) => [name, [colour, colour]]));
+    const known = new Map([...fixed, ...colours]);
+    const poor = files.flatMap(({ file, css }) => Array.from(css.matchAll(/([^{}]+)\{([^{}]*)\}/g), ([, rule, body]) => {
+      const [, text] = /(?:^|[;\s])color:\s*var\(--([\w-]+)\)/.exec(body) ?? [];
+      const [, under] = /background(?:-color)?:\s*var\(--([\w-]+)\)/.exec(body) ?? [];
+      if (!known.has(text) || !known.has(under)) return [];
+      // A sign without words needs less.
+      const enough = rule.trim() === '.plus' ? 3 : 4.5;
+      return ['light', 'dark'].filter((_, at) => contrast(known.get(text)[at], known.get(under)[at]) < enough).map((look) => `${file}: ${rule.trim()} in the ${look} look`);
+    }).flat());
+    expect(poor).toEqual([]);
+  });
 });

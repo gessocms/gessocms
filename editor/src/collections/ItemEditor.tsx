@@ -4,7 +4,7 @@ import { request, RequestError } from '../api/request';
 import type { Status } from '../api/queue';
 import { SaveStatus } from '../api/SaveStatus';
 import { whoIsAt } from '../api/whereabouts';
-import { isReady, lookAgain, type ApprovalState } from '../pages/Approval';
+import { isReady, lookAgain, mayGoAnyway, type ApprovalState } from '../pages/Approval';
 import { begin } from '../publish/begin';
 import { checksOf, type Checks } from '../publish/checks';
 import { follows } from '../publish/plan';
@@ -433,6 +433,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const clean = !waits(standing);
   const schedules = !item.gone && publisher && ready && !clean;
   const sends = !item.gone && !(publisher && ready) && !deciding && approval?.can_submit && !clean;
+  const anyway = publisher && !!approval && mayGoAnyway(approval);
   const look = () => show({ what: 'publish' });
   // The time comes for the text that was planned, and there is a newer one.
   const behind = plan?.current === false || !!standing.olderPlan;
@@ -450,6 +451,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
   const main = item.gone ? null
     : publisher && ready ? clean ? null : { label: busy ? t('publish.checking') : due ? t('publish.schedule') : t('publish.button'), run: () => void publish(), off: false }
     : deciding ? Bar ? null : { label: t('pages.review.look'), run: decide, off: false }
+    : sends && anyway ? { label: t('publish.button'), run: look, off: false }
     : sends ? { label: t('pages.review.send'), run: () => void send(), off: busy }
     : approval && approval.status !== 'unenrolled' && !clean ? { label: STATE[approval.status], run: look, off: false }
     : null;
@@ -502,10 +504,11 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
     if (/[?&](comment|review)=/.test(location.search)) stay(itemUrl(item.id));
   }
 
-  const others = fields.filter((f) => f !== bigTitle);
-  const wide = others.filter((f) => isWide(f.type) || (f.type === 'json' && f.key === 'parts'));
-  const beside = wide.length ? others.filter((f) => !wide.includes(f)) : [];
-  const middle = wide.length ? wide : others;
+  const others = item.people.filter(({ you }) => !you);
+  const rest = fields.filter((f) => f !== bigTitle);
+  const wide = rest.filter((f) => isWide(f.type) || (f.type === 'json' && f.key === 'parts'));
+  const beside = wide.length ? rest.filter((f) => !wide.includes(f)) : [];
+  const middle = wide.length ? wide : rest;
   const control = (f: (typeof fields)[number]) => {
     // Its groups decide what a location offers, so whoever works there cannot change them.
     const grouped = collection.chain === 'locations' && (f.key === 'groups' || f.key === 'region') && !everywhere();
@@ -546,8 +549,8 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
           {!item.untouched && (
             <SaveStatus
               view={{
-                noun: one, status: namedStatus(queue.status, fields), offline: item.offline, editable: !readOnly, people: item.people.filter(({ you }) => !you), note: item.note,
-                waiting: queue.waiting.length, copy: () => item.copy(), sides: item.sides(),
+                noun: one, status: namedStatus(queue.status, fields), offline: item.offline, editable: !readOnly, people: others, note: item.note,
+                waiting: queue.waiting.length, copy: () => item.copy(), sides: item.sides(), lost: item.lost,
                 elsewhere: stuck(item.id).map(({ page, name }) => ({ href: itemUrl(page), name: name || t('collections.ItemEditor.untitled') })),
               }}
               act={{
@@ -568,6 +571,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
           )}
           {!item.fresh && (
             <Menu variant="ghost" aria-label={t('collections.ItemEditor.more_for_this', { one })} label={<Icon path={MORE} size={18} />}>
+              {others.length > 0 && <p class="menu-title narrow-only">{t('api.SaveStatus.also_here', { names: others.map(({ name }) => name).join(', ') })}</p>}
               {(can('comment') || talks.length > 0) && <button type="button" class="narrow-only" onClick={() => show({ what: 'comments' })}>{t('collections.ItemEditor.comments')}{talks.length > 0 && <small>{talks.length}</small>}</button>}
               {visible && <a href={visible} target="_blank" rel="noopener">{t('pages.entry.view')}</a>}
               {doc.live && !clean && <button type="button" onClick={() => show({ what: 'publish', start: 'changes' })}>{t('publish.others.own')}</button>}
@@ -600,6 +604,7 @@ function Desk({ siteId, item }: { siteId: string; item: OpenItem }) {
             )}
             {sends && plan?.status !== 'pending' && (
               <Menu variant="primary" aria-label={t('collections.ItemEditor.more_ways_to_send')} title={t('collections.ItemEditor.more_ways_to_send')} label={<Icon path={EXPAND} />}>
+                {anyway && <button type="button" disabled={busy} onClick={() => void send()}><Icon path={EYE} /> {t('pages.review.send')}</button>}
                 <button type="button" onClick={() => void askNote()}><Icon path={COMMENT} /> {t('collections.ItemEditor.send_with_a_note')}</button>
               </Menu>
             )}

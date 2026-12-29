@@ -1,6 +1,7 @@
 {
   "SaveStatus.also_here": "Also here: {names}",
   "SaveStatus.and_more": "And {value} more.",
+  "SaveStatus.bring_mine_back": "Bring mine back",
   "SaveStatus.copied": "Copied",
   "SaveStatus.copy_mine": "Copy mine",
   "SaveStatus.couldnt_copy": "Couldn’t copy",
@@ -11,6 +12,7 @@
   "SaveStatus.edits_on_another_arent_saved": "Edits on another {noun} aren’t saved",
   "SaveStatus.fixed_by_head_office": "Fixed by head office",
   "SaveStatus.keep_mine": "Keep mine",
+  "SaveStatus.kept_theirs": "{name} kept their own version",
   "SaveStatus.loading_the_saved": "Loading the saved {noun}…",
   "SaveStatus.needs_attention": "Needs attention",
   "SaveStatus.not_saved_will_retry": "Not saved, will retry",
@@ -31,6 +33,7 @@
   "SaveStatus.your_edits_are_kept_on_2": "Your edits are kept on this device. Select to try again now.",
   "SaveStatus.your_edits_are_older_than": "Your edits are older than the changes Gesso can compare them with, so nothing was overwritten.",
   "SaveStatus.yours": "Yours",
+  "SaveStatus.yours_is_in_history": "You both changed the same text. What you wrote is in the history, and you can have it back.",
   "answers.and": "{first} and {last}",
   "answers.files": {
     "one": "{count} file",
@@ -95,6 +98,7 @@
   "saves.s_changes_loaded": "{name}’s changes loaded",
   "saves.this_block_is_full_move": "This block is full. Move part of the text to another block.",
   "saves.youre_signed_out_sign_in": "You’re signed out. Sign in again to keep editing.",
+  "saves.yours_is_back": "Your version is back. The other one is in the history.",
   "upload.cancelled": "Cancelled",
   "upload.the_connection_was_lost_check": "The connection was lost. Check it and try again.",
   "whereabouts.are_writing_here": "{names} are writing here",

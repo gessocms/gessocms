@@ -16,7 +16,8 @@
 .g-dialog::backdrop { background: var(--scrim); }
 .g-dialog__header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: 10px 10px 10px var(--space-4); border-bottom: 1px solid var(--line); }
 .g-dialog .g-dialog__title { margin: 0; font-size: var(--text-lead); }
-.g-dialog__body { padding: var(--space-4); overflow: auto; }
+/* What is only heard is placed in here, so that it cannot make the dialog itself longer. */
+.g-dialog__body { position: relative; padding: var(--space-4); overflow: auto; }
 .g-table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); }
 .g-table { width: 100%; border-collapse: collapse; text-align: left; }
 .g-table th, .g-table td { padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); vertical-align: top; }
@@ -25,6 +26,8 @@
 :root :is(input, select, textarea)[aria-invalid=true] { border-color: var(--bad); }
 .field-error { display: block; color: var(--bad); font-size: var(--text-caption); font-weight: normal; line-height: var(--leading-body); overflow-wrap: anywhere; }
 .field-error:focus { outline: none; }
+/* Clear of the ring around the field, which is where the cursor is when this appears. */
+:root :is(input, select, textarea, label) + .field-error { margin-top: var(--space-2); }
 .g-button--danger:enabled:hover { background: var(--bad-wash); }
 @media (max-width: 600px) {
   .g-input, .g-select { font-size: var(--text-lead); }
@@ -38,6 +41,7 @@
 .view-toggle button[aria-pressed=true] { background: var(--wash); color: var(--ink); font-weight: var(--medium); }
 .state { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-caption); font-weight: var(--medium); background: var(--wash); color: var(--muted); border-radius: 16px; padding: 4px 10px; white-space: nowrap; }
 .state::before { content: ''; flex: none; border-radius: 50%; width: 6px; height: 6px; background: currentColor; }
+@media (max-width: 19em) { .state { white-space: normal; } }
 .state.published, .state.accepted { background: var(--good-wash); color: var(--good); }
 .state.scheduled { background: var(--plan-wash); color: var(--plan); white-space: normal; }
 .state.changed, .state.pending { background: var(--warn-wash); color: var(--warn); }

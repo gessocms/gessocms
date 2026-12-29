@@ -11,6 +11,7 @@
 # assets/publish.js, loaded when publishing needs a decision, and assets/changes.js,
 # loaded from there to show what the draft changes;
 # assets/saves.js, loaded before a page opens (undo, saving, presence);
+# assets/lost.js, loaded when changes of somebody else came in, to say whose words were kept;
 # assets/review.js, loaded to read what an app suggests;
 # assets/reviewBar.js, loaded to decide about the draft of a colleague;
 # assets/release.js, loaded for the address of a release, and assets/later.js, loaded when
@@ -142,6 +143,8 @@ INDEX="${DIST}/index.html"
 # code from other services were in one program: each came with a budget for itself, and they share files, so
 # together most weighed 0.1 to 1.3 KB more than any of them allowed. Each budget is now less than 90 bytes
 # above what the file weighs, which is the next step of 64 with some bytes for the names of the build.
+# Then the shared files got what names a lost change, the space around a problem at a field, and choices that
+# keep their place with large letters (about 0.1 KB in 29 of them, without a line of its own below).
 declare -A ON_DEMAND=(
   # Who asks, what changes in one line, where it leads, the note and the buttons, below the text.
   # About 2.5 KB of its own; the rest is shared with the panel that publishes and the history,
@@ -152,7 +155,7 @@ declare -A ON_DEMAND=(
   # Says who was asked and by when, and asks again (1.2 KB).
   # Says of a list that it shows the items next to the one on the page (0.1 KB).
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (0.9 KB).
-  ["${DIST}/assets/reviewBar.js"]="${REVIEW_BAR_BUDGET_BYTES:-39232}"
+  ["${DIST}/assets/reviewBar.js"]="${REVIEW_BAR_BUDGET_BYTES:-39424}"
   # Profile, five invite roles, and the ways into e-mail choices and two-step sign-in. The language of the
   # editor (0.4 KB).
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.3 KB).
@@ -171,12 +174,12 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/assist.js"]="${ASSIST_BUDGET_BYTES:-5312}"
   # Shares the names of screens, with the one for other sites.
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (0.9 KB).
-  ["${DIST}/assets/content.js"]="${CONTENT_BUDGET_BYTES:-32768}"
+  ["${DIST}/assets/content.js"]="${CONTENT_BUDGET_BYTES:-32896}"
   # Each of these counts what the content screens share (rows, fields, pickers and
   # saving, about 30 KB), which a browser loads once.
   # The content workspace, one entry a screen: the collections and the way to a new one,
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (0.9 KB).
-  ["${DIST}/assets/collections.js"]="${COLLECTIONS_BUDGET_BYTES:-36288}"
+  ["${DIST}/assets/collections.js"]="${COLLECTIONS_BUDGET_BYTES:-36352}"
   # the list with its search, filters, columns, views and changes of many items, and the
   # drafts that many posts need when they go out together with what is wrong with each (0.4 KB)
   # (also in publish and imports),
@@ -187,7 +190,8 @@ declare -A ON_DEMAND=(
   # Knows the types that belong to locations, and shares its dialog for many entries with their list (1.4 KB).
   # Says which of many entries are still those of the example (0.2 KB).
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (1.1 KB).
-  ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-58240}"
+  # Names each city of a time zone as its people write it, from a list of its own that these screens share (0.4 KB).
+  ["${DIST}/assets/items.js"]="${ITEMS_BUDGET_BYTES:-58816}"
   # writing an item, with every kind of field, sorting pictures, alt text, a publication
   # date, saving, comments with names to pick, who is here, the schedule beside Publish, and
   # the way to a preview link (0.3 KB), to the review of a colleague (0.3 KB) and to the help of the AI (0.3 KB).
@@ -202,7 +206,9 @@ declare -A ON_DEMAND=(
   # Ends a change for many that keeps an old price, from the panel for publishing (0.1 KB, shared).
   # Shares the names of screens, with the one for other sites.
   # Joins the paragraphs of two people, asks where both wrote in one, says who writes in which field, offers the own name as author and names edits after a plan (2.5 KB, half of it shared).
-  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-63168}"
+  # Brings back what somebody else decided against, ends a review by publishing for an owner, keeps its bar readable on a phone (0.5 KB),
+  # and names each city of a time zone as its people write it (0.4 KB, shared).
+  ["${DIST}/assets/item.js"]="${ITEM_BUDGET_BYTES:-64192}"
   # its history with the changed words marked, preview, comments and trash when their button is pressed,
   # with the plan that a trip to the trash ends (2.3 KB: dates in the zone of the site),
   # and what goes back to live with the date it goes back to (0.7 KB),
@@ -216,7 +222,7 @@ declare -A ON_DEMAND=(
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.1 KB).
   # Says of a list that it shows the items next to the one on the page (0.1 KB).
   # Shows paragraphs that were not chosen, and what is new since the last look at a review (1.7 KB, half of it shared).
-  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-47744}"
+  ["${DIST}/assets/itemPanels.js"]="${ITEM_PANELS_BUDGET_BYTES:-47872}"
   # and the fields and settings of a collection. The three with a form know every
   # kind of file (1 KB, shared).
   # What this browser remembers is a shared file of its own since the dashboard uses it too (0.1 KB).
@@ -228,25 +234,29 @@ declare -A ON_DEMAND=(
   # Its shared files grew a little (0.1 KB).
   # Names what the panel does to an approved draft (0.02 KB).
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (1.1 KB).
-  ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-60160}"
+  # Names each city of a time zone as its people write it, from a list of its own that these screens share (0.4 KB).
+  ["${DIST}/assets/schema.js"]="${SCHEMA_BUDGET_BYTES:-60672}"
   # Head office of a chain: the list of its locations, one change for many, who offers what, what they added,
   # and the table as a file, beside the websites of a network. It has the fields of the content workspace and its dialog for many entries.
   # Shares the names of screens, with the one for other sites.
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (1.2 KB).
-  ["${DIST}/assets/locations.js"]="${LOCATIONS_BUDGET_BYTES:-64448}"
+  # Names each city of a time zone as its people write it, from a list of its own that these screens share (0.4 KB).
+  ["${DIST}/assets/locations.js"]="${LOCATIONS_BUDGET_BYTES:-65024}"
   # What belongs to one location, below the fields of its entry,
   # Counts only the changes that apply now (0.3 KB, mostly shared).
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (1.1 KB).
-  ["${DIST}/assets/locationParts.js"]="${LOCATION_PARTS_BUDGET_BYTES:-53888}"
+  # Names each city of a time zone as its people write it, from a list of its own that these screens share (0.4 KB).
+  ["${DIST}/assets/locationParts.js"]="${LOCATION_PARTS_BUDGET_BYTES:-54400}"
   # and what locations may do with a block, in the design panel.
   # Says how many locations have something at a place. Asks the server for that, with files that the editor has loaded already (4 KB, shared).
   # Shares the names of screens, with the one for other sites.
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (0.9 KB).
-  ["${DIST}/assets/locationRules.js"]="${LOCATION_RULES_BUDGET_BYTES:-36416}"
+  ["${DIST}/assets/locationRules.js"]="${LOCATION_RULES_BUDGET_BYTES:-36544}"
   # Search in every text and commands over every screen. Loads when it is first opened.
   # Its shared files grew a little (0.1 KB).
   # Leaves out what is about the whole site for whoever works on a part of it (0.1 KB).
-  ["${DIST}/assets/palette.js"]="${PALETTE_BUDGET_BYTES:-15296}"
+  # Knows more everyday words for each screen, and offers Other sites to those who have it (0.4 KB).
+  ["${DIST}/assets/palette.js"]="${PALETTE_BUDGET_BYTES:-15680}"
   # The first screen: what waits, own drafts, what goes live next, and the way online.
   # Shares all but 5 KB with the frame below.
   # Offers to draft a post with AI (0.3 KB), and on a phone two states stand below a title.
@@ -271,7 +281,8 @@ declare -A ON_DEMAND=(
   # Has words of its own for the menu and the forms, which have no draft (0.2 KB).
   # Shares the names of screens, with the one for other sites.
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (1.1 KB).
-  ["${DIST}/assets/languages.js"]="${LANGUAGES_BUDGET_BYTES:-47488}"
+  # Names the pictures, buttons and texts of the original that a translation lacks, and adds them (1 KB). Says how a translation stands.
+  ["${DIST}/assets/languages.js"]="${LANGUAGES_BUDGET_BYTES:-48896}"
   # The way of a new site to its first visitors: own facts, pages, one button. Loads only
   # until the site is online. 4 KB are its own.
   # Names every text and picture that is still from the example, page by page (0.2 KB), stores
@@ -281,16 +292,16 @@ declare -A ON_DEMAND=(
   # Offers the starter for a chain (0.1 KB).
   # Leads to a question that is still open, and says when only this computer has the site (0.1 KB).
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (0.9 KB).
-  ["${DIST}/assets/start.js"]="${START_BUDGET_BYTES:-36544}"
+  ["${DIST}/assets/start.js"]="${START_BUDGET_BYTES:-36672}"
   # What is still open on a site that is online. For Home and the list of posts; 2 KB are its own.
   # An owner can say that a price which looks like the example is right.
   # Names lists that visitors find empty (0.1 KB).
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (0.9 KB).
-  ["${DIST}/assets/reminders.js"]="${REMINDERS_BUDGET_BYTES:-34240}"
+  ["${DIST}/assets/reminders.js"]="${REMINDERS_BUDGET_BYTES:-34368}"
   # Makes the place for posts on a site that has none, for Home and the search. All but 0.5 KB is shared.
   # Its shared files grew a little.
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (0.9 KB).
-  ["${DIST}/assets/startPosts.js"]="${START_POSTS_BUDGET_BYTES:-31232}"
+  ["${DIST}/assets/startPosts.js"]="${START_POSTS_BUDGET_BYTES:-31360}"
   # The list behind the bell, with what came before and what was decided. Its own part is
   # 1 KB, the rest is shared with the first screen and with requests.js. Counts new messages too (0.6 KB).
   # Tells about releases, end dates and texts that colleagues suggest, and hears of them at once (0.7 KB).
@@ -315,7 +326,7 @@ declare -A ON_DEMAND=(
   # Shows texts that colleagues suggest, with a way to take them back, and shares with the bell what hears of others (0.8 KB).
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.1 KB).
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (0.9 KB).
-  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-55168}"
+  ["${DIST}/assets/review.js"]="${REVIEW_BUDGET_BYTES:-55296}"
   # Shown when a change needs somebody's approval first.
   ["${DIST}/assets/approval.js"]="${APPROVAL_BUDGET_BYTES:-1216}"
   # Begins the week as people do where the reader is (0.2 KB).
@@ -324,7 +335,8 @@ declare -A ON_DEMAND=(
   # Shows when changes for many locations begin and end (0.1 KB).
   # Names approved drafts beside the month (0.05 KB).
   # Shows what went online on a day and the days that reviews are wanted for (0.3 KB), and shares the joining of paragraphs (0.9 KB).
-  ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-35072}"
+  # Has its styles here, which every screen of the workspace loaded before (1.4 KB).
+  ["${DIST}/assets/calendar.js"]="${CALENDAR_BUDGET_BYTES:-36480}"
   # The panel that publishes a page, a design or an item: what else goes online, what is
   # wrong with the button that solves it, drafts that go too, the menu, a day in the time
   # zone of the site, the review and its history. Loaded only when there is something to decide.
@@ -332,7 +344,8 @@ declare -A ON_DEMAND=(
   # Names the release that a draft belongs to and asks before it goes online without the rest, and takes a typed end date along (1 KB).
   # Ends a change for many that keeps an old price, right where it says so (0.3 KB).
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (0.9 KB).
-  ["${DIST}/assets/publish.js"]="${PUBLISH_BUDGET_BYTES:-39168}"
+  # Says which blocks of the original a translation lacks before it goes online, and shows the chosen day (0.4 KB).
+  ["${DIST}/assets/publish.js"]="${PUBLISH_BUDGET_BYTES:-39552}"
   # A release: what is in it, its review, its day, publishing all of it and the way back. Loads with its
   # address, and for the drafts, the look and the calendar that lead to one. About 5 KB of its own.
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.1 KB).
@@ -340,13 +353,13 @@ declare -A ON_DEMAND=(
   # Its shared files grew a little (0.1 KB).
   # Shares the names of screens, with the one for other sites.
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (0.9 KB).
-  ["${DIST}/assets/release.js"]="${RELEASE_BUDGET_BYTES:-36160}"
+  ["${DIST}/assets/release.js"]="${RELEASE_BUDGET_BYTES:-36288}"
   # The day a page or an item goes offline, and the way into a release. Loads when somebody opens
   # that line of the publish panel, or puts the look of the site into a release. About 2 KB of its own.
   # Also opens in a dialog of its own for what is online and has nothing to publish, starts in its first field once that is there, and takes a typed day along (2.8 KB, most of it the shared dialog and the names of states).
   # Shares the names of screens, with the one for other sites.
   # Puts several posts into a release at once (0.4 KB), and shares the joining of paragraphs (0.9 KB).
-  ["${DIST}/assets/later.js"]="${LATER_BUDGET_BYTES:-33984}"
+  ["${DIST}/assets/later.js"]="${LATER_BUDGET_BYTES:-34112}"
   # Links its own styles (0.7 KB), which used to be in the initial CSS.
   ["${DIST}/assets/metadata.js"]="${METADATA_BUDGET_BYTES:-3520}"
   # Texts that are hard to read on the color behind them, for the checklist and Themes.
@@ -368,7 +381,8 @@ declare -A ON_DEMAND=(
   # The add-ons of other people are named under Installed as well, with the way to them (1.6 KB, the list and its loading are shared).
   # Says what locations are for and leads to them (0.6 KB).
   # Leads to the screen of an add-on that was installed just now, and tells the menu (0.2 KB).
-  ["${DIST}/assets/extensions.js"]="${EXTENSIONS_BUDGET_BYTES:-15872}"
+  # Has the choice of the search file, from the settings of the site, and the kinds of extensions in each language (0.4 KB).
+  ["${DIST}/assets/extensions.js"]="${EXTENSIONS_BUDGET_BYTES:-16320}"
   # Add-ons of others: a file to look at, its blocks, what its program may do, its versions. Loads with their tab.
   # Shares the way to the server with the list of what is installed (0.2 KB).
   ["${DIST}/assets/addonFiles.js"]="${ADDON_FILES_BUDGET_BYTES:-7360}"
@@ -378,7 +392,7 @@ declare -A ON_DEMAND=(
   # Puts the look into a release instead of publishing it (0.3 KB).
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.4 KB).
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (0.9 KB).
-  ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-37760}"
+  ["${DIST}/assets/appearance.js"]="${APPEARANCE_BUDGET_BYTES:-37888}"
   # Colours, sizes, text and button styles by name, with a page of the site beside them that
   # shows the draft. Shares the fields of a style with design.js. Has names for all ten kinds of
   # value with their use, block styles, dark colours and sizes that grow with the screen (8 KB).
@@ -386,13 +400,13 @@ declare -A ON_DEMAND=(
   # Keeps the English names stored while people read their own (0.3 KB). With the words and the
   # grammar of styles that design.js brings (1.4 KB, shared).
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (1.1 KB).
-  ["${DIST}/assets/look.js"]="${LOOK_BUDGET_BYTES:-68096}"
+  ["${DIST}/assets/look.js"]="${LOOK_BUDGET_BYTES:-68224}"
   # The names that fit a field of a style. Loads when somebody opens the list.
   ["${DIST}/assets/namesMenu.js"]="${NAMES_MENU_BUDGET_BYTES:-3008}"
   # The names of pages, items and files a menu can link to. Loads with the first link to choose.
   # Shares the names of screens, with the one for other sites.
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (0.9 KB).
-  ["${DIST}/assets/linkPicker.js"]="${LINK_PICKER_BUDGET_BYTES:-32192}"
+  ["${DIST}/assets/linkPicker.js"]="${LINK_PICKER_BUDGET_BYTES:-32320}"
   # Shared parts: the list with where each is used, and the way to a new one.
   # Names parts that stand in other parts (0.1 KB).
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.1 KB).
@@ -401,7 +415,7 @@ declare -A ON_DEMAND=(
   # With the look the page wears, and what it leaves out (0.9 KB).
   # Shares the names of screens, with the one for other sites.
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (1.1 KB).
-  ["${DIST}/assets/partFields.js"]="${PART_FIELDS_BUDGET_BYTES:-52224}"
+  ["${DIST}/assets/partFields.js"]="${PART_FIELDS_BUDGET_BYTES:-52352}"
   # The names of the 48 ready-made sections with the way to find one. Finds the first words of a new one.
   # Makes the posts that three of them list, and says where the footer is (0.3 KB).
   # Opens from "Add content" as well, and names entries in the language of the editor (0.4 KB).
@@ -420,7 +434,7 @@ declare -A ON_DEMAND=(
   # The other looks of a shared part, and what its blocks leave to pages. Loads above a shared part in Build.
   # Shares the names of screens, with the one for other sites.
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (0.9 KB).
-  ["${DIST}/assets/partLooks.js"]="${PART_LOOKS_BUDGET_BYTES:-34112}"
+  ["${DIST}/assets/partLooks.js"]="${PART_LOOKS_BUDGET_BYTES:-34240}"
   # Every icon that can be chosen comes with it (10 KB).
   ["${DIST}/assets/iconPicker.js"]="${ICON_PICKER_BUDGET_BYTES:-11584}"
   # The messages of every form with what was read, choosing several and deleting them, and below
@@ -432,7 +446,7 @@ declare -A ON_DEMAND=(
   # Its shared files grew a little (0.1 KB).
   # Shares the names of screens, with the one for other sites.
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (0.9 KB).
-  ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-38784}"
+  ["${DIST}/assets/forms.js"]="${FORMS_BUDGET_BYTES:-38848}"
   # Imports: choosing a file, progress, the report, and what is left to do after it, with
   # the question for the public address and the one about drafts that go out with a page
   # (1.7 KB, shared with items and publish). Its plan loads when there is one to decide on.
@@ -443,7 +457,7 @@ declare -A ON_DEMAND=(
   # Shows Messages in the menu after an import with a form, and the feeds that wait (0.1 KB).
   # Says whether anything differs from the old site before it says that everything is here (0.1 KB).
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (0.9 KB).
-  ["${DIST}/assets/imports.js"]="${IMPORTS_BUDGET_BYTES:-48512}"
+  ["${DIST}/assets/imports.js"]="${IMPORTS_BUDGET_BYTES:-48640}"
   # The plan with its choices and what stays behind. Counts the styles and lists it
   # shares with the entry above (8 KB), which a browser loads once.
   # Asks about the old look, forms, and what is different at one location (1.3 KB).
@@ -458,7 +472,8 @@ declare -A ON_DEMAND=(
   # Says before a change goes out whose drafts go along, what is still the example, and when it begins on each clock,
   # and before one is taken back what disappears (0.3 KB).
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (0.9 KB).
-  ["${DIST}/assets/brand.js"]="${BRAND_BUDGET_BYTES:-57344}"
+  # Names each city of a time zone as its people write it, from a list of its own that these screens share (0.4 KB).
+  ["${DIST}/assets/brand.js"]="${BRAND_BUDGET_BYTES:-57856}"
   # The settings screens that Workspace opens one at a time.
   ["${DIST}/assets/webhooks.js"]="${WEBHOOKS_BUDGET_BYTES:-14528}"
   ["${DIST}/assets/mail.js"]="${MAIL_BUDGET_BYTES:-2304}"
@@ -504,7 +519,7 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/savedTemplates.js"]="${SAVED_TEMPLATES_BUDGET_BYTES:-12544}"
   # Templates as files: what is in one, its preview, and making one.
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (0.9 KB).
-  ["${DIST}/assets/templateFiles.js"]="${TEMPLATE_FILES_BUDGET_BYTES:-35328}"
+  ["${DIST}/assets/templateFiles.js"]="${TEMPLATE_FILES_BUDGET_BYTES:-35456}"
   # The item an item template is shown with, and the pages a shared part stands on (0.6 KB). Shares the menu styles of bind.js.
   # Its menus can open beside what they are about (0.1 KB).
   # Its shared files grew with the joining of paragraphs (0.1 KB).
@@ -566,7 +581,8 @@ declare -A ON_DEMAND=(
   # Tells the menu about other languages with a file that also hears what others do. The menu has loaded all of it already (1.1 KB).
   # Asks before pages of the site become pages in another language (0.5 KB).
   # Its shared files grew a little (0.1 KB).
-  ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-15552}"
+  # Names each city of a time zone as its people write it (0.4 KB), and the search file went to extensions.js.
+  ["${DIST}/assets/site.js"]="${SITE_BUDGET_BYTES:-15808}"
   # One's own number, hours, address and mail, for a site that is online.
   ["${DIST}/assets/details.js"]="${DETAILS_BUDGET_BYTES:-12096}"
   # Passkeys, sessions, password and two-step sign-in offer to end AI apps with other sessions, and say which
@@ -608,7 +624,7 @@ declare -A ON_DEMAND=(
   # behind it, and a block style made from a block. Loads when somebody opens them.
   # Says which moments a kind of block has, with the words and the grammar design.js brings (3.2 KB, shared).
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (1.0 KB).
-  ["${DIST}/assets/designMore.js"]="${DESIGN_MORE_BUDGET_BYTES:-60672}"
+  ["${DIST}/assets/designMore.js"]="${DESIGN_MORE_BUDGET_BYTES:-60800}"
   # What the blocks of a page need in dark mode, as dark.rs works it out for visitors.
   # Buttons and drawings in the colors of the theme, as visitors get them (0.1 KB).
   # Also turns the sides of a page around that is read from right to left (0.4 KB).
@@ -624,7 +640,7 @@ declare -A ON_DEMAND=(
   # Has the button that asks the AI (0.3 KB).
   # The names of the new blocks and the button of the AI in one build (0.2 KB).
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (1.5 KB).
-  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-55488}"
+  ["${DIST}/assets/contentFields.js"]="${CONTENT_FIELDS_BUDGET_BYTES:-55616}"
   # The menu of fields, on the canvas and in the panel. Loads when it opens.
   # Its shared files grew with the joining of paragraphs (0.1 KB).
   ["${DIST}/assets/bind.js"]="${BIND_BUDGET_BYTES:-23104}"
@@ -662,6 +678,9 @@ declare -A ON_DEMAND=(
   # One connection that tells what others do, instead of asking every few seconds (0.4 KB).
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.1 KB).
   # Joins the paragraphs of two people and says who writes where (1.2 KB, most of it shared).
+  # Somebody else decided against the words of this person: says so, and brings them back. Loads once changes
+  # of somebody else came in.
+  ["${DIST}/assets/lost.js"]="${LOST_BUDGET_BYTES:-960}"
   ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-57600}"
   # Asks what bindings show, holds the first paint until it is known, opens the menu of fields, and
   # answers what the text that is written on the canvas needs from outside its sandbox: links to
@@ -699,7 +718,7 @@ declare -A ON_DEMAND=(
   # Offers the blocks of add-ons too, and asks for them when the list opens (0.3 KB).
   # Names what the panel does to an approved draft (0.02 KB).
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (1.4 KB).
-  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-59584}"
+  ["${DIST}/assets/act.js"]="${ACT_BUDGET_BYTES:-59712}"
   # What Build adds in the sandbox of the canvas: a frame around several blocks, handles for spaces, columns and
   # widths with their snapping, "+" between blocks and rulers. Never loads in Edit or without the design permission.
   # 6.4 KB are its own, the rest is shared with hands.js.
@@ -714,9 +733,9 @@ declare -A ON_DEMAND=(
   # It also says which moments a kind of block has, and shares the grammar of styles (3 KB), which is no part of the first load any more.
   # Says in the menu what a tool does with the line of a table (0.1 KB).
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (1.0 KB).
-  ["${DIST}/assets/actions.js"]="${ACTIONS_BUDGET_BYTES:-64896}"
+  ["${DIST}/assets/actions.js"]="${ACTIONS_BUDGET_BYTES:-65024}"
   # Asks for the address of a link in plain text with the chooser of the writing editor, in place of the prompt of the browser (7.6 KB, all but 0.7 KB shared with it).
-  ["${DIST}/assets/asks.js"]="${ASKS_BUDGET_BYTES:-39296}"
+  ["${DIST}/assets/asks.js"]="${ASKS_BUDGET_BYTES:-39424}"
   # The writing editor: ProseMirror, its menus and the paste cleaner, and links to
   # pages, items and files. Films, recordings and files have a form of their own in it
   # (2 KB: how they are read, written, drawn and pasted). Loads with the first rich text field.
@@ -725,11 +744,12 @@ declare -A ON_DEMAND=(
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.2 KB).
   # Shares the names of screens, with the one for other sites.
   # Writes galleries, callouts, text that folds out and buttons (4.4 KB), and keeps the paragraphs of two people apart (1.6 KB, shared).
-  ["${DIST}/assets/richtext.js"]="${RICHTEXT_BUDGET_BYTES:-155200}"
+  # Keeps the tools of a gallery below its caption, and is reached by the keyboard when it scrolls (0.1 KB, and 0.1 KB shared).
+  ["${DIST}/assets/richtext.js"]="${RICHTEXT_BUDGET_BYTES:-155392}"
   # The row of tools is the same one, so it grew with it (0.3 KB).
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.2 KB).
   # Writes galleries, callouts, text that folds out and buttons too (4 KB).
-  ["${DIST}/assets/write.js"]="${WRITE_BUDGET_BYTES:-133504}"
+  ["${DIST}/assets/write.js"]="${WRITE_BUDGET_BYTES:-133632}"
   # Turns pasted Markdown into HTML. Loads when Markdown is pasted.
   ["${DIST}/assets/markdown.js"]="${MARKDOWN_BUDGET_BYTES:-20544}"
   # Every kind of file, a queue of uploads with their progress, and dropping
@@ -737,11 +757,11 @@ declare -A ON_DEMAND=(
   # Opens one file by its address, which search leads to (0.3 KB).
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.1 KB).
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (0.9 KB).
-  ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-37760}"
+  ["${DIST}/assets/media.js"]="${MEDIA_BUDGET_BYTES:-37888}"
   # One file: players, names, captions and where it is used. Loads when a file is opened.
   # Says when the site has no room for another file. Counts the names of all screens, one more of them.
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (0.9 KB).
-  ["${DIST}/assets/mediaDetails.js"]="${MEDIA_DETAILS_BUDGET_BYTES:-34176}"
+  ["${DIST}/assets/mediaDetails.js"]="${MEDIA_DETAILS_BUDGET_BYTES:-34304}"
   # Also asks for a link by mail (0.3 KB).
   # A site that moves here from another server, on the first screen, and the door for somebody from support.
   # Shares the upload with restore.js, in a file of its own, and says that it takes any backup (0.3 KB).
@@ -775,7 +795,8 @@ declare -A ON_DEMAND=(
   ["${DIST}/assets/pageAddress.js"]="${PAGE_ADDRESS_BUDGET_BYTES:-2240}"
   # Several pages at once: what there is to look at in each, publish, unpublish and the trash. Loads with
   # "Choose several" in the list of pages and with "Publish all translated pages".
-  ["${DIST}/assets/manyPages.js"]="${MANY_PAGES_BUDGET_BYTES:-33536}"
+  # Names the chosen pages that are not in the list, and why, with styles of its own (0.6 KB, half of it from the first load of the workspace).
+  ["${DIST}/assets/manyPages.js"]="${MANY_PAGES_BUDGET_BYTES:-34176}"
   # Pages in the trash: restore, delete forever, and the way there.
   ["${DIST}/assets/trash.js"]="${TRASH_BUDGET_BYTES:-1792}"
   # Everything that a suggestion of the built-in AI changes, each with what is there now, and the marks for
@@ -784,7 +805,7 @@ declare -A ON_DEMAND=(
   # Says of a list that it shows the items next to the one on the page (0.1 KB).
   # Names what the panel does to an approved draft (0.02 KB).
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (0.9 KB).
-  ["${DIST}/assets/compared.js"]="${COMPARED_BUDGET_BYTES:-46656}"
+  ["${DIST}/assets/compared.js"]="${COMPARED_BUDGET_BYTES:-46784}"
   # What a page's draft changes, block by block, for the people who review it.
   # With what a shared part leaves to its pages (0.2 KB, also in itemPanels).
   # Names what several kinds of blocks and block styles are called (0.1 KB).
@@ -814,7 +835,7 @@ declare -A ON_DEMAND=(
   # The history of the menu, header, footer and colours, with the list that pages have.
   # Any two can be compared (0.7 KB, shared).
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.1 KB).
-  ["${DIST}/assets/lookHistory.js"]="${LOOK_HISTORY_BUDGET_BYTES:-17408}"
+  ["${DIST}/assets/lookHistory.js"]="${LOOK_HISTORY_BUDGET_BYTES:-17472}"
   # Asked once of a site from before it had a time zone. Asks what an old date without a time is (0.7 KB).
   ["${DIST}/assets/zoneOffer.js"]="${ZONE_OFFER_BUDGET_BYTES:-1408}"
   # Says in one line what changed in each version (2.8 KB, shared with items).

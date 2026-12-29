@@ -32,8 +32,8 @@
     "Alguns dos textos ainda não foram traduzidos."
   ],
   "Languages.held_outdated": [
-    "The original has changed since it was translated.",
-    "O original mudou desde que foi traduzido."
+    "It does not match the original.",
+    "Não corresponde ao original."
   ],
   "Languages.into": [
     "Language",
@@ -157,9 +157,29 @@
     "Published",
     "Publicado"
   ],
+  "Translate.add_blocks": [
+    "Add from the original",
+    "Trazer do original"
+  ],
   "Translate.address": [
     "Web address",
     "Endereço na web"
+  ],
+  "Translate.begin": [
+    "Start with the original",
+    "Começar com o original"
+  ],
+  "Translate.begin_how": [
+    "Brings the text over. Then write your words in place of the original ones.",
+    "Traz o texto. Depois, escreva as suas palavras no lugar das originais."
+  ],
+  "Translate.begin_with": [
+    "Brings the text and {blocks} over. Then write your words in place of the original ones.",
+    "Traz o texto e {blocks}. Depois, escreva as suas palavras no lugar das originais."
+  ],
+  "Translate.begun": [
+    "This is the original. It counts as translated once you change its words.",
+    "Este é o original. Ele conta como traduzido quando você mudar as palavras."
   ],
   "Translate.empty_list": [
     "Shown while the list is empty",
@@ -176,6 +196,10 @@
   "Translate.in": [
     "{label} in {name}",
     "{label} em {name}"
+  ],
+  "Translate.lacks": [
+    "Only the original has {blocks}. Visitors do not see that here.",
+    "Só o original tem {blocks}. Os visitantes não veem isso aqui."
   ],
   "Translate.no_texts": [
     "There is no text to translate here.",
@@ -263,9 +287,123 @@
     "{done} of {of} texts",
     "{done} de {of} textos"
   ],
+  "blocks.audio": [
+    {
+      "one": "{count} recording",
+      "other": "{count} recordings"
+    },
+    {
+      "one": "{count} áudio",
+      "other": "{count} áudios"
+    }
+  ],
+  "blocks.button": [
+    {
+      "one": "{count} button",
+      "other": "{count} buttons"
+    },
+    {
+      "one": "{count} botão",
+      "other": "{count} botões"
+    }
+  ],
+  "blocks.callout": [
+    {
+      "one": "{count} callout",
+      "other": "{count} callouts"
+    },
+    {
+      "one": "{count} destaque",
+      "other": "{count} destaques"
+    }
+  ],
+  "blocks.code": [
+    {
+      "one": "{count} code block",
+      "other": "{count} code blocks"
+    },
+    {
+      "one": "{count} bloco de código",
+      "other": "{count} blocos de código"
+    }
+  ],
+  "blocks.embed": [
+    {
+      "one": "{count} embed",
+      "other": "{count} embeds"
+    },
+    {
+      "one": "{count} conteúdo incorporado",
+      "other": "{count} conteúdos incorporados"
+    }
+  ],
+  "blocks.file": [
+    {
+      "one": "{count} file",
+      "other": "{count} files"
+    },
+    {
+      "one": "{count} arquivo",
+      "other": "{count} arquivos"
+    }
+  ],
+  "blocks.fold": [
+    {
+      "one": "{count} fold-out text",
+      "other": "{count} fold-out texts"
+    },
+    {
+      "one": "{count} texto que se abre",
+      "other": "{count} textos que se abrem"
+    }
+  ],
+  "blocks.gallery": [
+    {
+      "one": "{count} gallery",
+      "other": "{count} galleries"
+    },
+    {
+      "one": "{count} galeria",
+      "other": "{count} galerias"
+    }
+  ],
+  "blocks.picture": [
+    {
+      "one": "{count} picture",
+      "other": "{count} pictures"
+    },
+    {
+      "one": "{count} imagem",
+      "other": "{count} imagens"
+    }
+  ],
+  "blocks.table": [
+    {
+      "one": "{count} table",
+      "other": "{count} tables"
+    },
+    {
+      "one": "{count} tabela",
+      "other": "{count} tabelas"
+    }
+  ],
+  "blocks.video": [
+    {
+      "one": "{count} video",
+      "other": "{count} videos"
+    },
+    {
+      "one": "{count} vídeo",
+      "other": "{count} vídeos"
+    }
+  ],
   "state.done": [
     "Translated",
     "Traduzido"
+  ],
+  "state.lacking": [
+    "Not everything is in it",
+    "Falta algo do original"
   ],
   "state.layout": [
     "The original looks different",

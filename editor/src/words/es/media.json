@@ -493,7 +493,7 @@
   ],
   "MediaPicker.uploaded_2": [
     "Uploaded {value}.",
-    "Se subió {value}."
+    "Subida terminada: {value}."
   ],
   "MediaPicker.use_in_all_saved_drafts": [
     "Use {strong} in all saved drafts. This cancels any scheduled publishes for affected drafts. Published pages keep the current file.",

@@ -93,6 +93,79 @@ export function writeTogether(browser: Browser, bin: string, look: Look = async 
   });
 }
 
+/** The parts of the bar of a post that lie on each other, and what is wider than its place. */
+const covered = (page: Page) => page.evaluate(() => {
+  const parts = [...document.querySelectorAll<HTMLElement>('.item-back, .item-saves > *, .item-actions > :not(.publish-split), .publish-split > *')]
+    .filter((one) => one.checkVisibility() && !one.matches('.sr-only, .save-panel, .menu'));
+  const found: string[] = [];
+  parts.forEach((one, i) => {
+    const a = one.getBoundingClientRect();
+    if (a.right > innerWidth || a.left < 0) found.push(`${one.className} is outside`);
+    for (const next of parts.slice(i + 1)) {
+      const b = next.getBoundingClientRect();
+      if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) found.push(`${one.className} on ${next.className}`);
+    }
+  });
+  const state = document.querySelector<HTMLElement>('.item-saves .save-state');
+  if (state && state.scrollWidth > state.clientWidth + 1) found.push(`${state.innerText} is cut`);
+  return found;
+});
+
+/** On a phone: both change one paragraph, one keeps their own words, and the other hears of it at once and takes theirs back. */
+export function bringBack(browser: Browser, bin: string, look: Look = async () => {}) {
+  return withSite(browser, bin, 'blog', async (site) => {
+    const { base, editor } = site;
+    const posts = await drafts(site);
+    const { id } = await call<{ id: string }>(editor, 'POST', `/api/editor/collections/${posts.posts}/items`, {
+      data: { title: 'Market days', body: '<p>First.</p><p>Second.</p>' },
+    });
+    await editor.setViewportSize({ width: 390, height: 844 });
+    const other = await join(browser, site, 'editor', 'Bea Second');
+    try {
+      await button(other, 'I’ve saved my key').click();
+      for (const page of [editor, other]) {
+        await page.goto(`${base}/editor/?item=${id}`);
+        await until(page, 1, 'Second.');
+      }
+      await editor.locator('.people').waitFor({ state: 'attached' });
+      const bar = [await covered(editor)];
+      const menu = editor.locator('.item-actions [aria-haspopup]').first();
+      await menu.click();
+      const here = await editor.locator('.menu-title').innerText();
+      await editor.keyboard.press('Escape');
+
+      await editor.context().setOffline(true);
+      await write(editor, 1, ' The owner says nine.');
+      await editor.locator('.save-state').getByText('Offline, will retry').waitFor();
+      bar.push(await covered(editor));
+      await editor.context().setOffline(false);
+      await saved(editor);
+      await until(other, 1, 'The owner says nine.');
+      await other.context().setOffline(true);
+      await write(other, 0, ' Bea says ten.');
+      await other.locator('.save-state').getByText('Offline, will retry').waitFor();
+      await write(editor, 0, ' The owner says one.');
+      await saved(editor);
+      await other.context().setOffline(false);
+      await button(other.locator('.save-panel'), 'Keep mine').click();
+      await saved(other);
+
+      const note = editor.locator('.save-panel.is-note');
+      await note.waitFor();
+      bar.push(await covered(editor));
+      await look(editor, 'not-kept');
+      const told = await note.innerText();
+      await button(note, 'Bring mine back').click();
+      await until(editor, 0, 'The owner says one.');
+      await until(other, 0, 'The owner says one.');
+      const { versions } = await call<{ versions: { name?: string | null; decided_by?: string }[] }>(editor, 'GET', `/api/editor/sites/${posts.site}/items/${id}/versions`);
+      return { bar, here, told, reads: await reads(editor), decided: versions.find((one) => one.decided_by)?.decided_by };
+    } finally {
+      await other.context().close();
+    }
+  });
+}
+
 /** Both type at once, new paragraphs too. Every word both of them typed is stored, whatever the server is asked meanwhile. */
 export function typeAtOnce(browser: Browser, bin: string) {
   return withSite(browser, bin, 'blog', async (site) => {
@@ -210,11 +283,19 @@ export function followReview(browser: Browser, bin: string, look: Look = async (
         await bar.locator('textarea').fill(note);
         await button(bar, 'Ask for changes').click();
         await line(writer).filter({ hasText: note }).waitFor({ timeout: 5000 });
-        await button(bar, 'Close the review').click();
       };
 
       await button(writer, 'Send for review').click();
       await line(editor).filter({ hasText: 'Cora Writer' }).waitFor({ timeout: 5000 });
+      await main(editor).click();
+      await button(bar, 'Ask for changes').click();
+      await bar.locator('.field-error').waitFor();
+      // What is wrong is said below the ring around the field, not in it.
+      const clear = await bar.locator('textarea').evaluate((field) => {
+        const { outlineWidth, outlineOffset } = getComputedStyle(field);
+        return field.parentElement!.querySelector('.field-error')!.getBoundingClientRect().top - field.getBoundingClientRect().bottom > parseFloat(outlineWidth) + parseFloat(outlineOffset);
+      });
+      await button(bar, 'Close the review').click();
       await ask('Say on which days.');
       await look(writer, 'review-asked');
       const told = [await line(writer).innerText(), await main(writer).innerText()];
@@ -223,14 +304,15 @@ export function followReview(browser: Browser, bin: string, look: Look = async (
       await writer.keyboard.press('ControlOrMeta+End');
       await writer.keyboard.type(' on Fridays', { delay: 15 });
       await button(writer, 'Send for review').click();
-      await line(editor).filter({ hasText: 'Cora Writer' }).waitFor({ timeout: 5000 });
-      await main(editor).click();
+      // The next round begins in the same place, without closing what was said in the first one.
+      await bar.getByText('Cora Writer asks you to look at this.').waitFor({ timeout: 5000 });
       await button(bar, 'See what changed').click();
       const panel = editor.getByRole('dialog');
       await panel.locator('.changes-asked').waitFor();
       await look(editor, 'review-second');
       const second = [await panel.locator('[role=tab][aria-selected=true]').innerText(), await panel.locator('.changes-asked').innerText(), await panel.locator('ins').first().innerText()];
       await button(panel, 'Close').click();
+      await button(bar, 'Close the review').click();
 
       // It is planned, and its time comes while both look on.
       const { revision } = await call<{ revision: string }>(editor, 'GET', `/api/editor/items/${id}/approval`);
@@ -243,7 +325,47 @@ export function followReview(browser: Browser, bin: string, look: Look = async (
       await planned.waitFor({ timeout: 4000 });
       await planned.waitFor({ state: 'detached', timeout: 20_000 });
       await writer.locator('.publish-split a').waitFor();
-      return { told, second, online: await writer.locator('.publish-split').innerText() };
+      return { clear, told, second, online: await writer.locator('.publish-split').innerText() };
+    } finally {
+      await writer.context().close();
+    }
+  });
+}
+
+/** A post that changes after its approval, on a site that asks for none: what its owner can do with it. */
+export function publishAfterReview(browser: Browser, bin: string, look: Look = async () => {}, width = 1440) {
+  return withSite(browser, bin, 'blog', async (site) => {
+    const { base, editor } = site;
+    const { write } = await drafts(site);
+    const writer = await join(browser, site, 'contributor', 'Cora Writer');
+    try {
+      await button(writer, 'I’ve saved my key').click();
+      const { id } = await write(writer, 'Market days');
+      const act = async (page: Page, action: string) => {
+        const { revision } = await call<{ revision: string }>(page, 'GET', `/api/editor/items/${id}/approval`);
+        await call(page, 'POST', `/api/editor/items/${id}/approval`, { action, revision, note: '' });
+      };
+      await act(writer, 'submit');
+      await act(editor, 'approve');
+      await writer.goto(`${base}/editor/?item=${id}`);
+      await body(writer).getByText('Read this').click();
+      await writer.keyboard.press('ControlOrMeta+End');
+      await writer.keyboard.type(' on Fridays', { delay: 15 });
+      const split = (page: Page) => page.locator('.publish-split');
+      await button(split(writer), 'Send for review').waitFor();
+      await editor.setViewportSize({ width, height: 900 });
+      await editor.goto(`${base}/editor/?item=${id}`);
+      const go = split(editor).locator('button').first();
+      await go.waitFor();
+      const seen = { button: await go.innerText(), note: await editor.locator('.item-note').first().innerText() };
+      await look(editor, `after-review-${width}`);
+      await go.click();
+      const panel = editor.getByRole('dialog');
+      await panel.locator('.editorial-review').waitFor();
+      await look(editor, `after-review-panel-${width}`);
+      await button(panel, 'Publish').click();
+      await split(editor).getByRole('link', { name: 'View' }).waitFor();
+      return seen;
     } finally {
       await writer.context().close();
     }

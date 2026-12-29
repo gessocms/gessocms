@@ -1,3 +1,4 @@
+import { zoneText } from '../collections/zones';
 import { useEffect, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { Button, Input } from '../ui/controls';
@@ -134,7 +135,7 @@ function Form({ api, shared, locations, groups, sent }: { api: Brand; shared: Sh
         {!!review.length && <li><Badge tone="bad">{t('brand.Send.review')}</Badge> {review.map(titleOf).join(', ')}</li>}
         {!!samples.length && <li><Badge tone="warn">{t('brand.Send.samples')}</Badge> {samples.slice(0, 5).map((one, n) => <span key={n}>{n > 0 && '; '}“{one.text}” (<a href={editor({ id: one.id, kind: kindIn(one.id) })} target="_blank" rel="noopener">{one.title}</a>)</span>)}{samples.length > 5 && ' …'}</li>}
         {links.map((one, n) => <li key={n}><Badge tone="warn">{t('brand.Send.link')}</Badge> {t('brand.Send.link_help', { text: one.text, href: one.href, title: one.title, address: addressFor(one) })}</li>)}
-        {when.starts && clocks.length > 0 && <li><Badge tone="plan">{t('brand.Send.begins')}</Badge> {clocks.slice(0, 6).map((one, n) => <span key={one.zone}>{n > 0 && '; '}{one.at ? momentIn(one.zone)(one.at) : when.starts.replace('T', ' ')} {one.zone.replace(/_/g, ' ')} ({one.count > one.names.length ? t('brand.names.and_more', { names: one.names.join(', '), count: one.count - one.names.length }) : one.names.join(', ')})</span>)}{clocks.length > 6 && ' …'}
+        {when.starts && clocks.length > 0 && <li><Badge tone="plan">{t('brand.Send.begins')}</Badge> {clocks.slice(0, 6).map((one, n) => <span key={one.zone}>{n > 0 && '; '}{one.at ? momentIn(one.zone)(one.at) : when.starts.replace('T', ' ')} {zoneText(one.zone)} ({one.count > one.names.length ? t('brand.names.and_more', { names: one.names.join(', '), count: one.count - one.names.length }) : one.names.join(', ')})</span>)}{clocks.length > 6 && ' …'}
           {unset.length > 0 && <p>{t('brand.Send.no_clock', { names: unset.flatMap(({ names }) => names).slice(0, 5).join(', ') })}</p>}</li>}
         {!!missing.length && <li><Badge tone="bad">{t('brand.Send.value_missing')}</Badge> {t('brand.Send.is_empty_there_what_needs', { missing: list(missing), value: inBraces([...new Set(missing.flatMap((one) => one.missing))]) })}</li>}
         {!!checked.unknown.length && <li><Badge tone="warn">{t('brand.Send.not_a_value')}</Badge> {t('brand.Send.is_shown_as_it_is', { unknown: inBraces(checked.unknown) })}</li>}

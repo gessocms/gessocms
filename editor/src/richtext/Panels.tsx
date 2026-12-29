@@ -36,6 +36,12 @@ const atNode = (view: EditorView, pos: number): Anchor => () => {
   return dom instanceof HTMLElement ? (dom.querySelector('.rt-media') ?? dom).getBoundingClientRect() : null;
 };
 
+/** The picture at `pos` of a gallery with its caption: the tools are under both, for they are wider than the picture. */
+const atPictureInRow = (view: EditorView, pos: number): Anchor => () => {
+  const dom = view.isDestroyed ? null : view.nodeDOM(pos);
+  return dom instanceof HTMLElement ? dom.getBoundingClientRect() : null;
+};
+
 /** Inside the upper edge of a picture, where it hides no text. */
 const onPicture = (anchor: Anchor): Anchor => () => {
   const at = anchor();
@@ -246,7 +252,8 @@ export function FigureBar({ view, state, editLink, replace, pictures }: Common &
     view.focus();
   };
   return (
-    <Float at={picture || attrs.kind === 'video' ? onPicture(atNode(view, pos)) : atNode(view, pos)} class={writing ? 'rt-form' : 'rt-tools'}>
+    <Float at={gallery ? atPictureInRow(view, pos) : picture || attrs.kind === 'video' ? onPicture(atNode(view, pos)) : atNode(view, pos)}
+      side={gallery ? 'bottom' : 'top'} inside={() => (view.isDestroyed ? null : view.dom.getBoundingClientRect())} class={writing ? 'rt-form' : 'rt-tools'}>
       {writing ? (
         <form aria-label={file ? t('richtext.Panels.name') : t('richtext.Panels.alt_text')} onSubmit={(e) => {
           e.preventDefault();

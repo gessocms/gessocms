@@ -185,33 +185,15 @@ const every = (id, more) => SYSTEMS.map(([one]) => run(one, {
 test('as long as the released program was not measured it shows no table, and says where the first results are', () => {
   const now = draw();
   assert.match(now, /not with the program that we will release\. So there is no number here yet/);
-  assert.match(now, /<dt>Where others did better</);
+  // Who did better at what waits for that program, in every language.
+  for (const { lang, first } of LANGUAGES) {
+    const said = JSON.stringify(first);
+    assert.doesNotMatch(said, /better|faster than every|more answers|less memory|melhor|mais respostas|menos memória|mejor|más respuestas|menos memoria/, lang);
+  }
   assert.ok(now.includes(`${site.repo}/blob/main/docs/benchmarks/README.md`));
   assert.doesNotMatch(now, /<table|Every system (runs|ran)|>Speed<|undefined/);
   // Each system that was compared has its name there.
   for (const [, name] of SYSTEMS) assert.ok(now.includes(name.replace(/ with .*/, '')), name);
-});
-
-test('what it says about the first results is what they say', () => {
-  const folder = at('../docs/benchmarks/2026-12-26');
-  const of = (id) => JSON.parse(readFileSync(`${folder}/${id}.json`, 'utf8'));
-  const { place, systems } = table(readdirSync(folder).map((name) => ({ id: name.slice(0, -5), result: of(name.slice(0, -5)) })),
-    // This one came a day later, and only at rest.
-    SYSTEMS.filter(([id]) => id !== 'wordpress-mariadb'));
-  assert.equal(place.date, '2026-12-26');
-  const row = (id) => systems.find((one) => one.system === id), gesso = row('gesso');
-  const most = (id, what) => Math.min(...of(id).rounds.map((round) => round.load[what]?.[0].perSecond ?? 0));
-  for (const id of ['wordpress-cache', 'astro']) assert.ok(most(id, 'website post') > most('gesso', 'website post'), id);
-  for (const id of ['emdash', 'ghost', 'wordpress']) assert.ok(row(id).websiteMs < gesso.websiteMs, id);
-  for (const id of ['payload', 'strapi', 'directus', 'ghost', 'wordpress']) {
-    assert.ok(most(id, 'api post') < most('gesso', 'api post') / 2, id);
-    const times = of(id).rounds.flatMap((round) => round.editMs.api).sort((a, b) => a - b);
-    assert.ok(times[times.length >> 1] < gesso.apiMs, id);
-  }
-  // Nobody can edit the site of Astro in a browser.
-  for (const one of systems) if (!['gesso', 'astro'].includes(one.system)) assert.ok(one.memoryMB > gesso.memoryMB, one.system);
-  const later = JSON.parse(readFileSync(at('../docs/benchmarks/2026-12-27-rest/wordpress-mariadb.json'), 'utf8'));
-  for (const { idle } of later.rounds) assert.ok(idle.memoryMiB > gesso.memoryMB);
 });
 
 test('the speed tables say where they come from, and do not mix websites with APIs', () => {

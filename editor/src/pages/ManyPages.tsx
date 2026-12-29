@@ -12,6 +12,7 @@ import { Skeleton } from '../ui/kit';
 import { LoadError, Problem } from '../ui/loaded';
 import { Menu } from '../ui/Menu';
 import { editorHref } from './activity';
+import './many-pages.css';
 import { t } from '../words';
 
 export type Deed = 'publish' | 'unpublish' | 'trash';
@@ -30,6 +31,13 @@ interface Told {
   /** `false` when these are the first translations, and nothing leads to the other languages yet. */
   languages: boolean | null;
 }
+/** The most names in one sentence. */
+const NAMES = 5;
+/** Which of the chosen pages are not in the list, by name. */
+const listed = (pages: Chosen[]) => {
+  const names = pages.slice(0, NAMES).map(({ title }) => title || t('collections.AlsoDrafts.untitled')).join(', ');
+  return pages.length > NAMES ? t('brand.names.and_more', { names, count: pages.length - NAMES }) : names;
+};
 interface Result { id: string; ok: boolean; error?: { message?: string } }
 interface Went { done: number; results: Result[]; with: Result[]; more?: boolean }
 interface Outcome { done: number; also: number; failed: { id: string; title: string; item: boolean; message: string }[]; left: number; unsure: number }
@@ -69,6 +77,7 @@ export function ManyDialog({ siteId, action, ids, held = {}, close, done }: {
   done: () => void;
 }) {
   const [told, tell] = useState<Told>();
+  const [apart, leaveApart] = useState<Chosen[]>([]);
   const [failed, fail] = useState('');
   const [attempt, again] = useState(0);
   const [chosen, choose] = useState<ReadonlySet<string>>(new Set());
@@ -84,7 +93,9 @@ export function ManyDialog({ siteId, action, ids, held = {}, close, done }: {
     fail('');
     look(siteId, ids).then((found) => {
       if (!live) return;
-      found.chosen = found.chosen.filter((page) => (publish ? !page.settled : action === 'trash' || page.public)).map((page) => {
+      const goes = (page: Chosen) => (publish ? !page.settled : action === 'trash' || page.public);
+      leaveApart(found.chosen.filter((page) => !goes(page)));
+      found.chosen = found.chosen.filter(goes).map((page) => {
         const said = held[page.id];
         return said ? { ...page, ready: false, findings: [{ code: 'held', level: 'warn', title: '', message: said }, ...page.findings] } : page;
       });
@@ -177,6 +188,7 @@ export function ManyDialog({ siteId, action, ids, held = {}, close, done }: {
           {publish ? <AlsoDrafts drafts={pages} chosen={chosen} choose={choose} going={[...also]} title={t('pages.ManyPages.pages')} hint={t('pages.ManyPages.each')} /> : <ul class="many-left">
             {pages.map(({ id, title, path, plan }) => <li key={id}><span>{title || t('collections.AlsoDrafts.untitled')}</span> <small>{plan ? t('pages.ManyPages.plan_ends', { when: plannedText(plan.publishAt, true) }) : path}</small></li>)}
           </ul>}
+          {apart.length > 0 && <p class="many-apart">{publish ? t('pages.ManyPages.apart_settled', { names: listed(apart) }) : t('pages.ManyPages.apart_offline', { names: listed(apart) })}</p>}
           {publish && <AlsoDrafts drafts={told.drafts} chosen={also} choose={chooseAlso} going={[...chosen]} />}
           {publish && told.languages === false && <label class="check">
             <input type="checkbox" checked={links} onChange={(e) => link(e.currentTarget.checked)} />

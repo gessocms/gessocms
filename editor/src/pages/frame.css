@@ -13,7 +13,7 @@
 .view-site:hover { text-decoration: underline; text-underline-offset: 3px; }
 .bell { position: relative; display: grid; flex: none; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-control); color: var(--ink); background: var(--surface); cursor: pointer; }
 .bell:hover { background: var(--wash); }
-.bell > span { position: absolute; top: -6px; right: -6px; min-width: 18px; padding: 0 4px; border-radius: 9px; color: var(--on-ink); background: var(--ink); font-size: .6875rem; font-weight: var(--medium); line-height: 1.125rem; text-align: center; }
+.bell > span { position: absolute; top: -6px; right: -6px; min-width: 1.125rem; padding: 0 4px; border-radius: 1rem; color: var(--on-ink); background: var(--ink); font-size: .6875rem; font-weight: var(--medium); line-height: 1.125rem; text-align: center; }
 
 .studio .site-nav { position: fixed; inset: 0 auto 0 0; z-index: 5; display: flex; flex-direction: column; gap: 2px; width: var(--rail); padding: calc(22px + 1.875rem) 14px 20px; overflow-y: auto; border-right: 1px solid var(--line); background: var(--bg); }
 .site-id { margin: 0 12px 20px; overflow: hidden; color: var(--muted); font-size: var(--text-body); text-overflow: ellipsis; white-space: nowrap; }
@@ -100,9 +100,9 @@
 .bell-panel > .g-button { margin: var(--space-2) 0 0 -14px; }
 
 /* What can be done with the chosen rows. It stands above the bar at the bottom of a phone. */
-.bulk-bar { position: sticky; z-index: 5; bottom: calc(var(--foot, 0px) + 12px); display: flex; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-top: var(--space-3); padding: 8px 8px 8px 16px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); box-shadow: 0 8px 32px var(--shade-2); }
-.bulk-bar > strong { overflow: hidden; min-width: 0; font-size: var(--text-body); font-weight: var(--medium); text-overflow: ellipsis; white-space: nowrap; }
-.bulk-bar > span { display: flex; flex: none; gap: var(--space-2); }
+.bulk-bar { position: sticky; z-index: 5; bottom: calc(var(--foot, 0px) + 12px); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-top: var(--space-3); padding: 8px 8px 8px 16px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); box-shadow: 0 8px 32px var(--shade-2); }
+.bulk-bar > strong { flex: 1 1 5.5em; min-width: 0; font-size: var(--text-body); font-weight: var(--medium); }
+.bulk-bar > span { display: flex; flex: none; max-width: 100%; margin-left: auto; gap: var(--space-2); }
 
 
 @media (max-width: 900px) {
@@ -134,4 +134,11 @@
   .view-site { width: 0; overflow: hidden; }
   .rows > li { flex-wrap: wrap; gap: 10px 12px; }
   .row-state { justify-content: flex-start; max-width: 100%; }
+}
+/* Letters twice as large on a phone: each name is read whole, and the picture beside it gives way. */
+@media (max-width: 19em) {
+  .foot-bar :is(a, button) svg { display: none; }
+  .studio .foot-bar :is(a, button) { padding: 4px; font-size: .8125rem; line-height: 1.2; text-align: center; }
+  .foot-bar .nav-label { white-space: normal; overflow-wrap: anywhere; }
+  .screen-back { position: static; }
 }

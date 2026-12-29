@@ -27,9 +27,10 @@ The site needs a second language first. An owner adds it under **Settings**, the
 | Not translated | There is no copy in this language. |
 | 3 of 12 texts to translate | There is one, and some of it still says what the original says. |
 | 2 texts changed | The original was changed after somebody translated it. The old words are still there. |
+| Not everything is in it | The original has pictures, a button or other blocks that the translation does not have. |
 | Translated | Every text has its own words. |
 
-**Translate** opens the original beside its translation, text by text. The first **Save as a draft** makes the copy: a page of its own with the blocks, pictures and design of the original, which you publish as any other. An empty text shows what the original says. The words that stand for an empty list are in it too, and those of blocks from add-ons. **Still right** is for a text whose original changed while the translation still fits. When the original gets other sections, or a new look, **Take over the layout** brings them over and keeps the texts. The same list is in the "…" menu of an open page or item.
+**Translate** opens the original beside its translation, text by text. The first **Save as a draft** makes the copy: a page of its own with the blocks, pictures and design of the original, which you publish as any other. An empty text shows what the original says. The words that stand for an empty list are in it too, and those of blocks from add-ons. **Still right** is for a text whose original changed while the translation still fits. **Start with the original** fills an empty text with the original and all its pictures, buttons and other blocks, so that only the words are left to change. Until you change them, it does not count as translated. If a text lacks some of these blocks, it says which, and **Add from the original** puts them where the original has them. When the original gets other sections, or a new look, **Take over the layout** brings them over and keeps the texts. The same list is in the "…" menu of an open page or item.
 
 With your own [key for AI](@/write/ai-help.md), **Suggest texts with AI**, with their number, fills in what is not translated or not current. The suggestions stand in the fields until you save them, and can be changed there.
 
@@ -50,6 +51,8 @@ The other parts of the site are in the same list:
 ## Let visitors change the language
 
 When the first translation goes online, the publish panel offers **Links to the other languages**, which puts them into the header of every page. To let visitors change the language later, turn on **Links to the other languages** under **Design → Menu and footer**, or put the block **Languages** on a page. Each link leads to the same page in that language, or to its home page while the page has no translation. Nobody is sent anywhere by their browser or their address.
+
+Before a translation goes online, the publish panel names the blocks that only the original has, and leads to both side by side.
 
 ## If it went wrong
 

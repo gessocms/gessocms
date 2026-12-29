@@ -8,14 +8,14 @@ caption = "This appears only when two people changed the same paragraph or the s
 group = "With others"
 +++
 
-You do not have to do anything for it. The letters beside the status show who else has the page or article open. Where somebody is writing, it says **Ana is writing here** before you type. Paragraphs that different people change are put together. When you both change the same paragraph:
+You do not have to do anything for it. The letters beside the status show who else has the page or article open. On a phone, the menu **⋯** of an article says it. Where somebody is writing, it says **Ana is writing here** before you type. Paragraphs that different people change are put together. When you both change the same paragraph:
 
 1. **Compare the two versions**
 
 <!-- picture -->
 
 2. **Choose Keep mine or Use theirs**
-   The version you do not choose stays in the history, under **Not chosen when two people changed the same**. **Copy mine** puts your words on the clipboard, for example to combine both.
+   The version you do not choose stays in the history, under **Not chosen when two people changed the same**. **Copy mine** puts your words on the clipboard, for example to combine both. If you keep yours, the other person is told at once, and can bring theirs back with one button.
 
 ## Is it saved?
 
@@ -31,6 +31,7 @@ Edits wait in the browser where you made them. Clearing that browser's site data
 
 - **It says “Offline, will retry”?** Keep writing. Your edits are stored in this browser and are sent when the server answers again, also after you close the tab.
 - **It says “Needs attention”?** Open it. Gesso says why and what you can choose.
+- **It says that somebody kept their own version?** You both changed the same text, and they decided. **Bring mine back** puts your words in place again, and theirs stay in the history. The history names who wrote a version and who decided.
 - **You chose the wrong version?** Open the history of the page or article. The other one is there under **Not chosen when two people changed the same**.
 - **Somebody deleted the block you wrote in?** Copy your text and put it somewhere else.
 

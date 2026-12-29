@@ -42,6 +42,7 @@ mod guests;
 mod local;
 mod readable;
 pub(crate) mod samples;
+mod translated;
 mod waiting;
 
 pub(crate) use guests::shown;
@@ -604,6 +605,9 @@ struct Finding {
     /// Changes of head office for many locations that it is about.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     changes: Vec<local::Many>,
+    /// Where the translation that it is about stands beside its original.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    translation: Option<translated::Beside>,
     /// Visitors see the same now, at the same place.
     known: bool,
 }
@@ -622,12 +626,18 @@ impl Finding {
             samples: Vec::new(),
             places: Vec::new(),
             changes: Vec::new(),
+            translation: None,
             known: false,
         }
     }
 
     /// Whether `live`, the findings of what visitors see now, say this too.
+    /// What a translation lacks is said each time: the original can have got it
+    /// after the translation went online.
     fn is_in(&self, live: &[Finding]) -> bool {
+        if self.code == translated::LACKS {
+            return false;
+        }
         // A field can name one draft that visitors missed before, and a new one.
         let named = |f: &Self| f.code == "reference_draft";
         let places = |f: &Self| -> BTreeSet<String> {
@@ -849,6 +859,7 @@ async fn examine(state: &AppState, draft: Draft, drafts: Vec<Choice>) -> Res<Exa
     let mut near = near.ok_or_else(ApiError::internal)?.clone();
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     findings.extend(left_open(&mut conn, &draft.doc).await?);
+    findings.extend(translated::lacks(&mut conn, &draft.doc).await?);
     findings.extend(local::look(&mut conn, &draft.doc).await?);
     near.look(&mut conn, linked.paths()).await?;
     near.add(below);

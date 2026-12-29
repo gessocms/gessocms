@@ -35,7 +35,7 @@ export function Languages({ siteId }: { siteId: string }) {
   if (!main || !tongue)
     return (
       <Screen>
-        <Empty title={t('languages.Languages.one')} action={can('manageSettings') && <a class="g-button" href={tabUrl('Site settings')} onClick={follow}>{t('languages.Languages.settings')}</a>}>
+        <Empty title={t('languages.Languages.one')} action={can('manageSettings') && <a class="g-button" href={tabUrl('Site settings') + '&part=languages'} onClick={follow}>{t('languages.Languages.settings')}</a>}>
           {t('languages.Languages.one_how')}
         </Empty>
       </Screen>

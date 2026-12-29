@@ -54,6 +54,6 @@ Not read by a native speaker yet. Whoever has read all of it sets `read: true` i
 | deploy | envio (enviar) | |
 | audit log | registro de auditoria | |
 | view (of a list), views (of a page) | visualização, visitas | |
-| scheduled, planned | agendado, planejado | |
+| scheduled, planned | agendado | planejado, planejada, planejados, planejadas, planejou |
 | request, invitation | pedido, convite | |
 | Statistics, captions, accent | Estatísticas, legendas, destaque | |

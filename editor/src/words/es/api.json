@@ -7,6 +7,10 @@
     "And {value} more.",
     "Y {value} más."
   ],
+  "SaveStatus.bring_mine_back": [
+    "Bring mine back",
+    "Recuperar la mía"
+  ],
   "SaveStatus.copied": [
     "Copied",
     "Copiado"
@@ -46,6 +50,10 @@
   "SaveStatus.keep_mine": [
     "Keep mine",
     "Conservar la mía"
+  ],
+  "SaveStatus.kept_theirs": [
+    "{name} kept their own version",
+    "{name} se quedó con su versión"
   ],
   "SaveStatus.loading_the_saved": [
     "Loading the saved {noun}…",
@@ -126,6 +134,10 @@
   "SaveStatus.yours": [
     "Yours",
     "La tuya"
+  ],
+  "SaveStatus.yours_is_in_history": [
+    "You both changed the same text. What you wrote is in the history, and you can have it back.",
+    "Los dos cambiaron el mismo texto. Lo que escribiste está en el historial, y puedes recuperarlo."
   ],
   "answers.and": [
     "{first} and {last}",
@@ -340,6 +352,10 @@
   "saves.youre_signed_out_sign_in": [
     "You’re signed out. Sign in again to keep editing.",
     "Tu sesión está cerrada. Vuelve a iniciar sesión para seguir editando."
+  ],
+  "saves.yours_is_back": [
+    "Your version is back. The other one is in the history.",
+    "Tu versión volvió. La otra está en el historial."
   ],
   "upload.cancelled": [
     "Cancelled",

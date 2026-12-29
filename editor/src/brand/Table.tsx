@@ -13,7 +13,8 @@ import { differs, SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import { t } from '../words';
 import { TONES, type Brand, type Group, type Location } from './api';
 import { locationsIn, readTable, tableOf, type Row } from './csv';
-import { zones, zoneName } from '../collections/zones';
+import { zoneName, zones } from '../collections/zoneList';
+import { zoneText } from '../collections/zones';
 import { Columns, type Column } from '../locations/Columns';
 import { byName } from '../locations/say';
 import { inBraces, standingOf } from './names';
@@ -197,9 +198,9 @@ function LocationForm({ api, location, keys, groups, close, saved }: {
         <Input maxLength={2000} value={draft.values[key] ?? ''} onInput={(e) => set({ values: { ...draft.values, [key]: e.currentTarget.value } })} {...errors.at('values')} />
       </label>)}
       {errors.note('values')}
-      {location?.state === 'joined' ? <p><strong>{t('brand.Table.zone')}</strong> {location.zone.replace(/_/g, ' ')}. {t('brand.Table.zone_there')}</p> : <label>{t('brand.Table.zone')}
+      {location?.state === 'joined' ? <p><strong>{t('brand.Table.zone')}</strong> {zoneText(location.zone)}. {t('brand.Table.zone_there')}</p> : <label>{t('brand.Table.zone')}
         <Select value={draft.zone} onChange={(e) => set({ zone: e.currentTarget.value })} {...errors.at('zone', 'zone-help')}>
-          {zones(draft.zone).map((each) => <option key={each} value={each}>{each === draft.zone ? zoneName(each) : each.replace(/_/g, ' ')}</option>)}
+          {zones(draft.zone).map((each) => <option key={each} value={each}>{each === draft.zone ? zoneName(each) : zoneText(each)}</option>)}
         </Select>
         {errors.note('zone')}
         <small id="zone-help">{t('brand.Table.zone_help')}</small>

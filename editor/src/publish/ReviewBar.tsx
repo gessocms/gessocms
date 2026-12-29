@@ -74,12 +74,14 @@ export function ReviewBar({ subject, stamp, gist = () => gistOfPage(subject.id),
       if (!live) return;
       setValue(next);
       tell(line);
+      // It was sent again after what they said about it: the next round begins here.
+      if (next.status === 'in_review' && decides(next)) say('');
     })().catch((cause: unknown) => live && fail(messageOf(cause)));
     return () => void (live = false);
   }, [stamp, attempt]);
   useArrived(failed, () => retry((n) => n + 1));
   // Somebody else decided it, or the author sent it again.
-  useRound(id, () => !busy && !said && retry((n) => n + 1));
+  useRound(id, () => !busy && retry((n) => n + 1));
 
   // The text ends above the bar, however many lines the bar has.
   useLayoutEffect(() => {
@@ -100,6 +102,8 @@ export function ReviewBar({ subject, stamp, gist = () => gistOfPage(subject.id),
   }, [shown]);
   useLayoutEffect(() => {
     if (said) answer.current?.focus({ preventScroll: true });
+    // What had the focus is gone, and somebody asks again.
+    else if (value && document.activeElement === document.body) bar.current?.focus({ preventScroll: true });
   }, [said]);
 
   async function act(action: 'approve' | 'request_changes' | 'submit', online = false) {
@@ -140,7 +144,7 @@ export function ReviewBar({ subject, stamp, gist = () => gistOfPage(subject.id),
     <section class="review-bar" ref={bar} tabIndex={-1} aria-label={t('publish.review.title')} aria-busy={busy}>
       <div class="review-bar-head">
         {said
-          ? <p ref={answer} tabIndex={-1} role="status">{said}</p>
+          ? <p key="said" ref={answer} tabIndex={-1} role="status">{said}</p>
           : failed
             ? <p role="alert">{failed} <Button onClick={() => retry((n) => n + 1)}>{t('publish.panel.again')}</Button></p>
             : !open

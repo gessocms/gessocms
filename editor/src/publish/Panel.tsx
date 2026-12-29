@@ -4,7 +4,7 @@ import { useArrived } from '../ui/arrived';
 import { messageOf } from '../api/message';
 import { request } from '../api/request';
 import { toLocal, toUtc } from '../collections/zones';
-import { Approval, isReady, type ApprovalState } from '../pages/Approval';
+import { Approval, isReady, mayGoAnyway, type ApprovalState } from '../pages/Approval';
 import { viewUrl } from '../pages/views';
 import { isAhead, keepTime, tomorrowIn, type Plan } from '../pages/plans';
 import { can, everywhere } from '../state/role';
@@ -136,10 +136,18 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
     changed?.();
     again();
   };
+  /** A review that the site does not ask for ends when an owner publishes without it. */
+  const endReview = async () => {
+    const { approval } = found!;
+    if (!mayGoAnyway(approval)) return;
+    const next = await request<ApprovalState>(path + '/approval', { method: 'POST', body: { action: 'withdraw', revision: approval.revision } });
+    setFound({ ...found!, approval: next });
+  };
   const publish = (headers?: Record<string, string>) => run('go', async () => {
     const typed = end.current;
     const live = found!.checks.standing.public;
     if (typed && !(typed.fits(subject.due) && (!live || (await typed.save())))) return;
+    await endReview();
     const done = await subject.publish(taken(), headers);
     rememberLeft(found!.checks.drafts, chosen);
     // What nobody sees yet can have an end only now.
@@ -157,6 +165,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
     const live = found!.checks.standing.public;
     if (typed && !(typed.fits(at) && (!live || (await typed.save())))) return;
     const { seen, also, menu, languages } = taken();
+    await endReview();
     const planned = await request<Plan>(path + '/schedule', {
       method: 'POST',
       body: { publish_at: at, revision: found!.approval.revision, seen, with: also, menu, languages },
@@ -197,7 +206,8 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
   const release = checks.release ?? undefined;
   const go = (headers?: Record<string, string>) => (release ? askAlone({ headers }) : void publish(headers));
   const open = waits(standing);
-  const ready = publisher && isReady(approval);
+  const anyway = mayGoAnyway(approval);
+  const ready = publisher && (isReady(approval) || anyway);
   const offers = ready && open ? checks.drafts : [];
   const parts = sorted(checks, offers.length ? chosen : undefined, mend.has);
   const stopped = parts.stop.length > 0 || worstOf(checks.drafts, chosen) === 'stop';
@@ -240,7 +250,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
       {!ready && !release && planned && open && (
         <p role="status">{t('publish.when.planned', { when: plannedText(planned.publish_at, true) })} {follows(planned, approval)}</p>
       )}
-      {!ready && review}
+      {(!ready || anyway) && review}
       <Findings title={t('publish.problems.stop')} rows={parts.stop} mend={mend} leave={leave} mended={again} tone="stop" />
       <Findings title={t('publish.problems.look')} rows={parts.look} mend={mend} leave={leave} mended={again} tone="look" />
       <AlsoDrafts drafts={offers} chosen={chosen} choose={(next) => choose(next)} disabled={!!busy} />
@@ -257,7 +267,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
         </label>
       )}
       {ready && open && !release && (
-        <When time={time} set={(next) => { errors.clear(); setTime(next); }} plan={plan} approval={approval} due={subject.due} disabled={!!busy} errors={errors}>
+        <When time={time} set={(next) => { errors.clear(); setTime(next); }} plan={plan} approval={approval} due={subject.due} start={start === 'day'} disabled={!!busy} errors={errors}>
           {stopped_plan && <Button disabled={!!busy} onClick={() => void keep(stopped_plan)}>{t('publish.when.keep')}</Button>}
           {planned?.current === false && isAhead(planned) && <Button disabled={!!busy} onClick={() => void keep(planned)}>{t('publish.when.use')}</Button>}
           {planned && <div class="panel-off">
@@ -266,7 +276,7 @@ export function PublishPanel({ subject, mend, known, start, changes, close, chan
           </div>}
         </When>
       )}
-      {ready && review}
+      {ready && !anyway && review}
       {!checks.lays && (publisher || can('edit')) && (
         <More title={laterTitle()} class="panel-older">
           {({ Later }) => <Later kind={kind} id={id} siteId={subject.siteId} standing={standing} release={release} starts={subject.due ?? (time.day ? toUtc(time.local, siteZone()) : undefined)}
@@ -349,7 +359,8 @@ function Findings({ title, rows, tone, mend, leave, mended }: {
           <li key={f.code + f.message}>
             {f.title !== rows[i - 1]?.title && <strong>{f.title}</strong>}
             <span>{f.message}</span>
-            <Mend finding={f} mend={mend} leave={leave} mended={mended} />
+            {/* Once, below everything that is not in the translation. */}
+            <Mend finding={f.translation && rows[i + 1]?.translation ? { ...f, translation: undefined } : f} mend={mend} leave={leave} mended={mended} />
           </li>
         ))}
       </ul>
@@ -366,6 +377,10 @@ function Mend({ finding, mend, leave, mended }: { finding: Finding; mend: Mendin
     return <span class="panel-places">{finding.places.map(({ id, kind, title }) => id
       ? <a key={id} href={`?${kind === 'item' ? 'item' : 'page'}=${encodeURIComponent(id)}`}>{t('publish.problems.openIt', { title })}</a>
       : can('manageAppearance') && <a key="frame" href="?tab=Navigation">{t('publish.problems.menu')}</a>)}</span>;
+  }
+  if (finding.translation) {
+    const { lang, kind, id } = finding.translation;
+    return <a href={`?tab=Languages&${new URLSearchParams({ lang, translate: `${kind}/${id}` })}`}>{t('publish.problems.beside')}</a>;
   }
   if (finding.changes) return <Many finding={finding} site={mend.site} mended={mended} />;
   if (finding.code === 'sample_frame') {

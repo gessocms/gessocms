@@ -1,6 +1,6 @@
 /** The clock that visitors read. The editor uses it wherever something is planned. */
 import { request } from '../api/request';
-import { HERE, toLocal } from '../collections/zones';
+import { HERE, toLocal, zoneText } from '../collections/zones';
 import { momentIn, shorter } from '../ui/time';
 import { t } from '../words';
 
@@ -29,7 +29,7 @@ export function loadZone(): Promise<void> {
 /** `Lisbon time`. */
 export const zonePlace = (zone: string): string => {
   const at = zone.lastIndexOf('/');
-  return at < 0 || zone.startsWith('Etc/') ? zone : t('publish.zones.place', { city: zone.slice(at + 1).replace(/_/g, ' ') });
+  return at < 0 || zone.startsWith('Etc/') ? zone : t('publish.zones.place', { city: zoneText(zone.slice(at + 1)) });
 };
 
 const formats = new Map<string, ReturnType<typeof momentIn>>();

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { toLocal, toUtc, zoneName } from './zones';
+import { zoneName } from './zoneList';
+import { toLocal, toUtc } from './zones';
 
 describe('moments in a time zone', () => {
   it('goes there and back, in summer and winter', () => {
@@ -27,6 +28,7 @@ describe('moments in a time zone', () => {
   it('names a zone with its offset', () => {
     expect(zoneName('Asia/Kolkata', 0)).toBe('Asia/Kolkata (GMT+5:30)');
     expect(zoneName('America/New_York', Date.UTC(2026, 0, 1))).toBe('America/New York (GMT-5)');
+    expect(zoneName('America/Sao_Paulo', Date.UTC(2026, 0, 1))).toBe('America/São Paulo (GMT-3)');
     expect(zoneName('UTC')).toBe('UTC (GMT)');
   });
 });

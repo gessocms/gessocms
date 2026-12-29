@@ -44,6 +44,19 @@ it('asks before pages of the site become pages of a new language', async () => {
   await vi.waitFor(() => expect(sent.at(-1)).toEqual({ languages: ['it'], pagesChangeLanguage: true }));
 });
 
+it('begins with the other languages for whoever came to add one', async () => {
+  const site = { id: 's', name: 'Studio', lang: 'en', search: false, timeZone: 'UTC', languages: [{ lang: 'en', name: 'English', folder: '' }] };
+  history.replaceState(null, '', '?tab=Site%20settings');
+  await act(() => render(<screen.OtherLanguages site={site as never} saved={() => {}} />, host));
+  expect(document.activeElement).toBe(document.body);
+  render(null, host);
+  history.replaceState(null, '', '?tab=Site%20settings&part=languages');
+  await act(() => render(<screen.OtherLanguages site={site as never} saved={() => {}} />, host));
+  expect(document.activeElement).toBe(host.querySelector('select'));
+  // A page that is loaded again starts at its top.
+  expect(location.search).toBe('?tab=Site%20settings');
+});
+
 it('does not tell somebody with a part of the site that there are no pages', async () => {
   vi.stubGlobal('fetch', async () => Response.json({ pages: [], more: false }));
   globalThis.__gesso!.places = [{ kind: 'collection' }];

@@ -22,7 +22,7 @@ To take a page offline, choose **Menu**, then **Unpublish**. The draft stays.
 
 ## Publish several pages at once
 
-In **Pages**, select **Choose several**, tick the pages, also across several screens of the list, and select **Publish**. Below each page stands what there is to look at. A page that cannot go online, or that needs a review, stays as it is, and Gesso says why. The others go online. **More** has **Unpublish** and **Move to trash** for the same pages.
+In **Pages**, select **Choose several**, tick the pages, also across several screens of the list, and select **Publish**. Below each page stands what there is to look at. A page that cannot go online, or that needs a review, stays as it is, and Gesso says why. The others go online. Pages you ticked that have nothing new are named apart from the list. **More** has **Unpublish** and **Move to trash** for the same pages.
 
 ## What the label says
 

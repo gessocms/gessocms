@@ -529,9 +529,17 @@
     "{who} can approve it.",
     "{who} pode aprovar."
   ],
+  "Approval.changed_after_its_review": [
+    "Changed after its review",
+    "Mudou depois da revisão"
+  ],
   "Approval.nobody_else_can_approve_it": [
     "Nobody else can approve it now. An owner can end the review.",
     "Ninguém mais pode aprovar agora. Um proprietário pode encerrar a revisão."
+  ],
+  "Approval.once_more_or_as_it_is": [
+    "This was changed after its review. Send it for review once more, or publish it as it is.",
+    "Isto mudou depois da revisão. Envie para revisão mais uma vez ou publique como está."
   ],
   "Approval.post": [
     "post",
@@ -863,7 +871,7 @@
   ],
   "Calendar.drafts_and_changes_that_are": [
     "Drafts and changes that are reviewed, planned and published together.",
-    "Rascunhos e alterações que são revisados, planejados e publicados juntos."
+    "Rascunhos e alterações que são revisados, agendados e publicados juntos."
   ],
   "Calendar.drag_something_to_another_day": [
     "Drag something to another day, or open its day and choose Move. It keeps its time.",
@@ -1172,6 +1180,14 @@
     "More starting points",
     "Mais pontos de partida"
   ],
+  "Dashboard.name_missing": [
+    "Give your site a name.",
+    "Dê um nome ao seu site."
+  ],
+  "Dashboard.name_wrong": [
+    "This name is too long, or has characters that are not allowed.",
+    "Este nome é longo demais ou tem caracteres que não são permitidos."
+  ],
   "Dashboard.nobody_sees_it_yet": [
     "Nobody sees your site until you put it online.",
     "Ninguém vê seu site até você colocá-lo no ar."
@@ -1231,10 +1247,6 @@
   "Dashboard.still_open": [
     "One question is still open.",
     "Falta responder uma pergunta."
-  ],
-  "Dashboard.title": [
-    "Title",
-    "Título"
   ],
   "Dashboard.what_you_do_together_what": [
     "What you do together, what is coming up, how to become a member, and who is on the board.",
@@ -1559,6 +1571,26 @@
   "Extensions.export_time_content_stats": [
     "Counts the content when a site is written out",
     "Conta o conteúdo quando um site é gerado"
+  ],
+  "Extensions.for_content": [
+    "Content",
+    "Conteúdo"
+  ],
+  "Extensions.for_numbers": [
+    "Numbers",
+    "Números"
+  ],
+  "Extensions.for_publishing": [
+    "Publishing",
+    "Publicação"
+  ],
+  "Extensions.for_search_engines": [
+    "Search engines",
+    "Buscadores"
+  ],
+  "Extensions.for_security": [
+    "Security",
+    "Segurança"
   ],
   "Extensions.head_tags_and_crawl_files": [
     "Writes what search engines read",
@@ -2612,6 +2644,14 @@
     "When",
     "Quando"
   ],
+  "ManyPages.apart_offline": [
+    "Not in this list, because it is not online: {names}.",
+    "Fora desta lista, porque não está no ar: {names}."
+  ],
+  "ManyPages.apart_settled": [
+    "Not in this list, because visitors already see the newest version: {names}.",
+    "Fora desta lista, porque os visitantes já veem a versão mais nova: {names}."
+  ],
   "ManyPages.ask_publish": [
     "Publish these pages?",
     "Publicar estas páginas?"
@@ -2756,7 +2796,7 @@
   ],
   "ManyPages.plan_ends": [
     "Planned for {when}. That plan ends.",
-    "Planejada para {when}. Esse plano termina."
+    "Agendada para {when}. Esse agendamento termina."
   ],
   "ManyPages.refused": [
     "It was refused.",
@@ -3578,6 +3618,26 @@
     "Pages that new pages can start from. To add one, open the menu of a page under Pages and choose “Save as template”.",
     "Páginas a partir das quais novas páginas podem começar. Para adicionar uma, abra o menu de uma página em Páginas e escolha “Salvar como modelo”."
   ],
+  "SearchFile.help": [
+    "Only needed for a search box of your own making or in another app: puts the titles of everything public and the first 1,000 characters of each text in one file, {code}. The block Search box works without it. Pages hidden from search engines and private content types are left out.",
+    "Só é preciso para uma caixa de pesquisa feita por você ou em outro app: coloca os títulos de tudo o que é público e os primeiros 1.000 caracteres de cada texto em um arquivo, {code}. O bloco Caixa de pesquisa funciona sem ele. Páginas ocultas dos buscadores e tipos de conteúdo privados ficam de fora."
+  ],
+  "SearchFile.is_off": [
+    "The search file is no longer online.",
+    "O arquivo de pesquisa não está mais no ar."
+  ],
+  "SearchFile.is_on": [
+    "The search file is online.",
+    "O arquivo de pesquisa está no ar."
+  ],
+  "SearchFile.publish": [
+    "Publish a search file",
+    "Publicar um arquivo de pesquisa"
+  ],
+  "SearchFile.title": [
+    "Search file",
+    "Arquivo de pesquisa"
+  ],
   "Seo.add_a_descriptive_h1_heading": [
     "Add a descriptive H1 heading to the page.",
     "Adicione à página um título H1 que a descreva."
@@ -4168,10 +4228,6 @@
     "Web address of the site",
     "Endereço do site na web"
   ],
-  "Site.publish_a_search_file": [
-    "Publish a search file",
-    "Publicar um arquivo de pesquisa"
-  ],
   "Site.publishing": [
     "Publishing",
     "Publicando"
@@ -4179,10 +4235,6 @@
   "Site.put_edit_behind_an_address": [
     "On this site, {code} behind the address of a page or post opens it here. That does not work at a host that only holds the exported files.",
     "Neste site, {code} depois do endereço de uma página ou de um post a abre aqui. Isso não funciona em um host que só guarda os arquivos exportados."
-  ],
-  "Site.puts_the_titles_and_texts": [
-    "Only needed for a search box of your own making or in another app: puts the titles of everything public and the first 1,000 characters of each text in one file, {code}. The block Search box works without it. Pages hidden from search engines and private content types are left out.",
-    "Só é preciso para uma caixa de pesquisa feita por você ou em outro app: coloca os títulos de tudo o que é público e os primeiros 1.000 caracteres de cada texto em um arquivo, {code}. O bloco Caixa de pesquisa funciona sem ele. Páginas ocultas dos buscadores e tipos de conteúdo privados ficam de fora."
   ],
   "Site.remove": [
     "Remove",
@@ -7056,7 +7108,7 @@
   ],
   "auditLogic.release_could_not_go_online": [
     "Release could not go online as planned",
-    "O lançamento não conseguiu entrar no ar como planejado"
+    "O lançamento não conseguiu entrar no ar como agendado"
   ],
   "auditLogic.release_created": [
     "Release created",
@@ -7068,7 +7120,7 @@
   ],
   "auditLogic.release_planned": [
     "Release planned",
-    "Lançamento planejado"
+    "Lançamento agendado"
   ],
   "auditLogic.release_published": [
     "Release published",
@@ -7612,8 +7664,8 @@
       "other": "{count} others moved along, because they were planned together."
     },
     {
-      "one": "Outro mudou junto, porque os dois foram planejados juntos.",
-      "other": "Outros {count} mudaram junto, porque foram planejados juntos."
+      "one": "Outro mudou junto, porque os dois foram agendados juntos.",
+      "other": "Outros {count} mudaram junto, porque foram agendados juntos."
     }
   ],
   "calendar.before": [
@@ -8206,7 +8258,7 @@
   ],
   "home.no_next": [
     "Nothing is planned. When you publish, you can choose a day.",
-    "Nada planejado. Ao publicar, você pode escolher um dia."
+    "Nada agendado. Ao publicar, você pode escolher um dia."
   ],
   "home.not_counted": [
     "Views are not counted. You can turn it on.",
@@ -8802,7 +8854,7 @@
   ],
   "requestLogic.planned_for": [
     "Planned for",
-    "Planejado para"
+    "Agendado para"
   ],
   "requestLogic.published": [
     "Published",
@@ -8942,7 +8994,7 @@
   ],
   "review.optional": [
     "Somebody else then has to approve it before it goes online, also on a day that is planned.",
-    "Outra pessoa precisa então aprovar antes que entre no ar, também em um dia planejado."
+    "Outra pessoa precisa então aprovar antes que entre no ar, também em um dia agendado."
   ],
   "review.required": [
     "On this site, somebody else approves a {one} before it goes online.",
@@ -9948,11 +10000,11 @@
   ],
   "waiting.end_done": [
     "Went offline as planned",
-    "Saiu do ar como planejado"
+    "Saiu do ar como agendado"
   ],
   "waiting.end_failed": [
     "Could not go offline as planned",
-    "Não conseguiu sair do ar como planejado"
+    "Não conseguiu sair do ar como agendado"
   ],
   "waiting.failed": [
     "What waits for you did not load.",
@@ -10090,19 +10142,19 @@
   ],
   "waiting.schedule_cancelled": [
     "took back the planned day",
-    "cancelou o dia planejado"
+    "cancelou o dia agendado"
   ],
   "waiting.schedule_failed": [
     "Could not go online as planned",
-    "Não conseguiu entrar no ar como planejado"
+    "Não conseguiu entrar no ar como agendado"
   ],
   "waiting.schedule_published": [
     "Went online as planned",
-    "Entrou no ar como planejado"
+    "Entrou no ar como agendado"
   ],
   "waiting.schedule_stale": [
     "Did not go online as planned: the draft was changed",
-    "Não entrou no ar como planejado: o rascunho foi alterado"
+    "Não entrou no ar como agendado: o rascunho foi alterado"
   ],
   "waiting.show_earlier": [
     "Show earlier",

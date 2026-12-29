@@ -32,8 +32,8 @@
     "Algunos de sus textos aún no están traducidos."
   ],
   "Languages.held_outdated": [
-    "The original has changed since it was translated.",
-    "El original ha cambiado desde que se tradujo."
+    "It does not match the original.",
+    "No coincide con el original."
   ],
   "Languages.into": [
     "Language",
@@ -157,9 +157,29 @@
     "Published",
     "Publicado"
   ],
+  "Translate.add_blocks": [
+    "Add from the original",
+    "Traer del original"
+  ],
   "Translate.address": [
     "Web address",
     "Dirección web"
+  ],
+  "Translate.begin": [
+    "Start with the original",
+    "Empezar con el original"
+  ],
+  "Translate.begin_how": [
+    "Brings the text over. Then write your words in place of the original ones.",
+    "Trae el texto. Después, escribe tus palabras en lugar de las originales."
+  ],
+  "Translate.begin_with": [
+    "Brings the text and {blocks} over. Then write your words in place of the original ones.",
+    "Trae el texto y {blocks}. Después, escribe tus palabras en lugar de las originales."
+  ],
+  "Translate.begun": [
+    "This is the original. It counts as translated once you change its words.",
+    "Este es el original. Cuenta como traducido cuando cambies sus palabras."
   ],
   "Translate.empty_list": [
     "Shown while the list is empty",
@@ -176,6 +196,10 @@
   "Translate.in": [
     "{label} in {name}",
     "{label} en {name}"
+  ],
+  "Translate.lacks": [
+    "Only the original has {blocks}. Visitors do not see that here.",
+    "Solo el original tiene {blocks}. Los visitantes no ven eso aquí."
   ],
   "Translate.no_texts": [
     "There is no text to translate here.",
@@ -263,9 +287,123 @@
     "{done} of {of} texts",
     "{done} de {of} textos"
   ],
+  "blocks.audio": [
+    {
+      "one": "{count} recording",
+      "other": "{count} recordings"
+    },
+    {
+      "one": "{count} audio",
+      "other": "{count} audios"
+    }
+  ],
+  "blocks.button": [
+    {
+      "one": "{count} button",
+      "other": "{count} buttons"
+    },
+    {
+      "one": "{count} botón",
+      "other": "{count} botones"
+    }
+  ],
+  "blocks.callout": [
+    {
+      "one": "{count} callout",
+      "other": "{count} callouts"
+    },
+    {
+      "one": "{count} destacado",
+      "other": "{count} destacados"
+    }
+  ],
+  "blocks.code": [
+    {
+      "one": "{count} code block",
+      "other": "{count} code blocks"
+    },
+    {
+      "one": "{count} bloque de código",
+      "other": "{count} bloques de código"
+    }
+  ],
+  "blocks.embed": [
+    {
+      "one": "{count} embed",
+      "other": "{count} embeds"
+    },
+    {
+      "one": "{count} contenido incrustado",
+      "other": "{count} contenidos incrustados"
+    }
+  ],
+  "blocks.file": [
+    {
+      "one": "{count} file",
+      "other": "{count} files"
+    },
+    {
+      "one": "{count} archivo",
+      "other": "{count} archivos"
+    }
+  ],
+  "blocks.fold": [
+    {
+      "one": "{count} fold-out text",
+      "other": "{count} fold-out texts"
+    },
+    {
+      "one": "{count} texto desplegable",
+      "other": "{count} textos desplegables"
+    }
+  ],
+  "blocks.gallery": [
+    {
+      "one": "{count} gallery",
+      "other": "{count} galleries"
+    },
+    {
+      "one": "{count} galería",
+      "other": "{count} galerías"
+    }
+  ],
+  "blocks.picture": [
+    {
+      "one": "{count} picture",
+      "other": "{count} pictures"
+    },
+    {
+      "one": "{count} imagen",
+      "other": "{count} imágenes"
+    }
+  ],
+  "blocks.table": [
+    {
+      "one": "{count} table",
+      "other": "{count} tables"
+    },
+    {
+      "one": "{count} tabla",
+      "other": "{count} tablas"
+    }
+  ],
+  "blocks.video": [
+    {
+      "one": "{count} video",
+      "other": "{count} videos"
+    },
+    {
+      "one": "{count} video",
+      "other": "{count} videos"
+    }
+  ],
   "state.done": [
     "Translated",
     "Traducido"
+  ],
+  "state.lacking": [
+    "Not everything is in it",
+    "Falta algo del original"
   ],
   "state.layout": [
     "The original looks different",

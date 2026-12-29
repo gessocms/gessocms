@@ -1,4 +1,10 @@
 import { expect, it } from 'vitest';
+import en from '../words/en/collections.json';
+import enPages from '../words/en/pages.json';
+import es from '../words/es/collections.json';
+import esPages from '../words/es/pages.json';
+import pt from '../words/pt-BR/collections.json';
+import ptPages from '../words/pt-BR/pages.json';
 import { commands, matching, score } from './commands';
 import type { Collection } from './model';
 
@@ -33,6 +39,14 @@ it('offers only what somebody may do', () => {
   expect(reviewer.filter((c) => c.name === 'People' && c.kind === 'screens')).toEqual([]);
 });
 
+it('leads to other sites only whoever has some, and an owner, who can add one', () => {
+  const editor = (permission: string) => permission === 'edit' || permission === 'publish';
+  const offered = (...about: Parameters<typeof commands>) => commands(...about).some((c) => c.id === 'Other sites');
+  expect(offered(all, editor)).toBe(false);
+  expect(offered(all, editor, undefined, true)).toBe(true);
+  expect(offered(all, everything)).toBe(true);
+});
+
 it('finds names by the start of their words, without accents', () => {
   expect(score('cafe', 'Café Müller')).toBeGreaterThan(0);
   expect(score('mull ca', 'Café Müller')).toBeGreaterThan(0);
@@ -54,6 +68,23 @@ it('knows the words that people have for a screen', () => {
     ['password', 'Account'], ['two step', 'Account'], ['smtp', 'Mail'], ['contact form', 'Messages'],
     ['chatgpt', 'AI apps'], ['keys', 'AI apps'], ['share', 'Preview links'], ['guests', 'Preview links'],
   ]) expect(first(search!), search).toContain(screen);
+});
+
+/** What the screens and their other words say in another language. */
+const spoken = (...files: [english: object, own: object][]) => {
+  const own = new Map(files.flatMap(([english, theirs]) => Object.entries(english as Record<string, string>).map(([key, text]) => [text, (theirs as Record<string, string[]>)[key]?.[1] ?? text] as const)));
+  // Those of the settings stand behind the name of the settings.
+  const say = (words = '') => own.get(words) ?? [...own].reduce((said, [english, theirs]) => (english.length > 20 ? said.replace(english, theirs) : said), words);
+  return commands(all, everything).map((command) => ({ ...command, name: own.get(command.name) ?? command.name, words: say(command.words) }));
+};
+
+it('knows the everyday words of each language, in the forms people type', () => {
+  for (const [list, words] of [
+    [spoken(), { translate: 'Languages', translation: 'Languages', schedule: 'Calendar', review: 'Overview', gallery: 'Media', photo: 'Media', video: 'Media', update: 'Backups', upgrade: 'Backups', plugin: 'Marketplace', draft: 'Pages', staging: 'Other sites', google: 'Site settings', shops: 'Locations' }],
+    [spoken([en, pt], [enPages, ptPages]), { traduzir: 'Languages', 'tradução': 'Languages', agendar: 'Calendar', agendado: 'Calendar', 'revisão': 'Overview', revisar: 'Overview', galeria: 'Media', foto: 'Media', 'vídeo': 'Media', atualizar: 'Backups', 'atualização': 'Backups', plugin: 'Marketplace', rascunho: 'Pages', teste: 'Other sites', google: 'Site settings', lojas: 'Locations' }],
+    [spoken([en, es], [enPages, esPages]), { traducir: 'Languages', 'traducción': 'Languages', programar: 'Calendar', agenda: 'Calendar', 'revisión': 'Overview', 'galería': 'Media', foto: 'Media', actualizar: 'Backups', 'actualización': 'Backups', plugin: 'Marketplace', borrador: 'Pages', pruebas: 'Other sites', google: 'Site settings', tiendas: 'Locations' }],
+  ] as [ReturnType<typeof commands>, Record<string, string>][])
+    for (const [word, screen] of Object.entries(words)) expect(matching(list, word).map(({ id }) => id), word).toContain(screen);
 });
 
 it('shows AI apps to everybody, and all preview links to those with settings', () => {

@@ -67,11 +67,10 @@ export function readBlog(browser: Browser, bin: string) {
     };
 
     // The owner asks for a search file.
-    await editor.goto(`${base}/editor/?tab=${encodeURIComponent('Site settings')}`);
+    await editor.goto(`${base}/editor/?tab=Integrations`);
     const without = await status('/search.json');
-    await editor.getByLabel('Publish a search file').check();
-    await editor.getByRole('button', { name: 'Save changes' }).click();
-    await editor.getByRole('status').filter({ hasText: 'Settings saved.' }).waitFor();
+    await editor.getByLabel('Publish a search file').click();
+    await editor.getByRole('status').filter({ hasText: 'The search file is online.' }).waitFor();
     const search = await (await fetch(`${base}/search.json`)).json() as { pages: string[][] };
     return { before, samples: offered, previewed, title, author, item, second, without, found: search.pages.map(([url]) => url).filter((url) => url === '/blog/mending-a-cup/') };
   });

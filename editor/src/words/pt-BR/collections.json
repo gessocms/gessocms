@@ -61,7 +61,7 @@
   ],
   "AlsoDrafts.planned_for_2": [
     "planned for {scheduled_for}",
-    "planejado para {scheduled_for}"
+    "agendado para {scheduled_for}"
   ],
   "AlsoDrafts.sample_text": [
     "still from the example",
@@ -2225,21 +2225,49 @@
     "Waiting for pictures",
     "Esperando as imagens"
   ],
+  "commands.addons_install": [
+    "addons plugins extensions install extras",
+    "complementos plugins instalar extras"
+  ],
   "commands.address_route_feed_rss_seo": [
     "address route feed rss seo api",
     "endereço rota feed rss seo api url"
   ],
+  "commands.ai_help": [
+    "writing help texts key model openai anthropic",
+    "ajuda para escrever textos chave modelo ia openai anthropic"
+  ],
+  "commands.api_programs": [
+    "programs apps connect token access",
+    "programas apps conectar token acesso"
+  ],
+  "commands.api_read": [
+    "integrations connect app developer json read search file",
+    "integrações conectar app desenvolvedor json ler arquivo de pesquisa"
+  ],
+  "commands.audit_who": [
+    "who did what security changes log",
+    "quem fez o quê segurança alterações registro"
+  ],
   "commands.backup_copy": [
-    "copy save download restore export",
-    "cópia salvar baixar restaurar exportar backup"
+    "copy save download restore export update updates upgrade new version of gesso",
+    "cópia salvar baixar restaurar exportar backup atualizar atualização atualizações nova versão do gesso"
+  ],
+  "commands.branches_shops": [
+    "shops stores branches addresses map opening hours",
+    "lojas filiais endereços mapa horário de funcionamento"
   ],
   "commands.chatgpt_claude_keys": [
     "chatgpt claude connect mcp keys scripts",
     "chatgpt claude conectar mcp chaves scripts ia"
   ],
+  "commands.code_embed": [
+    "embed script widget booking map newsletter",
+    "incorporar script widget reserva mapa boletim newsletter"
+  ],
   "commands.comments_reviews": [
-    "inbox comments reviews requests approval overview dashboard",
-    "caixa de entrada comentários revisões pedidos aprovação visão geral painel"
+    "inbox comments reviews review approve requests approval overview dashboard",
+    "caixa de entrada comentários revisões revisão revisar pedidos aprovação aprovar visão geral painel"
   ],
   "commands.create_add": [
     "create add",
@@ -2258,8 +2286,8 @@
     "design modelos layouts de posts"
   ],
   "commands.domain_language": [
-    "domain web address url name language time zone search approval own details phone number opening hours mail",
-    "domínio endereço url nome idioma fuso horário busca aprovação dados telefone horário de funcionamento e-mail"
+    "domain web address url name language time zone search google seo approval own details phone number opening hours mail",
+    "domínio endereço url nome idioma fuso horário busca google seo aprovação dados telefone horário de funcionamento e-mail"
   ],
   "commands.fields_of": [
     "Fields of {name}",
@@ -2268,6 +2296,10 @@
   "commands.forms_responses": [
     "forms responses contact answers enquiries inbox mail messages visitors wrote",
     "formulários respostas contato pedidos caixa de entrada e-mail mensagens visitantes escreveram"
+  ],
+  "commands.head_office_chain": [
+    "chain branches rules shared for all",
+    "rede filiais regras para todas"
   ],
   "commands.item": [
     "item",
@@ -2293,6 +2325,10 @@
     "New page",
     "Nova página"
   ],
+  "commands.other_sites_staging": [
+    "staging test copy send bring move between sites",
+    "teste homologação cópia enviar trazer mover entre sites"
+  ],
   "commands.password_sign_in": [
     "password sign in login passkey two step devices email profile name dark light colors colours log out",
     "senha entrar login chave de acesso duas etapas aparelhos e-mail perfil nome escuro claro cores idioma sair"
@@ -2305,9 +2341,13 @@
     "design components phone number opening hours address contact footer header",
     "design componentes telefone horário de funcionamento endereço contato rodapé cabeçalho"
   ],
+  "commands.pictures_gallery": [
+    "pictures photos images gallery videos files upload documents pdf sound",
+    "imagens fotos galeria galerias vídeos arquivos enviar subir documentos pdf som"
+  ],
   "commands.schedule_plan": [
-    "schedule planned publish later date",
-    "agenda planejado publicar depois data calendário"
+    "schedule scheduled planned plan publish later date day",
+    "agenda agendar agendado agendamento planejar planejado publicar depois data dia"
   ],
   "commands.schema_structure": [
     "schema structure",
@@ -2329,9 +2369,13 @@
     "share guests clients drafts withdraw",
     "compartilhar convidados clientes rascunhos cancelar"
   ],
+  "commands.translate_languages": [
+    "translate translation translated version english portuguese spanish",
+    "traduzir tradução traduções versão inglês português espanhol"
+  ],
   "commands.trash_deleted_restore": [
-    "trash deleted restore bin unpublish take offline",
-    "lixeira excluído restaurar tirar do ar"
+    "trash deleted delete restore bin unpublish take offline publish draft drafts",
+    "lixeira excluído excluir restaurar tirar do ar publicar rascunho rascunhos"
   ],
   "commands.trash_of_collections": [
     "design collections fields trash deleted restore items posts",
@@ -2348,6 +2392,10 @@
   "commands.visitors_views": [
     "analytics visitors views numbers",
     "análise visitantes visitas números estatísticas"
+  ],
+  "commands.webhooks_tell": [
+    "tell other programs notify automation",
+    "avisar outros programas automação"
   ],
   "desk.empty": [
     "Empty",

@@ -3,6 +3,7 @@ import { SETTINGS_TABS, SITE_TABS, tabLabel, tabUrl, WHOLE } from '../pages/sett
 import type { Permission } from '../state/role';
 import { newItemId } from './ids';
 import { collectionUrl, lacksPosts, lower, singular, type Collection } from './model';
+import { stored } from './remember';
 import { t } from '../words';
 
 export interface Command {
@@ -40,28 +41,47 @@ const NEEDS: Record<string, Permission> = {
 /** Other words for a screen, from what people come to do there. */
 const WORDS: Record<string, string> = {
   Account: t('collections.commands.password_sign_in'),
+  'AI settings': t('collections.commands.ai_help'),
   'AI apps': t('collections.commands.chatgpt_claude_keys'),
   Activity: t('collections.commands.undo_history'),
   Analytics: t('collections.commands.visitors_views'),
+  'API keys': t('collections.commands.api_programs'),
+  'Audit log': t('collections.commands.audit_who'),
   Calendar: t('collections.commands.schedule_plan'),
   Collections: t('collections.commands.trash_of_collections'),
   Components: t('collections.commands.phone_opening_hours'),
   Forms: t('collections.commands.forms_responses'),
+  'Head office': t('collections.commands.head_office_chain'),
   Import: t('collections.commands.settings_import'),
+  Integrations: t('collections.commands.api_read'),
+  Languages: t('collections.commands.translate_languages'),
+  Locations: t('collections.commands.branches_shops'),
+  Marketplace: t('collections.commands.addons_install'),
+  Media: t('collections.commands.pictures_gallery'),
   Navigation: t('collections.commands.menu_header_footer'),
   Overview: t('collections.commands.comments_reviews'),
   Mail: t('collections.commands.mail_server'),
   Backups: t('collections.commands.backup_copy'),
+  'Other sites': t('collections.commands.other_sites_staging'),
+  'Outside code': t('collections.commands.code_embed'),
   'Preview links': t('collections.commands.share_guests'),
   Pages: t('collections.commands.trash_deleted_restore'),
   'Site settings': t('collections.commands.domain_language'),
   Team: t('collections.commands.people_users_roles'),
   Templates: t('collections.commands.design_layouts'),
   Themes: t('collections.commands.design_fonts'),
+  Webhooks: t('collections.commands.webhooks_tell'),
 };
 
-/** `part`: where somebody works who has a part of the site only. */
-export function commands(every: Collection[], may: (permission: Permission) => boolean, part?: { kind: string }[]): Command[] {
+/** Whether the menu, as somebody saw it last, leads to a screen. */
+export const inMenu = (siteId: string, screen: string): boolean =>
+  !!(stored('gesso:menu:' + siteId) as { entries?: { id: string }[] } | null)?.entries?.some(({ id }) => id === screen);
+
+/**
+ * `part`: where somebody works who has a part of the site only.
+ * `sites`: somebody put them on the list of another site. Without one, only an owner has something to do there.
+ */
+export function commands(every: Collection[], may: (permission: Permission) => boolean, part?: { kind: string }[], sites = false): Command[] {
   const collections = every.filter((c) => c.mine !== false);
   const out: Command[] = [];
   if (may('edit')) {
@@ -83,6 +103,7 @@ export function commands(every: Collection[], may: (permission: Permission) => b
   for (const [tab, name] of Object.entries(SITE_TABS)) {
     // It is there only when the menu is full, and the menu says so.
     if (tab === 'More' || (part && WHOLE.includes(tab))) continue;
+    if (tab === 'Other sites' && !sites && !may('manageSettings')) continue;
     if (!NEEDS[tab] || may(NEEDS[tab])) out.push({ id: tab, kind: 'screens', name, words: WORDS[tab], url: tabUrl(tab) });
   }
   if (may('manageSettings')) {

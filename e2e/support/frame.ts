@@ -195,3 +195,41 @@ export function measureFrame(browser: Browser, bin: string): Promise<{ titles: R
     return { titles, wrong };
   });
 }
+
+/** The same screens for somebody who has the letters twice as large: which names are cut, and what is wider than the window. */
+export async function largeLetters(browser: Browser, bin: string): Promise<string[]> {
+  const large = await browser.browserType().launch({ args: ['--blink-settings=defaultFontSize=32,defaultFixedFontSize=26'] });
+  try {
+    return await withSite(large, bin, 'blog', async ({ base, editor, pages }) => {
+      const posts = (await collectionsOf(editor)).find((c) => c.slug === 'posts')!.id;
+      const { items } = await call<{ items: { id: string }[] }>(editor, 'GET', `/api/editor/collections/${posts}/items`);
+      // The longest of the states: online, with changes that are not.
+      const { root, slug } = await call<{ root: { id: string }; slug: string }>(editor, 'GET', `/api/editor/pages/${pages[0].id}`);
+      await publishAndVisit({ base, editor, visitor: editor, pages, dir: '' }, { ...pages[0], slug });
+      await call(editor, 'POST', `/api/editor/sites/${await siteOf(editor)}/pages/${pages[0].id}/changes`, {
+        keep: true, patch: [{ op: 'insert', parent: root.id, index: 0, node: { id: '01J00000000000000000000T0G', kind: 'text', props: { text: 'More.' }, style: {}, children: [] } }],
+      });
+      await call(editor, 'POST', `/api/editor/items/${items[0].id}/publish`, {});
+      await call(editor, 'PATCH', `/api/editor/items/${items[0].id}`, { set: { title: 'Another title' } });
+      const wrong: string[] = [];
+      for (const width of [1440, 390]) {
+        await editor.setViewportSize({ width, height: 900 });
+        for (const [name, search, ready] of [['Pages', 'tab=Pages', '.card-meta strong'], ['Home', 'tab=Overview', 'main h1'], ['the post', `item=${items[0].id}`, '.item-facts .state']]) {
+          await editor.goto(`${base}/editor/?${search}`);
+          await editor.locator(ready).first().waitFor();
+          await editor.waitForLoadState('networkidle');
+          const seen = await editor.evaluate(() => ({
+            over: document.documentElement.scrollWidth - innerWidth,
+            cut: [...document.querySelectorAll<HTMLElement>('.card-meta strong, .foot-bar .nav-label, .site-nav .nav-label')]
+              .filter((one) => one.checkVisibility() && one.scrollWidth > one.clientWidth + 1).map((one) => one.innerText),
+          }));
+          if (seen.over > 0) wrong.push(`${name} at ${width} px is ${seen.over} px wider than the window`);
+          if (seen.cut.length) wrong.push(`${name} at ${width} px cuts ${seen.cut.join(', ')}`);
+        }
+      }
+      return wrong;
+    });
+  } finally {
+    await large.close();
+  }
+}

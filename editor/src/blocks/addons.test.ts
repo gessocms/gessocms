@@ -20,3 +20,10 @@ it('offers what an owner let in from other services, ready to be placed', async 
   expect(one).toMatchObject({ kind: 'embed', name: 'Newsletter', start: { props: { href: 'code:01J8Z3K4M5N6P7Q8R9S0T1V2W3', text: 'Newsletter' } } });
   vi.unstubAllGlobals();
 });
+
+it('calls a code from another service what its owner called it, and never a map', () => {
+  const code = (text?: string) => ({ kind: 'embed', props: { href: 'code:01J00000000000000000000NEW', text } }) as unknown as Parameters<typeof blockLabel>[0];
+  expect(blockLabel(code('Newsletter'))).toBe('Newsletter');
+  expect(blockLabel(code())).toBe('From another service');
+  expect(blockLabel({ kind: 'embed', props: {} } as unknown as Parameters<typeof blockLabel>[0])).toBe('map or video');
+});

@@ -5,9 +5,12 @@
  * losing the connection, stops nothing: the queue goes on, and its journal on
  * this device outlives the tab.
  */
+import type { VNode } from 'preact';
 import { useEffect, useReducer } from 'preact/hooks';
 import { newId, OTHER_ACCOUNT, signedOut, type Problem } from '../api/queue';
 import type { Person, Side } from '../api/SaveStatus';
+import { request } from '../api/request';
+import { mourn } from '../api/mourn';
 import { Whereabouts } from '../api/whereabouts';
 import { hearDraft, hears, type Heard } from '../api/stream';
 import { abandoned, askAgain, hold, storage } from '../api/tabs';
@@ -20,7 +23,7 @@ import type { MediaItem } from '../media/api';
 import { same, startValues, type Choice, type Collection, type Content, type Data, type ItemDoc, type Value } from './model';
 import { begins, type Begins } from './own';
 import { propName, propText } from './words';
-import { itemJournals, ItemQueue, JOURNAL, valueOf, withEdits, type ItemJournal, type ItemOp, type ItemTarget } from './wire';
+import { itemJournals, ItemQueue, JOURNAL, SEO, SLUG, valueOf, withEdits, type ItemJournal, type ItemOp, type ItemTarget } from './wire';
 import { t } from '../words';
 
 /** Longest an item waits to open while edits left on this device are sent. */
@@ -46,6 +49,10 @@ export class OpenItem {
   /** Somebody moved it to the trash or deleted it. */
   gone = false;
   signedOut: Problem | undefined;
+  /** The note about what somebody else did not choose of what this person wrote. */
+  lost: VNode | undefined;
+  /** When it was opened, by the clock of the server. */
+  private since: number;
   /** Names of the items and files that its fields point at. */
   refs = new Map<string, Choice>();
   media = new Map<string, MediaItem>();
@@ -64,6 +71,7 @@ export class OpenItem {
     left?: ConstructorParameters<typeof ItemQueue>[2],
   ) {
     this.doc = doc;
+    this.since = doc.updated_at;
     this.queue = new ItemQueue(
       { site: collection.site_id, page: doc.id, name: doc.title, user: me(), collection: collection.id, ...target },
       {
@@ -193,12 +201,25 @@ export class OpenItem {
         if (!joins) next = withEdits(next, [[{ id: this.id, prop: focused, value }]]);
       }
     }
-    const changed = others && !same(sorted(this.content), sorted(next));
+    const differs = others ? propsOf(this.content, next).filter((prop) => !same(valueOf(this.content, prop) ?? null, valueOf(next, prop) ?? null)) : [];
+    const changed = differs.length > 0;
     this.doc = doc;
     this.content = next;
     if (others || queue.base !== doc.revision) queue.synced(doc.revision);
     if (changed) this.say(this.editor && !this.editor.you ? t('collections.desk.s_changes_loaded', { name: this.editor.name }) : t('collections.desk.latest_changes_loaded'));
     else this.tell();
+    if (changed) void mourn({
+      site: this.collection.site_id, id: this.id, only: differs, since: this.since, say: (text) => this.say(text),
+      show: (note) => {
+        this.lost = note;
+        this.tell();
+      },
+      back: (version, only) => {
+        this.focused = '';
+        const { site_id: site } = this.collection;
+        return this.write((seen) => request(`/sites/${encodeURIComponent(site)}/items/${encodeURIComponent(this.id)}/versions/${encodeURIComponent(version)}/restore`, { method: 'POST', body: { ...seen, only } }));
+      },
+    });
   }
 
   /** Load what others wrote. Edits that wait to be saved go first. */
@@ -352,7 +373,9 @@ export class OpenItem {
   }
 }
 
-const sorted = ({ slug, data, seo }: Content) => [slug, ...[data, seo].map((part) => Object.entries(part).sort())];
+/** Everything that either of the two says something in. */
+const propsOf = (...both: Content[]) =>
+  [...new Set([SLUG, ...both.flatMap(({ data, seo }) => [...Object.keys(data), ...Object.keys(seo).map((key) => SEO + key)])])];
 
 function clip(text: string): string {
   let out = text.trim();

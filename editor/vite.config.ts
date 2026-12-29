@@ -145,6 +145,7 @@ const ENTRIES = {
   designMore: 'src/panels/design/More.tsx',
   night: 'src/canvas/night.ts',
   demo: 'src/demo/Bar.tsx',
+  lost: 'src/api/lost.tsx',
 } satisfies Record<string, string>;
 
 // On-demand entries are fetched by URL from the already-built assets folder.
@@ -193,6 +194,8 @@ const SHARED: { name: string; all: Entry[][]; only?: Entry[] }[] = [
   { name: 'writing', all: [PAGE, POST] },
   { name: 'page', all: [[...PAGE, 'quick', 'contentFields']], only: [...PAGE, 'quick', 'contentFields', 'act', 'actions', 'design', 'designMore', 'inspector', 'craft', 'bench', 'bind', 'templateBar', 'partFields', 'partLooks', 'ownFields', 'addonFields', 'listFields', 'sections', 'sectionTrees', 'ai', 'look'] },
   { name: 'post', all: [POST], only: [...POST, 'itemPanels', 'schema', 'write', 'locations', 'locationParts', 'languages'] },
+  // A list of time zones, which the settings need without the rest of what a post has.
+  { name: 'zones', all: [['site'], POST] },
   { name: 'pieces', all: [POST] },
 ];
 /** The editor for text weighs more than all of these. It stays by itself. */

@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { request, RequestError } from '../api/request';
-import { HERE, zoneName, zones } from '../collections/zones';
+import { zoneName, zones } from '../collections/zoneList';
+import { HERE, zoneText } from '../collections/zones';
 import { DaysQuestion, unclearIn, type MidnightDates, type Unclear } from '../publish/DaysQuestion';
 import { knowZone } from '../publish/siteZone';
 import { can } from '../state/role';
 import { Button, Input, Select } from '../ui/controls';
 import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
-import { follow } from '../ui/route';
+import { follow, stay } from '../ui/route';
 import { useUnsaved } from '../ui/unsaved';
 import { addressDoubt, deployLine, readSite, readStatus, rebuild, saveSite, type Site as SiteRow, type Status } from './liveApi';
 import { deskChanged } from './deskChanged';
@@ -47,7 +48,6 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
   const [name, setName] = useState(site.name);
   const [url, setUrl] = useState(site.publicUrl ?? '');
   const [lang, setLang] = useState(site.lang);
-  const [search, setSearch] = useState(site.search);
   const [zone, setZone] = useState(site.timeZone ?? '');
   const [unclear, ask] = useState<Unclear>();
   const [turning, turn] = useState<Turning>();
@@ -63,7 +63,6 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
     ...(name.trim() !== site.name && { name: name.trim() }),
     ...(url.trim() !== (site.publicUrl ?? '') && { publicUrl: url.trim() }),
     ...(lang.trim() !== site.lang && { lang: lang.trim() }),
-    ...(search !== site.search && { search }),
     ...(zone !== (site.timeZone ?? '') && { timeZone: zone }),
   };
   const changed = Object.keys(change).length > 0;
@@ -92,7 +91,6 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
       setName(next.name);
       setUrl(next.publicUrl ?? '');
       setLang(next.lang);
-      setSearch(next.search);
       setZone(next.timeZone ?? '');
       knowZone(next.timeZone);
       custom(false);
@@ -146,16 +144,13 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
     <label>{t('publish.zones.title')}
       <Select value={zone} disabled={busy} onChange={edit(setZone)} {...errors.at('timeZone', 'zone-help')}>
         {!site.timeZone && <option value="">{t('publish.zones.unset')}</option>}
-        {zones(zone || 'UTC').map(each => <option key={each} value={each}>{each === zone || each === HERE ? zoneName(each) : each.replace(/_/g, ' ')}</option>)}
+        {zones(zone || 'UTC').map(each => <option key={each} value={each}>{each === zone || each === HERE ? zoneName(each) : zoneText(each)}</option>)}
       </Select>
       {errors.note('timeZone')}
       <small id="zone-help">{t('publish.zones.hint')}</small>
     </label>
     {unclear && <div class="zone-days"><DaysQuestion about={unclear} busy={busy} answer={is => void submit({ ...answers, midnightDates: is })} /></div>}
     {turning && <TurningQuestion about={turning} busy={busy} yes={() => void submit({ ...answers, pagesChangeLanguage: true })} no={() => turn(undefined)} />}
-    <label class="check"><input type="checkbox" checked={search} disabled={busy} aria-describedby="search-help"
-      onChange={e => { note(''); setSearch(e.currentTarget.checked); }} /> {t('pages.Site.publish_a_search_file')}</label>
-    <p id="search-help">{t('pages.Site.puts_the_titles_and_texts', { code: <code>/search.json</code> })}</p>
     <div class="settings-actions">
       <Button variant="primary" type="submit" disabled={busy || !name.trim() || !lang.trim() || !changed}>
         {busy ? t('pages.Site.saving') : t('pages.Site.save_changes')}
@@ -196,8 +191,16 @@ export function OtherLanguages({ site, saved }: { site: SiteRow; saved: (site: S
     wait(false);
   }
   const tags = others.map(({ lang }) => lang);
+  // Whoever came to add a language begins with it, and not at the language of the site above.
+  const card = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('part') !== 'languages') return;
+    stay('?tab=Site%20settings');
+    card.current?.scrollIntoView?.({ block: 'start' });
+    card.current?.querySelector('select')?.focus({ preventScroll: true });
+  }, []);
   const pick = (tag: string) => { errors.clear(); ask(undefined); choose(tag); };
-  return <form class="settings-card" onSubmit={e => { e.preventDefault(); void save([...tags, next.trim()]); }}>
+  return <form ref={card} class="settings-card" onSubmit={e => { e.preventDefault(); void save([...tags, next.trim()]); }}>
     <h2>{t('pages.Site.other_languages')}</h2>
     <p>{t('pages.Site.other_languages_what')}</p>
     {others.length > 0 && <>

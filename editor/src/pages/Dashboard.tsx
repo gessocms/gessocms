@@ -94,8 +94,7 @@ function FirstSite() {
   const create = async (e: Event, moving = false) => {
     e.preventDefault();
     if (busy) return;
-    const invalid = titleError(name);
-    if (invalid) return errors.fail(fieldProblem('title', invalid.replace(t('pages.Dashboard.title'), t('pages.Dashboard.site_name'))));
+    if (titleError(name)) return errors.fail(fieldProblem('title', name.trim() ? t('pages.Dashboard.name_wrong') : t('pages.Dashboard.name_missing')));
     if (!moving && selected === SHOP && !trade) return errors.fail(fieldProblem('kind', t('pages.Dashboard.kind_missing')));
     setBusy(true);
     errors.clear();

@@ -219,7 +219,7 @@ export function RichText(props: RichTextProps) {
       readOnly: () => !!latest.current.readOnly,
       attributes: (state) => {
         const { label: name, readOnly: fixed, required, invalid, describedBy } = latest.current;
-        const attrs: Record<string, string> = { role: 'textbox', 'aria-multiline': 'true', 'aria-label': name };
+        const attrs: Record<string, string> = { role: 'textbox', tabindex: '0', 'aria-multiline': 'true', 'aria-label': name };
         // A block with one paragraph is published as that paragraph, without the look of an article.
         if (place && state.doc.childCount === 1 && state.doc.firstChild?.type.name === 'paragraph') attrs.class = 'rt-text rt-line';
         if (fixed) attrs['aria-readonly'] = 'true';
