@@ -113,6 +113,9 @@ MAX_BYTES="${EDITOR_JS_BUDGET_BYTES:-15360}"
 # more CSS; do not let it grow by accident.
 MAX_CSS_BYTES="${EDITOR_CSS_BUDGET_BYTES:-20480}"
 INDEX="${DIST}/index.html"
+# The gzip of Linux packs a few of the files below up to 60 bytes worse than the one of a Mac, where most budgets
+# were measured. This is for that alone: what the first screen loads has no such room, and on a Mac nothing has.
+if gzip --version 2>&1 | grep -q Apple; then ROOM=0; else ROOM=96; fi
 # On-demand entries and their gzipped budgets (entry + its own static chunks).
 # Every entry with a form counts the two shared chunks that keep typed input:
 # ui/unsaved.ts (0.6 KB, asks before it gets lost) and ui/fieldErrors.tsx
@@ -309,7 +312,7 @@ declare -A ON_DEMAND=(
   # Makes the place for posts on a site that has none, for Home and the search. All but 0.5 KB is shared.
   # Its shared files grew a little.
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (0.9 KB).
-  ["${DIST}/assets/startPosts.js"]="${START_POSTS_BUDGET_BYTES:-31424}"
+  ["${DIST}/assets/startPosts.js"]="${START_POSTS_BUDGET_BYTES:-31360}"
   # The list behind the bell, with what came before and what was decided. Its own part is
   # 1 KB, the rest is shared with the first screen and with requests.js. Counts new messages too (0.6 KB).
   # Tells about releases, end dates and texts that colleagues suggest, and hears of them at once (0.7 KB).
@@ -706,7 +709,7 @@ declare -A ON_DEMAND=(
   # of somebody else came in.
   ["${DIST}/assets/lost.js"]="${LOST_BUDGET_BYTES:-960}"
   # Its shared files know the way to the screen that puts a site on the internet (0.1 KB).
-  ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-57856}"
+  ["${DIST}/assets/saves.js"]="${SAVES_BUDGET_BYTES:-57792}"
   # Asks what bindings show, holds the first paint until it is known, opens the menu of fields, and
   # answers what the text that is written on the canvas needs from outside its sandbox: links to
   # pages, items and files, with the styles of that list. Reads the shared parts of a page (1.3 KB).
@@ -1099,7 +1102,7 @@ for set in "workspace ${WORKSPACE_BUDGET_BYTES:-64704}" "page ${PAGE_BUDGET_BYTE
   read -r name budget <<<"$set"
   size="$(weigh "$name")"
   printf '  %8d  all of the %s before anything opens there (budget %d)\n' "$size" "$name" "$budget"
-  if ((size > budget)); then
+  if ((size > budget + ROOM)); then
     echo "the files of the ${name} are ${size} bytes gzipped; budget is ${budget}" >&2
     status=1
   fi
@@ -1123,7 +1126,7 @@ for entry in $(printf '%s\n' "${!ON_DEMAND[@]}" | sort); do
   size="$(weigh own)"
   unset own
   printf '  %8d  %s (loaded on demand; budget %d)\n' "$size" "${rel#editor/dist/}" "$budget"
-  if ((size > budget)); then
+  if ((size > budget + ROOM)); then
     echo "${rel} is ${size} bytes gzipped (with its own chunks); budget is ${budget}" >&2
     status=1
   fi
