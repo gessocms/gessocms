@@ -18,7 +18,8 @@ export function sizeOf(typed: string): string {
 /** A size that is `from` pixels on a phone and `to` on a computer, and grows evenly between. */
 export function fluid(from: number, to: number): string {
   const slope = (to - from) / (WIDE - NARROW);
-  return `clamp(${rem(Math.min(from, to))}, ${rem(from - slope * NARROW)} + ${short(slope * 100)}vw, ${rem(Math.max(from, to))})`;
+  const between = `${rem(from - slope * NARROW)} + ${short(slope * 100)}vw`;
+  return `clamp(${[rem(Math.min(from, to)), between, rem(Math.max(from, to))].join(', ')})`;
 }
 
 /** What `fluid` was given, or null for any other value. Sites also have older ones, in pixels. */

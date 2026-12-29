@@ -741,7 +741,10 @@ mod tests {
         lead.look = Some("lead".into());
         let dressed = page(lead);
         assert!(dressed.contains("class=\"t-lead a\""), "{dressed}");
-        assert!(dressed.contains(";--site-text-lead:1.3125rem}"), "{dressed}");
+        assert!(
+            dressed.contains(";--site-text-lead:1.3125rem}"),
+            "{dressed}"
+        );
         assert!(!dressed.contains(".t-title"));
         // A look that is gone leaves the block as it is without one.
         let mut gone = text("a");

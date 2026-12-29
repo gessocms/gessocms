@@ -331,9 +331,19 @@ fn is_fresh(block: &Block, node: &Node, design: &[(&str, &Value)]) -> bool {
         .peekable();
     let bare = style.peek().is_none();
     let same = style.clone().count() == start.style.len()
-        && style.all(|(key, value)| start.style.get(key) == Some(value));
+        && style.all(|(key, value)| {
+            let fresh = start.style.get(key);
+            fresh == Some(value)
+                || key == "font-size" && fresh.and_then(in_pixels).as_ref() == Some(value)
+        });
     let margin = node.style.get("margin");
     props && (bare || same) && anchor(node).is_none() && margin.is_none_or(is_gap)
+}
+
+/// The same size as blocks had it before sizes followed the text size of the visitor.
+fn in_pixels(size: &Value) -> Option<Value> {
+    let rem: f64 = size.as_str()?.strip_suffix("rem")?.parse().ok()?;
+    Some(format!("{}px", rem * 16.0).into())
 }
 
 /// The space that the editor leaves between a new block and those beside it:

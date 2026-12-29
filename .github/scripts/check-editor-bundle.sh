@@ -241,7 +241,8 @@ declare -A ON_DEMAND=(
   # Shares the names of screens, with the one for other sites.
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (1.2 KB).
   # Names each city of a time zone as its people write it, from a list of its own that these screens share (0.4 KB).
-  ["${DIST}/assets/locations.js"]="${LOCATIONS_BUDGET_BYTES:-65024}"
+  # Says what each column of the file is, and changes it by hand (0.4 KB).
+  ["${DIST}/assets/locations.js"]="${LOCATIONS_BUDGET_BYTES:-65152}"
   # What belongs to one location, below the fields of its entry,
   # Counts only the changes that apply now (0.3 KB, mostly shared).
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (1.1 KB).

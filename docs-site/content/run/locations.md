@@ -47,10 +47,12 @@ One by one with the button **New …** and the name of one of them, such as **Ne
 
 1. Open **All facts as a table** and choose **Save as CSV**. The file has a line for each location. With none yet, it has the names of the columns.
 2. Fill it in with a spreadsheet and save it as CSV.
-3. Choose **Bring a CSV file**. You see how each column is read, how many locations it changes and adds, and which lines have to be repaired. As long as one line has to be repaired, nothing at all is saved. Then choose **Save as drafts**.
+3. Choose **Bring a CSV file**. You see what Gesso takes each column for, how many locations the file changes and adds, and which lines have to be repaired. As long as one line has to be repaired, nothing at all is saved. Then choose **Save as drafts**.
 4. Choose them in the list and choose **Publish**. The box at the top chooses all, and **Any state** shows only those that are not online yet.
 
-A line belongs to the location with the same `address`, the last part of its web address. Columns that are not in the file stay as they are, and so do locations without a line.
+The file may also come from another program. Gesso knows usual names of columns, such as `Store name`, `Street address`, `Zip` or `Phone number`, in English, Portuguese and Spanish. The list above the changes says for each column what it is taken for. Choose there when one is wrong or left out.
+
+A line belongs to the location with the same `web_address`, the last part of its web address, such as `salem-harbour`. Without that column, Gesso makes the web address from the name. Columns that are not in the file stay as they are, and so do locations without a line.
 
 | Column | What to write |
 | --- | --- |

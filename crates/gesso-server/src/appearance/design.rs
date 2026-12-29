@@ -18,7 +18,7 @@ use axum::{
     Extension, Json, Router,
 };
 use gesso_core::blocks::Looks;
-use gesso_core::design::{Design, Group, Look, Used};
+use gesso_core::design::{Design, Group, Look, Named, Used};
 use gesso_core::roles::Permission;
 use gesso_db::parts::Version;
 use gesso_db::usage::{self, Usage};
@@ -139,20 +139,21 @@ fn names(design: &Design, theme: &SiteTheme, group: Group) -> Vec<Name> {
         Some((_, value)) => value.clone(),
         None => design.value(group, &n.id).unwrap_or_default().to_owned(),
     };
-    all.map(|n| (n, value(n))).map(|(n, value)| Name {
-        id: n.id.clone(),
-        name: n.name.clone(),
-        shown: (group == Group::Type).then(|| in_pixels(&value)).flatten(),
-        value,
-        dark: match dark.iter().find(|(id, _)| *id == n.id) {
-            Some((_, value)) => Some(value.clone()),
-            None => n.dark.clone(),
-        },
-        css: format!("var({})", group.variable(&n.id)),
-        built_in: built_in.iter().any(|b| b.id == n.id),
-        changed: built_in.iter().any(|b| b.id == n.id && b != n),
-    })
-    .collect()
+    all.map(|n| (n, value(n)))
+        .map(|(n, value)| Name {
+            id: n.id.clone(),
+            name: n.name.clone(),
+            shown: (group == Group::Type).then(|| in_pixels(&value)).flatten(),
+            value,
+            dark: match dark.iter().find(|(id, _)| *id == n.id) {
+                Some((_, value)) => Some(value.clone()),
+                None => n.dark.clone(),
+            },
+            css: format!("var({})", group.variable(&n.id)),
+            built_in: built_in.iter().any(|b| b.id == n.id),
+            changed: built_in.iter().any(|b| b.id == n.id && b != n),
+        })
+        .collect()
 }
 
 /// A size in rem as a browser shows it whose reader did not ask for larger text.

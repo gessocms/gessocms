@@ -124,6 +124,8 @@
     "other": "Change these {count}"
   },
   "HeadOffice.column_is": "is “{name}”",
+  "HeadOffice.column_out": "Leave out",
+  "HeadOffice.column_what": "What “{column}” is",
   "HeadOffice.columns": {
     "one": "1 column is understood",
     "other": "{count} columns are understood"
@@ -170,6 +172,8 @@
   "HeadOffice.table_help": "Take all addresses, phone numbers and opening hours to a spreadsheet, change them there, and bring the file back. You see what it changes before anything is saved.",
   "HeadOffice.table_in": "Bring a CSV file",
   "HeadOffice.table_line": "Line {row}, {field}: {message}",
+  "HeadOffice.table_lines": "Lines {rows}, {field}: {message}",
+  "HeadOffice.table_nameless": "Choose above which column has the names of the locations.",
   "HeadOffice.table_out": "Save as CSV",
   "HeadOffice.table_problems": {
     "one": "One line has to be repaired first. Nothing of the table is saved until then.",
@@ -183,6 +187,7 @@
     "one": "1 own version",
     "other": "{count} own versions"
   },
+  "HeadOffice.web_address": "Web address",
   "HeadOffice.with_a_page": "Locations with a page on this website",
   "HeadOffice.with_own": "With something of its own",
   "HeadOffice.written": {

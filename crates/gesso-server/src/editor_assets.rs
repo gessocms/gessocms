@@ -62,8 +62,10 @@ fn page(query: &str, headers: &HeaderMap) -> Response {
         // A program without a build of the editor.
         None => serve(&path, headers, None),
     };
-    res.headers_mut()
-        .append(header::VARY, HeaderValue::from_static("Cookie, Accept-Language"));
+    res.headers_mut().append(
+        header::VARY,
+        HeaderValue::from_static("Cookie, Accept-Language"),
+    );
     res
 }
 
@@ -297,7 +299,9 @@ async fn file(
 /// The folder of the language for this browser, or `None` for English.
 fn language(headers: &HeaderMap) -> Option<&str> {
     chosen(headers).unwrap_or_else(|| {
-        let folders = VERSIONS.keys().filter_map(|folder| folder.strip_suffix('/'));
+        let folders = VERSIONS
+            .keys()
+            .filter_map(|folder| folder.strip_suffix('/'));
         wished(headers, &folders.collect::<Vec<_>>())
     })
 }

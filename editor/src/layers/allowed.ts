@@ -9,6 +9,9 @@ function design(node: Node): Record<string, unknown> {
   return Object.fromEntries(Object.entries(node.props).filter(([name]) => !CONTENT.includes(name) && name !== 'anchor'));
 }
 
+/** With the size as blocks had it before sizes followed the text size of the visitor. */
+const old = (style: string) => style.replace(/([\d.]+)rem/, (_, rem) => rem * 16 + 'px');
+
 /** It looks as every new one of its kind does, and so does all in it. */
 function isFresh(node: Node): boolean {
   const start = STARTS[node.kind as BlockKind];
@@ -16,7 +19,7 @@ function isFresh(node: Node): boolean {
   const { margin: _, ...style } = node.style ?? {};
   return (
     Object.entries(design(node)).every(([name, value]) => start?.props?.[name] === value) &&
-    [listed({}), listed(start?.style)].includes(listed(style)) &&
+    ['[]', old(listed(start?.style))].includes(old(listed(style))) &&
     node.children.every(isFresh)
   );
 }
