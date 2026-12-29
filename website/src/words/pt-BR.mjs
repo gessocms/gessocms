@@ -83,6 +83,22 @@ export default {
   places: ['Para muitas unidades', 'Um site com uma página para cada loja, ou um site para cada uma que segue a mesma marca. Uma alteração chega a todas, ou só a algumas. [Como funcionam as unidades]'],
   programs: ['Para quem desenvolve', 'Seu conteúdo publicado por REST e GraphQL. Com uma chave, programas também podem escrever e publicar. [A API]'],
 
+  pricing: 'Preços',
+  cloud: 'Ou deixe que {a gente cuide}',
+  cloudLead: 'O Gesso Cloud é o mesmo programa nos nossos servidores. Nós instalamos, atualizamos, fazemos as cópias de segurança e ajudamos você por e-mail. No seu próprio servidor, o Gesso continua grátis, com tudo.',
+  cloudSoon: 'Ainda não está aberto. Estes são os preços que planejamos. [Acompanhe o Gesso no GitHub] para saber quando abrir.',
+  plans: [
+    ['Site', 'US$ 29', 'por mês', ['Um site no seu próprio endereço', '3 pessoas que editam', '10 GB para imagens e arquivos', '1.000 mensagens de formulário por mês', 'Uma cópia de segurança por dia']],
+    ['Pro', 'US$ 69', 'por mês', ['Um site, com até 10 unidades', '10 pessoas que editam', '50 GB para imagens e arquivos', 'Uma segunda pessoa aprova o que vai ao ar', 'Uma cópia de teste, e publicação em uma hospedagem sua']],
+    ['Studio', 'US$ 179', 'por mês para 10 sites', ['US$ 99 por mês para até 5 sites', 'US$ 12 por site acima de 10', '25 pessoas que editam', 'Entregue um site ao seu cliente', 'Suas perguntas vêm primeiro']],
+    ['Franquia', 'Desde US$ 299', 'por mês', ['25 unidades, depois US$ 5 por unidade', 'Uma alteração para todas, ou todas menos algumas', 'Uma pessoa para falar com você', 'Desde US$ 399, depois US$ 10 por unidade, se elas mesmas entram ou têm sites próprios']],
+  ],
+  cloudMore: [
+    ['Em todos os planos', 'Todos os idiomas, IA com a sua própria chave, atualizações, e uma cópia de tudo quando você quiser sair.'],
+    ['Pagamento', 'Experimente por 14 dias sem cartão. Se você pagar por um ano, dois meses são grátis. Preços em dólares americanos, sem impostos.'],
+    ['Mudança', 'Grátis se você mesmo fizer. Se nós fizermos, desde US$ 400, e para uma franquia desde US$ 2.000.'],
+  ],
+
   lost: 'Esta página não existe. Gesso.', lostHead: 'Não há nada aqui.',
   lostLead: 'O endereço pode ter um erro, ou a página não existe mais.', toStart: 'Ir para a página inicial',
 };

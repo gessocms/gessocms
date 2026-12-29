@@ -42,6 +42,10 @@ The page does not name what does not exist yet. `data/site.json` turns it on:
 - `appsTried`: `true` when Claude and ChatGPT themselves were connected to a public address. Until then the page says that only stand-ins were.
 - `movesTried`: `true` when a real website has moved in. Until then the page says that only examples of ours have.
 
+## The prices
+
+The section **Pricing** shows what the hosted version will cost, and says that it is not open yet. Its numbers stand in `plans` and `cloudMore` of each language; a test compares them.
+
 ## New pictures
 
 Whenever the editor or a starter looks different, `node assets/pictures.mjs` in the main folder makes everything again that shows them: the examples, the pictures here, and those of the docs. Only for the website:

@@ -83,6 +83,22 @@ export default {
   places: ['Para muchas sedes', 'Un sitio con una página para cada tienda, o un sitio para cada una que sigue la misma marca. Un cambio llega a todas, o solo a algunas. [Cómo funcionan las sedes]'],
   programs: ['Para quien programa', 'Tu contenido publicado por REST y GraphQL. Con una clave, los programas también pueden escribir y publicar. [La API]'],
 
+  pricing: 'Precios',
+  cloud: 'O deja que {nos ocupemos}',
+  cloudLead: 'Gesso Cloud es el mismo programa en nuestros servidores. Lo instalamos, lo actualizamos, hacemos las copias de seguridad y te ayudamos por correo. En tu propio servidor, Gesso sigue siendo gratis, con todo.',
+  cloudSoon: 'Todavía no está abierto. Estos son los precios que planeamos. [Sigue a Gesso en GitHub] para saber cuándo abre.',
+  plans: [
+    ['Sitio', 'US$ 29', 'al mes', ['Un sitio en tu propia dirección', '3 personas que editan', '10 GB para imágenes y archivos', '1.000 mensajes de formulario al mes', 'Una copia de seguridad cada día']],
+    ['Pro', 'US$ 69', 'al mes', ['Un sitio, con hasta 10 locales', '10 personas que editan', '50 GB para imágenes y archivos', 'Una segunda persona aprueba lo que se publica', 'Una copia de prueba, y publicación en un alojamiento tuyo']],
+    ['Studio', 'US$ 179', 'al mes para 10 sitios', ['US$ 99 al mes para hasta 5 sitios', 'US$ 12 por cada sitio por encima de 10', '25 personas que editan', 'Entrega un sitio a tu cliente', 'Tus preguntas van primero']],
+    ['Franquicia', 'Desde US$ 299', 'al mes', ['25 locales, después US$ 5 por cada uno', 'Un cambio para todos, o para todos menos algunos', 'Una persona con quien hablar', 'Desde US$ 399, después US$ 10 por cada uno, si los locales entran ellos mismos o tienen sitios propios']],
+  ],
+  cloudMore: [
+    ['En todos los planes', 'Todos los idiomas, IA con tu propia clave, actualizaciones, y una copia de todo cuando quieras irte.'],
+    ['Pago', 'Pruébalo 14 días sin tarjeta. Si pagas un año, dos meses son gratis. Precios en dólares estadounidenses, sin impuestos.'],
+    ['Mudanza', 'Gratis si la haces tú. Si la hacemos nosotros, desde US$ 400, y para una franquicia desde US$ 2.000.'],
+  ],
+
   lost: 'Esta página no existe. Gesso.', lostHead: 'Aquí no hay nada.',
   lostLead: 'La dirección puede tener un error, o la página ya no existe.', toStart: 'Ir a la página de inicio',
 };

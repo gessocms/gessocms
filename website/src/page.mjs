@@ -78,7 +78,7 @@ const languages = (t) => `<details class="languages">
   </details>`;
 
 const top = ({ site, t, speed, wordmark }) => {
-  const links = [[`${t.path}#what`, t.whatItDoes], [`${t.path}#examples`, t.examples], ...(speed.place ? [[`${t.path}#speed`, t.speed]] : []), [site.docs, t.docs], [site.repo, 'GitHub']].map(([href, text]) => link(href, text));
+  const links = [[`${t.path}#what`, t.whatItDoes], [`${t.path}#examples`, t.examples], [`${t.path}#pricing`, t.pricing], ...(speed.place ? [[`${t.path}#speed`, t.speed]] : []), [site.docs, t.docs], [site.repo, 'GitHub']].map(([href, text]) => link(href, text));
   return `<header class="top wrap">
   <a class="name" href="${t.path}" aria-label="${t.start}">${wordmark}</a>
   <nav class="wide" aria-label="${t.main}">${links.join('')}</nav>
@@ -234,6 +234,19 @@ function install({ site, t }) {
   </section>`;
 }
 
+/** What the hosted version will cost. It says itself that it is not open yet. */
+const pricing = ({ site, t }) => `<section class="wrap" id="pricing">
+    <div class="beside">
+      <h2>${keep(t.cloud)}</h2>
+      <div><p>${t.cloudLead}</p></div>
+    </div>
+    <p class="soon">${linked(t.cloudSoon, site.repo)}</p>
+    <ul class="plans">
+      ${t.plans.map(([name, price, per, brings]) => `<li><h3>${name}</h3><p><strong>${price}</strong> ${per}</p><ul>${brings.map((one) => `<li>${one}</li>`).join('')}</ul></li>`).join('\n      ')}
+    </ul>
+      ${rows(t.cloudMore)}
+  </section>`;
+
 export const home = ({ t = LANGUAGES[0], ...more }) => {
   const d = { ...more, t };
   return `${head({ ...d, path: t.path, title: t.title, description: t.description })}
@@ -246,6 +259,7 @@ ${top(d)}
   ${moving(d)}
   ${speed(d)}
   ${install(d)}
+  ${pricing(d)}
 </main>
 ${foot(d)}`;
 };
@@ -272,6 +286,7 @@ export const plain = ({ site }) => `# Gesso
 
 ${site.install ? '' : 'There is no release yet. Until then it is built from source.\n\n'}- [Docs](${site.docs}): how to install, write, publish and move from another system
 - [Install](${docs(site, 'run/install')})
+- [Prices of the hosted version, which is not open yet](${site.url}/#pricing)
 - [Moving from WordPress, Ghost, Webflow, files or a feed](${docs(site, 'run/import')})
 - [Connecting AI apps](${docs(site, 'write/claude')})
 - [API](${docs(site, 'build/content-api')})

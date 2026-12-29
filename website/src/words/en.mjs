@@ -83,6 +83,22 @@ export default {
   places: ['For many locations', 'One website with a page for each shop, or a website for each that follows one brand. A change reaches all of them, or only some. [How locations work]'],
   programs: ['For developers', 'Your published content over REST and GraphQL. With a key, programs can also write and publish. [The API]'],
 
+  pricing: 'Pricing',
+  cloud: 'Or let us {run it for you}',
+  cloudLead: 'Gesso Cloud is the same program on our servers. We install it, update it, back it up and help you by email. On your own server Gesso stays free, with everything.',
+  cloudSoon: 'It is not open yet. These are the prices we plan. [Watch Gesso on GitHub] to hear when it opens.',
+  plans: [
+    ['Site', '$29', 'a month', ['One website at your own address', '3 people who edit', '10 GB for pictures and files', '1,000 form messages a month', 'A backup every day']],
+    ['Pro', '$69', 'a month', ['One website, with up to 10 locations', '10 people who edit', '50 GB for pictures and files', 'A second person approves what goes live', 'A test copy, and publishing to a host of your own']],
+    ['Studio', '$179', 'a month for 10 sites', ['$99 a month for up to 5 sites', '$12 for each site above 10', '25 people who edit', 'Hand a site over to your client', 'Your questions come first']],
+    ['Franchise', 'From $299', 'a month', ['25 locations, then $5 for each', 'One change for all of them, or all but a few', 'One person to talk to', 'From $399, then $10 for each, if the locations sign in themselves or have their own websites']],
+  ],
+  cloudMore: [
+    ['In every plan', 'All languages, AI with a key of your own, updates, and a copy of everything whenever you want to leave.'],
+    ['Paying', 'Try it for 14 days without a card. If you pay for a year, two months are free. Prices are in US dollars, without tax.'],
+    ['Moving in', 'Free if you do it yourself. If we do it, from $400, and for a franchise from $2,000.'],
+  ],
+
   lost: 'This page does not exist. Gesso.', lostHead: 'There is nothing here.',
   lostLead: 'The address may have a mistake in it, or the page is gone.', toStart: 'To the start page',
 };

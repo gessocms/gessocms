@@ -100,6 +100,17 @@ test('what does not exist yet is not named', () => {
   assert.doesNotMatch(later, /comes next|[Nn]o release|from source/);
 });
 
+test('the prices of the hosted version say first that it is not open yet', () => {
+  for (const t of LANGUAGES) {
+    const html = draw({ t }), part = html.slice(html.indexOf('id="pricing"'));
+    const soon = part.indexOf(t.cloudSoon.split('.')[0]), price = part.indexOf('class="plans"');
+    assert.ok(soon > 0 && soon < price, t.lang);
+    // The same numbers everywhere, however a language writes them.
+    const numbers = (one) => JSON.stringify([one.plans, one.cloudMore]).match(/\d[\d.,]*/g).map((text) => text.replace(/\D/g, ''));
+    assert.deepEqual(numbers(t), numbers(LANGUAGES[0]), t.lang);
+  }
+});
+
 test('in both positions the page says how to connect an app, what the AI never gets, and what else it needs', () => {
   for (const suggestions of [false, true]) {
     const html = draw({ suggestions });
