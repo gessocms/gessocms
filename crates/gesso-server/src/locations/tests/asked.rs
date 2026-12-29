@@ -196,3 +196,28 @@ async fn each_kind_of_change_for_locations_can_be_approved() {
         assert_eq!(chain.live(&page).contains(text), is_there, "{kind}: after");
     }
 }
+
+/// A location asks for something, and whoever says yes for head office needs an
+/// approval as for any other offer.
+#[tokio::test]
+async fn a_yes_to_a_location_is_approved_too() {
+    let office = Office::new().await;
+    let chain = &office.chain;
+    let (shop, service) = (chain.item("shop-0").await, chain.item("service-0").await);
+    let place = json!([{ "kind": "item", "collection": chain.locations, "id": shop }]);
+    let holds = json!(["edit", "publish"]);
+    let ann = chain.app.with_role("ann", holds, Some(place)).await;
+    let cells = json!({ "locations": [shop], "entries": [service], "offered": false });
+    let asks = ann.put(&at("/services"), cells).await.expect(200).json();
+    assert_eq!(asks["asked"], true, "{asks:#}");
+    let open = chain.head.get(&at("/requests")).await.expect(200).json();
+    let yes = json!({ "ids": [open["requests"][0]["id"]], "yes": true });
+    let direct = office.eddie.post(&at("/requests"), yes.clone()).await;
+    assert_eq!(direct.expect(409).json()["error"], "approval_required");
+    let request = office.asked("location.answer", None, yes).await;
+    let page = "locations/shop-0";
+    assert!(!office.frame(&request, 0).await.contains("Service 0"));
+    assert!(chain.live(page).contains("Service 0"), "too early");
+    office.approve(&request).await.expect(200);
+    assert!(!chain.live(page).contains("Service 0"));
+}

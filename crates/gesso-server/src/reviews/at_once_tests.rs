@@ -357,6 +357,14 @@ async fn own_details_wait_when_the_footer_has_them() {
         .await
         .unwrap();
     assert!(wrote > 0);
+
+    // Taking them back is asked for in the same way.
+    let start = team.cleo.get("/sites/s/start").await.expect(200).json();
+    let filled = json!({ "id": start["filled"]["id"] });
+    let request = asked(&team.cleo, "site.details.undo", SITE, filled).await;
+    assert_eq!(team.one(kept).await, 1);
+    decide(&team.olga, &request, "approve").await.expect(200);
+    assert_eq!(team.one(kept).await, 0);
 }
 
 #[tokio::test]
@@ -381,6 +389,16 @@ async fn an_earlier_look_and_a_changed_content_type_are_asked_for() {
     let items = format!("/collections/{list}/items");
     let made = team.olga.post(&items, item);
     made.await.expect(201);
+    for key in ["lead", "place"] {
+        let field = json!({ "name": key, "key": key, "type": "text" });
+        let path = format!("/collections/{list}/fields");
+        team.olga.post(&path, field).await.expect(201);
+    }
+    let all = team.olga.get(&format!("/collections/{list}")).await;
+    let mut order: Vec<Value> = (all.expect(200).json()["fields"].as_array().unwrap().iter())
+        .map(|field| field["id"].clone())
+        .collect();
+    order.reverse();
     team.ask_for_approval().await;
     let versions = team.olga.get("/sites/s/appearance/versions").await;
     let versions = versions.expect(200).json();
@@ -392,6 +410,7 @@ async fn an_earlier_look_and_a_changed_content_type_are_asked_for() {
             list.as_str(),
             json!({ "route": "news" }),
         ),
+        ("field.order", list.as_str(), json!({ "ids": order })),
     ] {
         let request = asked(&team.eddie, kind, target, change).await;
         decide(&team.olga, &request, "approve").await.expect(200);
@@ -403,6 +422,9 @@ async fn an_earlier_look_and_a_changed_content_type_are_asked_for() {
         .expect(200)
         .json();
     assert_eq!(now["footer"]["text"], "First");
+    let turned = "SELECT (SELECT position FROM fields WHERE key = 'place')
+        < (SELECT position FROM fields WHERE key = 'lead')";
+    assert_eq!(team.one(turned).await, 1);
     let route = "SELECT count(*) FROM collections WHERE route = 'news'";
     assert_eq!(team.one(route).await, 1);
 }
