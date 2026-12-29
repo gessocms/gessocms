@@ -16,7 +16,7 @@ import { follow, go } from '../ui/route';
 import { Screen } from '../ui/Screen';
 import { editorHref } from './activity';
 import { addsPages, asksIn, waitsIn, type DeskState } from './desk';
-import { HostPart, type News } from './hostParts';
+import { HostPart, type News, type NoBackup } from './hostParts';
 import type { Site } from './liveApi';
 import { viewUrl } from './views';
 import { tabUrl } from './settingsTabs';
@@ -41,6 +41,8 @@ interface HomeData {
   many?: Planned[];
   /** A newer Gesso, where an owner lets the server look for one. */
   update?: News;
+  /** For whoever looks after the site: that new work is in no backup. */
+  backup?: NoBackup;
 }
 /** What head office planned for many locations. */
 export interface Planned { id: string; title: string; at: number; network?: boolean }
@@ -216,6 +218,7 @@ export function Home({ siteId, main, lacksPosts, collections, state, asked, newP
           <OpenComments siteId={siteId} count={desk.comments} />
         </section>
       )}
+      {data.value?.backup && <HostPart part="OldBackup" backup={data.value.backup} />}
       {data.value?.update && <HostPart part="NewVersion" news={data.value.update} />}
       {starting && <Online siteId={siteId} url={online} onlyHere={desk?.onlyHere} changed={reload} />}
       {desk?.url && can('publish') && everywhere() && <StillOpen key={desk.url} siteId={siteId} />}

@@ -8,6 +8,10 @@ export interface Owner { id: string; name: string; email: string | null; passwor
 export interface Report {
   id: string; site: string | null; createdAt: number | null; people: number; files: number; bytes: number;
   from: string | null; passkeysWork: boolean; passkeys: number; key: 'unused' | 'here' | 'missing'; twoFactor: number; owners: Owner[];
+  /** Pictures and files that belong to it and are not on this server any more. */
+  lost: number;
+  /** Messages of visitors that are here and not in it. */
+  messages: number;
 }
 export const isReport = (v: unknown): v is Report => isRecord(v) && typeof v.id === 'string' && Array.isArray(v.owners);
 

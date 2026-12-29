@@ -101,7 +101,9 @@ export function Restore({ from, close }: { from: Backup | File; close: () => voi
         {people(report.people)}{report.files > 0 && <>, {files(report.files)}, {formatBytes(report.bytes)}</>}.</p>
       <ul class="restore-says">
         <li>{t('pages.Restore.the_whole_site_goes_back')}</li>
+        {report.messages > 0 && <li>{t('pages.Restore.messages_go_too', { count: report.messages })}</li>}
         <li>{t('pages.Restore.first_the_site_as_it_is')}</li>
+        {report.lost > 0 && <li><strong>{t('pages.Restore.files_are_lost', { count: report.lost })}</strong></li>}
         <li>{t('pages.Restore.everybody_signs_in_again')}</li>
         {report.passkeys > 0 && !report.passkeysWork && <li>{t('auth.Arrive.passkeys_do_not_work_at')}</li>}
       </ul>
