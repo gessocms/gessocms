@@ -112,3 +112,15 @@ it('shows the picture that the words are for, and says why somebody cannot appro
   await open({ ...mine, nobodyElse: true });
   expect(document.body.textContent).toContain('Nobody else can approve it. An owner can');
 });
+
+it('sends one back that is about something else by now, without a word about it', async () => {
+  const sent = await open({ outdated: true });
+  expect(button('Approve and apply')).toBeUndefined();
+  await act(async () => button('Send it back').click());
+  await vi.waitFor(() => expect(sent).toEqual([{ action: 'decline', digest: 'd', note: '' }]));
+  render(null, host);
+  // Whoever sent it can do so again right away.
+  await open({ outdated: true, canApprove: false, canDecline: false, canWithdraw: true, change: { data: {} } });
+  expect(button('Send it again as it is')).toBeDefined();
+  expect(button('Leave it')).toBeUndefined();
+});

@@ -3518,6 +3518,10 @@
     "Review request",
     "Pedido de revisão"
   ],
+  "Requests.send_it_back": [
+    "Send it back",
+    "Devolver"
+  ],
   "Requests.send_it_again": [
     "Send it again as it is",
     "Enviar de novo como está"
@@ -9053,8 +9057,8 @@
     "Esperando aprovação"
   ],
   "requestLogic.what_this_would_change_is": [
-    "What this would change is different now, so it cannot be approved. Ask for it to be sent again.",
-    "O que isto mudaria agora é diferente, então não pode ser aprovado. Peça que seja enviado de novo."
+    "What this would change is different now, so it cannot be approved. It has to be sent again.",
+    "O que isto mudaria agora é diferente, então não pode ser aprovado. É preciso enviar de novo."
   ],
   "requestLogic.where": [
     "Where",

@@ -70,7 +70,7 @@ export function RequestDialog({ id, close, decided }: { id: string; close: () =>
   async function decide(action: 'approve' | 'decline' | 'withdraw' | 'leave') {
     if (!view) return;
     errors.clear();
-    if (action === 'decline' && !note.trim()) return errors.fail(fieldProblem('note', t('publish.review.needsNote')));
+    if (action === 'decline' && !note.trim() && !view.outdated) return errors.fail(fieldProblem('note', t('publish.review.needsNote')));
     setBusy(true);
     try {
       setView(await request<RequestView>(path, { method: 'POST', body: { action, digest: view.digest, note: note.trim() } }));
@@ -95,7 +95,9 @@ export function RequestDialog({ id, close, decided }: { id: string; close: () =>
   const many = view?.look?.change ? view.look : undefined;
   // The change itself says it better, unless one that is there already is corrected.
   const rows = !view || (many && !view.changes.some(({ before }) => before !== null)) ? [] : linesOf(view.changes);
-  const back = !!view && isBack(view);
+  const came = !!view && isBack(view);
+  // It cannot be approved any more, so whoever sent it need not wait until it comes back.
+  const back = came || (view?.outdated && view.change !== undefined);
   const place = back ? (view.kind === 'location.change' ? `${viewUrl('changes')}&correct=${encodeURIComponent(id)}` : placeOf(view)) : undefined;
 
   return (
@@ -162,10 +164,10 @@ export function RequestDialog({ id, close, decided }: { id: string; close: () =>
             </label>
           )}
           {errors.rest()}
-          {back && <p>{t('pages.Requests.it_came_back')}</p>}
+          {came && <p>{t('pages.Requests.it_came_back')}</p>}
           <div class="confirm-actions">
             {back && <>
-              <Button variant="ghost" disabled={busy} onClick={() => void decide('leave')}>{t('pages.review.keep')}</Button>
+              {came && <Button variant="ghost" disabled={busy} onClick={() => void decide('leave')}>{t('pages.review.keep')}</Button>}
               <Button disabled={busy} onClick={() => void again(view)}>{t('pages.Requests.send_it_again')}</Button>
               {place && <a class="g-button g-button--primary" href={place} onClick={follow}>{view.kind === 'location.change' ? t('pages.Requests.correct_it') : t('pages.Requests.change_it_there')}</a>}
             </>}
@@ -175,8 +177,8 @@ export function RequestDialog({ id, close, decided }: { id: string; close: () =>
               </Button>
             )}
             {view.canDecline && (
-              <Button disabled={busy} onClick={() => void decide('decline')}>
-                {t('pages.review.ask')}
+              <Button variant={view.outdated ? 'primary' : 'secondary'} disabled={busy} onClick={() => void decide('decline')}>
+                {view.outdated ? t('pages.Requests.send_it_back') : t('pages.review.ask')}
               </Button>
             )}
             {view.canApprove && !view.outdated && (

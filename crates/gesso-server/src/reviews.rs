@@ -1975,6 +1975,13 @@ async fn settle_as(
             if mine {
                 return Err(ApiError::forbidden("Withdraw your own request instead.").into());
             }
+            // Nothing is wrong with it but its age: that needs no words.
+            if note.is_empty() && request.outdated(&mut tx).await? {
+                void_in(&mut tx, state, id, &request).await?;
+                let result = view(&mut tx, id, user).await?;
+                tx.commit().await.map_err(DbError::from)?;
+                return Ok(Json(result));
+            }
             let step = Step {
                 event: "review.decline",
                 hook: "review.declined",
@@ -2042,16 +2049,30 @@ async fn settle(
     approvals::ask_in(conn, id, &[]).await
 }
 
-/// The target changed after this was proposed. Close it, tell the requester,
-/// and report the conflict.
+/// [`void_in`], and report the conflict.
 async fn void(
     mut tx: gesso_db::Tx,
     state: &AppState,
     id: &str,
     request: &Stored,
 ) -> Res<Json<Value>> {
+    void_in(&mut tx, state, id, request).await?;
+    tx.commit().await.map_err(DbError::from)?;
+    Err(ApiError::conflict(
+        "The site changed after this was requested. It has to be requested again.",
+    )
+    .into())
+}
+
+/// The target changed after this was proposed. Close it and tell the requester.
+async fn void_in(
+    tx: &mut SqliteConnection,
+    state: &AppState,
+    id: &str,
+    request: &Stored,
+) -> Res<()> {
     const WHY: &str = "It changed on the site after this was requested.";
-    settle(&mut tx, id, "stale", None, WHY).await?;
+    settle(tx, id, "stale", None, WHY).await?;
     if let Some(requester) = &request.requested_by {
         let notice = Notice {
             kind: notify::Kind::RequestStale,
@@ -2063,13 +2084,9 @@ async fn void(
             quote: "",
         };
         let to = To::People(std::slice::from_ref(requester));
-        notify::send(&mut tx, state, &notice, to).await?;
+        notify::send(tx, state, &notice, to).await?;
     }
-    tx.commit().await.map_err(DbError::from)?;
-    Err(ApiError::conflict(
-        "The site changed after this was requested. It has to be requested again.",
-    )
-    .into())
+    Ok(())
 }
 
 #[cfg(test)]

@@ -136,7 +136,10 @@ async fn an_approved_day_is_no_leave_for_another_day() {
     let path = format!("/reviews/{}", request["id"].as_str().unwrap());
     let seen = team.rita.get(&path).await.expect(200).json();
     assert_eq!(seen["outdated"], true);
-    decide(&team.rita, &request, "approve").await.expect(409);
+    // It needs no words to send it back: only its age is wrong with it.
+    let away = json!({ "action": "decline", "digest": request["digest"] });
+    let sent = team.rita.post(&path, away).await.expect(200).json();
+    assert_eq!(sent["status"], "stale", "{sent:#}");
     let back = waits(&team.eddie, "request_back").await;
     assert_eq!(back.len(), 1, "it comes back to whoever asked");
     assert_eq!(team.news().await, 1);
