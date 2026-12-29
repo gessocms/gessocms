@@ -240,8 +240,8 @@ impl BuildId {
         }
         let own = own.finalize();
         let mut out = [0; 4];
-        for (to, from) in out.iter_mut().zip(own.as_bytes().chunks_exact(8)) {
-            *to = u64::from_le_bytes(from.try_into().unwrap_or_default());
+        for (to, from) in out.iter_mut().zip(own.as_bytes().as_chunks::<8>().0) {
+            *to = u64::from_le_bytes(*from);
         }
         out
     }
