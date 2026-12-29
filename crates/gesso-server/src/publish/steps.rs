@@ -181,7 +181,7 @@ impl Build<'_> {
                 let (build, files) = self.build_id(&cache, &others, &lookup);
                 if build == cache.build {
                     if let Some(path) = self.cache {
-                        cache.whole = self.whole(&cache, &others);
+                        self.note_outside(&mut cache, &others);
                         cache.note(path);
                     }
                     let report = report(cache.pages.len(), 0, false, files);
@@ -231,6 +231,7 @@ impl Build<'_> {
         let base = self.resolvers.at(&source.path);
         let seen = |resolver: &Resolver<'_>| self.hashes.digest(&entry.reads, current, resolver);
         entry.key == source.key
+            && (entry.alone || !self.site.is_alone())
             && (survey.bad.is_empty() || !survey.bad.contains(&page_file(&entry.meta.slug)))
             && entry.got == {
                 let got = self.site.seen(&source.what, base, false, seen);
@@ -446,6 +447,7 @@ impl Build<'_> {
             meta,
             html: hash,
             stamp,
+            alone: self.site.is_alone(),
             beside: Some(Box::new(beside)),
         };
         Ok((entry, file))
@@ -506,10 +508,6 @@ impl Build<'_> {
         let named = others.iter().filter(|other| other.named);
         let mut named: Vec<String> = named.map(|other| other.rel.clone()).collect();
         named.sort_unstable();
-        // What a page has beside it is wrong after a time with languages, for
-        // those that were not made again since.
-        let known = self.swap || cache.whole.exact;
-        let exact = known && self.site.is_alone();
         Whole {
             seen: self.seen.clone(),
             outside: self.site.outside(),
@@ -528,9 +526,16 @@ impl Build<'_> {
                 images: Vec::new(),
                 ..self.site.uses.clone()
             },
-            exact,
-            plain: exact && self.site.is_plain(),
+            plain: self.site.is_alone() && self.site.is_plain(),
         }
+    }
+
+    /// What `cache` has besides pages and files, as this site has it.
+    fn note_outside(&self, cache: &mut Cache, others: &[Other]) {
+        cache.whole = self.whole(cache, others);
+        cache.brings.clone_from(&self.site.brings);
+        let moved = self.site.redirects.iter();
+        cache.moved = moved.map(|(from, to)| (from.text(), to.clone())).collect();
     }
 
     /// The note for the server that fits the pages of now and of before.
@@ -636,9 +641,11 @@ impl Build<'_> {
         now.touched = true;
         if !self.swap {
             let paths = files.iter().map(|file| &file.rel).chain(new.keys());
-            let paths: Vec<PathBuf> = paths.map(|rel| now.staging.dir.join(rel)).collect();
-            out_dir::sync(&now.staging.dir, &paths)?;
+            let mut paths: Vec<PathBuf> = paths.map(|rel| now.staging.dir.join(rel)).collect();
+            // The mark has to last as long as the first file that is put in place.
             out_dir::begin(self.root)?;
+            paths.extend(self.root.parent().filter(|_| cfg!(unix)).map(Into::into));
+            out_dir::sync(&now.staging.dir, &paths)?;
             let (info, files): (Vec<&Fresh>, _) = files.iter().partition(|file| file.rel == INFO);
             let (first, then): (Vec<&Fresh>, Vec<_>) = files.into_iter().partition(|file| file.new);
             for files in [info, first, then] {
@@ -757,7 +764,9 @@ impl Build<'_> {
         }
 
         let (build, files) = self.build_id(&now.cache, others, &lookup);
-        let changed = now.touched || build != now.cache.build;
+        // After a power cut the folder can say another one than the cache.
+        let is_said = |build: &String| out_dir::live_build(self.root).as_ref() == Some(build);
+        let changed = now.touched || build != now.cache.build || !is_said(&build);
         if changed {
             out_dir::write_manifest(&now.staging.dir, &build)?;
             let staged = now.staging.dir.join(out_dir::MANIFEST);
@@ -773,10 +782,7 @@ impl Build<'_> {
         }
         now.cache.build = build;
         if let Some(path) = self.cache {
-            now.cache.whole = self.whole(&now.cache, others);
-            now.cache.brings.clone_from(&self.site.brings);
-            let moved = self.site.redirects.iter();
-            now.cache.moved = moved.map(|(from, to)| (from.text(), to.clone())).collect();
+            self.note_outside(&mut now.cache, others);
             now.cache.save(path);
         }
         out_dir::end(self.root)?;

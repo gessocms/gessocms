@@ -204,6 +204,7 @@ async fn serve_once(
     listener: &tokio::net::TcpListener,
 ) -> Result<Option<host::leave::Next>, Box<dyn std::error::Error>> {
     deploy::recover(&state).await;
+    publish::make_up(&state).await;
     // Visitors do not wait for the look at everything that is published.
     let ready = publish::is_ready(&state).await;
     if !ready {

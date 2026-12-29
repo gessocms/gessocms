@@ -601,6 +601,12 @@ impl Drop for Owed {
     }
 }
 
+/// Wait until everything that was asked for so far is online, or failed.
+pub(super) async fn answered(state: &AppState) {
+    let ticket = state.rebuild.queue().asked;
+    wait(state, ticket, Duration::MAX).await;
+}
+
 pub(super) async fn update_within(
     state: &AppState,
     limit: Duration,

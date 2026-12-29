@@ -52,6 +52,11 @@ pub(super) struct PageEntry {
     /// Hash of the rendered HTML.
     pub html: String,
     pub stamp: Stamp,
+    /// What the store has beside it is all of it: when it was made, the site was
+    /// one without languages and locations, whose pages see the items in their
+    /// own way.
+    #[serde(default)]
+    pub alone: bool,
     /// By what a small publish finds it. Only of a page that this build made.
     #[serde(skip)]
     pub beside: Option<Box<Beside>>,
@@ -163,9 +168,6 @@ pub(super) struct Whole {
     /// What all pages use together, but the files.
     #[serde(default)]
     pub uses: Uses,
-    /// What the store has beside each page is all of it. Not of a site with
-    /// languages or locations, whose pages see the items in their own way.
-    pub exact: bool,
     /// A small publish can say what every file of this site is.
     pub plain: bool,
 }
@@ -310,16 +312,32 @@ impl Cache {
     pub(super) fn save(&self, path: &Path) {
         let saved = tokio::runtime::Handle::current().block_on(Store::save(path, self));
         if let Err(e) = saved {
-            tracing::warn!(error = %e, "could not save the publish cache");
+            not_saved(path, &e);
         }
     }
 
     /// Only what the site was compared with is different.
     pub(super) fn note(&self, path: &Path) {
-        let noted = Store::note(path, &self.build, &self.whole);
-        if let Err(e) = tokio::runtime::Handle::current().block_on(noted) {
-            tracing::warn!(error = %e, "could not save the publish cache");
+        let noted = tokio::runtime::Handle::current().block_on(Store::note(path, self));
+        if let Err(e) = noted {
+            not_saved(path, &e);
         }
+    }
+}
+
+fn not_saved(path: &Path, error: &PublishError) {
+    tracing::warn!(%error, "could not save the publish cache");
+    forget_broken(path, error);
+}
+
+/// A broken store would be in the way of every publish. Without one the next
+/// build makes everything, and another store. Nothing in it is of value.
+fn forget_broken(path: &Path, error: &PublishError) {
+    if !matches!(error, PublishError::Store(_)) {
+        return;
+    }
+    if let Err(error) = Store::remove(path) {
+        tracing::warn!(%error, "could not remove the publish cache");
     }
 }
 
@@ -370,7 +388,7 @@ pub(super) async fn publish_in_steps(
             short = Box::pin(Short::open(file, &root, pool)).await?;
         }
     }
-    if let Some(short) = short {
+    if let Some((short, file)) = short.zip(cache_file.as_deref()) {
         let way = Way {
             pool,
             found: &found,
@@ -384,9 +402,18 @@ pub(super) async fn publish_in_steps(
         };
         // On the heap, or every publish has room for it on its stack.
         let report = Box::pin(short.publish(way, &templates, &mut steps));
-        if let Some(report) = report.await? {
-            note_seen(&root, &seen);
-            return Ok(Done { report, left: None });
+        match report.await {
+            Ok(Some(report)) => {
+                note_seen(&root, &seen, None);
+                return Ok(Done { report, left: None });
+            }
+            Ok(None) => {}
+            // It goes by a file that is only there to save time.
+            Err(error) => {
+                tracing::warn!(%error, "a small publish did not work, building the whole site");
+                forget_broken(file, &error);
+                steps.trusted = false;
+            }
         }
     }
     let rows = published::list_rows(pool, &site_id).await?;
@@ -469,7 +496,7 @@ pub(super) async fn publish_in_steps(
         };
         let mut done = build.run(cache, steps)?;
         if cache_file.is_some() && done.left.is_none() {
-            note_seen(&root, &seen);
+            note_seen(&root, &seen, due);
         }
         let full = told.lock().unwrap_or_else(|e| e.into_inner()).take();
         done.report = match full {
@@ -481,8 +508,8 @@ pub(super) async fn publish_in_steps(
     .await
 }
 
-fn note_seen(root: &Path, seen: &Seen) {
-    if let Err(error) = out_dir::write_seen(root, Some(seen)) {
+fn note_seen(root: &Path, seen: &Seen, due: Option<i64>) {
+    if let Err(error) = out_dir::write_seen(root, Some(seen), due) {
         tracing::warn!(%error, "could not note what the published site has");
     }
 }

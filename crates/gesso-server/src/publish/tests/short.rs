@@ -1,6 +1,7 @@
 //! Publishes of a few changes one after the other, as in a running server: each
 //! looks at a part of the site only, and leaves what a build from nothing makes.
 
+use super::any_order::Lab;
 use super::items::{list, node, page_of, Blog};
 use super::*;
 use crate::publish::build::publish_in_steps;
@@ -313,4 +314,139 @@ async fn the_sitemap_of_a_large_site_follows_after_the_answer() {
     assert!(blog.read("sitemap.xml").contains("post-20"));
     assert!(!out_dir::is_unfinished(&live));
     blog.env.is_whole("after it").await;
+}
+
+/// Publish a change of one text, and say whether that was a small publish.
+async fn is_small(lab: &mut Lab, id: &str, text: &str) -> bool {
+    lab.set(id, "body", json!(format!("<p>{text}</p>"))).await;
+    let before = lab.blog.env.short;
+    lab.check(text).await;
+    lab.blog.env.short > before
+}
+
+#[tokio::test]
+async fn a_feed_does_not_take_an_old_post_for_one_that_is_not_to_be_found() {
+    let mut lab = Lab::new(56).await;
+    let new = lab.blog.id(&lab.blog.posts, "post-54").await;
+    let hide = |item: &mut Item| drop(item.seo.insert("noindex".into(), json!(true)));
+    lab.blog.edit(&new, hide, true).await;
+    lab.check("one of the newest asks not to be found").await;
+    let old = lab.blog.id(&lab.blog.posts, "post-0").await;
+    assert!(is_small(&mut lab, &old, "a word in the oldest").await);
+    let feed = lab.blog.read("blog/feed.json");
+    assert!(feed.contains("/blog/post-5/") && !feed.contains("/blog/post-0/"));
+}
+
+/// Two have the same picture, one of them on no page. First that one gives it
+/// back, in a build of everything that finds no page to make.
+#[tokio::test]
+async fn a_picture_that_nobody_has_any_more_goes_offline() {
+    let mut lab = Lab::new(6).await;
+    let picture = "c".repeat(64);
+    let hidden = json!({ "title": "Hidden", "cover": picture });
+    let hidden = lab.blog.add(&lab.hidden, "hidden", hidden).await;
+    let post = lab.blog.id(&lab.blog.posts, "post-3").await;
+    lab.set(&post, "cover", json!(picture)).await;
+    lab.check("both have it").await;
+    lab.blog.env.trusted = false;
+    lab.set(&hidden, "cover", Value::Null).await;
+    assert!(!lab.check("one gives it back").await.changed);
+    lab.blog.env.trusted = true;
+    lab.set(&post, "cover", Value::Null).await;
+    lab.check("the other one as well").await;
+    assert!(!lab.blog.has(&format!("media/{picture}.jpg")));
+}
+
+#[tokio::test]
+async fn after_a_time_with_another_language_publishes_are_small_again() {
+    let mut lab = Lab::new(6).await;
+    let post = lab.blog.id(&lab.blog.posts, "post-3").await;
+    let site = lab.blog.env.f.site_id.clone();
+    for (settings, small) in [
+        (
+            r#"{"base_url":"https://acme.test","languages":["pt-BR"]}"#,
+            false,
+        ),
+        (r#"{"base_url":"https://acme.test"}"#, true),
+    ] {
+        let set = sqlx::query("UPDATE sites SET settings_json = ? WHERE id = ?");
+        let set = set.bind(settings).bind(&site);
+        set.execute(&lab.blog.env.pool).await.unwrap();
+        lab.check(settings).await;
+        assert_eq!(is_small(&mut lab, &post, settings).await, small);
+    }
+}
+
+#[tokio::test]
+async fn a_post_that_names_one_that_is_offline_is_a_small_publish() {
+    let mut lab = Lab::new(6).await;
+    let post = lab.blog.id(&lab.blog.posts, "post-3").await;
+    let author = lab.blog.id(&lab.blog.people, "ann").await;
+    lab.set(&post, "author", json!(author)).await;
+    lab.check("it names somebody").await;
+    unpublish(&lab.blog, &author).await;
+    lab.check("who goes offline").await;
+    for text in ["one", "two"] {
+        assert!(is_small(&mut lab, &post, text).await, "{text}");
+    }
+}
+
+/// Publish as the server does when it knows the folder.
+async fn publish(blog: &Blog) -> PublishReport {
+    let live = blog.env.live();
+    let steps = Steps {
+        trusted: true,
+        ..Steps::default()
+    };
+    let mut req = request(&live, &blog.env.tmp.path().join("data"));
+    req.base_url = None;
+    req.media_dir = Some(blog.env.media_dir.clone());
+    req.incremental = true;
+    let done = Box::pin(publish_in_steps(&blog.env.pool, req, steps)).await;
+    done.unwrap().report
+}
+
+/// The store can be opened, and a part of it is not readable.
+#[tokio::test]
+async fn a_store_that_is_broken_inside_is_not_in_the_way() {
+    const PAGE: usize = 4096;
+    let mut lab = Lab::new(14).await;
+    let post = lab.blog.id(&lab.blog.posts, "post-3").await;
+    let cache = out_dir::cache_file(&lab.blog.env.live()).unwrap();
+    for part in 1..8 {
+        let mut bytes = fs::read(&cache).unwrap();
+        let pages = bytes.len() / PAGE;
+        bytes[pages * part / 8 * PAGE..pages * (part + 1) / 8 * PAGE].fill(0x5A);
+        fs::write(&cache, &bytes).unwrap();
+        lab.set(&post, "title", json!(format!("Title {part}")))
+            .await;
+        publish(&lab.blog).await;
+        let page = lab.blog.read("blog/post-3/index.html");
+        assert!(page.contains(&format!("Title {part}")), "{part}");
+        // Another store is there, or this one is as good as another one.
+        lab.blog.env.check(&format!("part {part}")).await;
+        fs::remove_file(&cache).unwrap();
+        publish(&lab.blog).await;
+        assert!(is_small(&mut lab, &post, &format!("after {part}")).await);
+    }
+}
+
+/// The power went off after the last publish. All files are there, but the one
+/// that says which build it is, is from before.
+#[tokio::test]
+async fn the_folder_says_which_build_it_is_after_a_power_cut() {
+    let mut lab = Lab::new(6).await;
+    let live = lab.blog.env.live();
+    let manifest = live.join(out_dir::MANIFEST);
+    let old = fs::read(&manifest).unwrap();
+    let post = lab.blog.id(&lab.blog.posts, "post-3").await;
+    assert!(is_small(&mut lab, &post, "again").await);
+    let new = fs::read(&manifest).unwrap();
+    assert!(old != new);
+    fs::write(&manifest, &old).unwrap();
+    out_dir::begin(&live).unwrap();
+    publish(&lab.blog).await;
+    assert!(fs::read(&manifest).unwrap() == new);
+    assert!(!out_dir::is_unfinished(&live));
+    assert!(is_small(&mut lab, &post, "and again").await);
 }

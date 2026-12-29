@@ -25,7 +25,7 @@ use std::path::Path;
 use tokio_stream::StreamExt;
 
 /// Another number is another file: what is there is thrown away.
-const VERSION: i64 = 2;
+const VERSION: i64 = 3;
 /// Rows that go to SQLite in one piece.
 const PART: usize = 256;
 /// Rows whose text is in memory together while they are read.
@@ -153,11 +153,26 @@ fn text<T: Serialize>(value: &T) -> Result<String, PublishError> {
 }
 
 fn value<T: DeserializeOwned>(text: &str) -> Result<T, PublishError> {
-    Ok(serde_json::from_str(text).map_err(DbError::from)?)
+    serde_json::from_str(text).map_err(|error| PublishError::Store(error.to_string()))
 }
 
+/// Says whether the file itself is broken, or something else is in the way, such
+/// as a full disk.
 fn failed(error: sqlx::Error) -> PublishError {
-    PublishError::Db(DbError::from(error))
+    /// `SQLITE_CORRUPT` and `SQLITE_NOTADB`, the lowest byte of the code.
+    const BROKEN: [i32; 2] = [11, 26];
+    let is_broken = match &error {
+        sqlx::Error::Database(error) => {
+            let code = error.code().and_then(|code| code.parse::<i32>().ok());
+            code.is_some_and(|code| BROKEN.contains(&(code & 0xff)))
+        }
+        sqlx::Error::ColumnDecode { .. } | sqlx::Error::Decode(_) => true,
+        _ => false,
+    };
+    match is_broken {
+        true => PublishError::Store(error.to_string()),
+        false => PublishError::Db(DbError::from(error)),
+    }
 }
 
 impl Store {
@@ -185,16 +200,22 @@ impl Store {
             .synchronous(SqliteSynchronous::Normal)
     }
 
-    /// An empty one, in the place of what is there.
-    async fn new(path: &Path) -> Result<Self, PublishError> {
+    /// Take a broken one away. The next build is one of everything.
+    pub(super) fn remove(path: &Path) -> std::io::Result<()> {
         for behind in ["", "-wal", "-shm"] {
             let mut name = path.as_os_str().to_owned();
             name.push(behind);
             match std::fs::remove_file(name) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
                 _ => {}
             }
         }
+        Ok(())
+    }
+
+    /// An empty one, in the place of what is there.
+    async fn new(path: &Path) -> Result<Self, PublishError> {
+        Self::remove(path)?;
         let mut store = Self(Self::options(path).connect().await.map_err(failed)?);
         let made = format!("BEGIN; {TABLES} PRAGMA user_version = {VERSION}; COMMIT;");
         store.raw(made).await?;
@@ -345,17 +366,20 @@ impl Store {
         saved
     }
 
-    /// Nothing is different but what the site was compared with.
-    pub(super) async fn note(path: &Path, build: &str, whole: &Whole) -> Result<(), PublishError> {
+    /// No page and no file is different. What the site was compared with can be,
+    /// and what items bring that no page shows.
+    pub(super) async fn note(path: &Path, cache: &Cache) -> Result<(), PublishError> {
         let Some(mut store) = Self::open(path).await else {
             return Ok(());
         };
         let noted = async {
-            if store.whole().await? == *whole || store.build().await? != build {
+            let before = store.whole().await?;
+            if before == cache.whole || store.build().await? != cache.build {
                 return Ok(());
             }
             store.begin().await?;
-            store.finish(build, whole).await
+            store.write_outside(cache, &before).await?;
+            store.finish(&cache.build, &cache.whole).await
         };
         let noted = noted.await;
         store.close().await;
@@ -372,7 +396,22 @@ impl Store {
         let conn = &mut self.0;
         write_pages(conn, cache).await?;
         write_files(conn, cache).await?;
+        self.write_outside(cache, before).await?;
+        let conn = &mut self.0;
+        let rooms = cache.lookup.iter().flat_map(|(folder, rooms)| {
+            let rooms = rooms.iter().enumerate();
+            rooms.map(move |(nr, kept)| Ok(json!([folder, nr, text(kept)?])))
+        });
+        let rooms: Vec<Value> = rooms.collect::<Result<_, PublishError>>()?;
+        run(conn, "DELETE FROM rooms WHERE ? IS NOT NULL", "").await?;
+        let sql = "INSERT INTO rooms (folder, nr, kept)
+             SELECT value ->> 0, value ->> 1, value ->> 2 FROM json_each(?)";
+        run(conn, sql, &text(&rooms)?).await
+    }
 
+    /// What is not of one page or file: the hashes of it are in [`Whole`].
+    async fn write_outside(&mut self, cache: &Cache, before: &Whole) -> Result<(), PublishError> {
+        let conn = &mut self.0;
         if cache.whole.brings != before.brings {
             run(conn, "DELETE FROM brings WHERE ? IS NOT NULL", "").await?;
             insert_brings(conn, cache.brings.iter()).await?;
@@ -383,15 +422,7 @@ impl Store {
                  SELECT value ->> 0, value ->> 1 FROM json_each(?)";
             run(conn, sql, &text(&cache.moved)?).await?;
         }
-        let rooms = cache.lookup.iter().flat_map(|(folder, rooms)| {
-            let rooms = rooms.iter().enumerate();
-            rooms.map(move |(nr, kept)| Ok(json!([folder, nr, text(kept)?])))
-        });
-        let rooms: Vec<Value> = rooms.collect::<Result<_, PublishError>>()?;
-        run(conn, "DELETE FROM rooms WHERE ? IS NOT NULL", "").await?;
-        let sql = "INSERT INTO rooms (folder, nr, kept)
-             SELECT value ->> 0, value ->> 1, value ->> 2 FROM json_each(?)";
-        run(conn, sql, &text(&rooms)?).await
+        Ok(())
     }
 
     /// The pages of `cache` that are new or different, and those that went.

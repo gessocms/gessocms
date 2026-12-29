@@ -188,8 +188,8 @@ impl Short {
         templates: &[(String, Row)],
         steps: &mut Steps,
     ) -> Result<Option<PublishReport>, PublishError> {
-        match Box::pin(self.plan(&way, templates)).await? {
-            Some((site, rows, plan)) => {
+        match Box::pin(self.plan(&way, templates)).await {
+            Ok(Some((site, rows, plan))) => {
                 let root = way.root.to_path_buf();
                 let (lock, seen) = (way.lock.clone(), way.seen.text());
                 let about = PublishReport {
@@ -203,15 +203,16 @@ impl Short {
                     let mut online = online;
                     let done = self.make(&site, &rows, plan, (&root, seen), &about, &mut online);
                     tokio::runtime::Handle::current().block_on(self.close());
-                    Ok((done?, online))
+                    Ok((done, online))
                 })
                 .await?;
+                // Somebody waits for it, also when this comes to nothing.
                 steps.online = online;
-                Ok(done)
+                done
             }
-            None => {
+            other => {
                 self.close().await;
-                Ok(None)
+                other.map(|_| None)
             }
         }
     }
@@ -717,15 +718,20 @@ impl Short {
         rows: &Arc<Vec<Row>>,
         before: &Arc<HashMap<String, PageEntry>>,
     ) -> Result<Option<(Site, Vec<Other>)>, PublishError> {
-        let mut newest = FEED_ENTRIES;
-        loop {
-            let mut items = BTreeSet::new();
-            let mut is_all = true;
-            for link in &site.render.feeds {
-                let own = |s: &&Shape| s.collection.route.as_ref() == Some(&link.route);
-                let Some(shape) = site.schema.iter().find(own) else {
-                    return Ok(None);
-                };
+        for link in site.render.feeds.clone() {
+            let own = |s: &&Shape| s.collection.route.as_ref() == Some(&link.route);
+            let Some(id) = site
+                .schema
+                .iter()
+                .find(own)
+                .map(|s| s.collection.id.clone())
+            else {
+                return Ok(None);
+            };
+            // Some of the newest can ask not to be found. How many entries the
+            // feed has says nothing: older posts are there for other reasons.
+            let mut newest = FEED_ENTRIES;
+            loop {
                 let stretch = Stretch {
                     oldest: false,
                     after: None,
@@ -733,43 +739,39 @@ impl Short {
                     most: newest,
                 };
                 let mut conn = site.library.conn().await?;
-                let id = &shape.collection.id;
-                let dates = glance::dates(&mut conn, id, Version::Live, None, stretch).await?;
-                is_all &= dates.len() < newest;
-                items.extend(dates.into_iter().map(|date| date.id));
-            }
-            site = site
-                .read(Gaps {
-                    items,
-                    ..Gaps::default()
-                })
-                .await?;
-            let (looks, rows, before) = (looks.clone(), rows.clone(), before.clone());
-            let made;
-            (site, made) = self
-                .settled(site, move |site, resolvers| {
-                    let looks: Vec<_> = looks.iter().collect();
-                    let there = super::parallel_each(&looks, |(first, look)| {
-                        let row = rows.iter().find(|row| row.row.id == look.owner);
-                        site.look_at(first, look, row, &before, resolvers)
-                    });
-                    for there in there {
-                        if !there? {
-                            return Ok(None);
-                        }
-                    }
-                    let feeds = site.feeds("", &site.render, &resolvers.main);
-                    let full = feeds.iter().all(|feed| feed.entries.len() >= FEED_ENTRIES);
-                    Ok(Some((site.around(resolvers)?, full)))
-                })
-                .await?;
-            match made {
-                None => return Ok(None),
-                Some((around, full)) if full || is_all => return Ok(Some((site, around))),
-                // Some of the newest ask not to be found.
-                Some(_) => newest *= 4,
+                let dates = glance::dates(&mut conn, &id, Version::Live, None, stretch).await?;
+                drop(conn);
+                let items: BTreeSet<String> = dates.into_iter().map(|date| date.id).collect();
+                site = site
+                    .read(Gaps {
+                        items: items.clone(),
+                        ..Gaps::default()
+                    })
+                    .await?;
+                let ids = items.iter().map(String::as_str).collect();
+                if items.len() < newest || site.fed(&link.route, &ids) >= FEED_ENTRIES {
+                    break;
+                }
+                newest *= 4;
             }
         }
+        let (looks, rows, before) = (looks.clone(), rows.clone(), before.clone());
+        let (site, made) = self
+            .settled(site, move |site, resolvers| {
+                let looks: Vec<_> = looks.iter().collect();
+                let there = super::parallel_each(&looks, |(first, look)| {
+                    let row = rows.iter().find(|row| row.row.id == look.owner);
+                    site.look_at(first, look, row, &before, resolvers)
+                });
+                for there in there {
+                    if !there? {
+                        return Ok(None);
+                    }
+                }
+                Ok(Some(site.around(resolvers)?))
+            })
+            .await?;
+        Ok(made.map(|around| (site, around)))
     }
 
     /// Make the pages and put them online. `None` when it is not certain after
@@ -875,8 +877,13 @@ impl Short {
             let asked = leads.asked.lock().unwrap_or_else(PoisonError::into_inner);
             !asked.is_empty()
         };
+        // Something that was asked for and is not there is offline.
+        let is_known = |id: &String| {
+            let stock = site.stock.as_ref();
+            stock.is_some_and(|stock| stock.asked.contains(id))
+        };
         let mut gaps = resolvers.all().map(gesso_render::Resolver::gaps);
-        if gaps.any(|gaps| !gaps.items.is_empty() || !gaps.lists.is_empty())
+        if gaps.any(|gaps| !gaps.items.iter().all(is_known) || !gaps.lists.is_empty())
             || site.leads.as_ref().is_some_and(asked)
         {
             return no("something was missing on a page");

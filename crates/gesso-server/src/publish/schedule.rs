@@ -387,11 +387,40 @@ pub(crate) async fn run(state: AppState) {
 }
 
 async fn next_due(state: &AppState) -> Result<Option<i64>, DbError> {
+    let planned = next_planned(state).await?;
+    let places = of_locations(state).await?;
+    Ok([planned, places].into_iter().flatten().min())
+}
+
+/// When a plan, an end or a release is due next.
+async fn next_planned(state: &AppState) -> Result<Option<i64>, DbError> {
     let starts = schedules::next_due(&state.pool).await?;
     let ends = gesso_db::ends::next_due(&state.pool).await?;
     let releases = gesso_db::releases::next_due(&state.pool).await?;
-    let places = of_locations(state).await?;
-    Ok([starts, ends, releases, places].into_iter().flatten().min())
+    Ok([starts, ends, releases].into_iter().flatten().min())
+}
+
+/// Do what was due while the server was off, before visitors get an answer: a
+/// page that ended in that time is not shown again. Waits for the new site as
+/// long as it takes.
+pub(crate) async fn make_up(state: &AppState) {
+    // Another server has the site now, or it is about to.
+    if state.switch.now().read_only() {
+        return;
+    }
+    let now = gesso_db::now_ms();
+    let done = async {
+        if next_planned(state).await?.is_none_or(|due| due > now) {
+            return Ok(());
+        }
+        tracing::info!("something was due while the server was off");
+        let fired = fire_due(state, now).await;
+        super::jobs::answered(state).await;
+        fired
+    };
+    if let Err(error) = done.await {
+        tracing::error!(%error, "scheduled publishing failed");
+    }
 }
 
 /// When a change for locations begins or ends somewhere. The last rebuild knows

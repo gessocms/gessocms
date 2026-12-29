@@ -80,6 +80,7 @@ pub(crate) use origin::{
     configured, language, parse_language, public_url, searchable, LANG_KEY, SEARCH_KEY, URL_KEY,
 };
 pub(crate) use redirects::{all_follow, redirect, redirects_of, Old, MAX_ALIASES};
+pub(crate) use schedule::make_up;
 pub(crate) use schedule::plan_in;
 pub(crate) use seen::{Along, Cleared, Shown};
 
@@ -130,6 +131,9 @@ pub enum PublishError {
     TooLarge(u64),
     #[error("database: {0}")]
     Db(#[from] gesso_db::DbError),
+    /// Only within a publish, which does without it then.
+    #[error("the publish cache is broken: {0}")]
+    Store(String),
     #[error("io: {0}")]
     Io(#[from] std::io::Error),
 }

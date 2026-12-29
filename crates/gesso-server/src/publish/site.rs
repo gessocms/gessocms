@@ -1713,6 +1713,23 @@ impl Site {
         fed.collect()
     }
 
+    /// How many of these items the feed at this route may name.
+    pub(super) fn fed(&self, route: &str, ids: &HashSet<&str>) -> usize {
+        let loaded = self.loaded.iter().zip(&self.render.collections);
+        let own = loaded.filter_map(|(loaded, items)| {
+            let shape = &self.schema[loaded.shape];
+            let is_own = shape.collection.route.as_deref() == Some(route);
+            is_own.then(|| (shape, items.items.iter().zip(&loaded.seo)))
+        });
+        own.flat_map(|(shape, items)| items.map(move |(item, seo)| (shape, item, seo)))
+            .filter(|(_, item, _)| ids.contains(item.id.as_str()))
+            .filter(|(shape, item, seo)| {
+                let subject = self.subject(shape, item, seo);
+                !subject.seo(&self.render.zone).noindex
+            })
+            .count()
+    }
+
     /// `None` for an item that asks not to be found.
     fn feed_entry(&self, subject: Subject<'_>, resolver: &Resolver<'_>) -> Option<FeedEntry> {
         let seo = subject.seo(&self.render.zone);

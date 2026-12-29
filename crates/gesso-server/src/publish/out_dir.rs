@@ -252,13 +252,23 @@ pub(crate) fn is_unfinished(root: &Path) -> bool {
     beside(root, "unfinished").is_ok_and(|mark| fs::symlink_metadata(mark).is_ok())
 }
 
-/// What the database had last when `root` was brought up to date.
-pub(crate) fn read_seen(root: &Path) -> Option<Seen> {
-    Seen::parse(&fs::read_to_string(beside(root, "seen").ok()?).ok()?)
+/// What the database had last when `root` was brought up to date, and when
+/// something for a location begins or ends after that.
+pub(crate) fn read_seen(root: &Path) -> Option<(Seen, Option<i64>)> {
+    let text = fs::read_to_string(beside(root, "seen").ok()?).ok()?;
+    let (seen, due) = match text.split_once('\n') {
+        Some((seen, due)) => (seen, Some(due.parse().ok()?)),
+        None => (text.as_str(), None),
+    };
+    Some((Seen::parse(seen)?, due))
 }
 
 /// Write it down, or forget it. Losing it only costs time at the next start.
-pub(crate) fn write_seen(root: &Path, seen: Option<&Seen>) -> std::io::Result<()> {
+pub(crate) fn write_seen(
+    root: &Path,
+    seen: Option<&Seen>,
+    due: Option<i64>,
+) -> std::io::Result<()> {
     let Ok(file) = beside(root, "seen") else {
         return Ok(());
     };
@@ -268,7 +278,10 @@ pub(crate) fn write_seen(root: &Path, seen: Option<&Seen>) -> std::io::Result<()
             _ => Ok(()),
         };
     };
-    let text = seen.text();
+    let mut text = seen.text();
+    if let Some(due) = due {
+        text = format!("{text}\n{due}");
+    }
     if fs::read_to_string(&file).is_ok_and(|before| before == text) {
         return Ok(());
     }
