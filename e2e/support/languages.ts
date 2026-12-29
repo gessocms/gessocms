@@ -48,18 +48,24 @@ export function changeLanguage(browser: Browser, bin: string): Promise<Record<st
   });
 }
 
-/** The sign-in page of a browser that asks for Spanish offers it. */
+/** A browser that asks for Spanish gets it at once. Where somebody chose English before, the sign-in page offers Spanish. */
 export function offerLanguage(browser: Browser, bin: string): Promise<Record<string, unknown>> {
   return withSite(browser, bin, 'blank', async ({ base }) => {
     const context = await browser.newContext({ locale: 'es-MX' });
     try {
       await context.route((to) => to.hostname !== 'localhost', (route) => route.abort());
       const page = await context.newPage();
+      const offers = page.getByRole('button', { name: /^Contin/ });
       await page.goto(`${base}/editor/`);
+      await page.getByLabel('Contraseña', { exact: true }).waitFor();
+      const [first, none] = [await spoken(page), await offers.allInnerTexts()];
+      await context.addCookies([{ name: 'gesso_language', value: 'en', url: `${base}/editor/` }]);
+      await page.reload();
+      await page.getByRole('button', { name: 'Continuar en español' }).waitFor();
       const before = await spoken(page);
       await page.getByRole('button', { name: 'Continuar en español' }).click();
       await page.getByLabel('Contraseña', { exact: true }).waitFor();
-      return { before, after: await spoken(page), offers: await page.getByRole('button', { name: /^Contin/ }).allInnerTexts() };
+      return { first, none, before, after: await spoken(page), offers: await offers.allInnerTexts() };
     } finally {
       await context.close();
     }

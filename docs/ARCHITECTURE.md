@@ -180,7 +180,7 @@ Every text of the editor is in `src/words/en`, in one file for each folder of `s
 
 ### Other languages
 
-Each language is a build of its own, made one after the other by `scripts/languages.mjs`. `dist/pt-BR` and `dist/es` hold only the files that differ from English, about 1.5 MB each, and the program holds them too. `editor_assets.rs` reads the cookie `gesso_language` when it hands out `/editor/`, and falls back to English. So a browser loads one language and nothing about the others, and changing it loads the editor again. English is no larger for it. The initial script of another language has the same limit as English; `check-editor-bundle.sh` measures all of them.
+Each language is a build of its own, made one after the other by `scripts/languages.mjs`. `dist/pt-BR` and `dist/es` hold only the files that differ from English, about 1.5 MB each, and the program holds them too. `editor_assets.rs` chooses one when it hands out `/editor/`: what somebody chose, which is in the cookie `gesso_language`, or else the first language of the browser that there is, or English. So a browser loads one language and nothing about the others, and changing it loads the editor again. English is no larger for it. The initial script of another language has the same limit as English; `check-editor-bundle.sh` measures all of them.
 
 - `src/words/languages.ts` lists the languages. `read` says whether a native speaker has read one; until then the choice under **Account** says so.
 - `src/words/<language>/<book>.json` holds `"key": ["English", "translation"]`. The English beside it shows when a text has changed since. `names.json` has the names of blocks, sections, icons, colors and fonts, and `server.json` what the server says. Both go by the English text.
