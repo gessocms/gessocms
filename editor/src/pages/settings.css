@@ -45,6 +45,11 @@
 .approval-dialog textarea, .request-dialog textarea { padding: 10px; color: inherit; font: inherit; border: 1px solid var(--line); border-radius: var(--radius-control); resize: vertical; }
 .request-replaces { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
 .request-dialog blockquote { margin: 0; padding: 10px 14px; border-left: 2px solid var(--line); white-space: pre-wrap; }
+.request-many { display: grid; gap: var(--space-2); margin: 0; }
+.request-many > div { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: var(--space-3); }
+.request-many dt { color: var(--muted); }
+.request-many dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 560px) { .request-many > div { grid-template-columns: minmax(0, 1fr); gap: 0; } }
 .request-dialog td { min-width: 5.5rem; max-width: 16rem; overflow-wrap: anywhere; white-space: pre-line; }
 .request-dialog { width: min(760px, calc(100% - 32px)); }
 .settings-card small, .settings-note { color: var(--muted); font-size: var(--text-caption); line-height: var(--leading-body); }
@@ -67,3 +72,4 @@
 .backup-acts > * { margin: 2px 4px 2px 0; }
 td:has(+ td + .backup-acts) { overflow-wrap: anywhere; }
 td:has(+ td + .backup-acts) code { display: block; color: var(--muted); font-size: var(--text-caption); }
+.request-dialog .loc-modes { display: grid; gap: var(--space-2); }

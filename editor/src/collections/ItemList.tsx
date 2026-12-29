@@ -425,7 +425,7 @@ function Table({ collection, source, total, columns, query, narrow, spot, select
     bringUp(b);
     // One after the other, and the list is read again after the last one.
     const mine = (sending.current = sending.current.then(() =>
-      withApproval('edit', null, (extra) => orderItems(collection.id, [moving.id], before?.id, extra)).catch((cause) => announce(messageOf(cause)))));
+      withApproval('edit', { siteId: collection.site_id, kind: 'item.order', targetId: collection.id, change: { ids: [moving.id], after: before?.id } }, (extra) => orderItems(collection.id, [moving.id], before?.id, extra)).catch((cause) => announce(messageOf(cause)))));
     await mine;
     if (sending.current === mine) source.reload();
   }

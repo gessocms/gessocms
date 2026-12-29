@@ -356,7 +356,7 @@ export function Site({ id, rename }: { id: string; rename: (name: string) => voi
         <h2>{site.name}</h2>
         <p>{site.effectiveUrl ?? t('pages.Site.no_public_address_yet')} {t('pages.Site.only_owners_can_change_these')}</p>
       </section>}
-    {can('publish') && <OwnDetails siteId={site.id} />}
+    {can('edit') && <OwnDetails siteId={site.id} />}
     {owner && <OtherLanguages site={site} saved={saved} />}
     <LiveSite site={site} />
     <section class="settings-card">

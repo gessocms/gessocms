@@ -115,6 +115,11 @@ impl AtOnce for Together {
             let linked = crate::appearance::languages::linked_in(conn, on.site).await?;
             shown["languageLinks"] = json!(linked);
         }
+        // The first pages take the menu, the header and the footer online too.
+        if !crate::home::is_public(conn, on.site).await? {
+            let look = crate::appearance::load_in(conn, on.site).await?;
+            at.push(json!(look.revision()));
+        }
         let names: Vec<&str> = all.iter().map(|about| about.title.as_str()).collect();
         let title = format!("Put online: {}", names.join(", "));
         Ok(Some(Face::new(title, shown).on(json!(at))))

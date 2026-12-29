@@ -43,12 +43,13 @@ function useFirst(field: RefObject<HTMLElement | null>, there: boolean) {
 }
 
 /** The day on which visitors stop seeing it. */
-function EndDate({ path, standing, starts, changed, hold }: {
-  path: string; standing: Standing;
+function EndDate({ kind, id, siteId, standing, starts, changed, hold }: {
+  kind: 'page' | 'item'; id: string; siteId?: string; standing: Standing;
   /** When it goes online by itself. */
   starts?: string | null;
   changed: () => void; hold?: (typed?: TypedEnd) => void;
 }) {
+  const path = `/${kind}s/${encodeURIComponent(id)}`;
   const { value, error, reload, set } = useLoaded(async (signal) => {
     const [end] = await Promise.all([request<End | null>(path + '/end', { signal }), loadZone()]);
     return { end };
@@ -83,7 +84,8 @@ function EndDate({ path, standing, starts, changed, hold }: {
   };
   const save = async () => {
     const body = { endAt: check(), known: waits?.endAt ?? null };
-    return (await withApproval('publish', null, (headers) => request<End>(path + '/end', { method: 'POST', body, headers })))?.value;
+    const change = siteId ? { siteId, kind: `${kind}.end` as const, targetId: id, change: body, sent: () => choose('') } : null;
+    return (await withApproval('publish', change, (headers) => request<End>(path + '/end', { method: 'POST', body, headers })))?.value;
   };
   const run = async (work: () => Promise<End | null | undefined>, told = true) => {
     wait(true);
@@ -135,7 +137,7 @@ function EndDate({ path, standing, starts, changed, hold }: {
       {errors.rest()}
       <div class="later-does">
         <Button type="submit" disabled={busy || (!!waits && !day)}>{waits ? t('publish.Later.change_the_day') : t('publish.Later.take_it_offline_then')}</Button>
-        {waits && <Button variant="ghost" disabled={busy} onClick={() => void run(() => request(`${path}/end?known=${encodeURIComponent(waits.endAt)}`, { method: 'DELETE' }).then(() => null))}>{t('publish.Later.leave_it_online')}</Button>}
+        {waits && can('publish') && <Button variant="ghost" disabled={busy} onClick={() => void run(() => request(`${path}/end?known=${encodeURIComponent(waits.endAt)}`, { method: 'DELETE' }).then(() => null))}>{t('publish.Later.leave_it_online')}</Button>}
       </div>
     </form>
   );
@@ -162,7 +164,7 @@ export function PutIn({ siteId, entries, put, before, about, said }: {
   const [problem, fail] = useState('');
   const first = useRef<(HTMLSelectElement & HTMLInputElement) | null>(null);
   // The end date comes before it, for whoever may choose one.
-  useFirst(first, !!value && !can('publish'));
+  useFirst(first, !!value && !can('edit'));
   if (done) {
     const a = <a href={releaseUrl(done.id)}><bdi>{done.name}</bdi></a>;
     return said ? <div role="status">{said(a, left)}</div> : <p role="status">{t('publish.Later.it_is_in_now_visitors', { a })}</p>;
@@ -234,9 +236,9 @@ export function Later({ kind, id, siteId, standing, release, starts, flush, chan
   const held = release?.id ?? standing.releaseId;
   return (
     <div class="later">
-      {can('publish') && <section>
+      {can('edit') && <section>
         <h3>{t('publish.Later.end_date')}</h3>
-        <EndDate path={`/${kind}s/${encodeURIComponent(id)}`} standing={standing} starts={starts ?? release?.publishAt ?? standing.goesLiveAt} changed={changed} hold={hold} />
+        <EndDate kind={kind} id={id} siteId={siteId} standing={standing} starts={starts ?? release?.publishAt ?? standing.goesLiveAt} changed={changed} hold={hold} />
       </section>}
       {can('edit') && everywhere() && siteId && <section>
         <h3>{t('publish.Later.release')}</h3>

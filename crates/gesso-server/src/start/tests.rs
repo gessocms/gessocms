@@ -464,7 +464,7 @@ async fn only_a_sample_is_replaced_and_only_by_a_fact() {
     writer
         .post(path, own("rosa@flowers.test"))
         .await
-        .expect(403);
+        .expect(200);
 }
 
 /// A new site, made the way the first screen does it.
@@ -605,7 +605,7 @@ async fn facts_that_are_typed_one_after_the_other_are_one_change() {
     let left = short["facts"].as_array().unwrap();
     assert!(left.iter().any(|fact| fact["what"] == "hours"), "{short}");
     let writer = app.person("will", "contributor").await;
-    writer.get(&fill).await.expect(403);
+    writer.get(&fill).await.expect(200);
 
     // The map can be asked for afterwards, and declined again.
     let map = "https://maps.google.com/maps?q=3+Mill+Lane&output=embed";

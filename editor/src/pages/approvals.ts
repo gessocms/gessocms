@@ -84,6 +84,11 @@ export async function withApproval<T>(
       if (!needsApproval(cause)) throw cause;
     }
   }
+  return askFor(change, send);
+}
+
+/** The form that sends a change for review. Without `send`, nobody can go ahead without the approval. */
+export async function askFor<T>(change: Change | null, send?: Send<T>): Promise<{ value: T } | undefined> {
   const url = './approval.js';
   const { askForApproval } = import.meta.env.DEV
     ? await import('./ApprovalDialog')

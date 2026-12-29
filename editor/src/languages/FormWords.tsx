@@ -48,7 +48,7 @@ function One({ siteId, tongue, form, saved }: { siteId: string; tongue: Tongue; 
     wait(true);
     errors.clear();
     try {
-      const done = await withApproval('publish', null, (headers) => saveWords(siteId, form.id, tongue.lang, words, headers));
+      const done = await withApproval('publish', { siteId, kind: 'form.words', targetId: form.id, change: { lang: tongue.lang, words: { title: words.title, fields: words.fields } } }, (headers) => saveWords(siteId, form.id, tongue.lang, words, headers));
       if (done) {
         announce(t('languages.FormWords.saved'));
         saved();

@@ -36,8 +36,8 @@ function Form({ siteId, tongue, main, value, set }: { siteId: string; tongue: To
     errors.clear();
     const { links, button, footer } = own;
     try {
-      const done = await withApproval('publish', null, (headers) =>
-        saveAround(siteId, tongue.lang, { revision: value.revision, links, button: button?.label || button?.href ? button : undefined, footer: footer?.trim() ? footer : undefined }, headers));
+      const words = { revision: value.revision, links, button: button?.label || button?.href ? button : undefined, footer: footer?.trim() ? footer : undefined };
+      const done = await withApproval('publish', { siteId, kind: 'menu.words', change: { lang: tongue.lang, words } }, (headers) => saveAround(siteId, tongue.lang, words, headers));
       if (done) {
         set(done.value);
         announce(t('languages.MenuWords.saved'));

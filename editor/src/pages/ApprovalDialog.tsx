@@ -14,7 +14,7 @@ import { t } from '../words';
 export const MIN_REASON = 3;
 
 /** Open the dialog and wait for the outcome. See `withApproval`. */
-export function askForApproval<T>(change: Change | null, send: Send<T>): Promise<{ value: T } | undefined> {
+export function askForApproval<T>(change: Change | null, send?: Send<T>): Promise<{ value: T } | undefined> {
   const place = document.body.appendChild(document.createElement('div'));
   return new Promise((resolve) => {
     const close = (result?: { value: T }) => {
@@ -32,7 +32,7 @@ function ApprovalDialog<T>({
   close,
 }: {
   change: Change | null;
-  send: Send<T>;
+  send?: Send<T>;
   close: (result?: { value: T }) => void;
 }) {
   const [message, setMessage] = useState('');
@@ -123,7 +123,7 @@ function ApprovalDialog<T>({
           </Button>
         </form>
       )}
-      {can('bypassApproval') && (
+      {send && can('bypassApproval') && (
         <details open={!change}>
           <summary>{t('pages.ApprovalDialog.go_ahead_without_approval')}</summary>
           <form

@@ -86,7 +86,9 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
   const ours = leftOn(chosen);
   const around = leftOn(start.pages).filter(({ pageId }) => !pageId);
 
-  const send = (body: object) => request<StartState>(base + '/facts', { method: 'POST', body, keepalive: true });
+  /** The header and the footer have no draft. Once visitors read them, somebody else may have to approve it. */
+  const send = async (change: object) => (await withApproval('edit', { siteId, kind: 'site.details', change }, (headers) =>
+    request<StartState>(base + '/facts', { method: 'POST', body: change, headers, keepalive: true })))?.value;
   /** The field shows what is stored again, unless somebody typed on meanwhile. */
   function forget(key: string, sent: string) {
     const { [key]: now, ...rest } = typed.current;
@@ -104,9 +106,10 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
     note(key, 'saving');
     queue.current = queue.current.then(async () => {
       try {
-        set(await send({ facts: [{ what: fact.what, was: fact.text, now }] }));
+        const next = await send({ facts: [{ what: fact.what, was: fact.text, now }] });
+        if (next) set(next);
         forget(key, sent);
-        note(key, 'saved');
+        note(key, next && 'saved');
       } catch (cause) {
         note(key);
         refuse(key);
@@ -115,7 +118,7 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
     });
   }
   const showMap = (map: boolean) => {
-    queue.current = queue.current.then(() => send({ map }).then(set, errors.fail));
+    queue.current = queue.current.then(() => send({ map }).then((next) => next && set(next), errors.fail));
   };
 
   async function run(act: () => Promise<void>) {
@@ -141,7 +144,11 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
   }
   const undo = () => run(async () => {
     await queue.current;
-    const { kept, ...next } = await request<StartState & { kept: number }>(base + '/undo', { method: 'POST', body: { id: start.filled!.id } });
+    const change = { id: start.filled!.id };
+    const done = await withApproval('edit', { siteId, kind: 'site.details.undo', change }, (headers) =>
+      request<StartState & { kept: number }>(base + '/undo', { method: 'POST', body: change, headers }));
+    if (!done) return;
+    const { kept, ...next } = done.value;
     write({});
     mark({});
     set(next);
@@ -161,7 +168,7 @@ function Steps({ base, start, set, changed }: { base: string; start: StartState;
       if (Object.keys(typed.current).length) return;
     }
     const main = front && ids.includes(front.id) ? front.id : ids[0];
-    const went = await withApproval('publish', null, (headers) =>
+    const went = await withApproval('publish', { siteId, kind: 'pages.publish', targetId: main, change: { ids, example }, drafts: ids }, (headers) =>
       request(`/pages/${encodeURIComponent(main)}/publish`, { method: 'POST', headers, body: { with: ids.filter((id) => id !== main), example } }));
     if (went) changed();
   });

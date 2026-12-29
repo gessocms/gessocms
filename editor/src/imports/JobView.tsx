@@ -128,7 +128,7 @@ export function JobView({ id, siteId }: { id: string; siteId: string }) {
     ask('');
     wait(false);
   }
-  const takeBack = (how: typeof undoJob) => act(async () => (await withApproval('delete', null, (headers) => how(id, headers)))?.value);
+  const takeBack = (how: typeof undoJob) => act(async () => (await withApproval('delete', { siteId, kind: 'import.undo', targetId: id, change: {} }, (headers) => how(id, headers)))?.value);
 
   const back = { label: t('pages.settingsTabs.import'), href: START, onClick: follow };
   if (!job) {
@@ -160,7 +160,7 @@ export function JobView({ id, siteId }: { id: string; siteId: string }) {
     {(state === 'done' || state === 'undone' || (stopped && job.started_at !== null)) && <Outcome key={state} job={job} siteId={siteId} changed={setJob} />}
     <div class="settings-actions import-end">
       {may.cancel && <Button disabled={busy} onClick={() => ask('cancel')}>{t('imports.JobView.stop')}</Button>}
-      {may.undo && can('delete') && <Button disabled={busy} onClick={() => ask('undo')}>{t('imports.JobView.take_this_import_back')}</Button>}
+      {may.undo && <Button disabled={busy} onClick={() => ask('undo')}>{t('imports.JobView.take_this_import_back')}</Button>}
       {may.delete && <Button variant="ghost" disabled={busy} onClick={() => ask('delete')}>{job.started_at === null ? t('imports.JobView.throw_this_file_away') : t('imports.JobView.remove_from_this_list')}</Button>}
     </div>
     {asking === 'cancel' && <Ask title={state === 'undoing' ? t('imports.JobView.stop_taking_it_back') : t('imports.JobView.stop_the_import')} yes={t('imports.JobView.stop')} busy={busy}

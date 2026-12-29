@@ -486,14 +486,18 @@ fn publisher(user: &AuthUser, site: &str) -> Result<(), ApiError> {
     validate_id(site).map_err(|_| ApiError::not_found())
 }
 
+/// Whoever only writes asks somebody else for the part that visitors see at once.
+fn writer(user: &AuthUser, site: &str) -> Result<(), ApiError> {
+    user.require(Permission::Edit)?;
+    validate_id(site).map_err(|_| ApiError::not_found())
+}
+
 async fn look(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
     Path(site): Path<String>,
 ) -> Res<Json<Start>> {
-    // Whoever only writes asks somebody else for the rest.
-    user.require(Permission::Edit)?;
-    validate_id(&site).map_err(|_| ApiError::not_found())?;
+    writer(&user, &site)?;
     let mut tx = state.pool.begin().await.map_err(DbError::from)?;
     let start = read(&mut tx, &site, &user.0.user_id).await?;
     tx.commit().await.map_err(DbError::from)?;
@@ -516,7 +520,7 @@ async fn details(
     Extension(user): Extension<AuthUser>,
     Path(site): Path<String>,
 ) -> Res<Json<Details>> {
-    publisher(&user, &site)?;
+    writer(&user, &site)?;
     let mut tx = state.pool.begin().await.map_err(DbError::from)?;
     let trade = trade(&mut tx, &site).await?;
     let own = last_fill(&mut tx, &site).await?;
@@ -745,7 +749,9 @@ async fn may_change_frame(
     site: &str,
 ) -> Res<()> {
     if crate::home::is_public(conn, site).await? {
-        user.require(Permission::ManageAppearance)?;
+        if !user.can(Permission::ManageAppearance) {
+            return Err(ApiError::approval_required().into());
+        }
         bypass
             .live(conn, user, site, site, "appearance.update")
             .await?;
@@ -761,7 +767,7 @@ async fn fill(
     Path(site): Path<String>,
     Wire(facts): Wire<Facts>,
 ) -> Res<Json<Start>> {
-    publisher(&user, &site)?;
+    writer(&user, &site)?;
     let ip = ip.to_string();
     let actor = Actor::of(&user, &ip);
     let mut tx = user.begin(&state.pool).await?;
@@ -983,7 +989,7 @@ async fn undo(
     Path(site): Path<String>,
     Wire(Undo { id }): Wire<Undo>,
 ) -> Res<Json<Undone>> {
-    publisher(&user, &site)?;
+    writer(&user, &site)?;
     let ip = ip.to_string();
     let actor = Actor::of(&user, &ip);
     let mut tx = user.begin(&state.pool).await?;
