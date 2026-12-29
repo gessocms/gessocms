@@ -7,7 +7,8 @@ import { call, withServer } from './parity.ts';
 
 const OWNER = { name: 'Olga', email: 'olga@gesso.test', password: 'e2e-owner-password' };
 const feed = (entries: string) => `<?xml version="1.0" encoding="UTF-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom"><title>Releases</title>${entries}</feed>`;
-const RELEASE = '<entry><title>v0.1.0</title><link rel="alternate" href="https://github.com/gessocms/gessocms/releases/tag/v0.1.0"/><content type="html">&lt;h3&gt;Security&lt;/h3&gt;</content></entry>';
+// Newer than any Gesso that runs this.
+const RELEASE = '<entry><title>v99.0.0</title><link rel="alternate" href="https://github.com/gessocms/gessocms/releases/tag/v99.0.0"/><content type="html">&lt;h3&gt;Security&lt;/h3&gt;</content></entry>';
 
 /** A stand-in answers where Gesso would ask for releases, so nobody outside hears of a test. */
 export async function upkeep(browser: Browser, bin: string) {
@@ -39,7 +40,7 @@ export async function upkeep(browser: Browser, bin: string) {
       await box.click();
       answer = feed(RELEASE);
       await box.and(page.locator(':enabled')).click();
-      await page.getByText('Gesso 0.1.0 is out').first().waitFor();
+      await page.getByText('Gesso 99.0.0 is out').first().waitFor();
 
       const card = page.getByRole('heading', { name: 'Take the content with you' });
       await card.scrollIntoViewIfNeeded();
@@ -49,7 +50,7 @@ export async function upkeep(browser: Browser, bin: string) {
       const zip = readFileSync(await download.path());
 
       await page.goto(`${base}/editor/`);
-      await page.getByText('Gesso 0.1.0 is out').waitFor();
+      await page.getByText('Gesso 99.0.0 is out').waitFor();
       await context.close();
       return { before, asked, errors, name: download.suggestedFilename(), zip };
     }, [], { GESSO_UPDATES_TEST_URL: `http://127.0.0.1:${port}/releases.atom` });
