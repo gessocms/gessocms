@@ -221,32 +221,45 @@ scripts/publish-speed.py NEW --posts 1000,5000 --budgets scripts/publish-budgets
 scripts/publish-speed.py NEW --posts 20000 --budgets scripts/publish-budgets.json      # every week, and before a release
 ```
 
-27 December 2026, Apple M5, 10 cores, macOS. "After" is commit 35ab9769, the median of
-3 rounds with nothing else being built. "Before" is commit 1a73c5af, 2 rounds with 1,000
-and 5,000 posts and 1 with 20,000, while other work was going on. The menu was not
-measured with 1,000 posts before.
+29 December 2026, Apple M5, 10 cores, macOS, median of 3 rounds, with other builds on the
+machine (load 3 to 7). "Before" is commit 17869432, "after" is aabbedd8. A publish of a
+few posts does not read the rest of the site any more: the database says what changed,
+and a small database beside the folder says which pages show it.
 
-| | 1,000 posts | 5,000 posts | 20,000 posts | files, 20,000 posts |
-| --- | ---: | ---: | ---: | ---: |
-| a new post, before | 534 ms | 3.6 s | 12.9 s | 22,006 |
-| a new post, after | 49 ms | 143 ms | 516 ms | 7 |
-| correct it, before | 494 ms | 3.4 s | 12.6 s | 20,006 |
-| correct it, after | 48 ms | 130 ms | 519 ms | 6 |
-| take it offline, before | 478 ms | 3.4 s | 11.0 s | 22,004 |
-| take it offline, after | 46 ms | 129 ms | 529 ms | 6 |
-| the next new post, before | 472 ms | 3.5 s | 12.4 s | 22,006 |
-| the next new post, after | 45 ms | 130 ms | 517 ms | 7 |
-| another menu, before | | 3.1 s | 13.5 s | 26,005 |
-| another menu, front page and list, after | 38 ms | 119 ms | 490 ms | |
-| another menu, every page, after | 824 ms | 4.0 s | 17.2 s | 26,006 |
-| a correction while that goes on, after | 102 ms | 222 ms | 946 ms | |
+| online, and processor time | 1,000 posts | 5,000 posts | 20,000 posts |
+| --- | ---: | ---: | ---: |
+| a new post, before | 55 / 85 ms | 180 / 315 ms | 784 / 1,372 ms |
+| a new post, after | 43 / 46 ms | 52 / 66 ms | 99 / 93 ms |
+| correct it, before | 60 / 85 ms | 229 / 367 ms | 658 / 1,196 ms |
+| correct it, after | 34 / 35 ms | 43 / 48 ms | 72 / 84 ms |
+| change an old post, before | 45 / 65 ms | 154 / 273 ms | 739 / 1,240 ms |
+| change an old post, after | 29 / 30 ms | 43 / 52 ms | 72 / 72 ms |
+| take it offline, before | 54 / 80 ms | 170 / 313 ms | 676 / 1,180 ms |
+| take it offline, after | 33 / 39 ms | 44 / 52 ms | 99 / 96 ms |
+| another menu, front page and list, before | 43 ms | 148 ms | 659 ms |
+| another menu, front page and list, after | 54 ms | 232 ms | 1,030 ms |
+| another menu, every page, before | 0.9 / 2.0 s | 4.3 / 9.5 s | 18.4 / 38.2 s |
+| another menu, every page, after | 1.0 / 2.0 s | 4.6 / 10.0 s | 20.9 / 40.1 s |
+| a correction while that goes on, before | 138 ms | 272 ms | 1.9 s |
+| a correction while that goes on, after | 143 ms | 274 ms | 2.2 s |
 
-A change of every page takes longer until its last file than before, because the files
-are put in place in small parts and somebody else can go first. The processor time is
-the same. CI measures 1,000 and 5,000 posts on every pull request (job `footprint`), and
-20,000 every week and when somebody starts the workflow `perf`, as before a release;
-the ceilings in `scripts/publish-budgets.json` leave room for slower computers, and
-for four or five files more.
+The files sent are the same 5 to 8 for a post, and 26,006 for the menu with 20,000 posts.
+So a change of every page is not faster: with 20,000 posts it was done after 20.9 instead
+of 18.4 seconds, with 5 % more processor time. In other
+rounds with 10,000 posts its first pages were online after the same time as before. These
+publishes look at the whole site as well: another design or template, the settings, a new
+page or another address of one, a library file that nobody uses any more, a site in
+several languages, one with locations or a search box, and the first one after a start.
+
+CI measures 1,000 and 5,000 posts on every pull request (job `footprint`), and 20,000
+every week and when somebody starts the workflow `perf`, as before a release. The
+ceilings in `scripts/publish-budgets.json` leave room for slower computers and for four
+or five files more. With 5,000 and 20,000 posts they are too low for the processor time
+of a post that looks at the whole site again.
+
+How it was before that, on 27 December 2026 on the same machine: a new post took 534 ms,
+3.6 s and 12.9 s with 1,000, 5,000 and 20,000 posts and sent 22,006 files (commit
+1a73c5af), and 49, 143 and 516 ms with 7 files at commit 35ab9769.
 
 ## What it costs to have a save on the drive
 
@@ -395,6 +408,27 @@ That start took 3.9 to 4.0 seconds: each of the 2,000 pages of the author looked
 all posts. Now the pages of such a list share its order (`own` in `resolve.rs`). It is
 1.03 to 1.05 seconds in 3 starts each, and 268 instead of 368 ms with 5,000 posts
 (2 rounds). Both programs wrote the same files.
+
+On 29 December 2026, on macOS, one run of each program in turns with other builds on the
+machine. "Before" is 17869432 and "now" is aabbedd8:
+
+| | 1,000 posts | 5,000 posts | 20,000 posts |
+| --- | ---: | ---: | ---: |
+| start until the first answer, before | 83 ms | 464 ms | 1,613 ms |
+| start until the first answer, now | 12 ms | 12 ms | 12 ms |
+| processor time until all is checked, before | 258 ms | 1,236 ms | 4,531 ms |
+| processor time until all is checked, now | 293 ms | 1,297 ms | 4,627 ms |
+| publish a post, processor time, before | 61 ms | 328 ms | 1,034 ms |
+| publish a post, processor time, now | 31 ms | 22 ms | 19 ms |
+| the same, peak of memory, before | 79 MB | 172 MB | 417 MB |
+| the same, peak of memory, now | 70 MB | 63 MB | 152 MB |
+| publish everything, peak of memory, before | 49 MB | 132 MB | 338 MB |
+| publish everything, peak of memory, now | 54 MB | 134 MB | 314 MB |
+
+Visitors get the published files at once now, if the database says that they are of its
+last state, and the look at every file follows. It costs the same as before. What a
+publish of everything needs did not get less either: that is the site itself.
+
 Requests from `ab` with 32 connections in the same machine, one run each:
 
 | | before | 10 threads | 4 | 2, as now |
@@ -691,6 +725,13 @@ The last row is what an answer costs that is not there yet, and that still grows
 with the posts of a collection. See below for what a flood of them costs. All 10,000 single posts do not fit
 in the 8 MiB that are kept, so most of those are read each time. Feeds are files
 and did not change (about 6,700 in a second).
+
+On 29 December 2026 the way without a kept answer got shorter: one post costs 90 to 92
+instead of 114 to 116 ms of processor time for 1,000 answers with 10,000 posts, and 101
+to 104 instead of 129 to 137 with 20,000 (2 runs of 4 seconds each in turns, all posts
+asked for one after the other). The answers in a second did not get more: 24,800 to
+25,400 and 26,500 to 28,700 before, with the load from the same busy laptop. With 1,000
+posts all of them are kept and nothing changed.
 
 With 10 page views stored in a second (`--writes 10`) nothing is right for longer
 than a tenth of a second. 1,000 lists of 10,000 posts in a second are then answered
