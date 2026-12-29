@@ -157,7 +157,7 @@ fn names(design: &Design, theme: &SiteTheme, group: Group) -> Vec<Name> {
 }
 
 /// A size in rem as a browser shows it whose reader did not ask for larger text.
-fn in_pixels(value: &str) -> Option<String> {
+pub(super) fn in_pixels(value: &str) -> Option<String> {
     let rem: f64 = value.strip_suffix("rem")?.parse().ok()?;
     let px = format!("{:.3}", rem * 16.0);
     let px = px.trim_end_matches('0').trim_end_matches('.');
