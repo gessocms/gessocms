@@ -112,7 +112,7 @@ On a site made before 28 December 2026 nothing changes by itself. Each page, pos
 
 ## The search file
 
-The [search box](@/write/blocks.md) finds every word now and has files of its own. `search.json` is only written if **Settings → Publish a search file** is on. If a program of yours reads that file and the setting was off, because a search box brought the file along, turn the setting on.
+The [search box](@/write/blocks.md) finds every word now and has files of its own. `search.json` is only written if **Settings → Connections → Content API → Publish a search file** is on. If a program of yours reads that file and the setting was off, because a search box brought the file along, turn the setting on.
 
 ## From the first public version
 

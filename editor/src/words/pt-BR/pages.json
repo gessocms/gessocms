@@ -3618,6 +3618,26 @@
     "Pages that new pages can start from. To add one, open the menu of a page under Pages and choose “Save as template”.",
     "Páginas a partir das quais novas páginas podem começar. Para adicionar uma, abra o menu de uma página em Páginas e escolha “Salvar como modelo”."
   ],
+  "SearchFile.help": [
+    "Only needed for a search box of your own making or in another app: puts the titles of everything public and the first 1,000 characters of each text in one file, {code}. The block Search box works without it. Pages hidden from search engines and private content types are left out.",
+    "Só é preciso para uma caixa de pesquisa feita por você ou em outro app: coloca os títulos de tudo o que é público e os primeiros 1.000 caracteres de cada texto em um arquivo, {code}. O bloco Caixa de pesquisa funciona sem ele. Páginas ocultas dos buscadores e tipos de conteúdo privados ficam de fora."
+  ],
+  "SearchFile.is_off": [
+    "The search file is no longer online.",
+    "O arquivo de pesquisa não está mais no ar."
+  ],
+  "SearchFile.is_on": [
+    "The search file is online.",
+    "O arquivo de pesquisa está no ar."
+  ],
+  "SearchFile.publish": [
+    "Publish a search file",
+    "Publicar um arquivo de pesquisa"
+  ],
+  "SearchFile.title": [
+    "Search file",
+    "Arquivo de pesquisa"
+  ],
   "Seo.add_a_descriptive_h1_heading": [
     "Add a descriptive H1 heading to the page.",
     "Adicione à página um título H1 que a descreva."
@@ -4208,10 +4228,6 @@
     "Web address of the site",
     "Endereço do site na web"
   ],
-  "Site.publish_a_search_file": [
-    "Publish a search file",
-    "Publicar um arquivo de pesquisa"
-  ],
   "Site.publishing": [
     "Publishing",
     "Publicando"
@@ -4219,10 +4235,6 @@
   "Site.put_edit_behind_an_address": [
     "On this site, {code} behind the address of a page or post opens it here. That does not work at a host that only holds the exported files.",
     "Neste site, {code} depois do endereço de uma página ou de um post a abre aqui. Isso não funciona em um host que só guarda os arquivos exportados."
-  ],
-  "Site.puts_the_titles_and_texts": [
-    "Only needed for a search box of your own making or in another app: puts the titles of everything public and the first 1,000 characters of each text in one file, {code}. The block Search box works without it. Pages hidden from search engines and private content types are left out.",
-    "Só é preciso para uma caixa de pesquisa feita por você ou em outro app: coloca os títulos de tudo o que é público e os primeiros 1.000 caracteres de cada texto em um arquivo, {code}. O bloco Caixa de pesquisa funciona sem ele. Páginas ocultas dos buscadores e tipos de conteúdo privados ficam de fora."
   ],
   "Site.remove": [
     "Remove",

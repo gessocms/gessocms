@@ -27,6 +27,7 @@ import {
   type MarketTab,
   type SchemaField,
 } from './marketplace';
+import { SearchFile } from './SearchFile';
 import { tabLabel, tabUrl } from './settingsTabs';
 import { collectionsChanged } from '../collections/changed';
 import { deskChanged } from './deskChanged';
@@ -477,6 +478,7 @@ export function Extensions({
               ))}
             </article>
           ))}
+          <SearchFile siteId={siteId} />
         </>
       )}
     </section>

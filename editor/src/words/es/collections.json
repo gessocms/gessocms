@@ -2242,8 +2242,8 @@
     "programas aplicaciones conectar token acceso"
   ],
   "commands.api_read": [
-    "integrations connect app developer json read",
-    "integraciones conectar aplicación desarrollador json leer"
+    "integrations connect app developer json read search file",
+    "integraciones conectar aplicación desarrollador json leer archivo de búsqueda"
   ],
   "commands.audit_who": [
     "who did what security changes log",

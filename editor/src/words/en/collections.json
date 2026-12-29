@@ -561,7 +561,7 @@
   "commands.address_route_feed_rss_seo": "address route feed rss seo api",
   "commands.ai_help": "writing help texts key model openai anthropic",
   "commands.api_programs": "programs apps connect token access",
-  "commands.api_read": "integrations connect app developer json read",
+  "commands.api_read": "integrations connect app developer json read search file",
   "commands.audit_who": "who did what security changes log",
   "commands.backup_copy": "copy save download restore export update updates upgrade new version of gesso",
   "commands.branches_shops": "shops stores branches addresses map opening hours",

@@ -28,9 +28,10 @@ There is no release yet. This is what the first one will contain.
   links on a translated page to translations that are online. Only pages with such
   links change, or all pages if one is in the menu. See the
   [notes for upgrading](docs-site/content/run/update.md#links-to-pages-that-moved-and-to-translations).
-- `search.json` is only written if **Publish a search file** is on in the
-  settings. A search box used to bring it along, and has files of its own now.
-  See the [notes for upgrading](docs-site/content/run/update.md#the-search-file).
+- `search.json` is only written if **Publish a search file** is on, under
+  **Settings → Connections → Content API**. A search box used to bring
+  it along, and has files of its own now. See the
+  [notes for upgrading](docs-site/content/run/update.md#the-search-file).
 
 ### Added
 

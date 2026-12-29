@@ -1649,6 +1649,10 @@
       "means": "A field where visitors find pages of the site."
     },
     {
+      "label": "Search file",
+      "means": "Heads the choice to put all titles and texts in one file for a program."
+    },
+    {
       "label": "Section",
       "means": "A band across the page that holds other blocks."
     },

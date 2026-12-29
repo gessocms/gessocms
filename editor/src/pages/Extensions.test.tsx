@@ -50,10 +50,14 @@ it('says of each address of the content API what it belongs to, and shows an ans
     }),
   } as unknown as ExtensionsApi;
   const asked: string[] = [];
-  vi.stubGlobal('fetch', async (path: string) => (asked.push(path), Response.json({ pages: ['one'] })));
+  vi.stubGlobal('fetch', async (path: string) => {
+    if (path.endsWith('/sites')) return Response.json({ sites: [{ id: 's', name: 'Studio', search: false }] });
+    asked.push(path);
+    return Response.json({ pages: ['one'] });
+  });
   const host = document.body.appendChild(document.createElement('div'));
   await act(() => render(<Extensions tab="Integrations" siteId="s" writer api={api} />, host));
-  await vi.waitFor(() => expect(host.querySelectorAll('article')).toHaveLength(2));
+  await vi.waitFor(() => expect(host.querySelectorAll('article')).toHaveLength(3));
   for (const card of host.querySelectorAll('article')) expect(card.querySelector('h2')).not.toBeNull();
   expect(host.textContent).not.toContain('seo:meta');
   const names = [...host.querySelectorAll('button')].map((one) => one.getAttribute('aria-label'));
@@ -61,6 +65,29 @@ it('says of each address of the content API what it belongs to, and shows an ans
   await act(async () => host.querySelectorAll('button')[1]!.click());
   await vi.waitFor(() => expect(host.querySelector('pre')?.parentElement!.querySelector('code')!.textContent).toContain('/api/v1/collections'));
   expect(asked).toEqual(['/api/v1/collections']);
+  render(null, host);
+  vi.unstubAllGlobals();
+});
+
+it('offers the search file beside the other ways for programs, and says when it is online', async () => {
+  globalThis.__gesso!.permissions = ['manageSettings'];
+  const site = { id: 's', name: 'Studio', search: false };
+  const sent: unknown[] = [];
+  vi.stubGlobal('fetch', async (_path: string, init?: RequestInit) => {
+    if (init?.method !== 'PATCH') return Response.json({ sites: [site] });
+    const change = JSON.parse(init.body as string);
+    sent.push(change);
+    return Response.json({ ...site, ...change });
+  });
+  const api = { list: async () => ({ canConfigure: true, extensions: [], integrations: [] }) } as unknown as ExtensionsApi;
+  const host = document.body.appendChild(document.createElement('div'));
+  await act(() => render(<Extensions tab="Integrations" siteId="s" writer api={api} />, host));
+  await vi.waitFor(() => expect(host.querySelector('input[type=checkbox]')).not.toBeNull());
+  const box = host.querySelector<HTMLInputElement>('input[type=checkbox]')!;
+  expect(box.closest('label')!.textContent).toContain('Publish a search file');
+  await act(async () => box.click());
+  await vi.waitFor(() => expect(host.textContent).toContain('The search file is online.'));
+  expect([sent, box.checked]).toEqual([[{ search: true }], true]);
   render(null, host);
   vi.unstubAllGlobals();
 });

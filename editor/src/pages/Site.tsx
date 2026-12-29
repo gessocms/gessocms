@@ -47,7 +47,6 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
   const [name, setName] = useState(site.name);
   const [url, setUrl] = useState(site.publicUrl ?? '');
   const [lang, setLang] = useState(site.lang);
-  const [search, setSearch] = useState(site.search);
   const [zone, setZone] = useState(site.timeZone ?? '');
   const [unclear, ask] = useState<Unclear>();
   const [turning, turn] = useState<Turning>();
@@ -63,7 +62,6 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
     ...(name.trim() !== site.name && { name: name.trim() }),
     ...(url.trim() !== (site.publicUrl ?? '') && { publicUrl: url.trim() }),
     ...(lang.trim() !== site.lang && { lang: lang.trim() }),
-    ...(search !== site.search && { search }),
     ...(zone !== (site.timeZone ?? '') && { timeZone: zone }),
   };
   const changed = Object.keys(change).length > 0;
@@ -92,7 +90,6 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
       setName(next.name);
       setUrl(next.publicUrl ?? '');
       setLang(next.lang);
-      setSearch(next.search);
       setZone(next.timeZone ?? '');
       knowZone(next.timeZone);
       custom(false);
@@ -153,9 +150,6 @@ function General({ site, saved }: { site: SiteRow; saved: (site: SiteRow) => voi
     </label>
     {unclear && <div class="zone-days"><DaysQuestion about={unclear} busy={busy} answer={is => void submit({ ...answers, midnightDates: is })} /></div>}
     {turning && <TurningQuestion about={turning} busy={busy} yes={() => void submit({ ...answers, pagesChangeLanguage: true })} no={() => turn(undefined)} />}
-    <label class="check"><input type="checkbox" checked={search} disabled={busy} aria-describedby="search-help"
-      onChange={e => { note(''); setSearch(e.currentTarget.checked); }} /> {t('pages.Site.publish_a_search_file')}</label>
-    <p id="search-help">{t('pages.Site.puts_the_titles_and_texts', { code: <code>/search.json</code> })}</p>
     <div class="settings-actions">
       <Button variant="primary" type="submit" disabled={busy || !name.trim() || !lang.trim() || !changed}>
         {busy ? t('pages.Site.saving') : t('pages.Site.save_changes')}
