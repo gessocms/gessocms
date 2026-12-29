@@ -70,7 +70,7 @@ fn all() -> BTreeSet<&'static str> {
     let names = names.map(|name| name.split('"').next().unwrap());
     let at_once = |name: &&str| {
         let kind = Kind::parse(name).unwrap();
-        of_kind!(kind, Body => { <Body as AtOnce>::NEEDS; true }, else false)
+        of_kind!(kind, Body => Some(<Body as AtOnce>::NEEDS), else None).is_some()
     };
     names.filter(at_once).collect()
 }
@@ -570,8 +570,9 @@ async fn an_approval_of_any_kind_is_for_what_was_seen_and_nothing_else() {
 
         // Another part is a request beside it, and the same again takes its place.
         let mut waits = 1;
+        let mut other = None;
         if let Some(part) = &one.part {
-            site.ask(kind, &one.target, part).await;
+            other = Some(id(&site.ask(kind, &one.target, part).await));
             waits = 2;
         }
         check(
@@ -588,6 +589,15 @@ async fn an_approval_of_any_kind_is_for_what_was_seen_and_nothing_else() {
         let yes = json!({ "action": "approve", "digest": request["digest"] });
         let done = site.bea.post(&path, yes).await;
         check(done.status == 200, format!("{kind}: {}", done.text));
+        // The other part can be approved after it, unless the two touch: an entry
+        // that moves up moves the others.
+        if let Some(other) = other {
+            let (holds, _) = site.holds_after(&other, "SELECT 1").await.unwrap();
+            check(
+                holds == (*kind != "item.order"),
+                format!("{kind}: the other part"),
+            );
+        }
         // What is left is still there for whoever asked for it.
         check(
             site.waiting().await == waits - 1,
