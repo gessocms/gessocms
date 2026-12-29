@@ -153,7 +153,7 @@ impl Blog {
         blog
     }
 
-    async fn add(&self, to: &Collection, slug: &str, data: Value) -> String {
+    pub async fn add(&self, to: &Collection, slug: &str, data: Value) -> String {
         let item = Item {
             id: new_id(),
             collection_id: to.id.clone(),
@@ -576,7 +576,28 @@ fn every_kind_of_list(person: &str) -> Value {
 /// Any order of any edits gives what a build from nothing would.
 #[tokio::test]
 async fn random_edits_give_the_bytes_of_a_full_build() {
-    let mut blog = Blog::new(9).await;
+    edit_at_random(Blog::new(9).await, 20_261_222).await;
+}
+
+/// The same for a server that goes on from one publish to the next.
+#[tokio::test]
+async fn random_edits_of_a_running_site_give_the_bytes_of_a_full_build() {
+    for seed in [20_261_229, 7] {
+        let mut blog = Blog::new(9).await;
+        blog.env.trusted = true;
+        blog.env
+            .sql(
+                "UPDATE sites SET settings_json = '{\"base_url\":\"https://acme.test\"}' WHERE id = ?",
+                &blog.env.f.site_id,
+            )
+            .await;
+        let short = edit_at_random(blog, seed).await;
+        assert!(short >= 15, "{short} of 60");
+    }
+}
+
+/// How many of the publishes looked at a part of the site only.
+async fn edit_at_random(mut blog: Blog, mut seed: u64) -> usize {
     let template = blog.template(&blog.posts, post_template()).await;
     blog.template(&blog.people, with_posts("people", "author"))
         .await;
@@ -602,7 +623,6 @@ async fn random_edits_give_the_bytes_of_a_full_build() {
         .unwrap();
     blog.env.check("first").await;
     // The same edits every time, or a failure could not be looked into.
-    let mut seed = 20_261_222_u64;
     let mut dice = move |sides: u64| {
         seed ^= seed << 13;
         seed ^= seed >> 7;
@@ -754,6 +774,7 @@ async fn random_edits_give_the_bytes_of_a_full_build() {
         let posts = posts.unwrap().unwrap();
         assert!(super::alone::check(&blog.env, &posts, next, &step).await > 30);
     }
+    blog.env.short
 }
 
 #[tokio::test]

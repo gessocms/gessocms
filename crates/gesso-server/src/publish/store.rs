@@ -9,16 +9,17 @@
 
 use super::build::{Cache, PageEntry, Whole};
 use super::lookup::Kept;
-use super::media::Copied;
+use super::media::{Copied, Copies};
 use super::out_dir::{self, Stamp};
 use super::PublishError;
 use gesso_db::DbError;
+use gesso_render::{ListRead, Outside};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{json, Value};
-use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqliteSynchronous};
-use sqlx::{ConnectOptions, Connection, Row as _, SqliteConnection};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqliteRow, SqliteSynchronous};
+use sqlx::{ConnectOptions, Connection, FromRow, Row as _, SqliteConnection};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::Deref;
 use std::path::Path;
 
@@ -235,7 +236,7 @@ impl Store {
     }
 
     /// Two columns of text. `args` go to `?1` as a list.
-    pub(super) async fn pairs<V: DeserializeOwned + Send>(
+    async fn pairs<V: DeserializeOwned + Send>(
         &mut self,
         sql: &'static str,
         args: &[impl Serialize],
@@ -252,13 +253,9 @@ impl Store {
         pairs.into_iter().collect()
     }
 
-    /// One column of text. `args` go to `?1` as a list.
-    pub(super) async fn texts(
-        &mut self,
-        sql: &'static str,
-        args: &[impl Serialize],
-    ) -> Result<Vec<String>, PublishError> {
-        let rows = sqlx::query_scalar(sql).bind(text(&args)?);
+    /// One column of text.
+    async fn words(&mut self, sql: &'static str, arg: String) -> Result<Vec<String>, PublishError> {
+        let rows = sqlx::query_scalar(sql).bind(arg);
         rows.fetch_all(&mut self.0).await.map_err(failed)
     }
 
@@ -361,23 +358,9 @@ impl Store {
         write_pages(conn, cache).await?;
         write_files(conn, cache).await?;
 
-        if cache.part || cache.whole.brings != before.brings {
-            let items: Vec<&String> = cache.brings.keys().collect();
-            let sql = match cache.part {
-                true => "DELETE FROM brings WHERE item IN (SELECT value FROM json_each(?))",
-                false => "DELETE FROM brings WHERE ? IS NOT NULL",
-            };
-            run(conn, sql, &text(&items)?).await?;
-            let brings = cache.brings.iter();
-            let brings: Vec<(&String, &String)> = brings
-                .flat_map(|(item, media)| media.iter().map(move |id| (item, id)))
-                .collect();
-            let sql = "INSERT OR IGNORE INTO brings (item, media)
-                 SELECT value ->> 0, value ->> 1 FROM json_each(?)";
-            run(conn, sql, &text(&brings)?).await?;
-        }
-        if cache.part {
-            return Ok(());
+        if cache.whole.brings != before.brings {
+            run(conn, "DELETE FROM brings WHERE ? IS NOT NULL", "").await?;
+            insert_brings(conn, cache.brings.iter()).await?;
         }
         if cache.whole.moved != before.moved {
             run(conn, "DELETE FROM moved WHERE ? IS NOT NULL", "").await?;
@@ -394,6 +377,245 @@ impl Store {
         let sql = "INSERT INTO rooms (folder, nr, kept)
              SELECT value ->> 0, value ->> 1, value ->> 2 FROM json_each(?)";
         run(conn, sql, &text(&rooms)?).await
+    }
+
+    /// The pages of `cache` that are new or different, and those that went.
+    pub(super) async fn write_pages(&mut self, cache: &Cache) -> Result<(), PublishError> {
+        write_pages(&mut self.0, cache).await
+    }
+
+    /// Its other files.
+    pub(super) async fn write_files(&mut self, cache: &Cache) -> Result<(), PublishError> {
+        write_files(&mut self.0, cache).await
+    }
+
+    /// What these items ask for in the place of what they did.
+    pub(super) async fn write_brings(
+        &mut self,
+        brings: &HashMap<String, Vec<String>>,
+        items: &[&String],
+    ) -> Result<(), PublishError> {
+        let sql = "DELETE FROM brings WHERE item IN (SELECT value FROM json_each(?))";
+        run(&mut self.0, sql, &text(&items)?).await?;
+        let brings = items.iter().filter_map(|item| brings.get_key_value(*item));
+        insert_brings(&mut self.0, brings).await
+    }
+}
+
+async fn insert_brings(
+    conn: &mut SqliteConnection,
+    brings: impl Iterator<Item = (&String, &Vec<String>)>,
+) -> Result<(), PublishError> {
+    let brings: Vec<(&String, &String)> = brings
+        .flat_map(|(item, media)| media.iter().map(move |id| (item, id)))
+        .collect();
+    let sql = "INSERT OR IGNORE INTO brings (item, media)
+         SELECT value ->> 0, value ->> 1 FROM json_each(?)";
+    run(conn, sql, &text(&brings)?).await
+}
+
+/// A page that is in the store.
+#[derive(Debug, FromRow)]
+pub(super) struct There {
+    pub first: String,
+    pub nr: u32,
+    pub owner: String,
+}
+
+/// A list that a page asked for, see [`super::build::Asked`].
+#[derive(Debug, FromRow)]
+pub(super) struct Known {
+    pub id: i64,
+    pub page: u32,
+    pub current: Option<String>,
+    pub got: String,
+}
+
+/// What a small publish asks. Everything goes by an index.
+impl Store {
+    async fn rows<T>(&mut self, sql: &'static str, arg: String) -> Result<Vec<T>, PublishError>
+    where
+        T: for<'r> FromRow<'r, SqliteRow> + Send + Unpin,
+    {
+        let rows = sqlx::query_as(sql).bind(arg).fetch_all(&mut self.0);
+        rows.await.map_err(failed)
+    }
+
+    pub(super) async fn entries(
+        &mut self,
+        paths: &[impl Serialize],
+    ) -> Result<HashMap<String, PageEntry>, PublishError> {
+        let sql = "SELECT path, entry FROM pages WHERE path IN (SELECT value FROM json_each(?1))";
+        self.pairs(sql, paths).await
+    }
+
+    pub(super) async fn there(
+        &mut self,
+        paths: &[impl Serialize],
+    ) -> Result<Vec<There>, PublishError> {
+        let sql = "SELECT first, nr, owner FROM pages
+             WHERE path IN (SELECT value FROM json_each(?1))";
+        self.rows(sql, text(&paths)?).await
+    }
+
+    /// All pages of these items.
+    pub(super) async fn there_of(
+        &mut self,
+        owners: &[impl Serialize],
+    ) -> Result<Vec<There>, PublishError> {
+        let sql = "SELECT first, nr, owner FROM pages
+             WHERE owner IN (SELECT value FROM json_each(?1)) ORDER BY first, nr";
+        self.rows(sql, text(&owners)?).await
+    }
+
+    /// Paths of the pages that have one of these items on them, or would have if
+    /// it was there. One more than `most` when there are more.
+    pub(super) async fn showing(
+        &mut self,
+        items: &[impl Serialize],
+        most: usize,
+    ) -> Result<BTreeSet<String>, PublishError> {
+        let sql = "SELECT DISTINCT path FROM shows
+             WHERE item IN (SELECT value FROM json_each(?1 ->> 0)) LIMIT ?1 ->> 1";
+        let arg = text(&(text(&items)?, most + 1))?;
+        Ok(self.words(sql, arg).await?.into_iter().collect())
+    }
+
+    /// Paths of the pages with one of these lists.
+    pub(super) async fn asking(&mut self, questions: &[i64]) -> Result<Vec<String>, PublishError> {
+        let sql = "SELECT DISTINCT path FROM asks
+             WHERE question IN (SELECT value FROM json_each(?1))";
+        self.words(sql, text(&questions)?).await
+    }
+
+    /// Every list of the site, once for all its pages and items around it.
+    pub(super) async fn families(&mut self) -> Result<Vec<(i64, ListRead)>, PublishError> {
+        let all = sqlx::query_as::<_, (i64, String)>("SELECT id, read FROM families");
+        let all = all.fetch_all(&mut self.0).await.map_err(failed)?;
+        let all = all.into_iter();
+        all.map(|(id, read)| Ok((id, value(&read)?))).collect()
+    }
+
+    /// The lists of a family around these items, and those around none. All of
+    /// them without `around`, but not many more than are asked again.
+    pub(super) async fn questions(
+        &mut self,
+        family: i64,
+        around: Option<&BTreeSet<String>>,
+    ) -> Result<Vec<Known>, PublishError> {
+        let Some(around) = around else {
+            let sql = "SELECT id, page, current, got FROM questions WHERE family = ?1 ->> 0
+                 LIMIT 100";
+            return self.rows(sql, text(&[family])?).await;
+        };
+        let sql = "SELECT id, page, current, got FROM questions
+             WHERE family = ?1 ->> 0 AND current IN (SELECT value FROM json_each(?1 ->> 1))
+             UNION ALL
+             SELECT id, page, current, got FROM questions
+             WHERE family = ?1 ->> 0 AND current IS NULL";
+        self.rows(sql, text(&(family, text(around)?))?).await
+    }
+
+    pub(super) async fn questions_by_id(
+        &mut self,
+        ids: &[i64],
+    ) -> Result<Vec<Known>, PublishError> {
+        let sql = "SELECT id, page, current, got FROM questions
+             WHERE id IN (SELECT value FROM json_each(?1))";
+        self.rows(sql, text(&ids)?).await
+    }
+
+    /// Ids of the items with a list of this family that had one of `items` in it.
+    pub(super) async fn currents_showing(
+        &mut self,
+        family: i64,
+        items: &BTreeSet<String>,
+    ) -> Result<Vec<String>, PublishError> {
+        let sql = "SELECT DISTINCT q.current FROM json_each(?1 ->> 1) v
+             CROSS JOIN shows s ON s.item = v.value
+             CROSS JOIN asks a ON a.path = s.path
+             CROSS JOIN questions q ON q.id = a.question
+             WHERE q.family = ?1 ->> 0 AND q.current IS NOT NULL LIMIT 100";
+        self.words(sql, text(&(family, text(items)?))?).await
+    }
+
+    /// Where these old addresses lead.
+    pub(super) async fn moved(
+        &mut self,
+        sources: &[String],
+    ) -> Result<HashMap<String, String>, PublishError> {
+        let sql = "SELECT source, leads FROM moved
+             WHERE source IN (SELECT value FROM json_each(?1))";
+        let rows: Vec<(String, String)> = self.rows(sql, text(&sources)?).await?;
+        Ok(rows.into_iter().collect())
+    }
+
+    /// What the pages need from elsewhere, each once, without these pages.
+    pub(super) async fn outside(
+        &mut self,
+        but: impl Iterator<Item = &String>,
+    ) -> Result<Vec<Outside>, PublishError> {
+        let but: Vec<&String> = but.collect();
+        let sql = "SELECT DISTINCT outside FROM pages WHERE outside IS NOT NULL
+             AND path NOT IN (SELECT value FROM json_each(?1))";
+        let all = self.words(sql, text(&but)?).await?;
+        all.iter().map(|own| value(own)).collect()
+    }
+
+    pub(super) async fn media(&mut self, names: &[&str]) -> Result<Copies, PublishError> {
+        let sql = "SELECT name, copied FROM media
+             WHERE name IN (SELECT value FROM json_each(?1))";
+        Ok(self.pairs(sql, names).await?.into_iter().collect())
+    }
+
+    pub(super) async fn others(
+        &mut self,
+        names: &[String],
+    ) -> Result<HashMap<String, (String, Stamp)>, PublishError> {
+        let sql = "SELECT rel, json_array(hash, json(stamp)) FROM others
+             WHERE rel IN (SELECT value FROM json_each(?1))";
+        self.pairs(sql, names).await
+    }
+
+    pub(super) async fn packed(
+        &mut self,
+        names: &[String],
+    ) -> Result<HashMap<String, Stamp>, PublishError> {
+        let sql = "SELECT rel, stamp FROM packed
+             WHERE rel IN (SELECT value FROM json_each(?1))";
+        self.pairs(sql, names).await
+    }
+
+    /// Files of the library that these items ask for, and no other item.
+    pub(super) async fn brought_only_by(
+        &mut self,
+        items: &[impl Serialize],
+    ) -> Result<Vec<String>, PublishError> {
+        let sql = "SELECT DISTINCT media FROM brings b
+             WHERE item IN (SELECT value FROM json_each(?1))
+               AND NOT EXISTS (SELECT 1 FROM brings o WHERE o.media = b.media
+                               AND o.item NOT IN (SELECT value FROM json_each(?1)))";
+        self.words(sql, text(&items)?).await
+    }
+
+    /// How many pages the sitemap has.
+    pub(super) async fn mapped(&mut self) -> Result<usize, PublishError> {
+        let all = sqlx::query_scalar::<_, i64>("SELECT count(*) FROM maps");
+        let all = all.fetch_one(&mut self.0).await.map_err(failed)?;
+        Ok(usize::try_from(all).unwrap_or(usize::MAX))
+    }
+
+    /// What the sitemap says of all pages, those of these collections one after
+    /// the other.
+    pub(super) async fn sitemap(&mut self, places: &[String]) -> Result<String, PublishError> {
+        let mut all = String::new();
+        for place in places {
+            let own = "SELECT group_concat(map, '' ORDER BY path) FROM maps WHERE place = ?";
+            let own = sqlx::query_scalar::<_, Option<String>>(own).bind(place);
+            let own = own.fetch_one(&mut self.0).await.map_err(failed)?;
+            all.push_str(&own.unwrap_or_default());
+        }
+        Ok(all)
     }
 }
 

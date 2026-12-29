@@ -32,6 +32,7 @@ pub(crate) mod releases;
 pub(crate) mod schedule;
 pub(crate) mod sections;
 pub(crate) mod seen;
+mod short;
 mod site;
 mod steps;
 mod stock;
@@ -143,7 +144,8 @@ pub struct PublishReport {
     pub rendered: usize,
     /// `false` when the output was already exactly this site.
     pub changed: bool,
-    /// Files of the site, relative to `out`, sorted.
+    /// Files of the site, relative to `out`, sorted. Empty after a small publish,
+    /// which looks at a few of them only.
     pub files: Vec<String>,
     /// How the programs did that change pages.
     pub(crate) news: Vec<crate::addons::hooks::News>,

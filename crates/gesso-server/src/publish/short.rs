@@ -1,0 +1,1013 @@
+//! A publish of a few changes, without reading the rest of the site.
+//!
+//! The database says what changed since the last publish (`gesso_db::live_log`),
+//! and the [`Store`] which pages show it. Those pages are put together from only
+//! what is on them, like a preview, and are made and put online by the same code
+//! as in a build of everything ([`super::steps`]), in the same order.
+//!
+//! It is right as long as nothing else can be different, and it looks before it
+//! begins: that settings, design, templates, addresses and collections are those
+//! of the last publish ([`Whole::outside`]), that nobody touched the folder, and
+//! that no old address comes or goes with a page. A list is asked again when a
+//! change can matter to it. Whatever is not certain is left to the build of
+//! everything, which finds the same. Nothing is written before that is decided.
+
+use super::build::{Asked, BuildId, Cache, Other, PageEntry, Whole};
+use super::nearby::Nearby;
+use super::out_dir::{self, PublishLock, Survey};
+use super::precompress;
+use super::redirects;
+use super::site::{Ask, Hashes, Row, Site, What};
+use super::steps::{page_file, report, Build, Now, Room, Staging, Steps};
+use super::store::{Known, Store, Table};
+use super::voices::Resolvers;
+use super::{blocking, PublishError, PublishReport};
+use gesso_core::content::address::Source as Address;
+use gesso_core::content::binding::{Source, CURRENT};
+use gesso_core::content::{Dir, FilterOp, Shape, MAX_LIST_ITEMS};
+use gesso_db::glance::{self, Date, Stretch, Version};
+use gesso_db::live_log::{self, Seen};
+use gesso_db::DbError;
+use gesso_render::{
+    page_path, sitemap_of, FieldValue, Gaps, ListRead, PageMeta, FEED_ENTRIES, MAX_URLS,
+};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, PoisonError};
+
+/// With more changes than this the whole site is looked at.
+const MOST_CHANGES: usize = 64;
+/// Pages that are looked at.
+const MOST_PAGES: usize = 160;
+/// Lists of one kind that are asked again.
+const MOST_ASKED: usize = 64;
+/// Pages that are not those of items. All of them are read.
+const MOST_ROWS: usize = 1000;
+const MOST_FEEDS: usize = 8;
+/// On a site with more pages the sitemap, which names all of them, follows after
+/// the answer.
+const LARGE: usize = if cfg!(test) { 24 } else { 2000 };
+
+/// What a small publish goes by.
+pub(super) struct Short {
+    store: Store,
+    build: String,
+    whole: Whole,
+    /// By id of the item: the dates by which lists had it, `None` for a time when
+    /// it was not online.
+    changed: BTreeMap<String, Vec<Option<i64>>>,
+    /// The pages that are not of items.
+    pub pages: HashMap<String, PageEntry>,
+}
+
+/// Where and how to publish.
+pub(super) struct Way<'a> {
+    pub pool: &'a sqlx::SqlitePool,
+    pub found: &'a gesso_core::content::Site,
+    pub root: &'a Path,
+    pub base_url: Option<&'a str>,
+    pub default_url: Option<&'a str>,
+    pub media_dir: Option<&'a Path>,
+    pub pretty: bool,
+    pub seen: &'a Seen,
+    pub lock: Arc<PublishLock>,
+}
+
+const SITEMAP: &str = "sitemap.xml";
+
+/// What [`Short::make`] makes.
+struct Plan {
+    /// Ids of the collections with pages, in the order of the sitemap.
+    places: Vec<String>,
+    /// By the path of the first page.
+    looks: BTreeMap<String, Look>,
+    /// What the folder has of all these pages.
+    before: HashMap<String, PageEntry>,
+    /// The files around the pages, as they are now.
+    around: Vec<Other>,
+}
+
+/// How a change of an item can matter to a list.
+enum Kind {
+    /// By the date of the item. `stream`: spread over pages that are counted from
+    /// the oldest.
+    Dates {
+        stream: bool,
+    },
+    /// By the item around the list, which this field names.
+    Pointing(String),
+    Other,
+}
+
+/// What has to be looked at of one source.
+#[derive(Clone, Default)]
+struct Look {
+    /// Which of its pages.
+    numbers: BTreeSet<u32>,
+    /// How many it has now, 0 for a new one.
+    pages: u32,
+    /// Id of its item.
+    item: Option<String>,
+}
+
+fn no<T>(why: &'static str) -> Result<Option<T>, PublishError> {
+    tracing::debug!(why, "looking at the whole site");
+    Ok(None)
+}
+
+impl Short {
+    /// `None` when the whole site has to be looked at. `slugs` are its pages that
+    /// are not of items.
+    pub(super) async fn open(
+        file: &Path,
+        root: &Path,
+        pool: &sqlx::SqlitePool,
+        slugs: &[&str],
+    ) -> Result<Option<Self>, PublishError> {
+        if slugs.len() > MOST_ROWS || out_dir::is_unfinished(root) {
+            return no("the folder is not finished, or there are many pages");
+        }
+        let Some(store) = Store::open(file).await else {
+            return no("there is nothing to go by");
+        };
+        let mut short = Self {
+            store,
+            build: String::new(),
+            whole: Whole::default(),
+            changed: BTreeMap::new(),
+            pages: HashMap::new(),
+        };
+        // The file follows from the site, so a damaged one is not an error.
+        match short.read(root, pool, slugs).await {
+            Ok(true) => Ok(Some(short)),
+            Ok(false) => {
+                short.store.close().await;
+                no("too much changed, or the store is of another site")
+            }
+            Err(error) => {
+                tracing::debug!(%error, "could not read the store");
+                short.store.close().await;
+                Ok(None)
+            }
+        }
+    }
+
+    async fn read(
+        &mut self,
+        root: &Path,
+        pool: &sqlx::SqlitePool,
+        slugs: &[&str],
+    ) -> Result<bool, PublishError> {
+        self.build = self.store.build().await?;
+        self.whole = self.store.whole().await?;
+        if !self.whole.plain || out_dir::live_build(root).as_ref() != Some(&self.build) {
+            return Ok(false);
+        }
+        let Some(seen) = Seen::parse(&self.whole.seen) else {
+            return Ok(false);
+        };
+        let mut conn = pool.acquire().await.map_err(DbError::from)?;
+        let Some(new) = live_log::since(&mut conn, &seen).await? else {
+            return Ok(false);
+        };
+        for change in new.into_iter().filter(|change| change.kind == "item") {
+            self.changed.entry(change.id).or_default().push(change.was);
+        }
+        self.pages = self.store.entries(slugs).await?;
+        Ok(self.changed.len() <= MOST_CHANGES && self.pages.len() == slugs.len())
+    }
+
+    pub(super) async fn close(self) {
+        self.store.close().await;
+    }
+
+    /// `None` when the whole site has to be looked at after all.
+    pub(super) async fn publish(
+        mut self,
+        way: Way<'_>,
+        rows: &Arc<Vec<Row>>,
+        templates: &[(String, Row)],
+        steps: &mut Steps,
+    ) -> Result<Option<PublishReport>, PublishError> {
+        match Box::pin(self.plan(&way, rows, templates)).await? {
+            Some((site, plan)) => {
+                let (rows, root) = (rows.clone(), way.root.to_path_buf());
+                let (lock, seen) = (way.lock.clone(), way.seen.text());
+                let about = PublishReport {
+                    site_id: way.found.id.clone(),
+                    out: root.clone(),
+                    ..PublishReport::default()
+                };
+                let online = steps.online.take();
+                let (done, online) = blocking(move || {
+                    let _lock = lock;
+                    let mut online = online;
+                    let done = self.make(&site, &rows, plan, (&root, seen), &about, &mut online);
+                    tokio::runtime::Handle::current().block_on(self.close());
+                    Ok((done?, online))
+                })
+                .await?;
+                steps.online = online;
+                Ok(done)
+            }
+            None => {
+                self.close().await;
+                Ok(None)
+            }
+        }
+    }
+
+    /// Find the pages that can be different, and read what is on them.
+    async fn plan(
+        &mut self,
+        way: &Way<'_>,
+        rows: &[Row],
+        templates: &[(String, Row)],
+    ) -> Result<Option<(Site, Plan)>, PublishError> {
+        let ask = Ask {
+            base_url: way.base_url,
+            default_url: way.default_url,
+            pretty: way.pretty,
+            media_dir: way.media_dir,
+            only: None,
+            drafts: Vec::new(),
+            stand_ins: false,
+            all_drafts: false,
+            out: Some(way.root),
+            near: Some(Nearby::new(&way.found.id, false, None)),
+            part: true,
+            change: None,
+        };
+        let site = Site::load(way.pool, way.found.clone(), rows, templates, ask);
+        let site = Box::pin(site).await?;
+        if !site.is_alone() || !site.is_plain() || site.outside() != self.whole.outside {
+            return no("something changed that every page has");
+        }
+        if self.store.mapped().await? + self.changed.len() > MAX_URLS {
+            return no("the sitemap is in several parts");
+        }
+        if site.render.feeds.len() > MOST_FEEDS || self.library_changed(way.pool).await? {
+            return no("many feeds, or a missing file is there");
+        }
+        let changed: BTreeSet<String> = self.changed.keys().cloned().collect();
+        let missing = Gaps {
+            items: changed.clone(),
+            ..Gaps::default()
+        };
+        let mut site = site.read(missing).await?;
+
+        // Where the changed items are and were.
+        let ids: Vec<&String> = changed.iter().collect();
+        let own = self.store.there_of(&ids).await?;
+        let mut looks: BTreeMap<String, Look> = BTreeMap::new();
+        let mut places: HashMap<String, Vec<Date>> = HashMap::new();
+        for (id, was) in &self.changed {
+            let now = site.find(id);
+            let collection = now.as_ref().map(|now| &now.shape.collection);
+            let new = collection.and_then(|own| own.path_of(&now.as_ref()?.item.slug));
+            let old = own.iter().find(|page| page.owner == *id && page.nr == 1);
+            match (old, &new) {
+                (Some(old), Some(new)) if old.first == *new => {
+                    let look = looks.entry(new.clone()).or_default();
+                    let pages = own.iter().filter(|page| page.first == *new);
+                    look.numbers.extend(pages.map(|page| page.nr));
+                    look.item = Some(id.clone());
+                }
+                (Some(_), Some(_)) => return no("an item has another address"),
+                // Its address is an old one from now on.
+                (Some(_), None) => return no("a page of an item goes"),
+                (None, Some(new)) => {
+                    if site.titles.contains_key(new)
+                        || !self.store.there(&[new]).await?.is_empty()
+                        || in_the_way(way, rows, new).await?
+                    {
+                        return no("something else has the address of a new page");
+                    }
+                    let look = looks.entry(new.clone()).or_default();
+                    look.numbers.insert(1);
+                    look.item = Some(id.clone());
+                }
+                (None, None) => {}
+            }
+            let date = now.map(|now| now.item.published_ms);
+            let dates: BTreeSet<Option<i64>> = was.iter().copied().chain([date]).collect();
+            if dates.len() > 1 {
+                // An item that went does not say where it was listed.
+                let slugs = match site.find(id) {
+                    Some(now) => vec![now.shape.collection.slug.clone()],
+                    None => site
+                        .render
+                        .collections
+                        .iter()
+                        .map(|c| c.slug.clone())
+                        .collect(),
+                };
+                for slug in slugs {
+                    let dates = dates.iter().flatten().map(|date| Date {
+                        date: *date,
+                        id: id.clone(),
+                    });
+                    places.entry(slug).or_default().extend(dates);
+                }
+            }
+        }
+        if self.library_loses(&site, rows).await? {
+            return no("a file of the library is not needed any more");
+        }
+
+        // The pages that show them, and those with a list that has others now.
+        let mut paths = self.store.showing(&ids, MOST_PAGES).await?;
+        let Some((after, asked)) = self.asked(site, &changed, &places).await? else {
+            return no("many lists can be different");
+        };
+        site = after;
+        paths.extend(self.store.asking(&asked).await?);
+        for row in rows {
+            let known = self.pages.get(&row.row.slug);
+            if known.is_none_or(|known| known.key != site.page_key(row)) {
+                paths.insert(row.row.slug.clone());
+                let pages = known.map_or(1, |known| known.pages);
+                paths.extend((2..=pages).map(|nr| page_path(&row.row.slug, nr)));
+            }
+        }
+        if paths.len() > MOST_PAGES {
+            return no("many pages can be different");
+        }
+        let paths: Vec<&String> = paths.iter().collect();
+        for page in self.store.there(&paths).await? {
+            let look = looks.entry(page.first).or_default();
+            look.numbers.insert(page.nr);
+            look.item.get_or_insert(page.owner);
+        }
+        // Of the first page is known how many there are, and the last one can go.
+        let mut wanted: BTreeSet<String> = BTreeSet::new();
+        let firsts: Vec<&String> = looks.keys().collect();
+        let firsts = self.store.entries(&firsts).await?;
+        for (first, look) in &mut looks {
+            look.pages = firsts.get(first).map_or(0, |entry| entry.pages);
+            wanted.extend([first.clone(), page_path(first, look.pages.max(1))]);
+            wanted.extend(look.numbers.iter().map(|nr| page_path(first, *nr)));
+            if site.titles.contains_key(first) {
+                look.item = None;
+            } else if look.item.is_none() {
+                return no("a page is of nothing that is known");
+            }
+        }
+        let wanted: Vec<&String> = wanted.iter().collect();
+        let before = self.store.entries(&wanted).await?;
+        let looks = Arc::new(looks);
+        let rows: HashMap<String, Row> = (rows.iter())
+            .filter(|row| looks.contains_key(&row.row.slug))
+            .map(|row| (row.row.slug.clone(), row.clone()))
+            .collect();
+        let (rows, before) = (Arc::new(rows), Arc::new(before));
+        let Some((site, around)) = self.fill(site, &looks, &rows, &before).await? else {
+            return no("a page is of nothing that is there");
+        };
+        let before = Arc::try_unwrap(before).unwrap_or_else(|before| (*before).clone());
+        let looks = Arc::try_unwrap(looks).unwrap_or_else(|looks| (*looks).clone());
+        let places = site.loaded.iter();
+        let places = places.map(|own| site.schema[own.shape].collection.id.clone());
+        let plan = Plan {
+            places: std::iter::once(String::new()).chain(places).collect(),
+            looks,
+            before,
+            around,
+        };
+        Ok(Some((site, plan)))
+    }
+
+    /// A file is there that items ask for and the site does not have.
+    async fn library_changed(&self, pool: &sqlx::SqlitePool) -> Result<bool, DbError> {
+        if self.whole.missing.is_empty() {
+            return Ok(false);
+        }
+        let there = "SELECT EXISTS (SELECT 1 FROM media
+             WHERE id IN (SELECT value FROM json_each(?)))";
+        let there = sqlx::query_scalar(there).bind(serde_json::to_string(&self.whole.missing)?);
+        Ok(there.fetch_one(pool).await?)
+    }
+
+    /// Whether a file of the library was on the site only for what is different
+    /// now, or visitors download one that they did not.
+    async fn library_loses(&mut self, site: &Site, rows: &[Row]) -> Result<bool, PublishError> {
+        let now: HashSet<&String> = (self.changed.keys())
+            .filter_map(|id| site.brings.get(id))
+            .flatten()
+            .collect();
+        let ids: Vec<&String> = self.changed.keys().collect();
+        let only = self.store.brought_only_by(&ids).await?;
+        if only.iter().any(|id| !now.contains(id)) {
+            return Ok(true);
+        }
+        let images: HashSet<&String> = rows.iter().flat_map(|row| &row.uses.images).collect();
+        let before = self.pages.values().flat_map(|page| &page.uses.images);
+        let mut before = before.into_iter();
+        Ok(before.any(|src| !images.contains(src))
+            || !site.media.downloads_in(&self.whole.downloads))
+    }
+
+    /// Ask the lists again that a change can matter to. Returns those that have
+    /// something else now, or `None` when there are too many.
+    async fn asked(
+        &mut self,
+        mut site: Site,
+        changed: &BTreeSet<String>,
+        places: &HashMap<String, Vec<Date>>,
+    ) -> Result<Option<(Site, Vec<i64>)>, PublishError> {
+        if changed.is_empty() {
+            return Ok(Some((site, Vec::new())));
+        }
+        // Of an item that went nobody says any more what it was.
+        let slugs: Vec<Option<String>> = (changed.iter())
+            .map(|id| Some(site.find(id)?.shape.collection.slug.clone()))
+            .collect();
+        let touched = |slug: &str| {
+            slugs
+                .iter()
+                .any(|own| own.as_deref().is_none_or(|own| own == slug))
+        };
+        let mut all: Vec<(ListRead, Known)> = Vec::new();
+        for (family, read) in self.store.families().await? {
+            let Some(shape) = (site.schema.iter()).find(|s| s.collection.slug == read.collection)
+            else {
+                continue;
+            };
+            let refers = refers(shape, &read);
+            let around = refers.iter().any(|slug| touched(slug));
+            if !touched(&read.collection) && !around {
+                continue;
+            }
+            let nothing = Vec::new();
+            let places = places.get(&read.collection).unwrap_or(&nothing);
+            let known = match kind(shape, &read) {
+                // The dates decide, and no date is different.
+                Kind::Dates { .. } if places.is_empty() => continue,
+                Kind::Dates { .. } if read.list.near => {
+                    let most = read.list.limit.unwrap_or(MAX_LIST_ITEMS) as usize;
+                    if most * places.len() > MOST_ASKED {
+                        return Ok(None);
+                    }
+                    let mut around: BTreeSet<String> = BTreeSet::new();
+                    let mut conn = site.library.conn().await?;
+                    for (place, oldest) in places.iter().flat_map(|p| [(p, true), (p, false)]) {
+                        let stretch = Stretch {
+                            oldest,
+                            after: Some(place),
+                            most,
+                        };
+                        let id = &shape.collection.id;
+                        let next = glance::dates(&mut conn, id, Version::Live, None, stretch);
+                        around.extend(next.await?.into_iter().map(|date| date.id));
+                    }
+                    self.store.questions(family, Some(&around)).await?
+                }
+                Kind::Dates { stream: true } if !read.numbered => {
+                    let Some(numbers) = numbers(&site, shape, &read, places).await? else {
+                        return Ok(None);
+                    };
+                    let ids: Vec<i64> = (numbers.into_iter())
+                        .map(|page| Asked::id(family, page, None))
+                        .collect();
+                    self.store.questions_by_id(&ids).await?
+                }
+                // Only the items that it points at, and those that it did.
+                Kind::Pointing(key) if !around => {
+                    let mut to: BTreeSet<String> = BTreeSet::new();
+                    for own in changed.iter().filter_map(|id| site.find(id)) {
+                        match own.item.data.get(&key) {
+                            Some(FieldValue::Ref(id)) => drop(to.insert(id.clone())),
+                            Some(FieldValue::Refs(ids)) => to.extend(ids.iter().cloned()),
+                            _ => {}
+                        }
+                    }
+                    to.extend(self.store.currents_showing(family, changed).await?);
+                    self.store.questions(family, Some(&to)).await?
+                }
+                _ => self.store.questions(family, None).await?,
+            };
+            if known.len() > MOST_ASKED {
+                return Ok(None);
+            }
+            all.extend(known.into_iter().map(|known| (read.clone(), known)));
+        }
+        if all.is_empty() {
+            return Ok(Some((site, Vec::new())));
+        }
+        let all = Arc::new(all);
+        let questions = all.clone();
+        let answers;
+        (site, answers) = self
+            .settled(site, move |_, resolvers| {
+                let resolver = &resolvers.main;
+                let each = questions.iter().map(|(read, known)| {
+                    let read = ListRead {
+                        page: known.page,
+                        ..read.clone()
+                    };
+                    let around = known.current.as_ref().map(|id| resolver.item(id));
+                    // The page around it goes as well.
+                    let around = match around {
+                        Some(None) => return known.got.clone(),
+                        around => around.flatten(),
+                    };
+                    let seen = resolver.shown(&read, around);
+                    let around = around.map(|c| (c.collection, &*c.item.id));
+                    Asked::of(&read, around, &seen).got
+                });
+                Ok(each.collect::<Vec<String>>())
+            })
+            .await?;
+        let others = all.iter().zip(answers);
+        let others = others.filter(|((_, known), got)| known.got != *got);
+        let others = others.map(|((_, known), _)| known.id).collect();
+        Ok(Some((site, others)))
+    }
+
+    /// Do `work` until nothing is missing for it.
+    async fn settled<T: Send + 'static>(
+        &mut self,
+        mut site: Site,
+        work: impl Fn(&Site, &Resolvers<'_>) -> Result<T, PublishError> + Send + Sync + 'static,
+    ) -> Result<(Site, T), PublishError> {
+        let work = Arc::new(work);
+        loop {
+            let work = work.clone();
+            let (done, gaps, links);
+            (site, done, gaps, links) = blocking(move || {
+                let resolvers = site.resolvers();
+                let done = work(&site, &resolvers)?;
+                let mut gaps = Gaps::default();
+                for resolver in resolvers.all() {
+                    let found = resolver.gaps();
+                    gaps.items.extend(found.items);
+                    gaps.lists.extend(found.lists);
+                }
+                drop(resolvers);
+                let links = site.leads.as_ref().map(|leads| {
+                    let mut asked = leads.asked.lock().unwrap_or_else(PoisonError::into_inner);
+                    std::mem::take(&mut *asked)
+                });
+                Ok((site, done, gaps, links.unwrap_or_default()))
+            })
+            .await?;
+            let mut gaps = gaps;
+            if let Some(stock) = &site.stock {
+                gaps.items.retain(|id| !stock.asked.contains(id));
+            }
+            if gaps.items.is_empty() && gaps.lists.is_empty() && links.is_empty() {
+                return Ok((site, done));
+            }
+            if !links.is_empty() {
+                let found = self.led(&links).await?;
+                if let Some(leads) = &mut site.leads {
+                    leads.known.extend(found);
+                }
+            }
+            if !gaps.items.is_empty() || !gaps.lists.is_empty() {
+                site = site.read(gaps).await?;
+            }
+        }
+    }
+
+    /// Where these links lead, as the last publish had it. No old address came or
+    /// went since.
+    async fn led(
+        &mut self,
+        links: &BTreeSet<String>,
+    ) -> Result<Vec<(String, Option<String>)>, PublishError> {
+        let source = |link: &String| Address::parse(link).ok().map(|source| source.text());
+        let sources: Vec<String> = links.iter().filter_map(source).collect();
+        let moved = self.store.moved(&sources).await?;
+        let to = |link: &String| moved.get(&source(link)?).cloned();
+        Ok(links.iter().map(|link| (link.clone(), to(link))).collect())
+    }
+
+    /// Read what is on the pages and in the files around them, and make those
+    /// files. `None` when one of the pages is of nothing.
+    async fn fill(
+        &mut self,
+        mut site: Site,
+        looks: &Arc<BTreeMap<String, Look>>,
+        rows: &Arc<HashMap<String, Row>>,
+        before: &Arc<HashMap<String, PageEntry>>,
+    ) -> Result<Option<(Site, Vec<Other>)>, PublishError> {
+        let mut newest = FEED_ENTRIES;
+        loop {
+            let mut items = BTreeSet::new();
+            let mut is_all = true;
+            for link in &site.render.feeds {
+                let own = |s: &&Shape| s.collection.route.as_ref() == Some(&link.route);
+                let Some(shape) = site.schema.iter().find(own) else {
+                    return Ok(None);
+                };
+                let stretch = Stretch {
+                    oldest: false,
+                    after: None,
+                    most: newest,
+                };
+                let mut conn = site.library.conn().await?;
+                let id = &shape.collection.id;
+                let dates = glance::dates(&mut conn, id, Version::Live, None, stretch).await?;
+                is_all &= dates.len() < newest;
+                items.extend(dates.into_iter().map(|date| date.id));
+            }
+            site = site
+                .read(Gaps {
+                    items,
+                    ..Gaps::default()
+                })
+                .await?;
+            let (looks, rows, before) = (looks.clone(), rows.clone(), before.clone());
+            let made;
+            (site, made) = self
+                .settled(site, move |site, resolvers| {
+                    let looks: Vec<_> = looks.iter().collect();
+                    let there = super::parallel_each(&looks, |(first, look)| {
+                        site.look_at(first, look, rows.get(*first), &before, resolvers)
+                    });
+                    for there in there {
+                        if !there? {
+                            return Ok(None);
+                        }
+                    }
+                    let feeds = site.feeds("", &site.render, &resolvers.main);
+                    let full = feeds.iter().all(|feed| feed.entries.len() >= FEED_ENTRIES);
+                    Ok(Some((site.around(resolvers)?, full)))
+                })
+                .await?;
+            match made {
+                None => return Ok(None),
+                Some((around, full)) if full || is_all => return Ok(Some((site, around))),
+                // Some of the newest ask not to be found.
+                Some(_) => newest *= 4,
+            }
+        }
+    }
+
+    /// Make the pages and put them online. `None` when it is not certain after
+    /// all; nothing has been written then.
+    fn make(
+        &mut self,
+        site: &Site,
+        rows: &[Row],
+        plan: Plan,
+        (root, seen): (&Path, String),
+        about: &PublishReport,
+        online: &mut Option<Box<dyn FnOnce(PublishReport) + Send>>,
+    ) -> Result<Option<PublishReport>, PublishError> {
+        let wait = tokio::runtime::Handle::current();
+        let Some(mut id) = BuildId::parse(&self.build) else {
+            return no("the build was made by another version");
+        };
+        let resolvers = site.resolvers();
+        let hashes = Hashes::of_site(site);
+        let mut sources = site.sources(rows, &hashes);
+        sources.retain(|source| plan.looks.contains_key(&source.path));
+        if sources.len() != plan.looks.len() {
+            return no("a page is not one of the site");
+        }
+        let build = Build {
+            site,
+            resolvers: &resolvers,
+            sources,
+            moved: redirects::Map::new(),
+            hashes,
+            root,
+            cache: None,
+            max_bytes: None,
+            swap: false,
+            seen: seen.clone(),
+        };
+
+        let mut others = plan.around;
+        let outside = wait.block_on(self.store.outside(plan.before.keys()))?;
+        let mut names: Vec<String> = self.whole.named.clone();
+        names.push(SITEMAP.to_owned());
+        names.extend(others.iter().map(|other| other.rel.clone()));
+        let media: Vec<&str> = site.media.names().into_iter().collect();
+        let pages = plan.before.keys().map(|path| page_file(path));
+        let copies: Vec<String> = (pages.chain(names.iter().cloned()))
+            .flat_map(|rel| precompress::names(&rel).collect::<Vec<_>>())
+            .collect();
+        let cache = Cache {
+            build: self.build.clone(),
+            media: wait.block_on(self.store.media(&media))?,
+            others: Table::stored(wait.block_on(self.store.others(&names))?),
+            packed: Table::stored(wait.block_on(self.store.packed(&copies))?),
+            pages: Table::stored(plan.before),
+            stored: true,
+            part: true,
+            ..Cache::default()
+        };
+        let old = cache.sum();
+        let nothing = Survey::default();
+        let known = build.sources.iter().map(|source| {
+            let look = &plan.looks[&source.path];
+            let still = |nr: u32| {
+                let entry = cache.pages.get(&page_path(&source.path, nr));
+                !look.numbers.contains(&nr)
+                    || entry.is_some_and(|entry| build.still(source, entry, &nothing))
+            };
+            (1..=look.pages).map(still).collect()
+        });
+        let known: Vec<Vec<bool>> = known.collect();
+        let mut now = Now {
+            known,
+            cache,
+            survey: nothing,
+            staging: Staging {
+                dir: out_dir::stage(root)?,
+                room: Room::default(),
+            },
+            said: super::lookup::Said::new(root),
+            rendered: 0,
+            touched: false,
+        };
+        let now = &mut now;
+
+        let all = 0..build.sources.len();
+        let first = all
+            .clone()
+            .filter(|at| now.known[*at].first() != Some(&true));
+        let first: Vec<(usize, u32)> = first.map(|at| (at, 1)).collect();
+        let mut fresh = build.render(now, &first)?;
+        let mut more = Vec::new();
+        let mut gone: Vec<String> = Vec::new();
+        for at in all {
+            more.extend(build.rest(now, at).into_iter().map(|(nr, _)| (at, nr)));
+            let path = &build.sources[at].path;
+            let last = now.cache.pages.get(path).map_or(1, |first| first.pages);
+            gone.extend((last + 1..=plan.looks[path].pages).map(|nr| page_path(path, nr)));
+        }
+        fresh.extend(build.render(now, &more)?);
+        if gone.iter().any(|path| !now.cache.pages.contains_key(path)) {
+            return no("a list is much shorter");
+        }
+        let asked = |leads: &super::site::Leads| {
+            let asked = leads.asked.lock().unwrap_or_else(PoisonError::into_inner);
+            !asked.is_empty()
+        };
+        let mut gaps = resolvers.all().map(gesso_render::Resolver::gaps);
+        if gaps.any(|gaps| !gaps.items.is_empty() || !gaps.lists.is_empty())
+            || site.leads.as_ref().is_some_and(asked)
+        {
+            return no("something was missing on a page");
+        }
+
+        let is_gone: HashSet<&String> = gone.iter().collect();
+        let live = now
+            .cache
+            .pages
+            .iter()
+            .filter(|(path, _)| !is_gone.contains(path));
+        let outside = live
+            .map(|(_, page)| page.meta.outside.clone())
+            .chain(outside);
+        let metas: Vec<PageMeta> = outside
+            .map(|outside| PageMeta {
+                outside,
+                ..PageMeta::default()
+            })
+            .collect();
+        others.extend(site.host(&metas, &self.whole.downloads)?);
+        let mut named: Vec<String> = others.iter().map(|other| other.rel.clone()).collect();
+        named.sort_unstable();
+        if named != self.whole.named {
+            return no("a file comes or goes with a page");
+        }
+        let there: HashSet<String> = now.cache.media.keys().cloned().collect();
+        let (media, new) =
+            (site.media).place(&now.cache.media, |name| there.contains(name), &now.staging)?;
+
+        // From here on the folder is written to, in the order of a build of
+        // everything.
+        let new = new.into_iter().map(|name| super::steps::Fresh {
+            bytes: media[&name].len(),
+            rel: format!("media/{name}"),
+            new: true,
+        });
+        let mut files: Vec<_> = new.collect();
+        now.cache.media.extend(media.clone());
+        let both = build.for_both(&others)?;
+        let to_write = others.iter().map(|other| match &both {
+            Some(both) if both.rel == other.rel => both,
+            _ => other,
+        });
+        files.extend(build.write_others(now, to_write)?);
+        files.sort_by_key(|file| file.rel != crate::site::INFO);
+        files.extend(fresh);
+        build.apply(now, files)?;
+        for path in &gone {
+            now.cache.pages.remove(path);
+        }
+        build.remove(now, gone.iter().map(|path| page_file(path)).collect())?;
+
+        let grown = build.sources.iter().map(|source| {
+            let pages = now
+                .cache
+                .pages
+                .get(&source.path)
+                .map_or(0, |first| first.pages);
+            pages.saturating_sub(plan.looks[&source.path].pages) as usize
+        });
+        let grown: usize = grown.sum();
+        let pages = (self.whole.pages + grown).saturating_sub(gone.len());
+        if pages > LARGE && now.touched {
+            if let Some(online) = online.take() {
+                let first = report(pages, now.rendered, true, Vec::new());
+                online(about.clone().with(first));
+            }
+        }
+
+        // The sitemap names every page. What it says of the others is in the store.
+        wait.block_on(self.store.begin())?;
+        wait.block_on(self.store.write_pages(&now.cache))?;
+        if !site.render.base_url.is_empty() {
+            let entries = wait.block_on(self.store.sitemap(&plan.places))?;
+            let map = sitemap_of(&entries).into_bytes();
+            others.push(Other::new(SITEMAP.to_owned(), map));
+        }
+        let files = build.write_others(now, others.iter())?;
+        build.apply(now, files)?;
+
+        id.swap(old, now.cache.sum());
+        let id = id.text();
+        let changed = now.touched || id != self.build;
+        if changed {
+            out_dir::write_manifest(&now.staging.dir, &id)?;
+            let staged: PathBuf = now.staging.dir.join(out_dir::MANIFEST);
+            build.put_manifest(now, &staged)?;
+        }
+        let mut missing: BTreeSet<String> = self.whole.missing.iter().cloned().collect();
+        missing.extend(site.missing());
+        let whole = Whole {
+            seen,
+            missing: missing.into_iter().collect(),
+            pages,
+            // Not a hash of all of them any more.
+            brings: String::new(),
+            ..self.whole.clone()
+        };
+        let noted = wait.block_on(async {
+            let ids: Vec<&String> = self.changed.keys().collect();
+            self.store.write_brings(&site.brings, &ids).await?;
+            self.store.write_files(&now.cache).await?;
+            self.store.finish(&id, &whole).await
+        });
+        if let Err(error) = noted {
+            tracing::warn!(%error, "could not save the publish cache");
+        }
+        out_dir::end(root)?;
+        let done = report(pages, now.rendered, changed, Vec::new());
+        Ok(Some(about.clone().with(done)))
+    }
+}
+
+impl Site {
+    /// Put pages of one source together, and look where their links lead. False
+    /// when nothing is there for them.
+    fn look_at(
+        &self,
+        first: &str,
+        look: &Look,
+        row: Option<&Row>,
+        before: &HashMap<String, PageEntry>,
+        resolvers: &Resolvers<'_>,
+    ) -> Result<bool, PublishError> {
+        let item = || Some(What::Item(self.find(look.item.as_ref()?)?));
+        let Some(what) = row.map(What::Page).or_else(item) else {
+            return Ok(false);
+        };
+        let resolver = resolvers.at(first);
+        let mut numbers = look.numbers.clone();
+        while let Some(number) = numbers.pop_first() {
+            let mut filled = self.page(&what, first, number, resolver)?;
+            self.lead(&mut filled, first);
+            if let Some(before) = before.get(&page_path(first, number)) {
+                self.with_links(String::new(), &before.reads.links, first);
+            }
+            if number == 1 {
+                let pages = filled.pages;
+                if pages > look.pages + 2 + MOST_ASKED as u32 {
+                    return Ok(false);
+                }
+                numbers.extend(look.pages.max(1) + 1..=pages);
+            }
+        }
+        Ok(true)
+    }
+}
+
+fn kind(shape: &Shape, read: &ListRead) -> Kind {
+    let list = &read.list;
+    let sort = match list.sort.is_empty() {
+        true => &shape.collection.settings.sort,
+        false => &list.sort,
+    };
+    let is_date = |field: &str| field == "$published_at";
+    if list.filter.is_empty() && sort.len() < 2 && sort.iter().all(|key| is_date(&key.field)) {
+        let newest = sort.iter().all(|key| key.dir == Dir::Desc);
+        return Kind::Dates {
+            stream: newest && list.per_page.is_some() && list.limit.is_none(),
+        };
+    }
+    let points = list.filter.iter().find_map(|filter| {
+        let own = filter.value.as_str() == Some(CURRENT)
+            && matches!(filter.op, FilterOp::Eq | FilterOp::Contains);
+        match Source::parse(&filter.field) {
+            Some(Source::Field(key)) if own && !list.near => Some(key.to_owned()),
+            _ => None,
+        }
+    });
+    points.map_or(Kind::Other, Kind::Pointing)
+}
+
+/// Slugs of other collections whose items decide what is in a list.
+fn refers(shape: &Shape, read: &ListRead) -> Vec<String> {
+    let sort = read.list.sort.iter().chain(&shape.collection.settings.sort);
+    let fields = sort.map(|key| &key.field);
+    let fields = fields.chain(read.list.filter.iter().map(|filter| &filter.field));
+    let fields = fields.filter_map(|raw| shape.field(Source::parse(raw)?.key()?));
+    let slugs = fields.filter_map(|field| field.refers_to());
+    slugs.map(str::to_owned).collect()
+}
+
+/// Which pages of a list that is counted from its oldest end can be different
+/// when something came or went at `places`: those with something as new as that,
+/// and the last ones, which know that others follow. `None` when it is too many.
+async fn numbers(
+    site: &Site,
+    shape: &Shape,
+    read: &ListRead,
+    places: &[Date],
+) -> Result<Option<BTreeSet<u32>>, PublishError> {
+    let id = &shape.collection.id;
+    let per_page = read.list.per_page.unwrap_or(1).max(1) as usize;
+    let offset = read.list.offset.unwrap_or(0) as usize;
+    let most = offset + per_page * MOST_ASKED;
+    let mut conn = site.library.conn().await?;
+    let total = glance::count(&mut conn, id, Version::Live, None, &[]).await?;
+    let stretch = Stretch {
+        oldest: false,
+        after: None,
+        most,
+    };
+    let dates = glance::dates(&mut conn, id, Version::Live, None, stretch).await?;
+    let newer = places
+        .iter()
+        .map(|place| dates.partition_point(|date| date >= place));
+    let newer = newer.max().unwrap_or_default();
+    if newer == most {
+        return Ok(None);
+    }
+    let last = total.saturating_sub(offset).div_ceil(per_page).max(1);
+    let last = u32::try_from(last).unwrap_or(u32::MAX);
+    let mut out = BTreeSet::from([1]);
+    for page in (2..=last).rev() {
+        let own = ListRead {
+            page,
+            ..read.clone()
+        };
+        let (window, _) = own.window(total, &shape.collection.settings.sort);
+        if window.start > newer && page + 3 < last {
+            break;
+        }
+        out.insert(page);
+    }
+    Ok((out.len() <= MOST_ASKED).then_some(out))
+}
+
+/// Whether an old address has to do with a page that comes to `path`: it leads to
+/// it, is hidden by it, or its file would be in the same place.
+async fn in_the_way(way: &Way<'_>, rows: &[Row], path: &str) -> Result<bool, DbError> {
+    let own = path.to_lowercase();
+    let near = |source: Address| {
+        let there = source.path().to_lowercase();
+        let hidden = source.hides().unwrap_or_default().to_lowercase();
+        let below = |one: &str, other: &str| {
+            let rest = one.strip_prefix(other);
+            rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        };
+        let folder = |path: &str| path.split('/').next().unwrap_or_default().to_owned();
+        let (one, other) = (folder(source.path()), folder(path));
+        own == hidden
+            || below(&own, &there)
+            || below(&there, &own)
+            || (one != other && one.to_lowercase() == other.to_lowercase())
+    };
+    let aliases = rows.iter().flat_map(|row| &row.uses.aliases);
+    if aliases
+        .filter_map(|alias| Address::parse(alias).ok())
+        .any(near)
+    {
+        return Ok(true);
+    }
+    let stored = gesso_db::redirects::list_for_site(way.pool, &way.found.id).await?;
+    let in_it = |hop: &gesso_db::redirects::Redirect| {
+        hop.to.as_deref() == Some(path)
+            || hop.source.is_empty()
+            || Address::parse(&hop.source).is_ok_and(near)
+    };
+    Ok(stored.iter().any(in_it))
+}

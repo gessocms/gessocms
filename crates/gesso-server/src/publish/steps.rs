@@ -460,7 +460,8 @@ impl Build<'_> {
         for list in &reads.lists {
             let seen = resolver.shown(list, current);
             shows.extend(seen.items.iter().map(|item| item.id.as_str()));
-            asks.push(Asked::of(list, current.map(|c| &*c.item.id), &seen));
+            let around = current.map(|c| (c.collection, &*c.item.id));
+            asks.push(Asked::of(list, around, &seen));
         }
         let (owner, place) = match &source.what {
             What::Page(row) => (&row.row.id, ""),
@@ -749,9 +750,8 @@ impl Build<'_> {
         let (build, files) = self.build_id(&now.cache, others, &lookup);
         let changed = now.touched || build != now.cache.build;
         if changed {
-            let manifest = Path::new(out_dir::MANIFEST);
             out_dir::write_manifest(&now.staging.dir, &build)?;
-            let staged = now.staging.dir.join(manifest);
+            let staged = now.staging.dir.join(out_dir::MANIFEST);
             now.staging.room.take(fs::metadata(&staged)?.len())?;
             if self.swap {
                 let listed = files.iter().chain(now.cache.packed.keys());
@@ -759,8 +759,7 @@ impl Build<'_> {
                 out_dir::sync(&now.staging.dir, &[&written[..], &[staged]].concat())?;
                 out_dir::commit(self.root, &now.staging.dir)?;
             } else {
-                out_dir::sync(&now.staging.dir, std::slice::from_ref(&staged))?;
-                fs::rename(staged, self.root.join(manifest))?;
+                self.put_manifest(now, &staged)?;
             }
         }
         now.cache.build = build;
@@ -776,6 +775,12 @@ impl Build<'_> {
             report: report(now.cache.pages.len(), now.rendered, changed, files),
             left: None,
         })
+    }
+
+    /// The folder is the site that this says.
+    pub(super) fn put_manifest(&self, now: &Now, staged: &PathBuf) -> Result<(), PublishError> {
+        out_dir::sync(&now.staging.dir, std::slice::from_ref(staged))?;
+        Ok(fs::rename(staged, self.root.join(out_dir::MANIFEST))?)
     }
 
     /// Hash of every path and its content, and the sorted file list without the

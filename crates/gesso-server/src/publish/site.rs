@@ -90,6 +90,7 @@ impl Uses {
 }
 
 /// A published page or template as stored.
+#[derive(Clone)]
 pub(super) struct Row {
     pub row: PublishedRow,
     /// Hash of all of it.
@@ -200,8 +201,8 @@ pub(super) struct Site {
     /// The addresses around a single page.
     pub near: Option<Nearby>,
     /// The items around it that were not read at once.
-    stock: Option<Stock>,
-    library: Library,
+    pub(super) stock: Option<Stock>,
+    pub(super) library: Library,
     /// By id of the collection: a key of everything a template brings along,
     /// and the template.
     templates: HashMap<String, (String, Template)>,
@@ -209,7 +210,7 @@ pub(super) struct Site {
     finders: HashSet<String>,
     finds_everywhere: bool,
     /// Path of every published page, and its title.
-    titles: HashMap<String, String>,
+    pub(super) titles: HashMap<String, String>,
     /// Hash of what every page shares.
     shared: String,
     /// Pages that went online after this moment tell more, see migration 0115.
@@ -1622,7 +1623,12 @@ impl Site {
         Ok(host.collect())
     }
 
-    fn feeds(&self, folder: &str, render: &RenderSite, resolver: &Resolver<'_>) -> Vec<Feed> {
+    pub(super) fn feeds(
+        &self,
+        folder: &str,
+        render: &RenderSite,
+        resolver: &Resolver<'_>,
+    ) -> Vec<Feed> {
         let loaded = self.loaded.iter().zip(&self.render.collections);
         let fed = loaded.filter_map(|(loaded, items)| {
             let shape = &self.schema[loaded.shape];

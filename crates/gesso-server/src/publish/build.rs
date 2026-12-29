@@ -17,16 +17,20 @@
 use super::lookup::Rooms;
 use super::media::Copies;
 use super::out_dir::{self, Stamp};
+use super::short::{Short, Way};
 use super::site::{hash, Ask, Hashes, Row, Site, Uses};
 use super::steps::{page_file, Build, Done, Steps};
 use super::store::{Store, Table};
 use super::{parallel, PublishError, PublishReport, PublishRequest};
 use gesso_core::content::address::Source as Address;
+use gesso_core::content::binding::CURRENT;
+use gesso_db::live_log::Seen;
 use gesso_db::published::{self, PublishedRow};
-use gesso_render::{ListRead, PageMeta, Reads, Seen};
+use gesso_render::{ListRead, PageMeta, Reads, Seen as Listed};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Arc;
 
 /// One page of the last publish.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -87,14 +91,23 @@ pub(super) struct Asked {
 }
 
 impl Asked {
-    pub(super) fn of(read: &ListRead, around: Option<&str>, seen: &Seen<'_>) -> Self {
+    /// `around` is the slug of its collection and the id of the item around the
+    /// list.
+    pub(super) fn of(read: &ListRead, around: Option<(&str, &str)>, seen: &Listed<'_>) -> Self {
         let first = ListRead {
             page: 1,
             ..read.clone()
         };
         // Plain data, which can always be written.
         let text = serde_json::to_string(&first).unwrap_or_default();
-        let current = around.filter(|_| read.looks_around());
+        // Next to an item of another collection it is where the list starts.
+        let compares = read
+            .list
+            .filter
+            .iter()
+            .any(|f| f.value.as_str() == Some(CURRENT));
+        let (slug, id) = around.unzip();
+        let current = id.filter(|_| compares || (read.list.near && slug == Some(&read.collection)));
         let family = number([text.as_bytes()]);
         let own = Self::id(family, read.page, current);
         let about = seen.about.map(|n| (n as u64).to_le_bytes());
@@ -334,6 +347,7 @@ pub(super) async fn publish_in_steps(
         return Err(PublishError::Slug(bad.slug.clone()));
     }
     let templates = published::template_rows(pool, &site_id).await?;
+    let lock = Arc::new(lock);
 
     let cache_file = req
         .incremental
@@ -343,19 +357,48 @@ pub(super) async fn publish_in_steps(
     if resume.is_none() && out_dir::is_unfinished(&root) {
         steps.trusted = false;
     }
-    let cache = match resume {
-        Some(cache) => cache,
-        None => Cache::load(cache_file.as_deref(), &root).await,
+    let mut short = None;
+    if let Some(file) = cache_file.as_deref() {
+        if steps.trusted && resume.is_none() && req.max_bytes.is_none() {
+            let slugs: Vec<&str> = rows.iter().map(|row| row.slug.as_str()).collect();
+            short = Box::pin(Short::open(file, &root, pool, &slugs)).await?;
+        }
+    }
+    let cache = match (resume, &short) {
+        (Some(cache), _) => cache,
+        (None, Some(_)) => Cache::default(),
+        (None, None) => Cache::load(cache_file.as_deref(), &root).await,
     };
-    let (cache, rows, templates) = super::blocking(move || {
-        let rows = scan(rows, &cache)?;
+    let (mut cache, short, rows, templates) = super::blocking(move || {
+        let pages = short.as_ref().map_or(&*cache.pages, |short| &short.pages);
+        let rows = scan(rows, pages)?;
         let templates = templates
             .into_iter()
             .map(|(collection, row)| Ok((collection, Row::new(row)?)));
         let templates: Result<Vec<_>, PublishError> = templates.collect();
-        Ok((cache, rows, templates?))
+        Ok((cache, short, Arc::new(rows), templates?))
     })
     .await?;
+    if let Some(short) = short {
+        let way = Way {
+            pool,
+            found: &found,
+            root: &root,
+            base_url: req.base_url,
+            default_url: req.default_url,
+            media_dir: req.media_dir.as_deref(),
+            pretty: req.pretty,
+            seen: &seen,
+            lock: lock.clone(),
+        };
+        // On the heap, or every publish has room for it on its stack.
+        let report = Box::pin(short.publish(way, &rows, &templates, &mut steps));
+        if let Some(report) = report.await? {
+            note_seen(&root, &seen);
+            return Ok(Done { report, left: None });
+        }
+        cache = Cache::load(cache_file.as_deref(), &root).await;
+    }
     let ask = Ask {
         base_url: req.base_url,
         default_url: req.default_url,
@@ -370,7 +413,7 @@ pub(super) async fn publish_in_steps(
         part: false,
         change: None,
     };
-    let site = Site::load(pool, found, &rows, &templates, ask).await?;
+    let site = Box::pin(Site::load(pool, found, &rows, &templates, ask)).await?;
     let changers = site.changers.clone();
     let note = seen.text();
     super::blocking(move || {
@@ -423,9 +466,7 @@ pub(super) async fn publish_in_steps(
         };
         let mut done = build.run(cache, steps)?;
         if cache_file.is_some() && done.left.is_none() {
-            if let Err(error) = out_dir::write_seen(&root, Some(&seen)) {
-                tracing::warn!(%error, "could not note what the published site has");
-            }
+            note_seen(&root, &seen);
         }
         let full = told.lock().unwrap_or_else(|e| e.into_inner()).take();
         done.report = match full {
@@ -437,12 +478,21 @@ pub(super) async fn publish_in_steps(
     .await
 }
 
+fn note_seen(root: &Path, seen: &Seen) {
+    if let Err(error) = out_dir::write_seen(root, Some(seen)) {
+        tracing::warn!(%error, "could not note what the published site has");
+    }
+}
+
 /// Hash every row, and read what a page uses unless the last publish already
 /// did so for the same row.
-fn scan(rows: Vec<PublishedRow>, cache: &Cache) -> Result<Vec<Row>, PublishError> {
+fn scan(
+    rows: Vec<PublishedRow>,
+    pages: &HashMap<String, PageEntry>,
+) -> Result<Vec<Row>, PublishError> {
     let read = parallel(&rows, |row| {
         let hash = Row::hash_of(row);
-        let known = cache.pages.get(&row.slug).filter(|p| p.row == hash);
+        let known = pages.get(&row.slug).filter(|p| p.row == hash);
         let uses = match known {
             Some(page) => page.uses.clone(),
             None => Uses::of(row)?,

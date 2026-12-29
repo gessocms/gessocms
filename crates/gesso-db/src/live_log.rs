@@ -5,7 +5,7 @@
 //! same database.
 
 use crate::DbError;
-use sqlx::{FromRow, SqliteExecutor};
+use sqlx::{FromRow, SqliteConnection, SqliteExecutor};
 
 /// The last row of the log that somebody knew.
 #[derive(Debug, Clone, PartialEq, Eq, FromRow)]
@@ -45,6 +45,31 @@ pub async fn knows(db: impl SqliteExecutor<'_>, seen: &Seen) -> Result<bool, DbE
     Ok(known.fetch_one(db).await?)
 }
 
+/// A row behind the one that somebody knew.
+#[derive(Debug, Clone, PartialEq, Eq, FromRow)]
+pub struct Change {
+    /// `item`, `page` or `all`.
+    pub kind: String,
+    pub id: String,
+    /// The date by which lists had the item. `None` when it was not online.
+    pub was: Option<i64>,
+}
+
+/// What changed since `seen`, the oldest first, or `None` when the log does not
+/// say all of it.
+pub async fn since(
+    conn: &mut SqliteConnection,
+    seen: &Seen,
+) -> Result<Option<Vec<Change>>, DbError> {
+    if !knows(&mut *conn, seen).await? {
+        return Ok(None);
+    }
+    let new = sqlx::query_as("SELECT kind, id, was FROM live_log WHERE seq > ? ORDER BY seq");
+    let new: Vec<Change> = new.bind(seen.seq).fetch_all(conn).await?;
+    let all = new.iter().any(|change| change.kind == "all");
+    Ok((!all).then_some(new))
+}
+
 /// Whoever goes by the log looks at everything the next time. For a change that
 /// the database does not see.
 pub async fn look_at_all(db: impl SqliteExecutor<'_>) -> Result<(), DbError> {
@@ -75,6 +100,11 @@ mod tests {
         };
         log(0).execute(&pool).await.unwrap();
         assert!(knows(&pool, &first).await.unwrap());
+        let mut conn = pool.acquire().await.unwrap();
+        let new = since(&mut conn, &first).await.unwrap().unwrap();
+        assert_eq!((new.len(), &*new[0].kind, &*new[0].id), (1, "item", "0"));
+        assert_eq!(since(&mut conn, &other).await.unwrap(), None);
+        drop(conn);
         for id in 1..501 {
             log(id).execute(&pool).await.unwrap();
         }

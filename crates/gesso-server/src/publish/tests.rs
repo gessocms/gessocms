@@ -23,6 +23,7 @@ mod linked_files;
 mod live;
 mod lookup;
 mod panel;
+mod short;
 mod steps;
 mod two_people;
 mod zones;

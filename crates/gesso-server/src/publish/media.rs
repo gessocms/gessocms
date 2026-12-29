@@ -21,7 +21,6 @@ use gesso_db::DbError;
 use gesso_render::{CaptionAsset, FileAsset, ImageAsset, ImageVariant};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -264,7 +263,7 @@ impl MediaFiles {
         const MAX: usize = 90;
         let mut out = String::new();
         for (file, called) in self.downloads.iter().take(MAX) {
-            let _ = write!(out, "{PREFIX}{file}\n  Content-Disposition: {called}\n");
+            out.push_str(&rule(file, called));
         }
         out
     }
@@ -279,6 +278,12 @@ impl MediaFiles {
     /// Names of the files, as the site has them below `media/`.
     pub(super) fn names(&self) -> BTreeSet<&str> {
         self.files.iter().map(|file| file.name.as_str()).collect()
+    }
+
+    /// Whether `rules` from [`Self::download_rules`] have every file here.
+    pub(super) fn downloads_in(&self, rules: &str) -> bool {
+        let mut all = self.downloads.iter();
+        all.all(|(file, called)| rules.contains(&rule(file, called)))
     }
 
     /// Everything a page shows of the image at `src`.
@@ -396,6 +401,10 @@ pub(crate) fn listing(copies: &Copies) -> impl Iterator<Item = (String, u64)> + 
     copies
         .iter()
         .map(|(name, c)| (format!("media/{name}"), c.to.len()))
+}
+
+fn rule(file: &str, called: &str) -> String {
+    format!("{PREFIX}{file}\n  Content-Disposition: {called}\n")
 }
 
 /// The WebP version of a JPEG or PNG in the library, with its width.
