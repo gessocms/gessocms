@@ -24,7 +24,7 @@ const MAX_BYTES: u64 = 8 * 1024 * 1024;
 const QUALITY: u32 = 6;
 
 /// Path of each copy in the site, and what it looks like.
-pub(super) type Packed = BTreeMap<String, Stamp>;
+type Packed = BTreeMap<String, Stamp>;
 
 /// A file that needs copies.
 pub(super) struct Plain {

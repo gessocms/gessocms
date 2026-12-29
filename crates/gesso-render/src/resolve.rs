@@ -163,6 +163,13 @@ impl ListRead {
         let limit = self.list.limit.filter(|_| self.list.per_page.is_none())?;
         Some(self.list.offset.unwrap_or(0) as usize + limit as usize)
     }
+
+    /// Whether the item around the list decides what is in it.
+    #[must_use]
+    pub fn looks_around(&self) -> bool {
+        let compares = |f: &Filter| f.value.as_str() == Some(CURRENT);
+        self.list.near || self.list.filter.iter().any(compares)
+    }
 }
 
 /// One page of a list, asked of a site that is only here in part.
@@ -729,17 +736,17 @@ impl<'a> Resolver<'a> {
         current: Option<Current<'_>>,
         page: u32,
     ) -> Slice {
-        let compares = |f: &Filter| f.value.as_str() == Some(CURRENT);
+        let read = ListRead {
+            collection: slug.to_owned(),
+            list: config.clone(),
+            page: config.per_page.map_or(1, |_| page.max(1)),
+            numbered: false,
+        };
         let question = Question {
-            read: ListRead {
-                collection: slug.to_owned(),
-                list: config.clone(),
-                page: config.per_page.map_or(1, |_| page.max(1)),
-                numbered: false,
-            },
             current: current
-                .filter(|_| config.near || config.filter.iter().any(compares))
+                .filter(|_| read.looks_around())
                 .map(|current| current.item.id.clone()),
+            read,
             folder: self.tongue.as_ref().map(|tongue| tongue.folder.clone()),
         };
         let answer = partly.answer(&question).cloned().unwrap_or_else(|| {

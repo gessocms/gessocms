@@ -269,6 +269,18 @@ impl MediaFiles {
         out
     }
 
+    /// Those of `ids` that nothing is there for.
+    pub(super) fn missing<'i>(&self, ids: impl Iterator<Item = &'i String>) -> BTreeSet<String> {
+        ids.filter(|id| !self.assets.contains_key(*id))
+            .cloned()
+            .collect()
+    }
+
+    /// Names of the files, as the site has them below `media/`.
+    pub(super) fn names(&self) -> BTreeSet<&str> {
+        self.files.iter().map(|file| file.name.as_str()).collect()
+    }
+
     /// Everything a page shows of the image at `src`.
     pub(crate) fn describe(&self, src: &str) -> String {
         match self.assets.get(src) {

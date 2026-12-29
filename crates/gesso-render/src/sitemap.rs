@@ -6,7 +6,7 @@ use crate::model::{PageMeta, RenderSite};
 use crate::paths::{metadata_url, page_url, site_href};
 
 /// Most addresses the sitemap protocol allows in one file.
-const MAX_URLS: usize = 50_000;
+pub const MAX_URLS: usize = 50_000;
 
 const HEAD: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
 const XMLNS: &str = "xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"";
@@ -95,14 +95,34 @@ fn lastmod(at: Option<&String>, out: &mut String) {
 fn urlset(pages: &[(String, &PageMeta)]) -> String {
     let mut out = format!("{HEAD}<urlset {XMLNS}>");
     for (location, page) in pages {
-        out.push_str("\n<url><loc>");
-        escape_xml_into(location, &mut out);
-        out.push_str("</loc>");
-        lastmod(page.updated_at.as_ref(), &mut out);
-        out.push_str("</url>");
+        entry(location, page, &mut out);
     }
     out.push_str("\n</urlset>\n");
     out
+}
+
+fn entry(location: &str, page: &PageMeta, out: &mut String) {
+    out.push_str("\n<url><loc>");
+    escape_xml_into(location, out);
+    out.push_str("</loc>");
+    lastmod(page.updated_at.as_ref(), out);
+    out.push_str("</url>");
+}
+
+/// What `sitemap.xml` says of one page. `None` when it leaves the page out.
+#[must_use]
+pub fn sitemap_entry(base_url: &str, page: &PageMeta) -> Option<String> {
+    let (location, page) = listed(base_url, std::slice::from_ref(page)).pop()?;
+    let mut out = String::new();
+    entry(&location, page, &mut out);
+    Some(out)
+}
+
+/// `sitemap.xml` of a site in one language, out of what [`sitemap_entry`] gave
+/// for its pages, at most [`MAX_URLS`] of them.
+#[must_use]
+pub fn sitemap_of(entries: &str) -> String {
+    format!("{HEAD}<urlset {XMLNS}>{entries}\n</urlset>\n")
 }
 
 #[cfg(test)]

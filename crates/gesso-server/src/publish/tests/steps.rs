@@ -311,14 +311,14 @@ async fn files_that_somebody_changed_by_hand_are_noticed() {
     let blog = large().await;
     let live = blog.env.live();
     let cache = out_dir::cache_file(&live).unwrap();
-    let intact = || crate::publish::steps::intact(&live, &cache).unwrap();
-    assert!(intact());
+    let intact = async || crate::publish::steps::intact(&live, &cache).await.unwrap();
+    assert!(intact().await);
     fs::write(live.join("mine.html"), "x").unwrap();
-    assert!(!intact());
+    assert!(!intact().await);
     fs::remove_file(live.join("mine.html")).unwrap();
-    assert!(intact());
+    assert!(intact().await);
     fs::write(live.join("blog/index.html"), "x").unwrap();
-    assert!(!intact());
+    assert!(!intact().await);
     // A publish that trusts the folder does not look.
     let trusted = Steps {
         trusted: true,
@@ -326,5 +326,5 @@ async fn files_that_somebody_changed_by_hand_are_noticed() {
     };
     assert!(!publish(&blog, trusted).await.report.changed);
     assert!(publish(&blog, Steps::default()).await.report.changed);
-    assert!(intact());
+    assert!(intact().await);
 }

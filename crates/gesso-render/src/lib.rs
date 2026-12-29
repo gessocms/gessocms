@@ -82,8 +82,8 @@ pub use data::shown_image;
 pub use embed::{map_place, parse_embed, EmbedProvider, SafeEmbed};
 pub use error::RenderError;
 pub use ext::{
-    catalog, extra_files, manifest, merge_config, Category, ConfigError, ExtensionRuntime,
-    Manifest, Permission, CATEGORIES,
+    catalog, extra_files, manifest, merge_config, reads_all_pages, Category, ConfigError,
+    ExtensionRuntime, Manifest, Permission, CATEGORIES,
 };
 pub use feeds::{rfc822, Feed, FeedEntry, FEED_ENTRIES};
 pub use format::Formats;
@@ -116,7 +116,7 @@ pub use paths::{page_path, plain_origin};
 pub use redirects::{render_redirect_html, render_redirect_rules, render_robots};
 pub use resolve::{
     Answer, At, Bound, Current, CutOff, Gaps, ListRead, Paging, Partly, Question, Reads, Resolved,
-    Resolver, Tongue, View, MAX_RESOLVED_BYTES, MAX_RESOLVED_NODES, MAX_VIEW_BYTES,
+    Resolver, Seen, Tongue, View, MAX_RESOLVED_BYTES, MAX_RESOLVED_NODES, MAX_VIEW_BYTES,
 };
 pub use richtext::{
     first_paragraph, linked_file, player_of, relink_rich_text, rich_text_embeds,
@@ -129,7 +129,7 @@ pub use shell::{
     draw_shell, fill_slot, not_found, not_found_site, own_page, own_part, DrawnShell, MenuLink,
     SiteFooter, SiteHeader, SiteShell,
 };
-pub use sitemap::render_sitemap;
+pub use sitemap::{render_sitemap, sitemap_entry, sitemap_of, MAX_URLS};
 pub use theme::{
     contrast_between, dark_colors, theme_colors, theme_font, theme_fonts, weak_contrast, SiteTheme,
     WeakContrast,

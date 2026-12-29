@@ -35,6 +35,7 @@ pub(crate) mod seen;
 mod site;
 mod steps;
 mod stock;
+mod store;
 #[cfg(test)]
 mod tests;
 mod texts;

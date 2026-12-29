@@ -350,10 +350,10 @@ async fn look(state: &AppState) {
         return;
     }
     let dir = state.public_dir.clone();
-    let same = super::blocking(move || {
+    let same = async {
         let cache = out_dir::cache_file(&dir)?;
-        Ok(steps::intact(&dir, &cache)?)
-    });
+        steps::intact(&dir, &cache).await
+    };
     match same.await {
         Ok(true) => *state.rebuild.looked() = Some(Instant::now()),
         Ok(false) => {

@@ -790,6 +790,7 @@ async fn the_long_texts_of_many_items_do_not_stay_in_memory() {
         all_drafts: false,
         out: Some(&live),
         near: None,
+        part: false,
         change: None,
     };
     let found = crate::publish::resolve_site(&blog.env.pool, None)

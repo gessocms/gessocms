@@ -223,9 +223,5 @@ async fn stale(
     if built.build.is_empty() {
         return Ok(Some("it was built by an older version"));
     }
-    let complete = built
-        .files
-        .iter()
-        .all(|file| state.public_dir.join(file).is_file());
-    Ok((!complete).then_some("files are missing"))
+    Ok(None)
 }
