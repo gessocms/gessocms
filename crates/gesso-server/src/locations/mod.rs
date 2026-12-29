@@ -13,7 +13,7 @@ mod offers;
 mod one;
 mod table;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod values;
 
 pub(crate) use asked::{Back, EndTrial};

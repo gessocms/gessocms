@@ -85,8 +85,9 @@ pub async fn begin_in(conn: &mut SqliteConnection) -> Result<Trial, DbError> {
             );
             for column in columns.iter().map(|column| column.1.as_str()) {
                 let counts = matches!(column, "revision");
-                let is_number = numbered && column == keys[0].1;
-                if counts || (is_number && step == "INSERT") {
+                // The key of a new row is its name here already.
+                let is_key = keys.iter().any(|key| key.1 == column);
+                if counts || (is_key && step == "INSERT") {
                     continue;
                 }
                 let name = quoted(column);
@@ -124,13 +125,27 @@ impl Trial {
         who: &str,
     ) -> Result<String, DbError> {
         let mut all: Vec<[u8; 32]> = Vec::new();
-        self.each_in(conn, who, |line| {
-            all.push(Sha256::digest(line.to_string()).into())
+        self.each_in(conn, who, |mut line| {
+            // A row that is there by now gets the same value.
+            line[0][1] = Value::Null;
+            all.push(Sha256::digest(line.to_string()).into());
         })
         .await?;
         // In which order it was written does not count.
         all.sort_unstable();
         Ok(crate::approvals::digest(&json!(all)))
+    }
+
+    /// Each of them: the table, whether the row is new, gone or another, which
+    /// row and which column, where in it, and what it was and is. For tests.
+    pub async fn lines_in(
+        &self,
+        conn: &mut SqliteConnection,
+        who: &str,
+    ) -> Result<Vec<Value>, DbError> {
+        let mut out = Vec::new();
+        self.each_in(conn, who, |line| out.push(line)).await?;
+        Ok(out)
     }
 
     async fn each_in(
@@ -166,12 +181,9 @@ impl Trial {
             };
             let about = json!([text("about")?, text("step")?, read("id")?, text("part")?]);
             each_part("", &read("was")?, &read("now")?, &mut |at, was, now| {
-                // When something was written last says nothing about it.
-                let was = if *now == json!(NOW) {
-                    &Value::Null
-                } else {
-                    was
-                };
+                // Who wrote there last, and when, says nothing about it.
+                let is_mark = *now == json!(NOW) || *now == json!(WHO);
+                let was = if is_mark { &Value::Null } else { was };
                 each(json!([about, at, was, now]));
             });
         }
@@ -208,6 +220,7 @@ fn each_part(at: &str, was: &Value, now: &Value, each: &mut impl FnMut(&str, &Va
 }
 
 const NOW: &str = "@now";
+const WHO: &str = "@who";
 
 /// Values without what is new each time: the time, ids that were made in the
 /// trial, and who made it.
@@ -258,7 +271,7 @@ impl Plain<'_> {
     /// What stands for a text that is another one each time.
     fn word(&self, text: &str) -> Option<&'static str> {
         if text == self.who {
-            return Some("@who");
+            return Some(WHO);
         }
         let made = gesso_core::content::made_at(text);
         if made.is_some_and(|at| (self.ms.0..=self.ms.1).contains(&at)) {
@@ -286,9 +299,7 @@ mod tests {
             let sql = AssertSqlSafe(sql);
             sqlx::raw_sql(sql).execute(&mut *trial).await.unwrap();
         }
-        let mut out = Vec::new();
-        let each = |line| out.push(line);
-        seen.each_in(&mut trial, who, each).await.unwrap();
+        let out = seen.lines_in(&mut trial, who).await.unwrap();
         trial.rollback().await.unwrap();
         out
     }

@@ -11,13 +11,13 @@ mod many;
 mod people;
 mod shops;
 
-struct Chain {
-    app: App,
-    head: Person,
-    locations: String,
-    services: String,
+pub(crate) struct Chain {
+    pub(crate) app: App,
+    pub(crate) head: Person,
+    pub(crate) locations: String,
+    pub(crate) services: String,
     offers: String,
-    layout: String,
+    pub(crate) layout: String,
     /// Blocks of the layout: where shops add something, a text that is free
     /// and one that is fixed.
     place: String,
@@ -51,7 +51,7 @@ impl Chain {
         Self::on(App::new().await, count, services).await
     }
 
-    async fn on(app: App, count: usize, services: usize) -> Self {
+    pub(crate) async fn on(app: App, count: usize, services: usize) -> Self {
         let head = app.person("olive", "owner").await;
         let on = format!("/sites/{SITE}/extensions/locations/install");
         head.post(&on, json!({})).await.expect(201);
@@ -85,7 +85,7 @@ impl Chain {
         chain
     }
 
-    async fn settled(&self) {
+    pub(crate) async fn settled(&self) {
         while self.app.state.rebuild.is_running() {
             tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         }
@@ -159,7 +159,7 @@ impl Chain {
         self.publish_layout().await;
     }
 
-    async fn draw(&self, children: &Value) {
+    pub(crate) async fn draw(&self, children: &Value) {
         // As they are stored: what a block says beside its text stands apart.
         fn apart(node: &mut Value, nodes: &mut serde_json::Map<String, Value>) {
             let id = node["id"].as_str().unwrap().to_owned();
@@ -188,7 +188,7 @@ impl Chain {
             .unwrap();
     }
 
-    async fn drawn(&self) -> Vec<Value> {
+    pub(crate) async fn drawn(&self) -> Vec<Value> {
         let (tree, seo): (String, String) =
             sqlx::query_as("SELECT tree_json, seo_json FROM pages WHERE id = ?")
                 .bind(&self.layout)
@@ -217,7 +217,7 @@ impl Chain {
         self.head.post(&at("/table"), body).await.expect(200).json()
     }
 
-    async fn item(&self, slug: &str) -> String {
+    pub(crate) async fn item(&self, slug: &str) -> String {
         sqlx::query_scalar("SELECT id FROM items WHERE slug = ?")
             .bind(slug)
             .fetch_one(&self.app.pool)

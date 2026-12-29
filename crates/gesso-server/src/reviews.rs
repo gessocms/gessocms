@@ -40,6 +40,8 @@ use sqlx::{Connection, SqliteConnection};
 use std::collections::BTreeSet;
 use std::net::IpAddr;
 
+#[cfg(test)]
+mod all_kinds_tests;
 mod at_once;
 #[cfg(test)]
 mod at_once_tests;
