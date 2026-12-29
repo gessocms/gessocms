@@ -61,14 +61,6 @@ export default {
   ],
 
   check: 'Comprueba tú nuestra velocidad',
-  checkLead: 'Hicimos una primera comparación el 26 de diciembre de 2026, en un portátil y no con el programa que publicaremos. Por eso aún no hay ningún número aquí. Los resultados y los scripts son públicos.',
-  scripts: 'Ver los scripts',
-  first: [
-    ['Qué comparamos', 'Cuánto tardan en llegar las páginas y las respuestas de la API de contenido, cuánto tarda un cambio en estar en línea y cuánta memoria usa cada sistema.'],
-    ['Con quién comparamos', 'WordPress, Ghost, EmDash, Astro, Payload, Strapi y Directus, todos con el mismo contenido en el mismo ordenador.'],
-    ['Los resultados', '[Todos los números, y lo que no dicen (en inglés)]'],
-    ['La regla', 'Aquí aparecerá una tabla cuando se haya medido el programa publicado, con todos los sistemas o ninguno. Si uno es más rápido que Gesso, lo leerás aquí.'],
-  ],
   measured: 'Todos los sistemas funcionaron en el mismo ordenador con el mismo contenido. Los scripts son públicos.',
   runIt: 'Haz tú la prueba',
   place: (place) => `${place.date}. ${place.machine}. Cada sistema puede usar 2 núcleos y 2 GB. ${place.posts} entradas. Cada número es el del medio de varias rondas.`,

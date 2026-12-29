@@ -182,18 +182,12 @@ const every = (id, more) => SYSTEMS.map(([one]) => run(one, {
   ...(one === 'gesso' ? OWN : {}), ...(one === id ? more : {}),
 }));
 
-test('as long as the released program was not measured it shows no table, and says where the first results are', () => {
-  const now = draw();
-  assert.match(now, /not with the program that we will release\. So there is no number here yet/);
-  // Who did better at what waits for that program, in every language.
-  for (const { lang, first } of LANGUAGES) {
-    const said = JSON.stringify(first);
-    assert.doesNotMatch(said, /better|faster than every|more answers|less memory|melhor|mais respostas|menos memória|mejor|más respuestas|menos memoria/, lang);
+test('as long as the released program was not measured there is no word about speed', () => {
+  for (const t of LANGUAGES) {
+    const now = draw({ t });
+    assert.doesNotMatch(now, /id="speed"|#speed"|class="dark"|<table|undefined/, t.lang);
+    assert.ok(!now.includes(t.check), t.lang);
   }
-  assert.ok(now.includes(`${site.repo}/blob/main/docs/benchmarks/README.md`));
-  assert.doesNotMatch(now, /<table|Every system (runs|ran)|>Speed<|undefined/);
-  // Each system that was compared has its name there.
-  for (const [, name] of SYSTEMS) assert.ok(now.includes(name.replace(/ with .*/, '')), name);
 });
 
 test('the speed tables say where they come from, and do not mix websites with APIs', () => {
