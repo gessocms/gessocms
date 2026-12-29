@@ -298,8 +298,9 @@ const WAYS: &[(&str, Need)] = &[
     ("put back the style of a block", EDIT),
     ("back to live", EDIT),
     ("put back", (Permission::Publish, false)),
-    ("own facts for made-up ones", (Permission::Publish, false)),
-    ("take own facts back", (Permission::Publish, false)),
+    // The words in drafts. Those in the header and footer of a public site need an approval.
+    ("own facts for made-up ones", EDIT),
+    ("take own facts back", EDIT),
     ("title and address", EDIT),
     ("home page", (Permission::Publish, false)),
     ("search engines and sharing", EDIT),
