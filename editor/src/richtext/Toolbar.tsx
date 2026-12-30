@@ -27,17 +27,37 @@ const items = (el: HTMLElement) =>
     (b) => !(b as HTMLButtonElement).disabled && b.closest('[popover]') === el.closest('[popover]') && getComputedStyle(b).display !== 'none',
   );
 
+/** Looks at something, and gives back what is to be changed. */
+type Look = () => (() => void) | false | undefined;
+let looks = new Set<Look>();
+/**
+ * A page being translated has hundreds of these rows. To look at one after a change to another
+ * makes the browser work out the whole screen again, so all are looked at before one is changed.
+ */
+function together(look: Look) {
+  if (!looks.size)
+    queueMicrotask(() => {
+      const all = looks;
+      looks = new Set();
+      for (const change of [...all].map((one) => one())) if (change) change();
+    });
+  looks.add(look);
+  return () => void looks.delete(look);
+}
+
 /** A row of controls with one tab stop. Arrow keys move along it. */
 export function Bar({ label, class: className = '', onEscape, at, children }: { label: string; class?: string; onEscape: () => void; at?: RefObject<HTMLDivElement | null>; children: ComponentChildren }) {
   const own = useRef<HTMLDivElement>(null);
   const bar = at ?? own;
   const stop = useRef<HTMLElement | null>(null);
   // Buttons come, go and get disabled, so the one stop is chosen after every drawing.
-  useLayoutEffect(() => {
+  useLayoutEffect(() => together(() => {
     const all = items(bar.current!);
-    if (!stop.current || !all.includes(stop.current)) stop.current = all[0] ?? null;
-    for (const el of all) el.tabIndex = el === stop.current ? 0 : -1;
-  });
+    return () => {
+      if (!stop.current || !all.includes(stop.current)) stop.current = all[0] ?? null;
+      for (const el of all) el.tabIndex = el === stop.current ? 0 : -1;
+    };
+  }));
   const keydown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -174,6 +194,20 @@ type Entry = { id: string; label: string; icon: string; keys?: string; pressed?:
 const FIRST = ['strong', 'em', 'link', 'bullets', 'undo', 'redo', 'ai', 'numbers', 'expand', 'tasks', 'find', 'underline', 'strike', 'highlight', 'code'];
 const EXTRA = ['underline', 'strike', 'highlight', 'code'];
 
+const widths = new Map<Element, (width: number) => void>();
+let watch: ResizeObserver | undefined;
+/** One for all rows: with one for each, every row is drawn before the next one hears of its width. */
+function watchWidth(bar: Element, tell: (width: number) => void) {
+  watch ??= new ResizeObserver((all) => all.forEach(({ target, contentRect }) => widths.get(target)?.(Math.round(contentRect.width))));
+  widths.set(bar, tell);
+  watch.observe(bar);
+  return () => {
+    watch!.unobserve(bar);
+    widths.delete(bar);
+    if (!widths.size) watch = undefined;
+  };
+}
+
 /** How many tools have room in the row. It is measured, because their names and the width of the panel differ. */
 function useRoom(total: number, style: string, off: boolean) {
   const bar = useRef<HTMLDivElement>(null);
@@ -182,16 +216,15 @@ function useRoom(total: number, style: string, off: boolean) {
   const [found, set] = useState({ key, count: total });
   const count = found.key === key ? found.count : total;
   useLayoutEffect(() => {
-    if (off || !globalThis.ResizeObserver) return;
-    const watch = new ResizeObserver(([entry]) => measure(Math.round(entry!.contentRect.width)));
-    watch.observe(bar.current!);
-    return () => watch.disconnect();
+    if (!off && globalThis.ResizeObserver) return watchWidth(bar.current!, measure);
   }, [off]);
   useLayoutEffect(() => {
-    const { scrollWidth, clientWidth } = bar.current!;
-    const over = scrollWidth - clientWidth;
-    // No tool takes 45 pixels, so none goes that had room.
-    if (!off && count > 0 && over > 0) set({ key, count: Math.max(0, count - Math.max(1, Math.floor(over / 45))) });
+    if (off || !count) return;
+    return together(() => {
+      const over = bar.current!.scrollWidth - bar.current!.clientWidth;
+      // No tool takes 45 pixels, so none goes that had room.
+      return over > 0 && (() => set({ key, count: Math.max(0, count - Math.max(1, Math.floor(over / 45))) }));
+    });
   }, [key, count]);
   return { bar, count };
 }
