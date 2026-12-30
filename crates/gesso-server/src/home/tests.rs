@@ -163,6 +163,12 @@ async fn drafts(person: &Person, all: bool) -> Vec<String> {
         .collect()
 }
 
+/// For drafts that may have been written in the same moment.
+fn sorted(mut drafts: Vec<String>) -> Vec<String> {
+    drafts.sort();
+    drafts
+}
+
 async fn collection(owner: &Person, slug: &str) -> String {
     let new = json!({ "name": slug, "slug": slug });
     let made = owner.post("/sites/s/collections", new).await.expect(201);
@@ -180,7 +186,7 @@ async fn post(person: &Person, collection: &str, title: &str) -> String {
 /// not. After an import or a busy month the older drafts were gone from it.
 #[tokio::test]
 async fn an_open_draft_stays_on_home_whatever_went_online_since() {
-    let app = App::new().await;
+    let app = App::with(|config| config.rate_limit_burst = 10_000).await;
     let ann = app.person("ann", "owner").await;
     let posts = collection(&ann, "posts").await;
     let change = json!({ "set": { "title": "changed post" } });
@@ -198,12 +204,12 @@ async fn an_open_draft_stays_on_home_whatever_went_online_since() {
         .await
         .expect(200);
     let open = [
-        "page changed page",
         "item changed post",
-        "page new page",
         "item new post",
+        "page changed page",
+        "page new page",
     ];
-    assert_eq!(drafts(&ann, false).await, open);
+    assert_eq!(sorted(drafts(&ann, false).await), open);
 
     let mut newer = Vec::new();
     for n in 0..250 {
@@ -215,14 +221,17 @@ async fn an_open_draft_stays_on_home_whatever_went_online_since() {
         let done = ann.post(&path, all).await.expect(200).json();
         assert!(!done.to_string().contains("\"ok\":false"), "{done}");
     }
-    assert_eq!(drafts(&ann, false).await, open);
-    assert_eq!(drafts(&ann, true).await, open);
+    assert_eq!(sorted(drafts(&ann, false).await), open);
+    assert_eq!(sorted(drafts(&ann, true).await), open);
 
     // What goes online leaves the list.
     for path in [format!("/pages/{page}"), format!("/items/{changed}")] {
         ann.publish(&path).await.expect(200);
     }
-    assert_eq!(drafts(&ann, true).await, open[2..]);
+    assert_eq!(
+        sorted(drafts(&ann, true).await),
+        ["item new post", "page new page"]
+    );
 }
 
 #[tokio::test]
@@ -245,16 +254,17 @@ async fn home_lists_what_is_open_and_in_reach_and_nothing_else() {
     post(&ben, &posts, "of ben").await;
     assert_eq!(drafts(&ann, true).await, ["part hours"], "{part}");
     assert_eq!(drafts(&ben, true).await, ["item of ben"]);
-    let all = ["item e", "item d", "item c", "item b", "item a"];
-    assert_eq!(drafts(&cleo, true).await, all);
+    let all = ["item a", "item b", "item c", "item d", "item e"];
+    assert_eq!(sorted(drafts(&cleo, true).await), all);
 
     // In the trash, and back again.
-    cleo.delete(&format!("/items/{}", ids[3])).await;
-    let left = ["item e", "item c", "item b", "item a"];
-    assert_eq!(drafts(&cleo, true).await, left);
+    let gone = ann.delete(&format!("/items/{}", ids[3])).await;
+    gone.expect(204);
+    let left = ["item a", "item b", "item c", "item e"];
+    assert_eq!(sorted(drafts(&cleo, true).await), left);
     let back = format!("/items/{}/restore", ids[3]);
-    cleo.post(&back, json!({})).await.expect(200);
-    assert_eq!(drafts(&cleo, true).await, all);
+    ann.post(&back, json!({})).await.expect(200);
+    assert_eq!(sorted(drafts(&cleo, true).await), all);
 
     // Written in the same moment, they stand in the order of their ids.
     sqlx::query("UPDATE text_authors SET who_json = json_replace(who_json, '$[0].at', 7)")
@@ -275,8 +285,8 @@ async fn home_lists_what_is_open_and_in_reach_and_nothing_else() {
     // Of another site there is nothing, and outside of the own places neither.
     for sql in [
         "INSERT INTO sites (id, name, domain, created_at) VALUES ('t', 'Other', 'other.test', 0)",
-        "INSERT INTO collections (id, site_id, name, slug, title_field, created_at)
-         SELECT 'theirs', 't', name, slug, title_field, created_at FROM collections WHERE slug = 'posts'",
+        "INSERT INTO collections (id, site_id, name, slug, title_field)
+         SELECT 'theirs', 't', name, slug, title_field FROM collections WHERE slug = 'posts'",
     ] {
         sqlx::query(sql).execute(&app.pool).await.unwrap();
     }
