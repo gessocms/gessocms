@@ -10,6 +10,12 @@ not part of this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Home lists your open drafts again after more than 200 newer things of yours
+  went online, for example with an import. It opens faster too: what is online
+  already is not read for it.
+
 ## [0.1.0] - 2026-12-29
 
 The first release, and an early one. Nobody from outside has tested its security

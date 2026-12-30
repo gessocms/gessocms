@@ -46,8 +46,9 @@ macro_rules! changed_items {
     };
 }
 
-/// The ids of everything that says something else than what visitors see.
-pub(crate) const WAITING: &str = concat!(
+/// The ids of everything that says something else than what visitors see. Each
+/// of the four parts reads its rows from an index, so this costs by what waits.
+pub const WAITING: &str = concat!(
     "SELECT id FROM pages WHERE deleted_at IS NULL AND published_at IS NULL
      UNION ALL SELECT id FROM items WHERE deleted_at IS NULL AND published_at IS NULL
      UNION ALL ",

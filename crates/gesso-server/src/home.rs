@@ -15,7 +15,7 @@ use gesso_core::reach::Reach;
 use gesso_core::roles::Permission;
 use gesso_db::dashboard::Entered;
 use gesso_db::own_roles::{self, About, Within};
-use gesso_db::standing::{self, Pending, Standing, READY};
+use gesso_db::standing::{self, Pending, Standing, READY, WAITING};
 use gesso_db::targets::targets;
 use gesso_db::{change_sets, connections, translations, DbError};
 use serde::{Deserialize, Serialize};
@@ -79,7 +79,8 @@ struct Found {
     at: i64,
 }
 
-/// Pages and items of a site by a query for `target_id` and `at`.
+/// The first pages and items of a site by a query for `target_id` and `at`. What
+/// they are called is only read of those: somebody can have thousands of drafts.
 async fn find(
     conn: &mut SqliteConnection,
     from: &str,
@@ -88,14 +89,20 @@ async fn find(
     (site, person, most): (&str, &str, usize),
 ) -> Result<Vec<Found>, DbError> {
     Ok(sqlx::query_as(AssertSqlSafe(format!(
-        "WITH found AS ({from}), targets AS ({targets})
+        "WITH found AS ({from}), shown AS (
+             SELECT a.target_id, a.at FROM found a
+             WHERE (EXISTS (SELECT 1 FROM pages p WHERE p.id = a.target_id
+                            AND p.site_id = ?1 AND p.deleted_at IS NULL)
+                 OR EXISTS (SELECT 1 FROM items i JOIN collections c ON c.id = i.collection_id
+                            WHERE i.id = a.target_id AND c.site_id = ?1 AND i.deleted_at IS NULL))
+               AND {inside}
+             ORDER BY {order}, a.target_id LIMIT {most}
+         ), targets AS ({targets})
          SELECT iif(EXISTS (SELECT 1 FROM pages p WHERE p.id = t.id AND p.page_kind = 'part'),
                     'part', t.kind) AS kind, t.id, t.collection_id, t.title, a.at
-         FROM found a JOIN targets t ON t.id = a.target_id
-         WHERE t.site_id = ?1 AND t.deleted_at IS NULL AND {inside}
-         ORDER BY {order}, t.id LIMIT {most}",
-        inside = reach.targets("t.id"),
-        targets = targets("SELECT target_id FROM found")
+         FROM shown a JOIN targets t ON t.id = a.target_id ORDER BY {order}, t.id",
+        inside = reach.targets("a.target_id"),
+        targets = targets("SELECT target_id FROM shown")
     )))
     .bind(site)
     .bind(person)
@@ -119,16 +126,21 @@ async fn home(
     validate_id(&site).map_err(|_| ApiError::not_found())?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     let reach = user.0.reach();
-    // A planned draft has its changes as well, so there can be more rows than
-    // are shown. Few people have more than this at a time.
+    let most = if asked.all { MOST } else { FEW };
+    // From what waits to its authors: whatever anybody ever made has some, also
+    // when it went online long ago. What is planned stands in `next`.
     let edited = find(
         &mut conn,
-        "SELECT a.target_id, max(h.value ->> 'at') AS at FROM text_authors a, json_each(a.who_json) h
-          WHERE a.seen = 0 AND h.value ->> 'user_id' = ?2 AND h.value ->> 'past' IS NULL
-          GROUP BY a.target_id",
+        &format!(
+            "SELECT a.target_id, max(h.value ->> 'at') AS at
+             FROM ({WAITING}) w CROSS JOIN text_authors a ON a.target_id = w.id, json_each(a.who_json) h
+             WHERE a.seen = 0 AND h.value ->> 'user_id' = ?2 AND h.value ->> 'past' IS NULL
+               AND w.id NOT IN (SELECT target_id FROM schedules WHERE status = 'pending')
+             GROUP BY a.target_id"
+        ),
         "a.at DESC",
         &reach,
-        (&site, &user.0.user_id, 2 * MOST),
+        (&site, &user.0.user_id, most),
     )
     .await?;
     let due = find(
@@ -151,14 +163,11 @@ async fn home(
         out.update = news.filter(|news| news.newer.is_some());
         out.backup = crate::backup::nightly::notice(&state).await?;
     }
-    let most = if asked.all { MOST } else { FEW };
     for row in edited {
-        if out.drafts.len() == most {
-            break;
-        }
         let Some(standing) = standing::of(&mut conn, &target_of(&row.about)).await? else {
             continue;
         };
+        // Somebody may have published it a moment ago.
         let open = !standing.public || standing.pending == Pending::Changes;
         if open && standing.pending != Pending::Planned {
             out.drafts.push(work(row.about, row.at, standing));
