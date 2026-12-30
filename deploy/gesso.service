@@ -1,4 +1,4 @@
-# Gesso on a Linux server without Docker. UNTESTED: nobody has started this yet.
+# Gesso on a Linux server without Docker.
 # How to use it: https://docs.gessocms.com/run/install/#on-a-linux-server-without-docker
 #
 # The program is /usr/local/bin/gesso, the site is in /var/lib/gesso, and the

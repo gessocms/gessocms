@@ -12,7 +12,7 @@
 .bench li button[aria-current] { color: var(--ink); font-weight: var(--medium); }
 .bench-tools { display: flex; flex: none; align-items: center; gap: 2px; }
 .bench label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
-.bench input { width: 56px; height: 24px; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--paper); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; }
+.bench input { width: 56px; height: 24px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--paper); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; }
 .bench-tools > output, .bench-tools > .bench-size { min-width: 48px; text-align: center; font-variant-numeric: tabular-nums; }
 .bench hr { width: 1px; height: 16px; margin: 0 8px; border: 0; background: var(--line); }
 .canvas-edge { position: absolute; top: 50%; display: grid; place-items: center; width: 20px; height: 56px; cursor: ew-resize; touch-action: none; border-radius: 4px; translate: 0 -50%; }

@@ -442,8 +442,9 @@ export function Canvas() {
         post({ type: 'gesso:focus' });
       },
     };
+    /** Resolves once it is done. The first time its tools have to load. */
     const act = (asked: Act) =>
-      void loadAct().then(
+      loadAct().then(
         (m) => {
           setDeeds(() => m.Deeds);
           m.act(asked, port);

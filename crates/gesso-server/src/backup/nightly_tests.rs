@@ -87,7 +87,8 @@ fn files(dir: &Path) -> Vec<String> {
                 true => open.push(entry.path()),
                 false => {
                     let path = entry.path();
-                    found.push(path.strip_prefix(dir).unwrap().display().to_string());
+                    let rel = path.strip_prefix(dir).unwrap().display().to_string();
+                    found.push(rel.replace(std::path::MAIN_SEPARATOR, "/"));
                 }
             }
         }
@@ -449,6 +450,10 @@ async fn a_large_library_that_cannot_be_shared_is_not_copied_and_that_is_said() 
         assert!(mine.is_file());
     }
 
+    // Where nobody can tell how much is free, as on Windows, nothing is copied.
+    if crate::host::health::disk(dir.path()).is_none() {
+        return;
+    }
     // With room for all of it, it is complete, and nothing is copied twice.
     pause().await;
     let made = make_with(config, Some(size), apart).await.unwrap();

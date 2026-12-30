@@ -725,11 +725,11 @@
   ],
   "Home.new": [
     "New {c}",
-    "Novo: {c}"
+    "Criar {c}"
   ],
   "Home.new_2": [
     "New",
-    "Novo"
+    "Criar"
   ],
   "Home.new_collection": [
     "New content type",
@@ -873,7 +873,7 @@
   ],
   "ItemEditor.new": [
     "New {one}",
-    "Novo: {one}"
+    "Criar {one}"
   ],
   "ItemEditor.next": [
     "Next: {title}",
@@ -1081,7 +1081,7 @@
   ],
   "ItemList.new": [
     "New {one}",
-    "Novo: {one}"
+    "Criar {one}"
   ],
   "ItemList.no_here": [
     "No {one} here.",
@@ -2279,7 +2279,7 @@
   ],
   "commands.create_add_write": [
     "create add write {name}",
-    "criar adicionar escrever {name}"
+    "novo nova adicionar escrever {name}"
   ],
   "commands.design_fonts": [
     "design theme themes appearance look brand colors buttons icon favicon dark mode night light block styles classes text sizes spacing",
@@ -2323,7 +2323,7 @@
   ],
   "commands.new": [
     "New {one}",
-    "Novo: {one}"
+    "Criar {one}"
   ],
   "commands.new_page": [
     "New page",

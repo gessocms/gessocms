@@ -21,6 +21,8 @@ export interface Hit {
   inTitle: boolean;
   path?: string;
   standing?: Standing;
+  /** What its language is called, on a site with several. */
+  language?: string;
 }
 export interface Answer {
   hits: Hit[];
@@ -44,12 +46,12 @@ const KIND: Record<Exclude<Hit['kind'], 'item'>, string> = {
 };
 
 export function hitCommand(hit: Hit): Command {
-  const { kind, id, at, standing } = hit;
+  const { kind, id, at, standing, language } = hit;
   const state = standing ? [stateLine(standing), ...besideIt(standing)] : [];
   const params = new URLSearchParams({ page: id, ...(at && { block: at }) });
   return {
     id: `${kind}:${id}`, kind: 'found', name: hit.title,
-    collection: hit.collectionId, note: [...(kind === 'item' ? [] : [KIND[kind]]), ...state].join(' · '),
+    collection: hit.collectionId, note: [...(kind === 'item' ? [] : [KIND[kind]]), ...(language ? [language] : []), ...state].join(' · '),
     around: hit.inTitle ? undefined : [hit.before, hit.found, hit.after],
     ...(kind === 'item' ? { url: itemUrl(id) + (at ? '&field=' + encodeURIComponent(at) : '') }
     : kind === 'menu' ? { url: tabUrl('Navigation') + (id === 'footer' ? '&at=footer' : id === 'button' ? '&at=header' : '') }

@@ -160,6 +160,15 @@ fn set_mode(path: &Path, mode: u32) -> io::Result<()> {
     Ok(())
 }
 
+/// Open a finished file to flush it to disk. Windows flushes only what is open
+/// for writing, and elsewhere a file may not allow that.
+pub fn open_to_sync(path: &Path) -> io::Result<File> {
+    OpenOptions::new()
+        .read(true)
+        .write(cfg!(windows))
+        .open(path)
+}
+
 /// Flush a directory entry (a rename, a new file) to disk. Windows cannot
 /// open directories for this and does not need it.
 pub fn sync_dir(dir: &Path) -> io::Result<()> {
@@ -214,6 +223,16 @@ mod tests {
         assert_eq!(stamp(0), "19700101-000000");
         assert_eq!(stamp(1_797_934_502_123), "20261222-101502");
         assert_eq!(readable_time(1_797_934_502_123), "2026-12-22 10:15 UTC");
+    }
+
+    #[test]
+    fn a_finished_file_is_flushed_by_its_name_and_stays_as_it_is() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("done");
+        fs::write(&path, "all of it").unwrap();
+        open_to_sync(&path).unwrap().sync_all().unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"all of it");
+        sync_dir(tmp.path()).unwrap();
     }
 
     #[cfg(unix)]

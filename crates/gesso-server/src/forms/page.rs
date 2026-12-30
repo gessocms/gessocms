@@ -14,9 +14,9 @@ use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use gesso_core::content::Site;
 use gesso_render::{
-    fill_slot, home_words, own_page, render_page_with, speaks, words, ExtensionRuntime, HeadAssets,
-    PageMeta, RenderError, RenderOptions, RenderPage, RenderSite, SitePolicy, SiteShell, SiteTheme,
-    Words,
+    escape, fill_slot, home_words, own_page, render_page_with, speaks, words, ExtensionRuntime,
+    HeadAssets, PageMeta, RenderError, RenderOptions, RenderPage, RenderSite, SitePolicy,
+    SiteShell, SiteTheme, Words,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -360,13 +360,4 @@ fn write_field(
         );
     }
     out.push_str("</div>");
-}
-
-fn escape(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&#39;")
 }
