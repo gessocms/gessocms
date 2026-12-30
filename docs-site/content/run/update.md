@@ -120,6 +120,10 @@ On a site made before 28 December 2026 nothing changes by itself. Each page, pos
 - **Phone numbers, mail addresses and the name of the site in their own order** on pages that are read from right to left.
 - **No summary above a post that only repeats its beginning.** Imports made such summaries for posts that had none. Lists still show them.
 
+## The picture in the browser tab
+
+On a site made with 0.1.0 or older whose picture for the tab is 960 pixels wide or more, every page changes once at the update: it names a smaller copy of that picture. The next deploy to another host sends these pages once. The picture stays at its address, so a page that a browser or a proxy still keeps from before goes on to work.
+
 ## Text that follows the browser
 
 People who need larger letters can set that in their browser. On a new site all text follows: sizes, starters and ready-made sections are measured from the size that the reader chose. Whoever did not choose one sees the same pages as before.

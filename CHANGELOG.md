@@ -10,6 +10,11 @@ not part of this file.
 
 ## [Unreleased]
 
+### Changed
+
+- Pages name a small copy of the picture for the browser tab when the chosen one is
+  960 pixels wide or more. Every page of such a site changes once at the update.
+
 ## [0.1.0] - 2026-12-29
 
 The first release, and an early one. Nobody from outside has tested its security
