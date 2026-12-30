@@ -363,16 +363,21 @@ async fn a_part_of_the_redirects_does_not_look_up_where_all_of_them_lead() {
     for sql in [
         "INSERT INTO sites (id, domain, name, created_at) VALUES ('other', 'other.test', 'O', 0)",
         "INSERT INTO redirects (id, site_id, source, target_kind, target_id, created_at)
-         SELECT r.id || 'x' || n.i, 'other', r.source || 'x' || n.i, r.target_kind, r.target_id, 1
-         FROM redirects r, (SELECT 1 AS i UNION SELECT 2 UNION SELECT 3) n",
+         SELECT 'zz' || id, 'other', source, target_kind, target_id, 1 FROM redirects LIMIT 21",
     ] {
         sqlx::query(sql).execute(&large.posts.pool).await.unwrap();
     }
-    let beside = steps(&large, part).await;
+    let beside: Job = |conn, _| {
+        Box::pin(async move {
+            let (part, total) = redirects::part_of_site_in(conn, "other", "", 21).await?;
+            assert_eq!((part.len(), total), (21, 21));
+            Ok(())
+        })
+    };
+    let beside = steps(&large, beside).await;
     assert!(
-        beside < cost[1] + cost[1] / 5 + 20,
-        "{} became {beside}",
-        cost[1]
+        beside < cost[0],
+        "{beside} for a small site beside a large one"
     );
 }
 
