@@ -567,13 +567,14 @@ fn exchange(_a: &Path, _b: &Path) -> Result<bool, PublishError> {
     Ok(false)
 }
 
+/// Above this many files one filesystem-wide flush is cheaper.
+#[cfg(target_os = "linux")]
+pub(crate) const FSYNC_EACH: usize = 64;
+
 /// Flush a finished staging folder to disk, so a power cut after the swap
 /// cannot leave empty files behind. One flush for the whole batch: a full
 /// device flush per file is what used to make large sites take minutes.
 pub(crate) fn sync(staging: &Path, written: &[PathBuf]) -> Result<(), PublishError> {
-    /// Above this many files one filesystem-wide flush is cheaper.
-    #[cfg(target_os = "linux")]
-    const FSYNC_EACH: usize = 64;
     #[cfg(target_os = "linux")]
     if written.len() > FSYNC_EACH {
         match rustix::fs::syncfs(fs::File::open(staging)?) {
@@ -582,13 +583,18 @@ pub(crate) fn sync(staging: &Path, written: &[PathBuf]) -> Result<(), PublishErr
             Err(e) => return Err(std::io::Error::from(e).into()),
         }
     }
+    Ok(sync_each(staging, written)?)
+}
+
+/// [`sync`] that asks for every one of `written`, so that each can say what went
+/// wrong, on any file system.
+pub(crate) fn sync_each(staging: &Path, written: &[PathBuf]) -> std::io::Result<()> {
     for done in super::parallel(written, |path| flush(&datadir::open_to_sync(path)?)) {
         done?;
     }
     // On macOS `fsync` only reaches the drive's cache; this last full flush
     // makes everything handed over above durable too.
-    datadir::sync_dir(staging)?;
-    Ok(())
+    datadir::sync_dir(staging)
 }
 
 #[cfg(unix)]

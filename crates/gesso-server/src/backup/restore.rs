@@ -12,7 +12,8 @@
 //! 2. Unpack and check the whole archive in a private folder next to the live
 //!    files, open the database inside it, and end every sign-in it holds.
 //!    Nothing live is touched yet.
-//! 3. Write a journal that names every move, and flush it.
+//! 3. Flush all of it to the drive, see [`flush_all`]. Then write a journal that
+//!    names every move, and flush that.
 //! 4. Move the old files aside and the new ones in. Each move is one rename.
 //! 5. Remove the journal.
 //!
@@ -23,6 +24,7 @@
 use super::{unpack_problem, BackupError, Room, DB_NAME, MANIFEST_NAME, MEDIA_PREFIX};
 use crate::config::{Config, Secret};
 use crate::datadir::{self, LockError};
+use crate::publish::out_dir;
 use crate::secretbox::KEY_FILE;
 use crate::startup::plain;
 use serde::{Deserialize, Serialize};
@@ -32,6 +34,8 @@ use std::path::{Path, PathBuf};
 
 pub(crate) const JOURNAL: &str = ".gesso-restore.json";
 const INCOMING: &str = "incoming";
+/// In what is said when the disk does not take what was unpacked.
+pub(crate) const NOT_WRITTEN: &str = "could not be written to the disk";
 pub(crate) const PREVIOUS_PREFIX: &str = "pre-restore-";
 const SQLITE_MAGIC: &[u8] = b"SQLite format 3\0";
 
@@ -101,6 +105,28 @@ pub struct Media {
 /// Asked once, after the archive is known to be good and before anything
 /// live is touched. `true` goes ahead.
 type Confirm<'a> = &'a mut dyn FnMut(&Restored) -> Result<bool, BackupError>;
+
+/// Puts these files and folders on the drive, all of them on the disk of the
+/// folder. It is [`flush_all`], or what a test has in its place.
+type Flush<'a> = &'a dyn Fn(&Folder, &[PathBuf]) -> io::Result<()>;
+
+/// A folder that files are about to be written to. Linux tells whoever has it
+/// open which writes failed since then, also when another program was told already.
+pub(crate) struct Folder {
+    path: PathBuf,
+    #[cfg(target_os = "linux")]
+    handle: File,
+}
+
+impl Folder {
+    fn open(path: &Path) -> io::Result<Self> {
+        Ok(Self {
+            path: path.to_path_buf(),
+            #[cfg(target_os = "linux")]
+            handle: File::open(path)?,
+        })
+    }
+}
 
 /// `gesso restore`: check, confirm, install, and say what happened.
 pub async fn run_cli(config: &Config, args: RestoreArgs) -> Result<(), Box<dyn std::error::Error>> {
@@ -288,7 +314,7 @@ async fn locked(
     })?;
     finish_interrupted(dest)?;
     let staged = stage(dest, archive, kind, None).await?;
-    let done = put(dest, shown, database, staged, confirm).await?;
+    let done = put(dest, shown, database, staged, confirm, &flush_all).await?;
     Ok(done.map(|(done, _)| done))
 }
 
@@ -303,6 +329,10 @@ pub(crate) struct Staged {
     /// Pictures and files that belong to it and are missing or damaged, by
     /// their path in the library.
     pub lost: Vec<String>,
+    /// Its pictures and files are on the drive already. Nothing changes them
+    /// once they are unpacked.
+    media_flushed: bool,
+    folder: Folder,
     cleanup: Cleanup,
 }
 
@@ -328,6 +358,7 @@ async fn stage(
     fs::create_dir(&incoming)?;
     datadir::restrict_dir(&incoming)?;
     let cleanup = Cleanup(vec![incoming.clone()]);
+    let folder = Folder::open(&incoming)?;
 
     let mut lost = Vec::new();
     let mut with_media = kind == Kind::Archive;
@@ -367,6 +398,8 @@ async fn stage(
         created_at,
         media,
         lost,
+        media_flushed: false,
+        folder,
         cleanup,
     })
 }
@@ -385,18 +418,26 @@ fn drop_damaged_key(key: &Path) -> io::Result<()> {
 /// [`stage`] for a server that arrives at a new place, which only takes whole
 /// archives.
 pub(crate) async fn arrive(config: &Config, archive: &Path) -> Result<Staged, BackupError> {
+    arrive_with(config, archive, &flush_all).await
+}
+
+async fn arrive_with(
+    config: &Config,
+    archive: &Path,
+    flush: Flush<'_>,
+) -> Result<Staged, BackupError> {
     if Kind::of(archive)? != Kind::Archive {
         return Err(message(
             "this is a copy of a database, not a backup. Choose the .tar.gz file",
         ));
     }
-    stage(
-        &super::resolve_dest(&config.data_dir)?,
-        archive,
-        Kind::Archive,
-        config.host.storage_limit(),
-    )
-    .await
+    let dest = super::resolve_dest(&config.data_dir)?;
+    let limit = config.host.storage_limit();
+    let mut staged = stage(&dest, archive, Kind::Archive, limit).await?;
+    // Now, while the site still answers: [`install`] runs after it has stopped.
+    sync_tree(&dest, &staged.folder, true, flush)?;
+    staged.media_flushed = true;
+    Ok(staged)
 }
 
 /// What was put in place, and how to take it back.
@@ -503,7 +544,8 @@ pub(crate) async fn install(config: &Config, staged: Staged) -> Result<Installed
         .file()
         .ok_or_else(|| message("restore needs a SQLite file (not an in-memory database)"))?;
     let mut always = |_: &Restored| Ok(true);
-    let done = put(&dest, &config.data_dir, &database, staged, &mut always).await?;
+    let shown = &config.data_dir;
+    let done = put(&dest, shown, &database, staged, &mut always, &flush_all).await?;
     let (_, journal) = done.ok_or_else(|| message("nothing was restored"))?;
     Ok(Installed { dest, journal })
 }
@@ -514,12 +556,15 @@ async fn put(
     database: &Path,
     staged: Staged,
     confirm: Confirm<'_>,
+    flush: Flush<'_>,
 ) -> Result<Option<(Restored, Journal)>, BackupError> {
     let Staged {
         dir: incoming,
         created_at,
         media,
         lost,
+        media_flushed,
+        folder,
         mut cleanup,
     } = staged;
     if database.is_file() && gesso_db::open::in_use(database).await {
@@ -553,7 +598,9 @@ async fn put(
         }
     }
 
-    sync_tree(&incoming)?;
+    // From the journal on, the next start relies on every one of these files.
+    sync_elsewhere(dest, &journal, flush)?;
+    sync_tree(dest, &folder, !media_flushed, flush)?;
     write_journal(dest, &journal)?;
     let mut moved = Vec::new();
     if let Err(e) = carry_out(dest, &journal, &mut moved, &mut || Ok(())) {
@@ -878,15 +925,101 @@ fn measure(dir: &Path) -> Result<Media, BackupError> {
     Ok(media)
 }
 
-/// Files were flushed as they were unpacked; flush the folders that name them.
-fn sync_tree(dir: &Path) -> io::Result<()> {
+/// Flush everything in `incoming`, and the name it has in `dest`. Without `media`,
+/// its pictures and files are left out.
+fn sync_tree(
+    dest: &Path,
+    incoming: &Folder,
+    media: bool,
+    flush: Flush<'_>,
+) -> Result<(), BackupError> {
+    let mut all = Vec::new();
+    let skip = (!media).then(|| incoming.path.join(MEDIA_PREFIX));
+    list_tree(&incoming.path, skip.as_deref(), &mut all)?;
+    // Windows cannot open folders for this and does not need it.
+    if cfg!(unix) {
+        all.push(dest.to_path_buf());
+    }
+    flush(incoming, &all).map_err(not_flushed)
+}
+
+/// The same for a database that is not in `dest`, on its own disk: the copy of
+/// it that waits beside the one in use, and its name there.
+fn sync_elsewhere(dest: &Path, journal: &Journal, flush: Flush<'_>) -> Result<(), BackupError> {
+    let copies = journal.items.iter().map(|item| &item.incoming);
+    for copy in copies.filter(|copy| !dest.join(copy).starts_with(dest)) {
+        let folder = Folder::open(copy.parent().unwrap_or(dest))?;
+        let mut all = vec![copy.clone()];
+        if cfg!(unix) {
+            all.push(folder.path.clone());
+        }
+        flush(&folder, &all).map_err(not_flushed)?;
+    }
+    Ok(())
+}
+
+fn not_flushed(e: io::Error) -> BackupError {
+    match e.kind() {
+        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => unpack_problem(e.into()),
+        _ => message(format!(
+            "the unpacked backup {NOT_WRITTEN}: {}. Nothing was changed",
+            plain(&e)
+        )),
+    }
+}
+
+fn list_tree(dir: &Path, skip: Option<&Path>, all: &mut Vec<PathBuf>) -> io::Result<()> {
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
-        if entry.file_type()?.is_dir() {
-            sync_tree(&entry.path())?;
+        let path = entry.path();
+        if !entry.file_type()?.is_dir() {
+            all.push(path);
+        } else if skip != Some(path.as_path()) {
+            list_tree(&path, skip, all)?;
         }
     }
-    datadir::sync_dir(dir)
+    if cfg!(unix) {
+        all.push(dir.to_path_buf());
+    }
+    Ok(())
+}
+
+/// Together where the system can do that: waiting for the drive after each file
+/// is what used to make a large library take minutes.
+fn flush_all(folder: &Folder, all: &[PathBuf]) -> io::Result<()> {
+    #[cfg(target_os = "linux")]
+    if all.len() > out_dir::FSYNC_EACH && can_flush_at_once(folder)? {
+        match rustix::fs::syncfs(&folder.handle) {
+            Err(rustix::io::Errno::NOSYS) => {}
+            done => return Ok(done?),
+        }
+    }
+    out_dir::sync_each(&folder.path, all)
+}
+
+/// Whether one flush of the whole file system of `folder` is as good as one of
+/// each file.
+#[cfg(target_os = "linux")]
+fn can_flush_at_once(folder: &Folder) -> io::Result<bool> {
+    let kind = rustix::fs::fstatfs(&folder.handle)?.f_type;
+    let version = fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
+    // The number has 32 bits, and a sign on some systems.
+    Ok(says_what_failed(kind as u32, &version))
+}
+
+/// Only file systems that are known to reach the drive with it, and to say when a
+/// file could not be written. One of a program (FUSE) can answer that all is well
+/// without a flush, and one in layers (overlayfs) keeps a failed write below it to
+/// itself. Before Linux 5.8 none of them says it.
+#[cfg(any(target_os = "linux", test))]
+fn says_what_failed(kind: u32, version: &str) -> bool {
+    const EXT4: u32 = 0xEF53;
+    const XFS: u32 = 0x5846_5342;
+    const BTRFS: u32 = 0x9123_683E;
+    let mut parts = version.split(|c: char| !c.is_ascii_digit());
+    let mut next = || parts.next().and_then(|n| n.parse().ok()).unwrap_or(0);
+    let version: (u32, u32) = (next(), next());
+    [EXT4, XFS, BTRFS].contains(&kind) && version >= (5, 8)
 }
 
 #[cfg(test)]

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'preact/hooks';
-import { Button, Select } from '../ui/controls';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { Button, Input, Select } from '../ui/controls';
 import { Skeleton } from '../ui/kit';
 import { LoadError, startAgain } from '../ui/loaded';
 
@@ -7,8 +7,10 @@ import type { Node } from '../state/types';
 import './seo.css';
 import { t } from '../words';
 
-type Page = { id: string; slug: string; title: string };
-type Batch = { pages: Page[]; next_after: string | null };
+/** `double`: another page has the same title. */
+type Page = { id: string; slug: string; title: string; double: boolean };
+/** `pages` is empty on a site with too many for a list, and `mend` has the first of `mend_count`. */
+type Review = { count: number; pages: Page[]; mend: Page[]; mend_count: number; page: Page | null };
 type Content = { headings: number; missingAlt: number };
 type Check = { label: string; passed: boolean; detail: string };
 
@@ -25,11 +27,9 @@ function readContent(root: Node): Content {
   return content;
 }
 
-export function buildChecks(page: Page, pages: Page[], { headings, missingAlt }: Content): Check[] {
+export function buildChecks(page: Page, { headings, missingAlt }: Content): Check[] {
   const title = page.title.trim();
-  const duplicate = pages.some(
-    (other) => other.id !== page.id && other.title.trim().toLocaleLowerCase() === title.toLocaleLowerCase(),
-  );
+  const duplicate = page.double;
   return [
     {
       label: t('pages.Seo.page_title'),
@@ -92,41 +92,58 @@ function Settings({ id, writer, onSaved }: { id: string; writer: boolean; onSave
 }
 
 export function Seo({ siteId, writer }: { siteId: string; writer: boolean }) {
-  const [pages, setPages] = useState<Page[] | null>(null);
-  const [id, choose] = useState('');
+  const [review, setReview] = useState<Review | null>(null);
+  const [page, choose] = useState<Page | null>(null);
+  const [many, setMany] = useState(false);
+  const [query, setQuery] = useState('');
+  const [found, find] = useState<{ q: string; pages: Page[] | null; more?: boolean }>();
+  const search = useRef<HTMLInputElement>(null);
   const [content, setContent] = useState<Content>();
   const [listError, setListError] = useState(false);
   const [contentError, setContentError] = useState(false);
   const [revision, setRevision] = useState(0);
+  const id = page?.id ?? '';
+  const q = query.trim();
+  const ask = async <T,>(more: Record<string, string>, signal: AbortSignal): Promise<T> => {
+    const response = await fetch(`/api/editor/sites/${encodeURIComponent(siteId)}/seo?${new URLSearchParams({ review: 'true', ...more })}`, { signal });
+    if (!response.ok) throw Error();
+    return response.json();
+  };
 
   useEffect(() => {
     const controller = new AbortController();
-    setPages(null);
+    setReview(null);
     setListError(false);
-    void (async () => {
-      try {
-        let after: string | undefined;
-        const all: Page[] = [];
-        do {
-          const query = after ? '?after=' + encodeURIComponent(after) : '';
-          const response = await fetch(`/api/editor/sites/${encodeURIComponent(siteId)}/seo${query}`, {
-            signal: controller.signal,
-          });
-          if (!response.ok) throw Error();
-          const batch: Batch = await response.json();
-          all.push(...batch.pages);
-          after = batch.next_after ?? undefined;
-        } while (after);
-        if (!controller.signal.aborted) {
-          setPages(all);
-          choose((current) => (all.some((page) => page.id === current) ? current : ''));
-        }
-      } catch {
+    ask<Review>({ page: id }, controller.signal).then(
+      (next) => {
+        setReview(next);
+        setMany(next.count > next.pages.length);
+        // Somebody may have picked another page meanwhile.
+        choose((now) => ((now?.id ?? '') === id ? next.page : now));
+      },
+      () => {
         if (!controller.signal.aborted) setListError(true);
-      }
-    })();
+      },
+    );
     return () => controller.abort();
   }, [siteId, revision]);
+
+  useEffect(() => {
+    if (!many || !q) return find(undefined);
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      ask<{ pages: Page[]; more: boolean }>({ q }, controller.signal).then(
+        (answer) => find({ q, ...answer }),
+        () => {
+          if (!controller.signal.aborted) find({ q, pages: null });
+        },
+      );
+    }, 150);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [siteId, many, q, revision]);
 
   useEffect(() => {
     setContent(undefined);
@@ -152,21 +169,15 @@ export function Seo({ siteId, writer }: { siteId: string; writer: boolean }) {
     setContentError(false);
     setRevision((current) => current + 1);
   };
-  const page = pages?.find((entry) => entry.id === id);
-  const checks = page && pages && content ? buildChecks(page, pages, content) : [];
-  const counts = new Map<string, number>();
-  for (const p of pages ?? []) {
-    const key = p.title.trim().toLowerCase();
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-  const flagged = pages?.filter(
-    (p) =>
-      !p.title.trim() ||
-      p.title.trim().length > 60 ||
-      (counts.get(p.title.trim().toLowerCase()) ?? 0) > 1 ||
-      p.slug.length > 75 ||
-      p.slug.includes('_'),
-  );
+  const pick = (next: Page | null) => {
+    setContent(undefined);
+    setContentError(false);
+    choose(next);
+    setQuery('');
+    if (many) search.current?.focus();
+  };
+  const checks = page && review && content ? buildChecks(page, content) : [];
+  const named = (one: Page) => `${one.title || t('pages.Seo.untitled_page')} · /${one.slug}`;
   const passed = checks.filter((check) => check.passed).length;
 
   return (
@@ -174,51 +185,62 @@ export function Seo({ siteId, writer }: { siteId: string; writer: boolean }) {
       <p>{t('pages.Seo.review_titles_urls_headings_and')}</p>
       {listError ? (
         <LoadError retry={recheck}>{t('pages.Seo.couldnt_load_page_data')}</LoadError>
-      ) : pages === null && !id ? (
+      ) : !review && !id ? (
         <Skeleton label={t('pages.Seo.loading_pages')} />
-      ) : pages?.length === 0 ? (
+      ) : review?.count === 0 ? (
         <p>{t('pages.Seo.no_pages_yet_create_a')}</p>
       ) : (
         <div class="seo-panel">
           <div class="seo-toolbar">
             <label>
               {t('pages.Seo.inspect_page')}
-              <Select
-                value={id}
-                disabled={!pages}
-                onChange={(event) => {
-                  setContent(undefined);
-                  setContentError(false);
-                  choose(event.currentTarget.value);
-                }}
-              >
-                <option value="">{t('pages.Seo.choose_a_page')}</option>
-                {!pages && <option value={id}>{t('pages.Seo.refreshing_page_list')}</option>}
-                {pages?.map((entry) => (
-                  <option key={entry.id} value={entry.id}>
-                    {entry.title || t('pages.Seo.untitled_page')} · /{entry.slug}
-                  </option>
-                ))}
-              </Select>
+              {many ? (
+                <Input ref={search} type="search" value={query} placeholder={t('pages.Seo.type_part_of_a_title')} onInput={(event) => setQuery(event.currentTarget.value)} />
+              ) : (
+                <Select value={id} disabled={!review} onChange={(event) => pick(review!.pages.find((entry) => entry.id === event.currentTarget.value) ?? null)}>
+                  <option value="">{t('pages.Seo.choose_a_page')}</option>
+                  {!review && <option value={id}>{t('pages.Seo.refreshing_page_list')}</option>}
+                  {review?.pages.map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {named(entry)}
+                    </option>
+                  ))}
+                </Select>
+              )}
             </label>
             {id && (
-              <Button onClick={recheck} disabled={!pages || (!content && !contentError)}>
+              <Button onClick={recheck} disabled={!review || (!content && !contentError)}>
                 {t('pages.Seo.recheck_page')}
               </Button>
             )}
           </div>
+          {many && q && !found && <Skeleton label={t('pages.Seo.loading_pages')} />}
+          {found && (
+            <div class="seo-empty">
+              {found.pages?.map((p) => (
+                <Button key={p.id} onClick={() => pick(p)}>
+                  {named(p)}
+                </Button>
+              ))}
+              {!found.pages && <LoadError retry={recheck}>{t('pages.Seo.couldnt_load_page_data')}</LoadError>}
+              {found.more && <p role="status">{t('pages.Seo.there_are_more_pages_keep')}</p>}
+              {found.pages?.length === 0 && <p role="status">{t('richtext.LinkPicker.nothing_matches', { q: found.q })}</p>}
+            </div>
+          )}
+          {many && page && <strong>{named(page)}</strong>}
           {id && <Settings id={id} writer={writer} onSaved={recheck} />}
           {!id ? (
             <div class="seo-empty">
               <p>{t('pages.Seo.choose_a_page_to_check')}</p>
-              {flagged && flagged.length > 0 ? (
+              {review && review.mend_count > 0 ? (
                 <>
                   <h3>{t('pages.Seo.titles_and_urls_to_review')}</h3>
-                  {flagged.map((p) => (
-                    <Button key={p.id} onClick={() => choose(p.id)}>
+                  {review.mend.map((p) => (
+                    <Button key={p.id} onClick={() => pick(p)}>
                       {p.title || t('pages.Seo.untitled')} · /{p.slug}
                     </Button>
                   ))}
+                  {review.mend_count > review.mend.length && <p>{t('pages.Seo.the_first_of', { shown: review.mend.length, count: review.mend_count })}</p>}
                 </>
               ) : (
                 <p>{t('pages.Seo.no_title_or_url_issues')}</p>

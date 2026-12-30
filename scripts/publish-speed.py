@@ -6,7 +6,8 @@
 
 A blog from the starter, filled through the importer. Then what an editor does on an
 ordinary day: a new post, a correction of it, a correction of another of the newest,
-an old post, and taking one offline. At last the menu, which is on every page, and a
+an old post, a picture that gets another description in the library, and taking a post
+offline. At last the menu, which is on every page, and a
 correction while those pages are made again. "Online" is when a visitor gets the change on
 the page itself, the front page, the list and the feed. "Done" is when no work is
 left. Files are compared by what is in them, since a deploy sends those that differ.
@@ -18,7 +19,7 @@ import footprint
 from footprint import API, Client, Run, Watch, free_port
 
 STEPS = ('new post', 'correct it', 'correct another of the newest', 'change an old post',
-         'take it offline', 'the next new post', 'change the menu of every page', 'correct a post meanwhile')
+         'describe a picture', 'take it offline', 'the next new post', 'change the menu of every page', 'correct a post meanwhile')
 
 
 def contents(folder):
@@ -57,6 +58,17 @@ class Speed(Run):
                 {'op': 'insert', 'parent': home, 'index': 0, 'node': {'id': '01J00000000000000000000VSE', 'kind': 'search'}}]})
             self.owner.call('POST', f'{API}/pages/{home}/publish')
             self.settle()
+
+    def show_a_picture(self):
+        """A post with a picture of the library."""
+        picture = self.owner.upload(f'{API}/media', 'loaf.jpg', footprint.photo(400, 300))
+        self.picture = picture.get('media', picture)['id']
+        made = self.owner.call('POST', f'{API}/collections/{self.posts}/items', {
+            'data': {'title': 'A loaf', 'summary': 'About bread.', 'body': '<p>Look.</p>', 'cover': self.picture}})
+        made = made.get('item', made)
+        self.owner.call('POST', f"{API}/items/{made['id']}/publish")
+        self.settle()
+        self.pictured = f"/blog/{made['slug']}/"
 
     def _online(self, places, began):
         """Seconds until each place says what it should, asked as visitors do."""
@@ -125,6 +137,9 @@ class Speed(Run):
         old = self.old[turn % len(self.old)]
         rename(old['id'], f'Old one {turn}')
         self.step('change an old post', publish(old['id']), {f"/blog/{old['slug']}/": says(f'Old one {turn}')})
+        # The server publishes that by itself: the file is in use.
+        self.step('describe a picture', lambda: owner.call('PATCH', f'{API}/media/{self.picture}', {'alt': f'Loaf number {turn}'}),
+                  {self.pictured: says(f'alt="Loaf number {turn}"')})
         gone = {path: silent(f'Better bread {turn}') for path in lists}
         gone[at] = lambda status, _: status == 404
         self.step('take it offline', lambda: owner.call('POST', f'{API}/items/{first}/unpublish'), gone)
@@ -146,8 +161,9 @@ class Speed(Run):
         self.dice = random.Random(1)
         try:
             self.prepare()
+            self.show_a_picture()
             ask = '/api/v1/collections/posts/items?limit=6&sort='
-            self.newest = self.owner.call('GET', ask + '-publishedAt')['data'][1:]
+            self.newest = self.owner.call('GET', ask + '-publishedAt')['data'][2:]
             self.old = self.owner.call('GET', ask + 'publishedAt')['data'][1:]
             for turn in range(rounds):
                 self.day(turn)
