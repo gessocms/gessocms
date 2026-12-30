@@ -2,7 +2,7 @@
 // `sent` is only shown once data/showcase.json has a website in it.
 export default {
   en: {
-    name: 'Showcase', title: 'Finished websites to look around in. Gesso.',
+    name: 'Showcase', line: 'Websites made with Gesso', title: 'Finished websites to look around in. Gesso.',
     description: 'Six example websites made with Gesso: a shop, a restaurant, a portfolio, a blog, a club and an event. Open them, and start your own from any of them.',
     headline: 'Look around in {a finished website.}',
     lead: 'We made these examples ourselves, from the starting points that come with Gesso. Their names, texts and prices are made up.',
@@ -28,7 +28,7 @@ export default {
     ],
   },
   'pt-BR': {
-    name: 'Vitrine', title: 'Sites prontos para você explorar. Gesso.',
+    name: 'Vitrine', line: 'Sites feitos com o Gesso', title: 'Sites prontos para você explorar. Gesso.',
     description: 'Seis sites de exemplo feitos com o Gesso: uma loja, um restaurante, um portfólio, um blog, um clube e um evento. Abra, e comece o seu a partir de qualquer um.',
     headline: 'Explore {um site pronto.}',
     lead: 'Nós mesmos fizemos estes exemplos, com os pontos de partida que vêm com o Gesso. Os nomes, textos e preços são inventados. Os textos estão em inglês.',
@@ -54,7 +54,7 @@ export default {
     ],
   },
   es: {
-    name: 'Galería', title: 'Sitios terminados para recorrer. Gesso.',
+    name: 'Galería', line: 'Sitios hechos con Gesso', title: 'Sitios terminados para recorrer. Gesso.',
     description: 'Seis sitios de ejemplo hechos con Gesso: una tienda, un restaurante, un portafolio, un blog, un club y un evento. Ábrelos, y empieza el tuyo a partir de cualquiera.',
     headline: 'Recorre {un sitio terminado.}',
     lead: 'Hicimos estos ejemplos nosotros, con los puntos de partida que vienen con Gesso. Los nombres, textos y precios son inventados. Los textos están en inglés.',

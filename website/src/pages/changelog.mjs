@@ -20,7 +20,7 @@ export const main = ({ site, t, w }, versions = VERSIONS) => {
     id: `v${version.replaceAll('.', '-')}`, headline: `Gesso ${version}`, lead: `<time datetime="${date}">${day(t, date)}</time>`, more: [`${file}#${place(version, date)}`, w.whole],
   }, w.versions[version] ? rows(w.versions[version].map((one) => row(one, update))) : `<p>${w.short}</p>`)).join('\n  ')}
   ${part({ id: 'numbers', headline: w.numbers, lead: w.numbersLead }, rows([...w.kinds, w.updating, row(w.hear, `${update}#hear-of-a-new-version`)]))}
-  ${next({ ...w.end, buttons: [[address(t, 'roadmap'), w.onward], [`${t.path}#install`, site.install ? t.installGesso : t.build]] })}`;
+  ${next({ ...w.end, buttons: [[address(t, 'features'), w.onward], [`${t.path}#install`, site.install ? t.installGesso : t.build]] })}`;
 };
 
 export default { id: 'changelog', words, main: (d) => main(d) };

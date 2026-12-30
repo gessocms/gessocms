@@ -1,8 +1,8 @@
 // The words of /enterprise, in every language. {Words in braces} stay on one line, and [words in brackets] are a link.
 export default {
   en: {
-    name: 'Enterprise', title: 'For companies with rules of their own. Gesso.',
-    description: 'Sign-in with your company accounts, approval by a second person, a log of who did what, and a server of your own. With help from the people who build Gesso.',
+    name: 'Enterprise', line: 'Company sign-in, approval, your own server', title: 'For companies with rules of their own. Gesso.',
+    description: 'Sign-in with your company accounts, approval by a second person, a log of who did what, and a server of your own. With our help, if you want it.',
     headline: 'Your company decides {what goes online.}',
     lead: 'For companies that have rules: who gets in, who may put something online, and where the program runs. It does not matter whether you have one website or many.',
     note: 'Many locations? [See Franchise.]',
@@ -46,12 +46,12 @@ export default {
       ['Whom it contacts', 'Nobody, unless you set something up or ask for it. [The whole list]'],
       ['Open source', 'Your people can read, build and test all of it. The license is the AGPL-3.0. [The source code]'],
     ],
-    plan: { headline: 'Run it yourself, {or with us}', lead: 'On your own server Gesso is free, with everything on this page. In the plan, the people who build Gesso help you: with setting it up, with updates, and when you have a question.' },
+    plan: { headline: 'Run it yourself, {or with us}', lead: 'On your own server Gesso is free, with everything on this page. In the plan, we help you set it up and update it, and we answer your questions. AI helps us answer fast, and a person takes over whenever you ask.' },
     allPlans: 'All plans side by side',
   },
   'pt-BR': {
-    name: 'Empresas', title: 'Para empresas com regras próprias. Gesso.',
-    description: 'Entrada com as contas da empresa, aprovação por uma segunda pessoa, um registro de quem fez o quê, e um servidor só seu. Com a ajuda de quem constrói o Gesso.',
+    name: 'Empresas', line: 'Contas da empresa, aprovação, servidor próprio', title: 'Para empresas com regras próprias. Gesso.',
+    description: 'Entrada com as contas da empresa, aprovação por uma segunda pessoa, um registro de quem fez o quê, e um servidor só seu. Com a nossa ajuda, se você quiser.',
     headline: 'Sua empresa decide {o que entra no ar.}',
     lead: 'Para empresas que têm regras: quem entra, quem pode colocar algo no ar, e onde o programa roda. Tanto faz se você tem um site ou muitos.',
     note: 'Muitas unidades? [Veja Franquias.]',
@@ -95,12 +95,12 @@ export default {
       ['Com quem ele fala', 'Com ninguém, a não ser que você configure ou peça algo. [A lista inteira]'],
       ['Código aberto', 'Sua equipe pode ler, compilar e testar tudo. A licença é a AGPL-3.0. [O código-fonte]'],
     ],
-    plan: { headline: 'Por conta própria, {ou conosco}', lead: 'No seu servidor o Gesso é grátis, com tudo o que está nesta página. No plano, quem constrói o Gesso ajuda você: a configurar, a atualizar, e quando tiver uma pergunta.' },
+    plan: { headline: 'Por conta própria, {ou conosco}', lead: 'No seu servidor o Gesso é grátis, com tudo o que está nesta página. No plano, ajudamos você a configurar e a atualizar, e respondemos às suas perguntas. A IA nos ajuda a responder rápido, e uma pessoa assume sempre que você pedir.' },
     allPlans: 'Todos os planos lado a lado',
   },
   es: {
-    name: 'Empresas', title: 'Para empresas con reglas propias. Gesso.',
-    description: 'Entrada con las cuentas de la empresa, aprobación por una segunda persona, un registro de quién hizo qué, y un servidor solo tuyo. Con ayuda de quienes construyen Gesso.',
+    name: 'Empresas', line: 'Cuentas de empresa, aprobación, servidor propio', title: 'Para empresas con reglas propias. Gesso.',
+    description: 'Entrada con las cuentas de la empresa, aprobación por una segunda persona, un registro de quién hizo qué, y un servidor solo tuyo. Con nuestra ayuda, si la quieres.',
     headline: 'Tu empresa decide {qué se publica.}',
     lead: 'Para empresas que tienen reglas: quién entra, quién puede publicar algo, y dónde funciona el programa. Da igual si tienes un sitio o muchos.',
     note: '¿Muchas sedes? [Mira Franquicias.]',
@@ -144,7 +144,7 @@ export default {
       ['Con quién se comunica', 'Con nadie, a no ser que configures o pidas algo. [La lista entera]'],
       ['Código abierto', 'Tu equipo puede leer, compilar y probar todo. La licencia es la AGPL-3.0. [El código fuente]'],
     ],
-    plan: { headline: 'Por tu cuenta, {o con nosotros}', lead: 'En tu servidor Gesso es gratis, con todo lo que hay en esta página. En el plan te ayudan quienes construyen Gesso: a configurarlo, a actualizarlo, y cuando tengas una pregunta.' },
+    plan: { headline: 'Por tu cuenta, {o con nosotros}', lead: 'En tu servidor Gesso es gratis, con todo lo que hay en esta página. En el plan te ayudamos a configurarlo y a actualizarlo, y respondemos a tus preguntas. La IA nos ayuda a responder rápido, y una persona se hace cargo siempre que lo pidas.' },
     allPlans: 'Todos los planes lado a lado',
   },
 };

@@ -1,7 +1,7 @@
 // The words of /migrate, in every language. {Words in braces} stay on one line, and [words in brackets] are a link.
 export default {
   en: {
-    name: 'Migrate', title: 'Move your website to Gesso',
+    name: 'Migrate', line: 'Bring your pages, posts and pictures', title: 'Move your website to Gesso',
     description: 'Move from WordPress, Ghost, Webflow, Drupal, Contentful and others: what comes along, what stays behind, and how to undo the whole import.',
     headline: 'Bring your old site {with you.}',
     lead: 'Gesso shows what will be moved before anything happens. If you don’t like the result, undo the whole import.',
@@ -67,7 +67,7 @@ export default {
     end: 'Do it yourself, {or let us}', endLead: 'Moving is free when you do it yourself. If you choose Gesso Cloud, we can do it for you.', prices: 'See the prices',
   },
   'pt-BR': {
-    name: 'Migrar', title: 'Traga o seu site para o Gesso',
+    name: 'Migrar', line: 'Traga suas páginas, posts e imagens', title: 'Traga o seu site para o Gesso',
     description: 'Mude do WordPress, Ghost, Webflow, Drupal, Contentful e outros: o que vem junto, o que fica para trás e como reverter a importação inteira.',
     headline: 'Traga o seu {site antigo.}',
     lead: 'O Gesso mostra o que virá antes que algo aconteça. Se não gostar do resultado, desfaça a importação inteira.',
@@ -133,7 +133,7 @@ export default {
     end: 'Faça você mesmo, {ou deixe conosco}', endLead: 'A mudança é grátis quando você mesmo a faz. Se escolher o Gesso Cloud, podemos fazê-la por você.', prices: 'Ver os preços',
   },
   es: {
-    name: 'Migrar', title: 'Trae tu sitio web a Gesso',
+    name: 'Migrar', line: 'Trae tus páginas, entradas e imágenes', title: 'Trae tu sitio web a Gesso',
     description: 'Múdate desde WordPress, Ghost, Webflow, Drupal, Contentful y otros: qué viene contigo, qué se queda atrás y cómo revertir la importación entera.',
     headline: 'Trae tu {sitio anterior.}',
     lead: 'Gesso muestra lo que vendrá antes de que pase nada. Si no te gusta el resultado, deshaz la importación entera.',

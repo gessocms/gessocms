@@ -9,8 +9,8 @@ export default {
     which: { headline: 'Which one {is for you?}', lead: 'Think of three things: who looks after the server, how many websites you have, and who has to agree before something goes online.' },
     fits: [
       'You, or somebody you know, can look after a small server. Or Gesso stays on your computer, and a web host gets the finished pages.',
-      'You have one website, a few people write, and nobody wants to look after a server.',
-      'More people write, and one of them checks before something goes online. Or you have a few shops, each with a page of its own.',
+      'You have one website, a few people write, and nobody wants to look after a server. [Gesso for small businesses]',
+      'More people write, and one of them checks before something goes online. Or you have a few shops, each with a page of its own. [Gesso for teams]',
       'You look after the websites of clients. [Gesso for agencies]',
       'You have many locations and one brand. [Gesso for franchises]',
       'Your company has rules for servers and for signing in, with one website or with many. [Gesso for companies]',
@@ -36,7 +36,7 @@ export default {
       ['I have a website already.', 'You can bring it from WordPress, Ghost, Webflow and others, and see what will be moved before anything happens. [How to bring it]'],
       ['Does AI cost extra?', 'Not with us. You use an access key from a provider such as OpenAI or Anthropic, and the provider charges you for what you use. [How AI helps]'],
     ],
-    next: { headline: 'Not sure {which one?}', lead: 'Write to us what you have and what you need. A person answers.' },
+    next: { headline: 'Not sure {which one?}', lead: 'Write to us what you have and what you need. AI helps us answer fast, and a person takes over whenever you ask.' },
   },
   'pt-BR': {
     name: 'Preços', title: 'Preços: grátis no seu servidor, ou cuidado por nós. Gesso.',
@@ -46,8 +46,8 @@ export default {
     which: { headline: 'Qual é {o seu?}', lead: 'Pense em três coisas: quem cuida do servidor, quantos sites você tem, e quem precisa concordar antes que algo entre no ar.' },
     fits: [
       'Você, ou alguém que você conhece, sabe cuidar de um servidor pequeno. Ou o Gesso fica no seu computador, e uma hospedagem recebe as páginas prontas.',
-      'Você tem um site, poucas pessoas escrevem, e ninguém quer cuidar de um servidor.',
-      'Mais pessoas escrevem, e uma delas confere antes que algo entre no ar. Ou você tem algumas lojas, cada uma com a sua página.',
+      'Você tem um site, poucas pessoas escrevem, e ninguém quer cuidar de um servidor. [Gesso para pequenos negócios]',
+      'Mais pessoas escrevem, e uma delas confere antes que algo entre no ar. Ou você tem algumas lojas, cada uma com a sua página. [Gesso para equipes]',
       'Você cuida dos sites de clientes. [Gesso para agências]',
       'Você tem muitas unidades e uma marca. [Gesso para franquias]',
       'A sua empresa tem regras para servidores e para o acesso, com um site ou com muitos. [Gesso para empresas]',
@@ -73,7 +73,7 @@ export default {
       ['Já tenho um site.', 'Você pode trazê-lo do WordPress, Ghost, Webflow e de outros, e ver o que virá antes que algo aconteça. [Como trazer]'],
       ['A IA custa à parte?', 'Não conosco. Você usa uma chave de acesso de um provedor como a OpenAI ou a Anthropic, e o provedor cobra de você o que você usar. [Como a IA ajuda]'],
     ],
-    next: { headline: 'Não sabe {qual escolher?}', lead: 'Escreva o que você tem e do que precisa. Uma pessoa responde.' },
+    next: { headline: 'Não sabe {qual escolher?}', lead: 'Escreva o que você tem e do que precisa. A IA nos ajuda a responder rápido, e uma pessoa assume sempre que você pedir.' },
   },
   es: {
     name: 'Precios', title: 'Precios: gratis en tu servidor, o a nuestro cargo. Gesso.',
@@ -83,8 +83,8 @@ export default {
     which: { headline: '¿Cuál es {para ti?}', lead: 'Piensa en tres cosas: quién se ocupa del servidor, cuántos sitios tienes, y quién tiene que estar de acuerdo antes de que algo se publique.' },
     fits: [
       'Tú, o alguien que conoces, sabe ocuparse de un servidor pequeño. O Gesso se queda en tu equipo, y un alojamiento recibe las páginas terminadas.',
-      'Tienes un sitio, escriben pocas personas, y nadie quiere ocuparse de un servidor.',
-      'Escriben más personas, y una de ellas revisa antes de que algo se publique. O tienes unas cuantas tiendas, cada una con su página.',
+      'Tienes un sitio, escriben pocas personas, y nadie quiere ocuparse de un servidor. [Gesso para pequeños negocios]',
+      'Escriben más personas, y una de ellas revisa antes de que algo se publique. O tienes unas cuantas tiendas, cada una con su página. [Gesso para equipos]',
       'Te ocupas de los sitios de clientes. [Gesso para agencias]',
       'Tienes muchas sedes y una marca. [Gesso para franquicias]',
       'Tu empresa tiene reglas para los servidores y para el inicio de sesión, con un sitio o con muchos. [Gesso para empresas]',
@@ -110,6 +110,6 @@ export default {
       ['Ya tengo un sitio.', 'Puedes traerlo de WordPress, Ghost, Webflow y otros, y ver lo que vendrá antes de que pase nada. [Cómo traerlo]'],
       ['¿La IA cuesta aparte?', 'Con nosotros no. Usas una clave de acceso de un proveedor como OpenAI o Anthropic, y el proveedor te cobra lo que uses. [Cómo ayuda la IA]'],
     ],
-    next: { headline: '¿No sabes {cuál elegir?}', lead: 'Escríbenos qué tienes y qué necesitas. Responde una persona.' },
+    next: { headline: '¿No sabes {cuál elegir?}', lead: 'Escríbenos qué tienes y qué necesitas. La IA nos ayuda a responder rápido, y una persona se hace cargo siempre que lo pidas.' },
   },
 };

@@ -2,7 +2,7 @@
 // The numbers of the table are in src/pages/benchmarks.mjs. `work` has the names of its rows, in the same order.
 export default {
   en: {
-    name: 'Benchmarks', title: 'How fast Gesso is, and where others are ahead. Gesso.',
+    name: 'Benchmarks', line: 'How fast it is, and how we measured it', title: 'How fast Gesso is, and where others are ahead. Gesso.',
     description: 'How we measure Gesso, what came out, and where other programs are ahead of it. The scripts are public, so you can repeat everything yourself.',
     headline: 'Do not just take {our word for it}', lead: 'We measure Gesso, publish the scripts, and write down where others are ahead.',
     repeat: 'Repeat it yourself', all: 'All numbers',
@@ -42,10 +42,10 @@ export default {
     docker: 'With Docker, best on Linux',
     need: 'You need four processor cores, 8 GB of memory and Node 22. The third command only tries the setup. The last one measures all systems, takes about six hours, and wants the place of Chromium on your computer.',
     end: { headline: 'You know one of them {better than we do?}', lead: 'Then correct how we set it up. We have repaired such mistakes before, also when that made the others look better.' },
-    write: 'Tell us on GitHub', onward: 'What we work on next',
+    write: 'Tell us on GitHub', onward: 'What each version brings',
   },
   'pt-BR': {
-    name: 'Medições', title: 'A velocidade do Gesso, e onde outros estão à frente. Gesso.',
+    name: 'Medições', line: 'A velocidade, e como a medimos', title: 'A velocidade do Gesso, e onde outros estão à frente. Gesso.',
     description: 'Como medimos o Gesso, o que deu, e onde outros programas estão à frente. Os scripts são públicos, e você pode repetir tudo por conta própria.',
     headline: 'Não acredite {só em nós}', lead: 'Medimos o Gesso, publicamos os scripts e escrevemos onde outros estão à frente.',
     repeat: 'Repita você mesmo', all: 'Todos os números, em inglês',
@@ -85,10 +85,10 @@ export default {
     docker: 'Com Docker, de preferência no Linux',
     need: 'Você precisa de quatro núcleos de processador, 8 GB de memória e Node 22. O terceiro comando só testa a configuração. O último mede todos os sistemas, leva cerca de seis horas e pede o caminho do Chromium no seu computador.',
     end: { headline: 'Você conhece um deles {melhor que nós?}', lead: 'Então corrija a nossa configuração. Já consertamos erros assim, também quando os outros ficaram melhores com isso.' },
-    write: 'Escrever no GitHub', onward: 'No que trabalhamos agora',
+    write: 'Escrever no GitHub', onward: 'O que cada versão traz',
   },
   es: {
-    name: 'Mediciones', title: 'Lo rápido que es Gesso, y dónde otros van por delante. Gesso.',
+    name: 'Mediciones', line: 'La velocidad, y cómo la medimos', title: 'Lo rápido que es Gesso, y dónde otros van por delante. Gesso.',
     description: 'Cómo medimos Gesso, qué salió, y dónde otros programas van por delante. Los scripts son públicos, y puedes repetirlo todo por tu cuenta.',
     headline: 'No nos creas {sin comprobarlo}', lead: 'Medimos Gesso, publicamos los scripts y escribimos dónde otros van por delante.',
     repeat: 'Repítelo tú', all: 'Todos los números, en inglés',
@@ -128,6 +128,6 @@ export default {
     docker: 'Con Docker, mejor en Linux',
     need: 'Necesitas cuatro núcleos de procesador, 8 GB de memoria y Node 22. La tercera orden solo prueba la configuración. La última mide todos los sistemas, tarda unas seis horas y pide la ruta de Chromium en tu equipo.',
     end: { headline: '¿Conoces uno de ellos {mejor que nosotros?}', lead: 'Entonces corrige cómo lo configuramos. Ya hemos arreglado errores así, también cuando los demás salieron mejor.' },
-    write: 'Escribir en GitHub', onward: 'En qué trabajamos ahora',
+    write: 'Escribir en GitHub', onward: 'Qué trae cada versión',
   },
 };

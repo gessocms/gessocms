@@ -1,7 +1,7 @@
 // The words of /security, in every language. {Words in braces} stay on one line, and [words in brackets] are a link.
 export default {
   en: {
-    name: 'Security', title: 'How Gesso protects your website',
+    name: 'Security', line: 'How your website and data are protected', title: 'How Gesso protects your website',
     description: 'What protects the website, the accounts and the content, what you have to do yourself, and how to report a security problem in private.',
     headline: 'What protects {your website.}',
     lead: 'Visitors get finished files, and the editor is for your team. Here is what Gesso does by itself, and what is left for you.',
@@ -84,7 +84,7 @@ export default {
     end: 'Read it {in full}', endLead: 'The docs say how each part works, and have a checklist for before others can reach your Gesso.', policy: 'The security policy',
   },
   'pt-BR': {
-    name: 'Segurança', title: 'Como o Gesso protege o seu site',
+    name: 'Segurança', line: 'Como o seu site e seus dados são protegidos', title: 'Como o Gesso protege o seu site',
     description: 'O que protege o site, as contas e o conteúdo, o que você mesmo precisa fazer, e como relatar um problema de segurança em particular.',
     headline: 'O que protege {o seu site.}',
     lead: 'Os visitantes recebem arquivos prontos, e o editor é só da sua equipe. Aqui está o que o Gesso faz sozinho, e o que fica com você.',
@@ -167,7 +167,7 @@ export default {
     end: 'Leia {por inteiro}', endLead: 'A documentação, em inglês, diz como cada parte funciona e tem uma lista do que conferir antes que outros possam chegar ao seu Gesso.', policy: 'A política de segurança',
   },
   es: {
-    name: 'Seguridad', title: 'Cómo protege Gesso tu sitio web',
+    name: 'Seguridad', line: 'Cómo se protegen tu sitio y tus datos', title: 'Cómo protege Gesso tu sitio web',
     description: 'Qué protege el sitio, las cuentas y el contenido, qué tienes que hacer tú, y cómo informar en privado de un problema de seguridad.',
     headline: 'Lo que protege {tu sitio.}',
     lead: 'Los visitantes reciben archivos terminados, y el editor es solo para tu equipo. Aquí está lo que Gesso hace solo, y lo que te queda a ti.',
