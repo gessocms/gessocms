@@ -136,6 +136,12 @@ impl Switch {
         self.host.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// As if the file had just been read.
+    #[cfg(test)]
+    pub(crate) fn set_host(&self, flags: Flags) {
+        *self.host() = (Some(Instant::now()), flags);
+    }
+
     /// Whoever runs the server has it closed to changes, not the owners.
     pub(crate) fn held_by_host(&self) -> bool {
         self.now().host.read_only

@@ -93,8 +93,12 @@ impl Heads {
         if heads.len() >= MOST {
             heads.clear();
         }
+        // A copy: the value as it came keeps all that was read with it.
+        let Ok(host) = HeaderValue::from_bytes(host.as_bytes()) else {
+            return headers;
+        };
         heads.push(Head {
-            host: host.clone(),
+            host,
             coding,
             status,
             info: info.clone(),
@@ -143,7 +147,7 @@ pub(crate) fn answer<B>(
             let meta = fs::symlink_metadata(file).ok().filter(|m| m.is_file())?;
             let stamp = Stamp::of(&meta);
             let held = cache.held.get(file, stamp, asked);
-            held.or_else(|| serve::read_again(cache, file, stamp, asked))
+            held.or_else(|| serve::read_again(cache, (&state.public_dir, file), stamp, asked))
         })
     })?;
     if !known.is_led_to(written) {
@@ -198,6 +202,19 @@ pub(crate) fn answer<B>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_head_that_is_kept_does_not_hold_what_was_read_with_its_name() {
+        let read = axum::body::Bytes::from(b"north.studio and all that came with it".to_vec());
+        let host = HeaderValue::from_maybe_shared(read.slice(..12)).unwrap();
+        let heads = Heads::default();
+        for _ in 0..2 {
+            heads.get((&host, None, StatusCode::OK), &None, HeaderMap::new);
+        }
+        assert_eq!(heads.0.lock().unwrap().len(), 1);
+        drop(host);
+        assert!(read.is_unique());
+    }
 
     #[test]
     fn only_an_address_that_reads_like_its_folder_is_taken() {

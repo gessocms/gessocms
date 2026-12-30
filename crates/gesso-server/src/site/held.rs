@@ -84,6 +84,11 @@ impl Held {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    #[cfg(test)]
+    pub fn forget(&self) {
+        *self.halves() = Halves::default();
+    }
+
     /// Whether something is held for `path`, as it is now or was.
     pub fn has(&self, path: &Path) -> bool {
         let halves = self.halves();

@@ -1,6 +1,6 @@
 //! Sending one published file: coding, entity tag, caching, and byte ranges.
 
-use super::at_once;
+use super::at_once::AtOnce;
 use super::held::{self, Held};
 use super::info::{self, Info};
 use super::quick::{self, Written};
@@ -41,6 +41,7 @@ pub(crate) struct Cache {
     info: Mutex<Option<HeldInfo>>,
     pub(super) held: Held,
     pub(super) heads: super::quick::Heads,
+    pub(super) at_once: AtOnce,
     pub(crate) names: super::names::Names,
     /// A copy of the demo has one visitor, and hundreds of them share the memory.
     for_one: bool,
@@ -131,7 +132,7 @@ impl Cache {
     pub(super) fn may_have(&self, path: &Path, written: Written) -> bool {
         let led = |(_, known): &(Stamp, Arc<Known>)| known.is_led_to(written);
         let led = self.files().get(path).is_some_and(led);
-        led && (at_once::CAN || self.held.has(path))
+        led && (self.at_once.can() || self.held.has(path))
     }
 
     fn known(&self, path: &Path, file: &File, stamp: Stamp) -> std::io::Result<Arc<Known>> {
@@ -139,12 +140,21 @@ impl Cache {
             return Ok(known);
         }
         let known = Arc::new(Known::read(path, file)?);
+        self.remember(path, stamp, &known);
+        Ok(known)
+    }
+
+    fn remember(&self, path: &Path, stamp: Stamp, known: &Arc<Known>) {
         let mut files = self.files();
         if files.len() >= MAX_KNOWN {
             files.clear();
         }
         files.insert(path.to_owned(), (stamp, known.clone()));
-        Ok(known)
+    }
+
+    #[cfg(test)]
+    pub(super) fn forget_known(&self) {
+        self.files().clear();
     }
 }
 
@@ -281,6 +291,11 @@ pub(super) async fn send(
     let written = found.written;
     if let Some((known, coding, body)) = cache.held.get(&found.path, found.stamp, headers) {
         known.note(written);
+        // It outlives what is known about files when that got too much, and
+        // `quick` looks for it there.
+        if cache.known_already(&found.path, found.stamp).is_none() {
+            cache.remember(&found.path, found.stamp, &known);
+        }
         let at = (root.as_path(), found.path.as_path(), editor);
         let info = cache.info(root);
         let (mut res, etag) = head(info.as_deref(), at, headers, (&known, coding), missing);
@@ -320,18 +335,21 @@ pub(super) async fn send(
 }
 
 /// The page at `path`, which looked like `stamp` a moment ago and is read again,
-/// if that takes no waiting. See [`at_once`].
+/// if that takes no waiting. See [`super::at_once`].
 pub(super) fn read_again(
     cache: &Arc<Cache>,
-    path: &Path,
+    (root, path): (&Path, &Path),
     stamp: Stamp,
     asked: &HeaderMap,
 ) -> Option<Page> {
     let known = cache.known_already(path, stamp)?;
     let coding = negotiate(asked, &known.codings);
     let (bytes, _) = match coding {
-        Some(coding) => at_once::read(&beside(path, coding))?,
-        None => at_once::read(path).filter(|(_, read)| *read == stamp)?,
+        Some(coding) => cache.at_once.read(root, &beside(path, coding))?,
+        None => cache
+            .at_once
+            .read(root, path)
+            .filter(|(_, read)| *read == stamp)?,
     };
     // A publish in between may have put a copy of the new page beside the old
     // one. The folder still showing the old one says it did not.

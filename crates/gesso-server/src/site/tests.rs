@@ -1054,6 +1054,69 @@ async fn whatever_is_not_a_plain_visit_goes_through_the_router() {
     assert!(env.quickly(&whole).await.is_none());
 }
 
+/// While nothing may change, or the site is replaced, the router decides about each
+/// visit. It sends the page as before.
+#[tokio::test]
+async fn a_switch_that_is_on_leaves_every_visit_to_the_router() {
+    use crate::host::switch::{Flags, Stopped};
+    let env = env().await;
+    let ask = || async {
+        let reply = env.get("/").await;
+        (reply.status.as_u16(), env.quick())
+    };
+    ask().await;
+    assert_eq!(ask().await, (200, 1));
+    for read_only in [true, false] {
+        let switch = json!({"readOnly": read_only, "offline": false, "message": ""});
+        env.api(Role::Owner, Method::PUT, "/switch", switch).await;
+        assert_eq!(ask().await, (200, usize::from(!read_only)));
+    }
+    let last = gesso_db::begin_immediate(&env.state.pool).await.unwrap();
+    let stopped = Stopped::after(&env.state, last).await.unwrap();
+    assert_eq!(ask().await, (200, 0));
+    drop(stopped);
+    assert_eq!(ask().await, (200, 1));
+    // Whoever runs the server has switches of its own, in a file.
+    for (offline, seen) in [(false, (200, 0)), (true, (503, 0))] {
+        env.state.switch.set_host(Flags {
+            read_only: !offline,
+            offline,
+            message: String::new(),
+        });
+        assert_eq!(ask().await, seen);
+    }
+    env.state.switch.set_host(Flags::default());
+    assert_eq!(ask().await, (200, 1));
+}
+
+/// After many other files, what is known about files is forgotten. What is held
+/// stays, and has to find its way back.
+#[tokio::test]
+async fn a_page_in_memory_stays_on_the_quick_way_after_many_others() {
+    let env = env().await;
+    env.get("/").await;
+    env.quick();
+    env.state.site_cache.forget_known();
+    env.get("/").await;
+    env.quick();
+    env.get("/").await;
+    assert_eq!(env.quick(), 1);
+}
+
+/// Where a file cannot be read at once, only what is held is looked for.
+#[tokio::test]
+async fn a_page_that_cannot_be_read_at_once_costs_no_second_look() {
+    let env = env().await;
+    let cache = &env.state.site_cache;
+    let page = env.state.public_dir.join("index.html");
+    env.get("/").await;
+    assert!(cache.may_have(&page, quick::Written::Slash));
+    cache.at_once.give_up();
+    assert!(cache.may_have(&page, quick::Written::Slash));
+    cache.held.forget();
+    assert!(!cache.may_have(&page, quick::Written::Slash));
+}
+
 /// The quick way asks the folder as well, each time.
 #[tokio::test]
 async fn a_change_shows_at_the_next_visit_on_the_quick_way_too() {
