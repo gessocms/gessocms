@@ -69,7 +69,7 @@ const cards = ({ t, picture }) => `<section class="wrap cards">
   </section>`;
 
 /** Sites that scripts/examples.mjs made from the starters. They open as they were published. */
-const finished = ({ site, t, examples, picture }) => `<section class="wrap" id="examples">
+export const finished = ({ site, t, examples, picture }) => `<section class="wrap" id="examples">
     <div class="beside">
       <h2>${keep(t.finished)}</h2>
       <div><p>${t.finishedLead}</p>${link(docs(site, 'run/first-site'), t.finishedHow, ' class="more"')}</div>

@@ -25,8 +25,8 @@ export const address = (t, id = '') => t.path + id;
 /** Where the page stands in each language, for search engines and for whoever changes it. */
 const others = (site, id) => [...LANGUAGES.map((t) => [t.lang, address(t, id)]), ['x-default', address(LANGUAGES[0], id)]].map(([lang, path]) => `<link rel="alternate" hreflang="${lang}" href="${site.url}${path}">`).join('\n');
 
-/** `id` is the name of the page, '' the start page. Without one it is the page for a wrong address, which search engines leave out. */
-export function head({ site, t, title, description, id, hash, style }) {
+/** `id` is the name of the page, '' the start page. Without one it is the page for a wrong address, which search engines leave out. `script` is one that only this page has: src/<script>.ts. */
+export function head({ site, t, title, description, id, hash, style, script }) {
   const path = id === undefined ? '' : address(t, id);
   return `<!doctype html>
 <html lang="${t.lang}">
@@ -56,7 +56,7 @@ ${others(site, id)}
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preload" href="/geist.woff2" as="font" type="font/woff2" crossorigin>
 <style>${style}</style>
-<script type="module" src="/${hash('page.js')}"></script>
+<script type="module" src="/${hash('page.js')}"></script>${script ? `\n<script type="module" src="/${hash(`${script}.js`)}"></script>` : ''}
 </head>
 <body>
 <a class="skip" href="#content">${t.skip}</a>`;
@@ -152,7 +152,7 @@ ${lead ? `    <p>${lead}</p>\n` : ''}    <p class="buttons">${buttons.map(([href
 /** A page below the start page: one of src/pages. */
 export const page = (one, { t = LANGUAGES[0], ...more }) => {
   const w = one.words[t.lang], d = { ...more, t, w, id: one.id };
-  return `${head({ ...d, title: w.title, description: w.description })}
+  return `${head({ ...d, title: w.title, description: w.description, script: one.script })}
 ${top(d)}
 <main id="content" class="below">
   ${one.main(d)}

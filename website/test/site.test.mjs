@@ -136,6 +136,19 @@ test('what does not exist yet is not named', () => {
   assert.doesNotMatch(later, /comes next|[Nn]o release|from source/);
 });
 
+test('the playground has its small shop, and leads to the demo first once there is one', () => {
+  const one = PAGES.find(({ id }) => id === 'playground'), first = /class="button">([^<]*)<|class="button small publish"/;
+  for (const t of LANGUAGES) {
+    const now = draw({ t, demo: null }, undefined, one), later = draw({ t, demo: 'https://demo.example/' }, undefined, one), { open, hour } = one.words[t.lang];
+    assert.ok(!now.includes(open) && !now.includes(hour) && first.exec(now)[0].includes('publish'), t.lang);
+    assert.ok(later.includes(`<a href="https://demo.example/" class="button">${open}</a>`) && later.includes(hour), t.lang);
+    assert.equal(first.exec(later)[1], open, t.lang);
+    for (const html of [now, later]) assert.match(html, /<div class="model"[^]*src="\/playground\.js"|src="\/playground\.js"[^]*<div class="model"/, t.lang);
+  }
+  // No other page loads its script.
+  for (const [path, html] of finished) assert.equal(html.includes('/assets/playground-'), path.endsWith('/playground'), path);
+});
+
 test('the prices are the same in every language, and lead to somebody who answers', () => {
   const numbers = (one) => JSON.stringify([one.plans, one.cloudMore]).match(/\d[\d.,]*/g).map((text) => text.replace(/\D/g, ''));
   for (const t of LANGUAGES) {

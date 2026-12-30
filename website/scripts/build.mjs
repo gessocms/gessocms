@@ -24,7 +24,7 @@ mkdirSync(out + 'assets', { recursive: true });
 const named = {};
 let style = '';
 const { outputFiles } = await build({
-  absWorkingDir: at('.'), entryPoints: ['src/page.ts', 'src/style.css'], bundle: true, minify: true, splitting: true, format: 'esm',
+  absWorkingDir: at('.'), entryPoints: ['src/page.ts', ...PAGES.flatMap(({ script }) => script ? [`src/${script}.ts`] : []), 'src/style.css'], bundle: true, minify: true, splitting: true, format: 'esm',
   target: ['chrome123', 'firefox120', 'safari17.5'], external: ['/geist.woff2'], outdir: out + 'assets', entryNames: '[name]-[hash]', chunkNames: '[name]-[hash]', write: false,
 });
 for (const file of outputFiles) {

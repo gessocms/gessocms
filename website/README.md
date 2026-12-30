@@ -1,6 +1,6 @@
 # website
 
-The website at [gessocms.com](https://gessocms.com): one page of plain HTML and CSS, in English, Portuguese (`/pt-br/`) and Spanish (`/es/`). The files here load nothing from another host. Cloudflare adds one script to the pages that it sends, which counts visits without cookies (**Web Analytics**). The only script of our own (`src/page.ts`) moves the brush, copies the commands, closes the menu on a phone and lets the keyboard scroll what is too wide.
+The website at [gessocms.com](https://gessocms.com): one page of plain HTML and CSS, in English, Portuguese (`/pt-br/`) and Spanish (`/es/`). The files here load nothing from another host. Cloudflare adds one script to the pages that it sends, which counts visits without cookies (**Web Analytics**). The script of every page (`src/page.ts`) moves the brush, copies the commands, closes the menu on a phone and lets the keyboard scroll what is too wide. A page that needs one of its own names it as `script`, as `src/pages/playground.mjs` does with `src/playground.ts`, and only that page loads it.
 
 | | |
 | --- | --- |
