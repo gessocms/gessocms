@@ -62,11 +62,13 @@ thread_local! {
     // tests run in parallel. Const-initialized: touching them never allocates.
     static T_CURRENT: std::cell::Cell<isize> = const { std::cell::Cell::new(0) };
     static T_PEAK: std::cell::Cell<isize> = const { std::cell::Cell::new(0) };
+    static T_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 fn grow(by: usize) {
     let now = CURRENT.fetch_add(by, SeqCst) + by;
     PEAK.fetch_max(now, SeqCst);
+    let _ = T_CALLS.try_with(|c| c.set(c.get() + 1));
     let _ = T_CURRENT.try_with(|c| {
         let now = c.get() + by as isize;
         c.set(now);
@@ -130,6 +132,11 @@ pub(crate) fn start_peak() -> usize {
 
 pub(crate) fn peak_since(base: usize) -> usize {
     PEAK.load(SeqCst).saturating_sub(base)
+}
+
+/// How often this thread has asked for memory so far.
+pub(crate) fn thread_calls() -> usize {
+    T_CALLS.with(std::cell::Cell::get)
 }
 
 /// Like [`peak_of`], but counts only this thread's allocations, so it is

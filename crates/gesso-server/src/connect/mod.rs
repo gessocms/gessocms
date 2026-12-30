@@ -101,7 +101,7 @@ async fn read(State(state): State<AppState>, req: Request) -> Response {
         .and_then(|accept| accept.to_str().ok())
         .is_some_and(|accept| accept.contains("text/event-stream"));
     if !stream {
-        let page = crate::site::fallback(State(state), req).await;
+        let page = crate::site::page_instead(&state, req).await;
         if page.status() != StatusCode::NOT_FOUND {
             return page;
         }
