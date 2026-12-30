@@ -30,14 +30,14 @@ use gesso_db::translations::{self, Twins};
 use gesso_db::{bindings, items, parts, DbError};
 use gesso_render::{
     page_links, sanitize_rich_text, At, Bound, CollectionItem, Crumb, Current, Drawing, FileAsset,
-    Gaps, ImageAsset, PageLinks, RenderNode, RenderNodeKind, RenderPage, Resolver, Special, Tongue,
-    View,
+    Gaps, ImageAsset, PageLinks, Partly, Question, RenderNode, RenderNodeKind, RenderPage,
+    Resolver, Special, Tongue, View,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sqlx::SqliteConnection;
-use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::sync::{Arc, Mutex};
 
 /// It only reads, also with POST, so whoever may look at drafts may ask.
 pub(crate) fn router() -> Router<AppState> {
@@ -335,6 +335,22 @@ async fn find_way(
 /// drafts while it has none.
 type Read<'s> = (&'s Shape, Vec<PublishedItem>);
 
+/// Whether every item is looked at to answer this. By date an index has them.
+fn goes_through(shape: &Shape, question: &Question) -> bool {
+    let read = &question.read;
+    let sort = match read.list.sort.is_empty() {
+        true => &shape.collection.settings.sort,
+        false => &read.list.sort,
+    };
+    let by_date = match sort.as_slice() {
+        [] => true,
+        [key] => key.field == "$published_at",
+        _ => false,
+    };
+    let ends = read.list.filter.is_empty() || read.enough().is_some();
+    read.collection == shape.collection.slug && !(by_date && ends)
+}
+
 /// The collections that some trees read.
 struct Shelf<'s> {
     items: Vec<Read<'s>>,
@@ -391,7 +407,13 @@ impl<'s> Shelf<'s> {
             skip: 0,
             most: 1,
         };
-        let mut stock = Stock::new(Version::Live);
+        let mut stock = Stock {
+            version: Version::Live,
+            own: Vec::new(),
+            asked: HashSet::new(),
+            known: Partly::default(),
+            counted: Mutex::default(),
+        };
         let mut read = Vec::new();
         let mut drafts = Vec::new();
         for shape in schema {
@@ -490,11 +512,31 @@ impl<'s> Shelf<'s> {
     async fn read(
         &mut self,
         library: &Library,
-        missing: Gaps,
+        mut missing: Gaps,
         current: Option<Current<'_>>,
         media: &Later,
     ) -> Result<(), ApiError> {
         let mut ids = missing.items;
+        // What several lists would go through is read once.
+        for (shape, items) in &mut self.items {
+            let through = |question: &&Question| goes_through(shape, question);
+            if missing.lists.iter().filter(through).count() < 2 {
+                continue;
+            }
+            let slug = &shape.collection.slug;
+            let keep = |key: &str| self.keys.contains(key);
+            let mut conn = library.conn().await?;
+            items.clear();
+            let mut add = |item| {
+                items.push(item);
+                true
+            };
+            published::look_through(&mut conn, &shape.collection.id, &keep, &mut add).await?;
+            self.stock.known.whole.insert(slug.clone());
+            missing
+                .lists
+                .retain(|question| question.read.collection != *slug);
+        }
         if !missing.lists.is_empty() {
             let schema: Vec<Shape> = self.items.iter().map(|(s, _)| (*s).clone()).collect();
             let desk = Desk {
@@ -512,9 +554,13 @@ impl<'s> Shelf<'s> {
                 let here = |s: &&Read<'_>| s.0.collection.slug == own.collection;
                 let (shape, items) = self.items.iter().find(here)?;
                 let live = items.iter().find(|item| item.id == own.item.id)?;
-                let is_here = tongue.is_none_or(|tongue| tongue.has(&live.slug));
-                let live = Some(live).filter(|_| is_here)?;
-                Some((own.collection, super::item(shape, live, media)))
+                let is_here = tongue.is_none_or(|tongue| {
+                    let twin = tongue.twin(&live.id);
+                    let original = shape.collection.route.is_none() && !live.slug.contains('/');
+                    let stands = original && !items.iter().any(|item| Some(&*item.id) == twin);
+                    tongue.has(&live.slug) || stands
+                });
+                is_here.then(|| (own.collection, super::item(shape, live, media)))
             });
             for question in missing.lists {
                 let list = &question.read.list;
@@ -599,10 +645,15 @@ impl<'s> Shelf<'s> {
             pool: state.pool.clone(),
             dir: Some(state.media_dir.clone()),
         };
-        let mut missing = Gaps {
-            items: current.iter().map(|(_, item, _)| item.id.clone()).collect(),
-            ..Gaps::default()
-        };
+        let mut missing = Gaps::default();
+        if let Some((_, item, _)) = &current {
+            let twin = self
+                .tongue
+                .as_ref()
+                .and_then(|tongue| tongue.twin(&item.id));
+            missing.items.extend(twin.map(str::to_owned));
+            missing.items.insert(item.id.clone());
+        }
         // Put together, and read what is shown as long as something is missing.
         let (mut nodes, whole) = loop {
             self.read(&library, missing, at.item, &media).await?;

@@ -586,12 +586,17 @@ async fn a_canvas_lists_the_items_that_visitors_see() {
             let live: Vec<&str> = words
                 .filter(|text| text.starts_with("Post ") || ["Ann", "Bob"].contains(text))
                 .collect();
-            let rows = shown["nodes"][&ids[at]]["rows"].as_array().unwrap();
-            let node = &children[2 * at + 1]["children"];
+            // Alone it is looked up, and among many the collection is read once.
+            let node = &children[2 * at + 1];
+            let tree = json!({ "id": "r", "kind": "root", "children": [node] });
+            let ask = json!({ "tree": tree, "item": item });
+            let path = format!("/pages/{layout}/bound");
+            let alone = desk.owner.post(&path, ask).await.expect(200).json();
+            assert_eq!(alone["nodes"][&ids[at]], shown["nodes"][&ids[at]], "{list}");
             let mut canvas = Vec::new();
-            for row in rows {
+            for row in alone["nodes"][&ids[at]]["rows"].as_array().unwrap() {
                 for child in [0, 1] {
-                    let id = node[child]["id"].as_str().unwrap();
+                    let id = node["children"][child]["id"].as_str().unwrap();
                     canvas.push(row[id]["text"].as_str().unwrap());
                 }
             }
@@ -599,4 +604,41 @@ async fn a_canvas_lists_the_items_that_visitors_see() {
             assert!(at == 4 || !live.is_empty(), "nothing in {list}");
         }
     }
+}
+
+#[tokio::test]
+async fn a_canvas_lists_what_is_next_to_an_item_in_its_language() {
+    let desk = Desk::new().await;
+    let posts = posts(&desk).await;
+    let path = format!("/collections/{posts}/templates");
+    let layout = id(&desk.owner.post(&path, json!({})).await.expect(201).json());
+    let mut made = Vec::new();
+    for (day, title) in [(1, "One"), (2, "Two"), (3, "Three"), (2, "Dois")] {
+        made.push(id(&desk.live(&posts, json!({ "title": title })).await));
+        sqlx::query("UPDATE items SET first_published_at = ? WHERE id = ?")
+            .bind(day)
+            .bind(made.last())
+            .execute(&desk.app.pool)
+            .await
+            .unwrap();
+    }
+    for sql in [
+        "UPDATE sites SET settings_json = json_set(settings_json, '$.lang', 'en', '$.languages', json('[\"pt\"]'))",
+        "UPDATE items SET slug = 'pt/dois', published_slug = 'pt/dois' WHERE slug = 'dois'",
+    ] {
+        sqlx::query(sql).execute(&desk.app.pool).await.unwrap();
+    }
+    let tree = json!({ "id": "r", "kind": "page", "children": [
+        { "id": "list", "kind": "collection-list", "children": [],
+          "binding": { "collection": "posts", "list": { "near": true, "limit": 9 } } },
+    ]});
+    let near = async |item: &str| {
+        let ask = json!({ "tree": tree, "item": item });
+        let path = format!("/pages/{layout}/bound");
+        let shown = desk.owner.post(&path, ask).await.expect(200).json();
+        shown["nodes"]["list"]["items"].clone()
+    };
+    assert_eq!(near(&made[1]).await, json!([made[0], made[2]]));
+    // One that is not in the list has no place in it.
+    assert_eq!(near(&made[3]).await, json!([made[2], made[1], made[0]]));
 }

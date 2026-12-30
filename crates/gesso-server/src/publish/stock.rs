@@ -86,16 +86,6 @@ pub(crate) struct Desk<'a> {
 }
 
 impl Stock {
-    pub(crate) fn new(version: Version) -> Self {
-        Self {
-            version,
-            own: Vec::new(),
-            asked: HashSet::new(),
-            known: Partly::default(),
-            counted: Mutex::default(),
-        }
-    }
-
     /// How many items of the collection with this id visitors see, or only of
     /// those that point at one.
     pub(super) async fn live(

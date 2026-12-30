@@ -24,8 +24,8 @@ use gesso_render::local;
 use gesso_render::{
     fallback_home, not_found, not_found_site, own_page, render_page_with, site_files, Answer, At,
     CollectionItem, Crumb, Current, ExtensionRuntime, Feed, FeedEntry, FeedLink, Gaps, PageLinks,
-    PageMeta, Reads, RenderNode, RenderNodeKind, RenderOptions, RenderPage, RenderSite, Resolver,
-    FEED_ENTRIES,
+    PageMeta, Partly, Reads, RenderNode, RenderNodeKind, RenderOptions, RenderPage, RenderSite,
+    Resolver, FEED_ENTRIES,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -439,11 +439,15 @@ impl Site {
             media_ids: BTreeSet::new(),
             brings: HashMap::new(),
         };
-        let mut stock = ask.near.is_some().then(|| {
-            Stock::new(match ask.all_drafts {
+        let mut stock = ask.near.is_some().then(|| Stock {
+            version: match ask.all_drafts {
                 true => Version::Draft,
                 false => Version::Live,
-            })
+            },
+            own: Vec::new(),
+            asked: HashSet::new(),
+            known: Partly::default(),
+            counted: Mutex::default(),
         });
         let mut conn = pool.acquire().await.map_err(DbError::from)?;
         for (at, shape) in schema.iter().enumerate() {

@@ -284,7 +284,7 @@ async fn a_canvas_costs_by_what_its_lists_show() {
                   "children": [{ "id": "t", "kind": "text",
                       "binding": { "collection": "posts", "field": "$title" } }] },
             ]});
-            let item = Some(item).filter(|_| values.is_null());
+            let item = values.is_null().then_some(item);
             let ask = json!({ "tree": tree, "item": item, "values": values });
             let path = format!("/pages/{}/bound", layout["id"].as_str().unwrap());
             steps.take();
