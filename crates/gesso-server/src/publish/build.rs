@@ -20,7 +20,7 @@
 use super::lookup::Rooms;
 use super::media::Copies;
 use super::out_dir::{self, Stamp};
-use super::short::{Short, Way};
+use super::short::{Short, Tried, Way};
 use super::site::{hash, Ask, Hashes, Instead, Row, Site, Uses};
 use super::steps::{page_file, Build, Done, Left, Steps};
 use super::store::{Store, Table};
@@ -344,6 +344,9 @@ fn forget_broken(path: &Path, error: &PublishError) {
     }
 }
 
+/// How often a small publish begins again because somebody published meanwhile.
+const SMALL_TRIES: usize = 3;
+
 /// Render and write a site. See the module docs of [`super`] for the guarantees.
 pub async fn publish_site(
     pool: &sqlx::SqlitePool,
@@ -386,42 +389,46 @@ pub(super) async fn publish_in_steps(
         steps.trusted = false;
         steps.early = false;
     }
-    let mut short = None;
-    if let Some(file) = cache_file.as_deref() {
-        let tries = steps.trusted || steps.early;
-        if tries && resume.is_none() && req.max_bytes.is_none() {
-            short = Box::pin(Short::open(file, &root, pool)).await?;
-        }
-    }
-    if let Some((short, file)) = short.zip(cache_file.as_deref()) {
-        let way = Way {
-            pool,
-            found: &found,
-            root: &root,
-            base_url: req.base_url,
-            default_url: req.default_url,
-            media_dir: req.media_dir.as_deref(),
-            pretty: req.pretty,
-            seen: &seen,
-            lock: lock.clone(),
-        };
-        // On the heap, or every publish has room for it on its stack.
-        let report = Box::pin(short.publish(way, &templates, &mut steps));
-        match report.await {
-            Ok(Some(report)) => {
-                note_seen(&root, &seen, None);
-                return Ok(Done {
-                    report,
-                    small: true,
-                    left: None,
-                });
-            }
-            Ok(None) => {}
-            // It goes by a file that is only there to save time.
-            Err(error) => {
-                tracing::warn!(%error, "a small publish did not work, building the whole site");
-                forget_broken(file, &error);
-                steps.trusted = false;
+    let small = steps.trusted || steps.early;
+    let small = small && resume.is_none() && req.max_bytes.is_none();
+    if let Some(file) = cache_file.as_deref().filter(|_| small) {
+        let mut seen = seen.clone();
+        for _ in 0..SMALL_TRIES {
+            let Some(short) = Box::pin(Short::open(file, &root, pool)).await? else {
+                break;
+            };
+            let way = Way {
+                pool,
+                found: &found,
+                root: &root,
+                base_url: req.base_url,
+                default_url: req.default_url,
+                media_dir: req.media_dir.as_deref(),
+                pretty: req.pretty,
+                seen: &seen,
+                lock: lock.clone(),
+            };
+            // On the heap, or every publish has room for it on its stack.
+            match Box::pin(short.publish(way, &templates, &mut steps)).await {
+                Ok(Tried::Done(report)) => {
+                    note_seen(&root, &seen, None);
+                    return Ok(Done {
+                        report,
+                        small: true,
+                        left: None,
+                    });
+                }
+                // Another site or template is not a small change, so what was read of
+                // them above still holds when it comes to one.
+                Ok(Tried::Meanwhile) => seen = gesso_db::live_log::last(pool).await?,
+                Ok(Tried::Whole) => break,
+                // It goes by a file that is only there to save time.
+                Err(error) => {
+                    tracing::warn!(%error, "a small publish did not work, building the whole site");
+                    forget_broken(file, &error);
+                    steps.trusted = false;
+                    break;
+                }
             }
         }
     }

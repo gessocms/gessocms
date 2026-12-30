@@ -26,9 +26,6 @@ not part of this file.
 - **Statistics → Google** opens faster on a site with many pages: the server looks for
   titles and addresses to mend. With more than 200 pages, **Inspect page** is a search
   instead of a list of all of them.
-- A very long page scrolls faster in the editor. On a page with 400 dishes, each step took
-  about a tenth of the time on the screen of a phone, and about a sixth on that of a
-  computer. A page with 100 dishes needs less than half, and a short one as long as before.
 - A program that reads all redirects of a large site through the write API is done
   in a fraction of the time.
 - On a large site with several languages, the public API answers the first question
@@ -74,6 +71,9 @@ not part of this file.
   then.
 - Posts that end at the same moment go offline together, with one publish instead
   of one for each.
+- A very long page scrolls faster in the editor. On a page with 400 dishes, each step took
+  about a tenth of the time on the screen of a phone, and about a sixth on that of a
+  computer. A page with 100 dishes needs less than half, and a short one as long as before.
 
 ### Fixed
 
@@ -102,6 +102,9 @@ not part of this file.
 - A page or a layout with a list opens and follows your changes faster in the
   editor when the content type has many entries. The canvas read all of them
   each time, and now it reads those it shows.
+- A post that was taken offline could stay in the list of an author or a tag. This
+  happened when several people published within the same moment, on a site with
+  enough posts for many list pages. The next look at the whole site put it right.
 - When the server goes down right after somebody changed a collection or its fields,
   the first visitors after the next start get the site with that change. Before, they
   got the old pages until Gesso had looked at the whole site.
