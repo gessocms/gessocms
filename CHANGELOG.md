@@ -58,6 +58,9 @@ not part of this file.
   formatted texts used to stop the browser for seconds.
 - Page views that come at the same moment are stored together. A site that counts
   its visits takes many more of them at once, and saving waits less beside them.
+- **Navigation** knows at once which links of the menu lead to a draft or to
+  nothing. It asks only about those links, and no longer for all addresses of the
+  site.
 
 ### Fixed
 

@@ -9,7 +9,7 @@ import { LoadError, startAgain } from '../ui/loaded';
 import { useSearch } from '../ui/route';
 import { Screen } from '../ui/Screen';
 import { useUnsaved } from '../ui/unsaved';
-import { addressHint, loadAddresses, type Addresses } from './addresses';
+import { addressHint, loadAddresses, unknownIn, type Addresses } from './addresses';
 import { More } from '../publish/More';
 import { withApproval } from './approvals';
 import { MenuLinks } from './MenuLinks';
@@ -130,7 +130,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
     [SharedParts, setSharedParts] = useState<typeof import('./SharedParts').SharedParts | null>(null),
     [View, setView] = useState<typeof import('../look/Look').Look | null>(null),
     [Picker, setPicker] = useState<Picker | null>(null),
-    [known, setKnown] = useState<Addresses>(),
+    [known, setKnown] = useState<Addresses>(new Map()),
     [typing, type] = useState(''),
     [notice, say] = useState(''),
     [left, leave] = useState<{ id: string; title: string }[]>([]),
@@ -183,13 +183,16 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
       () => lose(true),
     );
   }, [tab]);
+  // An address that somebody is still typing is not asked about.
+  const goals = [...draft.links.map((link, i) => [`links.${i}.href`, link.href]), ['header.href', draft.header?.button?.href ?? '']];
+  const open = tab !== 'Navigation' ? '' : unknownIn(goals.map(([field, href]) => (field === typing ? '' : href)), known).join();
   useEffect(() => {
-    if (tab !== 'Navigation') return;
+    if (!open) return;
     const c = new AbortController();
     // Without them the links still work. Only the hints are missing.
-    loadAddresses(c.signal).then(setKnown, () => {});
+    loadAddresses(siteId, open.split(','), c.signal).then((found) => setKnown((old) => new Map([...old, ...found])), () => {});
     return () => c.abort();
-  }, [tab]);
+  }, [siteId, open]);
   /** Where a link leads, below its field once somebody is done typing. */
   const destination = (field: string, href: string) => {
     const hint = typing === field ? '' : addressHint(href, known);

@@ -420,6 +420,7 @@ viewer     reviewer   contributoreditor     owner      all        part       non
 --         --         --         ++         ++         ++         ++         --         oo         --         GET /api/editor/sites/{site_id}/template-file/{file}/pages/{at}
 --         --         --         ++         ++         ++         ++         --         oo         --         GET /api/editor/sites/{site_id}/template-file/{file}/pictures/{at}/{hash}
 ++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site_id}/templates
+++         ++         ++         ++         ++         ++         ++         ++         ++         ++         GET /api/editor/sites/{site}/addresses  asks
 --         --         --         ++         ++         ++         ++         --         ++         --         POST /api/editor/sites/{site}/calendar  asks
 ++         ++         ++         ++         ++         ++         ++         ++         +o         +o         GET /api/editor/sites/{site}/changes/{change}
 --         ++         ++         ++         ++         ++         ++         --         +o         --         POST /api/editor/sites/{site}/changes/{change}/discard
