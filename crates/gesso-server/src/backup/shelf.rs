@@ -556,7 +556,6 @@ pub(super) fn take_back(
         if fs::hard_link(&from, &to).is_err() {
             room.take(Path::new(&name), kept.size)?;
             fs::copy(&from, &to).map_err(|e| unpack_problem(e.into()))?;
-            File::open(&to)?.sync_all()?;
         }
     }
     fs::remove_file(&list)?;

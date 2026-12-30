@@ -65,7 +65,7 @@
 .publish-panel :is(.editorial-review, .review-more) > summary + p { margin-top: 0; }
 .editorial-review blockquote { margin: 12px 0; padding: 10px 14px; border-left: 2px solid var(--line); white-space: pre-wrap; }
 .editorial-review label { display: grid; gap: 6px; margin: 12px 0; }
-.editorial-review textarea { padding: 10px; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-control); font: inherit; resize: vertical; }
+.editorial-review textarea { padding: 10px; color: inherit; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-control); font: inherit; resize: vertical; }
 .editorial-review > div, .editorial-review > section { display: flex; flex-wrap: wrap; gap: 8px; }
 .editorial-review > section > p { flex: 1 0 100%; }
 .review-said { padding: 12px 14px; color: var(--good); background: var(--good-wash); border-radius: var(--radius-control); outline: none; }

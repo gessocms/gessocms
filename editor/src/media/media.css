@@ -40,6 +40,7 @@ dialog.media-picker.asset-library[open] { display: block; }
   border-radius: var(--radius-control);
   background-color: var(--surface);
 }
+.asset-library .asset-toolbar :is(input, select), .asset-library input[type='text'] { border-color: var(--line-strong); }
 .asset-library .file-pick { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding-inline: 14px; border-color: var(--line-strong); color: var(--ink); font-weight: var(--medium); text-align: left; }
 .asset-library .file-pick svg { flex: none; }
 .asset-library button:not(:disabled) { cursor: pointer; }
@@ -124,7 +125,7 @@ dialog.media-picker.asset-library[open] { display: block; }
 .asset-form { display: grid; gap: 6px; justify-items: start; margin-bottom: 16px; }
 .asset-form h4 { margin: 0; font-size: var(--text-body); }
 .asset-form label:not(.caption-first) { display: grid; gap: 4px; width: 100%; color: var(--muted); font-size: var(--text-caption); }
-.asset-library .asset-form :is(textarea, input[type='text'], select) { width: 100%; min-height: 36px; box-sizing: border-box; padding: 7px 10px; font: inherit; font-size: var(--text-body); color: var(--ink); background-color: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-control); resize: vertical; }
+.asset-library .asset-form :is(textarea, input[type='text'], select) { width: 100%; min-height: 36px; box-sizing: border-box; padding: 7px 10px; font: inherit; font-size: var(--text-body); color: var(--ink); background-color: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-control); resize: vertical; }
 .asset-library .asset-form select { width: auto; max-width: 100%; }
 .asset-form small { color: var(--muted); font-size: var(--text-caption); }
 .caption-line { display: grid; gap: 8px; justify-items: start; width: 100%; min-width: 0; box-sizing: border-box; margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-control); }

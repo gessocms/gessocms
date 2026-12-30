@@ -264,12 +264,14 @@ impl Names {
             self.others.insert(id, (format!("{kind}/{short}"), name));
         }
         let items: Vec<(String, String)> = sqlx::query_as(
-            "SELECT i.id, c.slug || '/' || i.slug FROM items i
+            // The CROSS: from the ids. SQLite would go through every item of the site.
+            "SELECT i.id, c.slug || '/' || i.slug
+             FROM json_each(?) v CROSS JOIN items i ON i.id = v.value
              JOIN collections c ON c.id = i.collection_id
-             WHERE c.site_id = ? AND i.id IN (SELECT value FROM json_each(?))",
+             WHERE c.site_id = ?",
         )
-        .bind(&self.site)
         .bind(&ids)
+        .bind(&self.site)
         .fetch_all(conn)
         .await?;
         self.items.extend(items);

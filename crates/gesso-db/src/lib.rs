@@ -84,6 +84,7 @@ pub mod usage;
 pub mod users;
 pub mod versions;
 pub mod views;
+pub mod visits;
 pub mod wake;
 #[cfg(test)]
 mod way_back_tests;

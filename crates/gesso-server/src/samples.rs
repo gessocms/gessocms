@@ -3,6 +3,7 @@
 //! text is a sample. It is one as long as it still reads like the starter wrote
 //! it, on every site there is.
 
+use crate::publish::sections::asks_for_mail;
 use crate::publish::whole::{self, Made, Trade};
 use gesso_core::changes::{extras_from_seo, extras_into_seo, NodeExtras};
 use gesso_core::content::{Node, Page};
@@ -160,6 +161,10 @@ fn calls(value: &str, phone: &str) -> bool {
 
 /// `value` with one's own fact for a made-up one. `None` when it is not there.
 fn replaced(value: &str, sample: &Sample, own: &str) -> Option<String> {
+    if asks_for_mail(&sample.text) {
+        // Ordinary words, which somebody can have in a sentence.
+        return asks_for_mail(value).then(|| own.to_owned());
+    }
     let mut out = Cow::Borrowed(value);
     if sample.what == Fact::Phone && calls(value, &sample.text) {
         let old = digits(&sample.text);
@@ -372,7 +377,23 @@ pub(crate) fn put_page(page: &mut Page, sample: &Sample, own: &str, map: bool) -
         Fact::Address if map => empty_map(page, sample),
         _ => None,
     };
+    let mut links = Vec::new();
+    if asks_for_mail(&sample.text) {
+        each_block(&page.tree, &mut |node| {
+            if node.kind == "link" && node.text.as_deref().is_some_and(asks_for_mail) {
+                links.push(node.id.clone());
+            }
+        });
+    }
     let mut count = walk(&mut page.tree, sample, own) + put_map(&mut page.seo, sample, own);
+    if !links.is_empty() {
+        let mut blocks = extras_from_seo(&page.seo);
+        for id in links {
+            let href = blocks.entry(id).or_default().entry("href");
+            href.or_insert_with(|| format!("mailto:{own}").into());
+        }
+        extras_into_seo(&mut page.seo, &blocks);
+    }
     if let Some((id, href)) = map.zip(map_of(own)) {
         let mut blocks = extras_from_seo(&page.seo);
         blocks
