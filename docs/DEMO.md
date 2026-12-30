@@ -248,13 +248,15 @@ To take it offline: set `demo` back to `null` first, then
 
 1. Take the Workers Paid plan. The Worker has to be in the Cloudflare account of the
    website, because `gessocms.com` is there.
-2. Write a Worker with one container: the image of the release for `linux/amd64`, the
+2. Write a Worker with one container: the image of the release for `linux/amd64`, pushed
+   to Cloudflare's own registry (GitHub's is not in the list of its docs), the
    size `basic`, `enableInternet: false`, port 4848, and the arguments
    `--demo --origin https://try.gessocms.com --rp-id try.gessocms.com --trusted-proxy 0.0.0.0/0,::/0`.
    The last one is only right because nothing but the Worker reaches the container.
 3. The Worker always asks for the same container by a fixed name, waits until
    `/healthz` answers, removes `X-Forwarded-For` from the request and sets it to
-   `CF-Connecting-IP`.
+   `CF-Connecting-IP`. It passes on the `Host` of the visitor: examples in Cloudflare's
+   docs replace it, and then Gesso refuses everybody with 403.
 4. `setInactivityTimeout()` to 20 minutes or more, so that it does not stop while
    somebody reads.
 5. Turn off every cache rule for this address.
