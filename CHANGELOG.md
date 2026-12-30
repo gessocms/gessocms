@@ -10,6 +10,11 @@ not part of this file.
 
 ## [Unreleased]
 
+### Changed
+
+- On a large site with several languages, the public API answers the first question
+  for posts of the main language after a save faster.
+
 ## [0.1.0] - 2026-12-29
 
 The first release, and an early one. Nobody from outside has tested its security
