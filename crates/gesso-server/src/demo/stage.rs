@@ -172,7 +172,10 @@ fn copy_folder(from: &Path, to: &Path) -> io::Result<()> {
 
 fn router(state: &AppState) -> Router {
     http::app_with_state(state.clone())
-        .layer(middleware::from_fn(rules::check))
+        .layer(middleware::from_fn_with_state(
+            super::Kind::Demo,
+            rules::check,
+        ))
         .layer(middleware::from_fn(http::security_headers))
 }
 
@@ -329,14 +332,39 @@ fn lock<T>(of: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 /// Make the starter site and publish all of it, with the same requests the
 /// editor sends. Returns the IDs of the account for the visitor and of the page
 /// they see first.
+pub(crate) struct Seed {
+    pub starter: String,
+    pub title: String,
+    pub first_page: String,
+    pub as_guest: bool,
+}
+
+impl Seed {
+    fn demo() -> Self {
+        Self {
+            starter: STARTER.into(),
+            title: SITE_NAME.into(),
+            first_page: FIRST_PAGE.into(),
+            as_guest: true,
+        }
+    }
+}
+
 async fn furnish(state: &AppState) -> Result<(String, String), Failure> {
+    furnish_with(state, &Seed::demo()).await
+}
+
+pub(crate) async fn furnish_with(
+    state: &AppState,
+    seed: &Seed,
+) -> Result<(String, String), Failure> {
     let (pool, router) = (&state.pool, &http::app_with_state(state.clone()));
     let owner = auth::demo_owner(pool).await?;
     let until = gesso_db::now_ms() + 60_000;
     let (cookie, pass) = auth::demo_ticket(60_000)?;
     auth::demo_session(pool, &pass, &owner, until).await?;
     let cookie = cookie.split(';').next().unwrap_or_default().to_owned();
-    let made = json!({ "title": SITE_NAME, "starter": STARTER });
+    let made = json!({ "title": seed.title, "starter": seed.starter });
     let home = ask(router, &cookie, "/api/editor/pages", &made).await?;
     let home = home["id"].as_str().ok_or("no front page")?;
     // Entries first, as pages list them.
@@ -356,17 +384,29 @@ async fn furnish(state: &AppState) -> Result<(String, String), Failure> {
         Some("building") => state.rebuild.idle().await,
         other => return Err(format!("the public site is not there ({other:?})").into()),
     }
-    let first: String = sqlx::query_scalar("SELECT id FROM pages WHERE slug = ?")
-        .bind(FIRST_PAGE)
-        .fetch_one(pool)
+    let first: Option<String> = sqlx::query_scalar("SELECT id FROM pages WHERE slug = ?")
+        .bind(&seed.first_page)
+        .fetch_optional(pool)
         .await?;
-    let guest = auth::demo_guest(pool, &owner).await?;
+    let first = match first {
+        Some(id) => id,
+        None => sqlx::query_scalar("SELECT id FROM pages WHERE id <> ? ORDER BY rowid LIMIT 1")
+            .bind(home)
+            .fetch_optional(pool)
+            .await?
+            .unwrap_or_else(|| home.to_owned()),
+    };
+    let who = if seed.as_guest {
+        auth::demo_guest(pool, &owner).await?
+    } else {
+        owner
+    };
     let mut turn = gesso_db::begin_immediate(pool).await?;
     sqlx::query("DELETE FROM sessions")
         .execute(&mut *turn)
         .await?;
     turn.commit().await?;
-    Ok((guest, first))
+    Ok((who, first))
 }
 
 async fn ask(router: &Router, cookie: &str, path: &str, body: &Value) -> Result<Value, Failure> {

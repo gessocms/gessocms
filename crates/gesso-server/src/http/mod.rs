@@ -170,7 +170,7 @@ impl AppState {
         let this = Self::without_work(config, pool, media);
         // The demo has no webhooks, and what it does beside its answers starts
         // with its first visitor.
-        if !config.demo {
+        if !config.sandbox() {
             crate::webhooks::spawn_worker(&this);
         }
         this
@@ -234,7 +234,7 @@ impl AppState {
             ai_limit: Arc::new(crate::ai::AiLimiter::new()),
             webhook_test_allow_loopback: config.webhook_test_allow_loopback,
             public_dir: config.public_dir(),
-            site_cache: Arc::new(crate::site::Cache::new(config.demo)),
+            site_cache: Arc::new(crate::site::Cache::new(config.sandbox())),
             media_dir: config.media_dir(),
             rebuild: std::sync::Arc::new(crate::publish::Rebuild::default()),
             deploys: Arc::default(),

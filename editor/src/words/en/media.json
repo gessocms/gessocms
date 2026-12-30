@@ -67,6 +67,7 @@
   "MediaPicker.choose_another_of_the_in": "Choose another of the {several} in the library.",
   "MediaPicker.choose_documents": "Choose documents from this device",
   "MediaPicker.choose_files": "Choose files from this device",
+  "MediaPicker.choose_from_the_library_uploads_are": "This playground has pictures already. Choose one from the library. Uploads are switched off here.",
   "MediaPicker.choose_images": "Choose pictures",
   "MediaPicker.choose_images_here": "Choose pictures from this device",
   "MediaPicker.choose_recordings": "Choose recordings from this device",

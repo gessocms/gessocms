@@ -38,8 +38,54 @@ pub(super) const MAIL: &str = "The demo sends no mail.";
 pub(super) const AI: &str = "The demo contacts nobody, so there is no AI here.";
 pub(super) const IMPORT: &str = "Imports are switched off in the demo.";
 pub(crate) const PICTURES_ONLY: &str = "The demo takes pictures only, of up to 5 MB.";
+pub(crate) const NO_UPLOADS: &str =
+    "Uploads are switched off in the playground. Choose a picture that is already in the library.";
 pub(super) const FORMS: &str = "The demo takes no answers to forms.";
 pub(super) const UNDECIDED: &str = "This is switched off in the demo.";
+const PLAYGROUND_DOOR: &str = "The playground signs you in by itself, so passwords, passkeys, codes and other ways to sign in are switched off here.";
+const PLAYGROUND_OWNER: &str =
+    "People, roles and site settings that change who can sign in are switched off in the playground.";
+const PLAYGROUND_APPS: &str =
+    "AI apps and keys are switched off in the playground, so nothing can connect to this address.";
+const PLAYGROUND_KEYS: &str =
+    "API keys are switched off in the playground, so no program can use this site.";
+const PLAYGROUND_SHARING: &str =
+    "Preview links are switched off in the playground, so no draft can be opened from outside.";
+const PLAYGROUND_STREAM: &str =
+    "The playground keeps no connection open. What others do is on the screen after a few seconds.";
+const PLAYGROUND_MAIL: &str = "The playground sends no mail. Answers stay in the inbox.";
+const PLAYGROUND_AI: &str = "AI edits work with your own key once installed.";
+const PLAYGROUND_IMPORT: &str = "Imports are switched off in the playground.";
+const PLAYGROUND_UNDECIDED: &str = "This is switched off in the playground.";
+
+/// Demo sentences in the words of the playground.
+pub(super) fn playground(msg: &'static str) -> &'static str {
+    if msg == DOOR {
+        PLAYGROUND_DOOR
+    } else if msg == OWNER {
+        PLAYGROUND_OWNER
+    } else if msg == APPS {
+        PLAYGROUND_APPS
+    } else if msg == KEYS {
+        PLAYGROUND_KEYS
+    } else if msg == SHARING {
+        PLAYGROUND_SHARING
+    } else if msg == STREAM {
+        PLAYGROUND_STREAM
+    } else if msg == MAIL {
+        PLAYGROUND_MAIL
+    } else if msg == AI {
+        PLAYGROUND_AI
+    } else if msg == IMPORT {
+        PLAYGROUND_IMPORT
+    } else if msg == UNDECIDED {
+        PLAYGROUND_UNDECIDED
+    } else if msg == PICTURES_ONLY {
+        NO_UPLOADS
+    } else {
+        msg
+    }
+}
 
 type Words = BTreeMap<String, BTreeMap<String, String>>;
 

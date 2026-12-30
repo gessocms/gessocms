@@ -95,7 +95,7 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
   /** As a screen of its own, the address says which file is open. */
   const address = useSearch();
   const asked = inline ? new URLSearchParams(address).get('file') : null;
-  const canUpload = can('edit');
+  const canUpload = can('edit') && (limits === undefined || limits.image > 0);
   const canDelete = can('delete');
   const uploads = useUploads(limits, (item) => {
     uploaded.current = [item, ...uploaded.current.filter((other) => other.id !== item.id)];
@@ -370,6 +370,9 @@ export function MediaPicker({ onPick, onChoose, kind: only = onPick && 'image', 
         {chosen ? <Button disabled={replacing} onClick={dismiss}>{t('media.MediaPicker.done')}</Button>
           : <Close label={t('media.MediaPicker.close_media_library')} disabled={replacing} onClick={dismiss} />}
       </header>}
+      {limits && limits.image === 0 && limits.document === 0 && (
+        <p class="asset-notice">{t('media.MediaPicker.choose_from_the_library_uploads_are')}</p>
+      )}
       {canUpload && !source && (
         <div class="media-upload">
           <input

@@ -722,6 +722,9 @@ async fn upload(
     headers: HeaderMap,
     multipart: Result<Multipart, MultipartRejection>,
 ) -> Res<Response> {
+    if state.config.playground {
+        return Err(ApiError::forbidden(crate::demo::NO_UPLOADS).into());
+    }
     let media = &state.media;
     let limits = media.limits;
     let slot = admit(&state, &headers).await?;

@@ -11,6 +11,14 @@
     "Demo",
     "Demonstração"
   ],
+  "Bar.get_gessocms_cloud": [
+    "Get GessoCMS Cloud",
+    "GessoCMS Cloud"
+  ],
+  "Bar.install_free": [
+    "Install free",
+    "Instalar de graça"
+  ],
   "Bar.install_gesso": [
     "Install Gesso",
     "Instalar o Gesso"
@@ -23,9 +31,21 @@
     "Open a new one",
     "Abrir uma nova"
   ],
+  "Bar.playground": [
+    "Playground",
+    "Área de testes"
+  ],
   "Bar.tap_a_price_and_change": [
     "Tap a price and change it.",
     "Toque em um preço e mude-o."
+  ],
+  "Bar.this_is_a_playground_it_resets": [
+    "This is a playground. It resets in {n} minutes.",
+    "Isto é uma área de testes. Ela some em {n} minutos."
+  ],
+  "Bar.this_playground_has_ended": [
+    "This playground has ended.",
+    "Esta área de testes acabou."
   ],
   "Bar.your_copy_is_gone": [
     "Your copy of the demo is gone.",

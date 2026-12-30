@@ -162,6 +162,12 @@ The first release.
 
 ### Added
 
+**Playground**
+
+- `gesso --playground` (or `GESSO_PLAYGROUND=1`) runs one locked-down site for
+  anyone to try: no uploads, no custom code, no mail, webhooks or deploy. Off by
+  default. Hosting files are in `deploy/playground/`.
+
 **Pages**
 
 - A visual editor: click the page to change it, with layers, undo, named

@@ -2,9 +2,14 @@
   "Bar.about_the_demo": "About the demo",
   "Bar.click_a_price_and_change": "Click a price and change it.",
   "Bar.demo": "Demo",
+  "Bar.get_gessocms_cloud": "Get GessoCMS Cloud",
+  "Bar.install_free": "Install free",
   "Bar.install_gesso": "Install Gesso",
   "Bar.only_you_see_this_copy": "Only you see this copy. It is deleted at {time}.",
   "Bar.open_a_new_one": "Open a new one",
+  "Bar.playground": "Playground",
   "Bar.tap_a_price_and_change": "Tap a price and change it.",
+  "Bar.this_is_a_playground_it_resets": "This is a playground. It resets in {n} minutes.",
+  "Bar.this_playground_has_ended": "This playground has ended.",
   "Bar.your_copy_is_gone": "Your copy of the demo is gone."
 }

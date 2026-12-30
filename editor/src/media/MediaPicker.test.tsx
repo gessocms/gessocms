@@ -44,6 +44,16 @@ it('says when that file is gone', async () => {
   expect(box.querySelector('[role=alert]')?.textContent).toBe('This file is not in the library any more.');
 });
 
+it('hides the upload control when the server takes no files', async () => {
+  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(answer({ items: [file], next: null, limits: { image: 0, video: 0, audio: 0, document: 0 } }))));
+  vi.stubGlobal('__gesso', { permissions: ['edit'] });
+  await act(() => render(<MediaPicker inline onClose={() => {}} />, box));
+  await settle();
+  expect(box.querySelector('input[type=file]')).toBeNull();
+  expect(box.querySelector('.media-upload')).toBeNull();
+  expect(box.textContent).toContain('Choose one from the library');
+});
+
 it('stays open when only the file chooser of the device is closed', async () => {
   vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(answer({ items: [], next: null, limits }))));
   const onClose = vi.fn();

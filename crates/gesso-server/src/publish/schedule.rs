@@ -370,7 +370,7 @@ pub(crate) async fn run(state: AppState) {
     let mut alarm = Alarm::new(&state.pool, CLOCKED);
     // A copy of the demo is over by then, nobody else writes to it, and
     // hundreds of them would look at the same moment.
-    if state.config.demo {
+    if state.config.sandbox() {
         alarm = alarm.looking_every(Duration::from_secs(3600));
     }
     loop {

@@ -22,7 +22,9 @@ mod words;
 
 #[cfg(test)]
 pub(crate) use rules::{changing, tests::addresses};
-pub(crate) use words::PICTURES_ONLY;
+pub(crate) use rules::{check, Kind};
+pub(crate) use stage::{furnish_with, Seed};
+pub(crate) use words::{NO_UPLOADS, PICTURES_ONLY};
 
 use crate::auth;
 use crate::config::Config;

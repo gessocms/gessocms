@@ -509,16 +509,26 @@ async fn list(
         }),
         None => None,
     };
-    Ok(Json(Page {
-        space,
-        items: rows.iter().map(Item::from).collect(),
-        next,
-        limits: MaxBytes {
+    let limits = if state.config.playground {
+        MaxBytes {
+            image: 0,
+            document: 0,
+            audio: 0,
+            video: 0,
+        }
+    } else {
+        MaxBytes {
             image: limits.of(Group::Image),
             document: limits.of(Group::Document),
             audio: limits.of(Group::Audio),
             video: limits.of(Group::Video),
-        },
+        }
+    };
+    Ok(Json(Page {
+        space,
+        items: rows.iter().map(Item::from).collect(),
+        next,
+        limits,
     }))
 }
 

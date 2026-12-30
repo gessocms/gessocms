@@ -458,7 +458,7 @@ async fn export(
                 protected: managed::protected(&state.config),
                 media_dir: Some(state.media_dir.clone()),
                 incremental: true,
-                max_bytes: state.config.demo.then_some(crate::demo::MAX_PUBLIC),
+                max_bytes: state.config.sandbox().then_some(crate::demo::MAX_PUBLIC),
             },
             steps,
         );

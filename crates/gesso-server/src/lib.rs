@@ -51,6 +51,7 @@ pub mod media;
 mod metrics;
 mod notify;
 mod outbound;
+mod playground;
 mod policy;
 pub mod program;
 mod promote;
@@ -83,7 +84,7 @@ pub use http::{app, AppState};
 
 /// Run the subcommand, or serve when there is none.
 pub async fn run(mut config: Config) -> Result<(), Box<dyn std::error::Error>> {
-    if config.no_addon_programs || config.demo {
+    if config.no_addon_programs || config.sandbox() {
         addons::program::forbid();
     }
     match config.command.take() {
@@ -115,6 +116,9 @@ pub async fn serve(mut config: Config) -> Result<(), Box<dyn std::error::Error>>
     }
     if config.demo {
         return demo::serve(config).await;
+    }
+    if config.playground {
+        return playground::serve(config).await;
     }
     if let Some(raw) = &config.ai_test_base_url {
         if let Err(problem) = ai::parse_test_base(raw) {
@@ -169,7 +173,7 @@ async fn start(
     make_ready(config.clone()).await
 }
 
-async fn make_ready(mut config: Config) -> Result<AppState, Box<dyn std::error::Error>> {
+pub(crate) async fn make_ready(mut config: Config) -> Result<AppState, Box<dyn std::error::Error>> {
     publish::managed::check_folder(&config)?;
     let keys = secretbox::load(&config)?;
     let pool = startup::open_database(&config).await?;

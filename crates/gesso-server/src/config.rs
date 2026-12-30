@@ -220,6 +220,24 @@ pub struct Config {
     #[arg(long, env = "GESSO_DEMO")]
     pub demo: bool,
 
+    /// One locked-down site for the public playground. Off by default. Cannot
+    /// be used with `--demo`.
+    #[arg(long, env = "GESSO_PLAYGROUND")]
+    pub playground: bool,
+
+    /// Starter the playground builds on first start.
+    #[arg(
+        long,
+        env = "GESSO_PLAYGROUND_STARTER",
+        default_value = "local-business"
+    )]
+    pub playground_starter: String,
+
+    /// Optional server-side AI key for the playground. Unset (the default)
+    /// leaves AI switched off.
+    #[arg(long, env = "GESSO_PLAYGROUND_AI_KEY", hide = true)]
+    pub playground_ai_key: Option<Secret>,
+
     /// Hosts that add-ons may be loaded from when an owner asks for one, separated
     /// by commas, or `none`. Any public host when unset. Nothing is ever loaded
     /// without somebody asking, and the SHA-256 of the file has to fit.
@@ -441,8 +459,16 @@ impl Config {
             .unwrap_or_else(|| self.data_dir.join("public"))
     }
 
+    /// The public demo or the playground: nothing leaves the computer.
+    pub fn sandbox(&self) -> bool {
+        self.demo || self.playground
+    }
+
     /// Why the passkey settings are unusable, if they are.
     pub fn auth_problem(&self) -> Option<String> {
+        if self.demo && self.playground {
+            return Some("--demo and --playground cannot be used together".into());
+        }
         let host = if let Some(rest) = self.origin.strip_prefix("https://") {
             rest
         } else if let Some(rest) = self.origin.strip_prefix("http://") {
@@ -590,6 +616,9 @@ pub(crate) fn test_config() -> Config {
         brand_local: false,
         allow_local_sso: false,
         demo: false,
+        playground: false,
+        playground_starter: "local-business".into(),
+        playground_ai_key: None,
         webhook_test_allow_loopback: false,
         import_test_allow_loopback: false,
         connect_test_allow_loopback: false,
@@ -623,6 +652,22 @@ mod tests {
     fn healthcheck_is_a_flag() {
         let cfg = Config::try_parse_from(["gesso", "--healthcheck"]).unwrap();
         assert!(cfg.healthcheck);
+    }
+
+    #[test]
+    fn playground_is_off_unless_asked() {
+        let cfg = Config::try_parse_from(["gesso"]).unwrap();
+        assert!(!cfg.playground);
+        assert!(!cfg.sandbox());
+        let cfg = Config::try_parse_from(["gesso", "--playground"]).unwrap();
+        assert!(cfg.playground);
+        assert!(cfg.sandbox());
+        assert_eq!(cfg.playground_starter, "local-business");
+        let both = Config::try_parse_from(["gesso", "--demo", "--playground"]).unwrap();
+        assert!(both
+            .auth_problem()
+            .unwrap()
+            .contains("--demo and --playground"));
     }
 
     fn parsed(args: &[&str]) -> Config {

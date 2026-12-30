@@ -59,6 +59,9 @@ Flags and env vars are equivalent unless noted. The Docker image sets the first 
 | `--site-url` | `GESSO_SITE_URL` | unset | Public address of the site, used until an owner sets one under **Settings**. Canonical URLs, sitemap, robots, feeds. |
 | *(publish)* `--base-url` | — | Settings, else `GESSO_SITE_URL`, else `https://{domain}` | Address for one export. |
 | `--demo` | `GESSO_DEMO` | off | A [public demo](@/run/demo.md) instead of your site. The variable takes `true` or `false`. |
+| `--playground` | `GESSO_PLAYGROUND` | off | A [public playground](@/run/playground.md): one locked-down site, no uploads. Cannot be used with `--demo`. |
+| `--playground-starter` | `GESSO_PLAYGROUND_STARTER` | `local-business` | Starter the playground builds on first start. |
+| — | `GESSO_PLAYGROUND_AI_KEY` | unset | Optional server-side AI key for the playground. Unset leaves AI off. |
 | `--healthcheck` | — | off | Probe `/healthz` and exit. Not an env var. |
 | — | `RUST_LOG` | unset | Overrides `--log-level` when set. |
 | — | `TOKIO_WORKER_THREADS` | 2, or 1 on one core | Threads that take requests and send answers. See [Performance](@/run/monitor.md#performance). |

@@ -6,7 +6,7 @@
 use super::words;
 use crate::http::ApiError;
 use axum::body::{to_bytes, Body};
-use axum::extract::{MatchedPath, Request};
+use axum::extract::{MatchedPath, Request, State};
 use axum::http::{header, HeaderMap, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -837,6 +837,13 @@ pub(super) fn takes_no_room(path: &str) -> bool {
 /// `None` means open.
 type Rules = HashMap<String, Vec<(&'static str, Option<&'static str>)>>;
 
+/// Demo copies, or one playground process.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Kind {
+    Demo,
+    Playground,
+}
+
 static RULES: LazyLock<Rules> = LazyLock::new(|| {
     let open = OPEN.iter().map(|(methods, path)| (methods, path, None));
     let shut = SHUT
@@ -855,6 +862,40 @@ static RULES: LazyLock<Rules> = LazyLock::new(|| {
     rules
 });
 
+fn set_rule(rules: &mut Rules, method: &'static str, path: &str, why: Option<&'static str>) {
+    let of = rules.entry(path.to_owned()).or_default();
+    if let Some(slot) = of.iter_mut().find(|(name, _)| *name == method) {
+        slot.1 = why;
+    } else {
+        of.push((method, why));
+    }
+}
+
+static PLAYGROUND_RULES: LazyLock<Rules> = LazyLock::new(|| {
+    let mut rules = (*RULES).clone();
+    set_rule(
+        &mut rules,
+        "POST",
+        "/api/editor/media",
+        Some(words::NO_UPLOADS),
+    );
+    set_rule(
+        &mut rules,
+        "POST",
+        "/api/editor/sites/{site}/changes/{change}/picture",
+        Some(words::NO_UPLOADS),
+    );
+    set_rule(&mut rules, "POST", "/forms/{form_id}", None);
+    rules
+});
+
+fn rules_for(kind: Kind) -> &'static Rules {
+    match kind {
+        Kind::Demo => &RULES,
+        Kind::Playground => &PLAYGROUND_RULES,
+    }
+}
+
 /// Every address that changes something, with its method, for tests that try
 /// them all.
 #[cfg(test)]
@@ -867,7 +908,7 @@ pub(crate) fn changing() -> Vec<(Method, &'static str)> {
 }
 
 /// Why this is refused, if it is.
-fn refusal(method: &Method, path: Option<&str>) -> Option<&'static str> {
+fn refusal(rules: &Rules, method: &Method, path: Option<&str>) -> Option<&'static str> {
     // The published site. Nothing else is there without a route.
     let Some(path) = path else {
         return (!method.is_safe()).then_some(words::UNDECIDED);
@@ -878,24 +919,30 @@ fn refusal(method: &Method, path: Option<&str>) -> Option<&'static str> {
         Method::OPTIONS => return None,
         ref other => other.as_str(),
     };
-    let rule = RULES
+    let rule = rules
         .get(path)
         .and_then(|of| of.iter().find(|(name, _)| *name == method));
     rule.map_or(Some(words::UNDECIDED), |(_, why)| *why)
 }
 
-pub(super) async fn check(request: Request, next: Next) -> Response {
+pub(crate) async fn check(State(kind): State<Kind>, request: Request, next: Next) -> Response {
     let matched = request.extensions().get::<MatchedPath>().cloned();
     let path = matched.as_ref().map(MatchedPath::as_str);
-    if let Some(why) = refusal(request.method(), path) {
-        return refused(request.headers(), why);
+    let say = |why: &'static str| match kind {
+        Kind::Demo => why,
+        Kind::Playground => words::playground(why),
+    };
+    if let Some(why) = refusal(rules_for(kind), request.method(), path) {
+        return refused(request.headers(), say(why));
     }
     let note = NOTES
         .iter()
         .find(|(of, _)| request.method() == Method::GET && path == Some(*of));
     let response = next.run(request).await;
     match note {
-        Some((_, note)) if response.status() == StatusCode::OK => with_note(response, note).await,
+        Some((_, note)) if response.status() == StatusCode::OK => {
+            with_note(response, say(note)).await
+        }
         _ => response,
     }
 }
@@ -1063,17 +1110,21 @@ pub(super) mod tests {
 
     #[test]
     fn what_nobody_decided_is_refused() {
+        let rules = rules_for(Kind::Demo);
         assert_eq!(
-            refusal(&Method::GET, Some("/api/editor/new")),
+            refusal(rules, &Method::GET, Some("/api/editor/new")),
             Some(words::UNDECIDED)
         );
         assert_eq!(
-            refusal(&Method::PUT, Some("/api/editor/pages")),
+            refusal(rules, &Method::PUT, Some("/api/editor/pages")),
             Some(words::UNDECIDED)
         );
-        assert_eq!(refusal(&Method::POST, None), Some(words::UNDECIDED));
-        assert_eq!(refusal(&Method::HEAD, Some("/api/editor/pages")), None);
-        assert_eq!(refusal(&Method::GET, None), None);
+        assert_eq!(refusal(rules, &Method::POST, None), Some(words::UNDECIDED));
+        assert_eq!(
+            refusal(rules, &Method::HEAD, Some("/api/editor/pages")),
+            None
+        );
+        assert_eq!(refusal(rules, &Method::GET, None), None);
     }
 
     /// What is refused is refused at the door of the demo, and the screens say
