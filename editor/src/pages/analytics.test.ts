@@ -18,14 +18,13 @@ it('rates raw p75 values at inclusive thresholds without treating missing data a
 });
 
 it('checks other titles, the homepage, headings and missing image descriptions', () => {
-  const home = { id: 'a', slug: '', title: 'Studio' };
-  const other = { id: 'b', slug: 'about', title: ' studio ' };
+  const home = { id: 'a', slug: '', title: 'Studio', double: true };
   expect(
-    buildChecks(home, [home, other], { headings: 2, missingAlt: 1 })
+    buildChecks(home, { headings: 2, missingAlt: 1 })
       .filter((c) => !c.passed)
       .map((c) => c.label),
   ).toEqual(['Unique title', 'Main heading', 'Picture descriptions']);
-  expect(buildChecks(home, [home], { headings: 1, missingAlt: 0 }).every((c) => c.passed)).toBe(true);
+  expect(buildChecks({ ...home, double: false }, { headings: 1, missingAlt: 0 }).every((c) => c.passed)).toBe(true);
 });
 
 it('does not call a site up to date when it could not be rebuilt', () => {

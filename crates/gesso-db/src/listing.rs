@@ -428,9 +428,13 @@ fn push_found(qb: &mut QueryBuilder<Sqlite>, text: &Text<'_>, word: &str) {
 }
 
 /// The value a page is sorted by, never NULL and never long, so that a cursor
-/// can name it.
-fn push_order_key(qb: &mut QueryBuilder<Sqlite>, key: &Key<'_>) {
+/// can name it. `walks` is for a list that is read in the order of an index
+/// ([`walks`]), which SQLite only does for the column as it is.
+fn push_order_key(qb: &mut QueryBuilder<Sqlite>, key: &Key<'_>, walks: bool) {
     match key {
+        Key::Sql(sql) if walks => {
+            qb.push(*sql);
+        }
         Key::Sql(sql) => {
             qb.push("ifnull(").push(*sql).push(", '')");
         }
@@ -445,6 +449,19 @@ fn push_order_key(qb: &mut QueryBuilder<Sqlite>, key: &Key<'_>) {
                 .push("), '') COLLATE NOCASE");
         }
     }
+}
+
+/// Whether a page is read in the order of an index, up to its last row, instead
+/// of sorting all `total` that match. These columns have an index and are never
+/// NULL. With a state or a filter of our own columns another index can lead to
+/// a few items at once, and walking past all others would be slower. It also walks
+/// past what is in the trash: with most of a collection there, what is left is
+/// found faster by sorting it. That is certain only when all of it fits on a page.
+fn walks(query: &Query<'_>, sort: &SortKey, limit: i64, total: i64) -> bool {
+    total > limit
+        && matches!(&*sort.field, "$updated_at" | "$slug" | "$position")
+        && query.state.is_none()
+        && !query.filters.iter().any(|f| f.field.starts_with('$'))
 }
 
 /// What a list is sorted by.
@@ -470,27 +487,18 @@ fn order<'a>(query: &Query<'_>, fields: &'a [Field]) -> Result<(SortKey, Key<'a>
     Ok((sort, by))
 }
 
-pub async fn list_in(
-    conn: &mut SqliteConnection,
+/// The start of the SQL for a page, without its last bracket: the ids in order,
+/// one more than `limit`. Sorting whole articles is slow, so their rows come after.
+fn picked(
     query: &Query<'_>,
     fields: &[Field],
-) -> Result<Page, DbError> {
-    let limit = query.limit.clamp(1, MAX_LIMIT);
-    let watch = Watch::over(conn).await?;
-    let mut count = QueryBuilder::<Sqlite>::new(
-        "SELECT count(*) FROM items i JOIN collections c ON c.id = i.collection_id",
-    );
-    push_where(&mut count, query, fields)?;
-    let total: i64 = count
-        .build_query_scalar()
-        .fetch_one(&mut *conn)
-        .await
-        .map_err(map_db_err)?;
-
+    limit: i64,
+    total: i64,
+) -> Result<QueryBuilder<Sqlite>, DbError> {
     let (sort, by) = order(query, fields)?;
-    // First the ids in order, then the rows: sorting whole articles is slow.
+    let walks = walks(query, &sort, limit, total);
     let mut qb = QueryBuilder::<Sqlite>::new("WITH picked AS (SELECT i.id, ");
-    push_order_key(&mut qb, &by);
+    push_order_key(&mut qb, &by, walks);
     qb.push(" AS order_key FROM items i JOIN collections c ON c.id = i.collection_id");
     push_where(&mut qb, query, fields)?;
     let down = sort.dir == Dir::Desc;
@@ -500,7 +508,7 @@ pub async fn list_in(
             message: "This cursor does not belong to this list.".into(),
         })?;
         qb.push(" AND ((");
-        push_order_key(&mut qb, &by);
+        push_order_key(&mut qb, &by, walks);
         qb.push(if down { ", i.id) < (" } else { ", i.id) > (" });
         match value {
             Value::String(s) => qb.push_bind(s),
@@ -520,6 +528,28 @@ pub async fn list_in(
     if query.after.is_none() && query.offset > 0 {
         qb.push(" OFFSET ").push_bind(query.offset);
     }
+    Ok(qb)
+}
+
+pub async fn list_in(
+    conn: &mut SqliteConnection,
+    query: &Query<'_>,
+    fields: &[Field],
+) -> Result<Page, DbError> {
+    let limit = query.limit.clamp(1, MAX_LIMIT);
+    let watch = Watch::over(conn).await?;
+    let mut count = QueryBuilder::<Sqlite>::new(
+        "SELECT count(*) FROM items i JOIN collections c ON c.id = i.collection_id",
+    );
+    push_where(&mut count, query, fields)?;
+    let total: i64 = count
+        .build_query_scalar()
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(map_db_err)?;
+
+    let (sort, by) = order(query, fields)?;
+    let mut qb = picked(query, fields, limit, total)?;
     qb.push(concat!(
         ") ",
         items::columns!("SELECT", ","),
@@ -535,8 +565,9 @@ pub async fn list_in(
         standing_joins!("i"),
         "ORDER BY "
     ));
-    push_order_key(&mut qb, &by);
-    qb.push(if down {
+    // Only the rows of this page: no index is needed for them.
+    push_order_key(&mut qb, &by, false);
+    qb.push(if sort.dir == Dir::Desc {
         " DESC, i.id DESC"
     } else {
         " ASC, i.id ASC"
@@ -606,6 +637,86 @@ pub struct Place {
     pub total: i64,
 }
 
+/// Whether the place of an item is found in the index of what the list is
+/// sorted by, instead of reading everything that matches. These columns have an
+/// index and are never NULL. Not where the list leaves something out: SQLite
+/// would walk past it. That is why the trash may not hold more than the list.
+async fn near(
+    conn: &mut SqliteConnection,
+    query: &Query<'_>,
+    sort: &SortKey,
+) -> Result<bool, DbError> {
+    let whole = matches!(&*sort.field, "$updated_at" | "$slug" | "$position")
+        && query.state.is_none()
+        && query.filters.is_empty()
+        && query.text.trim().is_empty()
+        && query.reach.has_collection(query.collection_id);
+    if !whole {
+        return Ok(false);
+    }
+    let (here, all): (i64, i64) = sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE deleted_at IS NULL), count(*)
+         FROM items WHERE collection_id = ?",
+    )
+    .bind(query.collection_id)
+    .fetch_one(conn)
+    .await?;
+    Ok(all - here <= here)
+}
+
+/// SQL for the place of an item. Without `near` the list is read once and kept
+/// until its places are counted.
+fn placing(
+    query: &Query<'_>,
+    fields: &[Field],
+    id: &str,
+    near: bool,
+) -> Result<QueryBuilder<Sqlite>, DbError> {
+    let (sort, by) = order(query, fields)?;
+    let mut qb = QueryBuilder::<Sqlite>::new("WITH list AS ");
+    qb.push(if near {
+        "NOT MATERIALIZED"
+    } else {
+        "MATERIALIZED"
+    });
+    qb.push(" (SELECT i.id, ");
+    match by {
+        // An index is only of use for the column as it is.
+        Key::Sql(sql) if near => {
+            qb.push(sql);
+        }
+        by => push_order_key(&mut qb, &by, false),
+    }
+    qb.push(" AS k FROM items i JOIN collections c ON c.id = i.collection_id");
+    push_where(&mut qb, query, fields)?;
+    qb.push("), this AS MATERIALIZED (SELECT k, id FROM list WHERE id = ")
+        .push_bind(id.to_owned());
+    // Before it are the larger ones when the largest comes first.
+    qb.push(match sort.dir {
+        Dir::Desc => {
+            ") SELECT
+               (SELECT id FROM list WHERE (k, id) > (SELECT k, id FROM this)
+                ORDER BY k ASC, id ASC LIMIT 1) AS previous,
+               (SELECT id FROM list WHERE (k, id) < (SELECT k, id FROM this)
+                ORDER BY k DESC, id DESC LIMIT 1) AS next,
+               (SELECT count(*) FROM list WHERE (k, id) >= (SELECT k, id FROM this)) AS number,
+               (SELECT count(*) FROM list) AS total
+             FROM this"
+        }
+        Dir::Asc => {
+            ") SELECT
+               (SELECT id FROM list WHERE (k, id) < (SELECT k, id FROM this)
+                ORDER BY k DESC, id DESC LIMIT 1) AS previous,
+               (SELECT id FROM list WHERE (k, id) > (SELECT k, id FROM this)
+                ORDER BY k ASC, id ASC LIMIT 1) AS next,
+               (SELECT count(*) FROM list WHERE (k, id) <= (SELECT k, id FROM this)) AS number,
+               (SELECT count(*) FROM list) AS total
+             FROM this"
+        }
+    });
+    Ok(qb)
+}
+
 /// The place of an item in the list that `query` gives, whatever its `limit`.
 /// `None` when the item is not in it.
 pub async fn place_in(
@@ -614,22 +725,10 @@ pub async fn place_in(
     fields: &[Field],
     id: &str,
 ) -> Result<Option<Place>, DbError> {
-    let (sort, by) = order(query, fields)?;
-    let mut qb = QueryBuilder::<Sqlite>::new(
-        "SELECT previous, next, number, total FROM (
-           SELECT i.id, lag(i.id) OVER w AS previous, lead(i.id) OVER w AS next,
-                  row_number() OVER w AS number, count(*) OVER () AS total
-           FROM items i JOIN collections c ON c.id = i.collection_id",
-    );
-    push_where(&mut qb, query, fields)?;
-    qb.push(" WINDOW w AS (ORDER BY ");
-    push_order_key(&mut qb, &by);
-    qb.push(match sort.dir {
-        Dir::Desc => " DESC, i.id DESC)",
-        Dir::Asc => " ASC, i.id ASC)",
-    });
-    qb.push(") WHERE id = ").push_bind(id.to_owned());
+    let (sort, _) = order(query, fields)?;
     let watch = Watch::over(conn).await?;
+    let near = near(conn, query, &sort).await?;
+    let mut qb = placing(query, fields, id, near)?;
     let place = qb.build_query_as().fetch_optional(&mut *conn).await;
     let place = place.map_err(map_db_err)?;
     watch.done(conn).await?;
@@ -1108,6 +1207,249 @@ mod tests {
         assert!(list_in(&mut conn, &query, &posts.fields).await.is_err());
     }
 
+    /// Pages through a list and gives the slugs of each page and its cursor.
+    async fn every_page(posts: &Posts, query: &Query<'_>) -> Vec<(Vec<String>, Option<String>)> {
+        let mut conn = posts.pool.acquire().await.unwrap();
+        let (mut pages, mut after) = (Vec::new(), None);
+        loop {
+            let query = Query {
+                collection_id: &posts.collection.id,
+                after: after.as_deref(),
+                ..query.clone()
+            };
+            let page = list_in(&mut conn, &query, &posts.fields).await.unwrap();
+            let slugs = page.items.into_iter().map(|i| i.item.slug).collect();
+            after = page.next;
+            pages.push((slugs, after.clone()));
+            if after.is_none() {
+                return pages;
+            }
+        }
+    }
+
+    /// Eight posts that were edited at three moments, one of them in the trash.
+    /// A cursor has to tell those of the same moment apart by their id.
+    async fn same_moments() -> (Posts, Vec<(i64, String, String)>) {
+        let posts = posts(vec![field("title", FieldType::Text, json!({}))]).await;
+        let mut wanted = Vec::new();
+        for (i, slug) in ["h", "c", "a", "g", "b", "f", "e", "d"].iter().enumerate() {
+            let data = json!({ "title": format!("Post {slug}") });
+            let id = posts.add(slug, ItemStatus::Draft, data).await.id;
+            let moment = 1_000 + (i as i64 * 5) % 3;
+            sqlx::query(
+                "UPDATE items SET updated_at = ?1, position = ?1, deleted_at = ?2 WHERE id = ?3",
+            )
+            .bind(moment)
+            .bind((*slug == "g").then_some(1_i64))
+            .bind(&id)
+            .execute(&posts.pool)
+            .await
+            .unwrap();
+            if *slug != "g" {
+                wanted.push((moment, id, slug.to_string()));
+            }
+        }
+        (posts, wanted)
+    }
+
+    #[tokio::test]
+    async fn items_of_the_same_moment_come_once_and_in_order() {
+        let (posts, mut wanted) = same_moments().await;
+        for key in ["$updated_at", "$position", "$slug"] {
+            wanted.sort();
+            if key == "$slug" {
+                wanted.sort_by(|a, b| a.2.cmp(&b.2));
+            }
+            for dir in [Dir::Asc, Dir::Desc] {
+                let mut in_order: Vec<&str> = wanted.iter().map(|w| &*w.2).collect();
+                if dir == Dir::Desc {
+                    in_order.reverse();
+                }
+                let sort = Some(SortKey {
+                    field: key.into(),
+                    dir,
+                });
+                for limit in 1..=8 {
+                    let query = Query {
+                        sort: sort.clone(),
+                        limit,
+                        ..Query::default()
+                    };
+                    let pages = every_page(&posts, &query).await;
+                    let seen: Vec<&String> = pages.iter().flat_map(|p| &p.0).collect();
+                    assert_eq!(seen, in_order, "{key} {dir:?} {limit}");
+                    assert_eq!(pages.len(), in_order.len().div_ceil(limit as usize));
+                    // The same as with a sort of everything that matches.
+                    let drafts = Query {
+                        state: Some(State::Draft),
+                        ..query.clone()
+                    };
+                    assert_eq!(every_page(&posts, &drafts).await, pages);
+                    for offset in 1..9 {
+                        let query = Query {
+                            offset,
+                            ..query.clone()
+                        };
+                        let rest: Vec<&str> =
+                            in_order.iter().skip(offset as usize).copied().collect();
+                        let page = &rest[..rest.len().min(limit as usize)];
+                        assert_eq!(slugs(&posts, query).await, page);
+                    }
+                }
+            }
+        }
+    }
+
+    /// An editor that is open during an update goes on with the cursor it has.
+    #[tokio::test]
+    async fn a_cursor_reads_as_it_always_did() {
+        let (posts, mut wanted) = same_moments().await;
+        wanted.sort();
+        wanted.reverse();
+        let (moment, id, slug) = &wanted[2];
+        for (field, value) in [
+            ("$updated_at", json!(moment)),
+            ("$position", json!(moment)),
+            ("$slug", json!(slug)),
+        ] {
+            let text = format!(r#"["{field}","desc",{value},"{id}"]"#);
+            let cursor = URL_SAFE_NO_PAD.encode(text);
+            let query = Query {
+                sort: Some(SortKey::desc(field)),
+                ..Query::default()
+            };
+            let all = slugs(&posts, query.clone()).await;
+            let at = all.iter().position(|s| s == slug).unwrap();
+            let after = Query {
+                after: Some(&cursor),
+                ..query.clone()
+            };
+            assert_eq!(slugs(&posts, after).await, all[at + 1..], "{field}");
+            let limit = at as i64 + 1;
+            let first = &every_page(&posts, &Query { limit, ..query }).await[0];
+            assert_eq!(first.1.as_ref(), Some(&cursor), "{field}");
+        }
+    }
+
+    /// Somebody who works on a few posts sees those, page by page.
+    #[tokio::test]
+    async fn a_part_of_a_collection_is_paged_in_the_same_order() {
+        let (posts, mut wanted) = same_moments().await;
+        wanted.sort();
+        wanted.reverse();
+        wanted.retain(|w| ["a", "b", "e", "h"].contains(&&*w.2));
+        let places = wanted.iter().map(|w| gesso_core::reach::Place::Item {
+            collection: posts.collection.id.clone(),
+            id: w.1.clone(),
+        });
+        let query = Query {
+            reach: Reach::only(places.collect()),
+            limit: 3,
+            ..Query::default()
+        };
+        let pages = every_page(&posts, &query).await;
+        let seen: Vec<&String> = pages.iter().flat_map(|p| &p.0).collect();
+        assert_eq!(seen, wanted.iter().map(|w| &w.2).collect::<Vec<_>>());
+        assert_eq!(pages.len(), 2);
+    }
+
+    /// How SQLite finds the ids of a page of 50 among `total`.
+    async fn plan(posts: &Posts, query: &Query<'_>, total: i64) -> String {
+        let mut qb = picked(query, &posts.fields, 50, total).unwrap();
+        qb.push(") SELECT id FROM picked");
+        let sql = format!("EXPLAIN QUERY PLAN {}", qb.sql().as_str());
+        let steps = sqlx::query(AssertSqlSafe(sql)).fetch_all(&posts.pool);
+        let steps = steps.await.unwrap();
+        let steps = steps.iter().map(|step| step.get::<String, _>("detail"));
+        steps.collect::<Vec<_>>().join(" | ")
+    }
+
+    #[tokio::test]
+    async fn a_page_of_a_long_list_does_not_sort_all_of_it() {
+        let posts = world().await;
+        let by_tag: Filter =
+            serde_json::from_value(json!({ "field": "tags", "op": "eq", "value": "a" })).unwrap();
+        for (key, index) in [
+            ("$updated_at", "items_updated_idx"),
+            ("$slug", "sqlite_autoindex_items_2"),
+            ("$position", "items_position_idx"),
+        ] {
+            for dir in [Dir::Asc, Dir::Desc] {
+                let sort = SortKey {
+                    field: key.into(),
+                    dir,
+                };
+                let cursor = encode(&json!(5), "y", &sort);
+                for after in [None, Some(&*cursor)] {
+                    for (text, filters) in [("", &[][..]), ("pie", std::slice::from_ref(&by_tag))] {
+                        let query = Query {
+                            collection_id: &posts.collection.id,
+                            sort: Some(sort.clone()),
+                            after,
+                            text,
+                            filters,
+                            ..Query::default()
+                        };
+                        let plan = plan(&posts, &query, 20_000).await;
+                        assert!(plan.contains(index), "{key} {dir:?} {after:?}: {plan}");
+                        // By hand several can share a place, and only those are sorted.
+                        let sorts = plan.replace("TEMP B-TREE FOR LAST TERM", "");
+                        assert!(!sorts.contains("TEMP B-TREE"), "{key} {dir:?}: {plan}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Two drafts or an empty trash among thousands of posts are found at once.
+    #[tokio::test]
+    async fn a_few_items_of_a_long_list_are_not_looked_for_in_all_of_it() {
+        let posts = world().await;
+        for (state, part) in [
+            (State::Draft, "deleted_at=? AND published_at=?"),
+            (State::Trashed, "deleted_at>?"),
+            (State::Live, "deleted_at=? AND published_at>?"),
+        ] {
+            let query = Query {
+                collection_id: &posts.collection.id,
+                state: Some(state),
+                ..Query::default()
+            };
+            let plan = plan(&posts, &query, 20_000).await;
+            assert!(plan.contains(part), "{state:?}: {plan}");
+        }
+        // One page for all that are left, with thousands in the trash.
+        let query = Query {
+            collection_id: &posts.collection.id,
+            ..Query::default()
+        };
+        let left = plan(&posts, &query, 50).await;
+        assert!(left.contains("deleted_at=?"), "{left}");
+        // An order without an index: only what matches is read, as before.
+        for key in ["$title", "$created_at", "title"] {
+            let query = Query {
+                collection_id: &posts.collection.id,
+                sort: Some(SortKey::asc(key)),
+                ..Query::default()
+            };
+            let plan = plan(&posts, &query, 20_000).await;
+            assert!(
+                plan.contains("(collection_id=? AND deleted_at=?)"),
+                "{key}: {plan}"
+            );
+        }
+        let filters: Vec<Filter> =
+            serde_json::from_value(json!([{ "field": "$position", "op": "eq", "value": 3 }]))
+                .unwrap();
+        let query = Query {
+            collection_id: &posts.collection.id,
+            filters: &filters,
+            ..Query::default()
+        };
+        let plan = plan(&posts, &query, 20_000).await;
+        assert!(plan.contains("position=?"), "{plan}");
+    }
+
     #[tokio::test]
     async fn an_item_knows_its_neighbours_in_the_list_it_was_opened_from() {
         let posts = world().await;
@@ -1145,6 +1487,200 @@ mod tests {
         assert_eq!((place.previous, place.next), (Some(four), None));
         let place = place_in(&mut conn, &query, &posts.fields, &two).await;
         assert_eq!(place.unwrap(), None);
+    }
+
+    /// Every item of the list has the place that the list itself gives it, and
+    /// everything else has none.
+    async fn places_agree(posts: &Posts, query: Query<'_>) -> usize {
+        let query = Query {
+            collection_id: &posts.collection.id,
+            limit: MAX_LIMIT,
+            ..query
+        };
+        let mut conn = posts.pool.acquire().await.unwrap();
+        let page = list_in(&mut conn, &query, &posts.fields).await.unwrap();
+        let ids: Vec<String> = page.items.into_iter().map(|i| i.item.id).collect();
+        assert_eq!(ids.len() as i64, page.total, "all on one page");
+        let all: Vec<String> = sqlx::query_scalar("SELECT id FROM items")
+            .fetch_all(&mut *conn)
+            .await
+            .unwrap();
+        for id in &all {
+            let wanted = ids.iter().position(|other| other == id).map(|at| Place {
+                previous: at.checked_sub(1).map(|at| ids[at].clone()),
+                next: ids.get(at + 1).cloned(),
+                number: at as i64 + 1,
+                total: page.total,
+            });
+            // Both ways, whichever is taken for this list.
+            let place = place_in(&mut conn, &query, &posts.fields, id).await;
+            assert_eq!(place.unwrap(), wanted, "{query:?}");
+            let mut kept = placing(&query, &posts.fields, id, false).unwrap();
+            let kept: Option<Place> = kept
+                .build_query_as()
+                .fetch_optional(&mut *conn)
+                .await
+                .unwrap();
+            assert_eq!(kept, wanted, "{query:?}");
+        }
+        ids.len()
+    }
+
+    #[tokio::test]
+    async fn every_list_agrees_with_the_places_in_it() {
+        let posts = world().await;
+        // More that are the same in what lists are sorted by.
+        for (i, title) in ["apple", "Apple", "banana", "", "Zoë", "zoë"]
+            .iter()
+            .enumerate()
+        {
+            let data = json!({ "title": title, "rank": i % 2, "tags": ["a"] });
+            posts
+                .add(&format!("more-{i}"), ItemStatus::Draft, data)
+                .await;
+        }
+        for sql in [
+            "UPDATE items SET updated_at = 1000 + rowid % 3, created_at = 5, position = rowid % 4",
+            "UPDATE items SET deleted_at = 9 WHERE slug IN ('two', 'more-1')",
+        ] {
+            sqlx::query(sql).execute(&posts.pool).await.unwrap();
+        }
+        let some: Vec<String> = sqlx::query_scalar("SELECT id FROM items WHERE slug LIKE 'more%'")
+            .fetch_all(&posts.pool)
+            .await
+            .unwrap();
+        let place = |id: String| gesso_core::reach::Place::Item {
+            collection: posts.collection.id.clone(),
+            id,
+        };
+        let part = Reach::only(some.into_iter().map(place).collect());
+        let all = Reach::only(vec![gesso_core::reach::Place::Collection {
+            id: posts.collection.id.clone(),
+        }]);
+        let filter = |field: &str, value: Value| -> Vec<Filter> {
+            let filter = json!({ "field": field, "op": "eq", "value": value });
+            vec![serde_json::from_value(filter).unwrap()]
+        };
+        let (tag, position) = (filter("tags", json!("a")), filter("$position", json!(1)));
+        let keys = [
+            "$updated_at",
+            "$slug",
+            "$position",
+            "$created_at",
+            "$published_at",
+            "$author",
+            "$title",
+            "title",
+            "rank",
+            "on",
+        ];
+        for (field, dir) in keys
+            .iter()
+            .flat_map(|key| [(*key, Dir::Asc), (*key, Dir::Desc)])
+        {
+            let base = Query {
+                sort: Some(SortKey {
+                    field: field.into(),
+                    dir,
+                }),
+                ..Query::default()
+            };
+            let mut found = Vec::new();
+            for state in [
+                None,
+                Some(State::Draft),
+                Some(State::Live),
+                Some(State::Trashed),
+            ] {
+                let query = Query {
+                    state,
+                    ..base.clone()
+                };
+                found.push(places_agree(&posts, query).await);
+            }
+            for text in ["apple", "zoë", "nothing"] {
+                let query = Query {
+                    text,
+                    ..base.clone()
+                };
+                found.push(places_agree(&posts, query).await);
+            }
+            for filters in [&tag, &position] {
+                let query = Query {
+                    filters,
+                    ..base.clone()
+                };
+                found.push(places_agree(&posts, query).await);
+            }
+            for reach in [&part, &all, &Reach::only(vec![])] {
+                let query = Query {
+                    reach: reach.clone(),
+                    ..base.clone()
+                };
+                found.push(places_agree(&posts, query).await);
+            }
+            assert_eq!(found[..4], [8, 6, 2, 2], "{field} {dir:?}");
+            assert_eq!(found[9..], [5, 8, 0], "{field} {dir:?}");
+        }
+        // Nearly all of it in the trash.
+        sqlx::query("UPDATE items SET deleted_at = 9 WHERE slug NOT IN ('one', 'four')")
+            .execute(&posts.pool)
+            .await
+            .unwrap();
+        assert_eq!(places_agree(&posts, Query::default()).await, 2);
+    }
+
+    /// Steps of SQLite for the place of the item in the middle of a list.
+    async fn steps(posts: &Posts, sort: SortKey) -> usize {
+        let query = Query {
+            collection_id: &posts.collection.id,
+            sort: Some(sort.clone()),
+            ..Query::default()
+        };
+        let mut conn = posts.pool.acquire().await.unwrap();
+        let near = near(&mut conn, &query, &sort).await.unwrap();
+        let mut sql = placing(&query, &posts.fields, "i0500", near).unwrap();
+        let count = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let more = count.clone();
+        conn.lock_handle()
+            .await
+            .unwrap()
+            .set_progress_handler(10, move || {
+                more.fetch_add(10, std::sync::atomic::Ordering::Relaxed);
+                true
+            });
+        let place: Place = sql.build_query_as().fetch_one(&mut *conn).await.unwrap();
+        conn.lock_handle().await.unwrap().remove_progress_handler();
+        assert_eq!(place.total, 1000);
+        count.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Numbering a sorted list took over 100 steps for each of its items.
+    #[tokio::test]
+    async fn the_place_of_an_item_is_found_without_sorting_the_list() {
+        let posts = posts(vec![field("title", FieldType::Text, json!({}))]).await;
+        sqlx::query(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000)
+             INSERT INTO items (id, collection_id, slug, data_json, created_at, updated_at, position)
+             SELECT printf('i%04d', i), ?, printf('post-%04d', i),
+                    json_object('title', 'Post ' || i), i, i, i FROM n",
+        )
+        .bind(&posts.collection.id)
+        .execute(&posts.pool)
+        .await
+        .unwrap();
+        for (key, most) in [
+            ("$updated_at", 20_000),
+            ("$slug", 20_000),
+            ("$position", 20_000),
+            ("$created_at", 80_000),
+            ("$title", 80_000),
+        ] {
+            for sort in [SortKey::asc(key), SortKey::desc(key)] {
+                let steps = steps(&posts, sort).await;
+                assert!(steps < most, "{key}: {steps}");
+            }
+        }
     }
 
     #[tokio::test]

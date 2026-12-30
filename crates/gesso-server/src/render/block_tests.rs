@@ -139,12 +139,17 @@ async fn a_film_and_an_icon_are_shown_as_published() {
 
     let (live, drawn) = (desk.live(), desk.drawn().await);
     for id in [&video, &icon] {
+        // The canvas does not know which picture is the first of the page.
         let html = drawn[id.as_str()].as_str().unwrap();
-        assert!(live.contains(html), "{html}\n{live}");
+        let html = html.replace(" loading=\"lazy\"", "");
+        assert!(live.contains(&html), "{html}\n{live}");
     }
+    // Not wider than a page, so in its own size.
+    let poster = still.replace(".png", ".webp");
     assert!(live.contains(&format!(
-        "<video class=\"gesso-video\" src=\"{film}\" poster=\"{still}\""
+        "<video class=\"gesso-video\" src=\"{film}\" poster=\"{poster}\" "
     )));
+    assert!(!live.contains(" loading=\"lazy\""), "{live}");
     assert!(
         live.contains("<a class=\"gesso-icon\" href=\"tel:+15550100\" aria-label=\"Telephone\">")
     );
@@ -154,6 +159,55 @@ async fn a_film_and_an_icon_are_shown_as_published() {
     for file in [film, still] {
         let file = desk.app.state.public_dir.join(file.trim_start_matches('/'));
         assert!(file.is_file(), "{}", file.display());
+    }
+}
+
+/// The canvas and the page show the same size of it. The file itself stays in the
+/// site: a page from before, in the cache of a browser, still asks for it.
+#[tokio::test]
+async fn a_large_picture_before_a_film_is_shown_in_a_size_for_pages() {
+    let desk = Desk::new().await;
+    let sent = desk
+        .owner
+        .send_file("/media", "shop.mp4", &samples::video(), &[])
+        .await;
+    let film = sent.expect(201).json()["src"].as_str().unwrap().to_owned();
+    let plain = image::RgbImage::from_pixel(2000, 1000, image::Rgb([90, 40, 20]));
+    // Small squares in two colors: a copy with soft edges is a larger file.
+    let sharp = image::RgbImage::from_fn(2000, 1000, |x, y| {
+        let (x, y) = (x / 8, y / 8);
+        let on = (x * x * 7 + y * 13 + x * y * 5) % 11 < 5;
+        image::Rgb([if on { 0 } else { 255 }; 3])
+    });
+    for (picture, small) in [(plain, true), (sharp, false)] {
+        let mut png = std::io::Cursor::new(Vec::new());
+        picture.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        let sent = desk
+            .owner
+            .send_file("/media", "shop.png", &png.into_inner(), &[])
+            .await;
+        let still = sent.expect(201).json()["src"].as_str().unwrap().to_owned();
+        let video = desk
+            .place("video", json!({ "src": film, "poster": still }))
+            .await;
+        desk.publish().await;
+
+        // The new film is the first on the page.
+        let (live, drawn) = (desk.live(), desk.drawn().await);
+        let html = drawn[&video].as_str().unwrap();
+        let html = html.replace(" loading=\"lazy\"", "");
+        assert!(live.contains(&html), "{html}\n{live}");
+        let (_, poster) = live.split_once(" poster=\"").unwrap();
+        let (poster, _) = poster.split_once('"').unwrap();
+        let name = still.strip_suffix(".png").unwrap();
+        let copy = poster.starts_with(&format!("{name}-1600."));
+        assert!(if small { copy } else { poster == still }, "{poster}");
+        let len = |src: &str| {
+            let file = desk.app.state.public_dir.join(src.trim_start_matches('/'));
+            std::fs::metadata(file).unwrap().len()
+        };
+        assert!(len(poster) <= len(&still));
+        assert_eq!(len(&format!("{name}-1600.png")) > len(&still), !small);
     }
 }
 

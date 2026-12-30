@@ -387,7 +387,8 @@ declare -A ON_DEMAND=(
   # With the same rules for dark mode as night.js (0.1 KB).
   # Counts the file that turns pages dark, which also turns their sides around (0.4 KB).
   ["${DIST}/assets/readable.js"]="${READABLE_BUDGET_BYTES:-3712}"
-  ["${DIST}/assets/seo.js"]="${SEO_BUDGET_BYTES:-2944}"
+  # The checks of titles and addresses. Searches the pages of a large site instead of listing them (0.2 KB).
+  ["${DIST}/assets/seo.js"]="${SEO_BUDGET_BYTES:-3200}"
   ["${DIST}/assets/analytics.js"]="${ANALYTICS_BUDGET_BYTES:-4352}"
   ["${DIST}/assets/services.js"]="${SERVICES_BUDGET_BYTES:-1792}"
   ["${DIST}/assets/metrics.js"]="${METRICS_BUDGET_BYTES:-2624}"
@@ -782,7 +783,8 @@ declare -A ON_DEMAND=(
   # The row of tools is the same one, so it grew with it (0.3 KB).
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.2 KB).
   # Writes galleries, callouts, text that folds out and buttons too (4 KB).
-  ["${DIST}/assets/write.js"]="${WRITE_BUDGET_BYTES:-133760}"
+  # Looks at all rows of tools at once (0.1 KB).
+  ["${DIST}/assets/write.js"]="${WRITE_BUDGET_BYTES:-133952}"
   # Turns pasted Markdown into HTML. Loads when Markdown is pasted.
   ["${DIST}/assets/markdown.js"]="${MARKDOWN_BUDGET_BYTES:-20544}"
   # Every kind of file, a queue of uploads with their progress, and dropping

@@ -117,6 +117,10 @@ Budgets are p99 ceilings for GitHub-hosted runners, not promises to visitors.
 They are several times the numbers below so a noisy shared runner still fails
 on a real regression.
 
+An HTTP number over its budget is measured once more, because a single write that
+the drive of a shared runner holds up is enough for it: with 40 samples the p99 is
+nearly the slowest one. The first result is printed, and the second one counts.
+
 | name | p99 budget |
 | --- | ---: |
 | `render_page_small` | 2 ms |

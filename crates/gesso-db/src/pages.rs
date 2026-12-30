@@ -281,6 +281,77 @@ pub async fn list_seen(
     Ok(rows.into_iter().map(page).collect())
 }
 
+/// Longest search for a page, in bytes.
+const MAX_SEARCH: usize = 256;
+
+/// Everything that somebody sees of the pages, in the order of the addresses.
+async fn all_seen(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    reach: &Reach,
+) -> Result<Vec<PageSummary>, DbError> {
+    // SQLite takes a limit below zero for none.
+    list_seen(conn, site_id, ("", ""), -1, reach, false).await
+}
+
+/// The pages with all words of `text` in their title or address: those that
+/// start with it first, and of these the shortest title. And whether there are
+/// more than `limit`. Compared here, because `lower()` of SQLite knows only the
+/// letters of ASCII.
+pub async fn find_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    text: &str,
+    limit: usize,
+    reach: &Reach,
+) -> Result<(Vec<PageSummary>, bool), DbError> {
+    if text.len() > MAX_SEARCH {
+        return Err(DbError::Refused {
+            field: "q",
+            message: "This search is too long.".into(),
+        });
+    }
+    let text = text.trim().to_lowercase();
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let mut found = Vec::new();
+    for page in all_seen(conn, site_id, reach).await? {
+        let title = page.title.to_lowercase();
+        let address = format!("/{}", page.slug.to_lowercase());
+        // As the editor looks through a list that it has.
+        let whole = format!("{title} {address}");
+        if words.iter().all(|word| whole.contains(word)) {
+            let starts = title.starts_with(&text)
+                || address.starts_with(&text)
+                || address[1..].starts_with(&text);
+            found.push(((!starts, title.chars().count()), page));
+        }
+    }
+    // Pages of the same rank stay in the order of their addresses.
+    found.sort_by_key(|(rank, _)| *rank);
+    let more = found.len() > limit;
+    let best = found.into_iter().take(limit).map(|(_, page)| page);
+    Ok((best.collect(), more))
+}
+
+/// The page at the address `slug`, and one more if that has the same title, so
+/// that whoever names the page can tell them apart. Nothing without such a page.
+pub async fn at_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    slug: &str,
+    reach: &Reach,
+) -> Result<Vec<PageSummary>, DbError> {
+    let mut all = all_seen(conn, site_id, reach).await?;
+    let Some(at) = all.iter().position(|page| page.slug == slug) else {
+        return Ok(Vec::new());
+    };
+    let page = all.remove(at);
+    let name = |page: &PageSummary| page.title.trim().to_lowercase();
+    let wanted = name(&page);
+    let same = all.into_iter().find(|other| name(other) == wanted);
+    Ok(std::iter::once(page).chain(same).collect())
+}
+
 /// Store the page that lays out one item of a collection, and make it the
 /// template when the collection has none. It has no address of its own.
 pub async fn create_template_in(
@@ -1009,6 +1080,7 @@ mod tests {
     use crate::sites;
     use crate::test_pool;
     use gesso_core::content::{new_id, Node, Site};
+    use gesso_core::reach::Place;
     use serde_json::Map;
 
     async fn seed_site(pool: &SqlitePool) -> Site {
@@ -1310,6 +1382,111 @@ mod tests {
         pool.close().await;
         for ext in ["", "-wal", "-shm"] {
             let _ = std::fs::remove_file(format!("{}{ext}", path.display()));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_page_is_found_by_its_words_or_at_its_address() {
+        let pool = test_pool().await;
+        let site = seed_site(&pool).await;
+        let mut ids = std::collections::HashMap::new();
+        for (slug, title) in [
+            ("", "Home"),
+            ("a-team", "Our team and what is about it"),
+            ("about", "About us"),
+            ("about-boats", "ABOUT US "),
+            ("cafe", "Café-Élan"),
+            ("city", "Санкт-Петербург"),
+            ("east", "Süd-Östliche Gegend"),
+            ("istanbul", "İstanbul"),
+            ("mueller", "Müller"),
+            ("mueller-2", "MÜLLER"),
+            ("network", "ВКонтакте"),
+            ("sale", "100 chairs"),
+            ("sale-now", "100% wool"),
+            ("snake", "One_two"),
+            ("text", "Text: über"),
+            ("trash", "About the trash"),
+            ("ueber", "Über uns und mehr"),
+        ] {
+            let mut page = sample_page(site.id.clone(), slug, sample_tree());
+            page.title = title.into();
+            ids.insert(slug, create(&pool, page).await.unwrap().id);
+        }
+        sqlx::query("UPDATE pages SET deleted_at = 1 WHERE slug = 'trash'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        // Another part of the site is seen as visitors see it.
+        sqlx::query(
+            "UPDATE pages SET published_at = 1, published_slug = 'old', published_title = 'Old name',
+                 published_tree_json = tree_json, published_seo_json = seo_json
+             WHERE slug = 'about-boats'",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let all = Reach::Everywhere;
+        let part = Reach::only(vec![Place::Page {
+            id: ids["ueber"].clone(),
+        }]);
+        let mut conn = pool.acquire().await.unwrap();
+        for (reach, text, limit, wanted, more) in [
+            (
+                &all,
+                "about",
+                50,
+                &["about", "about-boats", "a-team"][..],
+                false,
+            ),
+            (&all, "about", 3, &["about", "about-boats", "a-team"], false),
+            (&all, "about", 1, &["about"], true),
+            (&all, " US  about ", 50, &["about", "about-boats"], false),
+            (&all, "/about", 50, &["about", "about-boats"], false),
+            (&all, "home /", 50, &[""], false),
+            (&all, "100%", 50, &["sale-now"], false),
+            (&all, "one_two", 50, &["snake"], false),
+            (&all, "one two", 50, &["snake"], false),
+            (&all, "one-two", 50, &[], false),
+            (&all, "café-Élan", 50, &["cafe"], false),
+            (&all, "CAFÉ-élan", 50, &["cafe"], false),
+            (&all, "Санкт-Петербург", 50, &["city"], false),
+            (&all, "вконтакте", 50, &["network"], false),
+            (&all, "Süd-Östliche", 50, &["east"], false),
+            (&all, "İstanbul", 50, &["istanbul"], false),
+            (&all, "über", 50, &["ueber", "text"], false),
+            (&part, "o", 50, &["old"], false),
+            (&part, "uns", 50, &["ueber"], false),
+            (&part, "about", 50, &[], false),
+        ] {
+            let found = find_in(&mut conn, &site.id, text, limit, reach).await;
+            let (pages, rest) = found.unwrap();
+            let slugs: Vec<_> = pages.into_iter().map(|p| p.slug).collect();
+            assert_eq!(
+                (&slugs[..], rest),
+                (
+                    &wanted.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>()[..],
+                    more
+                ),
+                "{text}"
+            );
+        }
+        assert!(find_in(&mut conn, &site.id, &"a".repeat(300), 50, &all)
+            .await
+            .is_err());
+        for (reach, slug, wanted) in [
+            (&all, "", &[""][..]),
+            (&all, "about", &["about", "about-boats"]),
+            (&all, "about-boats", &["about-boats", "about"]),
+            (&all, "mueller-2", &["mueller-2", "mueller"]),
+            (&all, "trash", &[]),
+            (&all, "about/", &[]),
+            (&part, "old", &["old"]),
+            (&part, "about", &[]),
+        ] {
+            let found = at_in(&mut conn, &site.id, slug, reach).await.unwrap();
+            let slugs: Vec<_> = found.into_iter().map(|p| p.slug).collect();
+            assert_eq!(slugs, wanted, "at {slug}");
         }
     }
 }

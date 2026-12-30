@@ -25,7 +25,7 @@ pub(crate) mod managed;
 pub(crate) mod media;
 mod nearby;
 mod origin;
-mod out_dir;
+pub(crate) mod out_dir;
 mod precompress;
 mod redirects;
 pub(crate) mod releases;

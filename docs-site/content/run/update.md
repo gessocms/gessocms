@@ -124,6 +124,10 @@ On a site made before 28 December 2026 nothing changes by itself. Each page, pos
 - **Phone numbers, mail addresses and the name of the site in their own order** on pages that are read from right to left.
 - **No summary above a post that only repeats its beginning.** Imports made such summaries for posts that had none. Lists still show them.
 
+## The picture in the browser tab
+
+On a site made with 0.1.0 or older, every page changes once at the update if it can name [a smaller copy](@/build/design.md#colors-fonts-and-styles-with-a-name) of the picture for the tab. That is so for most pictures that are 960 pixels wide or more. The next deploy to another host sends these pages once. The picture stays at its address, so a page that a browser or a proxy still keeps from before goes on to work.
+
 ## Text that follows the browser
 
 People who need larger letters can set that in their browser. On a new site all text follows: sizes, starters and ready-made sections are measured from the size that the reader chose. Whoever did not choose one sees the same pages as before.
@@ -133,6 +137,10 @@ On a site made with code from before 0.1.0 no page changes by itself:
 - **The sizes of the site** follow from the next change under **Design → Colors and fonts** on. A size that you typed yourself in pixels stays as it is until you set it again there.
 - **A block with a size of its own** keeps it. Type the size again, or choose one of the names of the site, such as **Large**.
 
+## The picture before a film
+
+On a site made with 0.1.0 or older, a page with a film that has a picture changes once at the update. For a large photo it names a smaller version, which visitors load much faster. The files stay at their addresses, so a page that a browser or a proxy still keeps from before goes on to work.
+
 ## The search file
 
 The [search box](@/write/blocks.md) finds every word now and has files of its own. `search.json` is only written if **Settings → Connections → Content API → Publish a search file** is on. If a program of yours reads that file and the setting was off, because a search box brought the file along, turn the setting on.
@@ -141,7 +149,7 @@ The [search box](@/write/blocks.md) finds every word now and has files of its ow
 
 ## From the first public version
 
-This is for sites made with the code of 21 December 2026 (commit `ed2ef9e`). The first start builds every published page again, and the HTML differs from before. Sites from later code keep their files byte for byte, but for [the pages of long lists](#pages-of-long-lists), pages with a [search box](#the-search-file) and [links to pages that moved](#links-to-pages-that-moved-and-to-translations).
+This is for sites made with the code of 21 December 2026 (commit `ed2ef9e`). The first start builds every published page again, and the HTML differs from before. Sites from later code keep their files byte for byte, but for pages with [a picture before a film](#the-picture-before-a-film), pages that name [a smaller picture for the browser tab](#the-picture-in-the-browser-tab), [the pages of long lists](#pages-of-long-lists), pages with a [search box](#the-search-file) and [links to pages that moved](#links-to-pages-that-moved-and-to-translations).
 
 What a visitor can see:
 
