@@ -80,17 +80,21 @@ else
   echo "==> skipping editor bundle check"
 fi
 
-echo "==> render suite"
-cargo bench -p gesso-render --bench suite --locked -- --mode "$MODE" --json-out "$OUT/render.json"
+echo "==> build all suites"
+SUITES=("gesso-render suite render" "gesso-server http http" "gesso-server publish publish" "gesso-server search search")
+for one in "${SUITES[@]}"; do
+  read -r crate bench _ <<<"$one"
+  cargo bench -p "$crate" --bench "$bench" --locked --no-run
+done
+# A build leaves gigabytes that the system still has to write. Whoever publishes meanwhile
+# waits for the same disk, and the numbers would be those of the build.
+sync
 
-echo "==> HTTP / Axum / SQLite suite"
-cargo bench -p gesso-server --bench http --locked -- --mode "$MODE" --json-out "$OUT/http.json"
-
-echo "==> publishing suite"
-cargo bench -p gesso-server --bench publish --locked -- --mode "$MODE" --json-out "$OUT/publish.json"
-
-echo "==> search suite"
-cargo bench -p gesso-server --bench search --locked -- --mode "$MODE" --json-out "$OUT/search.json"
+for one in "${SUITES[@]}"; do
+  read -r crate bench name <<<"$one"
+  echo "==> $name suite"
+  cargo bench -p "$crate" --bench "$bench" --locked -- --mode "$MODE" --json-out "$OUT/$name.json"
+done
 
 if [[ "$RUN_CRITERION" == 1 ]]; then
   echo "==> Criterion render benches"
