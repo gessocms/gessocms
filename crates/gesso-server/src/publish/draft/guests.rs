@@ -38,7 +38,7 @@ pub(crate) async fn shown(
         return Ok(None);
     };
     let closed = is_unread(state, target).await?;
-    blocking(move || {
+    let shown = blocking(move || {
         let html = draft.site.html(&filled.page)?;
         draft.site.texts.check()?;
         let at = draft.path.as_deref().unwrap_or_default();
@@ -60,7 +60,8 @@ pub(crate) async fn shown(
         }))
     })
     .await
-    .map_err(broken)
+    .map_err(broken)?;
+    Ok(shown)
 }
 
 /// Send the links of a page to the drafts below `root`, and every other one to
