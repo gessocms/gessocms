@@ -23,6 +23,8 @@ not part of this file.
   Saving all of them as a CSV file, and reading all of them through the write API,
   takes about an eighth of the time. The more posts, the larger the difference.
   Sorting by title or date, and the tabs, take as long as before.
+- The translation of a long page opens without a standstill. A page with hundreds of
+  formatted texts used to stop the browser for seconds.
 
 ### Fixed
 
