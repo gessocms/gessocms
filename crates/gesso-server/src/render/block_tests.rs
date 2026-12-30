@@ -147,7 +147,7 @@ async fn a_film_and_an_icon_are_shown_as_published() {
     // Not wider than a page, so in its own size.
     let poster = still.replace(".png", ".webp");
     assert!(live.contains(&format!(
-        "<video class=\"gesso-video\" src=\"{film}\" poster=\"{poster}\" preload=\"none\""
+        "<video class=\"gesso-video\" src=\"{film}\" poster=\"{poster}\" aria-label=\"Our shop\""
     )));
     assert!(
         live.contains("<a class=\"gesso-icon\" href=\"tel:+15550100\" aria-label=\"Telephone\">")

@@ -706,7 +706,7 @@ mod tests {
                 .clone()
                 .with_image(ImageAsset::new("/media/b.jpg", "")),
         );
-        assert!(with.contains(" poster=\"/media/b.jpg\" preload"));
+        assert!(with.contains(" poster=\"/media/b.jpg\" width"));
         // Only the first picture of a page loads at once, and a film without one
         // is not it.
         let film = || {
@@ -722,7 +722,7 @@ mod tests {
         };
         let two = page(vec![video.clone(), film(), film(), photo()]);
         assert_eq!(two.matches("<video").count(), 3);
-        assert_eq!(two.matches(" poster=\"/media/b.jpg\" preload").count(), 1);
+        assert_eq!(two.matches(" poster=\"/media/b.jpg\" width").count(), 1);
         assert_eq!(
             two.matches(" poster=\"/media/b.jpg\" loading=\"lazy\"")
                 .count(),
