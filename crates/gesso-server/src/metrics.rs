@@ -220,12 +220,12 @@ impl Waiting {
 struct Carrier(Option<Arc<Waiting>>);
 
 impl Carrier {
-    /// The next ones to store, or `None` once everything is taken. Then whoever
-    /// comes next goes for a turn.
-    fn some(&mut self) -> Option<Vec<(Seen, oneshot::Sender<Stored>)>> {
+    /// At most so many of the next ones, or `None` once everything is taken. Then
+    /// whoever comes next goes for a turn.
+    fn some(&mut self, most: usize) -> Option<Vec<(Seen, oneshot::Sender<Stored>)>> {
         let waiting = self.0.as_ref()?;
         let mut all = waiting.all();
-        let some = all.len().min(TOGETHER);
+        let some = all.len().min(most);
         let some = all.drain(..some).collect();
         let done = all.is_empty();
         drop(all);
@@ -263,7 +263,11 @@ async fn carry(pool: &sqlx::SqlitePool, mut carrier: Carrier) {
     while carrier.0.is_some() {
         // Those who come while it waits go along.
         let turn = gesso_db::begin_immediate(pool).await;
-        let Some(some) = carrier.some() else { return };
+        // If it did not come, nobody has to wait as long once more.
+        let most = turn.as_ref().map_or(usize::MAX, |_| TOGETHER);
+        let Some(some) = carrier.some(most) else {
+            return;
+        };
         let (seen, tell): (Vec<_>, Vec<_>) = some.into_iter().unzip();
         let stored = match turn {
             Ok(tx) => write(tx, &seen).await,
@@ -653,6 +657,27 @@ mod tests {
         }
         assert_eq!(rows(&app).await, 0);
         drop(shut);
+        for sent in send_all(&app, vec![one(1, "view", 1.)], 0).await {
+            assert_eq!(sent.await.unwrap(), 204);
+        }
+        assert_eq!(rows(&app).await, 1);
+    }
+
+    #[tokio::test]
+    async fn nobody_waits_longer_than_for_one_turn_when_none_comes() {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, _) = counting(dir.path()).await;
+        let many = 2 * TOGETHER + 1;
+        let turn = gesso_db::turn(&app.pool).await.unwrap();
+        let all = (0..many).map(|view| one(view, "view", 1.)).collect();
+        let sent = send_all(&app, all, many).await;
+        let since = std::time::Instant::now();
+        for sent in sent {
+            assert_eq!(sent.await.unwrap(), 503);
+        }
+        // One turn is waited for ten seconds. In parts it would be thirty.
+        assert!(since.elapsed().as_secs() < 20, "{:?}", since.elapsed());
+        drop(turn);
         for sent in send_all(&app, vec![one(1, "view", 1.)], 0).await {
             assert_eq!(sent.await.unwrap(), 204);
         }
