@@ -181,6 +181,12 @@ impl Info {
         serde_json::to_vec(&both).ok()
     }
 
+    /// Whether the page in the folder `rel` is shown in a frame.
+    pub(super) fn has_own_policy(&self, rel: &str) -> bool {
+        let file = || format!("{rel}/index.html");
+        !self.framed.is_empty() && self.framed.contains_key(file().trim_start_matches('/'))
+    }
+
     /// The policy header for a page asked for on `host`.
     /// `editor` is the host that the editor is on.
     pub(super) fn policy(info: Option<&Self>, host: Option<&str>, editor: &str) -> HeaderValue {

@@ -675,8 +675,8 @@ pub(crate) async fn arrive(
     let is_new = got.new_row().is_some();
     let id = got.row.id.clone();
     got.settled().await;
-    if is_new && media::is_awaited(state, &[&id]).await {
-        crate::publish::owe(state).pay().await;
+    if is_new {
+        media::look_later(state, id);
     }
     Ok(())
 }

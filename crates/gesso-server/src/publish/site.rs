@@ -896,7 +896,7 @@ impl Site {
                 reached: &reached.collect(),
                 lang: &self.render.lang,
                 zone: &self.render.zone,
-                voices: &self.voices,
+                tongue: &|folder| self.voices.tongue(folder),
             };
             for question in missing.lists {
                 let current = question.current.as_ref().and_then(|id| self.find(id));

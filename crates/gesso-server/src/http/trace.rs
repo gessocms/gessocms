@@ -1,6 +1,7 @@
 //! Request tracing. Logs method, path and status — not query strings.
 
 use axum::extract::Request;
+use axum::http::{Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::Response;
 use std::borrow::Cow;
@@ -26,14 +27,19 @@ pub async fn layer(req: Request, next: Next) -> Response {
     let path = shown(req.uri().path()).into_owned();
     let start = Instant::now();
     let res = next.run(req).await;
+    answered(&method, &path, res.status(), start);
+    res
+}
+
+/// The line of the log about one request.
+pub(crate) fn answered(method: &Method, path: &str, status: StatusCode, start: Instant) {
     tracing::info!(
         %method,
         path,
-        status = res.status().as_u16(),
+        status = status.as_u16(),
         latency_ms = start.elapsed().as_millis() as u64,
         "request"
     );
-    res
 }
 
 #[cfg(test)]
