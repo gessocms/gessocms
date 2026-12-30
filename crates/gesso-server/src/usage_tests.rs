@@ -114,6 +114,50 @@ async fn a_file_in_the_header_footer_or_icon_is_not_deleted_unasked() {
     owner.delete(&format!("/media/{id}")).await.expect(204);
 }
 
+/// The answers are those of now, whether or not Gesso has read the texts since
+/// they changed.
+#[tokio::test]
+async fn where_a_file_is_used_is_known_before_and_after_the_texts_were_read() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let file = owner.upload(10).await;
+    let id = file["id"].as_str().unwrap();
+    let page = app.page("photo").await;
+    let empty = json!({ "id": new_id(), "kind": "root", "children": [] });
+    let is_shown = async |shown: bool, when: &str| {
+        let usage = owner.get(&format!("/media/{id}/usage")).await.json();
+        assert_eq!(
+            usage["places"].as_array().unwrap().len(),
+            usize::from(shown),
+            "{when}"
+        );
+        let unused = owner.get("/media?unused=true").await.json();
+        assert_eq!(
+            unused["items"].as_array().unwrap().len(),
+            usize::from(!shown),
+            "{when}"
+        );
+    };
+    let read = async || {
+        crate::media::uses::read(&app.state, 0).await.unwrap();
+        let left = sqlx::query_scalar("SELECT count(*) FROM file_unread");
+        let left: i64 = left.fetch_one(&app.pool).await.unwrap();
+        assert_eq!(left, 0);
+    };
+    is_shown(false, "new").await;
+    draft(&app, &page, &photo(&file["src"])).await;
+    is_shown(true, "put on a page").await;
+    read().await;
+    is_shown(true, "and read").await;
+    owner.delete(&format!("/media/{id}")).await.expect(409);
+    draft(&app, &page, &empty).await;
+    is_shown(false, "taken off the page").await;
+    read().await;
+    is_shown(false, "and read").await;
+    owner.delete(&format!("/media/{id}")).await.expect(204);
+    owner.delete(&format!("/media/{id}")).await.expect(404);
+}
+
 #[tokio::test]
 async fn deleting_a_file_that_visitors_see_updates_the_live_site() {
     let app = App::new().await;

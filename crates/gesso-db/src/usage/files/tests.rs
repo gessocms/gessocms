@@ -384,12 +384,14 @@ async fn a_damaged_text_keeps_the_files_it_names() {
         (3, format!("{{\"image\":\"{}\"", id(3))),
         (4, format!("[\"/media/{}-80.webp\"", id(4))),
         // Deeper than it is taken apart.
-        (5, format!("{}\"{}\"{}", "[".repeat(200), id(5), "]".repeat(200))),
+        (
+            5,
+            format!("{}\"{}\"{}", "[".repeat(200), id(5), "]".repeat(200)),
+        ),
     ] {
         // The tables take no damaged text, so this is one that broke on the drive.
-        let sql = format!(
-            "PRAGMA ignore_check_constraints = ON; UPDATE items SET data_json = '{body}'"
-        );
+        let sql =
+            format!("PRAGMA ignore_check_constraints = ON; UPDATE items SET data_json = '{body}'");
         run(&mut pool.acquire().await.unwrap(), &sql).await;
         let file = id(n);
         for is_read in [false, true] {
@@ -398,7 +400,11 @@ async fn a_damaged_text_keeps_the_files_it_names() {
             }
             let look = last_look(&pool, &[&file]).await.unwrap();
             let mut conn = pool.acquire().await.unwrap();
-            assert!(look.used(&mut conn, &[&file]).await.unwrap().contains(&file));
+            assert!(look
+                .used(&mut conn, &[&file])
+                .await
+                .unwrap()
+                .contains(&file));
             assert!(all_shown(&mut conn).await.unwrap().contains(&file));
             assert!(look.find(&mut conn, &file).await.is_err());
             assert!(shown(&mut conn, &file).await.is_err());
