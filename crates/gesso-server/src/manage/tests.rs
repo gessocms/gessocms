@@ -734,6 +734,23 @@ async fn files_the_menu_old_addresses_and_messages() {
     assert_eq!(nowhere["field"], "to");
     let list = program.get("/redirects").await.expect(200).json();
     assert_eq!(list["data"], json!([made]));
+    assert_eq!(list["page"]["total"], 1);
+    assert_eq!(list["page"]["nextCursor"], Value::Null);
+    let other = json!({ "from": "/a-former-about", "to": "/about" });
+    let other = program.post("/redirects", other).await.expect(201).json()["data"].clone();
+    let first = program.get("/redirects?limit=1").await.expect(200).json();
+    assert_eq!(first["data"], json!([made]));
+    assert_eq!(
+        first["page"],
+        json!({ "limit": 1, "nextCursor": made["id"], "total": 2 })
+    );
+    let rest = format!("/redirects?limit=1&cursor={}", made["id"].as_str().unwrap());
+    let rest = program.get(&rest).await.expect(200).json();
+    assert_eq!(rest["data"], json!([other]));
+    assert_eq!(
+        rest["page"],
+        json!({ "limit": 1, "nextCursor": null, "total": 2 })
+    );
     let path = format!("/redirects/{}", made["id"].as_str().unwrap());
     let end = program.ask(Method::DELETE, &path, Value::Null, &[]).await;
     end.expect(204);

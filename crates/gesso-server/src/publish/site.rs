@@ -23,9 +23,9 @@ use gesso_render::addon::Blocks;
 use gesso_render::local;
 use gesso_render::{
     fallback_home, not_found, not_found_site, own_page, render_page_with, site_files, Answer, At,
-    CollectionItem, Crumb, Current, ExtensionRuntime, Feed, FeedEntry, FeedLink, Gaps, PageLinks,
-    PageMeta, Partly, Reads, RenderNode, RenderNodeKind, RenderOptions, RenderPage, RenderSite,
-    Resolver, FEED_ENTRIES,
+    CollectionItem, Crumb, Current, ExtensionRuntime, Feed, FeedEntry, FeedLink, Gaps, ImageAsset,
+    ImageVariant, PageLinks, PageMeta, Partly, Reads, RenderNode, RenderNodeKind, RenderOptions,
+    RenderPage, RenderSite, Resolver, FEED_ENTRIES,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -702,7 +702,9 @@ impl Site {
                 name: found.name,
                 pages: Vec::new(),
                 collections: Vec::new(),
-                favicon: appearance.favicon(),
+                favicon: appearance
+                    .favicon()
+                    .map(|src| media.resolve(&src).map_or(src, tab_icon)),
                 webfont_href: appearance.webfont_href(),
                 webfont_family: appearance.webfont_family(),
                 head_html: appearance.head_html(),
@@ -1776,6 +1778,25 @@ pub(super) fn above(path: &str) -> impl Iterator<Item = &str> {
     path.match_indices('/').map(|(at, _)| &path[..at])
 }
 
+/// The address of the picture in the browser tab. A few pixels of it are shown,
+/// so the smallest copy stands for a large one, in its own format: not every
+/// browser takes WebP there.
+fn tab_icon(icon: ImageAsset) -> String {
+    // Search engines ask for this many pixels on each side.
+    const LEAST: u64 = 48;
+    let (width, height) = icon.width.zip(icon.height).unwrap_or_default();
+    let enough = |v: &&ImageVariant| {
+        // One that is only a little smaller is blurred, and often a larger file.
+        let half = v.width <= width / 2;
+        let own = u64::from(v.width);
+        let high = own * u64::from(height) / u64::from(width.max(1));
+        half && !v.is_webp() && own.min(high) >= LEAST
+    };
+    let copies = icon.variants.iter().filter(enough);
+    let smallest = copies.min_by_key(|v| v.width).filter(|v| !v.heavier);
+    smallest.map_or(icon.src.clone(), |v| v.src.clone())
+}
+
 /// The feed of a collection whose settings ask for one.
 fn feed_link(shape: &Shape, site: &str) -> Option<FeedLink> {
     let c = &shape.collection;
@@ -2047,5 +2068,47 @@ impl Addresses {
             led: led.collect(),
             redirects,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_tab_gets_a_small_copy_of_a_large_picture() {
+        let icon = |ext: &str, (width, height): (u32, u32)| {
+            let mut icon = ImageAsset::new(format!("/media/a.{ext}"), "").with_size(width, height);
+            for size in [480, 960, 1600].into_iter().filter(|size| *size < width) {
+                icon = icon.with_variant(format!("/media/a-{size}.{ext}"), size);
+                let webp = ImageVariant::webp(format!("/media/a-{size}.webp"), size);
+                icon.variants.push(webp);
+            }
+            tab_icon(icon)
+        };
+        assert_eq!(icon("png", (2000, 2000)), "/media/a-480.png");
+        assert_eq!(icon("jpg", (1200, 600)), "/media/a-480.jpg");
+        assert_eq!(icon("webp", (960, 960)), "/media/a-480.webp");
+        // The usual size of an icon: a copy of 480 would be a larger file.
+        assert_eq!(icon("png", (512, 512)), "/media/a.png");
+        assert_eq!(icon("png", (959, 959)), "/media/a.png");
+        assert_eq!(icon("png", (32, 32)), "/media/a.png");
+        // Long and flat ones stay high enough for search engines.
+        assert_eq!(icon("png", (3000, 200)), "/media/a-960.png");
+        assert_eq!(icon("png", (4000, 40)), "/media/a.png");
+        // Few colors and sharp edges: the copy is a larger file.
+        let mut sharp = ImageAsset::new("/media/a.png", "").with_size(1024, 1024);
+        let copy = ImageVariant::raster("/media/a-480.png", 480);
+        sharp.variants.push(copy.heavier(true));
+        assert_eq!(tab_icon(sharp), "/media/a.png");
+        // Drawings, icon files and moving pictures have no copies, and the
+        // size is not always known.
+        let bare = |src: &str| tab_icon(ImageAsset::new(src, ""));
+        assert_eq!(bare("/media/a.svg"), "/media/a.svg");
+        assert_eq!(bare("/media/a.ico"), "/media/a.ico");
+        let unknown = ImageAsset::new("/media/a.png", "").with_variant("/media/a-480.png", 480);
+        assert_eq!(tab_icon(unknown), "/media/a.png");
+        let moving = ImageAsset::new("/media/a.gif", "").with_size(2000, 2000);
+        assert_eq!(tab_icon(moving), "/media/a.gif");
     }
 }

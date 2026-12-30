@@ -176,6 +176,11 @@ pub(crate) async fn look(
 fn refused(error: &BackupError) -> ApiError {
     let text = match error {
         BackupError::Message(text) | BackupError::Damaged(text) => text,
+        // The disk of this server fails (EIO), and not the archive.
+        BackupError::Io(e) if cfg!(unix) && e.raw_os_error() == Some(5) => {
+            tracing::error!(%error, "could not unpack a backup");
+            return ApiError::internal();
+        }
         _ => {
             tracing::error!(%error, "could not look through a backup");
             return ApiError::unprocessable(DAMAGED);
@@ -185,6 +190,10 @@ fn refused(error: &BackupError) -> ApiError {
     let has = |part: &str| text.contains(part);
     if has("not enough disk space") {
         return NO_SPACE;
+    }
+    // Another copy of the file would not help.
+    if has(restore::NOT_WRITTEN) {
+        return ApiError::internal();
     }
     ApiError::unprocessable(if has("kept in the folder files") {
         WITHOUT_PICTURES
@@ -455,7 +464,23 @@ pub(crate) async fn settle(
 
 #[cfg(test)]
 mod tests {
+    use crate::backup::{restore::NOT_WRITTEN, BackupError};
     use crate::testkit::App;
+    use axum::response::IntoResponse;
+
+    /// Whoever reads that a backup is damaged throws it away.
+    #[test]
+    fn a_disk_that_fails_is_not_called_a_damaged_backup() {
+        let status = |error| super::refused(&error).into_response().status().as_u16();
+        let flush = format!("the unpacked backup {NOT_WRITTEN}: input/output error");
+        assert_eq!(status(BackupError::Message(flush)), 500);
+        #[cfg(unix)]
+        assert_eq!(status(std::io::Error::from_raw_os_error(5).into()), 500);
+        assert_eq!(
+            status(BackupError::Damaged("the end is missing".into())),
+            422
+        );
+    }
 
     #[tokio::test]
     async fn messages_with_the_number_of_another_one_are_counted() {

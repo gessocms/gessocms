@@ -104,7 +104,8 @@ impl Copied {
 
 impl MediaFiles {
     /// Look up each `/media/` src and each media id (two queries in all).
-    /// Each resolved image is reachable under both keys.
+    /// Each resolved image is reachable under both keys: what rich text gets for the
+    /// address of a small copy must not depend on who else asks for that image.
     pub(crate) async fn load<'a>(
         pool: &sqlx::SqlitePool,
         media_dir: &Path,
@@ -115,14 +116,12 @@ impl MediaFiles {
             .into_iter()
             .filter_map(|src| Some((src, src.strip_prefix(PREFIX).and_then(parse_name)?)))
             .collect();
-        let ids: Vec<&String> = ids
-            .iter()
-            .filter(|id| gesso_core::content::validate_media_id(id).is_ok())
-            .collect();
+        let ids = ids.iter().map(String::as_str);
+        let ids = ids.filter(|id| gesso_core::content::validate_media_id(id).is_ok());
         let mut hashes: Vec<&str> = srcs
             .iter()
             .map(|(_, name)| name.hash.as_str())
-            .chain(ids.iter().map(|id| id.as_str()))
+            .chain(ids)
             .collect();
         hashes.sort_unstable();
         hashes.dedup();
@@ -131,7 +130,7 @@ impl MediaFiles {
         let absent = hashes.iter().filter(|hash| !rows.contains_key(**hash));
         out.absent = absent.map(|hash| (*hash).to_owned()).collect();
         let mut by_hash: HashMap<&str, ImageAsset> = HashMap::new();
-        for hash in hashes {
+        for hash in hashes.iter().copied() {
             if let Some(asset) = rows.get(hash).and_then(|row| out.asset(media_dir, row)) {
                 by_hash.insert(hash, asset);
             }
@@ -153,13 +152,13 @@ impl MediaFiles {
                 out.assets.insert((*src).clone(), asset);
             }
         }
-        for id in ids {
-            if let Some(asset) = by_hash.get(id.as_str()) {
-                out.assets.insert(id.clone(), asset.clone());
-                let name = rows.get(id.as_str()).map(|row| row.original_name.clone());
-                out.names.insert(id.clone(), name.unwrap_or_default());
-            } else if !rows.contains_key(id.as_str()) {
-                out.deleted.insert(id.clone());
+        for id in hashes {
+            if let Some(asset) = by_hash.remove(id) {
+                out.assets.insert(id.to_owned(), asset);
+                let name = rows.get(id).map(|row| row.original_name.clone());
+                out.names.insert(id.to_owned(), name.unwrap_or_default());
+            } else if !rows.contains_key(id) {
+                out.deleted.insert(id.to_owned());
             }
         }
         Ok(out)
@@ -236,7 +235,8 @@ impl MediaFiles {
             if let Ok(h) = u32::try_from(v.height) {
                 self.variant_dimensions.insert(src.clone(), (w, h));
             }
-            asset.variants.push(ImageVariant::raster(src, w));
+            let copy = ImageVariant::raster(src, w).heavier(v.bytes > row.bytes);
+            asset.variants.push(copy);
             self.files.push(Source::of(media_dir, &variant));
             webp.extend(webp_twin(media_dir, &variant, w));
         }
@@ -244,11 +244,11 @@ impl MediaFiles {
         // is missing there, they would show a small one enlarged.
         if let Some(full) = webp_twin(media_dir, &name, asset.width.unwrap_or(0)) {
             webp.push(full);
-            for (file, width) in webp {
+            for (file, width, bytes) in webp {
                 let src = file_name(&file.hash, file.width, file.kind);
-                asset
-                    .variants
-                    .push(ImageVariant::webp(format!("{PREFIX}{src}"), width));
+                let copy = ImageVariant::webp(format!("{PREFIX}{src}"), width);
+                let heavier = i64::try_from(bytes).is_ok_and(|bytes| bytes > row.bytes);
+                asset.variants.push(copy.heavier(heavier));
                 self.files.push(Source::of(media_dir, &file));
             }
         }
@@ -284,12 +284,21 @@ impl MediaFiles {
         all.all(|(file, called)| rules.contains(&rule(file, called)))
     }
 
-    /// Everything a page shows of the image at `src`.
+    /// Everything a page shows of the image at `src`. In rich text that is all
+    /// sizes of it, also when `src` is one of the small ones.
     pub(crate) fn describe(&self, src: &str) -> String {
-        match self.assets.get(src) {
+        let of = |key: &str| match self.assets.get(key) {
             Some(asset) => format!("{asset:?}"),
-            None if self.deleted.contains(src) => "deleted".into(),
+            None if self.deleted.contains(key) => "deleted".into(),
             None => String::new(),
+        };
+        let own = of(src);
+        match src.strip_prefix(PREFIX).and_then(parse_name) {
+            Some(name) if self.assets.get(src) != self.assets.get(&name.hash) => {
+                own + &of(&name.hash)
+            }
+            Some(name) if own.is_empty() => of(&name.hash),
+            _ => own,
         }
     }
 
@@ -405,21 +414,28 @@ fn rule(file: &str, called: &str) -> String {
     format!("{PREFIX}{file}\n  Content-Disposition: {called}\n")
 }
 
-/// The WebP version of a JPEG or PNG in the library, with its width.
-fn webp_twin(media_dir: &Path, file: &FileName, width: u32) -> Option<(FileName, u32)> {
+/// The WebP version of a JPEG or PNG in the library, with its width and bytes.
+fn webp_twin(media_dir: &Path, file: &FileName, width: u32) -> Option<(FileName, u32, u64)> {
     let twin = FileName {
         kind: Kind::Webp,
         ..file.clone()
     };
     let name = file_name(&twin.hash, twin.width, twin.kind);
-    let usable = file.kind != Kind::Webp
-        && width > 0
-        && parse_name(&name).is_some()
-        && is_file(&twin.path(media_dir));
-    usable.then_some((twin, width))
+    if file.kind == Kind::Webp || width == 0 {
+        return None;
+    }
+    parse_name(&name)?;
+    let bytes = file_len(&twin.path(media_dir))?;
+    Some((twin, width, bytes))
 }
 
 /// A regular file, not followed through a symlink.
 fn is_file(p: &Path) -> bool {
-    fs::symlink_metadata(p).is_ok_and(|m| m.is_file())
+    file_len(p).is_some()
+}
+
+/// Bytes of a regular file.
+fn file_len(p: &Path) -> Option<u64> {
+    let found = fs::symlink_metadata(p).ok().filter(fs::Metadata::is_file)?;
+    Some(found.len())
 }

@@ -5,6 +5,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '../state';
 import { Translate } from './Translate';
 import type { Pair, Said } from './api';
+import * as blocks from './blocks';
+import * as offer from '../assist/offer';
+
+vi.mock('./blocks', { spy: true });
+vi.mock('../assist/offer', { spy: true });
 
 const host = document.createElement('div');
 const text = (key: string, text: string, more: Partial<Said> = {}): Said => ({ key, kind: 'text', rich: false, text, name: null, lines: true, seen: `print of ${text}`, now: null, state: 'missing', ...more });
@@ -13,6 +18,8 @@ let sent: [string, unknown][];
 
 beforeEach(() => {
   sent = [];
+  // Not in the test document.
+  Element.prototype.scrollIntoView ??= () => {};
   globalThis.__gesso!.permissions = ['edit'];
   document.body.append(host);
   pair = {
@@ -126,4 +133,55 @@ it('starts with the original, which is no translation until somebody writes in i
   await press('Save as a draft');
   expect(sent).toEqual([['POST /api/editor/pages/p/languages/pt', { texts: { $title: { text: 'Um passeio', seen: 'print of A walk' } } }]]);
   expect(host.textContent).toContain('It counts as translated once you change its words.');
+});
+
+it('draws only the text that somebody writes in', async () => {
+  pair.own = own;
+  pair.texts = [text('$title', 'A walk', { kind: 'setting', lines: false }), ...Array.from({ length: 30 }, (_, n) => text(`${n}.text`, `<b>Bold</b> ${n}`, { rich: true, now: '<b>x</b>', state: 'done' }))];
+  await show();
+  const looked = [vi.mocked(blocks.drawn), vi.mocked(blocks.lacking)];
+  looked.forEach((one) => one.mockClear());
+  await type('Title in Português', 'Um');
+  await type('Title in Português', 'Um passeio');
+  expect(host.querySelector('textarea')!.value).toBe('Um passeio');
+  expect(looked.map((one) => one.mock.calls.length)).toEqual([0, 0]);
+});
+
+it('remembers each of several texts that begin with the original', async () => {
+  pair.texts = [post(), post({ key: 'more', name: 'More' }), text('a.text', 'Who we are')];
+  await show();
+  await press('Start with the original');
+  await press('Start with the original');
+  expect(host.textContent!.split('It counts as translated once you change its words.')).toHaveLength(3);
+  await type('Text in Português', 'Quem somos');
+  await press('Save as a draft');
+  expect(sent).toEqual([['POST /api/editor/pages/p/languages/pt', { texts: { 'a.text': { text: 'Quem somos', seen: 'print of Who we are' } } }]]);
+});
+
+it('says which texts are still as the AI wrote them', async () => {
+  vi.mocked(offer.assisted).mockReturnValue(true);
+  pair.texts = ['a', 'b', 'c'].map((key) => text(`${key}.text`, key, { name: key }));
+  await show();
+  const answer = Response;
+  vi.stubGlobal('fetch', async () => new answer(`${JSON.stringify({ done: { texts: ['um', 'dois', 'três'] } })}\n`));
+  await act(async () => host.querySelector<HTMLElement>('.lang-ai button')!.click());
+  const said = () => [...host.querySelectorAll('.lang-texts > li')].map((row) => row.textContent!.includes('Suggestion'));
+  await vi.waitFor(() => expect(said()).toEqual([true, true, true]));
+  await type('a in Português', 'uma');
+  expect(said()).toEqual([false, true, true]);
+  await type('c in Português', 'trio');
+  expect(said()).toEqual([false, true, false]);
+  vi.mocked(offer.assisted).mockRestore();
+});
+
+it('says at the text what is wrong with it, until somebody mends it', async () => {
+  await show();
+  await type('Text in Português', 'Quem');
+  vi.stubGlobal('fetch', async () => Response.json({ message: 'This is too long', field: 'texts.a.text' }, { status: 400 }));
+  await press('Save as a draft');
+  const row = () => host.querySelectorAll('.lang-texts > li')[1]!;
+  await vi.waitFor(() => expect(row().querySelector('[role=alert]')?.textContent).toBe('This is too long'));
+  expect(document.activeElement).toBe(row().querySelector('textarea'));
+  await type('Text in Português', 'Quem somos');
+  expect(row().querySelector('[role=alert]')).toBeNull();
 });

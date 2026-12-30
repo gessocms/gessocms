@@ -55,23 +55,70 @@ describe('RichText', () => {
     expect(text().textContent).toBe('Other');
   });
 
-  it('puts the tools that have no room behind the three dots', () => {
+  it('looks at the tools of all texts before it changes those of one', async () => {
+    const log: string[] = [];
+    const did = (what: string) => log.at(-1) !== what && log.push(what);
+    const styles = getComputedStyle;
+    vi.stubGlobal('getComputedStyle', (el: Element) => (did('look'), styles(el)));
+    const own = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'tabIndex')!;
+    vi.spyOn(HTMLElement.prototype, 'tabIndex', 'set').mockImplementation(function (this: HTMLElement, value: number) {
+      did('change');
+      own.set!.call(this, value);
+    });
+    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(() => (did('look'), 0));
+    // A browser lets everything run that waits, between one of these and the next.
+    const watchers: { tell: (entries: unknown[]) => void; seen: Element[] }[] = [];
+    vi.stubGlobal('ResizeObserver', class {
+      seen: Element[] = [];
+      constructor(tell: (entries: unknown[]) => void) {
+        watchers.push({ tell, seen: this.seen });
+      }
+      observe(el: Element) {
+        this.seen.push(el);
+      }
+      unobserve() {}
+      disconnect() {}
+    });
+    try {
+      for (const many of [2, 9]) {
+        log.length = 0;
+        await act(async () => render(<>{Array.from({ length: many }, (_, n) => <RichText key={n} label={`${n}`} value="<p>a</p>" onChange={() => {}} />)}</>, host));
+        await vi.waitFor(() => expect(host.querySelectorAll('[role=toolbar] [tabindex="0"]')).toHaveLength(many));
+        // As often for nine as for two.
+        expect(log).toEqual(['look', 'change']);
+        log.length = 0;
+        await act(async () => {
+          for (const { tell, seen } of watchers.splice(0)) {
+            tell(seen.map((target) => ({ target, contentRect: { width: 900 } })));
+            await new Promise((done) => setTimeout(done));
+          }
+        });
+        expect(log).toEqual(['look', 'change']);
+        void act(() => render(null, host));
+      }
+    } finally {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('puts the tools that have no room behind the three dots', async () => {
     let room = 0;
     let measured = () => {};
     vi.stubGlobal('ResizeObserver', class {
       constructor(tell: (entries: unknown[]) => void) {
-        measured = () => tell([{ contentRect: { width: room } }]);
+        measured = () => tell([{ target: host.querySelector('[role=toolbar]'), contentRect: { width: room } }]);
       }
       observe() {}
-      disconnect() {}
+      unobserve() {}
     });
     vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(() => room);
     vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(function (this: Element) {
       return this.querySelectorAll('.rt-tool').length * 32;
     });
-    const resize = (width: number) => {
+    const resize = async (width: number) => {
       room = width;
-      void act(() => measured());
+      await act(async () => measured());
     };
     const row = () => [...host.querySelectorAll('[role=toolbar] > .rt-group > .rt-tool')].map((tool) => tool.getAttribute('aria-label'));
     const list = () => {
@@ -86,14 +133,14 @@ describe('RichText', () => {
       const wide = row();
       expect(wide).toContain('Write in full screen');
       expect(list()).toEqual(['Superscript', 'Subscript', 'Clear formatting']);
-      resize(230);
-      expect(row()).toEqual(['Bold', 'Italic', 'Link', 'More tools', 'Bulleted list', 'Add a block']);
+      await resize(230);
+      await vi.waitFor(() => expect(row()).toEqual(['Bold', 'Italic', 'Link', 'More tools', 'Bulleted list', 'Add a block']));
       // Nothing is lost, and each tool is there once.
       expect([...row(), ...list()].sort()).toEqual([...wide, 'Superscript', 'Subscript', 'Clear formatting'].sort());
       void click('More tools');
       void act(() => [...host.querySelectorAll<HTMLElement>('[role=menu] button')].find((one) => one.textContent!.startsWith('Numbered list'))!.click());
       expect(text().querySelector('ol')).not.toBeNull();
-      resize(1000);
+      await resize(1000);
       expect(row()).toEqual(wide);
     } finally {
       vi.restoreAllMocks();
@@ -136,11 +183,11 @@ describe('RichText', () => {
     expect(host.querySelector<HTMLInputElement>('input[type=checkbox]')?.disabled).toBe(true);
   });
 
-  it('has one tab stop in its tools and moves along them with the arrow keys', () => {
+  it('has one tab stop in its tools and moves along them with the arrow keys', async () => {
     show({ value: '<p>a</p>' });
     const bar = host.querySelector<HTMLElement>('[role=toolbar]')!;
     const stops = () => [...bar.querySelectorAll<HTMLElement>('button')].filter((b) => b.tabIndex === 0 && !(b as HTMLButtonElement).disabled);
-    expect(stops()).toHaveLength(1);
+    await vi.waitFor(() => expect(stops()).toHaveLength(1));
     const press = (key: string) => act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
     void act(() => stops()[0].focus());
     void press('ArrowRight');

@@ -94,10 +94,12 @@ pub(crate) async fn find(
                     .fetch_optional(&mut *conn)
                     .await?
                 }
+                // "Is online" lets SQLite use the index on live addresses. Without it, every
+                // item of the collection is read.
                 slug => sqlx::query_as(
                     "SELECT i.id, NULL FROM collections c JOIN items i ON i.collection_id = c.id
                      WHERE c.site_id = ?1 AND c.slug = ?2 AND i.deleted_at IS NULL
-                       AND (i.slug = ?3 OR i.published_slug = ?3)
+                       AND (i.slug = ?3 OR (i.published_at IS NOT NULL AND i.published_slug = ?3))
                      ORDER BY i.slug = ?3 DESC LIMIT 1",
                 )
                 .bind(&site)
