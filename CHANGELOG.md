@@ -10,6 +10,11 @@ not part of this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- A site that counts its visits stores a page view without reading through all
+  posts. On a site with many posts, visitors and whoever saves waited for that.
+
 ## [0.1.0] - 2026-12-29
 
 The first release, and an early one. Nobody from outside has tested its security
