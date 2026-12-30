@@ -48,6 +48,8 @@ Files that left the site are removed from the bucket. With a folder set, that fo
 
 Private and metadata IP addresses are refused for the S3 endpoint and the webhook.
 
+A saved token or key belongs to the server that it was entered for. If you change the address to another server, enter it again.
+
 Owners set up hosts under **Settings → Site → Deploy**. Tokens are encrypted like every other [saved secret](@/run/security.md#secrets-at-rest). **Deploy now** sends the published site. **Deploy whenever the live site changes** does it by itself after each update that changed a file. When it is off, the card of the host and the message after publishing say that the host still has the previous version.
 
 A deploy sends only files the host does not have yet, several at a time, and shows how many are left. Busy hosts and broken connections are retried. When something fails, the card says what to check. A deploy that was interrupted by a restart is reported as failed, and the next one carries on from the files that did arrive.

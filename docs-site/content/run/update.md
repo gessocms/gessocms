@@ -88,6 +88,8 @@ The public site in `public/` is built from the database. At startup, before it a
 
 `gesso publish` is not a migration. After content changes, export again and deploy the folder.
 
+In a site made with code from before 0.1.0, a request to delete a field or an item that waits during the update has to be sent again.
+
 ## Pages of long lists
 
 A site made before 27 December 2026 changes once in two places, so that a new post no longer changes thousands of files:
