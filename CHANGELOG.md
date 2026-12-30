@@ -10,6 +10,12 @@ not part of this file.
 
 ## [Unreleased]
 
+### Changed
+
+- The list of posts opens, scrolls and sorts by last edit, by address or by hand
+  as fast with 20,000 posts as with a few, and the download of a whole
+  collection as CSV takes a fraction of the time.
+
 ## [0.1.0] - 2026-12-29
 
 The first release, and an early one. Nobody from outside has tested its security
