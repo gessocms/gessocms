@@ -90,6 +90,10 @@ not part of this file.
 - A very long page scrolls faster in the editor. On a page with 400 dishes, each step took
   about a tenth of the time on the screen of a phone, and about a sixth on that of a
   computer. A page with 100 dishes needs less than half, and a short one as long as before.
+- In the library, **Used in** and **Unused only** answer at once on a site with many
+  posts, and deleting a file no longer keeps others from saving while Gesso looks for
+  places that still use it. After the update Gesso reads all texts of the site once, in
+  the background. Until that is done, these answers take as long as before.
 
 ### Fixed
 

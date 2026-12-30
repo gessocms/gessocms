@@ -133,9 +133,16 @@ fn named(body: &str, visit: &mut dyn FnMut(&str)) {
                 false
             });
         }
-        // Nobody can show it, but what it names may still be wanted.
-        Err(_) => media_ids(body, &mut |id| visit(id)),
+        // Nobody can take it apart, so every id in it counts. Before a deletion
+        // the error comes up, as it does when all documents are read.
+        Err(_) => ids_in(body).for_each(visit),
     }
+}
+
+/// All that is written like an id: 64 digits, and none before or after them.
+fn ids_in(body: &str) -> impl Iterator<Item = &str> {
+    body.split(|c: char| !c.is_ascii_hexdigit())
+        .filter(|digits| digits.len() == 64)
 }
 
 /// Whether it is worth taking a text apart: it has 64 digits in a row that are

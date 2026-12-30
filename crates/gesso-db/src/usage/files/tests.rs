@@ -102,7 +102,8 @@ async fn same(pool: &SqlitePool, look: &LastLook, files: &[String], when: &str) 
             assert_eq!(quick.versions, full.versions, "{when}");
         }
         let mut live = false;
-        let texts = named_by(&mut conn, None, Some(&[file]), "d.live", |_, _| {
+        let one = [*file];
+        let texts = named_by(&mut conn, None, Some(&one), "d.live", |_, _| {
             live = true;
             false
         });
@@ -158,7 +159,7 @@ async fn every_text_that_can_name_a_file_is_noted_when_it_changes() {
     let mut conn = pool.acquire().await.unwrap();
     let sources = sources(&mut conn).await;
     let tables: BTreeSet<&str> = sources.iter().map(|(table, _)| &**table).collect();
-    assert_eq!(tables.len(), 15, "{tables:?}");
+    assert_eq!(tables.len(), 14, "{tables:?}");
     let named = "SELECT count(DISTINCT own) FROM (SELECT own FROM ({}) WHERE instr(body, ?))";
     let named: i64 = sqlx::query_scalar(AssertSqlSafe(named.replace("{}", DOCUMENTS)))
         .bind(id(0))
@@ -168,7 +169,7 @@ async fn every_text_that_can_name_a_file_is_noted_when_it_changes() {
     assert_eq!(named, 15, "a document is missing in this test");
     let mut missed = Vec::new();
     for (table, column) in &sources {
-        if table == "collections" || KEYS.contains(&column.as_str()) {
+        if KEYS.contains(&column.as_str()) {
             continue;
         }
         run(&mut conn, "DELETE FROM file_unread").await;
@@ -225,7 +226,7 @@ async fn a_change_after_the_last_look_is_not_missed() {
         }
         let mut conn = pool.acquire().await.unwrap();
         let used = look.find(&mut conn, &file).await.unwrap();
-        assert_eq!(used.summary(), "the item \"One\"");
+        assert_eq!(used.summary(), "the item \"one\"");
         assert_eq!(look.used(&mut conn, &[&file]).await.unwrap().len(), 1);
     }
 }
@@ -370,6 +371,38 @@ async fn the_quick_answers_are_those_of_reading_everything() {
                 _ => {}
             }
             same(&pool, &look, &files, &format!("{seed}, {at}: {sql}")).await;
+        }
+    }
+}
+
+/// A text that nobody can read says what it said before: that it cannot be read.
+/// It never says that a file is free to go.
+#[tokio::test]
+async fn a_damaged_text_keeps_the_files_it_names() {
+    let pool = everywhere(&id(0)).await;
+    for (n, body) in [
+        (3, format!("{{\"image\":\"{}\"", id(3))),
+        (4, format!("[\"/media/{}-80.webp\"", id(4))),
+        // Deeper than it is taken apart.
+        (5, format!("{}\"{}\"{}", "[".repeat(200), id(5), "]".repeat(200))),
+    ] {
+        // The tables take no damaged text, so this is one that broke on the drive.
+        let sql = format!(
+            "PRAGMA ignore_check_constraints = ON; UPDATE items SET data_json = '{body}'"
+        );
+        run(&mut pool.acquire().await.unwrap(), &sql).await;
+        let file = id(n);
+        for is_read in [false, true] {
+            if is_read {
+                settle(&pool).await;
+            }
+            let look = last_look(&pool, &[&file]).await.unwrap();
+            let mut conn = pool.acquire().await.unwrap();
+            assert!(look.used(&mut conn, &[&file]).await.unwrap().contains(&file));
+            assert!(all_shown(&mut conn).await.unwrap().contains(&file));
+            assert!(look.find(&mut conn, &file).await.is_err());
+            assert!(shown(&mut conn, &file).await.is_err());
+            assert!(find(&mut conn, Target::Media(&file)).await.is_err());
         }
     }
 }

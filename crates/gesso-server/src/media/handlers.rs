@@ -705,6 +705,10 @@ async fn remove(
             .lock_timeout(&id, super::HASH_LOCK_WAIT)
             .await
             .map_err(|_| ApiError::busy())?;
+        // Not for a second click on a file that is gone.
+        if gesso_db::media::get(&state.pool, &id).await?.is_none() {
+            return Err(ApiError::not_found());
+        }
         // Every document is read, so others can save meanwhile.
         let look = usage::last_look(&state.pool, &[&id]).await?;
         let mut tx = person.begin(&state.pool).await?;
