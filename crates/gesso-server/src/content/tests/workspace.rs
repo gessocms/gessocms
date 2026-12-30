@@ -373,6 +373,63 @@ async fn a_list_comes_out_as_csv_with_names_for_what_it_points_at() {
     assert_eq!(bad.expect(422).json()["field"], "sort");
 }
 
+/// Every way to ask for a list gives the file the rows that the table shows, in
+/// their order, over more than one page of 200.
+#[tokio::test]
+async fn the_csv_of_a_list_has_the_rows_of_the_table() {
+    let desk = Desk::new().await;
+    let posts = desk.collection("Posts", json!([])).await;
+    let ask = |query: String| {
+        let path = format!("/collections/{posts}/items.csv?{query}");
+        async { desk.owner.get(&{ path }).await.expect(200).text }
+    };
+    let head = "\u{feff}Title,Address,Status,Publication date,Last edited,Created by\r\n";
+    assert_eq!(ask("sort=$title".into()).await, head, "nothing in it yet");
+    for n in 0..410 {
+        // Many share a title, a moment and a place.
+        let data = json!({ "title": format!("Post {}", n % 7) });
+        let item = gesso_core::content::Item {
+            id: gesso_core::content::new_id(),
+            collection_id: posts.clone(),
+            slug: format!("post-{n:03}"),
+            data: data.as_object().unwrap().clone(),
+            ..Default::default()
+        };
+        gesso_db::items::create(&desk.app.pool, item).await.unwrap();
+    }
+    for sql in [
+        "UPDATE items SET updated_at = 1000 + rowid % 3, created_at = 5, position = rowid % 4",
+        "UPDATE items SET deleted_at = 9 WHERE slug LIKE '%9'",
+    ] {
+        sqlx::query(sql).execute(&desk.app.pool).await.unwrap();
+    }
+    for (query, count) in [
+        ("", 369),
+        ("sort=$title", 369),
+        ("sort=-$title", 369),
+        ("sort=-title", 369),
+        ("sort=$position", 369),
+        ("sort=-$created_at", 369),
+        ("state=draft", 369),
+        ("state=trashed&sort=$title", 41),
+        ("state=live", 0),
+        ("q=post%201&sort=$slug", 177),
+    ] {
+        let file = ask(query.into()).await;
+        let cells = file.trim_end().split("\r\n").skip(1);
+        let seen: Vec<&str> = cells.map(|line| line.split(',').nth(1).unwrap()).collect();
+        let mut wanted = Vec::new();
+        for offset in [0, 200, 400] {
+            let path = format!("/collections/{posts}/rows?limit=200&offset={offset}&{query}");
+            let page = desk.owner.get(&path).await.expect(200).json();
+            let rows = page["rows"].as_array().unwrap().iter();
+            wanted.extend(rows.map(|row| row["slug"].as_str().unwrap().to_owned()));
+        }
+        assert_eq!(seen, wanted, "{query}");
+        assert_eq!(seen.len(), count, "{query}");
+    }
+}
+
 #[tokio::test]
 async fn rows_from_the_middle_name_their_files() {
     let desk = Desk::new().await;
