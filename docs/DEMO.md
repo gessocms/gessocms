@@ -116,10 +116,15 @@ No account, password or key is needed: there is none.
 
 ## The same for every way
 
-- **A domain name of its own**, not a subdomain of the website or the docs. A browser
-  trusts subdomains of one name more than strangers, and if somebody gets the demo
-  onto a block list, the website does not go with it. A name costs money each year,
-  which is not in the numbers below.
+- **The address is `try.gessocms.com`.** Visitors see that it is ours, and there is no
+  second name to buy. It has a price: if somebody gets the demo onto a block list, a
+  browser or a mail filter may block all of `gessocms.com` with it. A name of its own
+  would not have that. So the tester from outside comes first, and the demo goes offline
+  at the first report of abuse.
+- **No sign-in and no cookie for all of `gessocms.com`.** A page on a subdomain can set
+  cookies for the whole name. Today the website and the docs have none, and the cookie
+  of the demo is only for its own address. If a page with accounts is ever added there,
+  its cookies need the prefix `__Host-`.
 - **Nothing worth stealing on the machine**: no key of ours, no mail account, no
   other program. The demo makes its secrets when it starts and forgets them.
 - **No way out.** The demo opens no connection. The machine should forbid it too, so
@@ -130,7 +135,7 @@ No account, password or key is needed: there is none.
 - `https://docs.gessocms.com/run/install/` must work before the demo is linked,
   because the button "Install Gesso" leads there.
 - **The website** takes the address from `demo` in `website/data/site.json`. Set it
-  last, to `https://<domain>/demo`.
+  last, to `https://try.gessocms.com/demo`.
 
 ## Where it can run
 
@@ -167,13 +172,14 @@ the same machine could set the header from `Fly-Client-IP`. Nobody has written i
 
 ## Steps
 
-**None of these has been carried out.** `demo.example` stands for the domain.
+**None of these has been carried out.**
 
 ### A. A small server
 
-1. Buy the domain and the server (Debian 13, 1 core, 1 GB or more). Only your SSH key
+1. Buy the server (Debian 13, 1 core, 1 GB or more). Only your SSH key
    signs in. Let its firewall take in 22, 80 and 443 only.
-2. Point the A and AAAA records of the domain at it.
+2. Point the A and AAAA records of `try.gessocms.com` at it. In Cloudflare as "DNS only":
+   through its proxy, all visitors would come from a few addresses and share their limits.
 3. Install Caddy and the updates of the system:
    `apt install caddy unattended-upgrades`.
 4. Copy the Linux program of a release to `/usr/local/bin/gesso`, after checking it as
@@ -188,7 +194,7 @@ the same machine could set the header from `Fly-Client-IP`. Nobody has written i
    After=network.target
 
    [Service]
-   ExecStart=/usr/local/bin/gesso --demo --addr 127.0.0.1:4848 --data-dir /var/lib/gesso-demo --origin https://demo.example --rp-id demo.example --trusted-proxy 127.0.0.1 --log-level warn
+   ExecStart=/usr/local/bin/gesso --demo --addr 127.0.0.1:4848 --data-dir /var/lib/gesso-demo --origin https://try.gessocms.com --rp-id try.gessocms.com --trusted-proxy 127.0.0.1 --log-level warn
    DynamicUser=yes
    StateDirectory=gesso-demo
    Restart=always
@@ -216,22 +222,22 @@ the same machine could set the header from `Fly-Client-IP`. Nobody has written i
    address of the visitor into `X-Forwarded-For`:
 
    ```
-   demo.example {
+   try.gessocms.com {
    	encode zstd gzip
    	reverse_proxy 127.0.0.1:4848
    }
    ```
 
 7. `systemctl daemon-reload && systemctl enable --now gesso-demo && systemctl reload caddy`
-8. Try it from another network: open `https://demo.example/demo`, change a price,
+8. Try it from another network: open `https://try.gessocms.com/demo`, change a price,
    publish, look. Open the same address in a second browser: it must not show it.
-   `curl -I https://demo.example/prices/` must lead to `/demo?again`. Open the demo
+   `curl -I https://try.gessocms.com/prices/` must lead to `/demo?again`. Open the demo
    from a second network and look into the log that both have an address of their own.
 9. Look at `systemctl status gesso-demo` while some of you use it: it shows the
    memory. The load test only accepts a server on its own computer.
 10. Let the tester from outside do their work on a second server like this one. Correct
     what they find. Delete that server.
-11. Put a check of `https://demo.example/healthz` into your monitoring.
+11. Put a check of `https://try.gessocms.com/healthz` into your monitoring.
 12. Set `demo` in `website/data/site.json`.
 
 To take it offline: set `demo` back to `null` first, then
@@ -240,18 +246,18 @@ To take it offline: set `demo` back to `null` first, then
 
 ### B. Cloudflare Containers
 
-1. Buy the domain, add it to a Cloudflare account that holds nothing else, and take the
-   Workers Paid plan.
+1. Take the Workers Paid plan. The Worker has to be in the Cloudflare account of the
+   website, because `gessocms.com` is there.
 2. Write a Worker with one container: the image of the release for `linux/amd64`, the
    size `basic`, `enableInternet: false`, port 4848, and the arguments
-   `--demo --origin https://demo.example --rp-id demo.example --trusted-proxy 0.0.0.0/0,::/0`.
+   `--demo --origin https://try.gessocms.com --rp-id try.gessocms.com --trusted-proxy 0.0.0.0/0,::/0`.
    The last one is only right because nothing but the Worker reaches the container.
 3. The Worker always asks for the same container by a fixed name, waits until
    `/healthz` answers, removes `X-Forwarded-For` from the request and sets it to
    `CF-Connecting-IP`.
 4. `setInactivityTimeout()` to 20 minutes or more, so that it does not stop while
    somebody reads.
-5. Turn off every cache rule for this domain.
+5. Turn off every cache rule for this address.
 6. `npx wrangler deploy`, then steps 8 to 12 of A.
 
 It was not tried whether Gesso starts there or how long the first visitor waits. In a

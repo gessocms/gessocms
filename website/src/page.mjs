@@ -1,4 +1,5 @@
 // The structure of the start page. Its words are in src/words, one file for each language. The pages below it are in src/pages. scripts/build.mjs fills in the data and writes the files.
+import { AGENTS } from './logos.mjs';
 import { address, commands, docs, foot, head, keep, LANGUAGES, link, linked, row, rows, top } from './shared.mjs';
 
 export { LANGUAGES };
@@ -17,12 +18,20 @@ export const SYSTEMS = [
   ['directus', 'Directus', 'api'],
 ];
 
+/** For somebody whose AI agent does the work: a few sentences to paste, which lead it to public/start.md. They are shown when they cannot be copied. */
+const agent = ({ site, t: { agent: a, select, copied } }) => `<div class="agent">
+        <p>${a.or}</p>
+        <div class="code"><button type="button" class="button plain small" data-copied="${copied}" data-select="${select}" hidden>${a.copy}</button><span class="marks" aria-hidden="true">${AGENTS.map((d) => `<svg viewBox="0 0 24 24" fill="currentColor"><path d="${d}"/></svg>`).join('')}</span><p class="prompt" hidden><code>${a.prompt(`${site.url}/start.md`)}</code></p></div>
+        <p class="names">${a.names} ${link('/start.md', a.read)}</p>
+      </div>`;
+
 function hero({ site, t, brush, picture }) {
   return `<section class="hero wrap">
     <div class="lead">
       <h1>${keep(t.headline)}</h1>
       <p>${t.lead}</p>
       <p class="buttons"><a class="button" href="#install">${site.install ? t.installGesso : t.build}</a>${site.demo ? link(site.demo, t.demo, ' class="button plain"') : link(address(t, 'playground'), t.tryHere, ' class="button plain"')}</p>
+      ${agent({ site, t })}
 ${site.install ? '' : `      <p class="note">${t.noRelease}</p>\n`}    </div>
     <div class="brush" aria-hidden="true">${brush}</div>
     <figure>
@@ -160,7 +169,7 @@ const stand = ({ site, t }) => `<section class="wrap split" id="promise">
 
 /** Plans whose price depends on what somebody needs: they begin with a talk. */
 const TALK = ['Franchise', 'Enterprise'];
-/** One of the plans, as a card. The first one is the program itself. Behind the others stands a person who answers mail. */
+/** One of the plans, as a card. The first one is the program itself. Behind the others stand people, with AI agents that help them answer. */
 export const plan = ({ site, t }, i) => {
   const [name, price, per, brings] = t.plans[i], [id] = LANGUAGES[0].plans[i];
   return `<li><h3>${name}</h3><p><strong>${price}</strong> ${per}</p><ul>${brings.map((one) => `<li>${one}</li>`).join('')}</ul>${i ? link(`mailto:${site.sales}?subject=Gesso%20Cloud:%20${encodeURIComponent(id)}`, TALK.includes(id) ? t.write : t.begin, ' class="button plain small"') : link(`${t.path}#install`, site.install ? t.installGesso : t.build, ' class="button small"')}</li>`;
@@ -217,6 +226,7 @@ export const plain = ({ site, pages }) => `# Gesso
 
 ${site.install ? '' : 'There is no release yet. Until then it is built from source.\n\n'}- [Docs](${site.docs}): how to install, write, publish and move from another system
 - [Install](${docs(site, 'run/install')})
+- [Build a website with Gesso, for AI agents](${site.url}/start.md): the steps from nothing to a site that a person can look at
 - [Prices: free on your own server, or hosted by us](${site.url}/pricing)
 - [Moving from WordPress, Ghost, Webflow, files or a feed](${docs(site, 'run/import')})
 - [Connecting AI apps](${docs(site, 'write/claude')})

@@ -116,6 +116,13 @@ footer .name svg { height: 22px; }
 .hero h1 { font-size: min(clamp(2.5rem, .5rem + 5.2vw, 4.75rem), 15vw); }
 .hero h1 .keep { display: block; }
 .buttons { display: flex; flex-wrap: wrap; gap: 12px; }
+.agent { font-size: 0.9375rem; color: var(--muted); }
+.agent .code { width: fit-content; max-width: 31.25rem; margin: 8px 0; border: 0; background: none; }
+.agent .marks { display: inline-flex; gap: 12px; margin-left: 16px; vertical-align: middle; color: var(--ink); }
+.agent .marks svg { width: 20px; height: 20px; }
+.agent .prompt { display: block; min-height: 0; margin-top: 10px; padding: 12px 14px; border: 1px solid var(--edge); border-radius: 12px; background: var(--raised); font-weight: 400; color: var(--ink); }
+.agent .prompt[hidden] { display: none; }
+.agent a { color: var(--ink); }
 .brush { position: relative; align-self: start; width: 100%; max-width: 560px; margin-inline: auto; aspect-ratio: 666 / 430; }
 .brush svg, .brush canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* Room above and below, so that a brush that moves is not cut off. Its width sets its size, so the drawing stays where it is. */

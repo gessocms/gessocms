@@ -179,6 +179,26 @@ test('the installer puts gesso where the second command looks for it', () => {
   assert.match(readFileSync(at('../install.sh'), 'utf8'), /GESSO_INSTALL_DIR:-\$\{HOME\}\/\.local\/bin/);
 });
 
+test('the prompt leads an agent to steps that are there, and leaves the decisions to the person', () => {
+  const steps = readFileSync(at('dist/start.md'), 'utf8');
+  for (const t of LANGUAGES) {
+    const prompt = /<p class="prompt" hidden><code>([^<]+)<\/code>/.exec(draw({ t }))[1];
+    assert.ok(prompt.includes(`${site.url}/start.md`), t.lang);
+  }
+  for (const [, path, anchor] of steps.matchAll(/\(https:\/\/docs\.gessocms\.com\/([^)#]*?)\/?(?:#([^)]+))?\)/g)) {
+    const text = readFileSync(at(`../docs-site/content/${path}.md`), 'utf8');
+    if (anchor) assert.ok([...text.matchAll(/^#+ (.+)$/gm)].some(([, name]) => name.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-') === anchor), `${path}#${anchor}`);
+  }
+  // What it names is there under that name.
+  const tools = readdirSync(at('../crates/gesso-server/src'), { recursive: true }).filter((file) => file.endsWith('.rs')).map((file) => readFileSync(at(`../crates/gesso-server/src/${file}`), 'utf8')).join('\n');
+  const named = new Set(steps.match(/`(?:get|read|edit|create)_[a-z]+`/g));
+  assert.equal(named.size, 6);
+  for (const name of named) assert.ok(tools.includes(`"${name.slice(1, -1)}"`), name);
+  assert.equal(JSON.parse(readFileSync(at('../editor/src/words/en/connect.json'), 'utf8'))['words.suggest_changes'], 'Suggest changes');
+  assert.match(steps, /Never ask for their password/);
+  assert.match(steps, /You cannot publish/);
+});
+
 test('every example is a finished site from a starter, whose links and files are there', () => {
   assert.ok(examples.length >= 6);
   for (const { id, title } of examples) {
