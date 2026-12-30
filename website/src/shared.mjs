@@ -85,7 +85,7 @@ export const top = ({ site, t, id, speed, wordmark }) => {
 /** The pages below the start page, by what they are for. The names are those that the pages give themselves. */
 const GROUPS = [
   ['product', ['playground', 'migrate', 'pricing', 'agencies', 'enterprise', 'showcase']],
-  ['compare', ['compare/wordpress', 'compare/payload', 'compare/directus', 'compare/emdash']],
+  ['compare', ['compare/wordpress', 'compare/webflow', 'compare/payload', 'compare/directus']],
   ['project', ['benchmarks', 'security', 'roadmap', 'changelog']],
 ];
 export const foot = ({ site, t, pages, wordmark }) => `<footer class="wrap">

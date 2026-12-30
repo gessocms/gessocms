@@ -3,8 +3,8 @@ import agencies from './agencies.mjs';
 import benchmarks from './benchmarks.mjs';
 import changelog from './changelog.mjs';
 import compareDirectus from './compare-directus.mjs';
-import compareEmdash from './compare-emdash.mjs';
 import comparePayload from './compare-payload.mjs';
+import compareWebflow from './compare-webflow.mjs';
 import compareWordpress from './compare-wordpress.mjs';
 import enterprise from './enterprise.mjs';
 import migrate from './migrate.mjs';
@@ -14,4 +14,4 @@ import roadmap from './roadmap.mjs';
 import security from './security.mjs';
 import showcase from './showcase.mjs';
 
-export const PAGES = [playground, migrate, pricing, agencies, enterprise, showcase, compareWordpress, comparePayload, compareDirectus, compareEmdash, benchmarks, security, roadmap, changelog];
+export const PAGES = [playground, migrate, pricing, agencies, enterprise, showcase, compareWordpress, compareWebflow, comparePayload, compareDirectus, benchmarks, security, roadmap, changelog];
