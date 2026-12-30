@@ -87,6 +87,7 @@ footer { display: grid; grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax
 footer::before { content: ''; position: absolute; inset: 0 calc(50% - 50vw) auto; border-top: 1px solid var(--line); }
 footer nav { display: flex; flex-direction: column; align-items: flex-start; color: var(--muted); }
 footer h2 { margin: 11px 0 6px; font-size: 0.9375rem; line-height: 1.5; letter-spacing: 0; color: var(--ink); }
+footer .name { align-self: start; }
 footer .name svg { height: 22px; }
 
 /* The first screen */
