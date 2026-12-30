@@ -826,6 +826,8 @@ so read these as before and after, not as what another computer needs.
 | the longest save of a person while an AI app edits 50 posts | 4.2 s | 55 ms | [#96](https://github.com/gessocms/gessocms/pull/96) |
 | the report of visits, 90 days, 100,000 stored views | 3.4 s | 0.22 s | [#98](https://github.com/gessocms/gessocms/pull/98) |
 | the same with 1,000,000 stored views | none after 30 s | 3.0 s | [#98](https://github.com/gessocms/gessocms/pull/98) |
+| the first answer after a crash, with a saved post not online yet | 1.9 s | 0.1 s | [#105](https://github.com/gessocms/gessocms/pull/105) |
+| the first answer after a start with 25 planned posts overdue | 2.1 s | 0.43 s | [#105](https://github.com/gessocms/gessocms/pull/105) |
 
 Where the number of posts is not what counts:
 
@@ -838,6 +840,9 @@ Where the number of posts is not what counts:
 | the same on Linux, ext4 | 83 s | 2.0 s | [#94](https://github.com/gessocms/gessocms/pull/94) |
 | a page with a film, its picture a photo of 4000 x 2250: size | 1,540 KB | 163 KB | [#90](https://github.com/gessocms/gessocms/pull/90) |
 | the same: largest paint on a slow phone (400 kbit/s, 400 ms) | 31.7 s | 4.1 s | [#90](https://github.com/gessocms/gessocms/pull/90) |
+| scroll a page of 1,664 blocks in the editor, phone screen, each step | 36 to 40 ms | 3 to 4 ms | [#112](https://github.com/gessocms/gessocms/pull/112) |
+| the same with a processor five times slower | 170 ms | 13 to 15 ms | [#112](https://github.com/gessocms/gessocms/pull/112) |
+| one webhook attempt while 5,000 deliveries wait, work of the server | 73 M instructions | 4 M | [#113](https://github.com/gessocms/gessocms/pull/113) |
 
 A site that counts its visits, 32 visitors at once, each with a view and three vitals that
 are on the drive before the answer ([#110](https://github.com/gessocms/gessocms/pull/110),
@@ -849,6 +854,11 @@ after [#103](https://github.com/gessocms/gessocms/pull/103) had made each of the
 | visits in a second, 20,000 posts | 28 | 255 |
 | a save beside them, 1,000 posts | 182 ms | 29 ms |
 | a save beside them, 20,000 posts | 241 ms | 32 ms |
+
+Finished pages, on Linux with two threads that answer: 2.5 to 3.3 times as many in a second
+([#106](https://github.com/gessocms/gessocms/pull/106)). nginx, sending the same files with the same
+setting for the log, was 4.2 to 5.5 times ahead before and is 1.5 to 2.2 times ahead now. With
+few visitors at once nobody notices a difference.
 
 What did not change: a list sorted by title or with the tab **live** still reads all
 posts (about 80 and 50 ms), and #110 does nothing for one visitor at a time. With 1,000
