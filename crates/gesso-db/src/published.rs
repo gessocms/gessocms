@@ -2269,7 +2269,14 @@ mod tests {
             (&notes, "de/a", ItemStatus::Published),
             (&notes, "b", ItemStatus::Published),
         ] {
-            item(&pool, of, slug, 1, status).await;
+            let plain = slug.replace('/', "-in-");
+            item(&pool, &posts, &plain, 1, status).await;
+            let sql =
+                "UPDATE items SET slug = ?1, published_slug = iif(published_at IS NULL, NULL, ?1),
+                           collection_id = ?2 WHERE collection_id = ?3 AND slug = ?4";
+            let placed = sqlx::query(sql).bind(slug).bind(&of.id);
+            let placed = placed.bind(&posts.id).bind(plain);
+            placed.execute(&pool).await.unwrap();
         }
         // Only the draft is called something else now.
         let renamed = "UPDATE items SET slug = 'fr/a' WHERE slug = 'a'";
