@@ -460,33 +460,65 @@ fn random_texts_go_out_and_come_back() {
     assert!(kept < 200, "{kept}");
 }
 
+/// Four times the text may take about four times as long, and not sixteen times.
+/// Both sizes run on the same machine, so how fast that is does not count, and
+/// a moment in which it was busy does not either: the best of each is compared.
+fn grows_evenly(what: &str, text: impl Fn(usize) -> String, read: impl Fn(&str)) {
+    const SMALL: usize = 32 << 10;
+    let texts = [text(SMALL), text(4 * SMALL)];
+    let mut best = [std::time::Duration::MAX; 2];
+    for _ in 0..8 {
+        for (text, best) in texts.iter().zip(&mut best) {
+            let start = std::time::Instant::now();
+            read(text);
+            *best = start.elapsed().min(*best);
+        }
+        if best[1] < best[0] * 8 {
+            return;
+        }
+    }
+    panic!("{what:?}: {best:?}");
+}
+
 #[test]
 fn hostile_text_stays_cheap() {
-    for unit in [
-        "[",
-        "![",
-        "*a_",
-        "`",
-        "> ",
-        "- ",
-        "<a",
-        "{{keep a}}",
-        "[a](",
-        "|",
-        "<b>",
-        "&",
-        "~~",
-        "1. ",
-        "a\n===\n",
-        "<!--",
-        "<li>",
+    // So deep that no more blocks and marks are opened.
+    let deep = "<blockquote>".repeat(70);
+    for (before, unit) in [
+        ("", "["),
+        ("", "!["),
+        ("", "*a_"),
+        ("", "`"),
+        ("", "> "),
+        ("", "- "),
+        ("", "<a"),
+        ("", "{{keep a}}"),
+        ("", "[a]("),
+        ("", "|"),
+        ("", "<b>"),
+        ("", "&"),
+        ("", "~~"),
+        ("", "1. "),
+        ("", "a\n===\n"),
+        ("", "<!--"),
+        ("", "<!----> "),
+        ("", "<li>"),
+        ("", "<x> "),
+        ("", "<table><tr><td>x</table>"),
+        ("<p>", "<a href=x "),
+        (&deep, "<b> "),
+        (&deep, "<p> "),
+        (&deep, "<li> "),
     ] {
-        let text = unit.repeat((64 << 10) / unit.len());
-        let start = std::time::Instant::now();
-        let _ = from_markdown(&text, "", Form::Text, &find);
-        let stored = crate::sanitize_rich_text(&text);
-        let _ = md(&stored);
-        assert!(start.elapsed().as_secs() < 20, "{unit}");
+        grows_evenly(
+            unit,
+            |size| before.to_owned() + &unit.repeat(size / unit.len()),
+            |text| {
+                let _ = from_markdown(text, "", Form::Text, &find);
+                let stored = crate::sanitize_rich_text(text);
+                let _ = md(&stored);
+            },
+        );
     }
 }
 
