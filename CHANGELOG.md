@@ -26,6 +26,9 @@ not part of this file.
 - **Statistics → Google** opens faster on a site with many pages: the server looks for
   titles and addresses to mend. With more than 200 pages, **Inspect page** is a search
   instead of a list of all of them.
+- A very long page scrolls faster in the editor. On a page with 400 dishes, each step took
+  about a tenth of the time on the screen of a phone, and about a sixth on that of a
+  computer. A page with 100 dishes needs less than half, and a short one as long as before.
 - A program that reads all redirects of a large site through the write API is done
   in a fraction of the time.
 - On a large site with several languages, the public API answers the first question
