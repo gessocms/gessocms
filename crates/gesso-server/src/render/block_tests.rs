@@ -142,8 +142,10 @@ async fn a_film_and_an_icon_are_shown_as_published() {
         let html = drawn[id.as_str()].as_str().unwrap();
         assert!(live.contains(html), "{html}\n{live}");
     }
+    // Not wider than a page, so in its own size.
+    let poster = still.replace(".png", ".webp");
     assert!(live.contains(&format!(
-        "<video class=\"gesso-video\" src=\"{film}\" poster=\"{still}\" loading=\"lazy\""
+        "<video class=\"gesso-video\" src=\"{film}\" poster=\"{poster}\" loading=\"lazy\""
     )));
     assert!(
         live.contains("<a class=\"gesso-icon\" href=\"tel:+15550100\" aria-label=\"Telephone\">")
