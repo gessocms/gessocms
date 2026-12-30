@@ -14,6 +14,10 @@ export default {
   headline: '{Nació rápido.} {Listo para crecer.}',
   lead: 'GessoCMS es un CMS de código abierto, hecho en Rust, que crea, gestiona y sirve sitios web. Funciones de gran empresa con una velocidad asombrosa.',
   installGesso: 'Instalar Gesso', build: 'Compilar el código fuente', demo: 'Probar la demo', readDocs: 'Leer la documentación',
+  agent: {
+    or: 'O deja que lo cree tu agente de IA', copy: 'Copiar el prompt', names: 'Para Claude Code, Codex, Cursor y otros.', read: 'Lo que lee el agente',
+    prompt: (url) => `Créame un sitio web con Gesso. Lee ${url} y sigue las instrucciones. Mira primero esta carpeta y usa lo que ya te he contado. Si no sabes para qué es el sitio, hazme una pregunta. Ejecútalo en este ordenador y déjame ver todo antes de publicarlo.`,
+  },
   noRelease: 'Todavía no hay una versión lista. La primera está en camino. La documentación está en inglés.',
   editAlt: 'El editor de Gesso con la página de una floristería. El precio de diez rosas está seleccionado y ahora dice 15 euros. Encima de la página pone que los cambios no están publicados.',
   editCaption: '<b>Haz clic en tu sitio. Cámbialo.</b> Rosa sube un precio. Sus visitantes ven el antiguo hasta que lo publique. En las imágenes el editor está en inglés; también habla español.',

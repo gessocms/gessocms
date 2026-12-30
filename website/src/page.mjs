@@ -17,12 +17,20 @@ export const SYSTEMS = [
   ['directus', 'Directus', 'api'],
 ];
 
+/** For somebody whose AI agent does the work: a few sentences to paste, which lead it to public/start.md. They are shown when they cannot be copied. */
+const agent = ({ site, t: { agent: a, select, copied } }) => `<div class="agent">
+        <p>${a.or}</p>
+        <div class="code"><button type="button" class="button plain small" data-copied="${copied}" data-select="${select}" hidden>${a.copy}</button><p class="prompt" hidden><code>${a.prompt(`${site.url}/start.md`)}</code></p></div>
+        <p class="names">${a.names} ${link('/start.md', a.read)}</p>
+      </div>`;
+
 function hero({ site, t, brush, picture }) {
   return `<section class="hero wrap">
     <div class="lead">
       <h1>${keep(t.headline)}</h1>
       <p>${t.lead}</p>
       <p class="buttons"><a class="button" href="#install">${site.install ? t.installGesso : t.build}</a>${site.demo ? link(site.demo, t.demo, ' class="button plain"') : link(address(t, 'playground'), t.tryHere, ' class="button plain"')}</p>
+      ${agent({ site, t })}
 ${site.install ? '' : `      <p class="note">${t.noRelease}</p>\n`}    </div>
     <div class="brush" aria-hidden="true">${brush}</div>
     <figure>
@@ -217,6 +225,7 @@ export const plain = ({ site, pages }) => `# Gesso
 
 ${site.install ? '' : 'There is no release yet. Until then it is built from source.\n\n'}- [Docs](${site.docs}): how to install, write, publish and move from another system
 - [Install](${docs(site, 'run/install')})
+- [Build a website with Gesso, for AI agents](${site.url}/start.md): the steps from nothing to a site that a person can look at
 - [Prices: free on your own server, or hosted by us](${site.url}/pricing)
 - [Moving from WordPress, Ghost, Webflow, files or a feed](${docs(site, 'run/import')})
 - [Connecting AI apps](${docs(site, 'write/claude')})
