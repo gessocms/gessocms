@@ -98,7 +98,8 @@ export async function brushJourney(browser: Browser, bin: string): Promise<Journ
     await first.getByRole('button', { name: 'I’ve saved my key' }).click();
     await first.locator('.first-site .brush.live').waitFor();
     await type(first, 'Site name', site);
-    await first.waitForFunction((shape) => (window as unknown as { heard: Heard }).heard.at(-1)?.[1] === shape, SHAPE);
+    // The picture of the screen before may say only now that it is over.
+    await first.waitForFunction((shape) => (window as unknown as { heard: Heard }).heard.findLast(([event]) => event === 'shape')?.[1] === shape, SHAPE);
     const setup = await heard(first);
     await first.getByRole('radio', { name: 'Flowers' }).check();
     await first.getByRole('button', { name: 'Create site' }).click();

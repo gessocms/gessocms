@@ -141,7 +141,10 @@ test('create a new page and publish it from the top bar', async ({ app, screen, 
   await browser.locator('main :text("Enquiry")').first().waitFor();
 
   await openScreen('Plugins');
-  await browser.locator('.ext-grid article:has-text("Reading time") button:text-is("Install")').click();
+  // It is there already when this test runs a second time.
+  await browser.locator('.ext-grid article:has-text("Reading time") button').first().waitFor();
+  const install = browser.locator('.ext-grid article:has-text("Reading time") button:text-is("Install")');
+  if (await install.count()) await install.click();
   await browser.locator('.ext-grid article:has-text("Reading time") button:text-is("Configure")').waitFor();
   await openScreen('Navigation');
   await browser.locator('.menu-links > li:first-child label input').waitFor();

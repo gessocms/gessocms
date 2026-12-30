@@ -37,12 +37,11 @@ gessocms/
 Dependencies point one way:
 
 ```
-gesso ──▶ gesso-server ──▶ gesso-db ──▶ gesso-core
-                │                           ▲
-                ├──────────▶ gesso-render ──┘
-                ├───────────────────────────┘
+gesso ──▶ gesso-server ──▶ gesso-db ──▶ gesso-render ──▶ gesso-core
                 └──────────▶ gesso-pictures
 ```
+
+Whoever stands further left may also use everything to the right: the server calls `gesso-render` and `gesso-core` itself. `gesso-db` needs `gesso-render` to clean formatted text and to check an add-on before it stores them.
 
 `gesso-core` never depends on the others. If a rule needs the database, it still belongs in core as pure logic, and db only loads and saves.
 
@@ -70,7 +69,7 @@ gesso ──▶ gesso-server ──▶ gesso-db ──▶ gesso-core
 - Repositories: `sites`, `pages`, `collections`, `items`, `users`, `sessions`, `media`, `versions`, `changes`, `revisions`, `redirects`, plus `passwords`, `sso`, `browsers`, `lifetimes`, `account`, `dashboard`, `published`, `schedules`, `ai`, `audit`, `deploy`, `approvals`, `webhooks`, `pending`, `menus`, `days`.
 - `usage` answers where a media file or a collection is used: pages, live copies, saved versions, items, appearance, forms, plugins and waiting reviews. Deletion checks, the "used in" list and the "unused" filter all ask it. A new column that can hold such a reference belongs in its `DOCUMENTS`.
 - `search` finds words and numbers in the drafts of a site. It keeps no index: rows are read one by one and `gesso-core`'s `find` looks at each. `Room` takes the words out of the stored JSON quickly, `Query::look` says how good a match can be, and only a row that would be shown is parsed for the place (`Query::best`). So `look` may name too much and must never miss; a test with random texts compares the two. A new kind of text belongs in both `texts_of_blocks` or `texts_of_field` and that test. `benches/search.rs` says when an index becomes necessary.
-- `targets` reads and writes a draft whatever it is (`Doc::Page` or `Doc::Item`), and names it for lists and messages. `addresses` answers whether an address is free, and if not, what is there. `bindings` checks connections against the collections of the site. `listing` is the table of items: search, filter, sort, pages of results.
+- `targets` reads and writes a draft whatever it is (`Doc::Page` or `Doc::Item`), and names it for lists and messages. `addresses` answers whether an address is free, and if not, what is there. `bindings` checks connections against the collections of the site. `listing` is the table of items: search, filter, sort, pages of results. A page of everything outside the trash by last edit, by address or by hand is read in the order of an index. What matches is sorted instead for other orders, for the tabs, with a filter on a column of our own (address, author, dates, place) and when all of it fits on one page.
 - `rights`: every function that writes the blocks of a page takes a `Right`: `Design`, `Content` (compared by `gesso_core::guard`) or `Allowed` with a reason. There is no default, so a new way to write a page does not compile before somebody decided. A block that comes back is looked for in the changes and versions of its page, read one at a time. `design_tests` in the server goes every way as every role.
 - `visits` adds up the page views of a site for its report, in one look at the stored views and in the order of their table. The ids of views are random, so an index of days would lead to nearly every part of that table, one view at a time. Pages are named afterwards, each once and by its id.
 - `standing` is the only place that decides what visitors see of a page or an item and what waits. Lists, the bar, the overview and the calendar all send its answer. `pending` knows whose changes a draft holds since it was last published, and which drafts of an agent nobody has read. `versions` keeps what was published (20), copies from before a big change (10) and what people named (50), and never drops what is live or the one before it. `published::put_back_in` and `changes` lead back.
@@ -184,7 +183,7 @@ Every text of the editor is in `src/words/en`, in one file for each folder of `s
 
 Each language is a build of its own, made one after the other by `scripts/languages.mjs`. `dist/pt-BR` and `dist/es` hold only the files that differ from English, about 1.5 MB each, and the program holds them too. `editor_assets.rs` chooses one when it hands out `/editor/`: what somebody chose, which is in the cookie `gesso_language`, or else the first language of the browser that there is, or English. So a browser loads one language and nothing about the others, and changing it loads the editor again. English is no larger for it. The initial script of another language has the same limit as English; `check-editor-bundle.sh` measures all of them.
 
-- `src/words/languages.ts` lists the languages. `read` says whether a native speaker has read one; until then the choice under **Account** says so.
+- `src/words/languages.ts` lists the languages. `read` says whether a native speaker has read one.
 - `src/words/<language>/<book>.json` holds `"key": ["English", "translation"]`. The English beside it shows when a text has changed since. `names.json` has the names of blocks, sections, icons, colors and fonts, and `server.json` what the server says. Both go by the English text.
 - `GLOSSARY.md` beside them says which word stands for what, and which words are not used. A test reads the table.
 - Dates and numbers follow the language of the editor. The plugin puts it into every `Intl` and `toLocaleString`.

@@ -496,7 +496,9 @@ mod tests {
     #[tokio::test]
     async fn opens_a_file_whose_folder_contains_url_characters() {
         let tmp = TempDir::new("chars");
-        let dir = tmp.0.join("what?/100% #1");
+        // Windows has no names with a question mark.
+        let odd = if cfg!(windows) { "what" } else { "what?" };
+        let dir = tmp.0.join(odd).join("100% #1");
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("gesso.db");
         let pool = open(&Database::File(file.clone()), true).await.unwrap();

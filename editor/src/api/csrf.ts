@@ -1,4 +1,4 @@
-/** CSRF token from the `gesso_csrf` cookie. Shared by editor writes. */
+/** The token that the server sets on `/editor/`, which every request that changes something sends back. */
 export function csrfFromCookie(cookie: string): string {
   return /(?:^|;\s*)gesso_csrf=([^;]*)/.exec(cookie)?.[1] ?? '';
 }

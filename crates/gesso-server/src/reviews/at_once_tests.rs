@@ -701,3 +701,92 @@ async fn asking_for_the_first_pages_puts_nothing_online_and_tells_no_webhook() {
     let left = "SELECT count(*) FROM temp.sqlite_schema";
     assert_eq!(team.one(left).await, 0);
 }
+
+/// A list of posts with a published one, and the path of its items.
+async fn posts(team: &Team, fields: &[Value]) -> (String, String) {
+    let made = json!({ "name": "Posts", "slug": "posts", "route": "posts" });
+    let made = team.olga.post("/sites/s/collections", made).await;
+    let list = id(&made.expect(201));
+    for field in fields {
+        let path = format!("/collections/{list}/fields");
+        team.olga.post(&path, field.clone()).await.expect(201);
+    }
+    let items = format!("/collections/{list}/items");
+    (list, items)
+}
+
+fn id(made: &Reply) -> String {
+    made.json()["id"].as_str().unwrap().to_owned()
+}
+
+/// A draft with these values.
+async fn draft(team: &Team, items: &str, slug: &str, mut data: Value) -> String {
+    data["title"] = json!(slug);
+    let item = json!({ "slug": slug, "status": "draft", "data": data });
+    id(&team.olga.post(items, item).await.expect(201))
+}
+
+async fn write(team: &Team, item: &str, set: Value) {
+    let path = format!("/items/{item}");
+    let now = team.olga.get(&path).await.expect(200).json();
+    let edit = json!({ "base": now["revision"], "set": set });
+    team.olga.patch(&path, edit).await.expect(200);
+}
+
+#[tokio::test]
+async fn a_field_goes_only_with_the_values_it_had_when_somebody_asked() {
+    let team = Team::new().await;
+    let field = |key: &str| json!({ "name": key, "key": key, "type": "text" });
+    let (list, items) = posts(&team, &[field("lead"), field("place")]).await;
+    let one = draft(&team, &items, "one", json!({ "lead": "Old" })).await;
+    let two = draft(&team, &items, "two", json!({})).await;
+    team.ask_for_approval().await;
+    let all = team.olga.get(&format!("/collections/{list}")).await;
+    let all = all.expect(200).json();
+    let mut fields = all["fields"].as_array().unwrap().iter();
+    let lead = fields.find(|field| field["key"] == "lead").unwrap()["id"].clone();
+    let lead = lead.as_str().unwrap();
+    let with = "SELECT count(*) FROM items WHERE json_extract(data_json, '$.lead') IS NOT NULL";
+    // A value more, and another one: neither was there when somebody asked.
+    for (item, now) in [(&two, 2), (&one, 2)] {
+        let request = asked(&team.eddie, "field.delete", lead, Value::Null).await;
+        write(&team, item, json!({ "lead": "Written meanwhile" })).await;
+        decide(&team.olga, &request, "approve").await.expect(409);
+        assert_eq!(team.one(with).await, now, "nothing is deleted");
+        let path = format!("/reviews/{}", request["id"].as_str().unwrap());
+        let seen = team.olga.get(&path).await.expect(200).json();
+        assert_eq!(seen["status"], "stale");
+    }
+    // What somebody writes in other fields is not in the way.
+    let request = asked(&team.eddie, "field.delete", lead, Value::Null).await;
+    write(&team, &one, json!({ "place": "Lisbon" })).await;
+    decide(&team.olga, &request, "approve").await.expect(200);
+    assert_eq!(team.one(with).await, 0);
+    let place = "SELECT count(*) FROM items WHERE json_extract(data_json, '$.place') = 'Lisbon'";
+    assert_eq!(team.one(place).await, 1);
+}
+
+#[tokio::test]
+async fn an_item_is_taken_only_out_of_those_that_pointed_at_it() {
+    let team = Team::new().await;
+    let related = json!({ "name": "Related", "key": "related", "type": "ref",
+        "options": { "collection": "posts" } });
+    let (_, items) = posts(&team, &[related]).await;
+    let gone = draft(&team, &items, "gone", json!({})).await;
+    let first = draft(&team, &items, "first", json!({ "related": gone })).await;
+    let later = draft(&team, &items, "later", json!({})).await;
+    team.ask_for_approval().await;
+    let detach = json!({ "detach": true });
+    let points = "SELECT count(*) FROM items WHERE json_extract(data_json, '$.related') <> ''";
+    let request = asked(&team.eddie, "item.delete", &gone, detach.clone()).await;
+    write(&team, &later, json!({ "related": gone })).await;
+    decide(&team.olga, &request, "approve").await.expect(409);
+    assert_eq!(team.one(points).await, 2, "nothing is emptied");
+    let trash = "SELECT count(*) FROM items WHERE deleted_at IS NOT NULL";
+    assert_eq!(team.one(trash).await, 0);
+    // Another title of one that points at it is not in the way.
+    let request = asked(&team.eddie, "item.delete", &gone, detach).await;
+    write(&team, &first, json!({ "title": "Another title" })).await;
+    decide(&team.olga, &request, "approve").await.expect(200);
+    assert_eq!((team.one(points).await, team.one(trash).await), (0, 1));
+}
