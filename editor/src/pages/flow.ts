@@ -3,7 +3,7 @@ import { NEW } from '../state/standing';
 import type { Node, Page, Standing } from '../state/types';
 import { fieldProblem } from '../ui/fieldErrors';
 import {
-  patchPage, postCreate, postPublish, postUnpublish, purgePage, restorePage, trashPage, type Outcome,
+  patchPage, postCreate, postPublish, postUnpublish, trashPage, type Outcome,
 } from './api';
 import { t } from '../words';
 
@@ -192,14 +192,4 @@ export async function runPatchPage(
 export async function runTrashPage(id: string, deps: PageMetaDeps, plan?: string): Promise<void> {
   requireAllowed(deps);
   await trashPage(id, deps.cookie, deps.post, plan);
-}
-
-export async function runRestorePage(id: string, deps: PageMetaDeps): Promise<void> {
-  requireAllowed(deps);
-  await restorePage(id, deps.cookie, deps.post);
-}
-
-export async function runPurgePage(id: string, deps: PageMetaDeps): Promise<void> {
-  requireAllowed(deps);
-  await purgePage(id, deps.cookie, deps.post);
 }

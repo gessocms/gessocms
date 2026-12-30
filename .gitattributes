@@ -1,0 +1,5 @@
+# The same bytes on every system. What is built in, such as the changes of the
+# database, is checked by its bytes.
+* text=auto eol=lf
+# Files as other programs write them.
+crates/gesso-server/tests/fixtures/** -text

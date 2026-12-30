@@ -16,7 +16,7 @@ use super::{
     Manifest, ManifestFile, RemoveOnDrop, Room, Watch, DB_NAME, MANIFEST_NAME, MANIFEST_VERSION,
     MEDIA_PREFIX,
 };
-use crate::datadir::{create_private_file, sync_dir};
+use crate::datadir::{create_private_file, open_to_sync, sync_dir};
 use std::cell::Cell;
 use std::cmp::Ordering;
 use std::fs::{self, File, Metadata};
@@ -556,7 +556,7 @@ pub(super) fn take_back(
         if fs::hard_link(&from, &to).is_err() {
             room.take(Path::new(&name), kept.size)?;
             fs::copy(&from, &to).map_err(|e| unpack_problem(e.into()))?;
-            File::open(&to)?.sync_all()?;
+            open_to_sync(&to)?.sync_all()?;
         }
     }
     fs::remove_file(&list)?;

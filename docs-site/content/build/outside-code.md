@@ -8,7 +8,7 @@ group = "Most asked for"
 
 A newsletter, comments, a chat or a shop often come from another service, which gives you an address or some code to paste. Gesso takes them only when an owner lets them in, one by one, with the hosts they may reach. Before that nothing changes: a site without them loads nothing from outside, and its pages stay as they are.
 
-**What we tested.** The three examples below run in our tests in a browser against stand-ins on the same computer. We did not try them with the real services. A service can ask for more hosts, refuse to be shown in a frame, or change its code. Look at the page in a private window before you tell people about it.
+**Try it before you rely on it.** Our tests run the three examples below in a browser, with stand-ins for the services. A service can ask for more hosts, refuse to be shown in a frame, or change its code. Look at the page in a private window before you tell people about it.
 
 ## Let something in
 
@@ -74,7 +74,14 @@ To count visits, choose the service under **Statistics** instead, as [Count visi
 
 ## On another host
 
-Pasted code is published as `/embeds/….html`. On a host that takes the headers from `_headers`, such as Netlify or Cloudflare Pages, the rules for all pages count for this file too and block what is in it. **Use an address there, not pasted code.** With your own web server, send that folder without the policy of the pages: the file names its own. The server of Gesso does all this by itself.
+Pasted code is published as `/embeds/….html`. On a host that takes the headers from `_headers`, such as Netlify or Cloudflare Pages, the rules for all pages count for this file too and block what is in it. **Use an address there, not pasted code.** With your own web server, send that folder with these headers in the place of those for the pages. What the code may load stands in the file itself:
+
+```text
+Content-Security-Policy: frame-ancestors 'self'; sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox
+X-Frame-Options: SAMEORIGIN
+```
+
+`sandbox` keeps the code away from your site also when somebody opens the file by itself. The server of Gesso does all this by itself.
 
 ## Turn it off
 

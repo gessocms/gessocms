@@ -36,5 +36,6 @@ Look for it with the [search](@/write/find.md) of all pages and posts at once. `
 
 ## If it went wrong
 
-- **The field is empty or missing?** Gesso only knows details that came with the starter of your site. Search for the old number instead and change it where you find it.
+- **The field is empty or missing?** Gesso only knows details that came with the starter of your site, and a mail address, which has a field even if the starter had none. Search for the old number instead and change it where you find it.
+- **A page has no line for your mail address?** It was made when Gesso knew only your phone number. Add the section **Contact** there. Pages that say "Your mail address" get yours by themselves.
 - **You have several shops?** Then the hours belong to each of them: see [Many locations in one website](@/run/locations.md).

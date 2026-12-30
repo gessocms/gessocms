@@ -362,7 +362,9 @@ pub(crate) fn client_ip(
 }
 
 fn forwarded_client(headers: &HeaderMap) -> Option<IpAddr> {
-    let value = headers.get("x-forwarded-for")?.to_str().ok()?;
+    // A proxy may add a line of its own behind the one that the client sent.
+    let lines = headers.get_all("x-forwarded-for");
+    let value = lines.iter().next_back()?.to_str().ok()?;
     let last = value.rsplit(',').next()?.trim();
     last.parse::<IpAddr>().ok().map(|ip| ip.to_canonical())
 }
@@ -441,6 +443,21 @@ mod tests {
         assert_eq!(client_ip(peer, &headers, Some(&other)), peer);
         let cidr: TrustedProxies = "192.0.2.0/24".parse().unwrap();
         assert_eq!(client_ip(peer, &headers, Some(&cidr)), client);
+    }
+
+    #[test]
+    fn the_last_line_is_the_one_of_the_proxy() {
+        let peer: IpAddr = "192.0.2.1".parse().unwrap();
+        let trusted: TrustedProxies = peer.to_string().parse().unwrap();
+        let mut headers = HeaderMap::new();
+        for line in ["198.51.100.7", "203.0.113.9, 10.0.0.1"] {
+            headers.append("x-forwarded-for", HeaderValue::from_static(line));
+        }
+        let client: IpAddr = "10.0.0.1".parse().unwrap();
+        assert_eq!(client_ip(peer, &headers, Some(&trusted)), client);
+        // Nothing the client sent takes the place of one that says nothing.
+        headers.append("x-forwarded-for", HeaderValue::from_static("unknown"));
+        assert_eq!(client_ip(peer, &headers, Some(&trusted)), peer);
     }
 
     #[test]

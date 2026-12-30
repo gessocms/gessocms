@@ -104,7 +104,9 @@ pub async fn link_atomic(root: &Path, file: &FileName, from: &Path) -> io::Resul
     let result = async {
         if tokio::fs::hard_link(from, &tmp).await.is_err() {
             tokio::fs::copy(from, &tmp).await?;
-            tokio::fs::File::open(&tmp).await?.sync_all().await?;
+            let copy = tmp.clone();
+            let flushed = move || crate::datadir::open_to_sync(&copy)?.sync_all();
+            tokio::task::spawn_blocking(flushed).await??;
         }
         tokio::fs::rename(&tmp, file.path(root)).await
     }

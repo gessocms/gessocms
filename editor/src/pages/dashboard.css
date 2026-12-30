@@ -167,8 +167,9 @@
 .workspace :is(button, select):not(:disabled) { cursor: pointer; }
 .workspace button:disabled { cursor: default; opacity: .55; }
 .workspace :is(input:not([type=checkbox], [type=radio], [type=color], [type=range]), select):not(:where(.g-input, .g-select)), .workspace .quiet {
-  min-height: 40px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-control); background-color: var(--surface);
+  min-height: 40px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background-color: var(--surface);
 }
+.workspace .quiet { border-color: var(--line); }
 .workspace .quiet:hover { background: var(--wash); }
 .pagination, .member, .event-row { display: flex; gap: 12px; align-items: center; }
 .pagination { justify-content: center; margin-top: var(--space-6); }

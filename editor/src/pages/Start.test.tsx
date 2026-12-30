@@ -107,6 +107,25 @@ it('asks for the details first, and then says what is still suggested before it 
   expect(host.textContent).toContain('You can add Prices later.');
 });
 
+it('lets a page go that went online elsewhere, and nothing while somebody types', async () => {
+  const again = () => act(() => render(<Start siteId="s" desk={{}} url={null} changed={changed} />, host));
+  const names = () => [...host.querySelectorAll('.start-pages strong')].map((one) => one.textContent);
+  await type('Phone', '0912');
+  first = { ...START, begun: true, pages: START.pages.slice(0, 2) };
+  await again();
+  expect(asked).toEqual([]);
+  expect(names()).toEqual(['Rosa', 'Prices', 'Contact']);
+  await type('Phone', '');
+  await leave();
+  await again();
+  await vi.waitFor(() => expect(names()).toEqual(['Rosa', 'Prices']));
+  expect(asked).toEqual([['GET /sites/s/start', undefined]]);
+  // Two pages can have one name in two languages.
+  first = { ...first, pages: [START.pages[0], { ...START.pages[1], language: 'English' }, { ...START.pages[1], id: 'q', language: 'Deutsch' }] };
+  await again();
+  await vi.waitFor(() => expect(names()).toEqual(['Rosa', 'Prices (English)', 'Prices (Deutsch)']));
+});
+
 it('needs one press after the last field, which is stored first', async () => {
   await type('Phone', '0912 345');
   await leave();

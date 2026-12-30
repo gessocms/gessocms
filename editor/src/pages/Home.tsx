@@ -35,6 +35,8 @@ interface Work {
   /** When it was edited last, or when it goes live. */
   at: number;
   standing: Standing;
+  /** What its language is called, on a site with several: two pages can have the same title. */
+  language?: string;
 }
 interface HomeData {
   drafts: Work[];
@@ -67,7 +69,7 @@ function Row({ work, note, state }: { work: Work; note: string; state: preact.Co
     <li>
       <div>
         <a href={editorHref(work.id, work.kind)} onClick={work.kind === 'item' ? follow : undefined}>{work.title || t('pages.home.untitled')}</a>
-        <p>{note}</p>
+        <p>{note}{work.language && ` · ${work.language}`}</p>
       </div>
       <span class="row-state">{state}</span>
     </li>
@@ -137,13 +139,13 @@ function Statistics({ siteId }: { siteId: string }) {
 }
 
 /** The way of a new site to its first visitors. It stays to say that they can see it now. */
-function Online({ siteId, url, onlyHere, changed }: { siteId: string; url: string | null; onlyHere?: boolean; changed: () => void }) {
+function Online({ siteId, desk, url, onlyHere, changed }: { siteId: string; desk?: object; url: string | null; onlyHere?: boolean; changed: () => void }) {
   const { screen, failed } = useScreen<typeof import('./Start')>(() => {
     const url = './start.js';
     return import.meta.env.DEV ? import('./Start') : import(/* @vite-ignore */ url);
   });
   if (failed) return <LoadError retry={startAgain}>{t('pages.start.failed')}</LoadError>;
-  return screen ? <screen.Start siteId={siteId} url={url} onlyHere={onlyHere} changed={changed} /> : <Skeleton label={t('pages.start.loading')} lines={5} />;
+  return screen ? <screen.Start siteId={siteId} desk={desk} url={url} onlyHere={onlyHere} changed={changed} /> : <Skeleton label={t('pages.start.loading')} lines={5} />;
 }
 
 /** The request that a link in a mail or in the list names. */
@@ -221,7 +223,7 @@ export function Home({ siteId, main, lacksPosts, collections, state, asked, newP
       )}
       {data.value?.backup && <HostPart part="OldBackup" backup={data.value.backup} />}
       {data.value?.update && <HostPart part="NewVersion" news={data.value.update} />}
-      {starting && <Online siteId={siteId} url={online} onlyHere={desk?.onlyHere} changed={reload} />}
+      {starting && <Online siteId={siteId} desk={desk} url={online} onlyHere={desk?.onlyHere} changed={reload} />}
       {desk?.url && can('publish') && everywhere() && <StillOpen key={desk.url} siteId={siteId} />}
       {data.error ? <LoadError retry={data.reload}>{t('pages.home.failed')}</LoadError>
         : !data.value ? <Skeleton rows label={t('pages.home.loading')} />
