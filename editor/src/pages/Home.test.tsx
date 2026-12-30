@@ -50,6 +50,20 @@ it('names no page as a draft that was put online on the same screen', async () =
   await vi.waitFor(() => expect(rows()).toEqual(all.slice(1).map(({ title }) => title)));
 });
 
+it('says in which language each of two pages with one title is', async () => {
+  globalThis.__gesso!.permissions = ['edit'];
+  document.body.append(host);
+  const standing = { public: false, pending: 'changes', goesLiveAt: null, review: null, unreadBy: null };
+  const work = (language: string) => ({ kind: 'page', id: language, collectionId: null, title: 'Maple Flowers', at: Date.now(), standing, language });
+  vi.stubGlobal('fetch', async (url: string) =>
+    Response.json(url.endsWith('/home') ? { drafts: [work('English'), work('Español')], next: [] } : { enabled: false, days: [] }));
+  const desk = { url: '/', homeWaits: false, comments: 0, waiting: [], more: 0, messages: { forms: 0, unread: 0 } };
+  const state = { desk, failed: false, reload: () => {} } as unknown as Parameters<typeof Home>[0]['state'];
+  await act(() => render(<Home siteId="s" collections={[]} state={state} asked={null} newPage={() => {}} />, host));
+  const notes = () => [...host.querySelectorAll('.rows li p')].map((note) => note.textContent!.split(' · ')[1]);
+  await vi.waitFor(() => expect(notes()).toEqual(['English', 'Español']));
+});
+
 it('tells whoever looks after the site that new work is in no backup, and nothing while all is well', async () => {
   globalThis.__gesso!.permissions = ['edit', 'manageSettings'];
   document.body.append(host);
@@ -60,7 +74,7 @@ it('tells whoever looks after the site that new work is in no backup, and nothin
   const state = { desk, failed: false, reload: () => {} } as unknown as Parameters<typeof Home>[0]['state'];
   const show = () => act(() => render(<Home key={JSON.stringify(backup ?? '')} siteId="s" collections={[]} state={state} asked={null} newPage={() => {}} />, host));
   await show();
-  await vi.waitFor(() => expect(host.textContent).toContain('appears here'));
+  await vi.waitFor(() => expect(host.textContent).toContain('appear here'));
   expect(host.textContent).not.toContain('backup');
   backup = { problem: 'space', lastAt: null };
   await show();

@@ -333,10 +333,12 @@ async fn nobody_sees_what_another_visitor_made() {
         get(&app, "/demo/style.css", "").await.status,
         StatusCode::OK
     );
-    assert_eq!(
-        get(&app, "/editor/canvas.html", "").await.status,
-        StatusCode::OK
-    );
+    // It is only there once the editor was built, and nobody is sent to the door for it.
+    let canvas = match crate::editor_assets::has_languages() {
+        true => StatusCode::OK,
+        false => StatusCode::NOT_FOUND,
+    };
+    assert_eq!(get(&app, "/editor/canvas.html", "").await.status, canvas);
     let robots = get(&app, "/robots.txt", &one).await;
     assert!(robots.text.contains("Disallow: /\n"), "{}", robots.text);
 }

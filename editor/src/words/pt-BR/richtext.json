@@ -63,6 +63,10 @@
     "The pages could not be loaded.",
     "Não foi possível carregar as páginas."
   ],
+  "LinkPicker.there_are_more_pages_keep": [
+    "There are more pages. Keep typing to find them.",
+    "Há mais páginas. Continue digitando para encontrá-las."
+  ],
   "LinkPicker.this_site_has_no_pages": [
     "This site has no pages yet.",
     "Este site ainda não tem páginas."

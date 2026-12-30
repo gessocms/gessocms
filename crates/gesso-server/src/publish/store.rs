@@ -25,7 +25,9 @@ use std::path::Path;
 use tokio_stream::StreamExt;
 
 /// Another number is another file: what is there is thrown away.
-const VERSION: i64 = 3;
+const VERSION: i64 = 4;
+/// One from before `uses` can be taken along.
+const BEFORE: i64 = 3;
 /// Rows that go to SQLite in one piece.
 const PART: usize = 256;
 /// Rows whose text is in memory together while they are read.
@@ -68,6 +70,20 @@ CREATE TABLE others (rel TEXT PRIMARY KEY, hash TEXT NOT NULL, stamp TEXT NOT NU
 CREATE TABLE packed (rel TEXT PRIMARY KEY, stamp TEXT NOT NULL) WITHOUT ROWID;
 CREATE TABLE media (name TEXT PRIMARY KEY, copied TEXT NOT NULL) WITHOUT ROWID;
 CREATE TABLE rooms (folder TEXT NOT NULL, nr INTEGER NOT NULL, kept TEXT NOT NULL, PRIMARY KEY (folder, nr));
+";
+
+/// Which files of the library are placed on which pages, by the hash that names
+/// them. Those that items bring along are in `brings`.
+const USES: &str = "
+CREATE TABLE uses (path TEXT NOT NULL, media TEXT NOT NULL, PRIMARY KEY (path, media)) WITHOUT ROWID;
+CREATE INDEX uses_media ON uses (media, path);
+";
+
+/// `uses` of the pages that are there.
+const FILL_USES: &str = "
+INSERT OR IGNORE INTO uses (path, media)
+    SELECT p.path, substr(i.value, 8, 64) FROM pages p, json_each(p.entry, '$.uses.images') i
+    WHERE i.value LIKE '/media/%';
 ";
 
 /// A map that knows which of its entries are not in the file yet.
@@ -183,7 +199,17 @@ impl Store {
         }
         let mut store = Self(Self::options(path).connect().await.ok()?);
         let version = sqlx::query_scalar::<_, i64>("PRAGMA user_version");
-        if !matches!(version.fetch_one(&mut store.0).await, Ok(VERSION)) {
+        let fits = match version.fetch_one(&mut store.0).await {
+            Ok(VERSION) => true,
+            Ok(BEFORE) => {
+                let more = format!(
+                    "BEGIN IMMEDIATE; {USES} {FILL_USES} PRAGMA user_version = {VERSION}; COMMIT;"
+                );
+                store.raw(more).await.is_ok()
+            }
+            _ => false,
+        };
+        if !fits {
             store.close().await;
             return None;
         }
@@ -217,7 +243,7 @@ impl Store {
     async fn new(path: &Path) -> Result<Self, PublishError> {
         Self::remove(path)?;
         let mut store = Self(Self::options(path).connect().await.map_err(failed)?);
-        let made = format!("BEGIN; {TABLES} PRAGMA user_version = {VERSION}; COMMIT;");
+        let made = format!("BEGIN; {TABLES} {USES} PRAGMA user_version = {VERSION}; COMMIT;");
         store.raw(made).await?;
         Ok(store)
     }
@@ -663,6 +689,37 @@ impl Store {
         self.words(sql, text(&items)?).await
     }
 
+    /// Whether an item asks for one of these files, or a page has it on it.
+    pub(super) async fn has_file(
+        &mut self,
+        files: &BTreeSet<String>,
+    ) -> Result<bool, PublishError> {
+        Ok(!self.bringing(files, 1).await?.is_empty() || !self.using(files, 1).await?.is_empty())
+    }
+
+    /// Ids of the items that ask for one of these files. No more than `most`.
+    pub(super) async fn bringing(
+        &mut self,
+        files: &BTreeSet<String>,
+        most: usize,
+    ) -> Result<Vec<String>, PublishError> {
+        let sql = "SELECT DISTINCT item FROM brings
+             WHERE media IN (SELECT value FROM json_each(?1 ->> 0)) LIMIT ?1 ->> 1";
+        self.words(sql, text(&(text(files)?, most))?).await
+    }
+
+    /// Paths of the pages with one of these files on them, but for what their
+    /// items bring along. No more than `most`.
+    pub(super) async fn using(
+        &mut self,
+        files: &BTreeSet<String>,
+        most: usize,
+    ) -> Result<Vec<String>, PublishError> {
+        let sql = "SELECT DISTINCT path FROM uses
+             WHERE media IN (SELECT value FROM json_each(?1 ->> 0)) LIMIT ?1 ->> 1";
+        self.words(sql, text(&(text(files)?, most))?).await
+    }
+
     /// How many pages the sitemap has.
     pub(super) async fn mapped(&mut self) -> Result<usize, PublishError> {
         let all = sqlx::query_scalar::<_, i64>("SELECT count(*) FROM maps");
@@ -684,6 +741,11 @@ impl Store {
     }
 }
 
+/// Which file of the library an address on a page is.
+fn hash_in(src: &str) -> Option<&str> {
+    src.strip_prefix("/media/")?.get(..64)
+}
+
 /// Pages that are new or different, with what they show, and those that went.
 async fn write_pages(conn: &mut SqliteConnection, cache: &Cache) -> Result<(), PublishError> {
     let (mut pages, gone) = cache.pages.news();
@@ -698,6 +760,7 @@ async fn write_pages(conn: &mut SqliteConnection, cache: &Cache) -> Result<(), P
             for sql in [
                 "DELETE FROM shows WHERE path IN (SELECT value FROM json_each(?))",
                 "DELETE FROM asks WHERE path IN (SELECT value FROM json_each(?))",
+                "DELETE FROM uses WHERE path IN (SELECT value FROM json_each(?))",
                 "DELETE FROM maps WHERE path IN (SELECT value FROM json_each(?))",
                 "DELETE FROM pages WHERE path IN (SELECT value FROM json_each(?))",
             ] {
@@ -726,6 +789,11 @@ async fn write_pages(conn: &mut SqliteConnection, cache: &Cache) -> Result<(), P
                     value ->> 5, value ->> 6 FROM json_each(?)";
         run(conn, sql, &text(&rows)?).await?;
         let (mut maps, mut shows, mut asks) = (Vec::new(), Vec::new(), Vec::new());
+        let uses = part.iter().flat_map(|(path, page)| {
+            let media = page.uses.images.iter().filter_map(|src| hash_in(src));
+            media.map(move |media| json!([path, media]))
+        });
+        let uses: Vec<Value> = uses.collect();
         let (mut questions, mut families) = (BTreeMap::new(), BTreeMap::new());
         for (path, page) in part {
             let Some(beside) = page.beside.as_deref() else {
@@ -763,6 +831,11 @@ async fn write_pages(conn: &mut SqliteConnection, cache: &Cache) -> Result<(), P
                 "INSERT OR IGNORE INTO asks (path, question)
                  SELECT value ->> 0, value ->> 1 FROM json_each(?)",
                 &asks,
+            ),
+            (
+                "INSERT OR IGNORE INTO uses (path, media)
+                 SELECT value ->> 0, value ->> 1 FROM json_each(?)",
+                &uses,
             ),
             (
                 "INSERT OR IGNORE INTO families (id, collection, read)

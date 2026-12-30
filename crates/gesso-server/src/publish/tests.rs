@@ -66,7 +66,8 @@ fn all_files(dir: &Path) -> Vec<String> {
             if p.is_dir() {
                 rec(root, &p, out);
             } else {
-                out.push(p.strip_prefix(root).unwrap().display().to_string());
+                let rel = p.strip_prefix(root).unwrap().display().to_string();
+                out.push(rel.replace(std::path::MAIN_SEPARATOR, "/"));
             }
         }
     }
@@ -76,12 +77,17 @@ fn all_files(dir: &Path) -> Vec<String> {
     out
 }
 
+/// Windows keeps the file of the lock, see [`out_dir::PublishLock`].
+fn is_kept_lock(name: &str) -> bool {
+    cfg!(windows) && name.ends_with(".gesso-lock")
+}
+
 fn leftovers(parent: &Path) -> Vec<String> {
     fs::read_dir(parent)
         .unwrap()
         .filter_map(|e| {
             let n = e.unwrap().file_name().to_string_lossy().into_owned();
-            n.contains(".gesso-").then_some(n)
+            (n.contains(".gesso-") && !is_kept_lock(&n)).then_some(n)
         })
         .collect()
 }
@@ -222,7 +228,10 @@ async fn unsafe_slugs_never_reach_the_filesystem() {
             .unwrap_err();
         assert!(matches!(err, PublishError::Slug(_)), "{slug:?}: {err}");
         assert!(!out.exists());
-        assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 0, "{slug:?}");
+        let there = fs::read_dir(tmp.path()).unwrap();
+        let names = there.map(|e| e.unwrap().file_name().to_string_lossy().into_owned());
+        let names: Vec<_> = names.filter(|name| !is_kept_lock(name)).collect();
+        assert!(names.is_empty(), "{slug:?}: {names:?}");
     }
 }
 
@@ -367,7 +376,12 @@ async fn the_logo_and_the_icon_are_files_of_the_site() {
     );
     assert!(html.contains(&image), "{html}");
     assert!(html.contains(".site-name img{"));
+    // The tab shows a few pixels. A page from before still asks for the file.
+    let tab = format!("<link rel=\"icon\" href=\"/media/{icon}-480.jpg\">");
+    assert!(html.contains(&tab), "{html}");
     assert_eq!(there, [true, true]);
+    let copy = tmp.path().join(format!("dist/media/{icon}-480.jpg"));
+    assert_eq!(fs::read(copy).unwrap(), b"small");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -427,7 +441,10 @@ async fn concurrent_publishes_never_hide_the_site_or_fail_with_io() {
         "at least one publish per round wins ({ok} ok, {busy} busy)"
     );
     assert!(reads.load(Ordering::Relaxed) > 0);
-    assert_eq!(misses.load(Ordering::Relaxed), 0, "index.html went missing");
+    // Windows has no way to exchange two folders: for a moment there is none.
+    if !cfg!(windows) {
+        assert_eq!(misses.load(Ordering::Relaxed), 0, "index.html went missing");
+    }
     assert!(out.join("about/index.html").is_file());
     assert!(
         leftovers(tmp.path()).is_empty(),

@@ -27,8 +27,8 @@ use gesso_db::promotions::{self, Entry};
 use gesso_db::rights::Right;
 use gesso_db::targets::Doc;
 use gesso_db::{
-    audit, collections, pages, parts, published, releases, revisions, standing, translations,
-    DbError,
+    approvals, audit, collections, pages, parts, published, releases, revisions, standing,
+    translations, DbError,
 };
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -521,6 +521,7 @@ impl Run<'_> {
             _ => drop(pages::create_in(self.conn, page.clone(), right).await?),
         }
         let event = "page.create";
+        approvals::note_editor(self.conn, &Target::page(&page.id), me).await?;
         let (me, ip) = (Some(me), Some(self.ip));
         audit::record(&mut *self.conn, event, me, Some(&page.id), ip, None).await?;
         if let Some(says) = &thing.says {

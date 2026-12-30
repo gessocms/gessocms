@@ -36,7 +36,7 @@ const row = ([name, text], href) => [name, linked(text, href)];
 /** Where the page stands in each language, for search engines and for whoever changes it. */
 const others = (site) => [...LANGUAGES.map(({ lang, path }) => [lang, path]), ['x-default', LANGUAGES[0].path]].map(([lang, path]) => `<link rel="alternate" hreflang="${lang}" href="${site.url}${path}">`).join('\n');
 
-function head({ site, t, title, description, path, hash }) {
+function head({ site, t, title, description, path, hash, style }) {
   return `<!doctype html>
 <html lang="${t.lang}">
 <head>
@@ -64,7 +64,7 @@ ${others(site)}
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preload" href="/geist.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/${hash('style.css')}">
+<style>${style}</style>
 <script type="module" src="/${hash('page.js')}"></script>
 </head>
 <body>
@@ -78,7 +78,7 @@ const languages = (t) => `<details class="languages">
   </details>`;
 
 const top = ({ site, t, speed, wordmark }) => {
-  const links = [[`${t.path}#what`, t.whatItDoes], [`${t.path}#examples`, t.examples], ...(speed.place ? [[`${t.path}#speed`, t.speed]] : []), [site.docs, t.docs], [site.repo, 'GitHub']].map(([href, text]) => link(href, text));
+  const links = [[`${t.path}#what`, t.whatItDoes], [`${t.path}#examples`, t.examples], [`${t.path}#pricing`, t.pricing], ...(speed.place ? [[`${t.path}#speed`, t.speed]] : []), [site.docs, t.docs], [site.repo, 'GitHub']].map(([href, text]) => link(href, text));
   return `<header class="top wrap">
   <a class="name" href="${t.path}" aria-label="${t.start}">${wordmark}</a>
   <nav class="wide" aria-label="${t.main}">${links.join('')}</nav>
@@ -107,8 +107,7 @@ function hero({ site, t, brush, picture }) {
       <h1>${keep(t.headline)}</h1>
       <p>${t.lead}</p>
       <p class="buttons"><a class="button" href="#install">${site.install ? t.installGesso : t.build}</a>${site.demo ? link(site.demo, t.demo, ' class="button plain"') : link(site.docs, t.readDocs, ' class="button plain"')}</p>
-      <p class="note">${site.install ? t.early : t.noRelease}</p>
-    </div>
+${site.install ? '' : `      <p class="note">${t.noRelease}</p>\n`}    </div>
     <div class="brush" aria-hidden="true">${brush}</div>
     <figure>
       ${picture('edit', t.editAlt, { phone: 'phone-top', tablet: 'tablet', eager: true, sizes: '(min-width: 1240px) 1144px, 94vw' })}
@@ -129,7 +128,7 @@ function apps({ site, t, picture }) {
       ${picture('review', t.reviewAlt, { phone: 'phone-review', tablet: 'tablet-review', sizes: '(min-width: 1240px) 1144px, 94vw' })}
       <figcaption>${t.reviewCaption}</figcaption>
     </figure>
-      ${rows([t.never, t.without, ...(site.appsTried ? [] : [t.notTried])])}
+      ${rows([t.never, t.without, t.speaks])}
   </section>`;
   }
   return `<section class="wrap split" id="what">
@@ -167,8 +166,7 @@ const finished = ({ site, t, examples, picture }) => `<section class="wrap" id="
 const moving = ({ site, t }) => `<section class="wrap split" id="moving">
     <div>
       <h2>${keep(t.moving)}</h2>
-      <p>${t.movingLead}</p>${site.movesTried ? '' : `
-      <p>${t.movingTried}</p>`}
+      <p>${t.movingLead}</p>
       ${link(docs(site, 'run/import'), t.movingHow, ' class="more"')}
     </div>
       ${rows(t.moves)}
@@ -234,6 +232,28 @@ function install({ site, t }) {
   </section>`;
 }
 
+/** Who answers for the program, and how to reach them. */
+const stand = ({ site, t }) => `<section class="wrap split" id="promise">
+    <div>
+      <h2>${keep(t.stand)}</h2>
+      <p>${t.standLead}</p>
+      ${link(`${site.repo}/blob/main/docs/ROADMAP.md`, t.standPlan, ' class="more"')}
+    </div>
+      ${rows(t.stands.map((one, i) => row(one, `${site.repo}/${['issues/new/choose', 'blob/main/SECURITY.md'][i]}`)))}
+  </section>`;
+
+/** The first plan is the program itself. Behind the others stands a person who answers mail. */
+const pricing = ({ site, t }) => `<section class="wrap" id="pricing">
+    <div class="beside">
+      <h2>${keep(t.cloud)}</h2>
+      <div><p>${t.cloudLead}</p></div>
+    </div>
+    <ul class="plans">
+      ${t.plans.map(([name, price, per, brings], i) => `<li><h3>${name}</h3><p><strong>${price}</strong> ${per}</p><ul>${brings.map((one) => `<li>${one}</li>`).join('')}</ul>${i ? link(`mailto:${site.sales}?subject=Gesso%20Cloud:%20${encodeURIComponent(LANGUAGES[0].plans[i][0])}`, i === t.plans.length - 1 ? t.write : t.begin, ' class="button plain small"') : link('#install', site.install ? t.installGesso : t.build, ' class="button small"')}</li>`).join('\n      ')}
+    </ul>
+      ${rows(t.cloudMore.map((one) => row(one, `mailto:${site.sales}`)))}
+  </section>`;
+
 export const home = ({ t = LANGUAGES[0], ...more }) => {
   const d = { ...more, t };
   return `${head({ ...d, path: t.path, title: t.title, description: t.description })}
@@ -246,6 +266,8 @@ ${top(d)}
   ${moving(d)}
   ${speed(d)}
   ${install(d)}
+  ${stand(d)}
+  ${pricing(d)}
 </main>
 ${foot(d)}`;
 };
@@ -272,6 +294,7 @@ export const plain = ({ site }) => `# Gesso
 
 ${site.install ? '' : 'There is no release yet. Until then it is built from source.\n\n'}- [Docs](${site.docs}): how to install, write, publish and move from another system
 - [Install](${docs(site, 'run/install')})
+- [Prices: free on your own server, or hosted by us](${site.url}/#pricing)
 - [Moving from WordPress, Ghost, Webflow, files or a feed](${docs(site, 'run/import')})
 - [Connecting AI apps](${docs(site, 'write/claude')})
 - [API](${docs(site, 'build/content-api')})
