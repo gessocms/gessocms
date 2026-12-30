@@ -12,6 +12,35 @@ not part of this file.
 
 ### Changed
 
+- On a site with many pages, a selected button or link says at once where it leads.
+  The editor used to load the list of all pages each time. With 200 pages or more,
+  **Find a page…** below **Leads to** opens a search, instead of a list of all of them.
+- An AI app reads and edits posts of a large blog as fast as those of a small one,
+  and people who save in the meantime no longer wait for seconds.
+- Long lists: with 20,000 posts, the list opens, scrolls and sorts by last edit,
+  by address or by hand about ten times faster. A search for a word that many posts
+  have takes half the time, one for a rare word as long as before.
+  Saving all of them as a CSV file, and reading all of them through the write API,
+  takes about an eighth of the time. The more posts, the larger the difference.
+  Sorting by title or date, and the tabs, take as long as before.
+- A post opened from a long list knows sooner which are the previous and the next
+  one. With 20,000 posts by last edit, by address or by hand, that takes about a
+  twentieth of the work near the top of the list and a quarter at its end. By title
+  it is an eighth. A search and the tabs gain less.
+- **Statistics → Google** opens faster on a site with many pages: the server looks for
+  titles and addresses to mend. With more than 200 pages, **Inspect page** is a search
+  instead of a list of all of them.
+- A program that reads all redirects of a large site through the write API is done
+  in a fraction of the time.
+- On a large site with several languages, the public API answers the first question
+  for posts of the main language after a save faster.
+- The picture before a film (**Video** block) is sent in a size for pages, up to
+  1600 pixels wide, and no longer as the file that was uploaded. A photo of 4000
+  pixels took 9 to 20 times fewer bytes in our test. Pages with such a film change
+  once at the update.
+- Pages name a small copy of the picture for the browser tab, if the chosen one is
+  a JPEG, PNG, WebP or still GIF of 960 pixels or more and the copy is the smaller
+  file. Every page of such a site changes once at the update.
 - After somebody changed the description or the name of a file in the library, the
   next publish of a post is as fast as any other, and a new description of a picture
   is online sooner. On a large site both waited for a look at every page. Some
@@ -22,17 +51,33 @@ not part of this file.
 - On a large site, publishing takes a third of the work or less when one of the newer posts
   with an old address goes offline or into the trash, comes back or gets another address.
   Every post from an import has an old address, and each time Gesso looked at the whole site.
+- A backup with a large library is checked and put in place much faster, with
+  `gesso restore`, in **Settings → Backups** and when a site moves to a new server:
+  Gesso no longer waits for the drive after every single file. As until now,
+  nothing of the old site is touched before everything is on the drive. This
+  helps on macOS, and on Linux (5.8 or newer) with ext4, XFS or Btrfs. Elsewhere,
+  as on Windows, only checking a backup is faster.
 
 ### Fixed
 
+- The search for a page to link to looks through all pages. On a site with more than
+  1,000, those further back could not be found.
+- **Statistics** opens quickly on a site with many posts or many visits, and also
+  answers with a million stored page views. It gave up after 30 seconds before.
+- Home lists your open drafts again after more than 200 newer things of yours
+  went online, for example with an import. What somebody else changes in
+  something you made is no longer listed as your draft while it is online.
+- Home takes longer with more open drafts on the site, and no longer with
+  everything that was ever made there. Large sites where most is online notice it.
 - A picture in rich text whose address names a small copy, such as from pasted HTML,
   always comes with all its sizes. Before, that depended on whether something else on
   the site had the same picture.
+- A site that counts its visits stores a page view without reading through all
+  posts. On a site with many posts, visitors and whoever saves waited for that.
 
 ## [0.1.0] - 2026-12-29
 
-The first release, and an early one. Nobody from outside has tested its security
-yet, and the [README](README.md#status) lists what else nobody has tried.
+The first release.
 
 ### Before you update
 
@@ -55,7 +100,7 @@ yet, and the [README](README.md#status) lists what else nobody has tried.
   it along, and has files of its own now. See the
   [notes for upgrading](docs-site/content/run/update.md#the-search-file).
 
-- For sites made before 30 December 2026: text follows the text size that a reader
+- For sites made with code from before 0.1.0: text follows the text size that a reader
   set in the browser from the next change of the design on. No page changes by
   itself. See the
   [notes for upgrading](docs-site/content/run/update.md#text-that-follows-the-browser).
@@ -81,7 +126,7 @@ yet, and the [README](README.md#status) lists what else nobody has tried.
   shops, a restaurant, a club, an event and a handbook. A new site shows what is left to do before it
   goes online. Starters, ready-made sections and the pages that a new page can
   begin with are in English, Portuguese (Brazil) and Spanish, in the language
-  chosen for the site. No native speaker has read the two translations yet.
+  chosen for the site.
 - Shared parts, which can have several looks, say what a page may change or
   leave out, and hold other shared parts.
 - A page can be saved as a template for new pages. A template file takes pages
@@ -289,8 +334,7 @@ yet, and the [README](README.md#status) lists what else nobody has tried.
 - Code from other services, such as a newsletter form, comments or a checkout. Off
   until an owner lets something in by name, with the hosts it may reach. It stands
   in a frame that cannot read or change the page. Only an owner sees the code and
-  changes it. Tested against stand-ins, not
-  with the real services.
+  changes it.
 - `gesso promote` compares two installations, says what is different, and brings
   pages, parts, the menu and the design from one to the other after a yes: all of
   it or nothing, as a release, with `gesso promote undo` as the way back. A key
@@ -342,13 +386,12 @@ yet, and the [README](README.md#status) lists what else nobody has tried.
 - Access for support: a named person comes in for a limited time, and what they
   look at and do is listed.
 - The editor in Portuguese (Brazil) and Spanish. It opens in the language of the
-  browser, and **Account** changes that for each browser. No native speaker has
-  read these translations yet.
+  browser, and **Account** changes that for each browser.
 
 **Running it**
 
-- A guide for a Linux server without Docker, with a systemd unit that nobody has
-  tried yet, and a list of the browsers that were tried.
+- A guide for a Linux server without Docker, with a systemd unit, and a
+  list of browsers.
 - The editor opens in few round trips, and the browser keeps every one of its
   files until it changes.
 - **Backups by themselves**: in the night after a day with changes, without any

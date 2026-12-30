@@ -21,6 +21,8 @@ interface Named {
   title: string;
   /** Null for a shared part, empty for the home page. */
   slug: string | null;
+  /** What its language is called, on a site with several. */
+  language?: string;
 }
 export interface Open {
   links: { page: Named; on: Named; says: string; prices: boolean }[];
@@ -41,7 +43,7 @@ const HIDDEN = 'gesso.reminders-hidden';
 const hidden = (): string[] => [stored(HIDDEN) ?? []].flat() as string[];
 
 const editUrl = ({ id }: Named) => `?page=${encodeURIComponent(id)}`;
-const nameOf = ({ title, slug }: Named) => title || (slug === '' ? t('pages.start.the_home') : `/${slug ?? ''}`);
+const nameOf = ({ title, slug, language }: Named) => (title || (slug === '' ? t('pages.start.the_home') : `/${slug ?? ''}`)) + (language ? ` (${language})` : '');
 
 /** "12 texts and 4 pictures on “Home”" */
 const on = (page: Named, left: Pick<Left, 'what'>[]) => t('pages.reminders.on', { list: stillMadeUp(left), page: nameOf(page) });

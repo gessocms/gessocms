@@ -55,6 +55,9 @@ fn to_redirect(row: Row) -> Result<Redirect, DbError> {
 
 macro_rules! select {
     ($rest:literal) => {
+        select!(where "r.site_id = ? ", $rest)
+    };
+    (where $($rest:literal),+) => {
         concat!(
             "SELECT r.id, r.site_id, r.source, r.target_kind, r.target_id, r.created_at,
                 coalesce(iif(r.collection_id IS NULL, r.to_path, f.route || '/' || r.to_path),
@@ -69,8 +72,8 @@ macro_rules! select {
                 AND i.deleted_at IS NULL
              LEFT JOIN collections c ON c.id = i.collection_id
              LEFT JOIN collections f ON f.id = r.collection_id
-             WHERE r.site_id = ? ",
-            $rest
+             WHERE ",
+            $($rest),+
         )
     };
 }
@@ -327,6 +330,31 @@ pub(crate) async fn from_in(
             .fetch_all(conn)
             .await?;
     rows.into_iter().map(to_redirect).collect()
+}
+
+/// The next `limit` redirects of a site after the id `after`, by id, and how
+/// many it has in all.
+pub async fn part_of_site_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    after: &str,
+    limit: i64,
+) -> Result<(Vec<Redirect>, i64), DbError> {
+    let count = sqlx::query_scalar("SELECT count(*) FROM redirects WHERE site_id = ?");
+    let total = count.bind(site_id).fetch_one(&mut *conn).await?;
+    // First which ones, then where only these lead. The plus: by the site.
+    // Going by the ids would read those of all other sites.
+    let rows: Vec<Row> = sqlx::query_as(select!(
+        where "r.id IN (SELECT id FROM redirects WHERE site_id = ? AND +id > ? ORDER BY +id LIMIT ?)
+               ORDER BY r.id"
+    ))
+    .bind(site_id)
+    .bind(after)
+    .bind(limit)
+    .fetch_all(conn)
+    .await?;
+    let rows: Result<_, _> = rows.into_iter().map(to_redirect).collect();
+    Ok((rows?, total))
 }
 
 pub async fn list_for_site(pool: &SqlitePool, site_id: &str) -> Result<Vec<Redirect>, DbError> {
@@ -616,6 +644,65 @@ mod tests {
         pages::purge_in(&mut conn, &about.id).await.unwrap();
         drop(conn);
         assert!(list_for_site(&pool, &a.id).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_part_has_what_the_whole_list_has_there() {
+        let pool = test_pool().await;
+        let site = site(&pool).await;
+        let (about, prices) = (
+            page(&pool, &site, "about").await,
+            page(&pool, &site, "prices").await,
+        );
+        published::unpublish_page(&pool, &prices.id).await.unwrap();
+        let more = "INSERT INTO sites (id, domain, name, created_at)
+                    VALUES ('other', 'other.test', 'Other', 0)";
+        sqlx::query(more).execute(&pool).await.unwrap();
+        // The ids are in another order than the addresses, and those of the
+        // other site stand between them. Some lead nowhere now, or to a path.
+        let mut conn = pool.acquire().await.unwrap();
+        for i in 0..23 {
+            let id = format!("{:02}", (i * 7) % 23);
+            let kind = (i % 5 > 0).then_some("page");
+            let to =
+                [None, Some(&about.id), Some(&prices.id)][if i % 5 > 0 { 1 + i % 2 } else { 0 }];
+            let path = (i % 5 == 0).then_some("some/path");
+            for (of, id) in [(site.id.as_str(), id.clone()), ("other", format!("{id}-"))] {
+                sqlx::query(
+                    "INSERT INTO redirects (id, site_id, source, target_kind, target_id, to_path, created_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?)",
+                )
+                .bind(id)
+                .bind(of)
+                .bind(format!("old-{i:02}"))
+                .bind(kind)
+                .bind(to)
+                .bind(path)
+                .bind(i64::try_from(i).unwrap())
+                .execute(&mut *conn)
+                .await
+                .unwrap();
+            }
+        }
+        let text = |all: &[Redirect]| format!("{all:?}");
+        let mut all = list_for_site_in(&mut conn, &site.id).await.unwrap();
+        all.sort_by(|a, b| a.id.cmp(&b.id));
+        assert!(all.len() >= 23);
+        assert!(all.iter().any(|one| one.to.is_none()));
+        // Also from an id that is gone, or that never was one.
+        let from = all.iter().map(|one| one.id.as_str());
+        for after in from.chain(["", "05-", "0", "zzz", "ü"]) {
+            for limit in [1, 2, 10, 101] {
+                let rest = all.iter().filter(|one| one.id.as_str() > after);
+                let rest: Vec<Redirect> = rest.take(limit as usize).cloned().collect();
+                let part = part_of_site_in(&mut conn, &site.id, after, limit);
+                let (part, total) = part.await.unwrap();
+                assert_eq!(text(&part), text(&rest), "{limit} after {after:?}");
+                assert_eq!(total, all.len() as i64);
+            }
+        }
+        let none = part_of_site_in(&mut conn, "nobody", "", 10).await.unwrap();
+        assert_eq!((none.0.len(), none.1), (0, 0));
     }
 
     #[tokio::test]

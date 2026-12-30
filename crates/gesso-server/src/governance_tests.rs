@@ -287,6 +287,50 @@ async fn whoever_decides_reads_where_the_draft_leads() {
     assert!(cat.get(&read).await.json().get("outside").is_none());
 }
 
+/// Somebody else sends it for a review: still not for whoever made it.
+pub(crate) async fn only_others_approve(app: &App, page: &str, maker: &Person) {
+    let name = |who: &str| format!("{who} {}", new_id());
+    let sender = app.person(&name("sender"), "editor").await;
+    let other = app.person(&name("other"), "owner").await;
+    review(&sender, page, "submit").await.expect(200);
+    let seen = maker.get(&format!("/pages/{page}/approval")).await.json();
+    assert_eq!(seen["conflict"], "edited", "{seen}");
+    review(maker, page, "approve").await.expect(403);
+    review(&other, page, "approve").await.expect(200);
+}
+
+#[tokio::test]
+async fn nobody_approves_what_they_made_from_nothing() {
+    let app = App::new().await;
+    let ann = app.person("ann", "owner").await;
+    let on = json!({ "requireApproval": true });
+    ann.put("/sites/s/policy", on).await.expect(200);
+    let id = |made: Reply| made.expect(201).json()["id"].as_str().unwrap().to_owned();
+
+    let part = ann.post("/sites/s/parts", json!({ "name": "Hours" })).await;
+    only_others_approve(&app, &id(part), &ann).await;
+
+    // The first pages of a content type: its layout, and the page with the list.
+    let new = json!({ "name": "News", "slug": "news", "route": "news", "pages": true });
+    let news = id(ann.post("/sites/s/collections", new).await);
+    let made = "SELECT id FROM pages WHERE page_kind = 'item_template' OR slug = 'news'";
+    let made: Vec<String> = sqlx::query_scalar(made).fetch_all(&app.pool).await.unwrap();
+    assert_eq!(made.len(), 2);
+    for page in &made {
+        only_others_approve(&app, page, &ann).await;
+    }
+
+    // More layouts, one from the fields and one from a page that Ben wrote.
+    let ben = app.person("ben", "editor").await;
+    let source = app.page("prices").await;
+    rename(&ben, &source, "Prices").await.expect(200);
+    for body in [json!({}), json!({ "copy_of": source })] {
+        let layouts = format!("/collections/{news}/templates");
+        let layout = id(ann.post(&layouts, body).await);
+        only_others_approve(&app, &layout, &ann).await;
+    }
+}
+
 #[tokio::test]
 async fn nobody_approves_a_draft_they_changed_themselves() {
     let app = App::new().await;

@@ -113,6 +113,9 @@ pub(crate) struct Element {
     pub(crate) tag: &'static str,
     pub(crate) attrs: Attrs,
     pub(crate) children: Vec<Piece>,
+    /// While it is open: whether the text at its end is only space, once known.
+    /// Asking the text itself each time would read all of it for every token.
+    pub(crate) ends_blank: Option<bool>,
 }
 
 #[derive(Debug, Clone)]
@@ -127,6 +130,29 @@ impl Element {
             tag,
             attrs,
             children: Vec::new(),
+            ends_blank: None,
+        }
+    }
+
+    /// Whether words, or another inline element, stand at its end.
+    fn ends_in_line(&mut self) -> bool {
+        match self.children.last() {
+            Some(Piece::Text(text)) => !*self.ends_blank.get_or_insert_with(|| is_blank(text)),
+            Some(piece) => piece.is_inline(),
+            None => false,
+        }
+    }
+
+    /// Add `raw` to the text at its end.
+    fn push_text(&mut self, raw: &str) {
+        if !matches!(self.children.last(), Some(Piece::Text(_))) {
+            self.children.push(Piece::Text(String::new()));
+            self.ends_blank = Some(true);
+        }
+        if let Some(Piece::Text(text)) = self.children.last_mut() {
+            let from = text.len();
+            escape_html_into(raw, text, escape_text_into);
+            self.ends_blank = (self.ends_blank).map(|blank| blank && is_blank(&text[from..]));
         }
     }
 
@@ -232,11 +258,12 @@ impl<'a> Tokens<'a> {
         } else if body.starts_with("->") {
             2
         } else {
-            let ends = ["-->", "--!>"];
-            ends.iter()
-                .filter_map(|e| body.find(e).map(|at| at + e.len()))
-                .min()
-                .unwrap_or(body.len())
+            // One look for both ends: a search for each would read on to the
+            // end of the text behind every comment that has the other one.
+            let ends = ["--", "--!"];
+            body.match_indices('>')
+                .find(|(at, _)| ends.iter().any(|end| body[..*at].ends_with(end)))
+                .map_or(body.len(), |(at, _)| at + 1)
         };
         self.take(4 + end);
     }
@@ -632,7 +659,10 @@ impl Builder {
             }
         }
         let pieces = finish(done, self.top());
-        self.top().children.extend(pieces);
+        let top = self.top();
+        top.children.extend(pieces);
+        // What is left of a figure can end in a text of its own.
+        top.ends_blank = None;
     }
 
     fn close_formats(&mut self, keep: usize) {
@@ -726,23 +756,12 @@ impl Builder {
                 return;
             }
             // Space between blocks belongs to no inline element.
-            start_new = !self.open.is_empty()
-                || self
-                    .top()
-                    .children
-                    .last()
-                    .is_some_and(|p| p.is_inline() && !p.is_blank());
+            start_new = !self.open.is_empty() || self.top().ends_in_line();
         } else {
             self.open_place();
         }
         self.open_formats(start_new);
-        let top = self.top();
-        if !matches!(top.children.last(), Some(Piece::Text(_))) {
-            top.children.push(Piece::Text(String::new()));
-        }
-        if let Some(Piece::Text(text)) = top.children.last_mut() {
-            escape_html_into(raw, text, escape_text_into);
-        }
+        self.top().push_text(raw);
     }
 
     fn inline(&mut self, el: Element) {
@@ -864,7 +883,9 @@ impl Builder {
                 self.close_text();
                 if matches!(self.block(), "ul" | "ol") {
                     // A list directly in a list belongs to the item before it.
-                    if let Some(Piece::Element(item)) = self.top().children.pop() {
+                    let list = self.top();
+                    list.ends_blank = None;
+                    if let Some(Piece::Element(item)) = list.children.pop() {
                         self.stack.push(item);
                     }
                 }
@@ -2020,6 +2041,33 @@ mod tests {
         }
         for html in cases()["canonical"].as_array().unwrap() {
             assert_eq!(clean(str(html)), str(html));
+        }
+    }
+
+    #[test]
+    fn space_between_tokens_stays_as_it_was_written() {
+        let deep = "<blockquote>".repeat(70);
+        let around = |inside: &str| {
+            let depth = allowlist().max_depth - 1;
+            let (open, close) = ("<blockquote>", "</blockquote>");
+            format!("{}{inside}{}", open.repeat(depth), close.repeat(depth))
+        };
+        // What is not opened any more leaves its space, and a mark starts only
+        // behind words.
+        for (input, kept) in [
+            ("<p> <p>\n<p>\t", " \n\t"),
+            (" <x>\n</x> a <x> </x>\n", " \n a  \n"),
+            ("&#32; <x> <!-- a --!> <!-- b --> c", "&#32;    c"),
+        ] {
+            assert_eq!(clean(&format!("{deep}{input}")), around(kept), "{input}");
+        }
+        for (input, kept) in [
+            (" <x> </x> <b> <i>\n", "    \n"),
+            ("a <x> </x> <b> <i>\n", "a   <b> <i>\n</i></b>"),
+            ("<b>a</b> <x> <i> b", "<b>a</b>  <i> b</i>"),
+            ("<figure>a</figure> <x> <b> </b> c", "a  <b> </b> c"),
+        ] {
+            assert_eq!(clean(input), kept, "{input}");
         }
     }
 

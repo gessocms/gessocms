@@ -17,6 +17,7 @@ use gesso_core::changes::{to_stored, Node};
 use gesso_core::content::{new_id, Shape};
 use gesso_core::design::Dark;
 use gesso_core::hours;
+use gesso_core::languages::SPOKEN;
 use gesso_core::sections::{self, Fact, Said, Section, Texts};
 use gesso_db::published::{self, PublishedRow};
 use gesso_db::DbError;
@@ -42,10 +43,24 @@ struct Own {
     missing: Vec<&'static str>,
 }
 
+const MAIL: &str = "Your mail address";
+
+/// Whether a section says this where a mail address belongs, in any language.
+pub(crate) fn asks_for_mail(text: &str) -> bool {
+    let langs = [None].into_iter().chain(SPOKEN.map(Some));
+    let mut said = langs.map(|lang| sections::say(lang, MAIL));
+    said.any(|said| said == text.trim())
+}
+
+/// How it says so in `lang`.
+pub(crate) fn mail_in(lang: Option<&str>) -> &'static str {
+    sections::say(lang, MAIL)
+}
+
 /// Where a section asks for a detail that the owner may have given already.
 const ASKS: [(&str, Fact); 5] = [
     ("Your telephone number", Fact::Phone),
-    ("Your mail address", Fact::Mail),
+    (MAIL, Fact::Mail),
     ("Your street and town", Fact::Address),
     ("Street and number, town", Fact::Address),
     ("Your opening hours", Fact::Hours),
@@ -154,6 +169,10 @@ pub(crate) async fn page_of(
         let built = section.build(&has.texts(section), std::iter::empty());
         children.push(built.map_err(|_| ApiError::internal())?);
     }
+    // People can call, so the page is whole without an address that nobody gave.
+    if has.known.contains_key(&Fact::Phone) && !has.known.contains_key(&Fact::Mail) {
+        children.iter_mut().for_each(without_mail);
+    }
     // It says more about the page that this one is.
     if let Some(first) = children.first_mut() {
         without_link(first, sections::say(has.lang, "/about"));
@@ -187,6 +206,19 @@ fn without_link(node: &mut Node, to: &str) {
     for child in &mut node.children {
         without_link(child, to);
     }
+}
+
+/// Take out the line that asks for a mail address, with the icon beside it.
+fn without_mail(node: &mut Node) {
+    let asks = |child: &Node| {
+        let text = child.props.get("text").and_then(Value::as_str);
+        text.is_some_and(asks_for_mail)
+    };
+    node.children.retain(|child| match &child.children[..] {
+        [icon, text] if icon.kind == "icon" => !asks(text),
+        _ => !asks(child),
+    });
+    node.children.iter_mut().for_each(without_mail);
 }
 
 /// The address of a link with this detail.

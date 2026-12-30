@@ -1,5 +1,5 @@
 /** "Put your site online": one's own facts for the made-up ones of a starter, then the pages that go out together. */
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { request, RequestError } from '../api/request';
 import { can } from '../state/role';
@@ -17,8 +17,10 @@ import './start.css';
 import { t } from '../words';
 import { LANGUAGE } from '../words/speak';
 
-export function Start({ siteId, url, onlyHere, changed }: {
+export function Start({ siteId, desk, url, onlyHere, changed }: {
   siteId: string;
+  /** What stands around every screen, a new one each time it is read. */
+  desk?: object;
   /** Where visitors find the site, once it is online. */
   url: string | null;
   /** Nobody but this computer can open it. */
@@ -39,12 +41,12 @@ export function Start({ siteId, url, onlyHere, changed }: {
   if (error) return <LoadError retry={reload}>{t('pages.start.failed')}</LoadError>;
   if (!value) return <Skeleton label={t('pages.start.loading')} lines={5} />;
   if (value.online || !value.pages.length) return null;
-  return <Steps siteId={siteId} base={base} start={value} set={set} changed={changed} />;
+  return <Steps siteId={siteId} desk={desk} base={base} start={value} set={set} changed={changed} />;
 }
 
 type Saving = 'saving' | 'saved';
 
-function Steps({ siteId, base, start, set, changed }: { siteId: string; base: string; start: StartState; set: (next: StartState) => void; changed: () => void }) {
+function Steps({ siteId, desk, base, start, set, changed }: { siteId: string; desk?: object; base: string; start: StartState; set: (next: StartState) => void; changed: () => void }) {
   /** What is typed and not stored yet, by field. */
   const [typing, show] = useState<Record<string, string>>({});
   const typed = useRef(typing);
@@ -65,6 +67,15 @@ function Steps({ siteId, base, start, set, changed }: { siteId: string; base: st
   const form = useRef<HTMLFormElement>(null);
   const list = useRef<HTMLUListElement>(null);
 
+  // A page can go online in another tab, or by somebody else. Nothing changes under whoever types.
+  const read = useRef(desk);
+  useEffect(() => {
+    const idle = () => !working.current && !Object.keys(typed.current).length;
+    if (read.current === desk || !idle()) return;
+    read.current = desk;
+    queue.current = queue.current.then(() => request<StartState>(base)).then((next) => { if (idle()) set(next); }, () => {});
+  }, [desk]);
+
   const all = fields(start);
   const valueOf = (fact: (typeof all)[number]) => typing[keyOf(fact)] ?? fact.now;
   const isGiven = (fact: (typeof all)[number]) => isOwn(fact, valueOf(fact).trim());
@@ -78,7 +89,7 @@ function Steps({ siteId, base, start, set, changed }: { siteId: string; base: st
   // Once visitors read some pages, only the home page and what its buttons lead to are meant for sure.
   const chosen = pages.filter((page) => picked[page.id] ?? (!page.held && (!start.begun || page === front || front?.leads.includes(page.id)) && !page.left.some(({ holds }) => holds)));
   const others = pages.filter((page) => !chosen.includes(page));
-  const nameOf = (page: StartPage) => page.title || page.slug;
+  const nameOf = (page: StartPage) => (page.title || page.slug) + (page.language ? ` (${page.language})` : '');
   /** Among other pages in a sentence. The home page has the name of the site. */
   const inText = (page: StartPage) => (page === front ? t('pages.start.the_home') : nameOf(page));
   const dead = others.filter(({ id }) => chosen.some(({ leads }) => leads.includes(id))).map(inText);

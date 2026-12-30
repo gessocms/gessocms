@@ -55,6 +55,17 @@ async fn site(n: usize) -> (tempfile::TempDir, App, Steps, Person) {
              published_tree_json = tree_json, published_seo_json = seo_json
          WHERE id IN (SELECT target_id FROM approvals WHERE status = 'approved')"
             .into(),
+        "UPDATE items SET published_at = updated_at + 1, first_published_at = updated_at + 1,
+             published_slug = slug, published_data_json = data_json, published_seo_json = seo_json
+         WHERE updated_at > 2"
+            .into(),
+        // Who made something is noted for good, also when it is online.
+        format!(
+            "INSERT INTO text_authors (target_id, node, field, text, who_json, revision)
+             SELECT id, '', '$made', 0,
+                 json_array(json_object('user_id', '{me}', 'edits', 1, 'at', updated_at)), 0
+             FROM (SELECT id, updated_at FROM items UNION ALL SELECT id, updated_at FROM pages)"
+        ),
         format!(
             "{count} INSERT INTO schedules (target_kind, target_id, actor, publish_at, due_at, status, revision)
              SELECT 'page', printf('page%022d', i), '{me}', '2099-01-01T00:00:00.000Z',
@@ -247,6 +258,52 @@ async fn one_page_costs_by_what_is_on_it() {
                 "{what} of {kind}: {} steps became {}",
                 cost[0], cost[1]
             ));
+        }
+    }
+    assert!(slow.is_empty(), "{slow:#?}");
+}
+
+/// Visitors send one for each page they open, and whoever saves waits behind it.
+#[tokio::test]
+async fn storing_a_page_view_does_not_look_at_every_post() {
+    let (small, large) = (blog(150).await, blog(3000).await);
+    let mut slow = Vec::new();
+    for (i, (metric, slug)) in [
+        ("view", Some("a post")),
+        ("view", Some("pt/blog/p70")),
+        ("view", Some("nothing/there")),
+        ("view", Some("page7")),
+        ("LCP", None),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut cost = Vec::new();
+        for (_, app, steps, _, [_, item]) in [&small, &large] {
+            sqlx::query("INSERT OR IGNORE INTO metric_sites VALUES (?)")
+                .bind(SITE)
+                .execute(&app.pool)
+                .await
+                .unwrap();
+            let view = format!("12345678-1234-1234-1234-{i:012}");
+            // One from the middle of all posts.
+            let post = item.trim_start_matches("0TEM").trim_start_matches('0');
+            let post = format!("blog/p{post}");
+            let slug = slug.map(|slug| if slug == "a post" { &post } else { slug });
+            let view = json!({ "view": view, "metric": metric, "value": 1, "slug": slug });
+            let sent = Request::post(format!("/metrics/{SITE}"))
+                .header(header::HOST, "localhost:4848")
+                .header(header::ORIGIN, "http://localhost:4848")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(view.to_string()))
+                .unwrap();
+            steps.take();
+            app.send(sent).await.expect(204);
+            cost.push(steps.take());
+        }
+        if cost[1] > cost[0] + cost[0] / 5 + 20 {
+            let of = slug.unwrap_or(metric);
+            slow.push(format!("{of}: {} steps became {}", cost[0], cost[1]));
         }
     }
     assert!(slow.is_empty(), "{slow:#?}");

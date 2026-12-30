@@ -18,7 +18,7 @@ Choose **Add something here** in **Edit**, or **Add** in **Build**.
 | Button, Buttons | **Buttons** keeps several in a row, and wraps on a phone. |
 | Columns, Box, Section, Gallery | Columns and a gallery go below each other or closer together on a phone. |
 | Icon, Social links | Choose the drawing by name. Say what it means when no words stand beside it: people who cannot see it hear that. |
-| Video | A film from your library. It loads when a visitor plays it. |
+| Video | A film from your library. It loads when a visitor plays it. The picture before it plays is sent [in a size for pages](@/write/files.md#how-pictures-are-made-smaller), not as the file you uploaded. |
 | List | Lines with points, numbers or ticks in front. Each line is a block of its own, so a line can be a heading with a text. For lists within a text, **Formatted text** is quicker. |
 | Quote | First the words, below them who said it. |
 | Table | Choose under **Design** whether the first row and the first column are headings, and add or remove columns there. A click goes into the cell you point at, and Tab goes to the next one. All rows have the same number of cells: moving, copying or removing works on the whole row of a cell, and **Empty this cell** takes out only what is in it. A table that is too wide for a phone is moved with the finger, and the page stays where it is. |

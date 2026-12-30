@@ -1,8 +1,10 @@
-import type { ComponentType } from 'preact';
+import type { ComponentChildren, ComponentType } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { AiSlot } from '../panels/ai/AiSlot';
 import { DesignSlot } from '../panels/design/DesignSlot';
+import { useDoc } from '../state';
 import { can } from '../state/role';
+import { LoadError, startAgain, Within } from '../ui/loaded';
 import { Tabs } from './Tabs';
 import { t } from '../words';
 
@@ -39,8 +41,14 @@ function ContentSlot() {
   return <Panel />;
 }
 
+/** A panel that breaks on one block works again on the next. */
+function Safe({ children }: { children: ComponentChildren }) {
+  const at = useDoc((s) => s.selection) ?? '';
+  return <Within at={at} instead={<LoadError retry={startAgain}>{t('shell.BuildInspector.broke')}</LoadError>}>{children}</Within>;
+}
+
 export function BuildInspector() {
   // Whoever may not change the design still gets suggestions here.
-  if (!can('design')) return <div class="tabpanel"><AiSlot /></div>;
-  return <Tabs panels={{ design: <DesignSlot />, content: <ContentSlot />, ai: <AiSlot /> }} />;
+  if (!can('design')) return <div class="tabpanel"><Safe><AiSlot /></Safe></div>;
+  return <Tabs panels={{ design: <Safe><DesignSlot /></Safe>, content: <Safe><ContentSlot /></Safe>, ai: <Safe><AiSlot /></Safe> }} />;
 }
