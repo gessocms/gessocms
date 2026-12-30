@@ -821,6 +821,10 @@ pub struct ImageVariant {
     /// `image/webp` for sidecars; omitted for the original JPEG/PNG/GIF encoding.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mime: Option<String>,
+    /// Its file is larger than the one it was made from, as it can be with few
+    /// colors and sharp edges. No reason to show it in place of that.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub heavier: bool,
 }
 
 impl ImageVariant {
@@ -830,6 +834,7 @@ impl ImageVariant {
             src: src.into(),
             width,
             mime: None,
+            heavier: false,
         }
     }
 
@@ -839,7 +844,14 @@ impl ImageVariant {
             src: src.into(),
             width,
             mime: Some("image/webp".into()),
+            heavier: false,
         }
+    }
+
+    #[must_use]
+    pub fn heavier(mut self, heavier: bool) -> Self {
+        self.heavier = heavier;
+        self
     }
 
     #[must_use]

@@ -236,7 +236,8 @@ impl MediaFiles {
             if let Ok(h) = u32::try_from(v.height) {
                 self.variant_dimensions.insert(src.clone(), (w, h));
             }
-            asset.variants.push(ImageVariant::raster(src, w));
+            let copy = ImageVariant::raster(src, w).heavier(v.bytes > row.bytes);
+            asset.variants.push(copy);
             self.files.push(Source::of(media_dir, &variant));
             webp.extend(webp_twin(media_dir, &variant, w));
         }
@@ -244,11 +245,11 @@ impl MediaFiles {
         // is missing there, they would show a small one enlarged.
         if let Some(full) = webp_twin(media_dir, &name, asset.width.unwrap_or(0)) {
             webp.push(full);
-            for (file, width) in webp {
+            for (file, width, bytes) in webp {
                 let src = file_name(&file.hash, file.width, file.kind);
-                asset
-                    .variants
-                    .push(ImageVariant::webp(format!("{PREFIX}{src}"), width));
+                let copy = ImageVariant::webp(format!("{PREFIX}{src}"), width);
+                let heavier = i64::try_from(bytes).is_ok_and(|bytes| bytes > row.bytes);
+                asset.variants.push(copy.heavier(heavier));
                 self.files.push(Source::of(media_dir, &file));
             }
         }
@@ -405,21 +406,28 @@ fn rule(file: &str, called: &str) -> String {
     format!("{PREFIX}{file}\n  Content-Disposition: {called}\n")
 }
 
-/// The WebP version of a JPEG or PNG in the library, with its width.
-fn webp_twin(media_dir: &Path, file: &FileName, width: u32) -> Option<(FileName, u32)> {
+/// The WebP version of a JPEG or PNG in the library, with its width and bytes.
+fn webp_twin(media_dir: &Path, file: &FileName, width: u32) -> Option<(FileName, u32, u64)> {
     let twin = FileName {
         kind: Kind::Webp,
         ..file.clone()
     };
     let name = file_name(&twin.hash, twin.width, twin.kind);
-    let usable = file.kind != Kind::Webp
-        && width > 0
-        && parse_name(&name).is_some()
-        && is_file(&twin.path(media_dir));
-    usable.then_some((twin, width))
+    if file.kind == Kind::Webp || width == 0 {
+        return None;
+    }
+    parse_name(&name)?;
+    let bytes = file_len(&twin.path(media_dir))?;
+    Some((twin, width, bytes))
 }
 
 /// A regular file, not followed through a symlink.
 fn is_file(p: &Path) -> bool {
-    fs::symlink_metadata(p).is_ok_and(|m| m.is_file())
+    file_len(p).is_some()
+}
+
+/// Bytes of a regular file.
+fn file_len(p: &Path) -> Option<u64> {
+    let found = fs::symlink_metadata(p).ok().filter(fs::Metadata::is_file)?;
+    Some(found.len())
 }
