@@ -802,6 +802,58 @@ post takes 1.7 ms and there are no long tasks.
 The allocator of macOS keeps large blocks for one to two minutes after a peak
 before it gives them back, so "after" is only meaningful there after a wait.
 
+## Everyday work on a large site
+
+30 December 2026: a round of repairs for sites with thousands of posts, most of them for
+a question to the database that read every post to find a few. Each row is from the
+pull request it names, which has the smaller site as well, the lowest and highest round,
+and what did not get faster. Median of 3 to 5 rounds with both programs in turns on the
+same data, release builds, Apple M5, 10 cores, macOS. **Other work ran on the computer**,
+so read these as before and after, not as what another computer needs.
+
+20,000 posts, in the time until the answer:
+
+| | before | after | |
+| --- | ---: | ---: | --- |
+| Home of the editor | 127 ms | 0.5 ms | [#93](https://github.com/gessocms/gessocms/pull/93) |
+| the list of posts, last edit first | 59 ms | 7.3 ms | [#97](https://github.com/gessocms/gessocms/pull/97) |
+| all posts as a CSV file | 5.1 s | 0.59 s | [#97](https://github.com/gessocms/gessocms/pull/97) |
+| a program reads all posts through the write API | 9.6 s | 1.1 s | [#97](https://github.com/gessocms/gessocms/pull/97) |
+| a program reads 20,005 redirects through the write API | 19.3 s | 1.2 s | [#100](https://github.com/gessocms/gessocms/pull/100) |
+| the previous and the next post, near the top of the list | 63 ms | 3.2 ms | [#102](https://github.com/gessocms/gessocms/pull/102) |
+| the same in a list by title | 982 ms | 89 ms | [#102](https://github.com/gessocms/gessocms/pull/102) |
+| publish a post after a new description of a picture | 1,013 ms | 46 ms | [#95](https://github.com/gessocms/gessocms/pull/95) |
+| the longest save of a person while an AI app edits 50 posts | 4.2 s | 55 ms | [#96](https://github.com/gessocms/gessocms/pull/96) |
+| the report of visits, 90 days, 100,000 stored views | 3.4 s | 0.22 s | [#98](https://github.com/gessocms/gessocms/pull/98) |
+| the same with 1,000,000 stored views | none after 30 s | 3.0 s | [#98](https://github.com/gessocms/gessocms/pull/98) |
+
+Where the number of posts is not what counts:
+
+| | before | after | |
+| --- | ---: | ---: | --- |
+| select a button on a site with 2,003 pages, line of 200 ms and 5 Mbit/s | 9.3 s | 0.50 s | [#92](https://github.com/gessocms/gessocms/pull/92) |
+| open **Statistics → Google** there, the same line | 5.4 s | 0.76 s | [#99](https://github.com/gessocms/gessocms/pull/99) |
+| open a page of 2,030 blocks for translating, work of the browser | 5.3 s | 0.57 s | [#107](https://github.com/gessocms/gessocms/pull/107) |
+| put a backup with 10,000 files in place, macOS | 68 s | 2.7 s | [#94](https://github.com/gessocms/gessocms/pull/94) |
+| the same on Linux, ext4 | 83 s | 2.0 s | [#94](https://github.com/gessocms/gessocms/pull/94) |
+| a page with a film, its picture a photo of 4000 x 2250: size | 1,540 KB | 163 KB | [#90](https://github.com/gessocms/gessocms/pull/90) |
+| the same: largest paint on a slow phone (400 kbit/s, 400 ms) | 31.7 s | 4.1 s | [#90](https://github.com/gessocms/gessocms/pull/90) |
+
+A site that counts its visits, 32 visitors at once, each with a view and three vitals that
+are on the drive before the answer ([#110](https://github.com/gessocms/gessocms/pull/110),
+after [#103](https://github.com/gessocms/gessocms/pull/103) had made each of them cheaper):
+
+| | before #110 | after |
+| --- | ---: | ---: |
+| visits in a second, 1,000 posts | 40 | 376 |
+| visits in a second, 20,000 posts | 28 | 255 |
+| a save beside them, 1,000 posts | 182 ms | 29 ms |
+| a save beside them, 20,000 posts | 241 ms | 32 ms |
+
+What did not change: a list sorted by title or with the tab **live** still reads all
+posts (about 80 and 50 ms), and #110 does nothing for one visitor at a time. With 1,000
+posts the differences are smaller, and some are too small to notice.
+
 ## Publishing a whole site
 
 Time of the publish request, which waits for the live site to be updated. Pages
