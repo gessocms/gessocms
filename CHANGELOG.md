@@ -12,9 +12,11 @@ not part of this file.
 
 ### Changed
 
-- The list of posts opens, scrolls and sorts by last edit, by address or by hand
-  as fast with 20,000 posts as with a few, and the download of a whole
-  collection as CSV takes a fraction of the time.
+- Long lists: with 20,000 posts, the list opens, scrolls and sorts by last edit,
+  by address or by hand about ten times faster, and a search in it twice as fast.
+  Saving all of them as a CSV file, and reading all of them through the write API,
+  takes about an eighth of the time. The more posts, the larger the difference.
+  Sorting by title or date, and the tabs, take as long as before.
 
 ## [0.1.0] - 2026-12-29
 
