@@ -669,6 +669,10 @@
       "means": "A button in the accent colour."
     },
     {
+      "label": "Find a page",
+      "means": "Beside where a button leads, on a site with too many pages for a list: opens the search for one."
+    },
+    {
       "label": "Fit",
       "means": "shows the whole width of the page."
     },

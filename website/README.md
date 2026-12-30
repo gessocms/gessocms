@@ -1,10 +1,10 @@
 # website
 
-The website at [gessocms.com](https://gessocms.com): one page of plain HTML and CSS, in English, Portuguese (`/pt-br/`) and Spanish (`/es/`). It loads nothing from another host and counts nobody. Its only script (`src/page.ts`) moves the brush, copies the commands, closes the menu on a phone and lets the keyboard scroll what is too wide.
+The website at [gessocms.com](https://gessocms.com): one page of plain HTML and CSS, in English, Portuguese (`/pt-br/`) and Spanish (`/es/`). The files here load nothing from another host. Cloudflare adds one script to the pages that it sends, which counts visits without cookies (**Web Analytics**). The only script of our own (`src/page.ts`) moves the brush, copies the commands, closes the menu on a phone and lets the keyboard scroll what is too wide.
 
 | | |
 | --- | --- |
-| `src/words/` | The words, one file for each language. A test holds them against the English ones. No native speaker has read the Portuguese and Spanish ones yet. |
+| `src/words/` | The words, one file for each language. A test holds them against the English ones. |
 | `src/page.mjs` | The structure. |
 | `src/style.css`, `src/page.ts` | The look, and the script. The brush is the one of the sign-in page (`editor/src/auth/brush.ts`). |
 | `data/site.json` | Addresses, and what exists already. |
@@ -39,8 +39,10 @@ The page does not name what does not exist yet. `data/site.json` turns it on:
 - `demo`: the address of the public demo. The button **Try the demo** then takes the place of **Read the docs**.
 - `install`: the address of the installer. The buttons then say **Install**, and the commands change from building the source to the installer. Set it to `https://gessocms.com/install.sh` when a release is out. The website serves `install.sh` of this repository there from its first deploy; until a release is out the script says so and installs nothing.
 - `suggestions`: `true` when AI apps can suggest changes. Until then the page leads with the AI of the editor. Take the pictures again first: the script then also takes `review` and `phone-review`, and the build stops without them.
-- `appsTried`: `true` when Claude and ChatGPT themselves were connected to a public address. Until then the page says that only stand-ins were.
-- `movesTried`: `true` when a real website has moved in. Until then the page says that only examples of ours have.
+
+## The prices
+
+The section **Pricing** begins with the free program and goes on with what we run for people. Its numbers stand in `plans` and `cloudMore` of each language; a test compares them. The buttons write to `sales` in `data/site.json`.
 
 ## New pictures
 
@@ -56,7 +58,7 @@ node website/scripts/pictures.mjs edit       # only this one
 
 Both start a Gesso of their own. The second one makes the site of a flower shop, changes a price and opens the publish panel, and photographs that in the light and the dark look. It contacts nothing but this computer. Look at the pictures before you commit them. The README shows `edit`.
 
-The examples stand in folders of this website, so `examples.mjs` puts the folder in front of their addresses and their styles into files, keeps only the WebP pictures, and switches off their forms. The rest is what Gesso wrote. Search engines are asked to leave them out.
+The examples stand in folders of this website, so `examples.mjs` puts the folder in front of their addresses and their styles into files, keeps only the WebP pictures, and switches off their forms. The rest is what Gesso wrote. A line on top of each page says that it is an example and that its names are made up.
 
 ## The speed tables
 
@@ -76,7 +78,7 @@ npm ci
 npx wrangler deploy
 ```
 
-Wrangler builds the page first. Headers and cache rules are in `public/_headers`; unknown addresses get `404.html`. Keep **Web Analytics** off for this zone, or at least its automatic setup: it adds a script of another host to the page, which the policy refuses.
+Wrangler builds the page first. The build puts the styles into the pages, so that a phone draws them at once, and their hashes into the policy. Headers and cache rules are in `public/_headers`; unknown addresses get `404.html`. **Web Analytics** with its automatic setup counts the visits; the policy allows its script and no other from outside.
 
 ### www
 

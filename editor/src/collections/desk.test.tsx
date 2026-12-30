@@ -134,3 +134,42 @@ describe('two people in one article', () => {
     expect(item.sides()).toEqual([{ what: 'Text', mine: 'Mine', theirs: 'Taken out' }]);
   });
 });
+
+describe('opening an article', () => {
+  const posts = { id: 'c1', site_id: 's', title_field: 'title', fields: [] };
+  let paths: string[] = [];
+  beforeEach(() => {
+    paths = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      paths.push(url.replace('/api/editor', ''));
+      if (url.endsWith('/sites/s/collections')) return answer(200, { collections: [posts] });
+      if (url.endsWith('/collections/c1')) return answer(200, posts);
+      const id = url.split('/').pop()!;
+      return answer(200, { id, title: 'A', revision: 1, collection_id: 'c1', slug: 'a', data: { title: 'A' }, seo: {}, standing: {}, updated_at: 5 });
+    }));
+  });
+
+  it('takes the collection from the list of the menu while the editor opens, and asks for it later', async () => {
+    const { openItem } = await import('./desk');
+    const { allCollections } = await import('./collectionList');
+    const since = vi.spyOn(performance, 'now').mockReturnValue(300);
+    void allCollections('s');
+    expect((await openItem('early')).collection.id).toBe('c1');
+    expect(paths).toEqual(['/sites/s/collections', '/items/early']);
+
+    since.mockReturnValue(60_000);
+    expect((await openItem('later')).collection.id).toBe('c1');
+    expect(paths.slice(2)).toEqual(['/items/later', '/collections/c1']);
+    since.mockRestore();
+  });
+
+  it('does not say that something changed when nothing was left to send', async () => {
+    const { sweepItems } = await import('./desk');
+    const { onCollections } = await import('./changed');
+    const heard = vi.fn();
+    const stop = onCollections(heard);
+    await sweepItems();
+    stop();
+    expect(heard).not.toHaveBeenCalled();
+  });
+});

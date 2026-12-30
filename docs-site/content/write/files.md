@@ -30,6 +30,8 @@ group = "Pages and posts"
 
 Choose one or more files, drop them on the library or paste them. They are sent at once, one after the other; each shows how far it is and can be stopped. The server goes by what is in a file, not by its name or type, and refuses web pages, scripts, documents with macros and anything it does not know. Images are encoded again so that hidden data such as the place of a photo is gone, and get smaller sizes for small screens. Other files are kept as they are, so remove private details from them first.
 
+**The library is not a safe.** Whoever knows the address of a file can open it, also before a page shows it. The addresses are long and nobody can guess them, but do not upload what must stay secret.
+
 ## Search and clean up
 
 Filter the library by kind and format, and search it by name or description. Select a file to see its preview, size, length, and a download. Audio and video play there, and a PDF shows its pages. Change the name there too: it is what a visitor gets when saving a document. **Copy the address** is for places that ask for a link. **Used in** lists every place that shows the original or a generated size: pages with their SEO images, content type items, the site header, footer, icon and saved components, forms, plugins, and changes that wait for review. For a page it says whether that is the draft, the published version, or both. Saved versions are counted below the list. External sites that link to the file are not known to Gesso. When choosing an image for a block, selecting a thumbnail inserts it directly.

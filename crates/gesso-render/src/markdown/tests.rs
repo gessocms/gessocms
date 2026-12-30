@@ -460,34 +460,93 @@ fn random_texts_go_out_and_come_back() {
     assert!(kept < 200, "{kept}");
 }
 
+/// Four times the text may take about four times as long, and not sixteen times.
+/// Both sizes run on the same machine, so how fast that is does not count, and
+/// a moment in which it was busy does not either: the best of each is compared.
+fn grows_evenly(what: &str, text: impl Fn(usize) -> String, read: impl Fn(&str)) {
+    const SMALL: usize = 32 << 10;
+    let texts = [text(SMALL), text(4 * SMALL)];
+    let mut best = [std::time::Duration::MAX; 2];
+    for _ in 0..8 {
+        for (text, best) in texts.iter().zip(&mut best) {
+            let start = std::time::Instant::now();
+            read(text);
+            *best = start.elapsed().min(*best);
+        }
+        if best[1] < best[0] * 8 {
+            return;
+        }
+    }
+    panic!("{what:?}: {best:?}");
+}
+
 #[test]
 fn hostile_text_stays_cheap() {
-    for unit in [
-        "[",
-        "![",
-        "*a_",
-        "`",
-        "> ",
-        "- ",
-        "<a",
-        "{{keep a}}",
-        "[a](",
-        "|",
-        "<b>",
-        "&",
-        "~~",
-        "1. ",
-        "a\n===\n",
-        "<!--",
-        "<li>",
+    // So deep that no more blocks and marks are opened.
+    let deep = "<blockquote>".repeat(70);
+    for (before, unit) in [
+        ("", "["),
+        ("", "!["),
+        ("", "*a_"),
+        ("", "`"),
+        ("", "> "),
+        ("", "- "),
+        ("", "<a"),
+        ("", "{{keep a}}"),
+        ("", "[a]("),
+        ("", "|"),
+        ("", "<b>"),
+        ("", "&"),
+        ("", "~~"),
+        ("", "1. "),
+        ("", "a\n===\n"),
+        ("", "<!--"),
+        ("", "<!----> "),
+        ("", "<li>"),
+        ("", "<x> "),
+        ("", "<table><tr><td>x</table>"),
+        ("<p>", "<a href=x "),
+        (&deep, "<b> "),
+        (&deep, "<p> "),
+        (&deep, "<li> "),
     ] {
-        let text = unit.repeat((64 << 10) / unit.len());
-        let start = std::time::Instant::now();
-        let _ = from_markdown(&text, "", Form::Text, &find);
-        let stored = crate::sanitize_rich_text(&text);
-        let _ = md(&stored);
-        assert!(start.elapsed().as_secs() < 20, "{unit}");
+        grows_evenly(
+            unit,
+            |size| before.to_owned() + &unit.repeat(size / unit.len()),
+            |text| {
+                let _ = from_markdown(text, "", Form::Text, &find);
+                let stored = crate::sanitize_rich_text(text);
+                let _ = md(&stored);
+            },
+        );
     }
+}
+
+#[test]
+fn many_blocks_that_are_the_same_each_have_an_id() {
+    let table = "<table><tbody><tr><td colspan=\"2\">Wide</td></tr></tbody></table>";
+    // Each id follows from the one before, as in texts that apps have read.
+    let few = md(&table.repeat(3));
+    assert_eq!(
+        few,
+        "{{keep b224: table 1x1}}\n\n{{keep c69n: table 1x1}}\n\n{{keep radx: table 1x1}}"
+    );
+    let html = table.repeat(3000);
+    let text = md(&html);
+    assert!(text.starts_with(&few));
+    let ids: HashSet<&str> = text.split("\n\n").collect();
+    assert_eq!(ids.len(), 3000);
+    assert_eq!(from_markdown(&text, &html, Form::Text, &find), Ok(html));
+}
+
+#[test]
+fn a_link_inside_a_link_is_no_link() {
+    let link = |text: &str| from_markdown(text, "", Form::Text, &find);
+    let many = format!("<p>{}", "<a href=x ".repeat(2000));
+    assert!(matches!(link(&many), Err(MarkdownError::Link(_))));
+    // As many that end are fine.
+    let many = "<a href=\"/x\">y</a> ".repeat(2000);
+    assert_eq!(link(&many).unwrap().matches("href=").count(), 2000);
 }
 
 #[test]

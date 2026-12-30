@@ -7,7 +7,7 @@ import { lacksPosts } from '../collections/model';
 import { can, everywhere } from '../state/role';
 import { store, stored } from '../collections/remember';
 import { Skeleton } from '../ui/kit';
-import { LoadError, startAgain, useScreen } from '../ui/loaded';
+import { LoadError, startAgain, useScreen, Within } from '../ui/loaded';
 import { Around, Screen } from '../ui/Screen';
 import { go, useSearch } from '../ui/route';
 import { ahead } from './ahead';
@@ -38,8 +38,10 @@ const OUT = 'M7 17L17 7 M8 7h9v9';
 function Fetched<P extends object>({ load, ...props }: { load: () => Promise<ComponentType<P>> } & P) {
   const { screen: View, failed } = useScreen(load);
   if (View) return <View {...(props as unknown as P)} />;
-  return <Screen>{failed ? <LoadError retry={startAgain}>{t('pages.frame.failed')}</LoadError> : <Skeleton rows label={t('pages.frame.opening')} />}</Screen>;
+  return failed ? <Broken /> : <Screen><Skeleton rows label={t('pages.frame.opening')} /></Screen>;
 }
+
+const Broken = () => <Screen><LoadError retry={startAgain}>{t('pages.frame.failed')}</LoadError></Screen>;
 
 const loadHome = () => {
   const url = './home.js';
@@ -81,7 +83,7 @@ const loadLive = () => {
 /** Says what went online, and when the live site could not follow. */
 function LiveCard() {
   const { screen: Live } = useScreen(loadLive);
-  return Live ? <Live /> : null;
+  return Live ? <Within at="" instead={null}><Live /></Within> : null;
 }
 
 /** The bell and its list. The list comes with the first click. */
@@ -222,7 +224,7 @@ export function Library({ select, name, search, ...tools }: SiteTools & {
           {settings && owner && <Parts label={t('pages.menu.settings')} tabs={SETTINGS.map(({ label, screens: [first] }) => ({ ...first, label }))} open={settings.screens[0].id} />}
           {settings && owner && <Parts small label={settings.label} tabs={settings.screens} open={tab} />}
         </> }}>
-          {screen()}
+          <Within at={at} instead={<Broken />}>{screen()}</Within>
         </Around.Provider>
       </main>
       {writer && site.id && <LiveCard />}

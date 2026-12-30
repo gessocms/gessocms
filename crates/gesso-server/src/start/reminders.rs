@@ -31,6 +31,20 @@ struct Named {
     title: String,
     /// `None` for a shared part.
     slug: Option<String>,
+    /// What its language is called, on a site with several.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    language: Option<String>,
+}
+
+impl Named {
+    fn new(id: String, title: String, slug: Option<String>) -> Self {
+        Self {
+            id,
+            title,
+            slug,
+            language: None,
+        }
+    }
 }
 
 /// Something visitors can press that leads to a page they cannot open.
@@ -164,16 +178,8 @@ async fn links(conn: &mut SqliteConnection, site: &str) -> Res<Vec<Waiting>> {
         };
         let part = gesso_core::content::is_part_slug(&live.slug);
         out.push(Waiting {
-            page: Named {
-                id,
-                title,
-                slug: Some(slug),
-            },
-            on: Named {
-                id: on,
-                title: live.title,
-                slug: (!part).then_some(live.slug),
-            },
+            page: Named::new(id, title, Some(slug)),
+            on: Named::new(on, live.title, (!part).then_some(live.slug)),
             says,
             prices: false,
         });
@@ -203,10 +209,8 @@ async fn menu(conn: &mut SqliteConnection, site: &str, links: &[Waiting]) -> Res
         let named = links.iter().map(|link| &link.page.id);
         let twice = (out.iter()).map(|one: &Unseen| &one.page.id);
         if out.len() < LINKS && !named.chain(twice).any(|there| *there == id) {
-            let slug = Some(slug);
-            let page = Named { id, title, slug };
             out.push(Unseen {
-                page,
+                page: Named::new(id, title, Some(slug)),
                 prices: false,
             });
         }
@@ -233,8 +237,7 @@ async fn lists(conn: &mut SqliteConnection, site: &str) -> Res<Vec<Named>> {
     let mut out = Vec::new();
     for (id, title, slug) in rows {
         if appearance::in_menu(conn, site, &slug).await? == Some(false) {
-            let slug = Some(slug);
-            out.push(Named { id, title, slug });
+            out.push(Named::new(id, title, Some(slug)));
         }
     }
     Ok(out)
@@ -289,11 +292,7 @@ pub(super) async fn look(
                     facts,
                     texts: words.len() - pictures,
                     pictures,
-                    page: Named {
-                        id,
-                        title: live.title.clone(),
-                        slug: (!part).then(|| live.slug.clone()),
-                    },
+                    page: Named::new(id, live.title.clone(), (!part).then(|| live.slug.clone())),
                 });
             }
         }
@@ -301,7 +300,16 @@ pub(super) async fn look(
         around = samples::on_every_page(&mut tx, &site, trade).await?;
         around.retain(|left| left.page_id.is_none() && (words || is_fact(left.sample.what)));
     }
-    let lists = lists(&mut tx, &site).await?;
+    let mut lists = lists(&mut tx, &site).await?;
+    let mut named: Vec<&mut Named> = lists.iter_mut().collect();
+    named.extend((links.iter_mut()).flat_map(|one| [&mut one.page, &mut one.on]));
+    named.extend(menu.iter_mut().map(|one| &mut one.page));
+    named.extend(ours.iter_mut().map(|one| &mut one.page));
+    let ids = named.iter().map(|one| &*one.id);
+    let languages = gesso_db::translations::names_of(&mut tx, &site, ids).await?;
+    for one in named {
+        one.language = languages.get(&one.id).cloned();
+    }
     let empty = empty(&mut tx, &site).await?;
     let row = gesso_db::sites::get_in(&mut tx, &site).await?;
     let no_language = row.is_some_and(|row| !row.settings.contains_key(publish::LANG_KEY));

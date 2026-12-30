@@ -37,12 +37,11 @@ gessocms/
 Dependencies point one way:
 
 ```
-gesso ──▶ gesso-server ──▶ gesso-db ──▶ gesso-core
-                │                           ▲
-                ├──────────▶ gesso-render ──┘
-                ├───────────────────────────┘
+gesso ──▶ gesso-server ──▶ gesso-db ──▶ gesso-render ──▶ gesso-core
                 └──────────▶ gesso-pictures
 ```
+
+Whoever stands further left may also use everything to the right: the server calls `gesso-render` and `gesso-core` itself. `gesso-db` needs `gesso-render` to clean formatted text and to check an add-on before it stores them.
 
 `gesso-core` never depends on the others. If a rule needs the database, it still belongs in core as pure logic, and db only loads and saves.
 
@@ -183,7 +182,7 @@ Every text of the editor is in `src/words/en`, in one file for each folder of `s
 
 Each language is a build of its own, made one after the other by `scripts/languages.mjs`. `dist/pt-BR` and `dist/es` hold only the files that differ from English, about 1.5 MB each, and the program holds them too. `editor_assets.rs` chooses one when it hands out `/editor/`: what somebody chose, which is in the cookie `gesso_language`, or else the first language of the browser that there is, or English. So a browser loads one language and nothing about the others, and changing it loads the editor again. English is no larger for it. The initial script of another language has the same limit as English; `check-editor-bundle.sh` measures all of them.
 
-- `src/words/languages.ts` lists the languages. `read` says whether a native speaker has read one; until then the choice under **Account** says so.
+- `src/words/languages.ts` lists the languages. `read` says whether a native speaker has read one.
 - `src/words/<language>/<book>.json` holds `"key": ["English", "translation"]`. The English beside it shows when a text has changed since. `names.json` has the names of blocks, sections, icons, colors and fonts, and `server.json` what the server says. Both go by the English text.
 - `GLOSSARY.md` beside them says which word stands for what, and which words are not used. A test reads the table.
 - Dates and numbers follow the language of the editor. The plugin puts it into every `Intl` and `toLocaleString`.
