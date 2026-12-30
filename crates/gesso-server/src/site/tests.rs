@@ -2,7 +2,7 @@
 
 use super::fonts;
 use super::info;
-use super::safe_rel;
+use super::{quick, safe_rel};
 use crate::api_rest::fixture;
 use crate::config::test_config;
 use crate::http::encoding::{unpacks_to, Coding};
@@ -19,12 +19,15 @@ use gesso_db::users::role_str;
 use serde_json::{json, Value};
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use tower::ServiceExt;
 
 struct Env {
     app: Router,
     state: AppState,
     site: String,
+    /// Answers that came the quick way, see [`Env::send`].
+    quick: AtomicUsize,
     _dir: tempfile::TempDir,
 }
 
@@ -58,6 +61,15 @@ impl Reply {
     }
 }
 
+async fn read(res: axum::response::Response) -> Reply {
+    let (parts, body) = res.into_parts();
+    Reply {
+        status: parts.status,
+        headers: parts.headers,
+        body: to_bytes(body, 1 << 26).await.unwrap().to_vec(),
+    }
+}
+
 const LONG: &str = "Quiet rooms, honest materials, and light that changes through the day. ";
 
 async fn env_with(tree: Value, font_service: Option<String>) -> Env {
@@ -77,6 +89,7 @@ async fn env_with(tree: Value, font_service: Option<String>) -> Env {
         app: app_for_test(state.clone()),
         state,
         site,
+        quick: AtomicUsize::new(0),
         _dir: dir,
     }
 }
@@ -92,14 +105,37 @@ fn text() -> Value {
 }
 
 impl Env {
+    /// Asks through the router. Where a page would be answered before that, both
+    /// have to say the same, down to the order of the headers.
     async fn send(&self, req: Request<Body>) -> Reply {
-        let res = self.app.clone().oneshot(req).await.unwrap();
-        let (parts, body) = res.into_parts();
-        Reply {
-            status: parts.status,
-            headers: parts.headers,
-            body: to_bytes(body, 1 << 26).await.unwrap().to_vec(),
+        let (parts, body) = req.into_parts();
+        let again = Request::from_parts(parts.clone(), ());
+        let routed = self.app.clone();
+        let routed = routed.oneshot(Request::from_parts(parts, body)).await;
+        let routed = read(routed.unwrap()).await;
+        if let Some(quick) = self.quickly(&again).await {
+            let order = |reply: &Reply| -> Vec<_> {
+                let headers = reply.headers.iter();
+                headers.map(|(n, v)| (n.clone(), v.clone())).collect()
+            };
+            let uri = again.uri();
+            assert_eq!(quick.status, routed.status, "{uri}");
+            assert_eq!(order(&quick), order(&routed), "{uri}");
+            assert_eq!(quick.body, routed.body, "{uri}");
         }
+        routed
+    }
+
+    /// The answer of [`quick`], if it has one.
+    async fn quickly(&self, req: &Request<()>) -> Option<Reply> {
+        let res = quick::answer(&self.state, [127, 0, 0, 1].into(), req)?;
+        self.quick.fetch_add(1, Relaxed);
+        Some(read(res).await)
+    }
+
+    /// How many answers came the quick way since the last time.
+    fn quick(&self) -> usize {
+        self.quick.swap(0, Relaxed)
     }
 
     async fn ask(&self, method: Method, path: &str, headers: &[(&str, &str)]) -> Reply {
@@ -889,4 +925,406 @@ async fn edit_behind_an_address_leads_to_the_editor_and_changes_nothing_else() {
     assert_eq!(env.get("/?q=edit").await.body, plain.body);
     assert_eq!(env.get("/healthz?edit").await.status, StatusCode::OK);
     assert!(!plain.text().contains("editor"));
+}
+
+/// A page in the folder that no publish knows of.
+fn put(env: &Env, folder: &str, text: &str) -> PathBuf {
+    let folder = env.state.public_dir.join(folder);
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("index.html"), text).unwrap();
+    folder
+}
+
+fn visit(path: &str, headers: &[(&str, &str)]) -> Request<()> {
+    let mut req = Request::builder().uri(path).header("host", "north.studio");
+    for (name, value) in headers {
+        req = req.header(*name, *value);
+    }
+    req.body(()).unwrap()
+}
+
+/// `Env::send` compares each of these with what the router says.
+#[tokio::test]
+async fn a_page_in_memory_is_answered_the_quick_way_with_the_same_words() {
+    let env = env().await;
+    for folder in ["about", "blog/a-post", "de", "de/ueber_uns-2"] {
+        put(&env, folder, folder);
+    }
+    let packed = [("accept-encoding", "gzip, deflate, br")];
+    for path in [
+        "/",
+        "/about/",
+        "/about",
+        "/blog/a-post/",
+        "/de/",
+        "/de/ueber_uns-2/",
+    ] {
+        for headers in [&[][..], &packed] {
+            for _ in 0..3 {
+                assert_eq!(
+                    env.ask(Method::GET, path, headers).await.status,
+                    200,
+                    "{path}"
+                );
+            }
+            assert_eq!(env.quick(), 3, "{path}");
+        }
+    }
+    let home = env.ask(Method::GET, "/", &packed).await;
+    assert_eq!(home.header(header::CONTENT_ENCODING), "br");
+    let tag = home.header(header::ETAG);
+    let same = [packed[0], ("if-none-match", tag)];
+    let other = [packed[0], ("if-none-match", "\"other\"")];
+    assert_eq!(env.ask(Method::GET, "/", &same).await.status, 304);
+    assert_eq!(env.ask(Method::GET, "/", &other).await.status, 200);
+    for more in [
+        ("range", "bytes=0-3"),
+        ("cookie", "a=b"),
+        ("sec-fetch-site", "cross-site"),
+        ("x-forwarded-for", "203.0.113.9"),
+        (
+            "user-agent",
+            "Mozilla/5.0 AppleWebKit/605.1.15 Safari/605.1.15",
+        ),
+    ] {
+        assert_eq!(env.ask(Method::GET, "/", &[more]).await.status, 200);
+    }
+    assert_eq!(env.quick(), 8);
+    // Each name of the site has a policy of its own.
+    for host in [
+        "north.studio",
+        "www.north.studio:8080",
+        "localhost",
+        "127.0.0.1:4848",
+        "a b",
+    ] {
+        for _ in 0..2 {
+            let req = Request::builder().uri("/about/").header("host", host);
+            env.send(req.body(Body::empty()).unwrap()).await;
+        }
+    }
+    assert_eq!(env.quick(), 10);
+    // More names than are kept.
+    for n in 0..40 {
+        let req = Request::builder()
+            .uri("/")
+            .header("host", format!("n{n}.example"));
+        env.send(req.body(Body::empty()).unwrap()).await;
+    }
+    assert_eq!(env.quick(), 40);
+}
+
+#[tokio::test]
+async fn whatever_is_not_a_plain_visit_goes_through_the_router() {
+    let env = env().await;
+    put(&env, "about", "about");
+    // Apps ask here, and whoever reads it may get a page of the site.
+    put(&env, "mcp", "a page");
+    put(&env, "mcp/files/a", "a page");
+    put(&env, "healthz", "never");
+    fs::write(env.state.public_dir.join("notes.html"), "notes").unwrap();
+    for path in [
+        "/about/?edit",
+        "/about/?",
+        "/about/?a=1",
+        "/about/index.html",
+        "/notes",
+        "/notes.html",
+        "/About/",
+        "/%61bout/",
+        "/nope/",
+        "/mcp",
+        "/mcp/files/a",
+        "/healthz",
+        "/editor/",
+        "/404.html",
+    ] {
+        for _ in 0..3 {
+            env.get(path).await;
+        }
+        assert_eq!(env.quick(), 0, "{path}");
+    }
+    env.get("/about/").await;
+    assert_eq!(env.quick(), 1);
+    for method in [Method::HEAD, Method::POST, Method::OPTIONS] {
+        env.ask(method, "/about/", &[]).await;
+    }
+    // The router was never asked for this one, which it could lead elsewhere.
+    assert!(env.quickly(&visit("/about", &[])).await.is_none());
+    let whole = visit("http://north.studio/about/", &[]);
+    assert!(env.quickly(&whole).await.is_none());
+}
+
+/// While nothing may change, or the site is replaced, the router decides about each
+/// visit. It sends the page as before.
+#[tokio::test]
+async fn a_switch_that_is_on_leaves_every_visit_to_the_router() {
+    use crate::host::switch::{Flags, Stopped};
+    let env = env().await;
+    let ask = || async {
+        let reply = env.get("/").await;
+        (reply.status.as_u16(), env.quick())
+    };
+    ask().await;
+    assert_eq!(ask().await, (200, 1));
+    for read_only in [true, false] {
+        let switch = json!({"readOnly": read_only, "offline": false, "message": ""});
+        env.api(Role::Owner, Method::PUT, "/switch", switch).await;
+        assert_eq!(ask().await, (200, usize::from(!read_only)));
+    }
+    let last = gesso_db::begin_immediate(&env.state.pool).await.unwrap();
+    let stopped = Stopped::after(&env.state, last).await.unwrap();
+    assert_eq!(ask().await, (200, 0));
+    drop(stopped);
+    assert_eq!(ask().await, (200, 1));
+    // Whoever runs the server has switches of its own, in a file.
+    for (offline, seen) in [(false, (200, 0)), (true, (503, 0))] {
+        env.state.switch.set_host(Flags {
+            read_only: !offline,
+            offline,
+            message: String::new(),
+        });
+        assert_eq!(ask().await, seen);
+    }
+    env.state.switch.set_host(Flags::default());
+    assert_eq!(ask().await, (200, 1));
+}
+
+/// After many other files, what is known about files is forgotten. What is held
+/// stays, and has to find its way back.
+#[tokio::test]
+async fn a_page_in_memory_stays_on_the_quick_way_after_many_others() {
+    let env = env().await;
+    env.get("/").await;
+    env.quick();
+    env.state.site_cache.forget_known();
+    env.get("/").await;
+    env.quick();
+    env.get("/").await;
+    assert_eq!(env.quick(), 1);
+}
+
+/// Where a file cannot be read at once, only what is held is looked for.
+#[tokio::test]
+async fn a_page_that_cannot_be_read_at_once_costs_no_second_look() {
+    let env = env().await;
+    let cache = &env.state.site_cache;
+    let page = env.state.public_dir.join("index.html");
+    env.get("/").await;
+    assert!(cache.may_have(&page, quick::Written::Slash));
+    cache.at_once.give_up();
+    assert!(cache.may_have(&page, quick::Written::Slash));
+    cache.held.forget();
+    assert!(!cache.may_have(&page, quick::Written::Slash));
+}
+
+/// The quick way asks the folder as well, each time.
+#[tokio::test]
+async fn a_change_shows_at_the_next_visit_on_the_quick_way_too() {
+    let env = env().await;
+    let public = env.state.public_dir.clone();
+    let about = put(&env, "about", "one");
+    let ask = || async {
+        let reply = env.get("/about/").await;
+        (reply.status.as_u16(), reply.text(), env.quick())
+    };
+    let warm = || async {
+        ask().await;
+        assert_eq!(ask().await.2, 1);
+    };
+    warm().await;
+    // By hand, in place and as a new file.
+    fs::write(about.join("index.html"), "two").unwrap();
+    let quick = env.quickly(&visit("/about/", &[])).await;
+    assert!(quick.is_none(), "the old page is not sent");
+    assert_eq!(ask().await.1, "two");
+    fs::write(public.join("new"), "six").unwrap();
+    fs::rename(public.join("new"), about.join("index.html")).unwrap();
+    assert!(env.quickly(&visit("/about/", &[])).await.is_none());
+    assert_eq!(ask().await.1, "six");
+
+    // The policy of the site.
+    warm().await;
+    let before = env.get("/about/").await;
+    let file = public.join(info::FILE);
+    let policy = fs::read_to_string(&file).unwrap();
+    fs::write(
+        &file,
+        policy.replace("default-src 'self'", "default-src 'none'"),
+    )
+    .unwrap();
+    let after = env.quickly(&visit("/about/", &[])).await.unwrap();
+    assert_ne!(after.headers, before.headers);
+    assert_eq!(after.headers, env.get("/about/").await.headers);
+    // A page with a policy of its own.
+    let mut own: Value = serde_json::from_str(&policy).unwrap();
+    own["framed"] = json!({"about/index.html": "default-src 'none'"});
+    fs::write(&file, own.to_string()).unwrap();
+    env.quick();
+    let framed = env.get("/about/").await;
+    assert_eq!(
+        framed.header(header::CONTENT_SECURITY_POLICY),
+        "default-src 'none'"
+    );
+    assert_eq!(env.quick(), 0);
+    fs::remove_file(&file).unwrap();
+    env.get("/about/").await;
+    assert_eq!(env.quick(), 1);
+
+    // An old address, also one that is written in other letters.
+    for rule in ["/about/ /elsewhere/ 301!\n", "/About/ /elsewhere/ 301!\n"] {
+        warm().await;
+        fs::write(public.join("_redirects"), rule).unwrap();
+        assert!(
+            env.quickly(&visit("/about/", &[])).await.is_none(),
+            "{rule}"
+        );
+        ask().await;
+        fs::remove_file(public.join("_redirects")).unwrap();
+    }
+
+    // The site is taken offline, and is back.
+    warm().await;
+    let home = fs::read(public.join("index.html")).unwrap();
+    fs::remove_file(public.join("index.html")).unwrap();
+    assert!(env.quickly(&visit("/about/", &[])).await.is_none());
+    fs::write(public.join("index.html"), home).unwrap();
+    warm().await;
+    let switch = json!({"readOnly": false, "offline": true, "message": ""});
+    let away = env.api(Role::Owner, Method::PUT, "/switch", switch).await;
+    assert!(away.status.is_success(), "{} {}", away.status, away.text());
+    let closed = ask().await;
+    assert_eq!((closed.0, closed.2), (503, 0));
+    let switch = json!({"readOnly": false, "offline": false, "message": ""});
+    env.api(Role::Owner, Method::PUT, "/switch", switch).await;
+
+    // The page is taken offline.
+    warm().await;
+    fs::remove_file(about.join("index.html")).unwrap();
+    assert!(env.quickly(&visit("/about/", &[])).await.is_none());
+    assert_eq!(ask().await.0, 404);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn the_quick_way_follows_no_link() {
+    let env = env().await;
+    let public = env.state.public_dir.clone();
+    let shop = put(&env, "shop", "shop");
+    env.get("/shop/").await;
+    assert_eq!(env.quick(), 1);
+    // The same file, so that it looks as before, behind a link.
+    let outside = tempfile::tempdir_in(public.parent().unwrap()).unwrap();
+    let moved = outside.path().join("shop");
+    fs::rename(&shop, &moved).unwrap();
+    std::os::unix::fs::symlink(&moved, &shop).unwrap();
+    assert!(env.quickly(&visit("/shop/", &[])).await.is_none());
+    fs::remove_file(&shop).unwrap();
+    fs::create_dir(&shop).unwrap();
+    std::os::unix::fs::symlink(moved.join("index.html"), shop.join("index.html")).unwrap();
+    assert!(env.quickly(&visit("/shop/", &[])).await.is_none());
+    assert_eq!(env.get("/shop/").await.status, 404);
+}
+
+#[tokio::test]
+async fn the_quick_way_spends_the_same_share_of_an_address() {
+    let mut env = env().await;
+    env.state.site_limiter = std::sync::Arc::new(crate::http::RateLimiter::new(5, 0));
+    let front = crate::http::Front::with_pages(app_for_test(env.state.clone()), &env.state);
+    let ask = || async {
+        let from = ([203, 0, 113, 7], 1).into();
+        front
+            .answer(from, visit("/", &[]).map(|()| Body::empty()))
+            .await
+    };
+    for n in 0..5 {
+        assert_eq!(ask().await.status(), 200, "{n}");
+    }
+    let busy = ask().await;
+    assert_eq!(busy.status(), 429);
+    assert_eq!(busy.headers()["retry-after"], "5");
+}
+
+/// The limit is for the visitor that a trusted proxy names, not for the proxy.
+#[tokio::test]
+async fn the_quick_way_knows_the_visitor_behind_a_proxy() {
+    let mut env = env().await;
+    env.get("/").await;
+    env.state.site_limiter = std::sync::Arc::new(crate::http::RateLimiter::new(2, 0));
+    env.state.trusted_proxy = Some("127.0.0.1".parse().unwrap());
+    let from = |ip| visit("/", &[("x-forwarded-for", ip)]);
+    for ip in ["203.0.113.7", "203.0.113.8"] {
+        for n in 0..3 {
+            let quick = env.quickly(&from(ip)).await;
+            assert_eq!(quick.is_some(), n < 2, "{ip} {n}");
+        }
+    }
+    // One that is not trusted cannot name another visitor to get a new share.
+    env.state.trusted_proxy = None;
+    for (n, ip) in ["203.0.113.20", "203.0.113.21", "203.0.113.22"]
+        .into_iter()
+        .enumerate()
+    {
+        assert_eq!(env.quickly(&from(ip)).await.is_some(), n < 2, "{n}");
+    }
+}
+
+#[derive(Clone, Default)]
+struct Lines(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+impl std::io::Write for Lines {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn the_quick_way_writes_the_same_line_into_the_log() {
+    let env = env().await;
+    env.get("/").await;
+    let lines = Lines::default();
+    let writer = lines.clone();
+    let log = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .without_time()
+        .with_writer(move || writer.clone())
+        .finish();
+    let _log = tracing::subscriber::set_default(log);
+    // `send` asks both ways.
+    env.quick();
+    env.get("/").await;
+    assert_eq!(env.quick(), 1);
+    let text = String::from_utf8(lines.0.lock().unwrap().clone()).unwrap();
+    let of_visits = |line: &&str| line.contains("path=\"/\"");
+    let without_time = |line: &str| line.split(" latency_ms=").next().unwrap().to_owned();
+    let visits: Vec<_> = text.lines().filter(of_visits).map(without_time).collect();
+    assert_eq!(visits.len(), 2, "{text}");
+    assert_eq!(visits[0], visits[1]);
+    assert!(visits[0].contains("status=200"), "{text}");
+}
+
+/// Memory is what visitors would wait for each other for: the allocator of the
+/// program for Linux lets in one thread at a time.
+#[tokio::test]
+async fn a_page_in_memory_asks_for_little_more() {
+    let env = env().await;
+    let pages = crate::http::Front::with_pages(env.app.clone(), &env.state);
+    let routes = crate::http::Front::from(env.app.clone());
+    let mut asked = Vec::new();
+    for front in [&routes, &pages] {
+        for _ in 0..3 {
+            let request = visit("/", &[("accept-encoding", "gzip")]).map(|()| Body::empty());
+            let before = crate::media::memtest::thread_calls();
+            let reply = front.answer(([127, 0, 0, 1], 1).into(), request).await;
+            asked.push(crate::media::memtest::thread_calls() - before);
+            assert_eq!(reply.status(), 200);
+        }
+    }
+    println!("{asked:?}");
+    let (routed, quick) = (asked[2], asked[5]);
+    assert!(quick <= 12 && quick * 5 < routed, "{asked:?}");
 }
