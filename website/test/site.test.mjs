@@ -39,7 +39,7 @@ test('nothing is loaded from another host', () => {
   assert.match(rules, /default-src 'none'; script-src 'self' https:\/\/static\.cloudflareinsights\.com; style-src 'sha256-/);
   assert.doesNotMatch(rules, /unsafe/);
   // The policy would refuse all of these.
-  for (const html of pages) assert.doesNotMatch(html, /\sstyle="|<script>|\son\w+="/);
+  for (const html of pages) assert.doesNotMatch(html, /\sstyle="|<script>|\son\w+="/i);
 });
 
 /** Styles of a page that the policy for its address does not name. */
@@ -138,7 +138,7 @@ test('every example is a finished site from a starter, whose links and files are
       const html = readFileSync(at(`dist/examples/${id}/${file}`), 'utf8');
       // The policy of the website holds for them too, and nobody can send a form that nobody reads.
       assert.deepEqual(refused(`/examples/${id}/${file}`, html), [], file);
-      assert.doesNotMatch(html, /rel="stylesheet"|\sstyle="|<script|\son\w+="|<form[^>]*\saction=/, file);
+      assert.doesNotMatch(html, /rel="stylesheet"|\sstyle="|<script|\son\w+="|<form[^>]*\saction=/i, file);
       for (const button of all(html, /(<button\b[^>]*type="submit"[^>]*>)/g)) assert.match(button, /disabled/, file);
       assert.match(html, /<p class="gesso-example">An example made with Gesso[^]*<a href="\/#examples">/, file);
       const named = [...all(html, /\s(?:href|src|action)="([^"]*)"/g), ...all(html, /\ssrcset="([^"]*)"/g).flatMap((list) => list.split(', ').map((one) => one.split(' ')[0]))];
