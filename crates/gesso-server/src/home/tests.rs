@@ -150,6 +150,351 @@ async fn drafts_are_your_own_and_what_is_planned_stands_beside_them() {
     assert_eq!(titles(&home["next"]), ["TWO"]);
 }
 
+/// `kind title` of the open drafts on Home, or of all of them.
+async fn drafts(person: &Person, all: bool) -> Vec<String> {
+    let path = format!("/sites/s/home?all={all}");
+    let home = person.get(&path).await.expect(200).json();
+    let rows = home["drafts"].as_array().unwrap();
+    rows.iter()
+        .map(|row| {
+            let (kind, title) = (row["kind"].as_str(), row["title"].as_str());
+            format!("{} {}", kind.unwrap(), title.unwrap())
+        })
+        .collect()
+}
+
+/// For drafts that may have been written in the same moment.
+fn sorted(mut drafts: Vec<String>) -> Vec<String> {
+    drafts.sort();
+    drafts
+}
+
+async fn collection(owner: &Person, slug: &str) -> String {
+    let new = json!({ "name": slug, "slug": slug });
+    let made = owner.post("/sites/s/collections", new).await.expect(201);
+    made.json()["id"].as_str().unwrap().to_owned()
+}
+
+async fn post(person: &Person, collection: &str, title: &str) -> String {
+    let new = json!({ "slug": title.replace(' ', "-"), "data": { "title": title } });
+    let path = format!("/collections/{collection}/items");
+    let made = person.post(&path, new).await.expect(201);
+    made.json()["id"].as_str().unwrap().to_owned()
+}
+
+/// Home once looked at the newest 200 texts that somebody wrote, published or
+/// not. After an import or a busy month the older drafts were gone from it.
+#[tokio::test]
+async fn an_open_draft_stays_on_home_whatever_went_online_since() {
+    let app = App::with(|config| config.rate_limit_burst = 10_000).await;
+    let ann = app.person("ann", "owner").await;
+    let posts = collection(&ann, "posts").await;
+    let change = json!({ "set": { "title": "changed post" } });
+    let page = app.page("page").await;
+    ann.publish(&format!("/pages/{page}")).await.expect(200);
+    let changed = post(&ann, &posts, "post").await;
+    ann.publish(&format!("/items/{changed}")).await.expect(200);
+    post(&ann, &posts, "new post").await;
+    let new = json!({ "title": "new page" });
+    ann.post("/pages", new).await.expect(201);
+    let path = format!("/items/{changed}");
+    ann.patch(&path, change).await.expect(200);
+    let title = json!({ "title": "changed page" });
+    ann.patch(&format!("/pages/{page}"), title)
+        .await
+        .expect(200);
+    let open = [
+        "item changed post",
+        "item new post",
+        "page changed page",
+        "page new page",
+    ];
+    assert_eq!(sorted(drafts(&ann, false).await), open);
+
+    let mut newer = Vec::new();
+    for n in 0..250 {
+        newer.push(post(&ann, &posts, &format!("newer-{n}")).await);
+    }
+    for some in newer.chunks(125) {
+        let all = json!({ "action": "publish", "ids": some });
+        let path = format!("/collections/{posts}/items/bulk");
+        let done = ann.post(&path, all).await.expect(200).json();
+        assert!(!done.to_string().contains("\"ok\":false"), "{done}");
+    }
+    assert_eq!(sorted(drafts(&ann, false).await), open);
+    assert_eq!(sorted(drafts(&ann, true).await), open);
+
+    // What goes online leaves the list.
+    for path in [format!("/pages/{page}"), format!("/items/{changed}")] {
+        ann.publish(&path).await.expect(200);
+    }
+    assert_eq!(
+        sorted(drafts(&ann, true).await),
+        ["item new post", "page new page"]
+    );
+}
+
+/// Who made something, and the words of a block that was taken out before
+/// anybody published it, stay noted for good. That made the later changes of
+/// others look like those of the person who had made it.
+#[tokio::test]
+async fn what_others_change_is_theirs_and_not_the_makers() {
+    let app = App::with(|config| config.rate_limit_burst = 10_000).await;
+    let ann = app.person("ann", "owner").await;
+    let ben = app.person("ben", "editor").await;
+    let posts = collection(&ann, "posts").await;
+    post(&ann, &posts, "old draft").await;
+    let mut made = Vec::new();
+    for n in 0..110 {
+        made.push(post(&ann, &posts, &format!("made {n}")).await);
+    }
+    let all = json!({ "action": "publish", "ids": made });
+    let path = format!("/collections/{posts}/items/bulk");
+    let done = ann.post(&path, all).await.expect(200).json();
+    assert!(!done.to_string().contains("\"ok\":false"), "{done}");
+    for (n, id) in made.iter().enumerate() {
+        let title = json!({ "set": { "title": format!("of ben {n}") } });
+        ben.patch(&format!("/items/{id}"), title).await.expect(200);
+    }
+    assert_eq!(drafts(&ann, false).await, ["item old draft"]);
+    assert_eq!(drafts(&ann, true).await, ["item old draft"]);
+    assert_eq!(drafts(&ben, true).await.len(), 100);
+
+    // Offline again it is a draft that Ann made, with a text of Ben.
+    let off = format!("/items/{}/unpublish", made[0]);
+    ann.post(&off, json!({})).await.expect(200);
+    let both = ["item of ben 0", "item old draft"];
+    assert_eq!(sorted(drafts(&ann, true).await), both);
+    // And what Ann changes herself is hers as well.
+    let title = json!({ "set": { "title": "of ann" } });
+    let path = format!("/items/{}", made[1]);
+    ann.patch(&path, title).await.expect(200);
+    assert_eq!(drafts(&ann, true).await[0], "item of ann");
+}
+
+#[tokio::test]
+async fn words_that_somebody_took_out_again_are_no_change_of_theirs() {
+    let app = App::new().await;
+    let ann = app.person("ann", "owner").await;
+    let ben = app.person("ben", "editor").await;
+    let page = app.page("prices").await;
+    let root: String = sqlx::query_scalar("SELECT tree_json ->> 'id' FROM pages WHERE id = ?")
+        .bind(&page)
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    let id = gesso_core::content::new_id();
+    let node = json!({ "id": id, "kind": "text", "children": [],
+        "props": { "text": "Roses cost more in the week before the day of the mothers." } });
+    let path = format!("/sites/s/pages/{page}/changes");
+    for op in [
+        json!({ "op": "insert", "parent": root, "index": 0, "node": node }),
+        json!({ "op": "remove", "id": id }),
+    ] {
+        let change = json!({ "keep": true, "patch": [op] });
+        ann.post(&path, change).await.expect(201);
+    }
+    let own = format!("/pages/{page}");
+    let title = |to: &str| json!({ "title": to });
+    ann.patch(&own, title("Prices")).await.expect(200);
+    assert_eq!(drafts(&ann, true).await, ["page Prices"]);
+    ann.publish(&own).await.expect(200);
+    let left: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM text_authors WHERE target_id = ? AND field = '$words' AND seen = 0",
+    )
+    .bind(&page)
+    .fetch_one(&app.pool)
+    .await
+    .unwrap();
+    assert_eq!(left, 1, "the words are kept, should they be put elsewhere");
+    ben.patch(&own, title("New prices")).await.expect(200);
+    assert_eq!(drafts(&ann, true).await, [""; 0]);
+    assert_eq!(drafts(&ben, true).await, ["page New prices"]);
+}
+
+/// Somebody limited to a folder or to one page finds nothing else, and nobody
+/// finds the pages of another site.
+#[tokio::test]
+async fn home_keeps_to_the_own_pages() {
+    let app = App::new().await;
+    let whole = json!(["edit"]);
+    let folder = json!([{ "kind": "folder", "at": "austin" }]);
+    let tina = app.with_role("tina", whole.clone(), Some(folder)).await;
+    let mut ids = Vec::new();
+    for slug in ["austin", "austin/team", "austin-north", "boston", "theirs"] {
+        ids.push(app.page(slug).await);
+    }
+    let one = json!([{ "kind": "page", "id": ids[3] }]);
+    let paul = app.with_role("paul", whole.clone(), Some(one)).await;
+    let gus = app.with_role("gus", whole, None).await;
+    // They wrote in all of them while they still could.
+    for person in [&tina, &paul, &gus] {
+        for (at, id) in ids.iter().enumerate() {
+            sqlx::query(
+                "INSERT INTO text_authors (target_id, node, field, text, who_json, revision)
+                 VALUES (?1, '', '$title', random(), json_array(json_object('user_id', ?2, 'at', ?3)), 1)",
+            )
+            .bind(id)
+                        .bind(&person.id)
+            .bind(9 - i64::try_from(at).unwrap())
+            .execute(&app.pool)
+            .await
+            .unwrap();
+        }
+    }
+    sqlx::query(
+        "INSERT INTO sites (id, name, domain, created_at) VALUES ('t', 'Other', 'o.test', 0)",
+    )
+    .execute(&app.pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE pages SET site_id = 't' WHERE id = ?")
+        .bind(&ids[4])
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        drafts(&tina, true).await,
+        ["page austin", "page austin/team"]
+    );
+    assert_eq!(drafts(&paul, true).await, ["page boston"]);
+    let all = [
+        "page austin",
+        "page austin/team",
+        "page austin-north",
+        "page boston",
+    ];
+    assert_eq!(drafts(&gus, true).await, all);
+
+    // The same for changes to what is online.
+    sqlx::query(
+        "UPDATE pages SET published_at = 1, published_slug = slug, published_title = 'Before',
+             published_tree_json = tree_json, published_seo_json = seo_json",
+    )
+    .execute(&app.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        drafts(&tina, true).await,
+        ["page austin", "page austin/team"]
+    );
+    assert_eq!(drafts(&paul, true).await, ["page boston"]);
+    assert_eq!(drafts(&gus, true).await, all);
+}
+
+#[tokio::test]
+async fn home_lists_what_is_open_and_in_reach_and_nothing_else() {
+    let app = App::new().await;
+    let ann = app.person("ann", "owner").await;
+    let ben = app.person("ben", "editor").await;
+    assert_eq!(drafts(&ann, true).await, [""; 0]);
+    let posts = collection(&ann, "posts").await;
+    let news = collection(&ann, "news").await;
+    let cleo = app.with_role("cleo", json!(["edit"]), None).await;
+
+    let mut ids = Vec::new();
+    for slug in ["a", "b", "c", "d"] {
+        ids.push(post(&cleo, &posts, slug).await);
+    }
+    ids.push(post(&cleo, &news, "e").await);
+    let part = json!({ "name": "hours" });
+    let part = ann.post("/sites/s/parts", part).await.expect(201).json();
+    post(&ben, &posts, "of ben").await;
+    assert_eq!(drafts(&ann, true).await, ["part hours"], "{part}");
+    assert_eq!(drafts(&ben, true).await, ["item of ben"]);
+    let all = ["item a", "item b", "item c", "item d", "item e"];
+    assert_eq!(sorted(drafts(&cleo, true).await), all);
+
+    // In the trash, and back again.
+    let gone = ann.delete(&format!("/items/{}", ids[3])).await;
+    gone.expect(204);
+    let left = ["item a", "item b", "item c", "item e"];
+    assert_eq!(sorted(drafts(&cleo, true).await), left);
+    let back = format!("/items/{}/restore", ids[3]);
+    ann.post(&back, json!({})).await.expect(200);
+    assert_eq!(sorted(drafts(&cleo, true).await), all);
+
+    // Written in the same moment, they stand in the order of their ids.
+    sqlx::query("UPDATE text_authors SET who_json = json_replace(who_json, '$[0].at', 7)")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let mut same = ids
+        .iter()
+        .zip(["a", "b", "c", "d", "e"])
+        .collect::<Vec<_>>();
+    same.sort();
+    let same: Vec<_> = same
+        .iter()
+        .map(|(_, slug)| format!("item {slug}"))
+        .collect();
+    assert_eq!(drafts(&cleo, true).await, same);
+
+    // Of another site there is nothing, and outside of the own places neither.
+    for sql in [
+        "INSERT INTO sites (id, name, domain, created_at) VALUES ('t', 'Other', 'other.test', 0)",
+        "INSERT INTO collections (id, site_id, name, slug, title_field)
+         SELECT 'theirs', 't', name, slug, title_field FROM collections WHERE slug = 'posts'",
+    ] {
+        sqlx::query(sql).execute(&app.pool).await.unwrap();
+    }
+    sqlx::query("UPDATE items SET collection_id = 'theirs' WHERE id = ?")
+        .bind(&ids[0])
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(drafts(&cleo, true).await.len(), 4);
+    let places = json!([{ "kind": "collection", "id": news }]);
+    sqlx::query("UPDATE roles SET reach = 'person'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE users SET places = ? WHERE id = ?")
+        .bind(places.to_string())
+        .bind(&cleo.id)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(drafts(&cleo, true).await, ["item e"]);
+}
+
+/// The first screen has six of them and the whole list a hundred, the last
+/// edited first, however many are planned before them.
+#[tokio::test]
+async fn home_shows_the_latest_of_many_drafts() {
+    let app = App::new().await;
+    let ann = app.person("ann", "owner").await;
+    let posts = collection(&ann, "posts").await;
+    let count = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 400)";
+    for sql in [
+        format!(
+            "{count} INSERT INTO items (id, collection_id, slug, data_json, position, created_at, updated_at)
+             SELECT printf('item%022d', i), '{posts}', 'p' || i, '{{}}', i, 1, i FROM n"
+        ),
+        format!(
+            "{count} INSERT INTO text_authors (target_id, node, field, text, who_json, revision)
+             SELECT printf('item%022d', i), '', '$made', 0,
+                 json_array(json_object('user_id', '{}', 'edits', 1, 'at', i)), 0 FROM n",
+            ann.id
+        ),
+        format!(
+            "{count} INSERT INTO schedules (target_kind, target_id, actor, publish_at, due_at, revision)
+             SELECT 'item', printf('item%022d', i), '{}', '2099-01-01T00:00:00.000Z', 4070908800000, 1
+             FROM n WHERE i > 150",
+            ann.id
+        ),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .execute(&app.pool)
+            .await
+            .unwrap();
+    }
+    let latest =
+        |n: usize| -> Vec<String> { (0..n).map(|i| format!("item p{}", 150 - i)).collect() };
+    assert_eq!(drafts(&ann, false).await, latest(6));
+    assert_eq!(drafts(&ann, true).await, latest(100));
+}
+
 #[tokio::test]
 async fn a_message_is_new_until_an_owner_has_read_it() {
     let app = App::new().await;

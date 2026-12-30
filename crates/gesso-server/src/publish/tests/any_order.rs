@@ -4,6 +4,7 @@
 //! finds that no file has to change.
 
 use super::items::{list, node, page_of, Blog};
+use super::linked_files;
 use super::*;
 use gesso_core::content::{Collection, Field, FieldType, Item};
 use gesso_db::collections;
@@ -24,10 +25,13 @@ impl Dice {
     }
 }
 
-/// A blog, and a collection whose entries no page shows. They have pictures.
+/// A blog, and a collection whose entries no page shows. They have pictures. One
+/// page has a film and a document on it, and pictures in every way.
 pub(super) struct Lab {
     pub blog: Blog,
     pub hidden: Collection,
+    /// Ids of the document, the film and its captions.
+    pub files: [String; 3],
     tags: Collection,
     dice: Dice,
     made: usize,
@@ -45,6 +49,16 @@ fn field(of: &str, key: &str, field_type: FieldType, options: Value) -> Field {
     }
 }
 
+/// Rich text with the address of a small copy of a picture that no post has, but
+/// perhaps an entry that no page shows. An app can write that.
+pub(super) fn small_copy(words: &str) -> Value {
+    let html = format!(
+        "<p>{words}</p><img src=\"/media/{}-480.jpg\">",
+        "e".repeat(64)
+    );
+    json!({ "id": "small", "kind": "text", "props": { "rich": true, "text": html } })
+}
+
 /// `field` of an entry is the one around the list.
 fn of(field: &str, mut config: Value) -> Value {
     config["filter"] = json!([{ "field": field, "op": "contains", "value": "$current" }]);
@@ -59,8 +73,13 @@ impl Lab {
         let plain = "UPDATE sites SET settings_json = '{\"base_url\":\"https://acme.test\"}'
              WHERE id = ?";
         env.sql(plain, &site).await;
-        for one in ["c", "d"] {
+        for one in ["c", "d", "e"] {
             media(&env.pool, &env.media_dir, &one.repeat(64), one).await;
+        }
+        let mut files = Vec::new();
+        for (n, ext) in [(1, "pdf"), (2, "mp4"), (3, "vtt")] {
+            let name = format!("file.{ext}");
+            files.push(linked_files::add(&env.pool, &env.media_dir, n, ext, &name).await);
         }
         let related = json!({ "collection": "articles" });
         let related = field(&blog.posts.id, "related", FieldType::MultiRef, related);
@@ -114,9 +133,14 @@ impl Lab {
         let sort = json!([{ "field": "$title", "dir": "asc" }]);
         // The entries of the other collection are read for it, and shown nowhere.
         let none = json!([{ "field": "$title", "op": "eq", "value": "nobody" }]);
+        let b = "b".repeat(64);
         let archive = page_of(&[
             list("old", "articles", json!({ "limit": 4, "sort": sort })),
             list("none", "hidden", json!({ "limit": 2, "filter": none })),
+            json!({ "id": "doc", "kind": "link", "text": "Menu", "props": { "href": files[0] } }),
+            json!({ "id": "film", "kind": "video", "props": { "src": files[1] } }),
+            json!({ "id": "b", "kind": "image", "props": { "src": format!("/media/{b}.jpg") } }),
+            small_copy("A small copy"),
         ]);
         let archive = fixture::page(&blog.env.pool, &site, "archive", "Archive", archive).await;
         published::publish_page(&blog.env.pool, &archive)
@@ -124,11 +148,14 @@ impl Lab {
             .unwrap();
         blog.env.check("first").await;
         blog.env.trusted = true;
+        let id = |src: String| src["/media/".len()..][..64].to_owned();
+        let files: Vec<String> = files.into_iter().map(id).collect();
         Self {
             blog,
             hidden,
+            files: files.try_into().unwrap(),
             tags,
-            dice: Dice(0x2026_1229),
+            dice: Dice(0x2026_1230),
             made: posts,
         }
     }
@@ -136,6 +163,47 @@ impl Lab {
     pub(super) async fn set(&self, id: &str, key: &str, value: Value) {
         let set = |item: &mut Item| drop(item.data.insert(key.into(), value));
         self.blog.edit(id, set, true).await;
+    }
+
+    pub(super) async fn describe(&self, file: &str, alt: &str) {
+        let alt = sqlx::query("UPDATE media SET alt = ? WHERE id = ?").bind(alt);
+        alt.bind(file).execute(&self.blog.env.pool).await.unwrap();
+    }
+
+    pub(super) async fn call(&self, file: &str, name: &str) {
+        let name = sqlx::query("UPDATE media SET original_name = ? WHERE id = ?").bind(name);
+        name.bind(file).execute(&self.blog.env.pool).await.unwrap();
+    }
+
+    /// Give the film captions, or take them away.
+    pub(super) async fn captions(&self, label: Option<&str>) {
+        let [_, film, words] = &self.files;
+        let captions = label.map(|label| gesso_db::media::Caption {
+            media_id: words.clone(),
+            language: "en".into(),
+            label: label.into(),
+            is_default: false,
+        });
+        let captions: Vec<_> = captions.into_iter().collect();
+        let mut conn = self.blog.env.pool.acquire().await.unwrap();
+        let set = gesso_db::media::set_captions_in(&mut conn, film, &captions);
+        set.await.unwrap();
+    }
+
+    /// Delete a picture, or bring it back when it is not there.
+    pub(super) async fn delete_or_add(&self, picture: &str) -> &'static str {
+        let env = &self.blog.env;
+        let mut conn = env.pool.acquire().await.unwrap();
+        let deleted = gesso_db::media::delete_in(&mut conn, picture).await;
+        drop(conn);
+        if !deleted.unwrap() {
+            media(&env.pool, &env.media_dir, picture, "Back").await;
+            return "is back";
+        }
+        for name in [format!("{picture}.jpg"), format!("{picture}-480.jpg")] {
+            fs::remove_file(env.media_dir.join(&picture[..2]).join(name)).unwrap();
+        }
+        "is deleted"
     }
 
     async fn ids(&self, of: &Collection) -> Vec<String> {
@@ -164,9 +232,15 @@ impl Lab {
         let post = self.any(&posts).await;
         let n = self.made;
         self.made += 1;
+        // Nobody can save a post whose picture is not there.
+        let shown = "d".repeat(64);
+        let is_there = gesso_db::media::get(&pool, &shown).await.unwrap();
+        if is_there.is_none() {
+            return format!("d {}", self.delete_or_add(&shown).await);
+        }
         let day = 1_700_000_000_000 + 86_400_000 * self.dice.roll(POSTS + 9) as i64;
         let dated = "UPDATE items SET first_published_at = ? WHERE id = ?";
-        match self.dice.roll(19) {
+        match self.dice.roll(25) {
             0 | 1 => {
                 let id = self.blog.post(n).await;
                 let dated = sqlx::query(dated).bind(day).bind(&id);
@@ -237,10 +311,35 @@ impl Lab {
                 format!("another name in {}", which.slug)
             }
             17 => {
-                let cover = self.picture();
+                let small = "e".repeat(64);
+                let is_there = gesso_db::media::get(&pool, &small).await.unwrap();
+                let cover = match is_there.is_some() && self.dice.roll(2) == 0 {
+                    true => json!(small),
+                    false => self.picture(),
+                };
                 let entry = json!({ "title": format!("Entry {n}"), "cover": cover });
                 self.blog.add(&hidden, &format!("entry-{n}"), entry).await;
                 "an entry that no page shows".into()
+            }
+            18 | 19 => {
+                let file = ["a", "b", "c", "d", "e"][self.dice.roll(5)].repeat(64);
+                self.describe(&file, &format!("Alt {n}")).await;
+                format!("another alt text of {}", &file[..1])
+            }
+            20 => {
+                let [doc, film, words] = self.files.clone();
+                let file = [doc, film, words, "a".repeat(64)][self.dice.roll(4)].clone();
+                self.call(&file, &format!("Name {n}")).await;
+                format!("another name of {}", &file[..2])
+            }
+            21 | 22 => {
+                let file = ["d", "e", "e"][self.dice.roll(3)].repeat(64);
+                format!("{} {}", &file[..1], self.delete_or_add(&file).await)
+            }
+            23 => {
+                let label = (self.dice.roll(3) > 0).then(|| format!("Label {n}"));
+                self.captions(label.as_deref()).await;
+                format!("captions: {label:?}")
             }
             _ => match self.ids(&hidden).await.last() {
                 Some(id) => {
@@ -290,6 +389,7 @@ async fn remembered(root: &Path) -> BTreeMap<String, String> {
              FROM asks a LEFT JOIN questions q ON q.id = a.question
              LEFT JOIN families f ON f.id = q.family",
         "SELECT 'brings ' || item || ' ' || media, '' FROM brings",
+        "SELECT 'uses ' || path || ' ' || media, '' FROM uses",
         "SELECT 'moved ' || source, leads FROM moved",
         "SELECT 'other ' || rel, hash FROM others",
         "SELECT 'packed ' || rel, '' FROM packed",

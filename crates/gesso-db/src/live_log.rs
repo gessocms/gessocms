@@ -1,4 +1,5 @@
-//! What changed of the published items and pages, see migration 0137.
+//! What changed of the published items and pages, and of the files that they
+//! show, see migrations 0137 and 0142.
 //!
 //! Something that was made of them is kept with the [`Seen`] from before it was
 //! made. It says later what to look at again, and whether this is still the
@@ -45,10 +46,13 @@ pub async fn knows(db: impl SqliteExecutor<'_>, seen: &Seen) -> Result<bool, DbE
     Ok(known.fetch_one(db).await?)
 }
 
+/// The kinds of rows that say what changed. Any other one says: everything.
+const KINDS: [&str; 4] = ["item", "page", "file", "copies"];
+
 /// A row behind the one that somebody knew.
 #[derive(Debug, Clone, PartialEq, Eq, FromRow)]
 pub struct Change {
-    /// `item`, `page` or `all`.
+    /// One of [`KINDS`].
     pub kind: String,
     pub id: String,
     /// The date by which lists had the item. `None` when it was not online.
@@ -66,8 +70,8 @@ pub async fn since(
     }
     let new = sqlx::query_as("SELECT kind, id, was FROM live_log WHERE seq > ? ORDER BY seq");
     let new: Vec<Change> = new.bind(seen.seq).fetch_all(conn).await?;
-    let all = new.iter().any(|change| change.kind == "all");
-    Ok((!all).then_some(new))
+    let known = new.iter().all(|c| KINDS.contains(&c.kind.as_str()));
+    Ok(known.then_some(new))
 }
 
 /// Whoever goes by the log looks at everything the next time. For a change that
@@ -104,8 +108,12 @@ mod tests {
         let new = since(&mut conn, &first).await.unwrap().unwrap();
         assert_eq!((new.len(), &*new[0].kind, &*new[0].id), (1, "item", "0"));
         assert_eq!(since(&mut conn, &other).await.unwrap(), None);
+        // Of a kind that this version does not know.
+        let other = "INSERT INTO live_log (kind, id) VALUES ('later', 'x')";
+        sqlx::query(other).execute(&mut *conn).await.unwrap();
+        assert_eq!(since(&mut conn, &first).await.unwrap(), None);
         drop(conn);
-        for id in 1..501 {
+        for id in 2..501 {
             log(id).execute(&pool).await.unwrap();
         }
         let rows = sqlx::query_scalar::<_, i64>("SELECT count(*) FROM live_log");
@@ -117,5 +125,119 @@ mod tests {
         let rows = sqlx::query_scalar::<_, i64>("SELECT count(*) FROM live_log");
         assert_eq!(rows.fetch_one(&pool).await.unwrap(), 1);
         assert!(!knows(&pool, &before).await.unwrap());
+    }
+    /// What changed at a file is one row that names it, also when more goes with
+    /// it. What visitors never see is none.
+    #[tokio::test]
+    async fn a_row_says_which_file_changed() {
+        let pool = crate::test_pool().await;
+        let [film, words, unused] = ["a", "b", "c"].map(|one| one.repeat(64));
+        for id in [&film, &words, &unused] {
+            let made = "INSERT INTO media (id, kind, mime, ext, bytes, width, height,
+                                           original_name, created_at)
+                 VALUES (?, 'image', 'image/jpeg', 'jpg', 1, 1, 1, 'x.jpg', 0)";
+            sqlx::query(made).bind(id).execute(&pool).await.unwrap();
+            for width in [480, 960] {
+                let size = "INSERT INTO media_variants VALUES (?, ?, 1, 1)";
+                let size = sqlx::query(size).bind(id).bind(width);
+                size.execute(&pool).await.unwrap();
+            }
+        }
+        let captions = "INSERT INTO media_captions (video_id, media_id, language, label)
+             VALUES (?, ?, 'en', 'English')";
+        let described = "UPDATE media SET alt = 'Garden' WHERE id = ?";
+        let named = "UPDATE media SET original_name = 'y.jpg' WHERE id = ?";
+        let gone = "DELETE FROM media WHERE id = ?";
+        let same = "UPDATE media SET alt = alt, uploaded_by = NULL WHERE id = ?";
+        let size = "DELETE FROM media_variants WHERE media_id = ? AND width = 480";
+        let larger = "UPDATE media SET width = 2 WHERE id = ?";
+        for (sql, args, rows) in [
+            (described, vec![&film], Some(vec![("file", &film)])),
+            (named, vec![&film], Some(vec![("file", &film)])),
+            (same, vec![&film], Some(vec![])),
+            (captions, vec![&film, &words], Some(vec![("copies", &film)])),
+            // The film loses its captions with them.
+            (
+                gone,
+                vec![&words],
+                Some(vec![("copies", &film), ("copies", &words)]),
+            ),
+            (size, vec![&film], Some(vec![("copies", &film)])),
+            (gone, vec![&unused], Some(vec![("copies", &unused)])),
+            (larger, vec![&film], None),
+        ] {
+            let before = last(&pool).await.unwrap();
+            let mut query = sqlx::query(sql);
+            for arg in args {
+                query = query.bind(arg);
+            }
+            query.execute(&pool).await.unwrap();
+            let mut conn = pool.acquire().await.unwrap();
+            let new = since(&mut conn, &before).await.unwrap();
+            let mut new: Option<Vec<_>> =
+                new.map(|new| new.into_iter().map(|c| (c.kind, c.id)).collect());
+            new.iter_mut().for_each(|new| new.sort());
+            let rows = rows.map(|rows| {
+                let rows = rows.into_iter();
+                let rows = rows.map(|(kind, id)| (kind.to_owned(), id.clone()));
+                rows.collect::<Vec<_>>()
+            });
+            assert_eq!(new, rows, "{sql}");
+        }
+    }
+    /// Whoever made something before an update goes on from there, and visitors do
+    /// not wait for a new build.
+    #[tokio::test]
+    async fn an_update_keeps_the_rows_that_somebody_knew() {
+        const LAST: i64 = 142;
+        let steps = concat!(env!("CARGO_MANIFEST_DIR"), "/migrations");
+        let steps = || sqlx::migrate::Migrator::new(std::path::Path::new(steps));
+        let database = crate::Database::Url("sqlite::memory:".into());
+        let pool = crate::open::open(&database, true).await.unwrap();
+        let mut old = steps().await.unwrap();
+        let before = old.iter().filter(|step| step.version < LAST);
+        old.migrations = before.cloned().collect::<Vec<_>>().into();
+        old.run(&pool).await.unwrap();
+        for (kind, id, was) in [("item", "i", Some(7)), ("page", "p", None)] {
+            sqlx::query("INSERT INTO live_log (kind, id, was) VALUES (?, ?, ?)")
+                .bind(kind)
+                .bind(id)
+                .bind(was)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        type Rows = Vec<(i64, String, String, Option<i64>, String)>;
+        let rows = || async {
+            let rows = "SELECT seq, kind, id, was, mark FROM live_log ORDER BY seq";
+            let rows = sqlx::query_as(rows).fetch_all(&pool).await;
+            rows.unwrap() as Rows
+        };
+        let triggers = || async {
+            let named = "SELECT name FROM sqlite_schema WHERE type = 'trigger'
+                 AND sql LIKE '%live_log%' ORDER BY name";
+            let named = sqlx::query_scalar(named).fetch_all(&pool).await;
+            named.unwrap() as Vec<String>
+        };
+        let (kept, mut named) = (rows().await, triggers().await);
+        assert_eq!(kept.len(), 3);
+        let first = Seen {
+            seq: kept[0].0,
+            mark: kept[0].4.clone(),
+        };
+
+        steps().await.unwrap().run(&pool).await.unwrap();
+        assert_eq!(rows().await, kept);
+        named.push("media_log_described".into());
+        named.sort();
+        assert_eq!(triggers().await, named);
+        let mut conn = pool.acquire().await.unwrap();
+        let new = since(&mut conn, &first).await.unwrap().unwrap();
+        assert_eq!((new.len(), new[0].was), (2, Some(7)));
+        drop(conn);
+        // The numbers go on, and the table still keeps itself short.
+        look_at_all(&pool).await.unwrap();
+        let now = rows().await;
+        assert_eq!((now.len(), now[0].0), (1, kept[2].0 + 1));
     }
 }
