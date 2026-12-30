@@ -158,6 +158,22 @@ async fn deleting_a_file_that_visitors_see_updates_the_live_site() {
     assert_eq!(target.json()["missingImages"], 0);
 }
 
+/// Put `n` copies of a page online, without publishing them.
+async fn live_pages(app: &App, page: &str, n: usize) {
+    sqlx::query(
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+         INSERT INTO pages (id, site_id, slug, title, tree_json, updated_at, published_at,
+             published_slug, published_title, published_tree_json, published_seo_json)
+         SELECT printf('page%022d', i), site_id, 'p' || i, 'P', tree_json, 1, 2,
+             'p' || i, 'P', tree_json, seo_json FROM n, pages WHERE id = ?",
+    )
+    .bind(n as i64)
+    .bind(page)
+    .execute(&app.pool)
+    .await
+    .unwrap();
+}
+
 /// A live page whose picture somebody deleted all the same.
 struct Gap {
     app: App,
@@ -274,8 +290,12 @@ async fn a_file_that_comes_back_during_a_publish_is_in_the_next_one() {
     ready.recv().unwrap();
     let before = rebuild.asked();
     let page = gap.app.page("other").await;
-    let page = format!("/pages/{page}");
-    gap.owner.publish(&page).await.expect(200);
+    // More than one step takes.
+    live_pages(&gap.app, &page, 200).await;
+    gap.owner
+        .publish(&format!("/pages/{page}"))
+        .await
+        .expect(200);
     assert!(rebuild.is_running());
     gap.bring_back().await;
     let next = async {
@@ -320,18 +340,7 @@ async fn an_upload_reads_no_page_and_many_are_one_look() {
         let (app, steps) = App::counted(dir.path()).await;
         let owner = app.person("olga", "owner").await;
         let page = app.page("a").await;
-        sqlx::query(
-            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
-             INSERT INTO pages (id, site_id, slug, title, tree_json, updated_at, published_at,
-                 published_slug, published_title, published_tree_json, published_seo_json)
-             SELECT printf('page%022d', i), site_id, 'p' || i, 'P', tree_json, 1, 2,
-                 'p' || i, 'P', tree_json, seo_json FROM n, pages WHERE id = ?",
-        )
-        .bind(pages)
-        .bind(page)
-        .execute(&app.pool)
-        .await
-        .unwrap();
+        live_pages(&app, &page, pages).await;
         let arrived = &app.state.media.arrived;
         owner.upload(0).await;
         arrived.settled().await;

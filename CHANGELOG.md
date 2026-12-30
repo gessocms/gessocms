@@ -58,6 +58,10 @@ not part of this file.
   formatted texts used to stop the browser for seconds.
 - Page views that come at the same moment are stored together. A site that counts
   its visits takes many more of them at once, and saving waits less beside them.
+- An upload to the library is answered as soon as the file is stored. On a large site
+  it used to wait until Gesso had read every text that is online, to see whether a
+  page shows a file that was deleted before. That happens afterwards now, once for
+  all files that arrive in the meantime.
 
 ### Fixed
 

@@ -969,4 +969,35 @@ mod tests {
         );
         assert_eq!(usage.places[0].slug, None);
     }
+
+    /// One file is looked for in another way than many. Drafts do not count.
+    #[tokio::test]
+    async fn a_look_for_many_files_finds_what_one_for_each_finds() {
+        let pool = crate::test_pool().await;
+        let id = |n: u8| format!("{n:02x}").repeat(32);
+        let text = |n: u8| json!({ "text": format!("<img src=\"/media/{}-480.webp\">", id(n)) });
+        sqlx::query("INSERT INTO sites (id, name, domain, created_at) VALUES ('s', 'S', 's', 0)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let page =
+            "INSERT INTO pages (id, site_id, slug, title, tree_json, updated_at, published_at,
+                 published_slug, published_title, published_tree_json, published_seo_json)
+             VALUES ('p', 's', 'p', 'P', ?, 1, 2, 'p', 'P', ?, ?)";
+        sqlx::query(page)
+            .bind(text(1).to_string())
+            .bind(text(2).to_string())
+            .bind(json!({ "image": id(3) }).to_string())
+            .execute(&pool)
+            .await
+            .unwrap();
+        let mut conn = pool.acquire().await.unwrap();
+        for (n, live) in [(1, false), (2, true), (3, true), (4, false)] {
+            let (it, other) = (id(n), id(9));
+            for ids in [&[&*it][..], &[&it, &other], &[&other, &it]] {
+                assert_eq!(is_live(&mut conn, ids).await.unwrap(), live, "{n} {ids:?}");
+            }
+        }
+        assert!(!is_live(&mut conn, &[]).await.unwrap());
+    }
 }

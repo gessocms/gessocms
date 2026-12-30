@@ -756,11 +756,16 @@ async fn upload(
     Ok((status, Json(Item::from(&row))).into_response())
 }
 
+/// How long the first of several files waits for the others before a look. The editor
+/// sends a folder one file after the other.
+const GATHER: Duration = Duration::from_millis(if cfg!(test) { 1 } else { 500 });
+
 /// Files that came into the library and that nobody has looked for on live pages.
 #[derive(Default)]
 pub(crate) struct Arrived {
     ids: std::sync::Mutex<Vec<String>>,
-    /// Held during a look and what follows from it. Whoever waits for it mostly finds nothing left to do.
+    /// Held during a look and the publish that follows from it. Whoever waits for
+    /// it mostly finds nothing left to do.
     pub(crate) turn: tokio::sync::Mutex<()>,
 }
 
@@ -796,9 +801,16 @@ pub(crate) fn look_later(state: &AppState, id: String) {
         let arrived = &state.media.arrived;
         // Also during the publish: what arrives meanwhile shares the next one too.
         let _turn = arrived.turn.lock().await;
+        if arrived.ids().is_empty() {
+            return;
+        }
+        tokio::select! {
+            () = tokio::time::sleep(GATHER) => {}
+            () = state.leaving.going() => return,
+        }
         let new = std::mem::take(&mut *arrived.ids());
         let new: Vec<&str> = new.iter().map(String::as_str).collect();
-        if !new.is_empty() && is_awaited(&state, &new).await {
+        if is_awaited(&state, &new).await {
             crate::publish::owe(&state).pay().await;
         }
     });
