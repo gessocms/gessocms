@@ -164,6 +164,26 @@ impl MediaFiles {
         Ok(out)
     }
 
+    /// Know which of these pictures are there, and nothing else about them.
+    pub(crate) async fn find(
+        &mut self,
+        pool: &sqlx::SqlitePool,
+        media_dir: &Path,
+        ids: &[String],
+    ) -> Result<(), DbError> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        for (id, ext) in gesso_db::media::endings(pool, ids).await? {
+            let name = parse_name(&format!("{id}.{ext}")).filter(|name| name.width.is_none());
+            if let Some(name) = name.filter(|name| is_file(&name.path(media_dir))) {
+                let src = format!("{PREFIX}{}", file_name(&name.hash, None, name.kind));
+                self.assets.insert(id, ImageAsset::new(src, ""));
+            }
+        }
+        Ok(())
+    }
+
     /// Know what `more` knows too.
     pub(crate) fn extend(&mut self, more: Self) {
         self.assets.extend(more.assets);

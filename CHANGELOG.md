@@ -99,6 +99,9 @@ not part of this file.
   put right also when somebody publishes while Gesso is still making the pages of a
   large change. Before, it could stay online until the next look, such as a page that
   is offline.
+- A page or a layout with a list opens and follows your changes faster in the
+  editor when the content type has many entries. The canvas read all of them
+  each time, and now it reads those it shows.
 
 ## [0.1.0] - 2026-12-29
 
