@@ -7,7 +7,7 @@ use crate::revisions::Author;
 use crate::Right;
 use crate::{
     addresses, collections, imports, items, links, listing, pages, published, redirects, schedules,
-    sessions, webhooks, DbError,
+    sessions, visits, webhooks, DbError,
 };
 use futures_util::future::BoxFuture;
 use gesso_core::content::{new_id, FieldType, Item, ItemStatus, Page, Target};
@@ -112,6 +112,11 @@ async fn site(n: usize) -> Site {
                  body, next_attempt_at, created_at)
              SELECT '{site}', 'u', 'told' || i, 'a@b.test', 'S', '', 1000 + i, 1 FROM n"
         ),
+        format!("INSERT INTO metric_sites VALUES ('{site}')"),
+        format!(
+            "INSERT INTO page_measurements (site_id, view_id, day, viewed, item_id)
+             VALUES ('{site}', 'view1', 9, 1, 'item1'), ('{site}', 'view2', 9, 1, 'item3')"
+        ),
     ] {
         sqlx::query(AssertSqlSafe(sql))
             .execute(&posts.pool)
@@ -153,7 +158,7 @@ async fn steps(site: &Site, job: Job) -> usize {
 
 #[tokio::test]
 async fn what_runs_for_each_item_does_not_look_at_all_of_them() {
-    let jobs: [(&str, Job); 24] = [
+    let jobs: [(&str, Job); 25] = [
         ("create an item", |conn, site| {
             Box::pin(async move {
                 let item = Item {
@@ -284,6 +289,13 @@ async fn what_runs_for_each_item_does_not_look_at_all_of_them() {
                     listing::choices_in(conn, &site.page.site_id, &ids, &Default::default())
                         .await?;
                 assert_eq!(named.len(), 1);
+                Ok(())
+            })
+        }),
+        ("name the pages of a few views", |conn, site| {
+            Box::pin(async move {
+                let visits = visits::since(conn, &site.page.site_id, 9, None).await?;
+                assert_eq!(visits.pages.len(), 2);
                 Ok(())
             })
         }),

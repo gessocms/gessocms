@@ -1,7 +1,8 @@
 import { messageOf } from '../api/message';
 import { useEffect, useState } from 'preact/hooks';
 import { fetchStatus } from '../auth/api';
-import { csrfFromCookie, isRecord } from '../auth/webauthn';
+import { csrfFromCookie } from '../api/csrf';
+import { isRecord } from '../auth/webauthn';
 import { Button, Dialog, Input } from '../ui/controls';
 import { SHOWN_ONCE, useUnsaved } from '../ui/unsaved';
 import { MEMBER } from './memberSessionsWords';

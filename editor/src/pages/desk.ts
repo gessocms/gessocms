@@ -33,6 +33,8 @@ export interface Waiting {
   guest: boolean;
   /** How many comments of guests are new on this draft, where the row is about the last one, or how much an app suggests. */
   count: number;
+  /** What the language of the page or the item is called, on a site with several. */
+  language?: string;
 }
 
 /** How far a list goes. Reading takes no more than that. */

@@ -407,7 +407,9 @@ async fn many_items_come_in_pieces_and_nothing_is_passed_over() {
     assert_eq!((counts.items, counts.files, counts.missing), (500, 0, 1));
     assert_eq!(read(&files, "media.json")[0]["missing"], true);
     let all = read(&files, "content/posts.json");
-    assert_eq!(all.as_array().unwrap().len(), 500);
+    let ids = all.as_array().unwrap().iter().map(id);
+    let wanted = (1..=501).filter(|i| *i != 7).map(|i| format!("i{i:04}"));
+    assert!(ids.eq(wanted), "each once, in the order of their ids");
     let notes = files
         .keys()
         .filter(|name| name.starts_with("content/posts/"));

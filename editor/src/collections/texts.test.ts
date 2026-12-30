@@ -17,4 +17,5 @@ it('says what it is and where it stands, and does not repeat a title', () => {
   const standing = { public: true, pending: 'none' as const, goesLiveAt: null, review: null, unreadBy: null };
   expect(hitCommand(hit({ kind: 'item', collectionId: 'c1', standing, inTitle: true }))).toMatchObject({ collection: 'c1', note: 'Live', around: undefined });
   expect(hitCommand(hit({ kind: 'section' })).note).toBe('Shared part');
+  expect(hitCommand(hit({ language: 'Deutsch', standing })).note).toBe('Page · Deutsch · Live');
 });
