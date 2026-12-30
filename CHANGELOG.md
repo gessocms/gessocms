@@ -79,6 +79,14 @@ not part of this file.
   keeps everybody else from saving on a large site. With 20,000 posts, all of them
   got a new number each time. The `position` in the write API and in a takeout still
   says what comes first, but it is no longer 1, 2, 3 and so on after a move: numbers
+  are left out, and they can be below zero.
+- **Design → Menu and footer** says sooner which links lead to a draft or to
+  nothing on a site with many posts. It asks only about those links, and no longer
+  for every address of the site.
+- Putting an item first in the order by hand, or moving it a few places, no longer
+  keeps everybody else from saving on a large site. With 20,000 posts, all of them
+  got a new number each time. The `position` in the write API and in a takeout still
+  says what comes first, but it is no longer 1, 2, 3 and so on after a move: numbers
   are left out, and they can be below zero. In a brand network, head office now has to
   send only the entries whose number changed, mostly the one it moved. At a location
   with entries of its own, one that head office put last can come after those. An entry
