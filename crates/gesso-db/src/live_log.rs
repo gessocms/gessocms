@@ -1,5 +1,5 @@
 //! What changed of the published items and pages, and of the files that they
-//! show, see migrations 0137, 0142 and 0144.
+//! show, see migrations 0137, 0142 and 0145.
 //!
 //! Something that was made of them is kept with the [`Seen`] from before it was
 //! made. It says later what to look at again, and whether this is still the
