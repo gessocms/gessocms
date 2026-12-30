@@ -139,6 +139,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let file = Database::File(dir.join("gesso.db"));
         let pool = crate::open::open(&file, true).await.unwrap();
+        crate::open::migrate(&pool).await.unwrap();
         sqlx::query("CREATE TABLE t (n INTEGER)")
             .execute(&pool)
             .await

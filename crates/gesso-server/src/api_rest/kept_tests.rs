@@ -162,8 +162,8 @@ async fn speak(pool: &SqlitePool, site: &str) {
         with_part("about"),
         with_part("pt/sobre"),
         format!(
-            "INSERT INTO items (id, collection_id, slug, data_json, seo_json, updated_at)
-             VALUES ('{POST_PT}', {posts}, 'pt/alfa', '{{\"title\":\"Alfa\"}}', '{{}}', 1)"
+            "INSERT INTO items (id, collection_id, slug, data_json, seo_json, created_at, updated_at)
+             VALUES ('{POST_PT}', {posts}, 'pt/alfa', '{{\"title\":\"Alfa\"}}', '{{}}', 1, 1)"
         ),
         "INSERT INTO users (id, name, role, created_at) VALUES ('u', 'Dana', 'editor', 0)".into(),
         "UPDATE items SET created_by = 'u' WHERE slug IN ('alpha', 'pt/alfa')".into(),
@@ -683,8 +683,8 @@ async fn drafts_and_visits_leave_the_answers_as_they_are() {
         "UPDATE items SET data_json = json_set(data_json, '$.title', 'SECRET new'), updated_at = 77",
         "UPDATE items SET slug = slug || '-soon' WHERE slug = 'beta'",
         "UPDATE pages SET title = 'SECRET', tree_json = '{}', updated_at = 77",
-        "INSERT INTO items (id, collection_id, slug, data_json, seo_json, updated_at)
-         SELECT '01J00000000000000000000NEW', id, 'new', '{}', '{}', 1 FROM collections WHERE slug = 'posts'",
+        "INSERT INTO items (id, collection_id, slug, data_json, seo_json, created_at, updated_at)
+         SELECT '01J00000000000000000000NEW', id, 'new', '{}', '{}', 1, 1 FROM collections WHERE slug = 'posts'",
         "INSERT INTO translations (target_id, target_kind, site_id, group_id, lang)
          SELECT '01J00000000000000000000NEW', 'item', site_id, 'new', 'pt' FROM collections WHERE slug = 'posts'",
         "INSERT INTO meta (key, value) VALUES ('seen', '1')",
