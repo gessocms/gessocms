@@ -12,10 +12,12 @@ not part of this file.
 
 ### Changed
 
-- A backup with a large library is put in place and checked much faster:
-  `gesso restore`, **Settings → Backups** and moving a site to a new server write
-  everything to the drive in one go instead of file by file. Nothing of the
-  old site is touched before that is done, as until now.
+- A backup with a large library is checked and put in place much faster, with
+  `gesso restore`, in **Settings → Backups** and when a site moves to a new server:
+  Gesso no longer waits for the drive after every single file. As until now,
+  nothing of the old site is touched before everything is on the drive. This
+  helps on macOS, and on Linux (5.8 or newer) with ext4, XFS or Btrfs. Elsewhere,
+  as on Windows, only checking a backup is faster.
 
 ## [0.1.0] - 2026-12-29
 

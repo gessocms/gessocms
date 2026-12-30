@@ -692,7 +692,7 @@ impl Room {
 /// and check every file against the manifest. Returns which pictures and files are
 /// lost: only those that are, or were, kept beside an archive can be.
 /// Nothing is flushed to the drive: a check keeps none of it, and a restore does
-/// that once for all of it, before it writes its journal.
+/// that for all of it, before it writes its journal.
 fn unpack(archive: &Path, staging: &Path, room: Room) -> Result<Vec<String>, BackupError> {
     unpack_all(archive, staging, room).map_err(unpack_problem)
 }
