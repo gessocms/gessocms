@@ -26,6 +26,17 @@ not part of this file.
 - **Statistics → Google** opens faster on a site with many pages: the server looks for
   titles and addresses to mend. With more than 200 pages, **Inspect page** is a search
   instead of a list of all of them.
+- A program that reads all redirects of a large site through the write API is done
+  in a fraction of the time.
+- On a large site with several languages, the public API answers the first question
+  for posts of the main language after a save faster.
+- The picture before a film (**Video** block) is sent in a size for pages, up to
+  1600 pixels wide, and no longer as the file that was uploaded. A photo of 4000
+  pixels took 9 to 20 times fewer bytes in our test. Pages with such a film change
+  once at the update.
+- Pages name a small copy of the picture for the browser tab, if the chosen one is
+  a JPEG, PNG, WebP or still GIF of 960 pixels or more and the copy is the smaller
+  file. Every page of such a site changes once at the update.
 
 ### Fixed
 
