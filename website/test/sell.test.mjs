@@ -36,7 +36,7 @@ test('a price stays on one line, and no half of a sign is left in it', () => {
 });
 
 test('no price is written down on a page: they come from the plans', () => {
-  for (const id of ['pricing', 'small-business', 'teams', 'agencies', 'franchise', 'enterprise', 'showcase']) {
+  for (const id of ['pricing', 'features', 'small-business', 'teams', 'agencies', 'franchise', 'enterprise', 'showcase']) {
     assert.doesNotMatch(readFileSync(new URL(`../src/words/pages/${id}.mjs`, import.meta.url), 'utf8').replaceAll('${', ''), /\$/, id);
   }
 });

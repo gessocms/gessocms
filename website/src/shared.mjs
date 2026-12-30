@@ -72,14 +72,20 @@ const languages = (t, id) => `<details class="languages">
 
 /** All pages, by what they are for: the lists at the top and at the end. A page has the name and the line that it gives itself. */
 const GROUPS = {
-  product: ['#what', '#examples', 'playground', 'security', 'benchmarks'],
+  product: ['features'],
+  see: ['#examples', 'playground', 'benchmarks', 'security'],
   solutions: ['small-business', 'teams', 'agencies', 'franchise', 'enterprise', 'developers'],
   switching: ['migrate', 'compare/wordpress', 'compare/webflow', 'compare/payload', 'compare/directus'],
   resources: ['showcase', 'roadmap', 'changelog', 'github'],
 };
+/** What /features is about, each with the place where it stands there, and then the page itself. */
+const features = ({ t, pages }) => {
+  const { parts, all, line } = pages.find((one) => one.id === 'features').words[t.lang];
+  return [...Object.entries(parts).map(([id, one]) => [`${address(t, 'features')}#${id}`, one.name, one.line]), [address(t, 'features'), all, line, 'features']];
+};
 /** The links of a group as [address, words, line below them, name of the page]. */
 const inside = ({ site, t, pages }, group) => GROUPS[group].map((id) => {
-  const own = { '#what': [address(t, id), t.whatItDoes, t.lines.what], '#examples': [address(t, id), t.examples, t.lines.examples], developers: [docs(site, 'build'), ...t.developers], github: [site.repo, 'GitHub', t.lines.github] }[id];
+  const own = { '#examples': [address(t, id), t.examples, t.lines.examples], developers: [docs(site, 'build'), ...t.developers], github: [site.repo, 'GitHub', t.lines.github] }[id];
   if (own) return own;
   const { name, line } = pages.find((one) => one.id === id).words[t.lang];
   return [address(t, id), id.startsWith('compare/') ? t.versus(name) : name, line, id];
@@ -89,10 +95,10 @@ export const top = (d) => {
   const { site, t, id, wordmark } = d;
   const to = ([href, text, line, place]) => link(href, line ? `<span>${text}<small>${line}</small></span>` : text, place && place === id ? ' aria-current="page"' : '');
   /** `where` is "top" on a desk, with a line below each name, and "menu" on a phone, where the names are enough. */
-  const list = (group, where, more = '') => `<ul${more}>${inside(d, group).map(([href, text, line, place]) => `<li>${to([href, text, where === 'top' && line, place])}</li>`).join('')}</ul>`;
+  const list = (group, where, more = '') => `<ul${more}>${(group === 'product' ? features(d) : inside(d, group)).map(([href, text, line, place]) => `<li>${to([href, text, where === 'top' && line, place])}</li>`).join('')}</ul>`;
   // On a desk an open list closes the one before it. In the menu of a phone they stay, so that nothing moves away under a finger.
-  const fold = (where, group, second) => `<details class="fold${second ? ' two' : ''}"${where === 'top' ? ' name="top"' : ''}><summary>${t[group]}${DOWN}</summary><div class="list">${list(group, where)}${second ? `<div><p id="${where}-${second}">${t[second]}</p>${list(second, where, ` aria-labelledby="${where}-${second}"`)}</div>` : ''}</div></details>`;
-  const links = (where) => `${fold(where, 'product')}${fold(where, 'solutions', 'switching')}${fold(where, 'resources')}${to([address(t, 'pricing'), t.pricing, '', 'pricing'])}${link(site.docs, t.docs)}`;
+  const fold = (where, group, second) => `<details class="fold${second ? ` two ${group}` : ''}"${where === 'top' ? ' name="top"' : ''}><summary>${t[group]}${DOWN}</summary><div class="list">${list(group, where)}${second ? `<div><p id="${where}-${second}">${t[second]}</p>${list(second, where, ` aria-labelledby="${where}-${second}"`)}</div>` : ''}</div></details>`;
+  const links = (where) => `${fold(where, 'product', 'see')}${fold(where, 'solutions', 'switching')}${fold(where, 'resources')}${to([address(t, 'pricing'), t.pricing, '', 'pricing'])}${link(site.docs, t.docs)}`;
   return `<header class="top wrap">
   <a class="name" href="${t.path}" aria-label="${t.start}">${wordmark}</a>
   <nav class="wide" aria-label="${t.main}">${links('top')}</nav>
@@ -107,10 +113,10 @@ export const top = (d) => {
 
 export const foot = (d) => {
   const { site, t, wordmark } = d;
-  const more = { product: [[address(t, 'pricing'), t.pricing]], resources: [[site.docs, t.docs], [`${site.repo}/blob/main/LICENSE`, t.license]] };
+  const more = { product: [...inside(d, 'see'), [address(t, 'pricing'), t.pricing]], resources: [[site.docs, t.docs], [`${site.repo}/blob/main/LICENSE`, t.license]] };
   return `<footer class="wrap">
   <a class="name" href="${t.path}" aria-label="${t.start}">${wordmark}</a>
-  ${Object.keys(GROUPS).map((group) => `<nav aria-labelledby="end-${group}"><h2 id="end-${group}">${t[group]}</h2>${[...inside(d, group), ...(more[group] ?? [])].map(([href, text]) => link(href, text)).join('')}</nav>`).join('\n  ')}
+  ${Object.keys(GROUPS).filter((group) => group !== 'see').map((group) => `<nav aria-labelledby="end-${group}"><h2 id="end-${group}">${t[group]}</h2>${[...inside(d, group), ...(more[group] ?? [])].map(([href, text]) => link(href, text)).join('')}</nav>`).join('\n  ')}
 </footer>
 </body>
 </html>

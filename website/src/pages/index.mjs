@@ -7,6 +7,7 @@ import comparePayload from './compare-payload.mjs';
 import compareWebflow from './compare-webflow.mjs';
 import compareWordpress from './compare-wordpress.mjs';
 import enterprise from './enterprise.mjs';
+import features from './features.mjs';
 import franchise from './franchise.mjs';
 import migrate from './migrate.mjs';
 import playground from './playground.mjs';
@@ -17,4 +18,4 @@ import showcase from './showcase.mjs';
 import smallBusiness from './small-business.mjs';
 import teams from './teams.mjs';
 
-export const PAGES = [playground, migrate, pricing, smallBusiness, teams, agencies, franchise, enterprise, showcase, compareWordpress, compareWebflow, comparePayload, compareDirectus, benchmarks, security, roadmap, changelog];
+export const PAGES = [features, playground, migrate, pricing, smallBusiness, teams, agencies, franchise, enterprise, showcase, compareWordpress, compareWebflow, comparePayload, compareDirectus, benchmarks, security, roadmap, changelog];

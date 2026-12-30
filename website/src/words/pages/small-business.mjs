@@ -83,13 +83,13 @@ export default {
     reach: [
       ['Mensajes', 'Haz un formulario para preguntas, pedidos o reservas. Lees los mensajes en Gesso, y por correo si lo configuras. [Cómo funcionan los formularios]'],
       ['En Google', 'Escribe cómo debe aparecer una página en los resultados. Gesso también da a los buscadores la dirección y el horario que escribiste. [Qué les dice]'],
-      ['Novedades y artículos', 'Escribe lo que hay de nuevo. La lista de tus artículos crece sola.'],
+      ['Novedades y entradas', 'Escribe lo que hay de nuevo. La lista de tus entradas crece sola.'],
       ['En varios idiomas', 'Traduce una página al lado del original, para clientes de otros lugares. [Cómo traducir]'],
     ],
     old: { headline: '¿Ya tienes {un sitio?}', lead: 'Tráelo contigo. Ves un plan antes, y puedes revertirlo todo.' },
     oldHow: 'Cómo funciona la mudanza',
     brings: [
-      ['Lo que viene contigo', 'Páginas, artículos e imágenes, desde WordPress, Ghost, Webflow y otros.'],
+      ['Lo que viene contigo', 'Páginas, entradas e imágenes, desde WordPress, Ghost, Webflow y otros.'],
       ['Lo que haces tú', 'Elige un diseño en Gesso, revisa las páginas, y publícalas cuando estén bien.'],
     ],
     pay: { headline: 'En tu servidor, {o en el nuestro}', lead: 'Si conoces a alguien que sepa ocuparse de un servidor pequeño, Gesso no cuesta nada. Si no, nos ocupamos nosotros.' },

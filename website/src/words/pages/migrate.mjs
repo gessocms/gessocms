@@ -133,7 +133,7 @@ export default {
     end: 'Faça você mesmo, {ou deixe conosco}', endLead: 'A mudança é grátis quando você mesmo a faz. Se escolher o Gesso Cloud, podemos fazê-la por você.', prices: 'Ver os preços',
   },
   es: {
-    name: 'Migrar', line: 'Trae tus páginas, artículos e imágenes', title: 'Trae tu sitio web a Gesso',
+    name: 'Migrar', line: 'Trae tus páginas, entradas e imágenes', title: 'Trae tu sitio web a Gesso',
     description: 'Múdate desde WordPress, Ghost, Webflow, Drupal, Contentful y otros: qué viene contigo, qué se queda atrás y cómo revertir la importación entera.',
     headline: 'Trae tu {sitio anterior.}',
     lead: 'Gesso muestra lo que vendrá antes de que pase nada. Si no te gusta el resultado, deshaz la importación entera.',

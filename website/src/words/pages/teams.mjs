@@ -99,7 +99,7 @@ export default {
     planned: [
       ['El día que elijas', 'Elige el día y la hora. También puede dejar de estar en línea por sí solo. [Cómo planificar un día]'],
       ['El calendario', 'Mira qué está planificado, qué se publicó y qué espera una revisión. Arrastra algo a otro día para moverlo.'],
-      ['Varias cosas a la vez', 'Reúne páginas y artículos en un lanzamiento. Los visitantes ven todo o nada, y puedes revertirlo todo de una vez. [Qué es un lanzamiento]'],
+      ['Varias cosas a la vez', 'Reúne páginas y entradas en un lanzamiento. Los visitantes ven todo o nada, y puedes revertirlo todo de una vez. [Qué es un lanzamiento]'],
     ],
     roles: { headline: 'Cada persona tiene {lo que necesita}', lead: 'Lo que alguien no puede hacer, Gesso no se lo muestra.' },
     allRights: 'Todos los permisos en una tabla (en inglés)',

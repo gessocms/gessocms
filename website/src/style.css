@@ -79,7 +79,9 @@ summary :is(path, circle) { fill: none; stroke: currentColor; stroke-width: 1.6;
 .top .wide .fold span { font-weight: 550; }
 .fold small { display: block; font-size: 0.875rem; font-weight: 400; line-height: 1.4; color: var(--muted); }
 /* Two lists beside each other: for whom, and from where. */
-.wide .fold.two .list { left: -72px; }
+.wide .solutions .list { left: -72px; }
+.wide .product .list { left: -228px; }
+.wide .product .list > ul { display: grid; grid-template: repeat(5, auto) / auto auto; grid-auto-flow: column; }
 .wide .fold.two[open] .list { display: grid; grid-template-columns: auto auto; }
 .wide .fold.two .list > div { margin-left: 6px; padding-left: 6px; border-left: 1px solid var(--line); }
 .fold.two p { margin: 0; padding: 9px 12px 5px; font-size: 0.875rem; color: var(--muted); }
