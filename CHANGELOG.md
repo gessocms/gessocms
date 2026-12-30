@@ -15,11 +15,21 @@ not part of this file.
 - On a site with many pages, a selected button or link says at once where it leads.
   The editor used to load the list of all pages each time. With 200 pages or more,
   **Find a page…** below **Leads to** opens a search, instead of a list of all of them.
+- An AI app reads and edits posts of a large blog as fast as those of a small one,
+  and people who save in the meantime no longer wait for seconds.
+- Long lists: with 20,000 posts, the list opens, scrolls and sorts by last edit,
+  by address or by hand about ten times faster. A search for a word that many posts
+  have takes half the time, one for a rare word as long as before.
+  Saving all of them as a CSV file, and reading all of them through the write API,
+  takes about an eighth of the time. The more posts, the larger the difference.
+  Sorting by title or date, and the tabs, take as long as before.
 
 ### Fixed
 
 - The search for a page to link to looks through all pages. On a site with more than
   1,000, those further back could not be found.
+- **Statistics** opens quickly on a site with many posts or many visits, and also
+  answers with a million stored page views. It gave up after 30 seconds before.
 
 ## [0.1.0] - 2026-12-29
 
