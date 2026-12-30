@@ -44,7 +44,7 @@ To add captions to a video, select it and choose **Upload captions** with a WebV
 
 ## Delete a file
 
-Deleting a file that something still uses asks first and names the places. After **Delete anyway** visitors get those pages without the image, a link to it becomes plain text, and the publish panel says which pages and items still name a deleted file. An image inside an article goes with its caption. Uploading the same file again brings it back everywhere.
+Deleting a file that something still uses asks first and names the places. After **Delete anyway** visitors get those pages without the image, a link to it becomes plain text, and the publish panel says which pages and items still name a deleted file. An image inside an article goes with its caption. Uploading the same file again brings it back everywhere, a moment after the upload.
 
 ## If it went wrong
 

@@ -64,7 +64,7 @@ pub(crate) use handlers::{going, remove_files, Description, Item};
 pub use upload::upload_router;
 pub(crate) use upload::{
     content_hash, create_spool, end_ingested, ingest_body, ingest_bytes, ingest_file, ingest_known,
-    is_awaited, rollback_ingested, Ingested, Spool,
+    is_awaited, look_later, rollback_ingested, Ingested, Spool,
 };
 
 /// The file of a row in the library, as it was stored.
@@ -398,6 +398,7 @@ pub struct Media {
     is_memory_chosen: bool,
     /// Per-hash locks around writing, cleaning up and deleting files.
     pub(crate) locks: HashLocks,
+    pub(crate) arrived: upload::Arrived,
     pub(crate) space: space::Space,
     /// Test hook: lets a test hold decode jobs open.
     #[cfg(test)]
@@ -437,6 +438,7 @@ impl Media {
             memory_total,
             is_memory_chosen,
             locks: HashLocks::default(),
+            arrived: upload::Arrived::default(),
             space: space::Space::new(config.media_dir(), config.host.storage_limit()),
             #[cfg(test)]
             gate: Arc::default(),

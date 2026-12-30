@@ -742,8 +742,8 @@ async fn upload(
     // task that a dropped request cannot cancel half way.
     let task = tokio::spawn(gesso_db::audit::carried(async move {
         let done = commit_upload(state.clone(), meta, stored, user, ip).await?;
-        if done.1 && is_awaited(&state, &[&done.0.id]).await {
-            crate::publish::owe(&state).pay().await;
+        if done.1 {
+            look_later(&state, done.0.id.clone());
         }
         Ok::<_, ApiError>(done)
     }));
@@ -754,6 +754,66 @@ async fn upload(
         StatusCode::OK
     };
     Ok((status, Json(Item::from(&row))).into_response())
+}
+
+/// How long the first of several files waits for the others before a look. The editor
+/// sends a folder one file after the other.
+const GATHER: Duration = Duration::from_millis(if cfg!(test) { 1 } else { 500 });
+
+/// Files that came into the library and that nobody has looked for on live pages.
+#[derive(Default)]
+pub(crate) struct Arrived {
+    ids: std::sync::Mutex<Vec<String>>,
+    /// Held during a look and the publish that follows from it. Whoever waits for
+    /// it mostly finds nothing left to do.
+    pub(crate) turn: tokio::sync::Mutex<()>,
+}
+
+impl Arrived {
+    fn ids(&self) -> std::sync::MutexGuard<'_, Vec<String>> {
+        self.ids.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Wait until every file was looked for, and is on the pages that wait for it.
+    #[cfg(test)]
+    pub(crate) async fn settled(&self) {
+        loop {
+            let turn = self.turn.lock().await;
+            if self.ids().is_empty() {
+                return;
+            }
+            drop(turn);
+            tokio::task::yield_now().await;
+        }
+    }
+}
+
+/// See whether live pages wait for this file ([`is_awaited`]), and publish them if
+/// so, while nobody waits for the answer. Its row has to be stored. A look reads
+/// every text that is online, so files that arrive during one share the next.
+///
+/// This is noted nowhere: a server that stops before it compares the whole site
+/// with the library when it starts again.
+pub(crate) fn look_later(state: &AppState, id: String) {
+    state.media.arrived.ids().push(id);
+    let state = state.clone();
+    tokio::spawn(async move {
+        let arrived = &state.media.arrived;
+        // Also during the publish: what arrives meanwhile shares the next one too.
+        let _turn = arrived.turn.lock().await;
+        if arrived.ids().is_empty() {
+            return;
+        }
+        tokio::select! {
+            () = tokio::time::sleep(GATHER) => {}
+            () = state.leaving.going() => return,
+        }
+        let new = std::mem::take(&mut *arrived.ids());
+        let new: Vec<&str> = new.iter().map(String::as_str).collect();
+        if is_awaited(&state, &new).await {
+            crate::publish::owe(&state).pay().await;
+        }
+    });
 }
 
 /// Whether live pages show one of these new files. One that was deleted while
