@@ -118,7 +118,8 @@ export function Seo({ siteId, writer }: { siteId: string; writer: boolean }) {
       (next) => {
         setReview(next);
         setMany(next.count > next.pages.length);
-        choose(next.page);
+        // Somebody may have picked another page meanwhile.
+        choose((now) => ((now?.id ?? '') === id ? next.page : now));
       },
       () => {
         if (!controller.signal.aborted) setListError(true);

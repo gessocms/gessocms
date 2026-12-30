@@ -7,9 +7,11 @@ import { Seo } from './Seo';
 vi.mock('./Metadata', () => ({ Metadata: ({ onSaved }: { onSaved: () => void }) => <button class="saved" onClick={onSaved} /> }));
 
 const host = document.body.appendChild(document.createElement('div'));
-afterEach(() => { render(null, host); vi.unstubAllGlobals(); });
+afterEach(() => { render(null, host); vi.unstubAllGlobals(); held = undefined; });
 
 const page = (n: number) => ({ id: `p${n}`, slug: `page-${n}`, title: n === 7 ? '' : `Page ${n}`, double: n === 8 });
+/** Reviews wait for this. */
+let held: Promise<void> | undefined;
 /** The server for a site with so many pages, of which the seventh has no title. */
 function serve(count: number) {
   const asked: string[] = [];
@@ -20,6 +22,7 @@ function serve(count: number) {
     const query = new URL(url, 'http://x').searchParams, q = query.get('q')?.toLowerCase();
     if (q === 'broken') return new Response('', { status: 503 });
     if (q) return Response.json({ pages: all.filter(({ title }) => title.toLowerCase().includes(q)).slice(0, 50), more: q === 'page' });
+    await held;
     const mend = all.slice(7, 9);
     return Response.json({ count, pages: count > 200 ? [] : all, mend, mend_count: count > 200 ? 300 : mend.length, page: all.find(({ id }) => id === query.get('page')) ?? null });
   });
@@ -76,4 +79,32 @@ it('searches the pages of a large site instead of loading them', async () => {
   await vi.waitFor(() => expect(host.querySelector('[role=status]')!.textContent).toBe('Nothing matches “zebra”.'));
   await type('broken');
   await vi.waitFor(() => expect(host.querySelector('[role=alert]')).not.toBeNull());
+});
+
+it('keeps the page that somebody picks while the pages are checked again', async () => {
+  const asked = serve(2003);
+  const pick = async (n: number) => {
+    await act(() => {
+      const input = host.querySelector<HTMLInputElement>('input[type=search]')!;
+      input.value = `page ${n}`;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await vi.waitFor(() => expect(button(`Page ${n} · /page-${n}`)).toBeTruthy());
+    await act(() => button(`Page ${n} · /page-${n}`)!.click());
+  };
+  const chosen = () => host.querySelector('.seo-panel > strong')?.textContent;
+  await open();
+  await vi.waitFor(() => expect(button('Untitled · /page-7')).toBeTruthy());
+  await pick(1998);
+  await vi.waitFor(() => expect(host.querySelectorAll('.seo-checks li')).toHaveLength(5));
+  let answer = () => {};
+  held = new Promise((done) => (answer = done));
+  await act(() => button('Recheck page')!.click());
+  expect(asked.at(-1)).toBe('review=true&page=p1998');
+  await pick(1999);
+  expect(chosen()).toBe('Page 1999 · /page-1999');
+  answer();
+  await vi.waitFor(() => expect(button('Recheck page')!.disabled).toBe(false));
+  await vi.waitFor(() => expect(host.querySelectorAll('.seo-checks li')).toHaveLength(5));
+  expect(chosen()).toBe('Page 1999 · /page-1999');
 });
