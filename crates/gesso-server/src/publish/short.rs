@@ -384,14 +384,6 @@ impl Short {
         let Some(lost) = self.lost(way, &site).await? else {
             return no("a film or a document comes or goes");
         };
-        if self.addresses {
-            let Some(moved) = self.compare(way, &site, &gone, &looks).await? else {
-                return no("two old addresses are the same");
-            };
-            let other: Vec<&String> = moved.other.keys().collect();
-            paths.extend(self.store.linking(&other, MOST_PAGES + 1).await?);
-            self.moved = Some(moved);
-        }
 
         // The pages that show them, and those with a list that has others now.
         paths.extend(self.store.showing(&ids, MOST_PAGES).await?);
@@ -404,6 +396,18 @@ impl Short {
         // Before those that go are left out: of too many the store names only some.
         if paths.len() > MOST_PAGES {
             return no("many pages can be different");
+        }
+        // All old addresses are read for this, so it comes after what is quick to say no.
+        if self.addresses {
+            let Some(moved) = self.compare(way, &site, &gone, &looks).await? else {
+                return no("two old addresses are the same");
+            };
+            let other: Vec<&String> = moved.other.keys().collect();
+            paths.extend(self.store.linking(&other, MOST_PAGES + 1).await?);
+            if paths.len() > MOST_PAGES {
+                return no("many pages have a link to an old address");
+            }
+            self.moved = Some(moved);
         }
         paths.retain(|path| !gone.contains(path));
         let paths: Vec<&String> = paths.iter().collect();

@@ -1,12 +1,12 @@
 //! Publishes of a few changes one after the other, as in a running server: each
 //! looks at a part of the site only, and leaves what a build from nothing makes.
 
-use super::any_order::{small_copy, Lab};
+use super::any_order::{field, small_copy, Lab};
 use super::items::{list, node, page_of, Blog};
 use super::*;
 use crate::publish::build::publish_in_steps;
 use crate::publish::steps::Steps;
-use gesso_core::content::Item;
+use gesso_core::content::{FieldType, Item};
 use serde_json::Value;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use sqlx::{ConnectOptions, Connection};
@@ -609,15 +609,21 @@ async fn a_link_on_very_many_pages_is_looked_at_on_all_of_them() {
     let plain = "UPDATE sites SET settings_json = '{\"base_url\":\"https://acme.test\"}'
          WHERE id = ?";
     blog.env.sql(plain, &site).await;
-    let link = json!({ "id": "l", "kind": "text", "props": {
-        "rich": true, "text": "<p><a href=\"/before\">There</a></p>" } });
     let people = blog.people.clone();
-    blog.template(&people, page_of(&[link])).await;
+    let about = field(&people.id, "about", FieldType::RichText, json!({}));
+    let about = gesso_db::collections::create_field(&blog.env.pool, about);
+    about.await.unwrap();
+    let about = json!({ "collection": "people", "field": "about" });
+    let person = page_of(&[node("a", "rich-text", about)]);
+    blog.template(&people, person).await;
+    let about = json!("<p><a href=\"/before\">There</a></p>");
     for n in 0..162 {
         let name = format!("name-{n}");
-        blog.add(&people, &name, json!({ "title": name })).await;
+        let data = json!({ "title": name, "about": about });
+        blog.add(&people, &name, data).await;
     }
     let ann = blog.id(&people, "ann").await;
+    blog.edit(&ann, put("about", about), true).await;
     let to = Target::item(&ann);
     let lead = gesso_db::redirects::add(&blog.env.pool, &site, "before", &to);
     lead.await.unwrap();

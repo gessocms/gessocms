@@ -46,7 +46,7 @@ fn seed() -> u64 {
     given.unwrap_or(0x2026_1230)
 }
 
-fn field(of: &str, key: &str, field_type: FieldType, options: Value) -> Field {
+pub(super) fn field(of: &str, key: &str, field_type: FieldType, options: Value) -> Field {
     Field {
         id: new_id(),
         collection_id: of.into(),
