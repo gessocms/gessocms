@@ -446,6 +446,10 @@ The program for Linux has 38,639,896 bytes, built with `lto = "thin"` because th
 machine had too little memory for the last step of the release. `"fat"` makes it
 smaller.
 
+That is the one for arm64. For x86-64 it is larger: 46.4 MB on 29 December 2026, built on
+GitHub with glibc and `"fat"`. Nobody had measured it before, and what makes the difference has
+not been looked at yet. On Linux the ceiling is 48 MB, in `scripts/footprint-budgets.json`.
+
 ### The editor in a tab
 
 `--browser` with Chromium headless shell 1255 on macOS, 1,000 posts, one run on
