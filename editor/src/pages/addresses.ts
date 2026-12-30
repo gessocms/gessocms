@@ -15,11 +15,21 @@ export function unknownIn(hrefs: string[], known: Addresses): string[] {
   return [...new Set(slugs)];
 }
 
+/** Many long links do not fit in one address: some proxies refuse more than a few thousand characters. */
+const LONGEST = 2000;
+
 export async function loadAddresses(siteId: string, slugs: string[], signal: AbortSignal): Promise<Addresses> {
-  const { live, drafts } = await request<{ live: string[]; drafts: string[] }>(
-    `/sites/${encodeURIComponent(siteId)}/addresses?at=${slugs.join(',')}`,
+  const parts: string[] = [];
+  for (const slug of slugs) {
+    const last = parts.length - 1;
+    if (last >= 0 && parts[last].length + slug.length < LONGEST) parts[last] += ',' + slug;
+    else parts.push(slug);
+  }
+  const found = await Promise.all(parts.map((at) => request<{ live: string[]; drafts: string[] }>(
+    `/sites/${encodeURIComponent(siteId)}/addresses?at=${at}`,
     { signal },
-  );
+  )));
+  const live = found.flatMap((part) => part.live), drafts = found.flatMap((part) => part.drafts);
   return new Map(slugs.map((slug) => [slug, live.includes(slug) ? 'live' : drafts.includes(slug) ? 'draft' : 'nothing']));
 }
 

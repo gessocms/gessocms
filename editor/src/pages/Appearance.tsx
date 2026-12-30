@@ -131,6 +131,7 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
     [View, setView] = useState<typeof import('../look/Look').Look | null>(null),
     [Picker, setPicker] = useState<Picker | null>(null),
     [known, setKnown] = useState<Addresses>(new Map()),
+    [tries, tryAgain] = useState(0),
     [typing, type] = useState(''),
     [notice, say] = useState(''),
     [left, leave] = useState<{ id: string; title: string }[]>([]),
@@ -191,8 +192,12 @@ export function Appearance({ tab, siteId, writer }: { tab: string; siteId: strin
     const c = new AbortController();
     // Without them the links still work. Only the hints are missing.
     loadAddresses(siteId, open.split(','), c.signal).then((found) => setKnown((old) => new Map([...old, ...found])), () => {});
+    // Until they are known: once more when the line is back, or somebody comes back to this screen.
+    const back = () => void (document.hidden || tryAgain((n) => n + 1));
+    document.addEventListener('visibilitychange', back, { signal: c.signal });
+    addEventListener('online', back, { signal: c.signal });
     return () => c.abort();
-  }, [siteId, open]);
+  }, [siteId, open, tries]);
   /** Where a link leads, below its field once somebody is done typing. */
   const destination = (field: string, href: string) => {
     const hint = typing === field ? '' : addressHint(href, known);
