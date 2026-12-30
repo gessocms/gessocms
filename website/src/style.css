@@ -210,7 +210,8 @@ code { font: inherit; }
   .plans > li:first-child { grid-column: 1 / -1; }
 }
 @media (max-width: 53.75em) {
-  footer { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Two beside each other, or one with very large text. */
+  footer { grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); gap: 32px 20px; }
   footer > .name { grid-column: 1 / -1; }
 }
 @media (max-width: 62em) { .sites { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
