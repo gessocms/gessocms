@@ -8,12 +8,13 @@
 //! It is right as long as nothing else can be different, and it looks before it
 //! begins: that settings, design, templates, addresses and collections are those
 //! of the last publish ([`Whole::outside`]), that a changed page has the address
-//! and the title that it had, that nobody touched the folder, and
-//! that no old address comes or goes with a page. A list is asked again when a
-//! change can matter to it. A file of the library with another alt text or name is
-//! a change of the items and pages that show it. Whatever is not certain is left to
-//! the build of everything, which finds the same. Nothing is written before that is
-//! decided.
+//! and the title that it had, and that nobody touched the folder. A list is asked
+//! again when a change can matter to it. A file of the library with another alt text
+//! or name is a change of the items and pages that show it. When an item comes, goes
+//! or moves and an old address has to do with that, all old addresses are read and
+//! compared with those of the last publish, and the pages with a link to one that
+//! leads elsewhere now are looked at. Whatever is not certain is left to the build of
+//! everything, which finds the same. Nothing is written before that is decided.
 
 use super::build::{Asked, BuildId, Cache, Other, PageEntry, Whole};
 use super::nearby::Nearby;
@@ -62,6 +63,19 @@ pub(super) struct Short {
     edited: BTreeSet<String>,
     /// Paths of pages with a file on them that is described in another way.
     described: Vec<String>,
+    /// Old addresses can lead elsewhere now, or be in the way of a page.
+    addresses: bool,
+    /// Where they lead then.
+    moved: Option<Moved>,
+}
+
+/// The old addresses of the site, when they are not those of the last publish.
+struct Moved {
+    now: redirects::Map,
+    /// Those that lead elsewhere now, or nowhere.
+    other: BTreeMap<String, Option<String>>,
+    /// Files that can stand in for the ones from before.
+    before: HashSet<String>,
 }
 
 /// Where and how to publish.
@@ -91,6 +105,8 @@ struct Plan {
     gone: Vec<String>,
     /// The files around the pages, as they are now.
     around: Vec<Other>,
+    /// Names of copies of the library that nothing shows any more.
+    lost: Vec<String>,
 }
 
 /// How a change of an item can matter to a list.
@@ -121,6 +137,11 @@ struct Look {
     is_item: bool,
 }
 
+/// [`Site::read`]. A site is large, so it stays on the heap.
+async fn more(site: Box<Site>, missing: Gaps) -> Result<Box<Site>, PublishError> {
+    Ok(Box::new(Box::pin(site.read(missing)).await?))
+}
+
 fn no<T>(why: &'static str) -> Result<Option<T>, PublishError> {
     tracing::debug!(why, "looking at the whole site");
     Ok(None)
@@ -146,6 +167,8 @@ impl Short {
             changed: BTreeMap::new(),
             edited: BTreeSet::new(),
             described: Vec::new(),
+            addresses: false,
+            moved: None,
         };
         // The file follows from the site, so a damaged one is not an error.
         match short.read(root, pool).await {
@@ -182,6 +205,7 @@ impl Short {
                 "page" => drop(self.edited.insert(change.id)),
                 "file" => drop(described.insert(change.id)),
                 "copies" => drop(copies.insert(change.id)),
+                "address" => self.addresses = true,
                 _ => return Ok(false),
             }
         }
@@ -245,7 +269,7 @@ impl Short {
         &mut self,
         way: &Way<'_>,
         templates: &[(String, Row)],
-    ) -> Result<Option<(Site, Arc<Vec<Row>>, Plan)>, PublishError> {
+    ) -> Result<Option<(Box<Site>, Arc<Vec<Row>>, Plan)>, PublishError> {
         let Some((mut rows, mut paths)) = self.edits(way).await? else {
             return no("a page is new, or has another address, title or kind of block");
         };
@@ -265,7 +289,7 @@ impl Short {
             instead: Instead::default(),
         };
         let site = Site::load(way.pool, way.found.clone(), &rows, templates, ask);
-        let mut site = Box::pin(site).await?;
+        let mut site = Box::new(Box::pin(site).await?);
         let titles = self.store.titles(&site.above_all()).await?;
         site.titles.extend(titles);
         if !site.is_alone() || !site.is_plain() || site.outside() != self.whole.outside {
@@ -282,7 +306,7 @@ impl Short {
             items: changed.clone(),
             ..Gaps::default()
         };
-        let mut site = site.read(missing).await?;
+        let mut site = more(site, missing).await?;
 
         // Where the changed items are and were.
         let ids: Vec<&String> = changed.iter().collect();
@@ -295,36 +319,28 @@ impl Short {
             let collection = now.as_ref().map(|now| &now.shape.collection);
             let new = collection.and_then(|own| own.path_of(&now.as_ref()?.item.slug));
             let old = own.iter().find(|page| page.owner == *id && page.nr == 1);
-            match (old, &new) {
-                (Some(old), Some(new)) if old.first == *new => {
-                    let look = looks.entry(new.clone()).or_default();
+            let stays = old.is_some_and(|old| Some(&old.first) == new.as_ref());
+            if let Some(old) = old.filter(|_| !stays) {
+                self.addresses = self.addresses
+                    || self.store.is_led_to(&[&old.first]).await?
+                    || behind(way, id, &old.first).await?;
+                let pages = own.iter().filter(|page| page.owner == *id);
+                gone.extend(pages.map(|page| page_path(&page.first, page.nr)));
+            }
+            if let Some(new) = &new {
+                let look = looks.entry(new.clone()).or_default();
+                look.owner.clone_from(id);
+                look.is_item = true;
+                if stays {
                     let pages = own.iter().filter(|page| page.first == *new);
                     look.numbers.extend(pages.map(|page| page.nr));
-                    look.owner.clone_from(id);
-                    look.is_item = true;
-                }
-                (Some(_), Some(_)) => return no("an item has another address"),
-                (Some(old), None) => {
-                    if self.store.is_led_to(&[&old.first]).await?
-                        || behind(way, id, &old.first).await?
-                    {
-                        return no("an old address has to do with a page that goes");
-                    }
-                    let pages = own.iter().filter(|page| page.owner == *id);
-                    gone.extend(pages.map(|page| page_path(&page.first, page.nr)));
-                }
-                (None, Some(new)) => {
-                    if !self.store.there(&[new]).await?.is_empty()
-                        || in_the_way(way, id, new).await?
-                    {
+                } else {
+                    if !self.store.there(&[new]).await?.is_empty() {
                         return no("something else has the address of a new page");
                     }
-                    let look = looks.entry(new.clone()).or_default();
+                    self.addresses = self.addresses || in_the_way(way, id, new).await?;
                     look.numbers.insert(1);
-                    look.owner.clone_from(id);
-                    look.is_item = true;
                 }
-                (None, None) => {}
             }
             let date = now.map(|now| now.item.published_ms);
             let dates: BTreeSet<Option<i64>> = was.iter().copied().chain([date]).collect();
@@ -348,8 +364,16 @@ impl Short {
                 }
             }
         }
-        if self.library_loses(&site).await? {
-            return no("a file of the library is not needed any more");
+        let Some(lost) = self.lost(way, &site).await? else {
+            return no("a film or a document comes or goes");
+        };
+        if self.addresses {
+            let Some(moved) = self.compare(way, &site, &gone, &looks).await? else {
+                return no("two old addresses are the same");
+            };
+            let other: Vec<&String> = moved.other.keys().collect();
+            paths.extend(self.store.linking(&other, MOST_PAGES + 1).await?);
+            self.moved = Some(moved);
         }
 
         // The pages that show them, and those with a list that has others now.
@@ -416,6 +440,7 @@ impl Short {
             before,
             gone: gone.into_iter().collect(),
             around,
+            lost,
         };
         Ok(Some((site, rows, plan)))
     }
@@ -475,29 +500,88 @@ impl Short {
         Ok(there.fetch_one(pool).await?)
     }
 
-    /// Whether a file of the library was on the site only for what is different
-    /// now, or visitors download one that they did not.
-    async fn library_loses(&mut self, site: &Site) -> Result<bool, PublishError> {
+    /// Copies of pictures that were on the site only for what is different now.
+    /// `None` when it is about a film or a document: other files say more of those.
+    async fn lost(
+        &mut self,
+        way: &Way<'_>,
+        site: &Site,
+    ) -> Result<Option<Vec<String>>, PublishError> {
+        if !site.media.downloads_in(&self.whole.downloads) {
+            return Ok(None);
+        }
         let now: HashSet<&String> = (self.changed.keys())
             .filter_map(|id| site.brings.get(id))
             .flatten()
             .collect();
         let ids: Vec<&String> = self.changed.keys().collect();
-        let only = self.store.brought_only_by(&ids).await?;
-        if only.iter().any(|id| !now.contains(id)) {
-            return Ok(true);
+        let mut lost = self.store.brought_only_by(&ids).await?;
+        lost.retain(|id| !now.contains(id));
+        if lost.is_empty() {
+            return Ok(Some(lost));
         }
-        Ok(!site.media.downloads_in(&self.whole.downloads))
+        let placed = self.store.placed(&lost).await?;
+        lost.retain(|id| !placed.contains(id));
+        let pictures = "SELECT count(*) FROM media m
+             WHERE id IN (SELECT value FROM json_each(?)) AND kind = 'image'
+               AND NOT EXISTS (SELECT 1 FROM media_captions WHERE video_id = m.id)";
+        let pictures = sqlx::query_scalar::<_, i64>(pictures)
+            .bind(serde_json::to_string(&lost).map_err(DbError::from)?)
+            .fetch_one(way.pool);
+        let pictures = pictures.await.map_err(DbError::from)?;
+        if usize::try_from(pictures) != Ok(lost.len()) {
+            return Ok(None);
+        }
+        let mut names = self.store.copies_of(&lost).await?;
+        // The design has them too, or a template.
+        let others = site.media.names();
+        names.retain(|name| !others.contains(name.as_str()));
+        Ok(Some(names))
+    }
+
+    /// Read all old addresses, and compare them with those of the last publish.
+    /// `None` when they contradict each other.
+    async fn compare(
+        &mut self,
+        way: &Way<'_>,
+        site: &Site,
+        gone: &BTreeSet<String>,
+        looks: &BTreeMap<String, Look>,
+    ) -> Result<Option<Moved>, PublishError> {
+        let mut live = self.store.addresses().await?;
+        live.retain(|_, path| !gone.contains(path));
+        let now = looks.iter();
+        live.extend(now.map(|(path, look)| (look.owner.clone(), path.clone())));
+        let feeds = site.render.feeds.iter();
+        let feeds = feeds.flat_map(gesso_render::FeedLink::files).collect();
+        let now = match redirects::load(way.pool, &way.found.id, live, feeds).await {
+            Err(PublishError::Redirect(_)) => return Ok(None),
+            now => now?,
+        };
+        let mut was = self.store.all_moved().await?;
+        let before = was.keys();
+        let before = before.filter_map(|from| redirects::page_at(&redirects::source_of(from)?));
+        let before = before.chain([redirects::RULES, redirects::QUERIES].map(str::to_owned));
+        let before = before.collect();
+        let mut other = BTreeMap::new();
+        for (from, to) in &now {
+            let from = from.text();
+            if was.remove(&from).as_ref() != Some(to) {
+                other.insert(from, Some(to.clone()));
+            }
+        }
+        other.extend(was.into_keys().map(|from| (from, None)));
+        Ok(Some(Moved { now, other, before }))
     }
 
     /// Ask the lists again that a change can matter to. Returns those that have
     /// something else now, or `None` when there are too many.
     async fn asked(
         &mut self,
-        mut site: Site,
+        mut site: Box<Site>,
         changed: &BTreeSet<String>,
         places: &HashMap<String, Vec<Date>>,
-    ) -> Result<Option<(Site, Vec<i64>)>, PublishError> {
+    ) -> Result<Option<(Box<Site>, Vec<i64>)>, PublishError> {
         if changed.is_empty() {
             return Ok(Some((site, Vec::new())));
         }
@@ -652,9 +736,9 @@ impl Short {
     /// Those of these questions that have another answer now.
     async fn different(
         &mut self,
-        mut site: Site,
+        mut site: Box<Site>,
         all: Vec<(ListRead, Known)>,
-    ) -> Result<(Site, Vec<i64>), PublishError> {
+    ) -> Result<(Box<Site>, Vec<i64>), PublishError> {
         if all.is_empty() {
             return Ok((site, Vec::new()));
         }
@@ -691,9 +775,9 @@ impl Short {
     /// Do `work` until nothing is missing for it.
     async fn settled<T: Send + 'static>(
         &mut self,
-        mut site: Site,
+        mut site: Box<Site>,
         work: impl Fn(&Site, &Resolvers<'_>) -> Result<T, PublishError> + Send + Sync + 'static,
-    ) -> Result<(Site, T), PublishError> {
+    ) -> Result<(Box<Site>, T), PublishError> {
         let work = Arc::new(work);
         loop {
             let work = work.clone();
@@ -729,17 +813,40 @@ impl Short {
                 }
             }
             if !gaps.items.is_empty() || !gaps.lists.is_empty() {
-                site = site.read(gaps).await?;
+                site = more(site, gaps).await?;
             }
         }
     }
 
-    /// Where these links lead, as the last publish had it. No old address came or
-    /// went since.
+    /// Whether an old address has its file where a further page of a list comes or
+    /// goes. Nobody claims those addresses, so an import can have brought one.
+    async fn numbered_meet_old(
+        &mut self,
+        now: &Now,
+        gone: &[String],
+        before: &HashSet<String>,
+    ) -> Result<bool, PublishError> {
+        let new = now.cache.pages.iter();
+        let new = new.filter(|(path, page)| {
+            let own = page.beside.as_ref();
+            own.is_some_and(|own| own.nr > 1) && !before.contains(*path)
+        });
+        let paths = new.map(|(path, _)| path).chain(gone);
+        let sources = paths.flat_map(|path| [path.clone(), page_file(path)]);
+        let sources: Vec<String> = sources.collect();
+        Ok(!self.store.moved(&sources).await?.is_empty())
+    }
+
+    /// Where these links lead: as the last publish had it, or when an old address
+    /// came or went since, as it is now.
     async fn led(
         &mut self,
         links: &BTreeSet<String>,
     ) -> Result<Vec<(String, Option<String>)>, PublishError> {
+        if let Some(moved) = &self.moved {
+            let to = |link: &String| moved.now.get(&Address::parse(link).ok()?).cloned();
+            return Ok(links.iter().map(|link| (link.clone(), to(link))).collect());
+        }
         let source = |link: &String| Address::parse(link).ok().map(|source| source.text());
         let sources: Vec<String> = links.iter().filter_map(source).collect();
         let moved = self.store.moved(&sources).await?;
@@ -751,11 +858,11 @@ impl Short {
     /// files. `None` when one of the pages is of nothing.
     async fn fill(
         &mut self,
-        mut site: Site,
+        mut site: Box<Site>,
         looks: &Arc<BTreeMap<String, Look>>,
         rows: &Arc<Vec<Row>>,
         before: &Arc<HashMap<String, PageEntry>>,
-    ) -> Result<Option<(Site, Vec<Other>)>, PublishError> {
+    ) -> Result<Option<(Box<Site>, Vec<Other>)>, PublishError> {
         for link in site.render.feeds.clone() {
             let own = |s: &&Shape| s.collection.route.as_ref() == Some(&link.route);
             let Some(id) = site
@@ -780,12 +887,11 @@ impl Short {
                 let dates = glance::dates(&mut conn, &id, Version::Live, None, stretch).await?;
                 drop(conn);
                 let items: BTreeSet<String> = dates.into_iter().map(|date| date.id).collect();
-                site = site
-                    .read(Gaps {
-                        items: items.clone(),
-                        ..Gaps::default()
-                    })
-                    .await?;
+                let gaps = Gaps {
+                    items: items.clone(),
+                    ..Gaps::default()
+                };
+                site = more(site, gaps).await?;
                 let ids = items.iter().map(String::as_str).collect();
                 if items.len() < newest || site.fed(&link.route, &ids) >= FEED_ENTRIES {
                     break;
@@ -852,9 +958,11 @@ impl Short {
         let mut names: Vec<String> = self.whole.named.clone();
         names.push(SITEMAP.to_owned());
         names.extend(others.iter().map(|other| other.rel.clone()));
-        let media: Vec<&str> = site.media.names().into_iter().collect();
+        let mut media: Vec<&str> = site.media.names().into_iter().collect();
+        media.extend(plan.lost.iter().map(String::as_str));
         let pages = plan.before.keys().map(|path| page_file(path));
-        let copies: Vec<String> = (pages.chain(names.iter().cloned()))
+        let lost = plan.lost.iter().map(|name| format!("media/{name}"));
+        let copies: Vec<String> = (pages.chain(names.iter().cloned()).chain(lost.clone()))
             .flat_map(|rel| precompress::names(&rel).collect::<Vec<_>>())
             .collect();
         let cache = Cache {
@@ -867,7 +975,8 @@ impl Short {
             part: true,
             ..Cache::default()
         };
-        let old = cache.sum();
+        let mut old = cache.sum();
+        let before: HashSet<String> = cache.pages.keys().cloned().collect();
         let nothing = Survey::default();
         let known = build.sources.iter().map(|source| {
             let look = &plan.looks[&source.path];
@@ -949,6 +1058,18 @@ impl Short {
         if named != self.whole.named {
             return no("a file comes or goes with a page");
         }
+        let mut leavers = Vec::new();
+        if let Some(moved) = &self.moved {
+            let Some((more, gone)) =
+                wait.block_on(stand_ins(&mut self.store, moved, &is_gone, now, &mut old))?
+            else {
+                return no("a page has the name of an old address, but for its capitals");
+            };
+            others.extend(more);
+            leavers = gone;
+        } else if wait.block_on(self.numbered_meet_old(now, &gone, &before))? {
+            return no("a list has a page more or less where an old address is");
+        }
         let there: HashSet<String> = now.cache.media.keys().cloned().collect();
         let (media, new) =
             (site.media).place(&now.cache.media, |name| there.contains(name), &now.staging)?;
@@ -974,7 +1095,18 @@ impl Short {
         for path in &gone {
             now.cache.pages.remove(path);
         }
-        build.remove(now, gone.iter().map(|path| page_file(path)).collect())?;
+        // A page can be there instead by now.
+        for rel in &leavers {
+            now.cache.others.remove(rel);
+        }
+        let taken: HashSet<String> = now.cache.pages.keys().map(|path| page_file(path)).collect();
+        leavers.retain(|rel| !taken.contains(rel));
+        for name in &plan.lost {
+            now.cache.media.remove(name);
+        }
+        let mut away: Vec<String> = gone.iter().map(|path| page_file(path)).collect();
+        away.extend(leavers.into_iter().chain(lost));
+        build.remove(now, away)?;
 
         let grown = build.sources.iter().map(|source| {
             let pages = now
@@ -1014,8 +1146,16 @@ impl Short {
         }
         let mut missing: BTreeSet<String> = self.whole.missing.iter().cloned().collect();
         missing.extend(site.media.absent.iter().cloned());
+        let moved = self.moved.take();
         let whole = Whole {
             seen,
+            moved: match &moved {
+                Some(moved) => {
+                    let pairs = moved.now.iter().map(|(from, to)| (from.text(), to));
+                    super::steps::hash_pairs(pairs)
+                }
+                None => self.whole.moved.clone(),
+            },
             missing: missing.into_iter().collect(),
             pages,
             // Not a hash of all of them any more.
@@ -1026,6 +1166,10 @@ impl Short {
             let ids: Vec<&String> = self.changed.keys().collect();
             self.store.write_brings(&site.brings, &ids).await?;
             self.store.write_files(&now.cache).await?;
+            self.store.drop_copies(&plan.lost).await?;
+            if let Some(moved) = &moved {
+                self.store.write_moved(&moved.other).await?;
+            }
             self.store.finish(&id, &whole).await
         });
         if let Err(error) = noted {
@@ -1035,6 +1179,60 @@ impl Short {
         let done = report(pages, now.rendered, changed, Vec::new());
         Ok(Some(about.clone().with(done)))
     }
+}
+
+/// The files that stand in for old addresses, as far as they are new or different,
+/// and the names of those that go. What the folder has of both is in `now` then, and
+/// added to `old`. `None` when a disk can take one of them for something else.
+async fn stand_ins(
+    store: &mut Store,
+    moved: &Moved,
+    gone: &HashSet<&String>,
+    now: &mut Now,
+    old: &mut BuildId,
+) -> Result<Option<(Vec<Other>, Vec<String>)>, PublishError> {
+    let mut live = store.paths().await?;
+    live.extend(now.cache.pages.keys().cloned());
+    live.retain(|path| !gone.contains(path));
+    let live = live.iter().map(String::as_str).collect();
+    let there = store.all_others().await?;
+    // A page says where the address leads, and nothing else. Two addresses can have
+    // the same file, and then the other one can have it now.
+    let others = moved.other.keys();
+    let others = others.filter_map(|from| redirects::page_at(&redirects::source_of(from)?));
+    let others: HashSet<String> = others.collect();
+    let files = redirects::files_but(&moved.now, &live, |rel| {
+        there.contains_key(rel) && !others.contains(rel)
+    });
+    let mut names: HashSet<String> = HashSet::new();
+    let mut new = Vec::new();
+    for (rel, text) in files {
+        names.insert(rel.clone());
+        let file = text.map(|text| Other::new(rel, text.into_bytes()));
+        new.extend(file.filter(|file| there.get(&file.rel) != Some(&file.hash)));
+    }
+    let old_ones = moved.before.iter();
+    let away = old_ones.filter(|rel| there.contains_key(*rel) && !names.contains(*rel));
+    let away: Vec<String> = away.cloned().collect();
+    let known: Vec<String> = new.iter().map(|file| file.rel.clone()).collect();
+    let known: Vec<String> = known.into_iter().chain(away.iter().cloned()).collect();
+    let mut moving = known
+        .iter()
+        .filter(|rel| !there.contains_key(*rel) || !names.contains(*rel));
+    if moving.any(|rel| rel.bytes().any(|b| b.is_ascii_uppercase())) {
+        return Ok(None);
+    }
+    let own = Cache {
+        others: Table::stored(store.others(&known).await?),
+        ..Cache::default()
+    };
+    old.join(own.sum());
+    now.cache.others.know(own.others.take());
+    let copies: Vec<String> = (known.iter())
+        .flat_map(|rel| precompress::names(rel).collect::<Vec<_>>())
+        .collect();
+    now.cache.packed.know(store.packed(&copies).await?);
+    Ok(Some((new, away)))
 }
 
 impl Site {

@@ -255,6 +255,13 @@ impl BuildId {
         }
     }
 
+    /// Also the files of `other`.
+    pub(super) fn join(&mut self, other: Self) {
+        for (sum, other) in self.0.iter_mut().zip(other.0) {
+            *sum = sum.wrapping_add(other);
+        }
+    }
+
     /// Put the files of `new` in the place of those of `old`.
     pub(super) fn swap(&mut self, old: Self, new: Self) {
         for ((sum, old), new) in self.0.iter_mut().zip(old.0).zip(new.0) {

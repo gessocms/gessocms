@@ -19,6 +19,9 @@ not part of this file.
   the icon, one in more than 64 items or on more than 160 pages, and any change on a
   site with a search box, several languages or locations. So does the first publish
   after the update.
+- On a large site, publishing takes a third of the work or less when one of the newer posts
+  with an old address goes offline or into the trash, comes back or gets another address.
+  Every post from an import has an old address, and each time Gesso looked at the whole site.
 
 ### Fixed
 

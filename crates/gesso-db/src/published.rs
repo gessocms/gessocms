@@ -952,6 +952,22 @@ pub async fn rows_of(
     Ok(rows)
 }
 
+/// Paths of the published pages of this site that list old addresses, in the order
+/// of [`list_rows`], and those addresses as they are stored.
+pub async fn aliases_by_page(
+    pool: &SqlitePool,
+    site_id: &str,
+) -> Result<Vec<(String, Option<String>)>, DbError> {
+    let sql = "SELECT published_slug, published_seo_json -> '$.gesso_redirects' FROM pages
+         WHERE site_id = ? AND page_kind = 'page' AND published_at IS NOT NULL
+           AND deleted_at IS NULL
+           AND (instr(seo_json, '\"gesso_redirects\"') > 0
+                OR instr(published_seo_json, '\"gesso_redirects\"') > 0)
+         ORDER BY published_slug, id";
+    let all = sqlx::query_as(sql).bind(site_id).fetch_all(pool).await;
+    Ok(all?)
+}
+
 /// The old addresses that published pages of this site list themselves.
 pub async fn own_aliases(pool: &SqlitePool, site_id: &str) -> Result<Vec<String>, DbError> {
     // By the index of migration 0011 and later, which has few pages in it.
