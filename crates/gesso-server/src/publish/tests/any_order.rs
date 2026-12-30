@@ -142,7 +142,7 @@ impl Lab {
             hidden,
             files: files.try_into().unwrap(),
             tags,
-            dice: Dice(0x2026_1229),
+            dice: Dice(0x2026_1230),
             made: posts,
         }
     }
@@ -219,6 +219,12 @@ impl Lab {
         let post = self.any(&posts).await;
         let n = self.made;
         self.made += 1;
+        // Nobody can save a post whose picture is not there.
+        let shown = "d".repeat(64);
+        let is_there = gesso_db::media::get(&pool, &shown).await.unwrap();
+        if is_there.is_none() {
+            return format!("d {}", self.delete_or_add(&shown).await);
+        }
         let day = 1_700_000_000_000 + 86_400_000 * self.dice.roll(POSTS + 9) as i64;
         let dated = "UPDATE items SET first_published_at = ? WHERE id = ?";
         match self.dice.roll(25) {
