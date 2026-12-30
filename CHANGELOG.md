@@ -56,6 +56,11 @@ not part of this file.
   it is an eighth. A search and the tabs gain less.
 - The translation of a long page opens without a standstill. A page with hundreds of
   formatted texts used to stop the browser for seconds.
+- Putting an item first in the order by hand, or moving it a few places, no longer
+  keeps everybody else from saving on a large site. With 20,000 posts, all of them
+  got a new number each time. The `position` in the write API and in a takeout still
+  says what comes first, but it is no longer 1, 2, 3 and so on after a move: numbers
+  are left out, and they can be below zero.
 - Page views that come at the same moment are stored together. A site that counts
   its visits takes many more of them at once, and saving waits less beside them.
 

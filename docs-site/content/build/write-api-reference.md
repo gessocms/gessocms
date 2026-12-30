@@ -1565,7 +1565,7 @@ A file of the media library.
 | `createdAt` | integer | When it was made. In milliseconds since 1970. |
 | `data` | object | Its values by the keys of the fields. An empty field is not there. |
 | `id` | string | Id. It never changes. |
-| `position` | integer | Its place in the order that people set by hand. |
+| `position` | integer | Its place in the order that people set by hand: a lower number comes first. Numbers can be left out or below zero. |
 | `problems` (optional) | list of [ValueProblem](#valueproblem) | What has to be put right before it can go online. Not in lists. |
 | `publishedAt` | integer or null | When the version that is online was published. In milliseconds since 1970. |
 | `review` | string or null | `requested`, `approved` or `changes_requested` while a review is open. |

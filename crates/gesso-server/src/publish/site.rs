@@ -1926,7 +1926,7 @@ impl<'a> Hashes<'a> {
 }
 
 /// Without the position: it decides about the order of a list, which counts
-/// by itself, and moving one item renumbers others.
+/// by itself, and moving one item can give others a new one.
 fn item_hash(item: &CollectionItem) -> [u8; 32] {
     let mut h = blake3::Hasher::new();
     let shown = (
