@@ -4,7 +4,8 @@ One thing has one name, as in English. `checks/words.test.mjs` refuses the words
 
 Tone: short, friendly sentences, as somebody at the next desk would say them. "Você", never "tu" and never
 "o usuário". No exclamation marks. "Não foi possível …" for what failed, "Tente de novo." for what to do.
-Where a name of unknown gender is filled in, the sentence does without an article: "Novo: {one}", "… ({noun})".
+Where a name of unknown gender is filled in, the sentence does without an article: "Criar {one}", "… ({noun})".
+A button says what it does, "Criar {one}", and a change says what happened, "Novo: {what}".
 Quotation marks are “ ”.
 
 Not read by a native speaker yet. Whoever has read all of it sets `read: true` in `src/words/languages.ts`.

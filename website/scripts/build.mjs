@@ -3,7 +3,8 @@
 // files of assets/brand. Wrangler runs it before `dev` and `deploy`.
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { wordmark } from '../../assets/brand/mark.mjs';
 import { INK, still } from '../../editor/src/auth/brushShape.ts';
@@ -16,13 +17,19 @@ const out = at('dist/');
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out + 'assets', { recursive: true });
 
-// Styles and scripts carry a hash in their names and can stay in a cache for a year.
+// Scripts carry a hash in their names and can stay in a cache for a year. The styles stand in the page,
+// so that a phone draws it without asking a second time.
 const named = {};
+let style = '';
 const { outputFiles } = await build({
   absWorkingDir: at('.'), entryPoints: ['src/page.ts', 'src/style.css'], bundle: true, minify: true, splitting: true, format: 'esm',
   target: ['chrome123', 'firefox120', 'safari17.5'], external: ['/geist.woff2'], outdir: out + 'assets', entryNames: '[name]-[hash]', chunkNames: '[name]-[hash]', write: false,
 });
 for (const file of outputFiles) {
+  if (file.path.endsWith('.css')) {
+    style = file.text.trim();
+    continue;
+  }
   writeFileSync(file.path, file.contents);
   const name = file.path.slice(out.length);
   named[name.replace(/^assets\/(\w+)-\w+/, '$1')] = name;
@@ -66,7 +73,7 @@ function picture(name, alt, { phone, phoneSizes = '92vw', tablet, sizes, eager, 
 
 const plain = (svg, more) => svg.replace(/\n\s*/g, '').replace('<svg ', `<svg ${more} `);
 const data = {
-  site, speed: read('data/speed.json'), examples: read('data/examples.json'), hash, picture,
+  site, speed: read('data/speed.json'), examples: read('data/examples.json'), hash, style, picture,
   // In the colors of the page around them.
   wordmark: plain(wordmark('currentColor'), 'aria-hidden="true"').replace(/ role="img" aria-label="[^"]*"/, '').replace(/<title>.*?<\/title>/, ''),
   brush: plain(still(), '').replaceAll(`stroke="${INK}"`, 'stroke="currentColor"'),
@@ -80,8 +87,36 @@ for (const t of LANGUAGES) {
 writeFileSync(out + 'llms.txt', words(data));
 writeFileSync(out + 'robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${site.url}/sitemap.xml\n`);
 writeFileSync(out + 'sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${LANGUAGES.map(({ path }) => `<url><loc>${site.url}${path}</loc></url>`).join('')}</urlset>\n`);
-cpSync(at('examples'), `${out}examples`, { recursive: true });
 cpSync(at('public'), out, { recursive: true });
+
+// The policy names each style by its hash, so nothing else that stands in a page is obeyed. An example has
+// styles of its own, and a wrong address in it gets the page of this website for that.
+const own = (text) => `'sha256-${createHash('sha256').update(text).digest('base64')}'`;
+const headers = readFileSync(at('public/_headers'), 'utf8');
+const [line, before, after] = /^ *(Content-Security-Policy: .*style-src )'self'(.*)$/m.exec(headers);
+const policy = (styles) => `  ${before}${[...new Set(styles)].map(own).join(' ')}${after}`;
+let rules = headers.replace(line, policy([style]));
+for (const { id } of data.examples) {
+  const styles = [style];
+  for (const file of readdirSync(at(`examples/${id}`), { recursive: true })) {
+    if (file.endsWith('.css')) continue;
+    const to = `${out}examples/${id}/${file}`;
+    if (!file.endsWith('.html')) {
+      cpSync(at(`examples/${id}/${file}`), to, { recursive: true, filter: (path) => !/\.(?:css|html)$/.test(path) });
+      continue;
+    }
+    mkdirSync(dirname(to), { recursive: true });
+    writeFileSync(to, readFileSync(at(`examples/${id}/${file}`), 'utf8').replace(/<link rel="stylesheet" href="\/([^"]+)">/g, (all, path) => {
+      const text = readFileSync(at(path), 'utf8').trim();
+      styles.push(text);
+      return `<style>${text}</style>`;
+    }));
+  }
+  rules += `\n/examples/${id}/*\n  ! Content-Security-Policy\n${policy(styles)}\n`;
+}
+// Cloudflare refuses a longer line.
+for (const one of rules.split('\n')) if (one.length > 2000) throw new Error(`_headers: a line of ${one.length} characters`);
+writeFileSync(out + '_headers', rules);
 // Answers from the first deploy on, and says itself that there is no release. The page prints it once data/site.json names it.
 copyFileSync(at('../install.sh'), out + 'install.sh');
 copyFileSync(at('../assets/brand/icon.svg'), out + 'favicon.svg');

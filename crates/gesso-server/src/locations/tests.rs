@@ -489,6 +489,11 @@ async fn a_change_begins_and_ends_on_the_clock_of_each_shop() {
     chain.put_online().await;
     // The first shop is 25 hours ahead of the second one.
     let zone = gesso_core::zone::Zone::named("Pacific/Kiritimati").unwrap();
+    // A change is looked at once more a second after it began, so its minute has
+    // to be older than that.
+    while gesso_db::now_ms() % 60_000 < 1_500 {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
     let now = zone.local_ms(gesso_db::now_ms());
     let act =
         json!({ "does": "field", "field": "phone", "value": "+1 555 7777", "mode": "replace" });

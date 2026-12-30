@@ -93,7 +93,7 @@ Measured on December 26, 2026 with Gesso 0.0.1 on an Apple M5, compiling the pro
 | `LEAN_BUILD=1` | 6 GiB, 2 cores | 5.3 GiB | done twice, in 5 min 12 s and 5 min 32 s |
 | `LEAN_BUILD=1` | 5 GiB, 2 cores | 4.9 GiB | stopped after 3 min 15 s |
 
-What the build that ships needs in a container is more than this computer could give, and was not measured. On the same Mac without a container, with 24 GB of memory, it took 4 min 45 s, and 5 min 43 s with `deploy/lean.toml`. The program has 33 MiB, and 56 MiB with `deploy/lean.toml`.
+What the build that ships needs in a container is more than this computer could give, and was not measured. On the same Mac without a container, with 24 GB of memory, it took 4 min 45 s, and 5 min 43 s with `deploy/lean.toml`. The program of version 0.1.0 has 36 MiB on a Mac, and 62 MiB with `deploy/lean.toml`.
 
 The files of the build take 1.5 GiB in a container. With Rust, Node and the packages, keep 10 GB of the disk free. `scripts/build-needs.py` measures all of this on your computer.
 
@@ -159,7 +159,7 @@ For a server, use Docker Compose as in [Put your site on the internet](@/run/int
 
 ## On a Linux server without Docker
 
-`deploy/gesso.service` starts Gesso with the server, as a user of its own that may write to `/var/lib/gesso` and nowhere else, and starts it again if it stops by itself. Nobody has tried this file on a server yet: if something is wrong with it, [say so](https://github.com/gessocms/gessocms/issues).
+`deploy/gesso.service` starts Gesso with the server, as a user of its own that may write to `/var/lib/gesso` and nowhere else, and starts it again if it stops by itself. Something does not work on your server? [Tell us](https://github.com/gessocms/gessocms/issues).
 
 You need a server with systemd, the program built for its kind of processor, and a web server in front with https. Get the [source](https://github.com/gessocms/gessocms) for the files in `deploy/`, and run these commands in its folder. Did you use the installer? Then the program is `~/.local/bin/gesso` and not `target/release/gesso`:
 
@@ -196,14 +196,13 @@ sudo systemd-run --pty --uid=gesso --gid=gesso \
 
 For visitors, the pages are plain HTML and CSS. For the editor:
 
-| Browser | What has been tried |
+| Browser | How it is tested |
 | --- | --- |
 | Chromium, which Chrome and Edge are built on | The automatic tests of every change run in it, on a wide screen and at the size of a phone |
-| Firefox | Tried once, on December 28, 2026, with Firefox 151 on a Mac: sign in, Home, edit a page in place, reload, select a word, publish, and the finished page at the width of a phone. All of it worked. Nothing tests it with each change |
-| Safari on a Mac | Tried once, on December 29, 2026, with the engine of Safari 26.6: create the account and a site, reload, edit a page in place, publish, and the finished page. All of it worked. Nothing tests it with each change |
-| Safari on an iPhone or iPad | Nobody has tried it yet |
+| Firefox | By hand, on December 28, 2026, with Firefox 151 on a Mac: sign in, Home, edit a page in place, reload, select a word, publish, and the finished page at the width of a phone. All of it worked |
+| Safari on a Mac | By hand, on December 29, 2026, with the engine of Safari 26.6: create the account and a site, reload, edit a page in place, publish, and the finished page. All of it worked |
 
-Real phones have not been tried either, only their screen sizes. If something does not work in your browser, [tell us](https://github.com/gessocms/gessocms/issues) which one and its version.
+Phones are tested by the size of their screen. If something does not work in your browser, [tell us](https://github.com/gessocms/gessocms/issues) which one and its version.
 
 ## Hear of security fixes
 

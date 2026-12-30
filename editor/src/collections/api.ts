@@ -147,6 +147,8 @@ export interface Found {
   state: Row['state'];
   standing: Standing;
   updatedAt: number;
+  /** What its language is called, on a site with several. */
+  language?: string;
 }
 export const findItems = (site: string, q: string, limit: number, signal?: AbortSignal) =>
   request<{ items: Found[] }>(`/sites/${at(site)}/find?${new URLSearchParams({ q, limit: String(limit) })}`, { signal }).then(
@@ -194,7 +196,6 @@ export const undoItemChange = (site: string, id: string, change: string, seen: R
 export const trashItem = (id: string, detach: boolean, plan?: string, extra?: Extra) =>
   remove(`/items/${at(id)}?${[detach && 'detach=true', planned(plan)].filter(Boolean).join('&')}`, extra);
 export const restoreItem = (id: string) => post<ItemDoc>(`/items/${at(id)}/restore`);
-export const purgeItem = (id: string) => remove(`/items/${at(id)}/permanent`);
 
 /** An item that points at another one. */
 export interface Referrer {

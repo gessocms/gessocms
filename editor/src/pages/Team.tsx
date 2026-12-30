@@ -1,6 +1,6 @@
 import { Button, Dialog, Input, Select } from '../ui/controls';
 import { useEffect, useId, useState } from 'preact/hooks';
-import { csrfFromCookie } from '../auth/webauthn';
+import { csrfFromCookie } from '../api/csrf';
 import { createInvite, fetchStatus, Explained, refusal } from '../auth/api';
 import { roleLabel } from '../auth/roles';
 import { asksWhere, choices, givesOf, loadOwnRoles, loadRoles, usePlaceNames, whereOf, type Gives, type Place, type Roles } from './roleChoice';
