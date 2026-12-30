@@ -1,10 +1,12 @@
 //! Accept loop with header/body timeouts and SIGTERM/SIGINT shutdown.
 
 use super::places::{until_taken, Places, Seat};
+use super::AppState;
 use crate::host::leave::Leaving;
-use axum::body::Body;
+use crate::site::quick;
+use axum::body::{Body, Bytes, HttpBody};
 use axum::extract::connect_info::ConnectInfo;
-use axum::http::Request;
+use axum::http::{Request, Response};
 use axum::Router;
 use hyper::body::Incoming;
 use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
@@ -22,6 +24,42 @@ const MAX_CONNECTIONS: usize = 1024;
 /// A connection that is asked to go before its first request gets this long to send one.
 const GO: Duration = Duration::from_millis(250);
 
+/// What answers the requests: the routes, and before them [`quick`] for the
+/// pages of a site.
+pub(crate) struct Front {
+    routes: Router,
+    pages: Option<AppState>,
+}
+
+impl Front {
+    pub fn with_pages(routes: Router, state: &AppState) -> Self {
+        let pages = Some(state.clone());
+        Self { routes, pages }
+    }
+
+    pub async fn answer<B>(&self, addr: SocketAddr, request: Request<B>) -> Response<Body>
+    where
+        B: HttpBody<Data = Bytes> + Send + 'static,
+        B::Error: Into<axum::BoxError>,
+    {
+        let pages = self.pages.as_ref();
+        if let Some(page) = pages.and_then(|state| quick::answer(state, addr.ip(), &request)) {
+            return page;
+        }
+        let mut request = request.map(Body::new);
+        request.extensions_mut().insert(ConnectInfo(addr));
+        let routes = self.routes.clone();
+        routes.oneshot(request).await.expect("infallible")
+    }
+}
+
+impl From<Router> for Front {
+    fn from(routes: Router) -> Self {
+        let pages = None;
+        Self { routes, pages }
+    }
+}
+
 /// Take the port. Connections queue until [`serve`] accepts them.
 pub async fn listen(addr: SocketAddr) -> Result<TcpListener, crate::startup::Problem> {
     TcpListener::bind(addr)
@@ -33,17 +71,17 @@ pub async fn listen(addr: SocketAddr) -> Result<TcpListener, crate::startup::Pro
 /// first connections are accepted.
 pub async fn serve(
     listener: &TcpListener,
-    router: Router,
+    front: impl Into<Front>,
     leaving: &Arc<Leaving>,
     up: tokio::sync::oneshot::Sender<()>,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    serve_at_most(MAX_CONNECTIONS, listener, router, leaving, up).await
+    serve_at_most(MAX_CONNECTIONS, listener, front.into(), leaving, up).await
 }
 
 async fn serve_at_most(
     connections: usize,
     listener: &TcpListener,
-    router: Router,
+    front: Front,
     leaving: &Arc<Leaving>,
     up: tokio::sync::oneshot::Sender<()>,
 ) -> Result<(), Box<dyn std::error::Error>> {
@@ -55,6 +93,7 @@ async fn serve_at_most(
         .timer(TokioTimer::new())
         .header_read_timeout(HEADER_READ_TIMEOUT);
 
+    let front = Arc::new(front);
     let places = Places::new(connections);
     let mut shutdown = std::pin::pin!(async {
         tokio::select! {
@@ -86,7 +125,7 @@ async fn serve_at_most(
             builder.clone(),
             stream,
             addr,
-            router.clone(),
+            front.clone(),
             seat,
             leaving.clone(),
         ));
@@ -109,13 +148,13 @@ async fn answer(
     builder: Builder<TokioExecutor>,
     stream: TcpStream,
     addr: SocketAddr,
-    app: Router,
+    front: Arc<Front>,
     seat: Arc<Seat>,
     leaving: Arc<Leaving>,
 ) {
     let place = seat.clone();
     let service = hyper::service::service_fn(move |request: Request<Incoming>| {
-        handle(app.clone(), addr, request, place.clone())
+        handle(front.clone(), addr, request, place.clone())
     });
     let connection = builder.serve_connection_with_upgrades(TokioIo::new(stream), service);
     let mut connection = std::pin::pin!(connection);
@@ -143,15 +182,13 @@ async fn accept(listener: &TcpListener) -> std::io::Result<(TcpStream, SocketAdd
 }
 
 async fn handle(
-    app: Router,
+    front: Arc<Front>,
     addr: SocketAddr,
     request: Request<Incoming>,
     seat: Arc<Seat>,
-) -> Result<axum::http::Response<Body>, Infallible> {
+) -> Result<Response<Body>, Infallible> {
     let work = seat.work();
-    let mut request = request.map(Body::new);
-    request.extensions_mut().insert(ConnectInfo(addr));
-    let answer = app.oneshot(request).await.expect("infallible");
+    let answer = front.answer(addr, request).await;
     Ok(answer.map(|body| until_taken(body, work)))
 }
 
@@ -210,7 +247,7 @@ mod tests {
         let (up, ready) = tokio::sync::oneshot::channel();
         let end = leaving.clone();
         tokio::spawn(async move {
-            serve_at_most(connections, &listener, router, &end, up)
+            serve_at_most(connections, &listener, router.into(), &end, up)
                 .await
                 .unwrap();
         });

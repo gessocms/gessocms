@@ -278,7 +278,7 @@ pub async fn check(State(state): State<AppState>, mut req: Request, next: Next) 
     let ip = client_ip(peer, req.headers(), state.trusted_proxy.as_ref());
     if limiter.allow(ip, source) {
         return match verdict {
-            Verdict::SiteOnly => crate::site::fallback(State(state), req).await,
+            Verdict::SiteOnly => crate::site::page_instead(&state, req).await,
             _ => next.run(req).await,
         };
     }
@@ -291,6 +291,23 @@ pub async fn check(State(state): State<AppState>, mut req: Request, next: Next) 
         _ if gate::page(path) => busy_page(true),
         _ => ApiError::rate_limited().into_response(),
     }
+}
+
+/// Counts a visit to a published page as [`check`] does. `false`, and nothing is
+/// counted, when it is something else or the address has used up its share.
+pub(crate) fn visit_counts<B>(
+    state: &AppState,
+    peer: IpAddr,
+    req: &axum::http::Request<B>,
+) -> bool {
+    let (peer, headers) = (peer.to_canonical(), req.headers());
+    if ignored_forwarder(peer, headers, state.trusted_proxy.as_ref()) {
+        warn_ignored_forwarder(peer);
+    }
+    let source = gate::source(headers, &state.origin);
+    let verdict = gate::decide(req.method(), req.uri(), headers, source, &state.origin);
+    let ip = client_ip(peer, headers, state.trusted_proxy.as_ref());
+    verdict == Verdict::Count(Budget::Site) && state.site_limiter.allow(ip, source)
 }
 
 const BUSY: &str = "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Too many requests</title><style>body{font:1rem/1.5 system-ui;margin:0;color:#202124;background:#f6f6f4}main{max-width:32rem;margin:15vh auto;padding:0 1.5rem}a{color:inherit}</style><main><h1>Too many requests</h1><p>This site received more requests from your network than it can answer right now. Wait a few seconds, then ";

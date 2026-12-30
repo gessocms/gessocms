@@ -77,6 +77,10 @@ not part of this file.
   the site had the same picture.
 - A site that counts its visits stores a page view without reading through all
   posts. On a site with many posts, visitors and whoever saves waited for that.
+- A server sends two to three times as many pages a second as before, with half of
+  the processor time for each. With few visitors nobody notices: a page was
+  already there in about a millisecond. On more than two cores, more threads
+  (`TOKIO_WORKER_THREADS`) help now.
 
 ## [0.1.0] - 2026-12-29
 
