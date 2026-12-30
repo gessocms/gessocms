@@ -13,9 +13,18 @@ not part of this file.
 ### Changed
 
 - After somebody changed the description or the name of a file in the library, the
-  next publish of a post no longer looks at the whole site. A new description of a
-  picture reaches the pages that show it as fast as a corrected post. The first
-  publish after the update still looks at every page once.
+  next publish of a post is as fast as any other, and a new description of a picture
+  is online sooner. On a large site both waited for a look at every page. Some
+  changes still do: a picture in the header, the footer or a template, the logo or
+  the icon, one in more than 64 items or on more than 160 pages, and any change on a
+  site with a search box, several languages or locations. So does the first publish
+  after the update.
+
+### Fixed
+
+- A picture in rich text whose address names a small copy, such as from pasted HTML,
+  always comes with all its sizes. Before, that depended on whether something else on
+  the site had the same picture.
 
 ## [0.1.0] - 2026-12-29
 

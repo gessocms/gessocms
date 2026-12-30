@@ -26,7 +26,7 @@ impl Dice {
 }
 
 /// A blog, and a collection whose entries no page shows. They have pictures. One
-/// page has a film and a document on it.
+/// page has a film and a document on it, and pictures in every way.
 pub(super) struct Lab {
     pub blog: Blog,
     pub hidden: Collection,
@@ -47,6 +47,16 @@ fn field(of: &str, key: &str, field_type: FieldType, options: Value) -> Field {
         options: serde_json::from_value(options).unwrap(),
         ..Field::default()
     }
+}
+
+/// Rich text with the address of a small copy of a picture that no post has, but
+/// perhaps an entry that no page shows. An app can write that.
+pub(super) fn small_copy(words: &str) -> Value {
+    let html = format!(
+        "<p>{words}</p><img src=\"/media/{}-480.jpg\">",
+        "e".repeat(64)
+    );
+    json!({ "id": "small", "kind": "text", "props": { "rich": true, "text": html } })
 }
 
 /// `field` of an entry is the one around the list.
@@ -123,11 +133,14 @@ impl Lab {
         let sort = json!([{ "field": "$title", "dir": "asc" }]);
         // The entries of the other collection are read for it, and shown nowhere.
         let none = json!([{ "field": "$title", "op": "eq", "value": "nobody" }]);
+        let b = "b".repeat(64);
         let archive = page_of(&[
             list("old", "articles", json!({ "limit": 4, "sort": sort })),
             list("none", "hidden", json!({ "limit": 2, "filter": none })),
             json!({ "id": "doc", "kind": "link", "text": "Menu", "props": { "href": files[0] } }),
             json!({ "id": "film", "kind": "video", "props": { "src": files[1] } }),
+            json!({ "id": "b", "kind": "image", "props": { "src": format!("/media/{b}.jpg") } }),
+            small_copy("A small copy"),
         ]);
         let archive = fixture::page(&blog.env.pool, &site, "archive", "Archive", archive).await;
         published::publish_page(&blog.env.pool, &archive)
@@ -298,7 +311,12 @@ impl Lab {
                 format!("another name in {}", which.slug)
             }
             17 => {
-                let cover = self.picture();
+                let small = "e".repeat(64);
+                let is_there = gesso_db::media::get(&pool, &small).await.unwrap();
+                let cover = match is_there.is_some() && self.dice.roll(2) == 0 {
+                    true => json!(small),
+                    false => self.picture(),
+                };
                 let entry = json!({ "title": format!("Entry {n}"), "cover": cover });
                 self.blog.add(&hidden, &format!("entry-{n}"), entry).await;
                 "an entry that no page shows".into()

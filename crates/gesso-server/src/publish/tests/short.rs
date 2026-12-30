@@ -1,7 +1,7 @@
 //! Publishes of a few changes one after the other, as in a running server: each
 //! looks at a part of the site only, and leaves what a build from nothing makes.
 
-use super::any_order::Lab;
+use super::any_order::{small_copy, Lab};
 use super::items::{list, node, page_of, Blog};
 use super::*;
 use crate::publish::build::publish_in_steps;
@@ -413,9 +413,9 @@ async fn a_file_with_another_alt_text_or_name_is_a_small_publish() {
     }
     let mut lab = Lab::new(6).await;
     let [doc, film, words] = lab.files.clone();
-    let [a, c, e] = ["a", "c", "e"].map(|one| one.repeat(64));
+    let [a, c, d] = ["a", "c", "d"].map(|one| one.repeat(64));
 
-    lab.describe(&e, "On no page").await;
+    lab.describe(&d, "On no page").await;
     assert_eq!(small(&mut lab, "a file that nobody shows").await, 0);
     lab.describe(&a, "A garden").await;
     assert!(small(&mut lab, "a picture on pages and in posts").await >= 4);
@@ -434,7 +434,7 @@ async fn a_file_with_another_alt_text_or_name_is_a_small_publish() {
     small(&mut lab, "the name of a picture").await;
     lab.call(&film, "tour.mp4").await;
     small(&mut lab, "the name of a film").await;
-    lab.delete_or_add(&e).await;
+    lab.delete_or_add(&d).await;
     small(&mut lab, "a file that nobody showed is deleted").await;
 
     // Visitors get it under that name, which is in a file for the whole site.
@@ -455,6 +455,38 @@ async fn a_file_with_another_alt_text_or_name_is_a_small_publish() {
     whole(&mut lab, "and is back").await;
     let other = lab.blog.id(&lab.blog.posts, "post-1").await;
     assert!(is_small(&mut lab, &other, "after all of it").await);
+}
+
+/// Rich text shows all sizes of a picture, also when it names a small one, and no
+/// matter whether only that page is made or all of them.
+#[tokio::test]
+async fn a_small_copy_in_a_text_keeps_the_other_sizes() {
+    let mut lab = Lab::new(6).await;
+    let small = "e".repeat(64);
+    let sizes = format!("srcset=\"/media/{small}-480.jpg 480w");
+    // Something that a small publish does not read has the same picture.
+    let entry = json!({ "title": "Entry", "cover": small });
+    lab.blog.add(&lab.hidden, "entry", entry).await;
+    lab.check("an entry with the picture").await;
+    assert!(lab.blog.read("archive/index.html").contains(&sizes));
+    let before = lab.blog.env.short;
+    for file in ["b".repeat(64), small] {
+        lab.describe(&file, "Another one").await;
+        lab.check(&file).await;
+        let html = lab.blog.read("archive/index.html");
+        assert!(html.contains(&sizes), "{file}: {html}");
+    }
+    assert_eq!(lab.blog.env.short, before + 2);
+
+    let about = lab.blog.env.f.about_id.clone();
+    for words in ["One", "Two"] {
+        let before = lab.blog.env.short;
+        lab.blog.design(&about, page_of(&[small_copy(words)])).await;
+        lab.check(words).await;
+        assert_eq!(lab.blog.env.short > before, words == "Two", "{words}");
+        let html = lab.blog.read("about/index.html");
+        assert!(html.contains(&sizes), "{words}: {html}");
+    }
 }
 
 /// The store of the version before does not say which file is on which page.
