@@ -588,6 +588,7 @@ async fn a_changed_live_folder_or_lost_cache_is_repaired() {
     );
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn foreign_files_in_the_live_folder_do_not_survive_or_redirect_writes() {
     let mut env = Env::new().await;
@@ -612,6 +613,7 @@ async fn foreign_files_in_the_live_folder_do_not_survive_or_redirect_writes() {
     }
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn published_images_never_share_storage_with_the_library() {
     use std::os::unix::fs::MetadataExt;

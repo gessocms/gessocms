@@ -1661,12 +1661,7 @@ pub async fn list_items(
         list
     } else {
         if query.count {
-            let mut count = QueryBuilder::<Sqlite>::new(
-                "SELECT count(*) FROM items i
-                 WHERE i.published_at IS NOT NULL AND i.collection_id = ",
-            );
-            count.push_bind(collection_id);
-            push_folder(&mut count, "i.published_slug", query.folder);
+            let mut count = count_query(collection_id, query.folder);
             page.total = Some(count.build_query_scalar().fetch_one(&mut *tx).await?);
         }
         build_list_query(collection_id, query)?
@@ -1929,6 +1924,20 @@ fn push_folder(qb: &mut QueryBuilder<Sqlite>, slug: &str, folder: Option<&str>) 
                 .push_bind(format!("{folder}0"));
         }
     }
+}
+
+/// How many live items there are.
+fn count_query(collection_id: &str, folder: Option<&str>) -> QueryBuilder<Sqlite> {
+    let mut count = QueryBuilder::new("SELECT count(*) FROM items i ");
+    // The language is in the address. SQLite would take an index without it,
+    // and read every item.
+    if folder.is_some() {
+        count.push("INDEXED BY items_published_slug_idx ");
+    }
+    count.push("WHERE i.published_at IS NOT NULL AND i.collection_id = ");
+    count.push_bind(collection_id.to_owned());
+    push_folder(&mut count, "i.published_slug", folder);
+    count
 }
 
 /// Live items in an order that an index has.
@@ -2235,6 +2244,70 @@ mod tests {
             ..ItemQuery::default()
         };
         assert!(list_items(&pool, &c.id, &q).await.unwrap().items.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_language_is_counted_without_reading_the_items() {
+        let pool = test_pool().await;
+        let (site, posts) = seed(&pool).await;
+        let notes = Collection {
+            id: new_id(),
+            slug: "notes".into(),
+            ..posts.clone()
+        };
+        let notes = collections::create(&pool, notes).await.unwrap();
+        assert_eq!(notes.site_id, site.id);
+        for (of, slug, status) in [
+            (&posts, "a", ItemStatus::Published),
+            (&posts, "de", ItemStatus::Published),
+            (&posts, "de-luxe", ItemStatus::Published),
+            (&posts, "de/a", ItemStatus::Published),
+            (&posts, "de/b", ItemStatus::Published),
+            (&posts, "pt-br/a", ItemStatus::Published),
+            (&posts, "de/draft", ItemStatus::Draft),
+            (&posts, "draft", ItemStatus::Draft),
+            (&notes, "de/a", ItemStatus::Published),
+            (&notes, "b", ItemStatus::Published),
+        ] {
+            let plain = slug.replace('/', "-in-");
+            item(&pool, &posts, &plain, 1, status).await;
+            let sql =
+                "UPDATE items SET slug = ?1, published_slug = iif(published_at IS NULL, NULL, ?1),
+                           collection_id = ?2 WHERE collection_id = ?3 AND slug = ?4";
+            let placed = sqlx::query(sql).bind(slug).bind(&of.id);
+            let placed = placed.bind(&posts.id).bind(plain);
+            placed.execute(&pool).await.unwrap();
+        }
+        // Only the draft is called something else now.
+        let renamed = "UPDATE items SET slug = 'fr/a' WHERE slug = 'a'";
+        sqlx::query(renamed).execute(&pool).await.unwrap();
+        for (folder, total) in [
+            (None, 6),
+            (Some(""), 3),
+            (Some("de"), 2),
+            (Some("pt-br"), 1),
+            (Some("fr"), 0),
+        ] {
+            let query = ItemQuery {
+                folder,
+                count: true,
+                limit: 50,
+                ..ItemQuery::default()
+            };
+            let page = list_items(&pool, &posts.id, &query).await.unwrap();
+            assert_eq!(page.total, Some(total), "{folder:?}");
+            assert_eq!(page.items.len() as i64, total, "{folder:?}");
+        }
+        for folder in ["", "de"] {
+            let count = count_query(&posts.id, Some(folder));
+            let sql = format!("EXPLAIN QUERY PLAN {}", count.sql().as_str());
+            let plan: Vec<(i64, i64, i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+            let by = "INDEX items_published_slug_idx (collection_id=?";
+            assert!(plan.len() == 1 && plan[0].3.contains(by), "{plan:?}");
+        }
     }
 
     #[tokio::test]

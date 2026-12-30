@@ -303,6 +303,17 @@ fn contents(dir: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
     found
 }
 
+/// Whether somebody changes the published folder. The file of the lock is gone
+/// afterwards, but on Windows it stays, and only the lock itself tells.
+fn publishing(data: &Path) -> bool {
+    let lock = data.join(".public.gesso-lock");
+    let held = match fs::OpenOptions::new().write(true).open(&lock) {
+        Ok(file) if cfg!(windows) => file.try_lock().is_err(),
+        _ => lock.exists(),
+    };
+    held || data.join(".public.gesso-unfinished").exists()
+}
+
 /// A change of every page of a large site is cut off by `kill -9`. Visitors get
 /// whole pages of before or of after, and the next start makes the rest.
 #[tokio::test]
@@ -325,10 +336,9 @@ async fn a_large_change_that_is_killed_is_finished_by_the_next_start() {
     pool.close().await;
     let public = data.join("public");
     let unfinished = data.join(".public.gesso-unfinished");
-    let lock = data.join(".public.gesso-lock");
     let settle = |server: &Server| {
         let started = Instant::now();
-        while [&unfinished, &lock].iter().any(|there| there.exists()) {
+        while publishing(&data) {
             assert!(
                 started.elapsed() < Duration::from_secs(90),
                 "{}",
@@ -1276,8 +1286,7 @@ async fn many_pages_at_once_that_are_cut_off_are_each_whole() {
     let last = format!("/page-{}", count - 1);
     assert_eq!(server.get(&last).0, 200, "{}", server.log());
     let started = Instant::now();
-    while data.join(".public.gesso-unfinished").exists() || data.join(".public.gesso-lock").exists()
-    {
+    while publishing(&data) {
         assert!(started.elapsed() < Duration::from_secs(60));
         std::thread::sleep(Duration::from_millis(5));
     }

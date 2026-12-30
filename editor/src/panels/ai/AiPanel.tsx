@@ -66,10 +66,6 @@ interface Proposal {
   patch: Patch;
 }
 
-function csrf(): string {
-  return csrfFromCookie(document.cookie);
-}
-
 function messageOf(data: unknown, status: number): string {
   if (data && typeof data === 'object' && 'message' in data && typeof data.message === 'string') return data.message;
   return t('panels.ai.AiPanel.the_server_answered', { status });
@@ -78,7 +74,7 @@ function messageOf(data: unknown, status: number): string {
 async function send(path: string, method: string, body?: unknown): Promise<unknown> {
   const res = await fetch(path, {
     method,
-    headers: { 'content-type': 'application/json', 'x-csrf-token': csrf() },
+    headers: { 'content-type': 'application/json', 'x-csrf-token': csrfFromCookie(document.cookie) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data: unknown = await res.json().catch(() => null);

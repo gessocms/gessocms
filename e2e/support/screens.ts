@@ -37,6 +37,27 @@ export const focused = (field: Locator) =>
   // Also in the canvas, whose own window remembers what had the focus.
   field.evaluate((el) => (el.getRootNode() as Document | ShadowRoot).activeElement === el && (window === top || document.hasFocus()));
 
+/** The server says something that a screen cannot draw: the menu goes on to the next one, and a reload brings the first back. */
+export function brokenScreen(browser: Browser, bin: string): Promise<Record<string, unknown>> {
+  return withSite(browser, bin, 'blank', async ({ base, editor }) => {
+    const wrong = (url: URL) => url.pathname.endsWith('/home');
+    await editor.route(wrong, (route) => route.fulfill({ json: { pages: 1 } }));
+    await editor.goto(`${base}/editor/`);
+    const again = button(editor.locator('main'), 'Try again');
+    await again.waitFor();
+    const shown = async () => [await editor.locator('main').count(), await editor.locator('main .g-skeleton').count(), await again.count()];
+    const broken = await shown();
+    await entry(editor, 'Pages').click();
+    await title(editor, 'Pages');
+    await editor.locator('main .g-skeleton').first().waitFor({ state: 'detached' });
+    const next = await shown();
+    await editor.unroute(wrong);
+    await entry(editor, 'Home').click();
+    await editor.locator('.home-columns').waitFor();
+    return { broken, next };
+  });
+}
+
 /** Answers the browser's questions with the next answer in line and keeps what was asked. */
 export function questions(page: Page) {
   const asked: string[] = [];
