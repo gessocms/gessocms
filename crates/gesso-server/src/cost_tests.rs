@@ -220,6 +220,7 @@ async fn one_page_costs_by_what_is_on_it() {
         team("preview", "items"),
         team("checks", "pages"),
         team("checks", "items"),
+        team("bound", "pages"),
     ] {
         let mut cost = Vec::new();
         for (_, app, steps, owner, [page, item]) in [&small, &large] {
@@ -258,6 +259,162 @@ async fn one_page_costs_by_what_is_on_it() {
                 "{what} of {kind}: {} steps became {}",
                 cost[0], cost[1]
             ));
+        }
+    }
+    assert!(slow.is_empty(), "{slow:#?}");
+}
+
+/// The editor asks again with every change that somebody makes to a page.
+#[tokio::test]
+async fn a_canvas_costs_by_what_its_lists_show() {
+    let (small, large) = (blog(150).await, blog(3000).await);
+    let mut slow = Vec::new();
+    let first = json!([{ "field": "$published_at", "dir": "asc" }]);
+    let some = json!([{ "field": "$title", "op": "contains", "value": "7" }]);
+    for (list, values) in [
+        (json!({ "limit": 3 }), json!(null)),
+        (json!({ "limit": 3 }), json!("short")),
+        (json!({ "limit": 3 }), json!("long")),
+        (json!({ "limit": 3, "offset": 4 }), json!(null)),
+        (json!({ "limit": 3, "sort": first }), json!(null)),
+        (json!({ "limit": 3, "filter": some }), json!(null)),
+        (json!({ "limit": 3, "near": true }), json!(null)),
+    ] {
+        let mut cost = Vec::new();
+        for (_, app, steps, owner, [_, item]) in [&small, &large] {
+            let posts: String =
+                sqlx::query_scalar("SELECT id FROM collections WHERE slug = 'posts'")
+                    .fetch_one(&app.pool)
+                    .await
+                    .unwrap();
+            let path = format!("/collections/{posts}/templates");
+            let layout = owner.post(&path, json!({})).await.expect(201).json();
+            let tree = json!({ "id": "r", "kind": "page", "children": [
+                { "id": "l", "kind": "collection-list",
+                  "binding": { "collection": "posts", "list": list },
+                  "children": [{ "id": "t", "kind": "text",
+                      "binding": { "collection": "posts", "field": "$title" } }] },
+            ]});
+            let item = values.is_null().then_some(item);
+            let ask = json!({ "tree": tree, "item": item, "values": values });
+            let path = format!("/pages/{}/bound", layout["id"].as_str().unwrap());
+            steps.take();
+            let shown = owner.post(&path, ask).await.expect(200).json();
+            cost.push(steps.take());
+            let rows = shown["nodes"]["l"]["rows"].as_array().unwrap();
+            assert_eq!(rows.len(), 3, "{list}: {shown}");
+        }
+        if cost[1] > cost[0] + cost[0] / 5 + 20 {
+            slow.push(format!("{list}: {} steps became {}", cost[0], cost[1]));
+        }
+    }
+    assert!(slow.is_empty(), "{slow:#?}");
+}
+
+/// Lists that find nothing have to look at every item, but each of them does
+/// not have to do so again.
+#[tokio::test]
+async fn many_lists_on_a_canvas_go_through_a_collection_together() {
+    let (_dir, _, steps, owner, [page, _]) = blog(600).await;
+    let mut cost = Vec::new();
+    for n in [2, 8] {
+        let lists: Vec<_> = (0..n)
+            .map(|n| {
+                let filter = json!([{ "field": "$title", "op": "contains", "value": format!("none {n}") }]);
+                json!({ "id": format!("l{n}"), "kind": "collection-list", "children": [],
+                    "binding": { "collection": "posts", "list": { "limit": 3, "filter": filter } } })
+            })
+            .collect();
+        let tree = json!({ "id": "r", "kind": "page", "children": lists });
+        steps.take();
+        let path = format!("/pages/{page}/bound");
+        let shown = owner.post(&path, json!({ "tree": tree })).await.expect(200);
+        cost.push(steps.take());
+        assert_eq!(shown.json()["nodes"]["l1"]["total"], 0);
+    }
+    assert!(cost[1] < cost[0] + 100, "{cost:?} steps");
+}
+
+#[tokio::test]
+async fn lists_on_a_canvas_do_not_go_through_all_items_twice() {
+    let (_dir, app, steps, owner, [_, item]) = blog(600).await;
+    let posts: String = sqlx::query_scalar("SELECT id FROM collections WHERE slug = 'posts'")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    // All of them point at the item that the layout is shown for.
+    let to = json!({ "collection": "posts" });
+    let about = json!({ "name": "About", "key": "about", "type": "ref", "options": to });
+    let path = format!("/collections/{posts}/fields");
+    owner.post(&path, about).await.expect(201);
+    sqlx::query(
+        "UPDATE items SET data_json = json_set(data_json, '$.about', ?1),
+             published_data_json = json_set(published_data_json, '$.about', ?1)",
+    )
+    .bind(&item)
+    .execute(&app.pool)
+    .await
+    .unwrap();
+    let path = format!("/collections/{posts}/templates");
+    let layout = owner.post(&path, json!({})).await.expect(201).json();
+    let path = format!("/pages/{}/bound", layout["id"].as_str().unwrap());
+    let cost = async |lists: &[serde_json::Value]| {
+        let lists = lists.iter().enumerate().map(|(n, list)| {
+            json!({ "id": format!("l{n}"), "kind": "collection-list", "children": [],
+                "binding": { "collection": "posts", "list": list } })
+        });
+        let tree = json!({ "id": "r", "kind": "page", "children": lists.collect::<Vec<_>>() });
+        steps.take();
+        let ask = json!({ "tree": tree, "item": item });
+        owner.post(&path, ask).await.expect(200);
+        steps.take()
+    };
+    let title = json!([{ "field": "$title", "dir": "asc" }]);
+    // Two that need all items read them once.
+    let all = json!({ "limit": 3, "sort": title });
+    let once = cost(&[all.clone(), all.clone()]).await;
+    let none =
+        |n: usize| json!({ "field": "$title", "op": "contains", "value": format!("none {n}") });
+    let other = json!({ "field": "$slug", "op": "ne", "value": "$current" });
+    let points = json!({ "field": "about", "op": "eq", "value": "$current" });
+    let filtered = |n| json!({ "limit": 3, "filter": [none(n)] });
+    let mut slow = Vec::new();
+    for (what, lists) in [
+        (
+            "ten without the item around them",
+            (0..10)
+                .map(|n| json!({ "limit": 3, "filter": [none(n), other] }))
+                .collect(),
+        ),
+        (
+            "one by title, two with a filter",
+            vec![all, filtered(1), filtered(2)],
+        ),
+        (
+            "next to the item by title, with a filter",
+            vec![json!({ "near": true, "limit": 3, "sort": title, "filter": [none(1)] })],
+        ),
+        (
+            "ten of what points at the item, by title",
+            (0..10)
+                .map(|n| json!({ "limit": 3, "offset": n, "sort": title, "filter": [points] }))
+                .collect(),
+        ),
+        (
+            "ten of what points at the item, with a filter",
+            (0..10)
+                .map(|n| json!({ "limit": 3, "filter": [points, none(n)] }))
+                .collect(),
+        ),
+        (
+            "three with a filter",
+            vec![filtered(1), filtered(2), filtered(3)],
+        ),
+    ] {
+        let cost = cost(&lists).await;
+        // The difference is a few steps for each item, to count them.
+        if cost > 2 * once {
+            slow.push(format!("{what}: {cost} steps, and {once} for all items"));
         }
     }
     assert!(slow.is_empty(), "{slow:#?}");

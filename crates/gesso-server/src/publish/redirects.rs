@@ -14,6 +14,7 @@
 
 use super::out_dir::Stamp;
 use super::PublishError;
+use crate::site::beneath;
 use axum::http::header::{self, HeaderValue};
 use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
@@ -352,8 +353,7 @@ pub(crate) struct RuleCache(Mutex<Option<Read>>);
 
 impl RuleCache {
     fn rules(&self, public_dir: &Path) -> Option<Arc<Rules>> {
-        let files = [RULES, QUERIES].map(|name| public_dir.join(name));
-        let stamps = [Stamp::of(&files[0]), Stamp::of(&files[1])];
+        let stamps = [RULES, QUERIES].map(|name| beneath(public_dir, name, Stamp::of));
         if stamps == [None, None] {
             return None;
         }
@@ -361,7 +361,8 @@ impl RuleCache {
         if let Some((_, rules)) = cached.as_ref().filter(|(s, _)| *s == stamps) {
             return Some(rules.clone());
         }
-        let [rules, queries] = files.map(|file| std::fs::read_to_string(file).unwrap_or_default());
+        let [rules, queries] = [RULES, QUERIES]
+            .map(|name| std::fs::read_to_string(public_dir.join(name)).unwrap_or_default());
         let rules = Arc::new(parse(&rules, &queries));
         *cached = Some((stamps, rules.clone()));
         Some(rules)
@@ -424,6 +425,13 @@ fn is_there(public_dir: &Path, path: &str) -> bool {
             let is_file = std::fs::symlink_metadata(&file).is_ok_and(|file| file.is_file());
             is_file && super::out_dir::is_spelled(public_dir, rel)
         })
+}
+
+/// Whether [`redirect`] could have something for `path` without a query. It has
+/// small letters, needs no decoding, and comes without the outer slashes.
+pub(crate) fn may_lead_away(cache: &RuleCache, public_dir: &Path, path: &str) -> bool {
+    let rules = cache.rules(public_dir);
+    rules.is_some_and(|rules| rules.lower.contains_key(path))
 }
 
 /// The redirect for an old address of the live site: one for exactly this path

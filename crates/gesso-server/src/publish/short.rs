@@ -87,6 +87,15 @@ pub(super) enum Tried {
     Whole,
 }
 
+/// What came of it.
+pub(super) enum Tried {
+    Done(PublishReport),
+    /// Something else was published while this looked. Nothing is written yet.
+    Meanwhile,
+    /// The whole site has to be looked at after all.
+    Whole,
+}
+
 /// Where and how to publish.
 pub(super) struct Way<'a> {
     pub pool: &'a sqlx::SqlitePool,

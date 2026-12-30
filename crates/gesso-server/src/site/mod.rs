@@ -8,11 +8,13 @@
 //! (`.gesso-site.json` for this server, `_headers` for other hosts), and the
 //! fonts and scripts the pages use. Requests only pick what to send.
 
+mod at_once;
 mod build;
 mod fonts;
 mod held;
 mod info;
 mod names;
+pub(crate) mod quick;
 mod serve;
 #[cfg(test)]
 mod tests;
@@ -39,7 +41,28 @@ use std::path::{Component, Path, PathBuf};
 
 /// `true` when a previous publish wrote a homepage into `dir`.
 pub fn has_published_site(dir: &Path) -> bool {
-    is_regular_file(&dir.join("index.html"))
+    beneath(dir, "index.html", is_regular_file)
+}
+
+/// `dir/rel` for `with`. Every visit looks at several files, and this asks for no
+/// memory unless the name is a long one.
+pub(crate) fn beneath<T>(dir: &Path, rel: &str, with: impl FnOnce(&Path) -> T) -> T {
+    let mut room = [0; 384];
+    let whole = dir.to_str().filter(|_| !rel.is_empty()).and_then(|dir| {
+        let parts = [dir, std::path::MAIN_SEPARATOR_STR, rel];
+        let mut end = 0;
+        for part in parts {
+            let to = room.get_mut(end..end + part.len())?;
+            to.copy_from_slice(part.as_bytes());
+            end += part.len();
+        }
+        std::str::from_utf8(&room[..end]).ok()
+    });
+    match whole {
+        Some(whole) => with(Path::new(whole)),
+        None if rel.is_empty() => with(dir),
+        None => with(&dir.join(rel)),
+    }
 }
 
 fn is_regular_file(path: &Path) -> bool {
@@ -56,6 +79,7 @@ pub async fn root(State(state): State<AppState>, req: Request) -> Response {
             return editor;
         }
         if let Some(found) = published_file(&state.public_dir, Path::new("index.html")) {
+            let found = found.led_by(req.uri().path(), &state.public_dir);
             return serve::send(&state, found, req.method(), req.headers(), false).await;
         }
     }
@@ -64,6 +88,17 @@ pub async fn root(State(state): State<AppState>, req: Request) -> Response {
 
 /// Fallback for paths that are not `/editor`, `/api`, `/media`, or `/healthz`.
 pub async fn fallback(State(state): State<AppState>, req: Request) -> Response {
+    page(&state, req, true).await
+}
+
+/// The page of the site at an address that has a route of its own, for those whom
+/// the route has nothing for. Who asks next can be somebody else.
+pub(crate) async fn page_instead(state: &AppState, req: Request) -> Response {
+    page(state, req, false).await
+}
+
+/// `always`: whoever asks for this address gets to this page.
+async fn page(state: &AppState, req: Request, always: bool) -> Response {
     let method = req.method();
     if method != Method::GET && method != Method::HEAD {
         return ApiError::not_found().into_response();
@@ -89,9 +124,13 @@ pub async fn fallback(State(state): State<AppState>, req: Request) -> Response {
         .and_then(|rel| resolve_file(&state.public_dir, &rel));
     if let Some(found) = found {
         state.site_cache.names.heard(req.uri(), req.headers());
-        return serve::send(&state, found, method, req.headers(), false).await;
+        let found = match always {
+            true => found.led_by(path, &state.public_dir),
+            false => found,
+        };
+        return serve::send(state, found, method, req.headers(), false).await;
     }
-    missing(&state, folder.unwrap_or_default(), method, req.headers()).await
+    missing(state, folder.unwrap_or_default(), method, req.headers()).await
 }
 
 /// `?edit` behind any address leads to the sign-in page and from there to that

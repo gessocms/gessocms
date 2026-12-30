@@ -11,29 +11,34 @@ use super::MediaSource;
 use crate::auth::Part;
 use crate::http::wire::{Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, Turn};
+use crate::publish::draft::broken;
 use crate::publish::media::MediaFiles;
+use crate::publish::stock::{linked, pointing, Desk, Library, Stock};
 use axum::extract::{Path, Query, State};
 use axum::routing::get;
 use axum::{Json, Router};
 use gesso_core::content::binding::Source;
 use gesso_core::content::{
-    address, extreme, validate_id, validate_media_id, value, Binding, Collection, Extreme,
+    address, extreme, validate_id, validate_media_id, value, Binding, Collection, Extreme, Field,
     FieldType, Item, Schema, Shape,
 };
 use gesso_core::reach::Reach;
 use gesso_core::zone::Zone;
+use gesso_db::glance::{self, Linked, Stretch, Version, Which};
 use gesso_db::published::{self, PublishedItem};
 use gesso_db::translations::{self, Twins};
 use gesso_db::{bindings, items, parts, DbError};
 use gesso_render::{
     page_links, sanitize_rich_text, At, Bound, CollectionItem, Crumb, Current, Drawing, FileAsset,
-    ImageAsset, PageLinks, RenderNode, RenderNodeKind, RenderPage, Resolver, Special, Tongue, View,
+    Gaps, ImageAsset, PageLinks, Partly, Question, RenderNode, RenderNodeKind, RenderPage,
+    Resolver, Special, Tongue, View,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use sqlx::SqliteConnection;
-use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::sync::{Arc, Mutex};
 
 /// It only reads, also with POST, so whoever may look at drafts may ask.
 pub(crate) fn router() -> Router<AppState> {
@@ -193,8 +198,9 @@ async fn show(
         (None, None) => None,
     };
     let current = template.zip(sample);
-    let shelf = Shelf::fill(&mut conn, &schema, &page.site_id, reach, &[&tree], current).await?;
-    let shelf = shelf.speaking(&mut conn, &page.site_id, &path).await?;
+    let site = (page.site_id.as_str(), &*schema);
+    let shelf = Shelf::fill(&mut conn, site, reach, &[&tree], current, ask.values).await?;
+    let mut shelf = shelf.speaking(&mut conn, &page.site_id, &path).await?;
     drop(conn);
     let around = (page.site_id.as_str(), path.as_str());
     let done = shelf
@@ -251,8 +257,8 @@ pub(super) async fn around(
 ) -> Result<Vec<(Nodes, Drawn)>, ApiError> {
     let schema = published::site_schema(&state.pool, site_id).await?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-    let shelf = Shelf::fill(&mut conn, &schema, site_id, reach, trees, None).await?;
-    let shelf = shelf.speaking(&mut conn, site_id, slug).await?;
+    let shelf = Shelf::fill(&mut conn, (site_id, &schema), reach, trees, None, None).await?;
+    let mut shelf = shelf.speaking(&mut conn, site_id, slug).await?;
     drop(conn);
     let done = shelf.show(state, trees, None, None, (site_id, slug));
     Ok(done.await?.shown)
@@ -326,12 +332,118 @@ async fn find_way(
     Ok(())
 }
 
-/// A collection that is read, and its live items; its drafts while it has none.
-type Stock<'s> = (&'s Shape, Vec<PublishedItem>);
+/// A collection that is read, and those of its live items that are shown; its
+/// drafts while it has none.
+type Read<'s> = (&'s Shape, Vec<PublishedItem>);
+
+/// How often every item of the collection is looked at to answer something.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Looks {
+    Never,
+    /// Once, unless a filter finds enough before.
+    Perhaps,
+    /// Only at those that point at the item around the list.
+    Pointing,
+    Once,
+    Twice,
+}
+
+impl Looks {
+    fn of(shape: &Shape, question: &Question) -> Self {
+        let read = &question.read;
+        let list = &read.list;
+        let sort = match list.sort.is_empty() {
+            true => &shape.collection.settings.sort,
+            false => &list.sort,
+        };
+        // An index has the items by date.
+        let by_date = match sort.as_slice() {
+            [] => true,
+            [key] => key.field == "$published_at",
+            _ => false,
+        };
+        let current = question.current.as_deref();
+        let points = current.is_some() && pointing(&list.filter).is_some();
+        // An index has those too, where nothing else decides.
+        let linked = question.folder.is_none() && linked(shape, list, current).is_some();
+        let filters = !list.filter.is_empty() && !points;
+        match (list.near, by_date) {
+            (true, false) if filters => Self::Twice,
+            (true, true) if !filters => Self::Never,
+            (true, _) => Self::Once,
+            (false, true) if linked => Self::Never,
+            (false, _) if points => Self::Pointing,
+            (false, false) => Self::Once,
+            (false, true) if !filters => Self::Never,
+            (false, true) if read.enough().is_some() => Self::Perhaps,
+            (false, true) => Self::Once,
+        }
+    }
+}
+
+/// How many of the `all` items of a collection a list looks at for sure, when
+/// it is answered by itself.
+async fn load_of(
+    (stock, library): (&Stock, &Library),
+    shape: &Shape,
+    question: &Question,
+    tongue: Option<&Tongue>,
+    all: usize,
+) -> Result<usize, DbError> {
+    match Looks::of(shape, question) {
+        Looks::Never | Looks::Perhaps => return Ok(0),
+        Looks::Pointing => {}
+        Looks::Once => return Ok(all),
+        Looks::Twice => return Ok(2 * all),
+    }
+    let to = question.current.as_deref().unwrap_or_default();
+    let key = pointing(&question.read.list.filter).unwrap_or_default();
+    // SQLite looks for the id in the short values of all, which is quicker.
+    let mut load = all / 8;
+    // In another language they can name it as it is called there.
+    let here = tongue.and_then(|tongue| tongue.twin(to)).unwrap_or(to);
+    let twins = tongue.iter().flat_map(|tongue| tongue.twins.iter());
+    let twins = twins.filter(|(_, same)| *same == here).map(|(id, _)| &**id);
+    for to in twins.chain([here]) {
+        let linked = Linked { key, to };
+        load += stock
+            .live(library, &shape.collection.id, Some(linked))
+            .await?;
+    }
+    Ok(load)
+}
+
+/// While other lists may need all items as well, they look at this part of them
+/// together before all are read.
+const PART: usize = 16;
+
+/// Every live item in the place of those that are known.
+async fn read_all(
+    library: &Library,
+    (shape, items): &mut Read<'_>,
+    keys: &BTreeSet<String>,
+) -> Result<(), DbError> {
+    items.clear();
+    let mut add = |item| {
+        items.push(item);
+        true
+    };
+    let keep = |key: &str| keys.contains(key);
+    let mut conn = library.conn().await?;
+    published::look_through(&mut conn, &shape.collection.id, &keep, &mut add).await
+}
 
 /// The collections that some trees read.
 struct Shelf<'s> {
-    stock: Vec<Stock<'s>>,
+    items: Vec<Read<'s>>,
+    /// What a list shows is asked here, as for the published page.
+    stock: Stock,
+    /// Items that have what the one of the template lacks.
+    lenders: Vec<PublishedItem>,
+    /// Fields that the trees read.
+    keys: BTreeSet<String>,
+    /// Those of them that a list is filtered by.
+    filters: BTreeSet<String>,
     /// Slugs of the collections that show drafts here.
     drafts: Vec<String>,
     current: Option<(&'s Shape, (PublishedItem, bool))>,
@@ -352,11 +464,11 @@ struct Done {
 impl<'s> Shelf<'s> {
     async fn fill(
         conn: &mut SqliteConnection,
-        schema: &'s [Shape],
-        site_id: &str,
+        (site_id, schema): (&str, &'s [Shape]),
         reach: &Reach,
         trees: &[&Value],
         current: Option<(&'s Shape, (PublishedItem, bool))>,
+        values: Option<Extreme>,
     ) -> Result<Self, ApiError> {
         let mut wanted = Vec::new();
         for tree in trees {
@@ -373,20 +485,59 @@ impl<'s> Shelf<'s> {
             keys.extend(shape.collection.title_field.clone());
         }
         let keep = |key: &str| keys.contains(key);
-        let mut stock = Vec::new();
+        let any = Stretch {
+            oldest: false,
+            after: None,
+            skip: 0,
+            most: 1,
+        };
+        let mut stock = Stock {
+            version: Version::Live,
+            own: Vec::new(),
+            asked: HashSet::new(),
+            known: Partly::default(),
+            counted: Mutex::default(),
+        };
+        let mut read = Vec::new();
         let mut drafts = Vec::new();
         for shape in schema {
             if reached.contains(shape.collection.slug.as_str()) {
-                let id = &shape.collection.id;
-                let mut items = published::all_items_with(conn, id, &keep).await?;
-                if items.is_empty() {
+                let (id, slug) = (&shape.collection.id, &shape.collection.slug);
+                let live = glance::dates(conn, id, Version::Live, None, any).await?;
+                let mut items = Vec::new();
+                if live.is_empty() {
                     items = published::stand_ins_with(conn, id, &keep).await?;
                     items.retain(|item| reach.has_item(&item.id, id));
                     if !items.is_empty() {
-                        drafts.push(shape.collection.slug.clone());
+                        drafts.push(slug.clone());
                     }
+                    // A list of others is filtered by them too.
+                    let own = items.iter().map(|item| (id.clone(), item.clone()));
+                    stock.own.extend(own);
+                    stock.known.whole.insert(slug.clone());
                 }
-                stock.push((shape, items));
+                read.push((shape, items));
+            }
+        }
+        // Long values are borrowed from others where the item has none.
+        let mut lenders = Vec::new();
+        if let (Some((shape, (item, _))), Some(Extreme::Long)) = (&current, values) {
+            let lacks = |data: &Map<String, Value>, field: &Field| {
+                let value = data.get(&field.key);
+                value.is_none_or(|value| value::is_empty(field.field_type, value))
+            };
+            let own = shape.fields.iter().filter(|field| keep(&field.key));
+            let mut open: Vec<&Field> = own.filter(|field| lacks(&item.data, field)).collect();
+            if !open.is_empty() {
+                let mut more = |other: PublishedItem| {
+                    let before = open.len();
+                    open.retain(|field| lacks(&other.data, field));
+                    if open.len() < before {
+                        lenders.push(other);
+                    }
+                    !open.is_empty()
+                };
+                published::look_through(conn, &shape.collection.id, &keep, &mut more).await?;
             }
         }
         let site = gesso_db::sites::get_in(conn, site_id).await?;
@@ -394,7 +545,11 @@ impl<'s> Shelf<'s> {
         let lang = site.map_or_else(String::new, crate::publish::language);
         let zone = site.map_or_else(Zone::default, gesso_core::content::Site::time_zone);
         Ok(Self {
+            items: read,
             stock,
+            lenders,
+            keys,
+            filters: super::filter_keys(trees.iter().copied()),
             drafts,
             current,
             lang,
@@ -430,17 +585,145 @@ impl<'s> Shelf<'s> {
         let (shape, (item, live)) = self.current.as_ref()?;
         let mut item = item.clone();
         if let Some(how) = how {
-            let own = |s: &&Stock<'_>| s.0.collection.id == shape.collection.id;
-            let others = self.stock.iter().find(own).map_or(&[][..], |s| &s.1);
-            let others: Vec<_> = others.iter().map(|item| &item.data).collect();
+            let own = |s: &&Read<'_>| s.0.collection.id == shape.collection.id;
+            let others = self.items.iter().find(own).map_or(&[][..], |s| &s.1);
+            let others = others.iter().chain(&self.lenders);
+            let others: Vec<_> = others.map(|item| &item.data).collect();
             let title = shape.collection.title_field.as_deref();
             item.data = extreme(&shape.fields, title, &item.data, &others, how);
         }
         Some((shape, item, *live))
     }
 
+    /// Read items by id, and those that lists ask for. `current` is the item of
+    /// the template.
+    async fn read(
+        &mut self,
+        library: &Library,
+        missing: Gaps,
+        current: Option<Current<'_>>,
+        media: &Later,
+    ) -> Result<(), ApiError> {
+        let mut ids = missing.items;
+        if !missing.lists.is_empty() {
+            let schema: Vec<Shape> = self.items.iter().map(|(s, _)| (*s).clone()).collect();
+            let desk = Desk {
+                library,
+                schema: &schema,
+                reached: &schema.iter().map(|s| s.collection.slug.clone()).collect(),
+                lang: &self.lang,
+                zone: &self.zone,
+                tongue: &|_| self.tongue.clone(),
+            };
+            // What is next to it is next to where visitors have it, and an item
+            // in another language is not in the list.
+            let tongue = self.tongue.as_ref();
+            let live = current.and_then(|own| {
+                let here = |s: &&Read<'_>| s.0.collection.slug == own.collection;
+                let (shape, items) = self.items.iter().find(here)?;
+                let live = items.iter().find(|item| item.id == own.item.id)?;
+                let is_here = tongue.is_none_or(|tongue| {
+                    let twin = tongue.twin(&live.id);
+                    let original = shape.collection.route.is_none() && !live.slug.contains('/');
+                    let stands = original && !items.iter().any(|item| Some(&*item.id) == twin);
+                    tongue.has(&live.slug) || stands
+                });
+                is_here.then(|| (own.collection, super::item(shape, live, media)))
+            });
+            let looks = |question: &Question| {
+                let of = |s: &&Shape| s.collection.slug == question.read.collection;
+                let shape = schema.iter().find(of);
+                shape.map_or(Looks::Never, |shape| Looks::of(shape, question))
+            };
+            // Those that may end early come before those that cannot.
+            let mut lists = missing.lists;
+            lists.sort_by_key(looks);
+            let mut left = BTreeMap::new();
+            let mut open = lists.into_iter();
+            while let Some(question) = open.next() {
+                let (list, slug) = (&question.read.list, &question.read.collection);
+                let here = |s: &&mut Read<'_>| s.0.collection.slug == *slug;
+                let place = self.items.iter_mut().find(here);
+                let Some(place) = place.filter(|_| !self.stock.known.whole.contains(slug)) else {
+                    continue;
+                };
+                // What several lists would go through is read once.
+                let own =
+                    |next: &&Question| next.read.collection == *slug && looks(next) > Looks::Never;
+                let rest: Vec<&Question> = open.as_slice().iter().filter(own).collect();
+                let (mut none, mut all) = (0, usize::MAX);
+                let most = match looks(&question) {
+                    Looks::Never => &mut all,
+                    Looks::Twice => &mut none,
+                    _ if rest.is_empty() => &mut all,
+                    Looks::Perhaps => match left.entry(slug.clone()) {
+                        Entry::Occupied(left) => left.into_mut(),
+                        Entry::Vacant(left) => {
+                            let id = &place.0.collection.id;
+                            let count = self.stock.live(library, id, None).await;
+                            left.insert(count? / PART + 1)
+                        }
+                    },
+                    Looks::Pointing | Looks::Once => {
+                        let stock = (&self.stock, library);
+                        let count = self
+                            .stock
+                            .live(library, &place.0.collection.id, None)
+                            .await?;
+                        let mut load = 0;
+                        for next in rest.into_iter().chain([&question]) {
+                            load += load_of(stock, place.0, next, tongue, count).await?;
+                        }
+                        // A look at short values is less work than reading all.
+                        match load > count + count / 4 {
+                            true => &mut none,
+                            false => &mut all,
+                        }
+                    }
+                };
+                let around = match list.near && list.filter.is_empty() {
+                    true => live.as_ref().map(|(slug, item)| (*slug, item)),
+                    false => current.map(|own| (own.collection, own.item)),
+                };
+                let answer = match *most {
+                    0 => None,
+                    _ => {
+                        let answer = self.stock.answer_among(&desk, &question, around, most);
+                        answer.await.map_err(broken)?
+                    }
+                };
+                let Some(answer) = answer else {
+                    read_all(library, place, &self.keys).await?;
+                    self.stock.known.whole.insert(slug.clone());
+                    continue;
+                };
+                ids.extend(answer.ids.iter().cloned());
+                self.stock.known.answers.push((question, answer));
+            }
+        }
+        let ids = ids.into_iter();
+        let ids: Vec<String> = ids
+            .filter(|id| self.stock.asked.insert(id.clone()))
+            .collect();
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let keep = |key: &str| self.keys.contains(key);
+        let mut conn = library.conn().await?;
+        let found = glance::look(&mut conn, Version::Live, Which::Ids(&ids), None, &keep).await?;
+        for (collection, item) in found {
+            let own = |s: &&mut Read<'_>| s.0.collection.id == collection;
+            let whole = &self.stock.known.whole;
+            let place = self.items.iter_mut().find(own);
+            if let Some((_, items)) = place.filter(|s| !whole.contains(&s.0.collection.slug)) {
+                items.push(item);
+            }
+        }
+        Ok(())
+    }
+
     async fn show(
-        &self,
+        &mut self,
         state: &AppState,
         trees: &[&Value],
         values: Option<Extreme>,
@@ -455,15 +738,13 @@ impl<'s> Shelf<'s> {
         });
         let mut files = Vec::new();
         let is_file = |ty| ty == FieldType::File;
-        for (shape, items) in &self.stock {
-            super::media_field_values(&shape.fields, items, is_file, &mut files);
-        }
         if let Some((shape, item, _)) = &current {
             let item = std::slice::from_ref(item);
             super::media_field_values(&shape.fields, item, is_file, &mut files);
         }
         let mut media = Later {
             files: MediaFiles::load(&state.pool, &state.media_dir, &[], &files).await?,
+            looked: files.into_iter().collect(),
         };
         let mut forms = Vec::new();
         for tree in trees {
@@ -474,14 +755,6 @@ impl<'s> Shelf<'s> {
             let folder = self.tongue.as_ref().map_or("", |tongue| &tongue.folder);
             crate::forms::embedded(&state.pool, site_id, (&self.lang, folder), forms).await?
         };
-        let collections: Vec<_> = (self.stock.iter())
-            .map(|(shape, items)| super::collection(shape, items, &media))
-            .collect();
-        let resolver = Resolver::new(&collections, &self.lang).in_zone(&self.zone);
-        let resolver = match &self.tongue {
-            Some(tongue) => resolver.speaking(tongue.clone()),
-            None => resolver,
-        };
         let current: Option<(&Shape, CollectionItem, bool)> =
             current.map(|(shape, item, live)| (shape, super::item(shape, &item, &media), live));
         let at = At {
@@ -491,20 +764,75 @@ impl<'s> Shelf<'s> {
             }),
             page: page.unwrap_or(1),
         };
-        let mut nodes = Vec::with_capacity(trees.len());
-        let mut blocks = Vec::with_capacity(trees.len());
-        // With their values in place, for a list of the headings.
-        let mut whole = Vec::with_capacity(trees.len());
+        let mut roots = Vec::with_capacity(trees.len());
         for tree in trees {
-            let mut root = super::node(tree, &media, 0, &mut super::MAX_NODES.clone())
-                .ok_or_else(|| ApiError::bad_request("invalid tree"))?;
-            nodes.push(resolver.view(&root, at));
-            let lists = has(&root, RenderNodeKind::Contents);
-            let filled = lists.then(|| resolver.resolve(&root, at)).transpose();
-            let filled = filled.map_err(|_| ApiError::bad_request("invalid tree"))?;
-            whole.push(filled.map(|filled| filled.tree));
+            let root = super::node(tree, &media, 0, &mut super::MAX_NODES.clone());
+            roots.push(root.ok_or_else(|| ApiError::bad_request("invalid tree"))?);
+        }
+        let library = Library {
+            pool: state.pool.clone(),
+            dir: Some(state.media_dir.clone()),
+        };
+        let mut missing = Gaps::default();
+        if let Some((_, item, _)) = &current {
+            let twin = self
+                .tongue
+                .as_ref()
+                .and_then(|tongue| tongue.twin(&item.id));
+            missing.items.extend(twin.map(str::to_owned));
+            missing.items.insert(item.id.clone());
+        }
+        // Put together, and read what is shown as long as something is missing.
+        let (mut nodes, whole) = loop {
+            self.read(&library, missing, at.item, &media).await?;
+            let (mut files, mut pictures) = (Vec::new(), Vec::new());
+            for (shape, items) in &self.items {
+                super::media_field_values(&shape.fields, items, is_file, &mut files);
+                // Without its picture an item is not in a list of those that
+                // have one.
+                let own = shape.fields.iter();
+                let own = own.filter(|field| self.filters.contains(&field.key));
+                let own: Vec<Field> = own.cloned().collect();
+                let is_picture = |ty| matches!(ty, FieldType::Image | FieldType::Gallery);
+                super::media_field_values(&own, items, is_picture, &mut pictures);
+            }
+            files.retain(|id| media.looked.insert(id.clone()));
+            if !files.is_empty() {
+                let files = MediaFiles::load(&state.pool, &state.media_dir, &[], &files).await?;
+                media.files.extend(files);
+            }
+            pictures.retain(|id| media.looked.insert(id.clone()));
+            let library = media.files.find(&state.pool, &state.media_dir, &pictures);
+            library.await?;
+            let collections: Vec<_> = (self.items.iter())
+                .map(|(shape, items)| super::collection(shape, items, &media))
+                .collect();
+            let resolver = Resolver::new(&collections, &self.lang).in_zone(&self.zone);
+            let resolver = resolver.partly(&self.stock.known);
+            let resolver = match &self.tongue {
+                Some(tongue) => resolver.speaking(tongue.clone()),
+                None => resolver,
+            };
+            let mut nodes = Vec::with_capacity(trees.len());
+            // With their values in place, for a list of the headings.
+            let mut whole = Vec::with_capacity(trees.len());
+            for root in &roots {
+                nodes.push(resolver.view(root, at));
+                let lists = has(root, RenderNodeKind::Contents);
+                let filled = lists.then(|| resolver.resolve(root, at)).transpose();
+                let filled = filled.map_err(|_| ApiError::bad_request("invalid tree"))?;
+                whole.push(filled.map(|filled| filled.tree));
+            }
+            missing = resolver.gaps();
+            missing.items.retain(|id| !self.stock.asked.contains(id));
+            if missing.items.is_empty() && missing.lists.is_empty() {
+                break (nodes, whole);
+            }
+        };
+        let mut blocks = Vec::with_capacity(trees.len());
+        for root in &mut roots {
             let mut drawn = Vec::new();
-            drawn_in(&mut root, &mut drawn);
+            drawn_in(root, &mut drawn);
             blocks.push(drawn);
         }
 
@@ -765,10 +1093,15 @@ const LATER: &str = "/media/";
 /// collection can have thousands, and each costs several looks at the disk.
 struct Later {
     files: MediaFiles,
+    /// Ids that `files` was asked for.
+    looked: HashSet<String>,
 }
 
 impl MediaSource for Later {
     fn resolve(&self, src: &str) -> Option<ImageAsset> {
+        if self.looked.contains(src) && self.files.resolve(src).is_none() {
+            return None;
+        }
         let src = match validate_media_id(src) {
             Ok(()) => format!("{LATER}{src}"),
             Err(_) => src.to_owned(),

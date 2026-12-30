@@ -218,14 +218,7 @@ pub fn listed_collections(tree: &Value, out: &mut Vec<String>) {
 /// has them is not looked at: a key too many costs little.
 pub(crate) fn read_keys<'t>(trees: impl Iterator<Item = &'t Value>) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
-    let mut add = |raw: &str| match Source::parse(raw) {
-        Some(Source::Field(key)) => drop(out.insert(key.to_owned())),
-        Some(Source::Hop(key, sub)) => {
-            out.insert(key.to_owned());
-            out.insert(sub.to_owned());
-        }
-        Some(Source::System(_)) | None => {}
-    };
+    let mut add = |raw: &str| add_keys(raw, &mut out);
     for tree in trees {
         walk(tree, 0, &mut |n| {
             let Some(binding) = list_binding(n).or_else(|| super::binding(n)) else {
@@ -236,6 +229,28 @@ pub(crate) fn read_keys<'t>(trees: impl Iterator<Item = &'t Value>) -> BTreeSet<
             if let Some(list) = &binding.list {
                 list.sort.iter().for_each(|key| add(&key.field));
                 list.filter.iter().for_each(|filter| add(&filter.field));
+            }
+        });
+    }
+    out
+}
+
+fn add_keys(raw: &str, out: &mut BTreeSet<String>) {
+    match Source::parse(raw) {
+        Some(Source::Field(key)) => drop(out.insert(key.to_owned())),
+        Some(Source::Hop(key, sub)) => out.extend([key.to_owned(), sub.to_owned()]),
+        Some(Source::System(_)) | None => {}
+    }
+}
+
+/// Fields that decide whether an item is in one of the lists of these trees.
+pub(super) fn filter_keys<'t>(trees: impl Iterator<Item = &'t Value>) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for tree in trees {
+        walk(tree, 0, &mut |n| {
+            let list = list_binding(n).and_then(|binding| binding.list);
+            for filter in list.iter().flat_map(|list| &list.filter) {
+                add_keys(&filter.field, &mut out);
             }
         });
     }

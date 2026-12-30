@@ -100,12 +100,18 @@ const HSTS: HeaderValue = HeaderValue::from_static("max-age=31536000");
 const NO_STORE: HeaderValue = HeaderValue::from_static("no-store");
 
 pub async fn headers(req: Request, next: Next) -> Response {
+    let path = req.uri().path().to_owned();
+    let mut res = next.run(req).await;
+    add(res.headers_mut(), &path);
+    res
+}
+
+/// What every answer says that does not say otherwise, about `path`.
+pub(crate) fn add(h: &mut HeaderMap, path: &str) {
     // Browsers redact Origin on form POSTs under no-referrer. Keep the origin
     // for the hosted form's same-origin action, never for external sites.
-    let hosted_form = req.uri().path().starts_with("/forms/");
-    let is_api = req.uri().path().starts_with("/api/");
-    let mut res = next.run(req).await;
-    let h = res.headers_mut();
+    let hosted_form = path.starts_with("/forms/");
+    let is_api = path.starts_with("/api/");
     h.entry(header::CONTENT_SECURITY_POLICY).or_insert(CSP);
     h.insert(header::X_CONTENT_TYPE_OPTIONS, NOSNIFF);
     // Published pages bring their own values; see `site::serve`.
@@ -122,7 +128,6 @@ pub async fn headers(req: Request, next: Next) -> Response {
     if is_api {
         h.entry(header::CACHE_CONTROL).or_insert(NO_STORE);
     }
-    res
 }
 
 /// The answer to a request for the editor under another name than the one it
