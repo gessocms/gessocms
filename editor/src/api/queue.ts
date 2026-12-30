@@ -112,14 +112,14 @@ type Outcome<D> =
 
 export type JournalStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
-export interface Env {
+export interface Env<O = unknown> {
   storage: JournalStore | null;
   /** The status or the waiting edits changed. */
   changed(): void;
   /** Every edit is saved, but the draft also holds edits by others. */
   behind(): void;
-  /** What the server answered when it saved a batch. */
-  saved?(reply: Record<string, unknown>): void;
+  /** What the server answered when it saved a batch with these edits. */
+  saved?(reply: Record<string, unknown>, patch: readonly O[]): void;
   /** What a call answered that ran between two batches. */
   kept?(reply: Record<string, unknown>): void;
 }
@@ -260,7 +260,7 @@ export class Queue<O, D, T extends Target = Target> {
   constructor(
     private wire: Wire<O, D, T>,
     readonly target: T,
-    private env: Env,
+    private env: Env<O>,
     left?: { client: string; items: Batch<O>[] },
   ) {
     this.client = left?.client ?? newId();
@@ -605,7 +605,7 @@ export class Queue<O, D, T extends Target = Target> {
       this.retryAt = 0;
       this.wire.arrived?.(this.target);
       this.saved(outcome.body);
-      this.env.saved?.(outcome.body);
+      this.env.saved?.(outcome.body, item.patch);
     } else if (outcome.kind === 'again') {
       this.offline = outcome.offline;
       this.why = outcome.why;

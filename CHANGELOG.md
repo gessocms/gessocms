@@ -97,6 +97,9 @@ not part of this file.
 - The public API keeps its ready answers while somebody writes or visitors are counted.
   Before, every saved draft and every stored page view made it work out all of them
   again. After something public changed, it still does.
+- Writing in a long article uses less of the connection: the answer to each save no
+  longer repeats the text. For one word in an article of 50 KB the server used to
+  send 50 KB back, and 100 KB once the article was published.
 
 ### Fixed
 

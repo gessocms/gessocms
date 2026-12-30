@@ -222,6 +222,8 @@ The server's copy is never put on screen during a drag, or over text under the c
 
 Code that writes to the open page in another way (AI keep, version restore) goes through `host.enqueuePersist`, which runs it after waiting edits and passes the revision to send. Code that only needs the saved draft (publish, preview, comments) awaits `host.flushPersist`.
 
+A save of an item sends each changed text whole, and `texts`, a digest of what the tab had, as `?have=` in the address. The answer leaves out the long texts that the tab sent or had (`ItemOut::leave_out`) and names them in `same`; the queue in `collections/wire.ts` puts them back. When the digest does not fit, only what was just sent and stored letter by letter is left out. A client that sends no `have` gets everything.
+
 ## Data model
 
 IDs are ULIDs stored as text. A page layout is a JSON tree of nodes (`section`, `container`, `heading`, `text`, `image`, `button`, `link`, `collection-list`). Collection items store field values in JSON, checked against `fields`: loosely in a draft, fully when it is published. Every canvas edit is a **change** (a patch). A **version** is a named snapshot. AI writes `source = ai`, `status = proposed` until keep/undo.
