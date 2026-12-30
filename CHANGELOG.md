@@ -10,6 +10,13 @@ not part of this file.
 
 ## [Unreleased]
 
+### Changed
+
+- A post opened from a long list knows sooner which are the previous and the next
+  one. With 20,000 posts sorted by last edit, by address or by hand that takes a
+  few thousandths of a second near the top of the list, and less than before
+  everywhere else and in every other order.
+
 ## [0.1.0] - 2026-12-29
 
 The first release, and an early one. Nobody from outside has tested its security
