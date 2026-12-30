@@ -74,6 +74,9 @@ not part of this file.
   then.
 - Posts that end at the same moment go offline together, with one publish instead
   of one for each.
+- A very long page scrolls faster in the editor. On a page with 400 dishes, each step took
+  about a tenth of the time on the screen of a phone, and about a sixth on that of a
+  computer. A page with 100 dishes needs less than half, and a short one as long as before.
 
 ### Fixed
 
@@ -105,6 +108,9 @@ not part of this file.
 - A post that was taken offline could stay in the list of an author or a tag. This
   happened when several people published within the same moment, on a site with
   enough posts for many list pages. The next look at the whole site put it right.
+- When the server goes down right after somebody changed a collection or its fields,
+  the first visitors after the next start get the site with that change. Before, they
+  got the old pages until Gesso had looked at the whole site.
 
 ## [0.1.0] - 2026-12-29
 

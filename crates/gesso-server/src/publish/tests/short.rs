@@ -781,16 +781,17 @@ async fn beside(blog: &mut Blog, sql: &'static str, id: &str) -> Arc<Meanwhile> 
 #[tokio::test]
 async fn a_post_that_goes_while_another_is_published_is_in_no_list() {
     let mut blog = blog(18).await;
-    let new = blog.id(&blog.posts, "post-16").await;
-    let old = blog.id(&blog.posts, "post-2").await;
+    let own = blog.id(&blog.posts, "post-2").await;
+    let other = blog.id(&blog.posts, "post-16").await;
     let offline = "UPDATE items SET published_slug = NULL, published_data_json = NULL,
          published_seo_json = NULL, published_at = NULL WHERE id = ?";
-    let meanwhile = beside(&mut blog, offline, &old).await;
+    let meanwhile = beside(&mut blog, offline, &other).await;
     let mut quiet = 0;
+    let mut left_out = Vec::new();
     for at in 1.. {
         match at % 2 {
-            1 => unpublish(&blog, &new).await,
-            _ => drop(published::publish_item(&blog.env.pool, &new).await.unwrap()),
+            1 => unpublish(&blog, &own).await,
+            _ => drop(published::publish_item(&blog.env.pool, &own).await.unwrap()),
         }
         meanwhile.asked.store(0, SeqCst);
         meanwhile.left.store(at, SeqCst);
@@ -801,15 +802,19 @@ async fn a_post_that_goes_while_another_is_published_is_in_no_list() {
             quiet = meanwhile.asked.load(SeqCst);
             break;
         }
-        let is_there = blog.has("blog/post-2/index.html");
+        if blog.has("blog/post-16/index.html") {
+            left_out.push(at);
+        }
         blog.env.publish(&live, true).await;
         blog.env.is_whole(&format!("at {at}")).await;
-        // Nothing is read after the last look at what changed.
-        assert!(!is_there, "at {at}: what was read before it is online");
-        published::publish_item(&blog.env.pool, &old).await.unwrap();
+        published::publish_item(&blog.env.pool, &other)
+            .await
+            .unwrap();
         assert!(blog.env.publish(&live, true).await.files.is_empty());
     }
     assert!(quiet > 10, "{quiet}");
+    // And nothing is read after the last look at what changed.
+    assert!(left_out.is_empty(), "not in the same publish: {left_out:?}");
 }
 
 /// Somebody changes something before everything that a publish reads. It comes to
@@ -818,8 +823,10 @@ async fn a_post_that_goes_while_another_is_published_is_in_no_list() {
 async fn a_publish_ends_also_when_others_never_do() {
     let mut blog = blog(8).await;
     let post = blog.id(&blog.posts, "post-3").await;
-    let later = "UPDATE items SET first_published_at = first_published_at + 1 WHERE id = ?";
-    let meanwhile = beside(&mut blog, later, &post).await;
+    // The date stays: each other one is a place in the lists to look at.
+    let words = "UPDATE items SET published_data_json =
+         json_set(published_data_json, '$.title', hex(randomblob(4))) WHERE id = ?";
+    let meanwhile = beside(&mut blog, words, &post).await;
     let live = blog.env.live();
     meanwhile.always.store(true, SeqCst);
     let whole = blog.env.publish(&live, true).await;

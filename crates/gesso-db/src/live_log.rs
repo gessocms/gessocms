@@ -1,5 +1,6 @@
 //! What changed of the published items and pages, of the files that they show and
-//! of the old addresses that lead to them, see migrations 0137, 0142 and 0145.
+//! of the old addresses that lead to them, see migrations 0137, 0142, 0144 and
+//! 0145.
 //!
 //! Something that was made of them is kept with the [`Seen`] from before it was
 //! made. It says later what to look at again, and whether this is still the
@@ -229,6 +230,43 @@ mod tests {
         }
     }
 
+    /// A collection shows on many pages. Its place in the list of the editor does
+    /// not, and what is stored again as it was is no change.
+    #[tokio::test]
+    async fn a_change_of_a_collection_says_look_at_everything() {
+        let pool = crate::test_pool().await;
+        for (sql, is_new) in [
+            (
+                "INSERT INTO sites (id, name, domain, created_at) VALUES ('s', 'S', '', 0)",
+                false,
+            ),
+            (
+                "INSERT INTO collections (id, site_id, name, slug, route)
+                 VALUES ('c', 's', 'Posts', 'posts', 'blog')",
+                true,
+            ),
+            (
+                "INSERT INTO fields (id, collection_id, name, key, type)
+                 VALUES ('f', 'c', 'Title', 'title', 'text')",
+                true,
+            ),
+            ("UPDATE collections SET route = 'blog', position = 7", false),
+            ("UPDATE collections SET route = NULL", true),
+            ("UPDATE collections SET title_field = 'title'", true),
+            (
+                "UPDATE collections SET settings_json = '{\"feed\":false}'",
+                true,
+            ),
+            ("UPDATE fields SET type = 'text', help = ''", false),
+            ("UPDATE fields SET type = 'long_text'", true),
+            ("DELETE FROM fields", true),
+            ("DELETE FROM collections", true),
+        ] {
+            let before = last(&pool).await.unwrap();
+            sqlx::query(sql).execute(&pool).await.unwrap();
+            assert_eq!(knows(&pool, &before).await.unwrap(), !is_new, "{sql}");
+        }
+    }
     /// Whoever made something before an update goes on from there, and visitors do
     /// not wait for a new build.
     #[tokio::test]
@@ -272,6 +310,11 @@ mod tests {
 
         steps().await.unwrap().run(&pool).await.unwrap();
         assert_eq!(rows().await, kept);
+        let new = ["collections", "fields"].map(|table| {
+            let of = |what| format!("{table}_log_{what}");
+            ["made", "changed", "gone"].map(of)
+        });
+        named.extend(new.into_iter().flatten());
         named.push("media_log_described".into());
         named.sort();
         assert_eq!(triggers().await, named);
