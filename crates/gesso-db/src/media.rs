@@ -185,6 +185,13 @@ pub async fn get_many(pool: &SqlitePool, ids: &[&str]) -> Result<HashMap<String,
     Ok(rows.into_iter().map(|m| (m.id.clone(), m)).collect())
 }
 
+/// Those of `ids` that the library has, each with the ending of its file.
+pub async fn endings(pool: &SqlitePool, ids: &[String]) -> Result<Vec<(String, String)>, DbError> {
+    let sql = "SELECT id, ext FROM media WHERE id IN (SELECT value FROM json_each(?))";
+    let found = sqlx::query_as(sql).bind(serde_json::to_string(ids)?);
+    Ok(found.fetch_all(pool).await?)
+}
+
 /// Fill in the variants and captions of `rows`, with one query for each.
 async fn attach(conn: &mut SqliteConnection, rows: &mut [Media]) -> Result<(), DbError> {
     #[derive(sqlx::FromRow)]
