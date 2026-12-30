@@ -202,23 +202,45 @@ export function hands(stage: Stage): Hands {
     if (words.bar.hidden !== was) putBar();
   });
 
-  /** What people read near `around`: the words themselves, and buttons as a whole. */
-  function read(around: Rect, rim = 6): Rect[] {
-    const far = 240 * zoom();
-    const near = new DOMRect(around.left - far, around.top - far, around.right - around.left + 2 * far, around.bottom - around.top + 2 * far);
-    const texts = order.map(({ id, kind, children }) => {
-      const el = stage.find(id);
-      // Of a text that folds out, the line that opens it always shows.
-      return kind === 'accordion' ? (el?.querySelector(':scope > summary') ?? el) : !children.length && !/^(image|icon|divider|spacer|embed)$/.test(kind) && el;
-    });
-    // The menu above the first section is read as well.
-    return [...texts, ...stage.page.querySelectorAll<HTMLElement>('[data-region] a')].flatMap((el) => {
-      // The answer to a question that is closed has a place, and is not there.
-      if (!el || !meet(near, el.getBoundingClientRect()) || !el.checkVisibility()) return [];
-      const { left, top, right, bottom } = stage.framed(el);
-      // The frame goes a little around the words.
-      return [{ left: left + rim, top: top + rim, right: right - rim, bottom: bottom - rim }];
-    });
+  /**
+   * One look at the page, for as long as nothing on it moves. To find every block by itself, or to ask
+   * for every tool again where the words are, takes far too long on a long page.
+   */
+  function look() {
+    let blocks: Map<string, Element> | undefined;
+    let texts: { el: Element; rect: DOMRect }[] | undefined;
+    const find = (id: string) => {
+      if (!blocks) {
+        blocks = new Map([...stage.page.querySelectorAll('[data-node-id]')].map((el) => [el.getAttribute('data-node-id')!, el]));
+        // In a list the selected block may be one of its copies.
+        const { id: chosen } = stage.now();
+        const el = chosen && stage.find(chosen);
+        if (el) blocks.set(chosen, el);
+      }
+      return blocks.get(id);
+    };
+    /** What people read near `around`: the words themselves, and buttons as a whole. */
+    const read = (around: Rect, rim = 6): Rect[] => {
+      const far = 240 * zoom();
+      const near = new DOMRect(around.left - far, around.top - far, around.right - around.left + 2 * far, around.bottom - around.top + 2 * far);
+      texts ??= [
+        ...order.map(({ id, kind, children }) => {
+          // Of a text that folds out, the line that opens it always shows.
+          if (kind === 'accordion') return find(id)?.querySelector(':scope > summary') ?? find(id);
+          return !children.length && !/^(image|icon|divider|spacer|embed)$/.test(kind) && find(id);
+        }),
+        // The menu above the first section is read as well.
+        ...stage.page.querySelectorAll('[data-region] a'),
+      ].flatMap((el) => (el ? { el, rect: el.getBoundingClientRect() } : []));
+      return texts.flatMap(({ el, rect }) => {
+        // The answer to a question that is closed has a place, and is not there.
+        if (!meet(near, rect) || !el.checkVisibility()) return [];
+        const { left, top, right, bottom } = stage.framed(el);
+        // The frame goes a little around the words.
+        return [{ left: left + rim, top: top + rim, right: right - rim, bottom: bottom - rim }];
+      });
+    };
+    return { find, read };
   }
 
   /** How much there is to read under a tool in this place. */
@@ -335,7 +357,7 @@ export function hands(stage: Stage): Hands {
     putBar();
   }
 
-  function putBar(): void {
+  function putBar({ read } = look()): void {
     if (pressed) return;
     const { tree, id, writing, editable, design, direct } = stage.now();
     typing &&= writing === 'line';
@@ -428,7 +450,7 @@ export function hands(stage: Stage): Hands {
    * One more of what repeats, below its last entry: while the pointer or the cursor is there. Without
    * a pointer nobody can look for it, so it stands wherever nothing else does.
    */
-  function putMore(): void {
+  function putMore({ find, read } = look()): void {
     const z = zoom();
     const wanted = [boxOf(stage.now().id), boxes.find(({ box }) => box === over), ...(touch.matches ? boxes.filter(({ outer }) => outer) : [])];
     // What lies there already. Two buttons in one place would hide each other.
@@ -437,7 +459,7 @@ export function hands(stage: Stage): Hands {
       if (!each) continue;
       const b = each.button;
       const at = wanted.indexOf(each);
-      const el = at >= 0 && !drag?.on ? stage.find(each.box.id) : null;
+      const el = at >= 0 && !drag?.on ? find(each.box.id) : null;
       const r = el?.getBoundingClientRect();
       b.hidden = !r?.width || r.bottom < 0 || r.top > innerHeight;
       if (b.hidden) continue;
@@ -445,7 +467,7 @@ export function hands(stage: Stage): Hands {
       const free = below(el!) - r!.bottom - height;
       // Rather over the edge of the last entry than over what follows.
       const gap = each.outer ? Math.min(GAP * z, Math.max(free - 4 * z, -height / 2)) : free >= 0 ? Math.min(GAP * z, free / 2) : -8 * z;
-      const [wide, last] = [b.offsetWidth * z, stage.find(each.box.children.at(-1)!.id)];
+      const [wide, last] = [b.offsetWidth * z, find(each.box.children.at(-1)!.id)];
       const [centre, end] = [r!.left + (r!.width - wide) / 2, last && stage.framed(last)];
       const [x, y] = clear([
         [centre, r!.bottom + gap], [r!.left, r!.bottom + gap], [r!.right - wide, r!.bottom + gap],
@@ -468,8 +490,9 @@ export function hands(stage: Stage): Hands {
   /** The innermost box of entries at a point, with the way to its button. */
   function boxAt(x: number, y: number): Node | null {
     const z = zoom();
+    const { find } = look();
     const found = boxes.filter(({ box, button: b }) => {
-      const r = rectOf(box.id);
+      const r = find(box.id)?.getBoundingClientRect();
       const to = box === over && !b.hidden ? b.getBoundingClientRect() : r;
       return r && to && x >= Math.min(r.left, to.left) && x <= Math.max(r.right, to.right) && y >= Math.min(r.top, to.top) && y <= Math.max(r.bottom, to.bottom + (to === r ? 0 : 8 * z));
     });
@@ -778,8 +801,12 @@ export function hands(stage: Stage): Hands {
 
   function paint(): void {
     words.paint(pressed);
-    putBar();
-    putMore();
+    const seen = look();
+    const place = () => scrollY + document.body.style.paddingBottom;
+    const was = place();
+    putBar(seen);
+    // Tools along the edge of the window may have moved the page.
+    putMore(place() === was ? seen : look());
     crafts?.paint();
   }
 

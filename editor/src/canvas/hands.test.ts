@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import type { Node } from '../state/types';
 
 vi.stubGlobal('CSSStyleSheet', class { replaceSync() {} });
 const { cellBeside, gapAt, hands, inOrder, repeating } = await import('./hands');
 const { plainWords } = await import('../layers/clip');
+
+afterEach(() => void vi.restoreAllMocks());
 
 const node = (id: string, kind: string, props: object = {}, children: Node[] = []) => ({ id, kind, props, style: {}, children }) as unknown as Node;
 const rect = (left: number, top: number, width: number, height: number) => ({ left, top, right: left + width, bottom: top + height });
@@ -68,4 +70,91 @@ it('has other tools the moment somebody goes from Build to Edit', () => {
   made.paint();
   expect(names()).not.toContain('Duplicate');
   expect(names()).toContain('Remove');
+});
+
+/** The tools on a page of lists, with the words of each entry. jsdom has no layout, so `top` says where a block is. */
+function lists(entries: number, chosen = 'a-1', phone = false) {
+  Object.defineProperty(ShadowRoot.prototype, 'adoptedStyleSheets', { configurable: true, set() {} });
+  // With a finger every list has its button.
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  Element.prototype.checkVisibility ??= () => true;
+  document.body.innerHTML = '';
+  document.body.style.paddingBottom = '';
+  const page = document.body.appendChild(document.createElement('div'));
+  const ui = document.body.appendChild(document.createElement('div'));
+  const count = { finds: 0, rects: 0 };
+  const top = new Map<string, number>();
+  let tall = 0;
+  // On the phone somebody selected a long text.
+  const high = (id: string) => (phone && id === chosen ? 640 : 40);
+  const show = (n: Node, into: Element) => {
+    const el = into.appendChild(document.createElement('div'));
+    el.setAttribute('data-node-id', n.id);
+    if (!n.children.length) top.set(n.id, (tall += 50)), (tall += high(n.id) - 40);
+    n.children.forEach((child) => show(child, el));
+  };
+  const list = (name: string) => node(name, 'container', { repeats: 'dish' }, Array.from({ length: entries }, (_, i) => node(`${name}-${i}`, 'text', { text: 'Soup' })));
+  const tree = node('page', 'page', {}, ['a', 'b', 'c'].map(list));
+  tree.children.forEach((n) => (show(n, page), (tall += 100)));
+  const rect = (el: Element) => {
+    const id = (el.isConnected && el.getAttribute('data-node-id')) || '';
+    const [first, last] = top.has(id) ? [id, id] : [`${id}-0`, `${id}-${entries - 1}`];
+    return top.has(first) ? new DOMRect(10, top.get(first)! - scrollY, phone ? 370 : 200, top.get(last)! - top.get(first)! + high(last)) : new DOMRect(0, 0, 0, 0);
+  };
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100);
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(30);
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    if (page.contains(this)) return count.rects++, rect(this);
+    const [x, y] = ((this as HTMLElement).style.transform.match(/-?[\d.]+(?=px)/g) ?? [0, 0]).map(Number);
+    return new DOMRect(x, y, 100, 30);
+  });
+  vi.stubGlobal('innerHeight', phone ? 740 : 20_000);
+  vi.stubGlobal('scrollY', 0);
+  vi.stubGlobal('scrollBy', (_: number, y: number) => vi.stubGlobal('scrollY', scrollY + y));
+  vi.stubGlobal('innerWidth', phone ? 390 : 1200);
+  vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(phone ? 390 : 1200);
+  const made = hands({
+    page, ui, now: () => ({ tree, id: chosen, direct: true, writing: '', editable: true, design: false, ai: false }),
+    find: (id: string) => (count.finds++, page.querySelector(`[data-node-id="${id}"]`)),
+    at: () => null, box: rect, framed: rect, from: () => null, pick() {}, write() {}, send() {},
+  } as unknown as Parameters<typeof hands>[0]);
+  made.changed();
+  made.paint();
+  const tools = ui.querySelector('#hands')!.shadowRoot!;
+  return { made, page, top, count, bar: tools.querySelector<HTMLElement>('.bar')!, buttons: () => [...tools.querySelectorAll<HTMLElement>('.another')].map((b) => (b.hidden ? '' : b.style.transform)) };
+}
+
+it('looks through the page once for each step of the scrollbar, however many blocks and lists it has', () => {
+  const steps = [5, 50].map((entries) => {
+    const { made, count } = lists(entries);
+    Object.assign(count, { finds: 0, rects: 0 });
+    made.paint();
+    return { finds: count.finds, blocks: entries * 3, rects: count.rects };
+  });
+  expect(steps[1].finds).toBe(steps[0].finds);
+  expect(steps[1].finds).toBeLessThan(8);
+  // Each text is measured once, and not for every list again. What is left is the same on every page.
+  expect(steps[1].rects - steps[1].blocks).toBe(steps[0].rects - steps[0].blocks);
+});
+
+it('finds a text again that the page has drawn anew', () => {
+  const { made, page, top, buttons } = lists(3);
+  const before = buttons();
+  expect(before[0]).not.toBe('');
+  // Something to read comes where the button of the first list stands. Only the page itself knows of it.
+  const old = page.querySelector('[data-node-id="b-0"]')!;
+  old.replaceWith(old.cloneNode(true));
+  top.set('b-0', top.get('a-2')! + 45);
+  made.paint();
+  expect(buttons()[0]).not.toBe(before[0]);
+});
+
+it('places the buttons of the lists by where the page is once the tools along the edge have moved it', () => {
+  const { made, bar, buttons } = lists(4, 'c-1', true);
+  expect(bar.classList).toContain('docked');
+  expect(scrollY).toBeGreaterThan(0);
+  const first = buttons();
+  made.paint();
+  expect(first).toEqual(buttons());
+  expect(first.join('')).not.toBe('');
 });
