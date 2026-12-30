@@ -296,8 +296,7 @@ declare -A ON_DEMAND=(
   # Shares the names of screens, with the one for other sites.
   # What it shares with the page and post editors joins the paragraphs of two people and follows a review (1.1 KB).
   # Names the pictures, buttons and texts of the original that a translation lacks, and adds them (1 KB). Says how a translation stands.
-  # Draws only the text again that somebody writes in (0.1 KB).
-  ["${DIST}/assets/languages.js"]="${LANGUAGES_BUDGET_BYTES:-49152}"
+  ["${DIST}/assets/languages.js"]="${LANGUAGES_BUDGET_BYTES:-49024}"
   # The way of a new site to its first visitors: own facts, pages, one button. Loads only
   # until the site is online. 4 KB are its own.
   # Names every text and picture that is still from the example, page by page (0.2 KB), stores
@@ -779,12 +778,11 @@ declare -A ON_DEMAND=(
   # Shares the names of screens, with the one for other sites.
   # Writes galleries, callouts, text that folds out and buttons (4.4 KB), and keeps the paragraphs of two people apart (1.6 KB, shared).
   # Keeps the tools of a gallery below its caption, and is reached by the keyboard when it scrolls (0.1 KB, and 0.1 KB shared).
-  # Looks at the rows of tools of all texts at once (0.1 KB).
-  ["${DIST}/assets/richtext.js"]="${RICHTEXT_BUDGET_BYTES:-155584}"
+  ["${DIST}/assets/richtext.js"]="${RICHTEXT_BUDGET_BYTES:-155456}"
   # The row of tools is the same one, so it grew with it (0.3 KB).
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.2 KB).
   # Writes galleries, callouts, text that folds out and buttons too (4 KB).
-  # Looks at its rows of tools at once, as richtext.js does (0.1 KB).
+  # Looks at all rows of tools at once (0.1 KB).
   ["${DIST}/assets/write.js"]="${WRITE_BUDGET_BYTES:-133952}"
   # Turns pasted Markdown into HTML. Loads when Markdown is pasted.
   ["${DIST}/assets/markdown.js"]="${MARKDOWN_BUDGET_BYTES:-20544}"
