@@ -384,10 +384,12 @@ pub(super) async fn publish_in_steps(
     let resume = steps.resume.take();
     if resume.is_none() && out_dir::is_unfinished(&root) {
         steps.trusted = false;
+        steps.early = false;
     }
     let mut short = None;
     if let Some(file) = cache_file.as_deref() {
-        if steps.trusted && resume.is_none() && req.max_bytes.is_none() {
+        let tries = steps.trusted || steps.early;
+        if tries && resume.is_none() && req.max_bytes.is_none() {
             short = Box::pin(Short::open(file, &root, pool)).await?;
         }
     }
@@ -408,7 +410,11 @@ pub(super) async fn publish_in_steps(
         match report.await {
             Ok(Some(report)) => {
                 note_seen(&root, &seen, None);
-                return Ok(Done { report, left: None });
+                return Ok(Done {
+                    report,
+                    small: true,
+                    left: None,
+                });
             }
             Ok(None) => {}
             // It goes by a file that is only there to save time.

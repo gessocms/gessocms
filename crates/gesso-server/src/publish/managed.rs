@@ -4,11 +4,16 @@
 //! disk), built by an older Gesso, or behind the database. The first job of a
 //! server is therefore a rebuild. It is incremental (see [`super::build`]), so
 //! it finds every difference and costs next to nothing when there is none.
+//!
+//! It also compares every file with what was written, which takes seconds on a
+//! large site, and visitors do not wait for that where it is not needed: what is
+//! known to have changed goes online first, and the look follows.
 
 use super::{jobs, out_dir, PublishError};
 use crate::config::Config;
 use crate::http::AppState;
 use crate::startup::{self, plain, Problem};
+use gesso_db::live_log::Seen;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -130,30 +135,40 @@ fn is_mount_point(_root: &Path, _parent: &Path) -> bool {
     false
 }
 
-/// Bring the public folder up to date with the database, then start the work
-/// that can happen behind the server's back. A failure is logged and does not
-/// stop the editor from starting.
+/// What has to happen before the first answer: a page that ended or was taken
+/// offline is not shown again. Visitors do not wait for the look at everything
+/// that is published, unless something else than a few items changed.
+pub(crate) async fn prepare(state: &AppState) {
+    super::schedule::make_up(state).await;
+    if !is_ready(state).await {
+        bring_up_to_date(state).await;
+    }
+}
+
+/// Compare the public folder with the database and with what was written there,
+/// then start the work that can happen behind the server's back. Visitors are
+/// answered already.
 pub(crate) async fn start(state: &AppState) {
-    ensure_current(state).await;
+    // It was done before the first answer when it could not wait.
+    if state.rebuild.is_new() {
+        state.rebuild.look_again();
+        bring_up_to_date(state).await;
+    }
     jobs::catch_up(state);
 }
 
-/// Whether visitors can have what is in the folder before [`start`] has looked
+/// Whether visitors can have what is in the folder before [`start`] looked
 /// at it: a whole site, made from this database, where no page and no item
-/// changed since, and nothing for a location began or ended. After a restored
-/// backup, or when the server went down in the middle of a publish, they wait for
-/// the site of now.
-pub(crate) async fn is_ready(state: &AppState) -> bool {
-    let Ok(dir) = state.public_dir.canonicalize() else {
-        return false;
-    };
-    let whole = out_dir::live_build(&dir).is_some() && !out_dir::is_unfinished(&dir);
-    let Some((seen, due)) = out_dir::read_seen(&dir).filter(|_| whole) else {
-        return false;
-    };
-    if due.is_some_and(|due| due <= gesso_db::now_ms()) {
-        return false;
+/// changed since, and nothing for a location began or ended. Otherwise they wait
+/// for the site of now, see [`bring_up_to_date`].
+async fn is_ready(state: &AppState) -> bool {
+    // What was due while the server was off is online, and all else with it.
+    if jobs::is_online(state) {
+        return true;
     }
+    let Some(seen) = made_after(&state.public_dir) else {
+        return false;
+    };
     match gesso_db::live_log::last(&state.pool).await {
         Ok(last) => last == seen,
         Err(error) => {
@@ -161,6 +176,28 @@ pub(crate) async fn is_ready(state: &AppState) -> bool {
             false
         }
     }
+}
+
+/// Whether the folder holds a whole site that was made from this database, which
+/// still says all that changed since. Then a small publish is enough before
+/// visitors get an answer. It is not after a restored backup, when the server
+/// went down in the middle of a publish, and when something for a location began
+/// or ended meanwhile.
+pub(super) async fn is_of_this_database(state: &AppState) -> Result<bool, gesso_db::DbError> {
+    match made_after(&state.public_dir) {
+        Some(seen) => gesso_db::live_log::knows(&state.pool, &seen).await,
+        None => Ok(false),
+    }
+}
+
+/// The last change that the site in this folder has, if it is a whole one and
+/// nothing but another change makes it another.
+fn made_after(dir: &Path) -> Option<Seen> {
+    let dir = dir.canonicalize().ok()?;
+    let whole = out_dir::live_build(&dir).is_some() && !out_dir::is_unfinished(&dir);
+    let (seen, due) = out_dir::read_seen(&dir).filter(|_| whole)?;
+    let is_over = due.is_some_and(|due| due <= gesso_db::now_ms());
+    (!is_over).then_some(seen)
 }
 
 /// Another database takes the place of the one that the folder was made from.
@@ -172,7 +209,9 @@ pub(crate) fn forget(config: &Config) -> std::io::Result<()> {
     }
 }
 
-async fn ensure_current(state: &AppState) {
+/// Make the public folder the site of now. A failure is logged and does not stop
+/// the editor from starting.
+async fn bring_up_to_date(state: &AppState) {
     let dir = &state.public_dir;
     let before = out_dir::read_manifest(dir);
     let reason = match stale(state, before.as_ref()).await {
@@ -185,7 +224,6 @@ async fn ensure_current(state: &AppState) {
     if let Some(reason) = reason {
         tracing::info!(reason, "building the public site");
     }
-    state.rebuild.look_again();
     let started = Instant::now();
     match jobs::update_within(state, READY_WITHIN).await.0 {
         "ok" => {

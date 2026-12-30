@@ -204,12 +204,7 @@ async fn serve_once(
     listener: &tokio::net::TcpListener,
 ) -> Result<Option<host::leave::Next>, Box<dyn std::error::Error>> {
     deploy::recover(&state).await;
-    publish::make_up(&state).await;
-    // Visitors do not wait for the look at everything that is published.
-    let ready = publish::is_ready(&state).await;
-    if !ready {
-        publish::start(&state).await;
-    }
+    publish::prepare(&state).await;
     startup::greet_first_owner(config, &state).await;
     let (up, is_up) = tokio::sync::oneshot::channel();
     let router = http::app_with_state(state.clone());
@@ -219,9 +214,7 @@ async fn serve_once(
             // Work that could take the server down must not keep it from
             // answering at all.
             let _ = is_up.await;
-            if ready {
-                publish::start(&state).await;
-            }
+            publish::start(&state).await;
             background(state.clone()).await;
         } => unreachable!("background work must run until shutdown"),
     };

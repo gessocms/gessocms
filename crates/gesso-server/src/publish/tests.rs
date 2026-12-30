@@ -25,6 +25,7 @@ mod linked_files;
 mod live;
 mod lookup;
 mod panel;
+mod restart;
 mod short;
 mod steps;
 mod two_people;

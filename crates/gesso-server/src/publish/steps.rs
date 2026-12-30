@@ -48,6 +48,9 @@ const LISTS_FIRST: usize = 64;
 pub(super) struct Steps {
     /// Nobody touched the folder since this program wrote it.
     pub trusted: bool,
+    /// Try a small publish first, although nobody looked at the folder since the
+    /// program started. If it comes to nothing, every file is looked at.
+    pub early: bool,
     /// Where the build before this one stopped for it.
     pub resume: Option<Cache>,
     /// Told when the first step is online and there is a second one.
@@ -76,6 +79,8 @@ pub(super) struct Build<'a> {
 /// How a build ended.
 pub(super) struct Done {
     pub report: PublishReport,
+    /// Only a few pages were looked at, see [`super::short`].
+    pub small: bool,
     /// It stopped for a newer request, and the next build goes on from here.
     pub left: Option<Cache>,
 }
@@ -187,7 +192,11 @@ impl Build<'_> {
                         cache.note(path);
                     }
                     let report = report(cache.pages.len(), 0, false, files);
-                    return Ok(Done { report, left: None });
+                    return Ok(Done {
+                        report,
+                        small: false,
+                        left: None,
+                    });
                 }
             }
         }
@@ -313,6 +322,7 @@ impl Build<'_> {
                 let report = report(cache.pages.len(), now.rendered, true, Vec::new());
                 return Ok(Done {
                     report,
+                    small: false,
                     left: Some(cache),
                 });
             }
@@ -811,6 +821,7 @@ impl Build<'_> {
         out_dir::end(self.root)?;
         Ok(Done {
             report: report(now.cache.pages.len(), now.rendered, changed, files),
+            small: false,
             left: None,
         })
     }

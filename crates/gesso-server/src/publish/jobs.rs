@@ -76,6 +76,18 @@ struct Queue {
     failing: Option<Failing>,
 }
 
+/// When the folder was last found to hold what was written there.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+enum Looked {
+    /// Not since the program started. What changed meanwhile goes online first,
+    /// if the next rebuild can do that without the rest of the site.
+    #[default]
+    NotYet,
+    /// The next rebuild looks at every file.
+    Doubtful,
+    At(Instant),
+}
+
 pub struct Rebuild {
     queue: Mutex<Queue>,
     /// The highest request number whose rebuild has ended.
@@ -84,9 +96,7 @@ pub struct Rebuild {
     /// When the site changes without anybody saving something: a change for
     /// locations that begins or ends. Nothing until the first rebuild.
     due: Mutex<Option<Option<i64>>>,
-    /// When the folder was last found to hold what was written there. The next
-    /// rebuild looks at every file when it is not known.
-    looked: Mutex<Option<Instant>>,
+    looked: Mutex<Looked>,
     /// While a test holds it, no rebuild goes on after its first step.
     #[cfg(test)]
     pub(crate) gate: Arc<Mutex<()>>,
@@ -120,13 +130,18 @@ impl Rebuild {
         *self.due.lock().unwrap_or_else(|e| e.into_inner()) = Some(due);
     }
 
-    fn looked(&self) -> MutexGuard<'_, Option<Instant>> {
+    fn looked(&self) -> MutexGuard<'_, Looked> {
         self.looked.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// The next rebuild compares every file with what was written.
     pub(super) fn look_again(&self) {
-        *self.looked() = None;
+        *self.looked() = Looked::Doubtful;
+    }
+
+    /// No rebuild looked at the files of the site since the program started.
+    pub(super) fn is_new(&self) -> bool {
+        *self.looked() == Looked::NotYet
     }
 
     #[cfg(test)]
@@ -342,12 +357,9 @@ async fn outdated(state: &AppState) {
 /// Now and then, see that nobody changed the files of the site, and write again
 /// what somebody did.
 async fn look(state: &AppState) {
-    let due = state
-        .rebuild
-        .looked()
-        .is_some_and(|last| last.elapsed() >= LOOK_EVERY);
-    if !due {
-        return;
+    match *state.rebuild.looked() {
+        Looked::At(last) if last.elapsed() >= LOOK_EVERY => {}
+        _ => return,
     }
     let dir = state.public_dir.clone();
     let same = async {
@@ -355,7 +367,7 @@ async fn look(state: &AppState) {
         steps::intact(&dir, &cache).await
     };
     match same.await {
-        Ok(true) => *state.rebuild.looked() = Some(Instant::now()),
+        Ok(true) => *state.rebuild.looked() = Looked::At(Instant::now()),
         Ok(false) => {
             tracing::warn!("files of the published site were changed by hand; writing them again");
             state.rebuild.look_again();
@@ -380,13 +392,15 @@ async fn export(
     }
     let deadline = Instant::now() + LOCK_WAIT;
     let mut pause = Duration::from_millis(10);
+    let early = state.rebuild.is_new() && managed::is_of_this_database(state).await?;
     loop {
         let (online, first) = oneshot::channel();
         let queue = state.rebuild.clone();
         #[cfg(test)]
         let gate = state.rebuild.gate.clone();
         let steps = Steps {
-            trusted: state.rebuild.looked().is_some(),
+            trusted: matches!(*state.rebuild.looked(), Looked::At(_)),
+            early,
             resume: left.take(),
             online: Some(Box::new(move |report| {
                 let _ = online.send(report);
@@ -440,7 +454,9 @@ async fn export(
             Ok(done) => {
                 settle(state, &done.report).await?;
                 let mut looked = state.rebuild.looked();
-                looked.get_or_insert_with(Instant::now);
+                if !done.small && !matches!(*looked, Looked::At(_)) {
+                    *looked = Looked::At(Instant::now());
+                }
                 drop(looked);
                 return Ok(done);
             }
@@ -599,6 +615,14 @@ impl Drop for Owed {
             request(&state);
         });
     }
+}
+
+/// Whether this process has made the site of now, and visitors find it. Files
+/// that they do not look for first can still follow.
+pub(super) fn is_online(state: &AppState) -> bool {
+    let queue = state.rebuild.queue();
+    let last = queue.last.as_ref();
+    last.is_some_and(|last| last.error.is_none() && !last.empty)
 }
 
 /// Wait until everything that was asked for so far is online, or failed.
