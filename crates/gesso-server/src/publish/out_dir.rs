@@ -26,6 +26,7 @@
 //!   the last complete one wrote ([`survey`]).
 
 use super::PublishError;
+use crate::datadir;
 use gesso_db::live_log::Seen;
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -513,12 +514,15 @@ pub(crate) fn commit(root: &Path, staging: &Path) -> Result<(), PublishError> {
 /// Make the swap itself durable. Either site is complete, so a failure here
 /// only means a power cut may bring the previous one back.
 fn sync_parent(root: &Path) {
-    let synced = root
+    // Windows cannot open a folder for this and does not need it.
+    #[cfg(unix)]
+    if let Err(e) = root
         .parent()
-        .map_or(Ok(()), |dir| fs::File::open(dir).and_then(|d| flush(&d)));
-    if let Err(e) = synced {
+        .map_or(Ok(()), |dir| fs::File::open(dir).and_then(|d| flush(&d)))
+    {
         tracing::warn!(error = %e, "could not flush the publish folder");
     }
+    let _ = root;
 }
 
 /// Atomically swap two folders. `Ok(false)` when the OS or filesystem does
@@ -556,12 +560,12 @@ pub(crate) fn sync(staging: &Path, written: &[PathBuf]) -> Result<(), PublishErr
             Err(e) => return Err(std::io::Error::from(e).into()),
         }
     }
-    for done in super::parallel(written, |path| flush(&fs::File::open(path)?)) {
+    for done in super::parallel(written, |path| flush(&datadir::open_to_sync(path)?)) {
         done?;
     }
     // On macOS `fsync` only reaches the drive's cache; this last full flush
     // makes everything handed over above durable too.
-    fs::File::open(staging)?.sync_all()?;
+    datadir::sync_dir(staging)?;
     Ok(())
 }
 
