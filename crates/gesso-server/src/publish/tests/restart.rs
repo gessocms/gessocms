@@ -4,7 +4,8 @@ use super::items::Blog;
 use super::short::{blog, put, unpublish};
 use super::*;
 use crate::http::AppState;
-use crate::publish::{prepare, start};
+use crate::publish::{owe, prepare, start};
+use std::sync::mpsc;
 
 const BY_HAND: &str = "changed by hand";
 
@@ -60,6 +61,20 @@ impl Off {
         }
         fs::remove_dir_all(fresh).unwrap();
     }
+}
+
+/// Let no rebuild go on after its first step, until this is dropped.
+fn hold(state: &AppState) -> mpsc::Sender<()> {
+    let gate = state.rebuild.gate.clone();
+    let (held, ready) = mpsc::channel();
+    let (go_on, wait) = mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        let _held = gate.lock();
+        held.send(()).unwrap();
+        let _ = wait.recv();
+    });
+    ready.recv().unwrap();
+    go_on
 }
 
 /// The server went down after something was saved and before it was online.
@@ -155,4 +170,113 @@ async fn what_was_due_is_online_before_the_look() {
     start(&state).await;
     state.rebuild.idle().await;
     off.is_a_full_build().await;
+}
+
+/// Another publish stops a large one after its first step. What that one found
+/// when it looked at the folder is put right all the same.
+#[tokio::test]
+async fn what_a_look_found_is_not_lost_with_a_newer_publish() {
+    for why in ["design", "by hand"] {
+        let off = Off::new().await;
+        let live = off.blog.env.live();
+        // A publish was cut off, and a page that it put online is offline since.
+        out_dir::begin(&live).unwrap();
+        fs::create_dir(live.join("left-over")).unwrap();
+        fs::write(live.join("left-over/index.html"), "should be gone").unwrap();
+        match why {
+            "design" => {
+                let site = off.blog.env.f.site_id.clone();
+                let renamed = "UPDATE sites SET name = 'Another' WHERE id = ?";
+                off.blog.env.sql(renamed, &site).await;
+            }
+            // A build makes them exactly as the last one did.
+            _ => (0..14).for_each(|n| off.change_by_hand(n)),
+        }
+        let state = off.server();
+        let gate = hold(&state);
+        assert_eq!(owe(&state).pay().await, "ok");
+        assert!(out_dir::is_unfinished(&live), "{why}: no second step");
+        let id = off.post(1).await;
+        let title = put("title", json!("Somebody else"));
+        off.blog.edit(&id, title, true).await;
+        let (asked, other) = (state.rebuild.asked(), state.clone());
+        let newer = tokio::spawn(async move { owe(&other).pay().await });
+        while state.rebuild.asked() == asked {
+            tokio::task::yield_now().await;
+        }
+        drop(gate);
+        assert_eq!(newer.await.unwrap(), "ok");
+        state.rebuild.idle().await;
+        assert!(!off.blog.has("left-over/index.html"), "{why}");
+        off.is_a_full_build().await;
+    }
+}
+
+/// With many pages to make, visitors are answered after the first step. Nobody
+/// asks for a look while that one is under way.
+#[tokio::test]
+async fn a_start_does_not_get_in_the_way_of_its_own_look() {
+    let off = Off::new().await;
+    let live = off.blog.env.live();
+    out_dir::begin(&live).unwrap();
+    let site = off.blog.env.f.site_id.clone();
+    let renamed = "UPDATE sites SET name = 'Another' WHERE id = ?";
+    off.blog.env.sql(renamed, &site).await;
+    let state = off.server();
+    let gate = hold(&state);
+    prepare(&state).await;
+    assert!(state.rebuild.is_running());
+    let other = state.clone();
+    let started = tokio::spawn(async move { start(&other).await });
+    for _ in 0..50 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(state.rebuild.asked(), 1);
+    drop(gate);
+    started.await.unwrap();
+    state.rebuild.idle().await;
+    assert_eq!(state.rebuild.asked(), 1);
+    off.is_a_full_build().await;
+}
+
+/// A page went offline after the last rebuild, and nobody asked for another one.
+#[tokio::test]
+async fn visitors_wait_for_what_changed_after_a_rebuild() {
+    let off = Off::new().await;
+    let state = off.server();
+    assert_eq!(owe(&state).pay().await, "ok");
+    unpublish(&off.blog, &off.post(1).await).await;
+    prepare(&state).await;
+    assert!(!off.blog.has(&off.file(1)));
+}
+
+/// Another host is not sent what somebody put into the folder by hand.
+#[tokio::test]
+async fn hosts_hear_of_a_change_after_the_look() {
+    let off = Off::new().await;
+    let pool = &off.blog.env.pool;
+    let host = "INSERT INTO deploy_targets (kind, config, auto_deploy, updated_at)
+         VALUES ('webhook', '{}', 1, 0)";
+    sqlx::query(host).execute(pool).await.unwrap();
+    // It has no address, so it fails, but it was tried.
+    let tried = async || {
+        let status = "SELECT last_status = 'failed' FROM deploy_targets";
+        let status = sqlx::query_scalar::<_, Option<bool>>(status);
+        status.fetch_one(pool).await.unwrap() == Some(true)
+    };
+    let title = put("title", json!("After a crash"));
+    off.blog.edit(&off.post(1).await, title, true).await;
+    let state = off.server();
+    prepare(&state).await;
+    state.rebuild.idle().await;
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(!tried().await);
+    start(&state).await;
+    let heard = async {
+        while !tried().await {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    };
+    let limit = std::time::Duration::from_secs(20);
+    tokio::time::timeout(limit, heard).await.unwrap();
 }

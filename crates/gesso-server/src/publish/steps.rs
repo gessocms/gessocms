@@ -52,7 +52,7 @@ pub(super) struct Steps {
     /// program started. If it comes to nothing, every file is looked at.
     pub early: bool,
     /// Where the build before this one stopped for it.
-    pub resume: Option<Cache>,
+    pub resume: Option<Left>,
     /// Told when the first step is online and there is a second one.
     pub online: Option<Box<dyn FnOnce(PublishReport) + Send>>,
     /// Whether somebody waits for another change.
@@ -82,7 +82,14 @@ pub(super) struct Done {
     /// Only a few pages were looked at, see [`super::short`].
     pub small: bool,
     /// It stopped for a newer request, and the next build goes on from here.
-    pub left: Option<Cache>,
+    pub left: Option<Left>,
+}
+
+/// What a build knew that stopped for a newer request.
+pub(super) struct Left {
+    pub cache: Cache,
+    /// What it found in the folder and has not put right yet.
+    pub survey: Survey,
 }
 
 /// The folder that new files are written to first. Removed when dropped.
@@ -169,9 +176,15 @@ enum Later {
 }
 
 impl Build<'_> {
-    pub(super) fn run(&self, mut cache: Cache, steps: Steps) -> Result<Done, PublishError> {
+    /// `found` is what the build before this one left to put right.
+    pub(super) fn run(
+        &self,
+        mut cache: Cache,
+        found: Survey,
+        steps: Steps,
+    ) -> Result<Done, PublishError> {
         let survey = match self.swap || steps.trusted {
-            true => Survey::default(),
+            true => found,
             false => out_dir::survey(self.root, &cache.files())?,
         };
         let known = parallel(&self.sources, |source| self.known(source, &cache, &survey));
@@ -323,7 +336,10 @@ impl Build<'_> {
                 return Ok(Done {
                     report,
                     small: false,
-                    left: Some(cache),
+                    left: Some(Left {
+                        cache,
+                        survey: std::mem::take(&mut now.survey),
+                    }),
                 });
             }
             let first = part.iter().filter_map(|work| match work {

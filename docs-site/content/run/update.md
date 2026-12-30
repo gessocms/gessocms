@@ -86,7 +86,7 @@ A copy like this replaces only the database. An older Gesso refuses to open a da
 
 The public site in `public/` is built from the database. At startup, before it accepts visitors, Gesso brings that folder up to date when it is missing, incomplete or behind the database. The log says why. A few posts that were due while Gesso was off, or saved just before it went down, take a moment, also on a large site. After a restore, a publish that was cut off or a change of the design, and on a site with a search box, several languages or locations, it compares every file first, which can take some seconds. If that takes longer than 30 seconds, Gesso starts to answer and visitors get the previous build until the new one is ready.
 
-In all other cases it answers first and compares every file then. Until that is done, visitors get the pages that an older version made, and a file that somebody changed by hand in that folder.
+In all other cases it answers first and compares every file then. Until that is done, visitors get the pages that an older version made, and files that somebody changed in that folder or added to it by hand.
 
 `gesso publish` is not a migration. After content changes, export again and deploy the folder.
 

@@ -9,9 +9,9 @@
 //! stop it nor hide how it ended: the last result stays readable through
 //! `GET /api/editor/publish/status`.
 
-use super::build::{self, Cache};
+use super::build;
 use super::redirects::RuleCache;
-use super::steps::{self, Done, Steps};
+use super::steps::{self, Done, Left, Steps};
 use super::{managed, out_dir, require_publisher, PublishError, PublishReport, PublishRequest};
 use crate::auth::AuthUser;
 use crate::http::{ApiError, AppState};
@@ -19,6 +19,7 @@ use axum::extract::State;
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use gesso_core::roles::Permission;
+use gesso_db::live_log::Seen;
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -61,6 +62,8 @@ struct Outcome {
     error: Option<String>,
     /// There is no site to publish yet.
     empty: bool,
+    /// The site has all changes up to this one, if that is known.
+    seen: Option<Seen>,
     finished_at: i64,
     took: Duration,
     pages: usize,
@@ -85,6 +88,9 @@ enum Looked {
     NotYet,
     /// The next rebuild looks at every file.
     Doubtful,
+    /// A rebuild runs that looks. If somebody doubts the folder meanwhile, that
+    /// counts for the one after it.
+    Looking,
     At(Instant),
 }
 
@@ -97,6 +103,9 @@ pub struct Rebuild {
     /// locations that begins or ends. Nothing until the first rebuild.
     due: Mutex<Option<Option<i64>>>,
     looked: Mutex<Looked>,
+    /// The site changed before anybody looked at its files. Hosts hear of it
+    /// after the look.
+    untold: AtomicBool,
     /// While a test holds it, no rebuild goes on after its first step.
     #[cfg(test)]
     pub(crate) gate: Arc<Mutex<()>>,
@@ -110,6 +119,7 @@ impl Default for Rebuild {
             rules: RuleCache::default(),
             due: Mutex::default(),
             looked: Mutex::default(),
+            untold: AtomicBool::default(),
             #[cfg(test)]
             gate: Arc::default(),
         }
@@ -139,7 +149,19 @@ impl Rebuild {
         *self.looked() = Looked::Doubtful;
     }
 
-    /// No rebuild looked at the files of the site since the program started.
+    /// A rebuild runs that looks if nobody did yet. Says whether it is the first
+    /// one of this program.
+    fn begin_to_look(&self) -> bool {
+        let mut looked = self.looked();
+        let is_new = *looked == Looked::NotYet;
+        if !matches!(*looked, Looked::At(_)) {
+            *looked = Looked::Looking;
+        }
+        is_new
+    }
+
+    /// No rebuild looked at the files of the site since the program started, and
+    /// none does now.
     pub(super) fn is_new(&self) -> bool {
         *self.looked() == Looked::NotYet
     }
@@ -262,8 +284,16 @@ async fn run(state: AppState) {
         // Everything asked for before the database is read is covered.
         covered = state.rebuild.queue().asked;
         let started = Instant::now();
-        let result = export(&state, covered, left.take(), started).await;
-        let mut outcome = Outcome::now(started);
+        let seen = gesso_db::live_log::last(&state.pool).await.ok();
+        let begun = Outcome {
+            seen,
+            ..Outcome::now(started)
+        };
+        let result = export(&state, covered, left.take(), started, &begun).await;
+        let mut outcome = Outcome {
+            seen: begun.seen,
+            ..Outcome::now(started)
+        };
         let mut told = None;
         again = None;
         match result {
@@ -287,7 +317,13 @@ async fn run(state: AppState) {
                 left = done.left;
                 if left.is_none() {
                     state.rebuild.queue().failing = None;
-                    told = Some(std::mem::take(&mut changed));
+                    let untold = &state.rebuild.untold;
+                    changed |= untold.swap(false, Ordering::Relaxed);
+                    match state.rebuild.is_new() {
+                        true => untold.store(changed, Ordering::Relaxed),
+                        false => told = Some(changed),
+                    }
+                    changed = false;
                 }
             }
             Err(PublishError::NoSite) => outcome.empty = true,
@@ -382,8 +418,9 @@ async fn look(state: &AppState) {
 async fn export(
     state: &AppState,
     covered: u64,
-    mut left: Option<Cache>,
+    mut left: Option<Left>,
     started: Instant,
+    begun: &Outcome,
 ) -> Result<Done, PublishError> {
     // The samples of a new site wait for the first thing somebody publishes.
     let built = out_dir::read_manifest(&state.public_dir).is_some();
@@ -392,7 +429,8 @@ async fn export(
     }
     let deadline = Instant::now() + LOCK_WAIT;
     let mut pause = Duration::from_millis(10);
-    let early = state.rebuild.is_new() && managed::is_of_this_database(state).await?;
+    let is_new = state.rebuild.begin_to_look();
+    let early = is_new && managed::is_of_this_database(state).await?;
     loop {
         let (online, first) = oneshot::channel();
         let queue = state.rebuild.clone();
@@ -436,7 +474,10 @@ async fn export(
                 );
                 outdated(state).await;
                 let told = settle(state, &report).await;
-                let mut outcome = Outcome::now(started);
+                let mut outcome = Outcome {
+                    seen: begun.seen.clone(),
+                    ..Outcome::now(started)
+                };
                 outcome.pages = report.pages;
                 outcome.rendered = report.rendered;
                 state.rebuild.online(covered, outcome);
@@ -454,8 +495,13 @@ async fn export(
             Ok(done) => {
                 settle(state, &done.report).await?;
                 let mut looked = state.rebuild.looked();
-                if !done.small && !matches!(*looked, Looked::At(_)) {
-                    *looked = Looked::At(Instant::now());
+                if *looked == Looked::Looking {
+                    // What it found and did not put right yet is in `done.left`,
+                    // which the next one has.
+                    *looked = match done.small {
+                        true => Looked::NotYet,
+                        false => Looked::At(Instant::now()),
+                    };
                 }
                 drop(looked);
                 return Ok(done);
@@ -617,12 +663,12 @@ impl Drop for Owed {
     }
 }
 
-/// Whether this process has made the site of now, and visitors find it. Files
-/// that they do not look for first can still follow.
-pub(super) fn is_online(state: &AppState) -> bool {
+/// Whether this process has made the site with all changes up to `seen`, and
+/// visitors find it. Files that they do not look for first can still follow.
+pub(super) fn is_online(state: &AppState, seen: &Seen) -> bool {
     let queue = state.rebuild.queue();
     let last = queue.last.as_ref();
-    last.is_some_and(|last| last.error.is_none() && !last.empty)
+    last.is_some_and(|last| last.error.is_none() && !last.empty && last.seen.as_ref() == Some(seen))
 }
 
 /// Wait until everything that was asked for so far is online, or failed.

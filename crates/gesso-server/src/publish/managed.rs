@@ -150,8 +150,8 @@ pub(crate) async fn prepare(state: &AppState) {
 /// answered already.
 pub(crate) async fn start(state: &AppState) {
     // It was done before the first answer when it could not wait. With many pages
-    // to make it is still under way.
-    let _ = tokio::time::timeout(READY_WITHIN, state.rebuild.idle()).await;
+    // to make it is still under way, and asking for another one would stop it.
+    state.rebuild.idle().await;
     if state.rebuild.is_new() {
         state.rebuild.look_again();
         bring_up_to_date(state).await;
@@ -164,15 +164,9 @@ pub(crate) async fn start(state: &AppState) {
 /// changed since, and nothing for a location began or ended. Otherwise they wait
 /// for the site of now, see [`bring_up_to_date`].
 async fn is_ready(state: &AppState) -> bool {
-    // What was due while the server was off is online, and all else with it.
-    if jobs::is_online(state) {
-        return true;
-    }
-    let Some(seen) = made_after(&state.public_dir) else {
-        return false;
-    };
     match gesso_db::live_log::last(&state.pool).await {
-        Ok(last) => last == seen,
+        // The first is so when something was due while the server was off.
+        Ok(last) => jobs::is_online(state, &last) || made_after(&state.public_dir) == Some(last),
         Err(error) => {
             tracing::error!(%error, "could not look what the public site was made from");
             false

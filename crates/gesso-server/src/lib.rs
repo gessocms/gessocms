@@ -214,8 +214,13 @@ async fn serve_once(
             // Work that could take the server down must not keep it from
             // answering at all.
             let _ = is_up.await;
-            publish::start(&state).await;
-            background(state.clone()).await;
+            // What is planned for now does not wait for the look at the site, but
+            // nobody sends it elsewhere before that.
+            let look = async {
+                publish::start(&state).await;
+                deploy::run(state.clone()).await;
+            };
+            tokio::join!(look, background(state.clone()));
         } => unreachable!("background work must run until shutdown"),
     };
     import::jobs::pause(&state).await;
@@ -237,8 +242,7 @@ async fn background(state: AppState) {
         host::chores::run(state.clone()),
         backup::nightly::run(state.clone()),
         addons::hooks::run(state.clone()),
-        brand::run(state.clone()),
-        deploy::run(state)
+        brand::run(state)
     );
 }
 

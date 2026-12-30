@@ -64,7 +64,9 @@ not part of this file.
   changed posts. Visitors still wait for that look after a restore, after a publish
   that was cut off, after a change of the menu or the design, when a post with old
   addresses went offline, and on a site with a search box, several languages or
-  locations.
+  locations. A file that somebody changed in or added to the folder of the published
+  site while Gesso was off is put right by the look, so visitors can get it until
+  then.
 - Posts that end at the same moment go offline together, with one publish instead
   of one for each.
 
@@ -84,6 +86,10 @@ not part of this file.
   the site had the same picture.
 - A site that counts its visits stores a page view without reading through all
   posts. On a site with many posts, visitors and whoever saves waited for that.
+- A file that does not belong to the published site, or was changed by hand there, is
+  put right also when somebody publishes while Gesso is still making the pages of a
+  large change. Before, it could stay online until the next look, such as a page that
+  is offline.
 
 ## [0.1.0] - 2026-12-29
 
