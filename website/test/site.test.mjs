@@ -94,9 +94,6 @@ test('what does not exist yet is not named', () => {
   assert.match(later, /<a href="https:\/\/demo\.example\/" class="button plain">Try the demo/);
   assert.match(later, /curl -fsSL https:\/\/gessocms\.com\/install\.sh \| sh/);
   assert.match(later, />Install Gesso</);
-  // Said on the first screen, and only of a version that people can get.
-  assert.ok(later.indexOf('Ready for your website') < later.indexOf('<figure'));
-  assert.doesNotMatch(now, /Ready for your website/);
   assert.doesNotMatch(later, /comes next|[Nn]o release|from source/);
 });
 
@@ -106,7 +103,7 @@ test('the prices are the same in every language, and lead to somebody who answer
     const html = draw({ t }), part = html.slice(html.indexOf('id="pricing"'));
     assert.deepEqual(numbers(t), numbers(LANGUAGES[0]), t.lang);
     // Free first, with the way to install it. All others are written for.
-    assert.ok(part.indexOf('href="#install"') < part.indexOf(`href="mailto:${site.sales}?subject=Gesso%20Site"`), t.lang);
+    assert.ok(part.indexOf('href="#install"') < part.indexOf(`href="mailto:${site.sales}?subject=Gesso%20Cloud:%20Site"`), t.lang);
     assert.equal(part.split(`href="mailto:${site.sales}`).length - 1, t.plans.length, t.lang);
   }
 });

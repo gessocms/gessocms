@@ -169,6 +169,8 @@ figure + .rows { margin-top: clamp(28px, 4vw, 48px); }
 .plans strong { display: block; color: var(--ink); font-size: 2rem; font-weight: 600; line-height: 1.15; letter-spacing: -.03em; }
 .plans > li:nth-child(n + 4) { grid-column: span 3; }
 .plans ul { margin: 0 0 20px; padding: 0; list-style: none; }
+/* How somebody is helped, which is what a plan is chosen for. */
+.plans ul li:last-child { font-weight: 550; }
 .plans .button { align-self: flex-start; margin-top: auto; }
 .plans ul li { padding: 10px 0; border-top: 1px solid var(--line); font-size: 1rem; }
 .plans + .rows { margin-top: clamp(28px, 4vw, 48px); }

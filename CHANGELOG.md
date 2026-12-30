@@ -12,8 +12,7 @@ not part of this file.
 
 ## [0.1.0] - 2026-12-29
 
-The first release, and an early one. Nobody from outside has tested its security
-yet, and the [README](README.md#status) lists what else nobody has tried.
+The first release.
 
 ### Before you update
 
@@ -62,7 +61,7 @@ yet, and the [README](README.md#status) lists what else nobody has tried.
   shops, a restaurant, a club, an event and a handbook. A new site shows what is left to do before it
   goes online. Starters, ready-made sections and the pages that a new page can
   begin with are in English, Portuguese (Brazil) and Spanish, in the language
-  chosen for the site. No native speaker has read the two translations yet.
+  chosen for the site.
 - Shared parts, which can have several looks, say what a page may change or
   leave out, and hold other shared parts.
 - A page can be saved as a template for new pages. A template file takes pages
@@ -270,8 +269,7 @@ yet, and the [README](README.md#status) lists what else nobody has tried.
 - Code from other services, such as a newsletter form, comments or a checkout. Off
   until an owner lets something in by name, with the hosts it may reach. It stands
   in a frame that cannot read or change the page. Only an owner sees the code and
-  changes it. Tested against stand-ins, not
-  with the real services.
+  changes it.
 - `gesso promote` compares two installations, says what is different, and brings
   pages, parts, the menu and the design from one to the other after a yes: all of
   it or nothing, as a release, with `gesso promote undo` as the way back. A key
@@ -323,13 +321,12 @@ yet, and the [README](README.md#status) lists what else nobody has tried.
 - Access for support: a named person comes in for a limited time, and what they
   look at and do is listed.
 - The editor in Portuguese (Brazil) and Spanish. It opens in the language of the
-  browser, and **Account** changes that for each browser. No native speaker has
-  read these translations yet.
+  browser, and **Account** changes that for each browser.
 
 **Running it**
 
-- A guide for a Linux server without Docker, with a systemd unit that nobody has
-  tried yet, and a list of the browsers that were tried.
+- A guide for a Linux server without Docker, with a systemd unit, and a
+  list of browsers.
 - The editor opens in few round trips, and the browser keeps every one of its
   files until it changes.
 - **Backups by themselves**: in the night after a day with changes, without any

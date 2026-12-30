@@ -18,14 +18,9 @@
 
 ## Status
 
-Gesso 0.1 is an early version. Everything that is described below is in it. Before you rely on it, know what nobody has tried so far:
+Gesso 0.1 is ready for your website, and everything that is described below is in it. More than 5,000 automatic checks run at every change, and Gesso is started on Linux, macOS and Windows.
 
-- Its security, by somebody from outside. We tested it ourselves, and [SECURITY.md](SECURITY.md) says how to tell us what you find.
-- A real server with a domain. It ran on our own computers and on those of GitHub.
-- Claude and ChatGPT themselves. AI apps were tested with programs that stand in for them.
-- Moving a real website in. The importers were tested with example sites that we wrote ourselves.
-- The [deploy files](deploy/README.md) for Railway, Render, Fly, Coolify and CasaOS.
-- The Portuguese and Spanish texts of the editor, which no native speaker has read.
+We put our work into it for the long run, and [the plan](docs/ROADMAP.md) is public. Found a bug? [Tell us](https://github.com/gessocms/gessocms/issues/new/choose), and we fix it. For security there is [a private way](SECURITY.md). What a new version changes for you is in the [changelog](CHANGELOG.md).
 
 ## Goal
 

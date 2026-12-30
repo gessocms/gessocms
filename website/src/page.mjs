@@ -107,8 +107,7 @@ function hero({ site, t, brush, picture }) {
       <h1>${keep(t.headline)}</h1>
       <p>${t.lead}</p>
       <p class="buttons"><a class="button" href="#install">${site.install ? t.installGesso : t.build}</a>${site.demo ? link(site.demo, t.demo, ' class="button plain"') : link(site.docs, t.readDocs, ' class="button plain"')}</p>
-      <p class="note">${site.install ? t.early : t.noRelease}</p>
-    </div>
+${site.install ? '' : `      <p class="note">${t.noRelease}</p>\n`}    </div>
     <div class="brush" aria-hidden="true">${brush}</div>
     <figure>
       ${picture('edit', t.editAlt, { phone: 'phone-top', tablet: 'tablet', eager: true, sizes: '(min-width: 1240px) 1144px, 94vw' })}
@@ -250,7 +249,7 @@ const pricing = ({ site, t }) => `<section class="wrap" id="pricing">
       <div><p>${t.cloudLead}</p></div>
     </div>
     <ul class="plans">
-      ${t.plans.map(([name, price, per, brings], i) => `<li><h3>${name}</h3><p><strong>${price}</strong> ${per}</p><ul>${brings.map((one) => `<li>${one}</li>`).join('')}</ul>${i ? link(`mailto:${site.sales}?subject=Gesso%20${encodeURIComponent(LANGUAGES[0].plans[i][0])}`, t.write, ' class="button plain small"') : link('#install', site.install ? t.installGesso : t.build, ' class="button small"')}</li>`).join('\n      ')}
+      ${t.plans.map(([name, price, per, brings], i) => `<li><h3>${name}</h3><p><strong>${price}</strong> ${per}</p><ul>${brings.map((one) => `<li>${one}</li>`).join('')}</ul>${i ? link(`mailto:${site.sales}?subject=Gesso%20Cloud:%20${encodeURIComponent(LANGUAGES[0].plans[i][0])}`, i === t.plans.length - 1 ? t.write : t.begin, ' class="button plain small"') : link('#install', site.install ? t.installGesso : t.build, ' class="button small"')}</li>`).join('\n      ')}
     </ul>
       ${rows(t.cloudMore.map((one) => row(one, `mailto:${site.sales}`)))}
   </section>`;

@@ -8,7 +8,7 @@ group = "Most asked for"
 
 A newsletter, comments, a chat or a shop often come from another service, which gives you an address or some code to paste. Gesso takes them only when an owner lets them in, one by one, with the hosts they may reach. Before that nothing changes: a site without them loads nothing from outside, and its pages stay as they are.
 
-**What we tested.** The three examples below run in our tests in a browser against stand-ins on the same computer. We did not try them with the real services. A service can ask for more hosts, refuse to be shown in a frame, or change its code. Look at the page in a private window before you tell people about it.
+**Try it before you rely on it.** Our tests run the three examples below in a browser, with stand-ins for the services. A service can ask for more hosts, refuse to be shown in a frame, or change its code. Look at the page in a private window before you tell people about it.
 
 ## Let something in
 

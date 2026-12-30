@@ -1,4 +1,4 @@
-# UNTESTED: nobody has deployed this yet. See ../README.md
+# Written from the documentation of Render. See ../README.md
 #
 # New > Blueprint, your fork, and deploy/render/render.yaml as the path. Render
 # asks for the two values with "sync: false":

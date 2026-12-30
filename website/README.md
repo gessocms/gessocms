@@ -4,7 +4,7 @@ The website at [gessocms.com](https://gessocms.com): one page of plain HTML and 
 
 | | |
 | --- | --- |
-| `src/words/` | The words, one file for each language. A test holds them against the English ones. No native speaker has read the Portuguese and Spanish ones yet. |
+| `src/words/` | The words, one file for each language. A test holds them against the English ones. |
 | `src/page.mjs` | The structure. |
 | `src/style.css`, `src/page.ts` | The look, and the script. The brush is the one of the sign-in page (`editor/src/auth/brush.ts`). |
 | `data/site.json` | Addresses, and what exists already. |

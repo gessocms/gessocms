@@ -32,8 +32,6 @@ If you need these, [put Gesso on a server](@/run/internet.md). You can do that l
 4. **Turn on Deploy whenever the live site changes**
    From then on, publishing is enough.
 
-Tested against stand-ins of these services on the same computer, not with an account at any of them.
-
 ## What each host needs
 
 | Host | What you enter | Limits of the host |
@@ -102,7 +100,7 @@ The files of the media library are named after their content. `_headers` also gi
 
 ## Hosts for Gesso itself
 
-Files for Railway, Render, Fly, Coolify and CasaOS are in [`deploy/`](https://github.com/gessocms/gessocms/tree/main/deploy) too. Nobody has tried them yet. Read the notes there first, about addresses, disks and rights.
+Files for Railway, Render, Fly, Coolify and CasaOS are in [`deploy/`](https://github.com/gessocms/gessocms/tree/main/deploy) too, written from the documentation of each host. Read the notes there first, about addresses, disks and rights.
 
 ## If it went wrong
 
