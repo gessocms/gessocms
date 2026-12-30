@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { assisted } from '../assist/offer';
 import { talk, usedText, type Use } from '../assist/talk';
@@ -75,7 +75,7 @@ function Sides({ kind, id, siteId, pair, set, back }: {
   const put = (key: string, text: string) => {
     errors.clear();
     write((old) => ({ ...old, [key]: text }));
-    if (proposed.has(key)) propose(new Set([...proposed].filter((one) => one !== key)));
+    propose((old) => (old.has(key) ? new Set([...old].filter((one) => one !== key)) : old));
   };
 
   /** Something else than the person typed goes into a formatted text. */
@@ -121,9 +121,8 @@ function Sides({ kind, id, siteId, pair, set, back }: {
   const open = texts.filter((one) => one.state !== 'done' && !(one.key in draft));
   const missing = texts.filter(({ state }) => state === 'missing').length;
   const outdated = texts.filter(({ state }) => state === 'outdated').length;
-  const lacks = texts.filter((one) => one.rich && one.now !== null && lacking(one.text, one.now).length).length;
+  const lacks = useMemo(() => texts.filter((one) => one.rich && one.now !== null && lacking(one.text, one.now).length).length, [texts]);
   const { tone, words } = stateOf({ own, texts: texts.length, missing, outdated, lacking: lacks, state: missing ? 'missing' : outdated || own?.layout || lacks ? 'outdated' : 'done' });
-  const sides = { from: { lang: undefined, dir: dirOf(original.rtl) }, to: { lang: pair.lang, dir: dirOf(pair.rtl) } } as const;
   return (
     <Screen class="lang-screen" title={own?.title || original.title} back={back} actions={<>
       {own && <a class="g-button" href={editorOf(original.kind, own.id)}>{t('languages.Translate.open')}</a>}
@@ -164,31 +163,50 @@ function Sides({ kind, id, siteId, pair, set, back }: {
       </label>}
       <div class="lang-names" aria-hidden="true"><span>{original.name}</span><span>{pair.name}</span></div>
       <ol class="lang-texts">
-        {texts.map((one) => {
-          const label = nameOf(one);
-          const now = nowOf(one);
-          return (
-            <li key={one.key}>
-              <div class="lang-original">
-                <small>{label}</small>
-                {one.rich ? <div {...sides.from} class="lang-rich gesso-rich" dangerouslySetInnerHTML={{ __html: drawn(one.text) }} /> : <p {...sides.from}>{one.text}</p>}
-              </div>
-              <div class="lang-own">
-                <Side one={one} now={now} label={t('languages.Translate.in', { label, name: pair.name })} put={put} disabled={!writer || busy} round={`${round}`} side={sides.to} errors={errors} />
-                {one.rich && <Blocks one={one} now={now} fill={writer && !busy ? fill : undefined} begin={() => begin(new Set([...begun, one.key]))} untouched={untouched(one)} />}
-                {proposed.has(one.key) ? <Badge tone="plan">{t('languages.Translate.suggestion')}</Badge>
-                  : one.state === 'outdated' && !(one.key in draft) && <span class="lang-old">
-                    <Badge tone="warn">{t('languages.Translate.original_changed')}</Badge>
-                    {writer && <button type="button" class="content-link" disabled={busy} onClick={() => put(one.key, now)}>{t('languages.Translate.still_right')}</button>}
-                  </span>}
-              </div>
-            </li>
-          );
-        })}
+        {texts.map((one) => (
+          <Row key={one.key} {...{ one, pair, put, fill, writer, busy, round, errors }} now={nowOf(one)} drafted={one.key in draft} proposed={proposed.has(one.key)} untouched={untouched(one)}
+            begin={() => begin((old) => new Set([...old, one.key]))} />
+        ))}
       </ol>
       {!texts.length && <p>{t('languages.Translate.no_texts')}</p>}
     </Screen>
   );
+}
+
+type RowProps = {
+  one: Said; now: string; pair: Pair; writer: boolean; busy: boolean; round: number; errors: ReturnType<typeof useFieldErrors>;
+  drafted: boolean; proposed: boolean; untouched: boolean;
+  put: (key: string, text: string) => void; fill: (key: string, html: string) => void; begin: () => void;
+};
+
+/**
+ * One text and its translation. With hundreds of them, only the one that somebody writes in is drawn
+ * again. So what it gets to call must not remember the state of the screen.
+ */
+function Row({ one, now, pair, writer, busy, round, errors, drafted, proposed, untouched, put, fill, begin }: RowProps) {
+  const wrong = !!errors.note(`texts.${one.key}`);
+  const original = useMemo(() => one.rich && drawn(one.text), [one]);
+  return useMemo(() => {
+    const label = nameOf(one);
+    const from = { dir: dirOf(pair.original.rtl) } as const;
+    return (
+      <li>
+        <div class="lang-original">
+          <small>{label}</small>
+          {one.rich ? <div {...from} class="lang-rich gesso-rich" dangerouslySetInnerHTML={{ __html: original as string }} /> : <p {...from}>{one.text}</p>}
+        </div>
+        <div class="lang-own">
+          <Side one={one} now={now} label={t('languages.Translate.in', { label, name: pair.name })} put={put} disabled={!writer || busy} round={`${round}`} side={{ lang: pair.lang, dir: dirOf(pair.rtl) }} errors={errors} />
+          {one.rich && <Blocks one={one} now={now} fill={writer && !busy ? fill : undefined} begin={begin} untouched={untouched} />}
+          {proposed ? <Badge tone="plan">{t('languages.Translate.suggestion')}</Badge>
+            : one.state === 'outdated' && !drafted && <span class="lang-old">
+              <Badge tone="warn">{t('languages.Translate.original_changed')}</Badge>
+              {writer && <button type="button" class="content-link" disabled={busy} onClick={() => put(one.key, now)}>{t('languages.Translate.still_right')}</button>}
+            </span>}
+        </div>
+      </li>
+    );
+  }, [one, now, pair, writer, busy, round, wrong && errors, drafted, proposed, untouched, assisted()]);
 }
 
 /** What stands in the original beside the words, and the way to have it here too. */

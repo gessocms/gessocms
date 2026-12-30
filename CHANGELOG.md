@@ -50,6 +50,12 @@ not part of this file.
   nothing of the old site is touched before everything is on the drive. This
   helps on macOS, and on Linux (5.8 or newer) with ext4, XFS or Btrfs. Elsewhere,
   as on Windows, only checking a backup is faster.
+- A post opened from a long list knows sooner which are the previous and the next
+  one. With 20,000 posts by last edit, by address or by hand, that takes about a
+  twentieth of the work near the top of the list and a quarter at its end. By title
+  it is an eighth. A search and the tabs gain less.
+- The translation of a long page opens without a standstill. A page with hundreds of
+  formatted texts used to stop the browser for seconds.
 - Page views that come at the same moment are stored together. A site that counts
   its visits takes many more of them at once, and saving waits less beside them.
 

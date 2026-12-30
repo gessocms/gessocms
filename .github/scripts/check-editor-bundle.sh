@@ -783,7 +783,8 @@ declare -A ON_DEMAND=(
   # The row of tools is the same one, so it grew with it (0.3 KB).
   # What it shares with other screens knows languages, releases, roles and add-ons together (0.2 KB).
   # Writes galleries, callouts, text that folds out and buttons too (4 KB).
-  ["${DIST}/assets/write.js"]="${WRITE_BUDGET_BYTES:-133760}"
+  # Looks at all rows of tools at once (0.1 KB).
+  ["${DIST}/assets/write.js"]="${WRITE_BUDGET_BYTES:-133952}"
   # Turns pasted Markdown into HTML. Loads when Markdown is pasted.
   ["${DIST}/assets/markdown.js"]="${MARKDOWN_BUDGET_BYTES:-20544}"
   # Every kind of file, a queue of uploads with their progress, and dropping
