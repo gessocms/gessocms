@@ -136,7 +136,7 @@ async fn enter(app: &Router) -> String {
 }
 
 #[tokio::test]
-async fn it_lands_in_the_editor_signed_in() {
+async fn it_lands_locked_down_with_the_library() {
     let tmp = tempfile::tempdir().unwrap();
     let (app, _) = playground(tmp.path()).await;
     let cookie = enter(&app).await;
@@ -160,13 +160,7 @@ async fn it_lands_in_the_editor_signed_in() {
         "{}",
         editor.header("content-encoding")
     );
-}
 
-#[tokio::test]
-async fn uploads_are_refused_and_the_library_is_there() {
-    let tmp = tempfile::tempdir().unwrap();
-    let (app, _) = playground(tmp.path()).await;
-    let cookie = enter(&app).await;
     let boundary = "----gesso-playground";
     let mut body = Vec::new();
     body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
@@ -194,13 +188,7 @@ async fn uploads_are_refused_and_the_library_is_there() {
     assert!(page["items"].as_array().unwrap().len() > 3, "{page}");
     assert_eq!(page["limits"]["image"], 0);
     assert_eq!(page["limits"]["document"], 0);
-}
 
-#[tokio::test]
-async fn custom_code_mail_webhooks_deploy_ai_and_people_are_refused() {
-    let tmp = tempfile::tempdir().unwrap();
-    let (app, _) = playground(tmp.path()).await;
-    let cookie = enter(&app).await;
     let sites = get(&app, "/api/editor/sites", &cookie).await;
     let site = site_id(&sites.json());
 
@@ -271,13 +259,7 @@ async fn custom_code_mail_webhooks_deploy_ai_and_people_are_refused() {
     )
     .await;
     assert_eq!(mail.status, StatusCode::FORBIDDEN, "{}", mail.text);
-}
 
-#[tokio::test]
-async fn public_pages_tell_robots_to_stay_away() {
-    let tmp = tempfile::tempdir().unwrap();
-    let (app, _) = playground(tmp.path()).await;
-    let cookie = enter(&app).await;
     let robots = get(&app, "/robots.txt", &cookie).await;
     assert!(robots.text.contains("Disallow: /"), "{}", robots.text);
     let home = get(&app, "/", &cookie).await;
