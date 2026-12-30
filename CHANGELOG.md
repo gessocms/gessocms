@@ -13,9 +13,9 @@ not part of this file.
 ### Changed
 
 - A post opened from a long list knows sooner which are the previous and the next
-  one. With 20,000 posts sorted by last edit, by address or by hand that takes a
-  few thousandths of a second near the top of the list, and less than before
-  everywhere else and in every other order.
+  one. With 20,000 posts that took 13 to 30 times as long near the top of a list by
+  last edit, by address or by hand, and 3 times as long at its end. In a list by
+  title it takes about an eighth of the work.
 
 ## [0.1.0] - 2026-12-29
 
