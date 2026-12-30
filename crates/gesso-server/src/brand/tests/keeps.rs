@@ -562,17 +562,22 @@ async fn a_location_moves_its_own_entries_only() {
         assert!(refused.text.contains("Head office keeps this"), "{moved:?}");
         assert_eq!(web.by_hand(&of).await, slugs, "{moved:?} behind {after:?}");
     }
-    // Asked for by one person and approved by another, it stays the same.
-    let first = order(&["charlie"], None).await;
-    let body = json!({ "kind": "item.order", "targetId": of, "change": first });
-    let asked = web.owner.post("/sites/s/reviews", body).await;
-    if asked.status.is_success() {
-        let asked = asked.json();
-        let ann = web.app.person("ann", "owner").await;
-        let review = format!("/reviews/{}", asked["id"].as_str().unwrap());
-        let body = json!({ "action": "approve", "digest": asked["digest"], "note": "Yes." });
-        ann.post(&review, body).await.expect(409);
-    }
+    // Nor can it be asked for, so that somebody else approves it.
+    let approval = async |on: bool| {
+        let body = json!({ "requireApproval": on });
+        web.owner.put("/sites/s/policy", body).await.expect(200);
+    };
+    approval(true).await;
+    let eddie = web.app.person("eddie", "editor").await;
+    let change = order(&["charlie"], None).await;
+    let body = json!({ "kind": "item.order", "targetId": of, "change": change });
+    let asked = eddie.post("/sites/s/reviews", body).await.expect(409);
+    assert!(
+        asked.text.contains("Head office keeps this"),
+        "{}",
+        asked.text
+    );
+    approval(false).await;
     assert_eq!(web.by_hand(&of).await, slugs);
 
     for (moved, after, now) in [
@@ -601,8 +606,10 @@ async fn a_location_moves_its_own_entries_only() {
     // The rest of such an entry stays by every way too.
     let entry = format!("/items/{}", entries[0]);
     let seen = web.owner.get(&entry).await.expect(200).json();
-    for set in [json!({ "title": "Mine" }), json!({ "$slug": "mine" })] {
-        let body = json!({ "set": set, "base": seen["revision"] });
+    for body in [
+        json!({ "set": { "title": "Mine" }, "base": seen["revision"] }),
+        json!({ "slug": "mine", "base": seen["revision"] }),
+    ] {
         web.owner.patch(&entry, body).await.expect(409);
     }
     web.owner.delete(&entry).await.expect(409);
@@ -675,4 +682,50 @@ async fn an_older_version_of_head_office_does_not_come_back() {
     assert_eq!(live().await, (json!("Second words"), json!("$2")));
     web.owner.post(&back, json!({})).await.expect(200);
     assert_eq!(live().await, (json!("Second words"), json!("$1")));
+}
+
+/// To make room for one of its own, a location may give one of head office
+/// another number. What comes later still stands where head office has it.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_head_office_sends_later_stands_in_its_order() {
+    let net = Net::new().await;
+    let (of, _) = net.services(&["alpha", "bravo", "charlie"]).await;
+    net.share(&of, "type", "fixed", json!({ "adds": true }))
+        .await;
+    let web = net.join("Austin", json!({})).await;
+    net.send(&[&of]).await;
+    net.settled().await;
+    for own in ["own-one", "own-two"] {
+        web.offer(&of, own).await;
+    }
+    let id = async |slug: &str| -> String {
+        let one = sqlx::query_scalar("SELECT id FROM items WHERE slug = ?").bind(slug);
+        one.fetch_one(&web.app.pool).await.unwrap()
+    };
+    let path = format!("/collections/{of}/items/order");
+    for (own, after) in [("own-one", "alpha"), ("own-two", "bravo")] {
+        let body = json!({ "ids": [id(own).await], "after": id(after).await });
+        web.owner.put(&path, body).await.expect(204);
+    }
+    let there = async || {
+        let all = web.by_hand(&of).await.into_iter();
+        let (own, theirs): (Vec<_>, Vec<_>) = all.partition(|name| name.starts_with("own"));
+        assert_eq!(own, ["own-one", "own-two"]);
+        theirs
+    };
+    let news = async |name: &str| {
+        let new = net.service(&of, name).await;
+        net.send(&[&new]).await;
+        net.settled().await;
+        assert_eq!(there().await, net.head.by_hand(&of).await, "{name}");
+    };
+    news("delta").await;
+    news("echo").await;
+    // One that somebody here had moved when that was still possible.
+    sqlx::query("UPDATE items SET position = 1 << 40 WHERE slug = 'alpha'")
+        .execute(&web.app.pool)
+        .await
+        .unwrap();
+    assert_ne!(there().await, net.head.by_hand(&of).await);
+    news("foxtrot").await;
 }

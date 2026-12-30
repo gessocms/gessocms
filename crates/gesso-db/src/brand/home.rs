@@ -401,6 +401,48 @@ pub(crate) async fn check_order_in(
     }
 }
 
+/// Put the entries of head office in its order again. A location that puts one of
+/// its own between two of them may give the second another number, and what
+/// head office sends later has the numbers that it knows. The places that its
+/// entries have here are dealt out anew, so those of the location stay.
+pub async fn put_in_order_in(conn: &mut SqliteConnection, site: &str) -> Result<(), DbError> {
+    let rows: Vec<(String, i64, i64)> = sqlx::query_as(
+        "SELECT i.collection_id, i.rowid, i.position FROM brand_kept k
+         JOIN brand_objects o ON o.hash = k.hash JOIN items i ON i.id = k.id
+         WHERE k.site_id = ? AND k.kind = 'entry' AND k.off = 0
+         ORDER BY i.collection_id, o.body ->> '$.what.position', i.slug",
+    )
+    .bind(site)
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut new: Vec<(i64, i64)> = Vec::new();
+    for entries in rows.chunk_by(|one, other| one.0 == other.0) {
+        if entries.windows(2).all(|two| two[0].2 < two[1].2) {
+            continue;
+        }
+        let mut places: Vec<i64> = entries.iter().map(|(.., at)| *at).collect();
+        places.sort_unstable();
+        let mut last = i64::MIN;
+        for ((_, row, had), at) in entries.iter().zip(places) {
+            last = at.max(last.saturating_add(1));
+            if last != *had {
+                new.push((*row, last));
+            }
+        }
+    }
+    if new.is_empty() {
+        return Ok(());
+    }
+    sqlx::query(
+        "UPDATE items SET position = v.value ->> 1 FROM json_each(?) v
+         WHERE items.rowid = v.value ->> 0",
+    )
+    .bind(serde_json::to_string(&new)?)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 /// Refuse to show visitors something else than the entry says that head office
 /// keeps as it is, such as an older version. `next` would be online instead of
 /// the draft `item`, which triggers hold.

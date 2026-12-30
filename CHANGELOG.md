@@ -85,8 +85,8 @@ not part of this file.
   are left out, and they can be below zero. In a brand network, head office now has to
   send only the entries whose number changed, mostly the one it moved. At a location
   with entries of its own, one that head office put last can come after those. An entry
-  of head office that a location moved before this update can stay there when head
-  office moves others.
+  of head office that a location moved before this update goes back to its place the
+  next time that head office sends an entry.
 - A very long page scrolls faster in the editor. On a page with 400 dishes, each step took
   about a tenth of the time on the screen of a phone, and about a sixth on that of a
   computer. A page with 100 dishes needs less than half, and a short one as long as before.
