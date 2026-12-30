@@ -942,48 +942,136 @@ pub async fn detach_in(
 /// Put these items, in this order, right behind the item `after`, or in front
 /// of all others. The rest keep the order they had. Ids of other collections
 /// are refused.
+///
+/// Everybody who saves waits for this, so it writes as few items as it can.
 pub async fn order_in(
     conn: &mut SqliteConnection,
     collection_id: &str,
     ids: &[String],
     after: Option<&str>,
 ) -> Result<(), DbError> {
-    let stored: Vec<(String, i64)> = sqlx::query_as(
-        "SELECT id, position FROM items WHERE collection_id = ? ORDER BY position, slug",
+    let asked: Vec<&str> = ids.iter().map(String::as_str).chain(after).collect();
+    let mut moved: Vec<i64> = sqlx::query_scalar(
+        "SELECT i.rowid FROM json_each(?) v CROSS JOIN items i ON i.id = v.value
+         WHERE i.collection_id = ? ORDER BY v.key",
     )
+    .bind(serde_json::to_string(&asked)?)
     .bind(collection_id)
     .fetch_all(&mut *conn)
     .await?;
-    let positions: HashMap<&str, i64> = stored.iter().map(|(id, p)| (id.as_str(), *p)).collect();
-    let named: HashSet<&str> = ids.iter().map(String::as_str).collect();
-    if named.len() != ids.len() || named.iter().any(|id| !positions.contains_key(id)) {
+    let named: HashSet<i64> = moved.iter().copied().collect();
+    // Unknown, named twice, or behind itself.
+    if named.len() != asked.len() {
         return Err(DbError::NotFound);
     }
-    let mut order: Vec<&str> = stored
-        .iter()
-        .map(|(id, _)| id.as_str())
-        .filter(|id| !named.contains(id))
+    let after = after.and_then(|_| moved.pop());
+    let mut stored = numbers_in(conn, collection_id, false).await?;
+    if stored.windows(2).any(|two| two[0].1 == two[1].1) {
+        stored = numbers_in(conn, collection_id, true).await?;
+    }
+    let numbers: HashMap<i64, i64> = stored.iter().copied().collect();
+    let moving: HashSet<i64> = moved.iter().copied().collect();
+    let mut order: Vec<i64> = stored.iter().map(|(row, _)| *row).collect();
+    order.retain(|row| !moving.contains(row));
+    let at = after.and_then(|after| order.iter().position(|row| *row == after));
+    let at = at.map_or(0, |at| at + 1);
+    order.splice(at..at, moved);
+    let had: Vec<i64> = order.iter().map(|row| numbers[row]).collect();
+    let new: Vec<(i64, i64)> = renumber(&had)
+        .into_iter()
+        .map(|(at, number)| (order[at], number))
         .collect();
-    let at = match after {
-        Some(after) => {
-            let found = order.iter().position(|id| *id == after);
-            found.ok_or(DbError::NotFound)? + 1
-        }
-        None => 0,
-    };
-    order.splice(at..at, ids.iter().map(String::as_str));
-    let moved = (1i64..)
-        .zip(&order)
-        .filter(|(at, id)| positions[**id] != *at);
-    let moved: Vec<(&str, i64)> = moved.map(|(at, id)| (*id, at)).collect();
     sqlx::query(
         "UPDATE items SET position = v.value ->> 1 FROM json_each(?) v
-         WHERE items.id = v.value ->> 0",
+         WHERE items.rowid = v.value ->> 0",
     )
-    .bind(serde_json::to_string(&moved)?)
+    .bind(serde_json::to_string(&new)?)
     .execute(conn)
     .await?;
     Ok(())
+}
+
+/// The rows of a collection with their positions, in order. An index has all of
+/// it, but not what comes first of `equal` positions: that reads every item.
+async fn numbers_in(
+    conn: &mut SqliteConnection,
+    collection_id: &str,
+    equal: bool,
+) -> Result<Vec<(i64, i64)>, DbError> {
+    let sql = if equal {
+        "SELECT rowid, position FROM items WHERE collection_id = ? ORDER BY position, slug"
+    } else {
+        "SELECT rowid, position FROM items WHERE collection_id = ? ORDER BY position"
+    };
+    let rows = sqlx::query_as(sql).bind(collection_id).fetch_all(conn);
+    Ok(rows.await?)
+}
+
+/// `had` are the positions of items in the order that they shall have. Says
+/// which of them need another one, so that each is higher than the one before.
+/// They are as few as possible, unless more of them make room for later.
+fn renumber(had: &[i64]) -> Vec<(usize, i64)> {
+    /// Room that is left at both ends, for what is put in between later.
+    const GAP: i64 = 1 << 10;
+    /// So many items are written soon, and need no room for later.
+    const FEW: usize = 100;
+    /// Up to here a position is exact in JSON and in every browser.
+    const MOST: i64 = 1 << 53;
+    // Two items can keep their positions if there is one for each between them:
+    // if the position less the place does not go down. What keeps is the
+    // longest row of those. `ends[n]` is the best end of a row of n + 1.
+    let slack: Vec<i64> = (0..)
+        .zip(had)
+        .map(|(at, had)| had.saturating_sub(at))
+        .collect();
+    let mut ends: Vec<usize> = Vec::new();
+    let mut before: Vec<Option<usize>> = vec![None; had.len()];
+    for at in (0..had.len()).filter(|at| (-MOST..=MOST).contains(&had[*at])) {
+        let long = ends.partition_point(|end| slack[*end] <= slack[at]);
+        before[at] = long.checked_sub(1).map(|long| ends[long]);
+        match ends.get_mut(long) {
+            Some(end) => *end = at,
+            None => ends.push(at),
+        }
+    }
+    let mut keep: Vec<usize> =
+        std::iter::successors(ends.last().copied(), |at| before[*at]).collect();
+    keep.reverse();
+    // Many that are put close together between two that keep would be written
+    // again the next time. There is always room towards an end, so all up to the
+    // nearer one get another position too, if that is not much more.
+    let many = keep.windows(2).map(|two| (two[0], two[1]));
+    let many = many
+        .filter(|(low, high)| high - low > FEW && had[*high] - had[*low] < 2 * (high - low) as i64);
+    if let Some((low, high)) = many.max_by_key(|(low, high)| high - low) {
+        let behind = had.len() - high;
+        if low.min(behind) <= 2 * (high - low) {
+            match low < behind {
+                true => keep.retain(|at| *at >= high),
+                false => keep.retain(|at| *at <= low),
+            }
+        }
+    }
+    let mut out = Vec::with_capacity(had.len() - keep.len());
+    let mut from = 0;
+    let mut low = None;
+    for end in keep.into_iter().map(Some).chain([None]) {
+        let to = end.unwrap_or(had.len());
+        let high = end.map(|end| had[end]);
+        let many = (to - from) as i64;
+        let (start, step) = match (low, high) {
+            (Some(low), Some(high)) => (low, (high - low) / (many + 1)),
+            (None, Some(high)) => (high - GAP * (many + 1), GAP),
+            (low, None) => (low.unwrap_or(0), GAP),
+        };
+        out.extend((from..to).zip(1..).map(|(at, n)| (at, start + step * n)));
+        (from, low) = (to + 1, high);
+    }
+    if out.iter().any(|(_, new)| !(-MOST..=MOST).contains(new)) {
+        out = (0..had.len()).zip(1..).collect();
+    }
+    out.retain(|(at, new)| had[*at] != *new);
+    out
 }
 
 /// The path of the live version, if its collection has item pages.
@@ -1419,6 +1507,298 @@ pub(crate) mod tests {
         let slugs: Vec<_> = all.iter().map(|i| i.slug.as_str()).collect();
         assert_eq!(slugs, ["c", "a", "d", "b"]);
         assert!(all.iter().all(|i| i.revision == 1), "order is not content");
+    }
+
+    /// The same numbers at each run.
+    fn dice(seed: u64) -> impl FnMut(usize) -> usize {
+        let mut now = seed;
+        move |sides| {
+            now ^= now << 13;
+            now ^= now >> 7;
+            now ^= now << 17;
+            (now % sides as u64) as usize
+        }
+    }
+
+    /// Gives `had` its new positions, and says how many are new.
+    fn numbered(had: &mut [i64]) -> usize {
+        let new = renumber(had);
+        for (at, number) in &new {
+            assert_ne!(had[*at], *number);
+            had[*at] = *number;
+        }
+        assert!(had.windows(2).all(|two| two[0] < two[1]), "{had:?}");
+        new.len()
+    }
+
+    #[test]
+    fn few_positions_change_and_all_stay_apart() {
+        let mut dice = dice(5);
+        for _ in 0..5_000 {
+            let (n, span) = (dice(8), [3, 8, 20, 3_000][dice(4)]);
+            let some = (0..n).map(|_| dice(span) as i64 - span as i64 / 2);
+            let mut had: Vec<i64> = some.collect();
+            // The most that can stay, found by trying all of them.
+            let most = (0..1_u32 << n)
+                .filter_map(|which| {
+                    let stay: Vec<usize> = (0..n).filter(|at| which >> at & 1 == 1).collect();
+                    let fits =
+                        |two: &[usize]| had[two[1]] - had[two[0]] >= (two[1] - two[0]) as i64;
+                    stay.windows(2).all(fits).then_some(stay.len())
+                })
+                .max();
+            assert_eq!(numbered(&mut had), n - most.unwrap());
+        }
+        // Many moves to the same place, from the end and from anywhere.
+        for place in [0, 1, 20, 250, 500, 999] {
+            for from_end in [true, false] {
+                let mut had: Vec<i64> = (1..=1_000).collect();
+                let mut written = 0;
+                for _ in 0..1_500 {
+                    let from = if from_end { 999 } else { dice(1_000) };
+                    let moved = had.remove(from);
+                    had.insert(place, moved);
+                    written += numbered(&mut had);
+                }
+                // Far from both ends, room has to be made now and then. With 1,
+                // 2, 3 and so on it is up to 1,000 each time.
+                let most = if [250, 500].contains(&place) { 150 } else { 5 };
+                assert!(written <= 1_500 * most, "{place}, {from_end}: {written}");
+                assert!(had[0] > -(1 << 23) && had[999] < 1 << 23, "{place}");
+            }
+        }
+        // Nothing gets higher or lower than what a browser can count.
+        const MOST: i64 = 1 << 53;
+        for (mut had, want) in [
+            (vec![], vec![]),
+            (vec![i64::MAX, i64::MIN, 0], vec![-2_048, -1_024, 0]),
+            (vec![5, MOST], vec![5, MOST]),
+            (vec![7, 3, -MOST], vec![1, 2, 3]),
+        ] {
+            numbered(&mut had);
+            assert_eq!(had, want);
+        }
+    }
+
+    /// How it was done before: 1, 2, 3 and so on, for all of them.
+    async fn number_all_in(
+        conn: &mut SqliteConnection,
+        collection: &str,
+        ids: &[String],
+        after: Option<&str>,
+    ) {
+        let sql = "SELECT id FROM items WHERE collection_id = ? ORDER BY position, slug";
+        let all = sqlx::query_scalar(sql).bind(collection);
+        let mut all: Vec<String> = all.fetch_all(&mut *conn).await.unwrap();
+        all.retain(|id| !ids.contains(id));
+        let at = after.map_or(0, |after| {
+            1 + all.iter().position(|id| *id == after).unwrap()
+        });
+        all.splice(at..at, ids.iter().cloned());
+        for (at, id) in (1_i64..).zip(all) {
+            let sql = "UPDATE items SET position = ? WHERE id = ?";
+            let set = sqlx::query(sql).bind(at).bind(id);
+            set.execute(&mut *conn).await.unwrap();
+        }
+    }
+
+    /// Slugs with their positions, by position and then by `equal`.
+    async fn placed(pool: &SqlitePool, table: &str, id: &str, equal: &str) -> Vec<(String, i64)> {
+        let sql = format!(
+            "SELECT slug, position FROM {table} WHERE collection_id = ? ORDER BY position, {equal}"
+        );
+        let rows = sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(id);
+        rows.fetch_all(pool).await.unwrap()
+    }
+
+    /// Two collections in which the same things happen. In one, every move
+    /// numbers all items anew.
+    #[tokio::test]
+    async fn moves_give_the_order_that_numbering_all_anew_gives() {
+        use crate::published::{list_items, ItemCursor, ItemKey, ItemQuery, ItemSort};
+        let new = simple().await;
+        let site = &new.collection.site_id;
+        let old = add_collection(&new.pool, site, "old", vec![]).await;
+        let (pool, both) = (&new.pool, [&new.collection.id, &old.collection.id]);
+        let mut dice = dice(11);
+        // The ids of the same item in both.
+        let mut all: Vec<[String; 2]> = Vec::new();
+        let mut moves = 0;
+        for turn in 0..600 {
+            let what = if all.len() < 12 { 0 } else { dice(12) };
+            let some = dice(all.len().max(1));
+            let mut tx = begin_immediate(pool).await.unwrap();
+            match what {
+                0 if all.len() < 40 => {
+                    // Not in the order of the alphabet, which decides about
+                    // equal positions.
+                    let slug = format!("s{:03}", turn * 7 % 601);
+                    let status = [ItemStatus::Draft, ItemStatus::Published][dice(2)];
+                    let mut made = Vec::new();
+                    for collection in both {
+                        let item = Item {
+                            id: new_id(),
+                            collection_id: collection.clone(),
+                            slug: slug.clone(),
+                            status,
+                            ..Item::default()
+                        };
+                        made.push(create_in(&mut tx, item).await.unwrap().id);
+                    }
+                    all.push(made.try_into().unwrap());
+                }
+                1 => {
+                    for id in all.swap_remove(some) {
+                        delete_in(&mut tx, &id).await.unwrap();
+                    }
+                }
+                2 => {
+                    for id in &all[some] {
+                        let sql = "UPDATE items SET deleted_at = iif(deleted_at, NULL, 1),
+                                       published_at = NULL WHERE id = ?";
+                        sqlx::query(sql).bind(id).execute(&mut *tx).await.unwrap();
+                    }
+                }
+                // As many as three at the same position.
+                3 => {
+                    let others = [dice(all.len()), dice(all.len())];
+                    for (which, like) in all[some].iter().enumerate() {
+                        for other in others {
+                            let sql = "UPDATE items SET position =
+                                (SELECT position FROM items WHERE id = ?) WHERE id = ?";
+                            let set = sqlx::query(sql).bind(like).bind(&all[other][which]);
+                            set.execute(&mut *tx).await.unwrap();
+                        }
+                    }
+                }
+                _ => {
+                    let mut left: Vec<usize> = (0..all.len()).collect();
+                    let many = 1 + dice(3) * dice(3);
+                    let moved: Vec<usize> = (0..many)
+                        .map(|_| left.swap_remove(dice(left.len())))
+                        .collect();
+                    let after = (dice(4) > 0).then(|| left[dice(left.len())]);
+                    let named = |which: usize| -> (Vec<String>, Option<&str>) {
+                        let ids = moved.iter().map(|at| all[*at][which].clone());
+                        (ids.collect(), after.map(|at| all[at][which].as_str()))
+                    };
+                    let (ids, after) = named(0);
+                    order_in(&mut tx, both[0], &ids, after).await.unwrap();
+                    let (ids, after) = named(1);
+                    number_all_in(&mut tx, both[1], &ids, after).await;
+                    moves += 1;
+                }
+            }
+            tx.commit().await.unwrap();
+            let slugs = |rows: Vec<(String, i64)>| -> Vec<String> {
+                rows.into_iter().map(|(slug, _)| slug).collect()
+            };
+            let (is, was) = (
+                placed(pool, "items", both[0], "slug").await,
+                placed(pool, "items", both[1], "slug").await,
+            );
+            if what > 3 {
+                assert!(is.windows(2).all(|two| two[0].1 < two[1].1), "{is:?}");
+            }
+            // What visitors and previews have is in tables of their own.
+            for (table, own) in [
+                ("live_items", "published_at IS NOT NULL"),
+                ("draft_items", "deleted_at IS NULL"),
+            ] {
+                let sql = format!(
+                    "SELECT count(*) FROM items i LEFT JOIN {table} o
+                         ON o.collection_id = i.collection_id AND o.item_id = i.id
+                     WHERE i.{own} AND o.position IS NOT i.position"
+                );
+                let sql = sqlx::AssertSqlSafe(sql);
+                let astray: i64 = sqlx::query_scalar(sql).fetch_one(pool).await.unwrap();
+                assert_eq!(astray, 0, "{table}");
+            }
+            assert_eq!(slugs(is), slugs(was), "turn {turn}: {what}");
+            if what <= 3 {
+                continue;
+            }
+            // Page by page, as programs read it, in both directions.
+            for desc in [false, true] {
+                let mut read = [Vec::new(), Vec::new()];
+                for (collection, read) in both.iter().zip(&mut read) {
+                    let mut after = None;
+                    loop {
+                        let key = ItemKey::Position;
+                        let query = ItemQuery {
+                            sort: ItemSort { key, desc },
+                            after: after.take(),
+                            limit: 5,
+                            ..ItemQuery::default()
+                        };
+                        let page = list_items(pool, collection, &query).await.unwrap();
+                        read.extend(page.items.iter().map(|item| item.slug.clone()));
+                        match page.items.last() {
+                            Some(last) if page.more => {
+                                after = Some(ItemCursor {
+                                    value: key.of(last),
+                                    last: key.unique(last).to_owned(),
+                                });
+                            }
+                            _ => break,
+                        }
+                    }
+                }
+                assert_eq!(read[0], read[1], "turn {turn}");
+            }
+        }
+        assert!(moves > 300, "{moves}");
+    }
+
+    /// Everybody who saves waits for a move.
+    #[tokio::test]
+    async fn putting_one_first_writes_one_item() {
+        let posts = simple().await;
+        let id = &posts.collection.id;
+        sqlx::query(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 500)
+             INSERT INTO items (id, collection_id, slug, data_json, position, created_at, updated_at)
+             SELECT 'item' || i, ?, 'p' || i, '{}', i, 1, 1 FROM n",
+        )
+        .bind(id)
+        .execute(&posts.pool)
+        .await
+        .unwrap();
+        for (moved, after, most) in [
+            ("item300", None, 1),
+            ("item400", None, 1),
+            // Last, right behind the first, and a few places on.
+            ("item200", Some("item500"), 1),
+            ("item100", Some("item400"), 1),
+            ("item250", Some("item253"), 4),
+        ] {
+            let before = placed(&posts.pool, "items", id, "slug").await;
+            let mut tx = begin_immediate(&posts.pool).await.unwrap();
+            order_in(&mut tx, id, &[moved.to_owned()], after)
+                .await
+                .unwrap();
+            tx.commit().await.unwrap();
+            let now = placed(&posts.pool, "items", id, "slug").await;
+            let had: HashSet<_> = before.into_iter().collect();
+            let written = now.iter().filter(|one| !had.contains(one)).count();
+            assert!((1..=most).contains(&written), "{moved}: {written}");
+            let at = |id: &str| {
+                let slug = id.replace("item", "p");
+                now.iter().position(|(one, _)| *one == slug).unwrap()
+            };
+            assert_eq!(at(moved), after.map_or(0, |after| at(after) + 1));
+        }
+        let ask = "EXPLAIN QUERY PLAN
+            SELECT rowid, position FROM items WHERE collection_id = ? ORDER BY position";
+        let plan: Vec<(i64, i64, i64, String)> = sqlx::query_as(ask)
+            .bind(id)
+            .fetch_all(&posts.pool)
+            .await
+            .unwrap();
+        assert!(
+            plan.len() == 1 && plan[0].3.contains("COVERING"),
+            "{plan:?}"
+        );
     }
 
     #[tokio::test]

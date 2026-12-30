@@ -409,6 +409,7 @@ async fn no_answer_shows_what_is_outside() {
             }
             "/api/editor/dashboard/activity" => &["", "?page=THEIRS"],
             "/api/editor/sites/{site_id}/parts" => &["", "?used=true"],
+            "/api/editor/sites/{site}/addresses" => &["?at=branch,head"],
             "/api/editor/open" => &["?path=/branch", "?path=/head"],
             "/api/editor/pages/{id}/presence" | "/api/editor/items/{id}/presence" => {
                 &["?client=tab-of-bea"]
