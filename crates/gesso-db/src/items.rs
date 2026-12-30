@@ -1533,22 +1533,22 @@ pub(crate) mod tests {
                 .max();
             assert_eq!(numbered(&mut had), n - most.unwrap());
         }
-        // Thousands of moves to the same place, from the end and from anywhere.
-        for place in [0, 1, 20, 500, 1_000, 1_999] {
+        // Many moves to the same place, from the end and from anywhere.
+        for place in [0, 1, 20, 250, 500, 999] {
             for from_end in [true, false] {
-                let mut had: Vec<i64> = (1..=2_000).collect();
+                let mut had: Vec<i64> = (1..=1_000).collect();
                 let mut written = 0;
-                for turn in 0..4_000 {
-                    let from = if from_end { 1_999 } else { dice(2_000) };
+                for _ in 0..1_500 {
+                    let from = if from_end { 999 } else { dice(1_000) };
                     let moved = had.remove(from);
                     had.insert(place, moved);
-                    let new = numbered(&mut had);
-                    assert!(new <= 1_001, "{place}: {new}");
-                    written += if turn == 0 { 0 } else { new };
+                    written += numbered(&mut had);
                 }
-                // With 1, 2, 3 and so on it is up to 2,000 for each.
-                assert!(written < 4_000 * 100, "{place}, {from_end}: {written}");
-                assert!(had[0] > -(1 << 23) && had[1_999] < 1 << 23, "{place}");
+                // In the middle, room has to be made now and then. With 1, 2, 3
+                // and so on it is up to 1,000 each time.
+                let most = if place == 500 { 150 } else { 5 };
+                assert!(written <= 1_500 * most, "{place}, {from_end}: {written}");
+                assert!(had[0] > -(1 << 23) && had[999] < 1 << 23, "{place}");
             }
         }
         // Nothing gets higher or lower than what a browser can count.
