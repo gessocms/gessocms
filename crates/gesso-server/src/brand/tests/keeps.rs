@@ -429,3 +429,91 @@ async fn nobody_plans_an_end_for_what_head_office_keeps() {
         .await;
     refused.expect(409);
 }
+
+impl Web {
+    /// Slugs of a content type in the order by hand.
+    async fn by_hand(&self, of: &str) -> Vec<String> {
+        let path = format!("/collections/{of}/rows?sort=$position");
+        let got = self.owner.get(&path).await.expect(200).json();
+        let rows = got["rows"].as_array().unwrap().iter();
+        rows.map(|row| row["slug"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    async fn offer(&self, of: &str, name: &str) {
+        let body = json!({ "slug": name, "status": "published", "data": { "title": name } });
+        let path = format!("/collections/{of}/items");
+        self.owner.post(&path, body).await.expect(201);
+    }
+}
+
+/// Where those of head office stand among the ones of a location follows from
+/// numbers that nobody promises. That they stay in their own order does not.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_order_of_head_office_holds_among_entries_of_a_location() {
+    let net = Net::new().await;
+    let names = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"];
+    let (of, mut entries) = net.services(&names).await;
+    let mut names = names.to_vec();
+    net.share(&of, "type", "fixed", json!({ "adds": true }))
+        .await;
+    let mut list = list_of("services");
+    list["binding"]["list"]["sort"] = json!([{ "field": "$position", "dir": "asc" }]);
+    let page = net.head.new_page("offers", vec![list]).await;
+    net.share(&page, "page", "fixed", json!({})).await;
+    let web = net.join("Austin", json!({})).await;
+    net.send(&[&of, &page]).await;
+    net.settled().await;
+    // Some of the location get the same numbers as the next of head office.
+    for own in ["own-one", "own-two", "own-three"] {
+        web.offer(&of, own).await;
+    }
+    for name in ["golf", "hotel"] {
+        entries.push(net.service(&of, name).await);
+        names.push(name);
+    }
+    net.send(&[&entries[6], &entries[7]]).await;
+    net.settled().await;
+    web.offer(&of, "own-four").await;
+
+    let id = |name: &str| entries[names.iter().position(|one| *one == name).unwrap()].clone();
+    for (moved, after) in [
+        // First, last, and in the middle.
+        (vec!["delta"], None),
+        (vec!["alpha"], Some("hotel")),
+        (vec!["golf"], Some("bravo")),
+        (vec!["alpha"], None),
+        (vec!["foxtrot", "charlie"], Some("delta")),
+        (vec!["hotel"], Some("golf")),
+        (vec!["bravo"], Some("echo")),
+    ] {
+        let ids: Vec<String> = moved.iter().map(|name| id(name)).collect();
+        let body = json!({ "ids": ids, "after": after.map(id) });
+        let path = format!("/collections/{of}/items/order");
+        net.head.owner.put(&path, body).await.expect(204);
+        let shared = net.head.get("/shared").await["shared"].clone();
+        let changed = shared.as_array().unwrap().iter();
+        let changed: Vec<&str> = changed
+            .filter(|one| one["state"] == "changed")
+            .map(|one| one["id"].as_str().unwrap())
+            .collect();
+        net.send(&changed).await;
+        net.settled().await;
+
+        let there = web.by_hand(&of).await;
+        let (own, theirs): (Vec<String>, Vec<String>) =
+            there.into_iter().partition(|name| name.starts_with("own"));
+        let head = net.head.by_hand(&of).await;
+        assert_eq!(theirs, head, "{moved:?} behind {after:?}");
+        assert_eq!(own, ["own-one", "own-two", "own-three", "own-four"]);
+        // The same for visitors.
+        let html = web.page("offers").unwrap();
+        let mut at: Vec<(usize, &String)> = head
+            .iter()
+            .map(|name| (html.find(&format!(">{name}<")).unwrap(), name))
+            .collect();
+        at.sort_unstable();
+        let shown: Vec<&String> = at.into_iter().map(|(_, name)| name).collect();
+        assert_eq!(shown, head.iter().collect::<Vec<_>>(), "{moved:?}");
+    }
+}
