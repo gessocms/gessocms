@@ -58,6 +58,8 @@ not part of this file.
   formatted texts used to stop the browser for seconds.
 - Page views that come at the same moment are stored together. A site that counts
   its visits takes many more of them at once, and saving waits less beside them.
+- While thousands of webhook deliveries wait, such as for a receiver that is down
+  or a webhook that is paused, sending the next one costs the server far less work.
 
 ### Fixed
 

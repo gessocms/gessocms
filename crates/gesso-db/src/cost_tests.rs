@@ -341,6 +341,21 @@ async fn what_runs_for_each_item_does_not_look_at_all_of_them() {
                 Ok(())
             })
         }),
+        ("find the next delivery", |conn, _| {
+            Box::pin(async move {
+                let due = webhooks::oldest_due(conn, &[], 9000).await?;
+                assert_eq!(due.as_deref(), Some("d1"));
+                Ok(())
+            })
+        }),
+        ("find none beside a webhook that sends", |conn, _| {
+            Box::pin(async move {
+                let busy = ["hook".to_owned()];
+                assert_eq!(webhooks::oldest_due(&mut *conn, &busy, 9000).await?, None);
+                assert_eq!(webhooks::next_due(conn, &busy).await?, None);
+                Ok(())
+            })
+        }),
     ];
     let (small, large) = (site(30).await, site(1500).await);
     let mut slow = Vec::new();
