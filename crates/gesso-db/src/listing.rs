@@ -454,8 +454,9 @@ fn push_order_key(qb: &mut QueryBuilder<Sqlite>, key: &Key<'_>, walks: bool) {
 /// Whether a page is read in the order of an index, up to its last row, instead
 /// of sorting all `total` that match. These columns have an index and are never
 /// NULL. With a state or a filter of our own columns another index can lead to
-/// a few items at once, and walking past all others would be slower. So would it
-/// be for the few that are left of a collection in the trash.
+/// a few items at once, and walking past all others would be slower. It also walks
+/// past what is in the trash: with most of a collection there, what is left is
+/// found faster by sorting it. That is certain only when all of it fits on a page.
 fn walks(query: &Query<'_>, sort: &SortKey, limit: i64, total: i64) -> bool {
     total > limit
         && matches!(&*sort.field, "$updated_at" | "$slug" | "$position")
