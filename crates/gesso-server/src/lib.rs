@@ -212,9 +212,9 @@ async fn serve_once(
     }
     startup::greet_first_owner(config, &state).await;
     let (up, is_up) = tokio::sync::oneshot::channel();
-    let router = http::app_with_state(state.clone());
+    let front = http::Front::with_pages(http::app_with_state(state.clone()), &state);
     let result = tokio::select! {
-        result = http::serve(listener, router, &state.leaving, up) => result,
+        result = http::serve(listener, front, &state.leaving, up) => result,
         () = async {
             // Work that could take the server down must not keep it from
             // answering at all.

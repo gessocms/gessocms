@@ -84,6 +84,12 @@ impl Held {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Whether something is held for `path`, as it is now or was.
+    pub fn has(&self, path: &Path) -> bool {
+        let halves = self.halves();
+        halves.new.files.contains_key(path) || halves.old.files.contains_key(path)
+    }
+
     /// The file at `path` in the best coding that the client takes, if that is
     /// held and the file still looks like `stamp`.
     pub fn get(
@@ -165,10 +171,7 @@ mod tests {
     use super::*;
 
     fn file(codings: Vec<Coding>) -> Arc<Known> {
-        Arc::new(Known {
-            tag: "t".into(),
-            codings,
-        })
+        Arc::new(Known::for_test("t", codings))
     }
 
     #[test]

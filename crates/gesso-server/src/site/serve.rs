@@ -1,12 +1,14 @@
 //! Sending one published file: coding, entity tag, caching, and byte ranges.
 
+use super::at_once;
 use super::held::{self, Held};
 use super::info::{self, Info};
+use super::quick::{self, Written};
 use crate::http::content::Content;
 use crate::http::encoding::{negotiate, none_match, unpacks_to, Coding};
 use crate::http::{range, ApiError, AppState};
 use crate::media::sniff::Kind;
-use axum::body::Body;
+use axum::body::{Body, Bytes};
 use axum::http::header::{self, HeaderMap, HeaderName, HeaderValue};
 use axum::http::{Method, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -29,12 +31,16 @@ const COOP_PUBLIC: HeaderValue = HeaderValue::from_static("same-origin-allow-pop
 /// Embedded players and analytics need to know the site, never the page.
 const REFERRER: HeaderValue = HeaderValue::from_static("strict-origin-when-cross-origin");
 
+/// What is known about a file, how it is packed, and its bytes.
+pub(super) type Page = (Arc<Known>, Option<Coding>, Bytes);
+
 /// What is known about files already sent, valid while their stamp holds.
 #[derive(Default)]
 pub(crate) struct Cache {
     files: Mutex<HashMap<PathBuf, (Stamp, Arc<Known>)>>,
     info: Mutex<Option<HeldInfo>>,
     pub(super) held: Held,
+    pub(super) heads: super::quick::Heads,
     pub(crate) names: super::names::Names,
     /// A copy of the demo has one visitor, and hundreds of them share the memory.
     for_one: bool,
@@ -52,7 +58,7 @@ pub(super) struct Stamp {
 }
 
 impl Stamp {
-    fn of(meta: &Metadata) -> Self {
+    pub(super) fn of(meta: &Metadata) -> Self {
         #[cfg(unix)]
         let inode = std::os::unix::fs::MetadataExt::ino(meta);
         #[cfg(not(unix))]
@@ -79,6 +85,8 @@ pub(super) struct Known {
     pub(super) tag: String,
     /// Compressed copies next to the file that really hold the same bytes.
     pub(super) codings: Vec<Coding>,
+    /// The ways to write its address by which the router has led here.
+    written: std::sync::atomic::AtomicU8,
 }
 
 impl Cache {
@@ -95,7 +103,8 @@ impl Cache {
     }
 
     pub(super) fn info(&self, root: &Path) -> Option<Arc<Info>> {
-        let stamp = Stamp::of(&fs::symlink_metadata(root.join(info::FILE)).ok()?);
+        let meta = super::beneath(root, info::FILE, |file| fs::symlink_metadata(file));
+        let stamp = Stamp::of(&meta.ok()?);
         let mut held = self.info.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((at, known, info)) = held.as_ref() {
             if at == root && *known == stamp {
@@ -107,15 +116,30 @@ impl Cache {
         info
     }
 
+    fn files(&self) -> std::sync::MutexGuard<'_, HashMap<PathBuf, (Stamp, Arc<Known>)>> {
+        self.files.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn known_already(&self, path: &Path, stamp: Stamp) -> Option<Arc<Known>> {
+        let files = self.files();
+        let (_, known) = files.get(path).filter(|(held, _)| *held == stamp)?;
+        Some(known.clone())
+    }
+
+    /// Whether the router has led to `path` before, from an address `written`
+    /// like this, and the file may be at hand without waiting.
+    pub(super) fn may_have(&self, path: &Path, written: Written) -> bool {
+        let led = |(_, known): &(Stamp, Arc<Known>)| known.is_led_to(written);
+        let led = self.files().get(path).is_some_and(led);
+        led && (at_once::CAN || self.held.has(path))
+    }
+
     fn known(&self, path: &Path, file: &File, stamp: Stamp) -> std::io::Result<Arc<Known>> {
-        let lock = || self.files.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((held, known)) = lock().get(path) {
-            if *held == stamp {
-                return Ok(known.clone());
-            }
+        if let Some(known) = self.known_already(path, stamp) {
+            return Ok(known);
         }
         let known = Arc::new(Known::read(path, file)?);
-        let mut files = lock();
+        let mut files = self.files();
         if files.len() >= MAX_KNOWN {
             files.clear();
         }
@@ -125,6 +149,37 @@ impl Cache {
 }
 
 impl Known {
+    #[cfg(test)]
+    pub(super) fn for_test(tag: &str, codings: Vec<Coding>) -> Self {
+        Self {
+            tag: tag.to_owned(),
+            codings,
+            written: Default::default(),
+        }
+    }
+
+    fn note(&self, written: Option<Written>) {
+        use std::sync::atomic::Ordering;
+        if let Some(written) = written.filter(|written| !self.is_led_to(*written)) {
+            self.written.fetch_or(written as u8, Ordering::Relaxed);
+        }
+    }
+
+    /// Whether the router has led here from an address `written` like this.
+    pub(super) fn is_led_to(&self, written: Written) -> bool {
+        use std::sync::atomic::Ordering;
+        self.written.load(Ordering::Relaxed) & written as u8 != 0
+    }
+
+    /// Each coding is its own representation, so it has its own tag.
+    pub(super) fn entity_tag(&self, coding: Option<Coding>) -> HeaderValue {
+        let tag = match coding {
+            Some(coding) => format!("\"{}-{}\"", self.tag, coding.suffix()),
+            None => format!("\"{}\"", self.tag),
+        };
+        HeaderValue::from_maybe_shared(Bytes::from(tag)).expect("a hash in quotes")
+    }
+
     fn read(path: &Path, mut file: &File) -> std::io::Result<Self> {
         let mut hasher = Sha256::new();
         let mut codings = Vec::new();
@@ -156,7 +211,11 @@ impl Known {
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect();
-        Ok(Self { tag, codings })
+        Ok(Self {
+            tag,
+            codings,
+            written: Default::default(),
+        })
     }
 }
 
@@ -184,12 +243,27 @@ pub(crate) fn compressible(path: &Path) -> bool {
 pub(super) struct Found {
     path: PathBuf,
     stamp: Stamp,
+    /// How its address was written, if [`super::quick`] may answer the next one
+    /// who asks like this.
+    written: Option<Written>,
 }
 
 impl Found {
     pub(super) fn new(path: PathBuf, meta: &Metadata) -> Self {
         let stamp = Stamp::of(meta);
-        Self { path, stamp }
+        Self {
+            path,
+            stamp,
+            written: None,
+        }
+    }
+
+    /// The router has led somebody who asked for `address` to this file.
+    pub(super) fn led_by(mut self, address: &str, root: &Path) -> Self {
+        self.written = quick::folder(address)
+            .filter(|(rel, _)| self.path == root.join(rel).join("index.html"))
+            .map(|(_, written)| written);
+        self
     }
 }
 
@@ -204,9 +278,12 @@ pub(super) async fn send(
     let cache = &state.site_cache;
     let root = &state.public_dir;
     let editor = crate::http::origin_host(&state.origin).unwrap_or_default();
+    let written = found.written;
     if let Some((known, coding, body)) = cache.held.get(&found.path, found.stamp, headers) {
+        known.note(written);
         let at = (root.as_path(), found.path.as_path(), editor);
-        let (mut res, etag) = head(cache, at, headers, (&known, coding), missing);
+        let info = cache.info(root);
+        let (mut res, etag) = head(info.as_deref(), at, headers, (&known, coding), missing);
         if missing || !none_match(headers, &etag) {
             of_type(&mut res, &found.path, coding);
             res.headers_mut()
@@ -225,7 +302,7 @@ pub(super) async fn send(
         let editor = editor.to_owned();
         move || {
             let at = (root.as_path(), found.path.as_path(), editor.as_str());
-            opened(&cache, at, &method, &headers, missing)
+            opened(&cache, at, (&method, &headers, written), missing)
         }
     };
     match tokio::task::spawn_blocking(open).await {
@@ -242,12 +319,38 @@ pub(super) async fn send(
     }
 }
 
+/// The page at `path`, which looked like `stamp` a moment ago and is read again,
+/// if that takes no waiting. See [`at_once`].
+pub(super) fn read_again(
+    cache: &Arc<Cache>,
+    path: &Path,
+    stamp: Stamp,
+    asked: &HeaderMap,
+) -> Option<Page> {
+    let known = cache.known_already(path, stamp)?;
+    let coding = negotiate(asked, &known.codings);
+    let (bytes, _) = match coding {
+        Some(coding) => at_once::read(&beside(path, coding))?,
+        None => at_once::read(path).filter(|(_, read)| *read == stamp)?,
+    };
+    // A publish in between may have put a copy of the new page beside the old
+    // one. The folder still showing the old one says it did not.
+    let now = fs::symlink_metadata(path).ok()?;
+    if Stamp::of(&now) != stamp {
+        return None;
+    }
+    let hold = || cache.held.put(path, stamp, &known, coding, bytes.clone());
+    if !cache.for_one && hold() {
+        tokio::spawn(held::rest(Arc::downgrade(cache)));
+    }
+    Some((known, coding, bytes))
+}
+
 /// The answer from the file itself. Also whether something is held since then.
 fn opened(
     cache: &Cache,
     at @ (root, path, _): (&Path, &Path, &str),
-    method: &Method,
-    asked: &HeaderMap,
+    (method, asked, written): (&Method, &HeaderMap, Option<Written>),
     missing: bool,
 ) -> std::io::Result<(Response, bool)> {
     // A link in the way may lead out of the site.
@@ -256,6 +359,7 @@ fn opened(
     let meta = file.metadata()?;
     let stamp = Stamp::of(&meta);
     let known = cache.known(path, &file, stamp)?;
+    known.note(written);
     let mut len = meta.len();
     let mut coding = negotiate(asked, &known.codings);
     if let Some(wanted) = coding {
@@ -264,7 +368,8 @@ fn opened(
             Err(_) => coding = None,
         }
     }
-    let (mut res, etag) = head(cache, at, asked, (&known, coding), missing);
+    let info = cache.info(root);
+    let (mut res, etag) = head(info.as_deref(), at, asked, (&known, coding), missing);
     if !missing && none_match(asked, &etag) {
         *res.status_mut() = StatusCode::NOT_MODIFIED;
         return Ok((res, false));
@@ -299,15 +404,14 @@ fn opened(
 
 /// What every answer about a file says, 304 too. Returns its entity tag. `at`
 /// are the folder, the file and the host with the editor.
-fn head(
-    cache: &Cache,
+pub(super) fn head(
+    info: Option<&Info>,
     (root, path, editor): (&Path, &Path, &str),
     asked: &HeaderMap,
     (known, coding): (&Known, Option<Coding>),
     missing: bool,
 ) -> (Response, String) {
     let host = asked.get(header::HOST).and_then(|h| h.to_str().ok());
-    let info = cache.info(root);
     let mut res = Response::new(Body::empty());
     if missing {
         *res.status_mut() = StatusCode::NOT_FOUND;
@@ -324,7 +428,7 @@ fn head(
             );
             policy
         }
-        None => Info::policy(info.as_deref(), host, editor),
+        None => Info::policy(info, host, editor),
     };
     headers.insert(header::CONTENT_SECURITY_POLICY, policy);
     headers.insert(header::REFERRER_POLICY, REFERRER);
@@ -357,7 +461,7 @@ fn head(
     (res, etag)
 }
 
-fn of_type(res: &mut Response, path: &Path, coding: Option<Coding>) {
+pub(super) fn of_type(res: &mut Response, path: &Path, coding: Option<Coding>) {
     let headers = res.headers_mut();
     headers.insert(
         header::CONTENT_TYPE,
