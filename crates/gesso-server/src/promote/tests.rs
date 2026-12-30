@@ -237,6 +237,23 @@ async fn new_pages_go_to_the_trash_when_they_are_taken_back() {
 }
 
 #[tokio::test]
+async fn whoever_brings_a_new_page_does_not_approve_it() {
+    let (test, live) = (end(&SCOPES).await, end(&SCOPES).await);
+    test.write("team", "Two", None).await;
+    let how = How {
+        what: vec!["pages/team".to_owned()],
+        drafts: true,
+        ..yes()
+    };
+    go(&test, &live, how).await.unwrap();
+    let page: String = sqlx::query_scalar("SELECT id FROM pages WHERE slug = 'team'")
+        .fetch_one(&live.app.pool)
+        .await
+        .unwrap();
+    crate::governance_tests::only_others_approve(&live.app, &page, &live.person).await;
+}
+
+#[tokio::test]
 async fn a_key_brings_only_what_it_and_its_person_may() {
     let test = end(&SCOPES).await;
     test.write("about", "One", None).await;
