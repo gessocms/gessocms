@@ -860,6 +860,7 @@ const EDITOR: &[Line] = &[
         Whole,
     ),
     ("GET", "/sites/{site_id}/templates", Any, Anywhere),
+    ("GET", "/sites/{site}/addresses", Any, Asks),
     ("GET", "/sites/{site}/changes/{change}", Any, Change),
     // Whoever suggested something takes it back too, without the right to edit.
     (

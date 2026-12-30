@@ -736,7 +736,8 @@ declare -A ON_DEMAND=(
   # Has a tool that asks the AI about a text (0.1 KB).
   # Has tools for the line around a cell, and offers one more line once on a phone (0.1 KB).
   # Selected words in plain text have the tools for bold, italic and a link, also on a phone (0.9 KB).
-  ["${DIST}/assets/hands.js"]="${HANDS_BUDGET_BYTES:-17344}"
+  # Finds the blocks and the words of a page once for all of its tools (0.1 KB).
+  ["${DIST}/assets/hands.js"]="${HANDS_BUDGET_BYTES:-17472}"
   # Copies, moves, removes, pastes and adds, with the sheet of blocks and sections, uploads and
   # the question for the description of a picture. Loads with the first of these. Most of it is
   # shared with edit.js, media.js, bind.js and contentFields.js, which a browser loads once.

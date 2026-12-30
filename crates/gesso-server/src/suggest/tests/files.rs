@@ -215,13 +215,16 @@ async fn a_deleted_file_that_an_app_brings_is_on_live_pages_again() {
     let (app, owner) = (&bench.app, &bench.owner);
     let sent = owner.send_file("/media", "a.png", &picture(77), &[]).await;
     let file = sent.expect(201).json();
-    let page = app.page("photo").await;
+    let page = gesso_core::content::new_id();
     let image =
         json!({ "id": "i", "kind": "image", "props": { "src": file["src"] }, "children": [] });
     let tree = json!({ "id": "r", "kind": "root", "children": [image] });
-    sqlx::query("UPDATE pages SET tree_json = ? WHERE id = ?")
-        .bind(tree.to_string())
+    let new = "INSERT INTO pages (id, site_id, slug, title, tree_json, seo_json, updated_at)
+         VALUES (?, ?, 'photo', 'Photo', ?, '{}', 1)";
+    sqlx::query(new)
         .bind(&page)
+        .bind(&bench.site)
+        .bind(tree.to_string())
         .execute(&app.pool)
         .await
         .unwrap();

@@ -474,6 +474,83 @@ async fn pages_of_a_new_collection_begin_where_the_header_does() {
     assert!(!first.contains("--site-gutter"), "{first}");
 }
 
+/// What the menu editor says below a link.
+#[tokio::test]
+async fn an_address_is_live_or_a_draft_or_nothing() {
+    let desk = Desk::new().await;
+    let page = async |slug: &str| {
+        let new = json!({ "title": slug, "slug": slug, "site_id": SITE });
+        id(&desk.owner.post("/pages", new).await.expect(201).json())
+    };
+    let publish = async |kind: &str, id: &str| {
+        let path = format!("/{kind}/{id}/publish");
+        desk.owner.post(&path, json!({})).await.expect(200);
+    };
+    page("soon").await;
+    page("north/soon").await;
+    let [moved, waits, gone] = [page("before").await, page("old").await, page("gone").await];
+    for id in [&moved, &waits, &gone] {
+        publish("pages", id).await;
+    }
+    for (id, slug) in [(&moved, "after"), (&waits, "new")] {
+        let to = json!({ "slug": slug });
+        let path = format!("/pages/{id}");
+        desk.owner.patch(&path, to).await.expect(200);
+    }
+    publish("pages", &moved).await;
+    let path = format!("/pages/{gone}");
+    desk.owner.delete(&path).await.expect(204);
+
+    let posts = posts(&desk).await;
+    let first = id(&desk.live(&posts, json!({ "title": "First" })).await);
+    desk.draft(&posts, json!({ "title": "Second" })).await;
+    let path = format!("/items/{first}");
+    let to = json!({ "slug": "one" });
+    desk.owner.patch(&path, to).await.expect(200);
+    publish("items", &first).await;
+
+    let all =
+        "after,before,old,new,soon,north/soon,gone,blog/one,blog/first,blog/second,blog/none,none";
+    let path = format!("/sites/{SITE}/addresses?at={all}");
+    let found = desk.owner.get(&path).await.expect(200).json();
+    let live = ["after", "before", "blog/first", "blog/one", "old"];
+    let drafts = ["blog/second", "new", "north/soon", "soon"];
+    assert_eq!(found, json!({ "live": live, "drafts": drafts }));
+
+    // The list of all addresses says the same about each.
+    let path = format!("/pages/{}/link-targets", page("other").await);
+    let every = desk.owner.get(&path).await.expect(200).json();
+    let has = |key: &str, path: &str| each_text(&every[key]).contains(&path);
+    for path in all.split(',') {
+        let is_live = has("published", path) || has("redirects", path);
+        assert_eq!(is_live, live.contains(&path), "{path}: {every}");
+        assert_eq!(
+            has("drafts", path),
+            drafts.contains(&path),
+            "{path}: {every}"
+        );
+    }
+
+    // Who works on a part of the site does not hear of the drafts of others.
+    let places = json!([{ "kind": "folder", "at": "north" }]);
+    let bo = desk
+        .app
+        .with_role("bo", json!(["edit"]), Some(places))
+        .await;
+    let path = format!("/sites/{SITE}/addresses?at={all}");
+    let found = bo.get(&path).await.expect(200).json();
+    assert_eq!(found, json!({ "live": live, "drafts": ["north/soon"] }));
+
+    let many: Vec<String> = (0..65).map(|n| format!("p{n}")).collect();
+    let path = format!("/sites/{SITE}/addresses?at={}", many.join(","));
+    desk.owner.get(&path).await.expect(400);
+}
+
+fn each_text(list: &Value) -> Vec<&str> {
+    let texts = list.as_array().unwrap().iter();
+    texts.map(|text| text.as_str().unwrap()).collect()
+}
+
 /// A build has every item and the canvas reads a few, so both are asked.
 #[tokio::test]
 async fn a_canvas_lists_the_items_that_visitors_see() {

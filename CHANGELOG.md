@@ -75,6 +75,21 @@ not part of this file.
   it used to wait until Gesso had read every text that is online, to see whether a
   page shows a file that was deleted before. That happens afterwards now, once for
   all files that arrive in the meantime.
+- **Design → Menu and footer** says sooner which links lead to a draft or to
+  nothing on a site with many posts. It asks only about those links, and no longer
+  for every address of the site.
+- Putting an item first in the order by hand, or moving it a few places, no longer
+  keeps everybody else from saving on a large site. With 20,000 posts, all of them
+  got a new number each time. The `position` in the write API and in a takeout still
+  says what comes first, but it is no longer 1, 2, 3 and so on after a move: numbers
+  are left out, and they can be below zero. In a brand network, head office now has to
+  send only the entries whose number changed, mostly the one it moved. At a location
+  with entries of its own, one that head office put last can come after those. An entry
+  of head office that the location moved itself can stay there when head office moves
+  others.
+- A very long page scrolls faster in the editor. On a page with 400 dishes, each step took
+  about a tenth of the time on the screen of a phone, and about a sixth on that of a
+  computer. A page with 100 dishes needs less than half, and a short one as long as before.
 
 ### Fixed
 
@@ -106,6 +121,9 @@ not part of this file.
 - A post that was taken offline could stay in the list of an author or a tag. This
   happened when several people published within the same moment, on a site with
   enough posts for many list pages. The next look at the whole site put it right.
+- When the server goes down right after somebody changed a collection or its fields,
+  the first visitors after the next start get the site with that change. Before, they
+  got the old pages until Gesso had looked at the whole site.
 
 ## [0.1.0] - 2026-12-29
 

@@ -301,6 +301,7 @@ const OPEN: &[(&str, &str)] = &[
         "/api/editor/sites/{site_id}/template-file/{file}/pictures/{at}/{hash}",
     ),
     ("GET", "/api/editor/sites/{site_id}/templates"),
+    ("GET", "/api/editor/sites/{site}/addresses"),
     ("GET", "/api/editor/sites/{site}/changes/{change}"),
     ("POST", "/api/editor/sites/{site}/changes/{change}/discard"),
     ("POST", "/api/editor/sites/{site}/changes/{change}/keep"),
