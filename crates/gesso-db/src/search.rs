@@ -8,7 +8,7 @@
 use crate::own_roles::Within;
 use crate::standing::{self, item_changed, page_changed, Standing};
 use crate::stop::Watch;
-use crate::{collections, DbError};
+use crate::{collections, translations, DbError};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use futures_util::TryStreamExt;
@@ -157,6 +157,9 @@ pub struct Hit {
     /// What visitors see, and what waits. Only pages and items have it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub standing: Option<Standing>,
+    /// What its language is called, on a site with several.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
     #[serde(skip)]
     order: Order,
 }
@@ -273,6 +276,7 @@ impl Search<'_> {
             in_title: texts[nr].rank == Rank::Title,
             path: None,
             standing: None,
+            language: None,
             order: (rank, Reverse(row.updated_at), row.id.to_owned()),
         })
     }
@@ -366,7 +370,10 @@ pub async fn search_in(conn: &mut SqliteConnection, ask: &Ask<'_>) -> Result<Ans
         _ => None,
     };
     let mut hits = search.hits;
+    let ids = hits.iter().map(|hit| &*hit.id);
+    let mut languages = translations::names_of(conn, ask.site_id, ids).await?;
     for hit in &mut hits {
+        hit.language = languages.remove(&hit.id);
         let target = match hit.kind {
             Kind::Item => Target::item(&hit.id),
             Kind::Page | Kind::Layout | Kind::Section => Target::page(&hit.id),

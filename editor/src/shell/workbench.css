@@ -29,7 +29,7 @@ div.shell {
 .shell .slot.slot-canvas { background: var(--wash-strong); padding: 32px; }
 .shell .canvas-frame { box-shadow: 0 1px 4px var(--shade-1), 0 0 0 1px var(--line); border-radius: 2px; }
 .shell .layers-tools { padding: 12px 14px; min-height: 58px; }
-.shell .layers-add select { padding: 6px 8px; background: var(--paper); border-radius: var(--radius-control); border: 1px solid var(--line); color: var(--ink); }
+.shell .layers-add select { padding: 6px 8px; background: var(--paper); border-radius: var(--radius-control); border: 1px solid var(--line-strong); color: var(--ink); }
 .shell .layers-tree::before { content: attr(data-title); display: block; padding: 12px 8px; font-weight: var(--heading); color: var(--ink); }
 .shell .layer { min-height: 36px; padding-right: 8px; cursor: pointer; }
 .shell .layer:hover { background: var(--paper); }

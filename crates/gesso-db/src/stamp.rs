@@ -187,8 +187,11 @@ mod tests {
         }
         for other in others {
             other.abort();
+            let _ = other.await;
         }
         pool.close().await;
+        // Windows removes no file that is open.
+        stamps.rest().await;
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -202,11 +205,14 @@ mod tests {
         for polls in (0..12).cycle().take(120) {
             let mut asks = Box::pin(stamps.now(&pool));
             let mut done = false;
-            for _ in 0..polls {
+            for poll in 0..polls {
+                if poll > 0 {
+                    tokio::task::yield_now().await;
+                }
                 tokio::select! {
                     biased;
                     _ = &mut asks => { done = true; break }
-                    () = tokio::task::yield_now() => {}
+                    () = std::future::ready(()) => {}
                 }
             }
             left += usize::from(!done);
@@ -217,6 +223,7 @@ mod tests {
         // how fast the disk is.
         assert!(left >= 20, "{left}");
         pool.close().await;
+        stamps.rest().await;
         std::fs::remove_dir_all(dir).unwrap();
     }
 

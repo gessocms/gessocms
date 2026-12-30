@@ -20,7 +20,7 @@ use gesso_core::content::{
     FieldOptions, FieldType, Page, Settings, SortKey, MAX_NAME_LEN,
 };
 use gesso_core::roles::Permission;
-use gesso_db::{audit, collections, locations, pages, pending, translations, DbError};
+use gesso_db::{approvals, audit, collections, locations, pages, pending, translations, DbError};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{json, Value};
 use sqlx::{Connection, SqliteConnection};
@@ -1263,10 +1263,11 @@ async fn create_template(
         updated_at: 0,
     };
     let page = pages::create_template_in(&mut tx, &id, page, user.design()).await?;
+    let (made, me) = (gesso_core::content::Target::page(&page.id), &user.0.user_id);
+    approvals::note_editor(&mut tx, &made, me).await?;
     // Whose text it holds that nobody has published: theirs in the copy too.
     if let Some((source, ids)) = copy {
-        let (made, user) = (gesso_core::content::Target::page(&page.id), &user.0.user_id);
-        pending::made_from_in(&mut tx, &made, user, Some(&source), &ids).await?;
+        pending::made_from_in(&mut tx, &made, me, Some(&source), &ids).await?;
     }
     let (who, ip) = (Some(user.0.user_id.as_str()), ip.to_string());
     let event = "template.create";

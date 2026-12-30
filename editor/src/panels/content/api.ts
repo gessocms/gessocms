@@ -1,3 +1,4 @@
+import { csrfFromCookie } from '../../api/csrf';
 import { t } from '../../words';
 
 export interface Site {
@@ -128,10 +129,6 @@ export function fieldError(status: number, message: string, field: string | null
   return { status, message, field };
 }
 
-function csrf(): string {
-  return /(?:^|;\s*)gesso_csrf=([^;]*)/.exec(document.cookie)?.[1] ?? '';
-}
-
 function parseError(status: number, data: unknown): FieldError {
   if (isRecord(data) && typeof data.message === 'string') {
     const error = fieldError(status, data.message, typeof data.field === 'string' ? data.field : null);
@@ -146,7 +143,7 @@ async function sendWith(extra: Record<string, string> | undefined, path: string,
     ...init,
     headers: {
       'content-type': 'application/json',
-      'x-csrf-token': csrf(),
+      'x-csrf-token': csrfFromCookie(document.cookie),
       ...extra,
       ...init?.headers,
     },

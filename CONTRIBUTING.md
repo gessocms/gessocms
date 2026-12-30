@@ -66,7 +66,7 @@ Don't add an "ai-generated" label.
 ## Where things live
 
 - `crates/gesso-core`: domain model, no I/O
-- `crates/gesso-db`: SQLite, migrations
+- `crates/gesso-db`: SQLite, migrations. One that is on `main` never changes, a new one gets the next number: a site that ran the old text would not start any more
 - `crates/gesso-pictures`: reads pictures and writes them in the sizes of a site, built for speed
 - `crates/gesso-render`: page tree → static HTML/CSS, sitemap, output-folder writer
 - `crates/gesso-server`: HTTP, API, publishing
