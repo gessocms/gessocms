@@ -43,6 +43,7 @@ use gesso_db::together::Written;
 use gesso_db::{approvals, audit, collections, items, own_roles, pending, translations, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
+use sha2::{Digest, Sha256};
 use sqlx::{Connection, SqliteConnection};
 use std::collections::{BTreeMap, BTreeSet};
 use std::str::FromStr;
@@ -50,6 +51,10 @@ use std::time::Instant;
 
 /// An item can hold more than one long article.
 pub(super) const ITEM_LIMIT: usize = 1024 * 1024;
+/// A text of this many bytes is not repeated to an editor that has it.
+const LONG_TEXT: usize = 200;
+/// Stands for the content of the live version in `same` of an answer.
+const LIVE: &str = "$live";
 /// Most items one bulk action takes, which is a full page of the table.
 const MAX_BULK: usize = 200;
 /// Most items that can be put in order by hand.
@@ -82,6 +87,8 @@ pub(crate) struct ItemOut {
     #[serde(flatten)]
     item: Item,
     site_id: String,
+    /// Stands for all that `data` says, here and in `live`. See [`Held`].
+    texts: String,
     /// What lists and messages call it.
     title: String,
     /// `draft`, `published`, `changed` or `trashed`.
@@ -102,6 +109,44 @@ pub(crate) struct ItemOut {
     /// The fields that head office keeps the same at all locations.
     #[serde(skip_serializing_if = "Option::is_none")]
     fixed: Option<Vec<String>>,
+}
+
+/// The same for two versions of an item only when they say the same, letter by letter.
+fn texts_of(item: &Item) -> Result<String, DbError> {
+    let live = item.live.as_ref().map(|live| &live.data);
+    let sum = Sha256::digest(serde_json::to_vec(&(&item.data, live))?);
+    Ok(sum[..12].iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+impl ItemOut {
+    /// Take out the long texts that the writer has: those just `sent` and stored as they are,
+    /// and those that nobody touched, when the writer `has` the item as it was `before`.
+    /// Says which, for the writer to put them back.
+    fn leave_out(
+        &mut self,
+        has: bool,
+        before: &Item,
+        sent: Option<&Map<String, Value>>,
+    ) -> Vec<String> {
+        let long = |value: &Value| value.as_str().is_some_and(|text| text.len() > LONG_TEXT);
+        let known = |key: &String, value: &Value| match sent.and_then(|sent| sent.get(key)) {
+            Some(sent) => sent == value,
+            None => has && before.data.get(key) == Some(value),
+        };
+        let data = &mut self.item.data;
+        let mut same: Vec<String> = (data.iter())
+            .filter(|(key, value)| long(value) && known(key, value))
+            .map(|(key, _)| key.clone())
+            .collect();
+        same.iter().for_each(|key| drop(data.remove(key)));
+        if let (true, Some(live), Some(was)) = (has, &mut self.item.live, &before.live) {
+            if live.data == was.data && live.data.values().any(long) {
+                live.data.clear();
+                same.push(LIVE.to_owned());
+            }
+        }
+        same
+    }
 }
 
 /// Ids named in some fields, each once.
@@ -173,6 +218,7 @@ pub(crate) async fn body_of(
     let ids = ids_of(value::references(&fields, &item.data).into_iter());
     let files = ids_of(value::files(&fields, &item.data).into_iter());
     Ok(ItemOut {
+        texts: texts_of(&item)?,
         title: item.title(&collection),
         state: listing::State::of(&item).as_str(),
         standing: standing::of(conn, &Target::item(id))
@@ -918,11 +964,23 @@ impl WireBody for PatchItem {
     }
 }
 
+/// What the writer has on screen, so that the answer need not repeat a long article. In the address
+/// and not in the body: a server from before this ignores it there, and answers with everything.
+#[derive(Deserialize)]
+struct Held {
+    /// `texts` of the item as the writer got it last.
+    have: Option<String>,
+}
+
 /// An item after a write to its draft.
 #[derive(Serialize)]
 struct Patched {
     #[serde(flatten)]
     item: ItemOut,
+    /// Fields that are left out of `data`: they say what the writer sent, or what they said before.
+    /// `$live` for `live.data`. Only for a writer that said what it has.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    same: Vec<String>,
     /// The change in the history, for undo. Absent when nothing was left to do.
     #[serde(skip_serializing_if = "Option::is_none")]
     change_id: Option<String>,
@@ -939,6 +997,7 @@ impl Patched {
             behind: repeated,
             repeated,
             change_id: None,
+            same: Vec::new(),
             item,
         }
     }
@@ -950,6 +1009,7 @@ async fn patch_item(
     ClientIp(ip): ClientIp,
     bypass: Bypass,
     Subject(target): Subject,
+    Query(held): Query<Held>,
     Wire(body): Wire<PatchItem>,
 ) -> Res<Json<Patched>> {
     if body.is_empty() {
@@ -979,11 +1039,16 @@ async fn patch_item(
             return Err(save_fail(&state.pool, &target, me, err).await);
         }
     };
-    let item = body_of(&mut tx, &target.id, &user.0.reach()).await?;
+    let mut out = body_of(&mut tx, &target.id, &user.0.reach()).await?;
+    let same = match held.have {
+        Some(have) => out.leave_out(have == texts_of(&item)?, &item, body.set.as_ref()),
+        None => Vec::new(),
+    };
     tx.commit().await.map_err(DbError::from)?;
     crate::webhooks::wake(&state);
     Ok(Json(Patched {
-        item,
+        item: out,
+        same,
         change_id: saved.change.map(|change| change.id),
         behind: saved.behind,
         repeated: saved.repeated,
@@ -1054,6 +1119,7 @@ async fn put_whole(
     owed.pay().await;
     Ok(Json(Patched {
         item,
+        same: Vec::new(),
         change_id: None,
         behind: false,
         repeated: false,

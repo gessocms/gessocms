@@ -90,6 +90,9 @@ not part of this file.
 - A very long page scrolls faster in the editor. On a page with 400 dishes, each step took
   about a tenth of the time on the screen of a phone, and about a sixth on that of a
   computer. A page with 100 dishes needs less than half, and a short one as long as before.
+- Writing in a long article uses less of the connection: the answer to each save no
+  longer repeats the text. For one word in an article of 50 KB the server used to
+  send 50 KB back, and 100 KB once the article was published.
 
 ### Fixed
 

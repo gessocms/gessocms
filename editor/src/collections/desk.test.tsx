@@ -83,6 +83,27 @@ describe('two people in one article', () => {
     expect(item.queue.base).toBe(3);
   });
 
+  it('goes on writing on answers that leave the text out', async () => {
+    stored = { ...stored, texts: 't1' } as never;
+    const item = await open();
+    item.focus('body');
+    const asked: { url: string; body: { set: { body: string }; was: Record<string, never> } }[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+      asked.push({ url, body: JSON.parse(String(init.body)) });
+      const n = asked.length + 1;
+      return answer(200, { ...doc('', n), data: { title: 'A' }, same: ['body'], texts: 't' + n });
+    }));
+    item.set('body', '<p>One</p><p>Two!</p>');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(item.doc.data.body).toBe('<p>One</p><p>Two!</p>');
+    item.set('body', '<p>One</p><p>Two!!</p>');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(asked.map(({ url }) => url)).toEqual(['/api/editor/items/i2?have=t1', '/api/editor/items/i2?have=t2']);
+    expect(beforeOf(asked[1]!.body.was.body as never, asked[1]!.body.set.body)).toBe('<p>One</p><p>Two!</p>');
+    expect(item.content.data.body).toBe('<p>One</p><p>Two!!</p>');
+    expect(item.note).toBe('');
+  });
+
   it('says when somebody else kept their own words, and brings back what stood here', async () => {
     const item = await open();
     // It loads when it is first needed, and the clock of this test does not wait for that.
