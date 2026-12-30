@@ -279,6 +279,16 @@ async fn a_file_that_is_deleted_again_before_the_look_is_on_no_page() {
 async fn a_file_that_comes_back_during_a_publish_is_in_the_next_one() {
     let gap = Gap::new().await;
     let rebuild = &gap.app.state.rebuild;
+    let page = gap.app.page("other").await;
+    live_pages(&gap.app, &page, 50).await;
+    let page = format!("/pages/{page}");
+    gap.owner.publish(&page).await.expect(200);
+    rebuild.idle().await;
+    // Every page has the name of the site, which is more than one step takes.
+    sqlx::query("UPDATE sites SET name = 'Another'")
+        .execute(&gap.app.pool)
+        .await
+        .unwrap();
     let gate = rebuild.gate.clone();
     let (held, ready) = std::sync::mpsc::channel();
     let (go_on, wait) = std::sync::mpsc::channel::<()>();
@@ -289,13 +299,7 @@ async fn a_file_that_comes_back_during_a_publish_is_in_the_next_one() {
     });
     ready.recv().unwrap();
     let before = rebuild.asked();
-    let page = gap.app.page("other").await;
-    // More than one step takes.
-    live_pages(&gap.app, &page, 200).await;
-    gap.owner
-        .publish(&format!("/pages/{page}"))
-        .await
-        .expect(200);
+    gap.owner.publish(&page).await.expect(200);
     assert!(rebuild.is_running());
     gap.bring_back().await;
     let next = async {
@@ -309,6 +313,8 @@ async fn a_file_that_comes_back_during_a_publish_is_in_the_next_one() {
     go_on.send(()).unwrap();
     holds.join().unwrap();
     gap.app.state.media.arrived.settled().await;
+    // It is answered after its first step, and this page can come after that.
+    rebuild.idle().await;
     assert!(gap.is_shown());
     gap.app.same_as_a_full_build().await;
 }
@@ -345,19 +351,25 @@ async fn an_upload_reads_no_page_and_many_are_one_look() {
         owner.upload(0).await;
         arrived.settled().await;
 
-        let turn = arrived.turn.lock().await;
-        steps.take();
-        for shade in 1..=20 {
-            owner.upload(shade).await;
+        let mut shade = 1;
+        let mut looks = Vec::new();
+        for files in [2, 20] {
+            let turn = arrived.turn.lock().await;
+            steps.take();
+            for _ in 0..files {
+                owner.upload(shade).await;
+                shade += 1;
+            }
+            let answered = steps.take();
+            if files == 20 {
+                answers.push(answered);
+            }
+            drop(turn);
+            arrived.settled().await;
+            looks.push(steps.take());
         }
-        answers.push(steps.take());
-        drop(turn);
-        arrived.settled().await;
-        let all = steps.take();
-        owner.upload(21).await;
-        arrived.settled().await;
-        let one = steps.take();
-        assert!(all < one * 6, "{all} steps for 20 files, {one} for one");
+        let (two, all) = (looks[0], looks[1]);
+        assert!(all < two * 2, "{all} steps for 20 files, {two} for two");
     }
     let (few, many) = (answers[0], answers[1]);
     assert!(many < few + few / 5, "{few} steps, {many} on a larger site");
