@@ -53,6 +53,8 @@ The website of head office is a website like any other. Visitors see it if you p
 
 **What is free** says more. For a content type: which fields a location fills in differently, such as the price, and whether it can add entries of its own. For the look: colors and fonts, icon, menu, or header and footer. For a place: which blocks may stand there, and whether head office reads it before it goes online.
 
+In an [order by hand](@/write/long-list.md), entries of a location stand among those of head office. A location gets your entries in your order, but where its own ones stand between them can change when you move one. An entry that you put last can come after those of the location. If a location moves one of your entries itself, that entry can stay where the location put it, also after you move others.
+
 When you allow less than before, and a location wrote something of its own there, Gesso names the locations and asks: **Keep what is there** until you replace it with a change, or **Use the one of head office now**. When you stop sharing a page that a location changed, its version stays there and belongs to it.
 
 Head tags and statistics are never shared, because they can hold scripts. Each website has its own.
