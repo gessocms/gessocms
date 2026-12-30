@@ -6,7 +6,7 @@
 //! change. Asking it takes a few hundredths of a millisecond, however large the
 //! site is. Only when something was stored, the database is asked whether it was
 //! more than drafts, visits and the like: triggers write that down together with
-//! the change, see [`crate::live_log`] and migration 0147.
+//! the change, see [`crate::live_log`] and migration 0145.
 //!
 //! So an answer can be kept beside the [`Stamp`] from before the work, and is
 //! right for as long as that is the one of now. A new thing that answers go by
