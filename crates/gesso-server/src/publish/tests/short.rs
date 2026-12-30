@@ -604,9 +604,17 @@ async fn a_post_with_an_old_address_comes_and_goes_in_a_small_publish() {
 /// of them is the page that goes.
 #[tokio::test]
 async fn a_link_on_very_many_pages_is_looked_at_on_all_of_them() {
-    let mut blog = blog(0).await;
-    let link =
-        json!({ "id": "l", "kind": "link", "text": "There", "props": { "href": "/before" } });
+    let mut blog = Blog::new(0).await;
+    let site = blog.env.f.site_id.clone();
+    let plain = "UPDATE sites SET settings_json = '{\"base_url\":\"https://acme.test\"}'
+         WHERE id = ?";
+    blog.env.sql(plain, &site).await;
+    let mut link = node(
+        "l",
+        "link",
+        json!({ "collection": "people", "field": "$title" }),
+    );
+    link["props"] = json!({ "href": "/before" });
     let people = blog.people.clone();
     blog.template(&people, page_of(&[link])).await;
     for n in 0..162 {
@@ -614,7 +622,7 @@ async fn a_link_on_very_many_pages_is_looked_at_on_all_of_them() {
         blog.add(&people, &name, json!({ "title": name })).await;
     }
     let ann = blog.id(&people, "ann").await;
-    let (site, to) = (blog.env.f.site_id.clone(), Target::item(&ann));
+    let to = Target::item(&ann);
     let lead = gesso_db::redirects::add(&blog.env.pool, &site, "before", &to);
     lead.await.unwrap();
     blog.env.check("an old address").await;
