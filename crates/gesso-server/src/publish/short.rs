@@ -60,6 +60,15 @@ pub(super) struct Short {
     edited: BTreeSet<String>,
 }
 
+/// What came of it.
+pub(super) enum Tried {
+    Done(PublishReport),
+    /// Something else was published while this looked. Nothing is written yet.
+    Meanwhile,
+    /// The whole site has to be looked at after all.
+    Whole,
+}
+
 /// Where and how to publish.
 pub(super) struct Way<'a> {
     pub pool: &'a sqlx::SqlitePool,
@@ -183,14 +192,22 @@ impl Short {
         self.store.close().await;
     }
 
-    /// `None` when the whole site has to be looked at after all.
     pub(super) async fn publish(
         mut self,
         way: Way<'_>,
         templates: &[(String, Row)],
         steps: &mut Steps,
-    ) -> Result<Option<PublishReport>, PublishError> {
-        match Box::pin(self.plan(&way, templates)).await {
+    ) -> Result<Tried, PublishError> {
+        let plan = Box::pin(self.plan(&way, templates)).await;
+        // The plan was read in many steps. Is something published between two of them,
+        // then one page can have it and the next one not, and nobody would know later
+        // which. From here on nothing is read from the database.
+        if matches!(plan, Ok(Some(_))) && live_log::last(way.pool).await? != *way.seen {
+            tracing::debug!("something was published meanwhile, looking again");
+            self.close().await;
+            return Ok(Tried::Meanwhile);
+        }
+        match plan {
             Ok(Some((site, rows, plan))) => {
                 let root = way.root.to_path_buf();
                 let (lock, seen) = (way.lock.clone(), way.seen.text());
@@ -210,11 +227,11 @@ impl Short {
                 .await?;
                 // Somebody waits for it, also when this comes to nothing.
                 steps.online = online;
-                done
+                Ok(done?.map_or(Tried::Whole, Tried::Done))
             }
             other => {
                 self.close().await;
-                other.map(|_| None)
+                other.map(|_| Tried::Whole)
             }
         }
     }

@@ -409,6 +409,48 @@ async fn publish(blog: &Blog) -> PublishReport {
     done.unwrap().report
 }
 
+/// Others publish while a publish reads, again and again. A page of a long list may
+/// not have what another one lacks: later nobody would look at both.
+#[tokio::test]
+async fn publishes_while_others_publish_are_a_full_build() {
+    const POSTS: usize = 48;
+    let mut blog = blog(POSTS).await;
+    let mut ids = Vec::new();
+    for n in 0..POSTS {
+        ids.push(blog.id(&blog.posts, &format!("post-{n}")).await);
+    }
+    let mut online = [true; POSTS];
+    let before = blog.env.short;
+    for round in 0..20 {
+        let (go, mut done) = tokio::sync::oneshot::channel();
+        let others = async {
+            for step in 0..10 {
+                let n = (round * 7 + step * 11) % POSTS;
+                online[n] = !online[n];
+                match online[n] {
+                    true => drop(
+                        published::publish_item(&blog.env.pool, &ids[n])
+                            .await
+                            .unwrap(),
+                    ),
+                    false => unpublish(&blog, &ids[n]).await,
+                }
+                let pause = (round * 5 + step * 13) % 29;
+                tokio::time::sleep(std::time::Duration::from_millis(pause as u64)).await;
+            }
+            go.send(()).unwrap();
+        };
+        let own = async {
+            while done.try_recv().is_err() {
+                blog.env.publish(&blog.env.live(), true).await;
+            }
+        };
+        tokio::join!(others, own);
+        blog.env.check(&format!("round {round}")).await;
+    }
+    assert!(blog.env.short > before);
+}
+
 /// The store can be opened, and a part of it is not readable.
 #[tokio::test]
 async fn a_store_that_is_broken_inside_is_not_in_the_way() {

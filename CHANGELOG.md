@@ -20,6 +20,9 @@ not part of this file.
 
 - The search for a page to link to looks through all pages. On a site with more than
   1,000, those further back could not be found.
+- A post that was taken offline could stay in the list of an author or a tag. This
+  happened when several people published within the same moment, on a site with
+  enough posts for many list pages. The next look at the whole site put it right.
 
 ## [0.1.0] - 2026-12-29
 
