@@ -116,7 +116,7 @@ No account, password or key is needed: there is none.
 
 ## The same for every way
 
-- **The address is `try.gessocms.com`.** Visitors see that it is ours, and there is no
+- **The address is `playground.gessocms.com`.** Visitors see that it is ours, and there is no
   second name to buy. It has a price: if somebody gets the demo onto a block list, a
   browser or a mail filter may block all of `gessocms.com` with it. A name of its own
   would not have that. So the tester from outside comes first, and the demo goes offline
@@ -135,7 +135,7 @@ No account, password or key is needed: there is none.
 - `https://docs.gessocms.com/run/install/` must work before the demo is linked,
   because the button "Install Gesso" leads there.
 - **The website** takes the address from `demo` in `website/data/site.json`. Set it
-  last, to `https://try.gessocms.com/demo`.
+  last, to `https://playground.gessocms.com/demo`.
 
 ## Where it can run
 
@@ -178,7 +178,7 @@ the same machine could set the header from `Fly-Client-IP`. Nobody has written i
 
 1. Buy the server (Debian 13, 1 core, 1 GB or more). Only your SSH key
    signs in. Let its firewall take in 22, 80 and 443 only.
-2. Point the A and AAAA records of `try.gessocms.com` at it. In Cloudflare as "DNS only":
+2. Point the A and AAAA records of `playground.gessocms.com` at it. In Cloudflare as "DNS only":
    through its proxy, all visitors would come from a few addresses and share their limits.
 3. Install Caddy and the updates of the system:
    `apt install caddy unattended-upgrades`.
@@ -194,7 +194,7 @@ the same machine could set the header from `Fly-Client-IP`. Nobody has written i
    After=network.target
 
    [Service]
-   ExecStart=/usr/local/bin/gesso --demo --addr 127.0.0.1:4848 --data-dir /var/lib/gesso-demo --origin https://try.gessocms.com --rp-id try.gessocms.com --trusted-proxy 127.0.0.1 --log-level warn
+   ExecStart=/usr/local/bin/gesso --demo --addr 127.0.0.1:4848 --data-dir /var/lib/gesso-demo --origin https://playground.gessocms.com --rp-id playground.gessocms.com --trusted-proxy 127.0.0.1 --log-level warn
    DynamicUser=yes
    StateDirectory=gesso-demo
    Restart=always
@@ -222,22 +222,22 @@ the same machine could set the header from `Fly-Client-IP`. Nobody has written i
    address of the visitor into `X-Forwarded-For`:
 
    ```
-   try.gessocms.com {
+   playground.gessocms.com {
    	encode zstd gzip
    	reverse_proxy 127.0.0.1:4848
    }
    ```
 
 7. `systemctl daemon-reload && systemctl enable --now gesso-demo && systemctl reload caddy`
-8. Try it from another network: open `https://try.gessocms.com/demo`, change a price,
+8. Try it from another network: open `https://playground.gessocms.com/demo`, change a price,
    publish, look. Open the same address in a second browser: it must not show it.
-   `curl -I https://try.gessocms.com/prices/` must lead to `/demo?again`. Open the demo
+   `curl -I https://playground.gessocms.com/prices/` must lead to `/demo?again`. Open the demo
    from a second network and look into the log that both have an address of their own.
 9. Look at `systemctl status gesso-demo` while some of you use it: it shows the
    memory. The load test only accepts a server on its own computer.
 10. Let the tester from outside do their work on a second server like this one. Correct
     what they find. Delete that server.
-11. Put a check of `https://try.gessocms.com/healthz` into your monitoring.
+11. Put a check of `https://playground.gessocms.com/healthz` into your monitoring.
 12. Set `demo` in `website/data/site.json`.
 
 To take it offline: set `demo` back to `null` first, then
@@ -248,13 +248,15 @@ To take it offline: set `demo` back to `null` first, then
 
 1. Take the Workers Paid plan. The Worker has to be in the Cloudflare account of the
    website, because `gessocms.com` is there.
-2. Write a Worker with one container: the image of the release for `linux/amd64`, the
+2. Write a Worker with one container: the image of the release for `linux/amd64`, pushed
+   to Cloudflare's own registry (GitHub's is not in the list of its docs), the
    size `basic`, `enableInternet: false`, port 4848, and the arguments
-   `--demo --origin https://try.gessocms.com --rp-id try.gessocms.com --trusted-proxy 0.0.0.0/0,::/0`.
+   `--demo --origin https://playground.gessocms.com --rp-id playground.gessocms.com --trusted-proxy 0.0.0.0/0,::/0`.
    The last one is only right because nothing but the Worker reaches the container.
 3. The Worker always asks for the same container by a fixed name, waits until
    `/healthz` answers, removes `X-Forwarded-For` from the request and sets it to
-   `CF-Connecting-IP`.
+   `CF-Connecting-IP`. It passes on the `Host` of the visitor: examples in Cloudflare's
+   docs replace it, and then Gesso refuses everybody with 403.
 4. `setInactivityTimeout()` to 20 minutes or more, so that it does not stop while
    somebody reads.
 5. Turn off every cache rule for this address.

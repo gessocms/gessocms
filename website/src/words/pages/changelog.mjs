@@ -28,8 +28,8 @@ export default {
     ],
     updating: ['Updating', 'Works from any older version in one step. Gesso copies its database first, so there is a way back.'],
     hear: ['Hearing of a new one', 'Gesso can look once a day and tell you in the editor. It is off until an owner switches it on. [How to switch it on]'],
-    end: { headline: 'And after that?', lead: 'What we are working on, what is planned, and what is not.' },
-    onward: 'Read the roadmap',
+    end: { headline: 'And all together?', lead: 'Everything that Gesso can do today, on one page.' },
+    onward: 'All features',
   },
   'pt-BR': {
     name: 'Novidades', line: 'O que há de novo em cada versão', title: 'O que há de novo no Gesso, versão por versão. Gesso.',
@@ -58,8 +58,8 @@ export default {
     ],
     updating: ['Atualizar', 'Funciona a partir de qualquer versão mais antiga, em um passo. O Gesso copia antes o banco de dados, e assim há um caminho de volta.'],
     hear: ['Saber de uma nova', 'O Gesso pode olhar uma vez por dia e avisar no editor. Fica desligado até um proprietário ligar. [Como ligar, em inglês]'],
-    end: { headline: 'E depois?', lead: 'No que estamos trabalhando, o que está previsto e o que não está.' },
-    onward: 'Ver os próximos passos',
+    end: { headline: 'E tudo junto?', lead: 'Tudo o que o Gesso faz hoje, em uma página.' },
+    onward: 'Todas as funcionalidades',
   },
   es: {
     name: 'Novedades', line: 'Lo nuevo de cada versión', title: 'Qué hay de nuevo en Gesso, versión por versión. Gesso.',
@@ -88,7 +88,7 @@ export default {
     ],
     updating: ['Actualizar', 'Funciona desde cualquier versión anterior, en un paso. Gesso copia antes la base de datos, así que hay un camino de vuelta.'],
     hear: ['Enterarte de una nueva', 'Gesso puede mirar una vez al día y avisarte en el editor. Está apagado hasta que un propietario lo active. [Cómo activarlo, en inglés]'],
-    end: { headline: '¿Y después?', lead: 'En qué trabajamos, qué está previsto y qué no.' },
-    onward: 'Ver los próximos pasos',
+    end: { headline: '¿Y todo junto?', lead: 'Todo lo que Gesso hace hoy, en una página.' },
+    onward: 'Todas las funciones',
   },
 };

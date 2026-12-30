@@ -1,4 +1,4 @@
-/* Only for benchmarks, changelog and roadmap. */
+/* Only for benchmarks and changelog. */
 .everyday tbody tr:first-child :is(th, td) { border-top-color: var(--ink); }
 .everyday tbody th { font-size: 1.125rem; font-weight: 550; }
 .everyday tbody tr:first-child th { font-weight: 550; }
