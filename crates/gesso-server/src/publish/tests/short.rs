@@ -600,6 +600,34 @@ async fn a_post_with_an_old_address_comes_and_goes_in_a_small_publish() {
     lab.blog.env.is_whole("at the end").await;
 }
 
+/// More pages than a small publish looks at have a link to an old address, and one
+/// of them is the page that goes.
+#[tokio::test]
+async fn a_link_on_very_many_pages_is_looked_at_on_all_of_them() {
+    let mut blog = blog(0).await;
+    let link =
+        json!({ "id": "l", "kind": "link", "text": "There", "props": { "href": "/before" } });
+    let people = blog.people.clone();
+    blog.template(&people, page_of(&[link])).await;
+    for n in 0..162 {
+        let name = format!("name-{n}");
+        blog.add(&people, &name, json!({ "title": name })).await;
+    }
+    let ann = blog.id(&people, "ann").await;
+    let (site, to) = (blog.env.f.site_id.clone(), Target::item(&ann));
+    let lead = gesso_db::redirects::add(&blog.env.pool, &site, "before", &to);
+    lead.await.unwrap();
+    blog.env.check("an old address").await;
+    blog.env.trusted = true;
+    let last = "people/name-99/index.html";
+    assert!(blog.read(last).contains("/people/ann/"));
+    unpublish(&blog, &ann).await;
+    let before = blog.env.short;
+    blog.env.check("it leads nowhere").await;
+    assert_eq!(blog.env.short, before);
+    assert!(!blog.read(last).contains("/people/ann/"));
+}
+
 /// The site before had pages at `/news/page/2/` too, and a list gets as long as that.
 #[tokio::test]
 async fn a_list_grows_to_where_an_old_address_is() {

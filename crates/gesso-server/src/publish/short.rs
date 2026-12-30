@@ -401,10 +401,11 @@ impl Short {
         };
         site = after;
         paths.extend(self.store.asking(&asked).await?);
-        paths.retain(|path| !gone.contains(path));
+        // Before those that go are left out: of too many the store names only some.
         if paths.len() > MOST_PAGES {
             return no("many pages can be different");
         }
+        paths.retain(|path| !gone.contains(path));
         let paths: Vec<&String> = paths.iter().collect();
         for page in self.store.there(&paths).await? {
             let look = looks.entry(page.first).or_default();

@@ -186,6 +186,7 @@ mod tests {
             assert_eq!(new, rows, "{sql}");
         }
     }
+
     #[tokio::test]
     async fn a_row_says_which_old_address_changed() {
         let pool = crate::test_pool().await;
@@ -267,6 +268,7 @@ mod tests {
             assert_eq!(knows(&pool, &before).await.unwrap(), !is_new, "{sql}");
         }
     }
+
     /// Whoever made something before an update goes on from there, and visitors do
     /// not wait for a new build.
     #[tokio::test]

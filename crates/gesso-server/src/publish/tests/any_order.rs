@@ -235,6 +235,18 @@ impl Lab {
         done.await.unwrap();
     }
 
+    async fn slug(&self, id: &str) -> String {
+        let slug = sqlx::query_scalar("SELECT slug FROM items WHERE id = ?").bind(id);
+        slug.fetch_one(&self.blog.env.pool).await.unwrap()
+    }
+
+    /// Where the list of all posts is.
+    async fn index(&self) -> String {
+        let slug = sqlx::query_scalar("SELECT published_slug FROM pages WHERE id = ?");
+        let slug = slug.bind(&self.blog.index);
+        slug.fetch_one(&self.blog.env.pool).await.unwrap()
+    }
+
     pub(super) async fn sources(&self) -> Vec<String> {
         let all = sqlx::query_scalar("SELECT source FROM redirects ORDER BY source");
         all.fetch_all(&self.blog.env.pool).await.unwrap()
@@ -279,7 +291,7 @@ impl Lab {
         }
         let day = 1_700_000_000_000 + 86_400_000 * self.dice.roll(POSTS + 9) as i64;
         let dated = "UPDATE items SET first_published_at = ? WHERE id = ?";
-        match self.dice.roll(36) {
+        match self.dice.roll(39) {
             0 | 1 => {
                 let id = self.blog.post(n).await;
                 let dated = sqlx::query(dated).bind(day).bind(&id);
@@ -366,13 +378,15 @@ impl Lab {
             }
             27 | 28 => {
                 let to = self.dice.roll(POSTS);
-                let source = match self.dice.roll(8) {
+                let source = match self.dice.roll(9) {
                     0 => format!("?p={n}"),
                     1 => format!("Old/Post-{n}"),
                     2 => format!("blog/post-{to}"),
                     3 => format!("blog/post-{to}/more"),
                     4 => format!("blog/post-{to}/index.html"),
                     5 => format!("2024/{n}.html"),
+                    // Where the list of all posts goes on when it gets longer.
+                    6 => format!("{}/page/{}", self.index().await, 2 + self.dice.roll(6)),
                     _ => format!("before/post-{n}"),
                 };
                 self.lead(&source, &post).await;
@@ -410,6 +424,29 @@ impl Lab {
                 // Somebody else can have its address by now.
                 let _ = published::publish_item(&pool, one).await;
                 format!("{one} is back from the trash")
+            }
+            // All of it before the next publish.
+            35 | 36 => {
+                let other = self.any(&posts).await;
+                let (first, second) = (self.slug(&post).await, self.slug(&other).await);
+                let free = format!("between-{n}");
+                let mut steps = vec![(&post, &free), (&post, &second)];
+                if other != post {
+                    steps.insert(1, (&other, &first));
+                }
+                for (id, to) in steps {
+                    let slug = |item: &mut Item| item.slug = to.clone();
+                    self.blog.edit(id, slug, true).await;
+                }
+                format!("{post} and {other} exchange their addresses")
+            }
+            37 => {
+                let first = self.slug(&post).await;
+                for to in [format!("away-{n}"), first] {
+                    let slug = |item: &mut Item| item.slug = to;
+                    self.blog.edit(&post, slug, true).await;
+                }
+                format!("{post} moves away and back")
             }
             16 => {
                 let which = [people, tags][self.dice.roll(2)].clone();
