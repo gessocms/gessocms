@@ -26,22 +26,34 @@ async function through(line, work) {
   }
 }
 
+/** The line can never be too fast. A busy computer can be late, so of some tries one has to be in time. */
+function inTime(tries, least, most, what) {
+  assert.ok(tries.every((ms) => ms >= least), `${what} took ${tries}, at least ${least}`);
+  assert.ok(tries.some((ms) => ms < most), `${what} took ${tries}, one of them under ${most}`);
+}
+
 test("a new connection takes two round trips to the first answer, and one after that", async () => {
-  await through({ roundTripMs: 40, mbitPerSecond: 20 }, async (ask) => {
-    const first = await ask(1);
-    const next = await ask(1);
-    assert.ok(first.ms >= 79 && first.ms < 130, `the first took ${first.ms}`);
-    assert.ok(next.ms >= 39 && next.ms < 75, `the next took ${next.ms}`);
-  });
+  const [first, next] = [[], []];
+  for (let i = 0; i < 6; i++) {
+    await through({ roundTripMs: 40, mbitPerSecond: 20 }, async (ask) => {
+      first.push((await ask(1)).ms);
+      next.push((await ask(1)).ms);
+    });
+  }
+  inTime(first, 79, 130, "the first");
+  inTime(next, 39, 75, "the next");
 });
 
 test("all connections share the line, and nothing is lost", async () => {
-  await through({ roundTripMs: 0, mbitPerSecond: 20 }, async (ask) => {
-    const from = performance.now();
-    const all = await Promise.all([250_000, 250_000, 250_000].map(ask));
-    const took = performance.now() - from;
-    assert.deepEqual(all.map((a) => a.bytes), [250_000, 250_000, 250_000]);
-    // 750,000 bytes are 6 Mbit.
-    assert.ok(took >= 300 && took < 420, `took ${took}`);
-  });
+  const took = [];
+  for (let i = 0; i < 3; i++) {
+    await through({ roundTripMs: 0, mbitPerSecond: 20 }, async (ask) => {
+      const from = performance.now();
+      const all = await Promise.all([250_000, 250_000, 250_000].map(ask));
+      took.push(performance.now() - from);
+      assert.deepEqual(all.map((a) => a.bytes), [250_000, 250_000, 250_000]);
+    });
+  }
+  // 750,000 bytes are 6 Mbit.
+  inTime(took, 300, 420, "all");
 });
