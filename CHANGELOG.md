@@ -10,6 +10,12 @@ not part of this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- A page or a layout with a list opens and follows your changes faster in the
+  editor when the content type has many entries. The canvas read all of them
+  each time, and now it reads those it shows.
+
 ## [0.1.0] - 2026-12-29
 
 The first release, and an early one. Nobody from outside has tested its security

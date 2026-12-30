@@ -35,7 +35,7 @@ pub(crate) mod seen;
 mod short;
 mod site;
 mod steps;
-mod stock;
+pub(crate) mod stock;
 mod store;
 #[cfg(test)]
 mod tests;

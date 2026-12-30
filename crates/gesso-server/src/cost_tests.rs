@@ -209,6 +209,7 @@ async fn one_page_costs_by_what_is_on_it() {
         team("preview", "items"),
         team("checks", "pages"),
         team("checks", "items"),
+        team("bound", "pages"),
     ] {
         let mut cost = Vec::new();
         for (_, app, steps, owner, [page, item]) in [&small, &large] {
@@ -247,6 +248,51 @@ async fn one_page_costs_by_what_is_on_it() {
                 "{what} of {kind}: {} steps became {}",
                 cost[0], cost[1]
             ));
+        }
+    }
+    assert!(slow.is_empty(), "{slow:#?}");
+}
+
+/// The editor asks again with every change that somebody makes to a page.
+#[tokio::test]
+async fn a_canvas_costs_by_what_its_lists_show() {
+    let (small, large) = (blog(150).await, blog(3000).await);
+    let mut slow = Vec::new();
+    let first = json!([{ "field": "$published_at", "dir": "asc" }]);
+    let some = json!([{ "field": "$title", "op": "contains", "value": "7" }]);
+    for (list, values) in [
+        (json!({ "limit": 3 }), json!(null)),
+        (json!({ "limit": 3 }), json!("short")),
+        (json!({ "limit": 3, "offset": 4 }), json!(null)),
+        (json!({ "limit": 3, "sort": first }), json!(null)),
+        (json!({ "limit": 3, "filter": some }), json!(null)),
+        (json!({ "limit": 3, "near": true }), json!(null)),
+    ] {
+        let mut cost = Vec::new();
+        for (_, app, steps, owner, [_, item]) in [&small, &large] {
+            let posts: String =
+                sqlx::query_scalar("SELECT id FROM collections WHERE slug = 'posts'")
+                    .fetch_one(&app.pool)
+                    .await
+                    .unwrap();
+            let path = format!("/collections/{posts}/templates");
+            let layout = owner.post(&path, json!({})).await.expect(201).json();
+            let tree = json!({ "id": "r", "kind": "page", "children": [
+                { "id": "l", "kind": "collection-list",
+                  "binding": { "collection": "posts", "list": list },
+                  "children": [{ "id": "t", "kind": "text",
+                      "binding": { "collection": "posts", "field": "$title" } }] },
+            ]});
+            let ask = json!({ "tree": tree, "item": item, "values": values });
+            let path = format!("/pages/{}/bound", layout["id"].as_str().unwrap());
+            steps.take();
+            let shown = owner.post(&path, ask).await.expect(200).json();
+            cost.push(steps.take());
+            let rows = shown["nodes"]["l"]["rows"].as_array().unwrap();
+            assert_eq!(rows.len(), 3, "{list}: {shown}");
+        }
+        if cost[1] > cost[0] + cost[0] / 5 + 20 {
+            slow.push(format!("{list}: {} steps became {}", cost[0], cost[1]));
         }
     }
     assert!(slow.is_empty(), "{slow:#?}");

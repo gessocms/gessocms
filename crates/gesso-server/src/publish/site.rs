@@ -24,8 +24,8 @@ use gesso_render::local;
 use gesso_render::{
     fallback_home, not_found, not_found_site, own_page, render_page_with, site_files, Answer, At,
     CollectionItem, Crumb, Current, ExtensionRuntime, Feed, FeedEntry, FeedLink, Gaps, PageLinks,
-    PageMeta, Partly, Reads, RenderNode, RenderNodeKind, RenderOptions, RenderPage, RenderSite,
-    Resolver, FEED_ENTRIES,
+    PageMeta, Reads, RenderNode, RenderNodeKind, RenderOptions, RenderPage, RenderSite, Resolver,
+    FEED_ENTRIES,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -439,15 +439,11 @@ impl Site {
             media_ids: BTreeSet::new(),
             brings: HashMap::new(),
         };
-        let mut stock = ask.near.is_some().then(|| Stock {
-            version: match ask.all_drafts {
+        let mut stock = ask.near.is_some().then(|| {
+            Stock::new(match ask.all_drafts {
                 true => Version::Draft,
                 false => Version::Live,
-            },
-            own: Vec::new(),
-            asked: HashSet::new(),
-            known: Partly::default(),
-            counted: Mutex::default(),
+            })
         });
         let mut conn = pool.acquire().await.map_err(DbError::from)?;
         for (at, shape) in schema.iter().enumerate() {
@@ -894,7 +890,7 @@ impl Site {
                 reached: &reached.collect(),
                 lang: &self.render.lang,
                 zone: &self.render.zone,
-                voices: &self.voices,
+                tongue: &|folder| self.voices.tongue(folder),
             };
             for question in missing.lists {
                 let current = question.current.as_ref().and_then(|id| self.find(id));

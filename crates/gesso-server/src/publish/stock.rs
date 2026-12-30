@@ -7,7 +7,6 @@
 //! over the short values of the items.
 
 use super::media::MediaFiles;
-use super::voices::Voices;
 use super::{blocking, PublishError};
 use crate::render;
 use gesso_core::content::binding::{Source, CURRENT};
@@ -35,14 +34,14 @@ const MOST: usize = if cfg!(test) { 8 } else { 4096 };
 
 /// Where files of the library are looked up.
 #[derive(Clone)]
-pub(super) struct Library {
+pub(crate) struct Library {
     pub pool: SqlitePool,
     pub dir: Option<PathBuf>,
 }
 
 impl Library {
     /// Held for one look only: the files of an item need another one.
-    pub(super) async fn conn(&self) -> Result<PoolConnection<Sqlite>, DbError> {
+    pub(crate) async fn conn(&self) -> Result<PoolConnection<Sqlite>, DbError> {
         Ok(self.pool.acquire().await?)
     }
 
@@ -59,7 +58,7 @@ impl Library {
 }
 
 /// What is known of the items of a site that are not all read.
-pub(super) struct Stock {
+pub(crate) struct Stock {
     pub version: Version,
     /// Items in the place of what is stored, with the id of their collection.
     pub own: Vec<(String, PublishedItem)>,
@@ -75,17 +74,28 @@ pub(super) struct Stock {
 type Counted = (String, Option<(String, String)>);
 
 /// The site around a list.
-pub(super) struct Desk<'a> {
+pub(crate) struct Desk<'a> {
     pub library: &'a Library,
     pub schema: &'a [Shape],
     /// Slugs of the collections that the page can show something of.
     pub reached: &'a BTreeSet<String>,
     pub lang: &'a str,
     pub zone: &'a Zone,
-    pub voices: &'a Voices,
+    /// The language with this folder, on a site with several.
+    pub tongue: &'a (dyn Fn(&str) -> Option<Tongue> + Sync),
 }
 
 impl Stock {
+    pub(crate) fn new(version: Version) -> Self {
+        Self {
+            version,
+            own: Vec::new(),
+            asked: HashSet::new(),
+            known: Partly::default(),
+            counted: Mutex::default(),
+        }
+    }
+
     /// How many items of the collection with this id visitors see, or only of
     /// those that point at one.
     pub(super) async fn live(
@@ -112,7 +122,7 @@ impl Stock {
 
     /// Which items the page of a list shows. `current` is the item around it,
     /// with the slug of its collection.
-    pub(super) async fn answer(
+    pub(crate) async fn answer(
         &self,
         desk: &Desk<'_>,
         question: &Question,
@@ -135,7 +145,7 @@ impl Stock {
             _ => None,
         };
         let tongue = question.folder.as_deref();
-        let tongue = tongue.and_then(|folder| desk.voices.tongue(folder));
+        let tongue = tongue.and_then(|folder| (desk.tongue)(folder));
         let falls_back = shape.collection.route.is_none();
         let speaks = tongue.as_ref().map(|tongue| Speaks {
             lang: &tongue.lang,

@@ -11,7 +11,9 @@ use super::MediaSource;
 use crate::auth::Part;
 use crate::http::wire::{Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, Turn};
+use crate::publish::draft::broken;
 use crate::publish::media::MediaFiles;
+use crate::publish::stock::{Desk, Library, Stock};
 use axum::extract::{Path, Query, State};
 use axum::routing::get;
 use axum::{Json, Router};
@@ -22,12 +24,14 @@ use gesso_core::content::{
 };
 use gesso_core::reach::Reach;
 use gesso_core::zone::Zone;
+use gesso_db::glance::{self, Stretch, Version, Which};
 use gesso_db::published::{self, PublishedItem};
 use gesso_db::translations::{self, Twins};
 use gesso_db::{bindings, items, parts, DbError};
 use gesso_render::{
     page_links, sanitize_rich_text, At, Bound, CollectionItem, Crumb, Current, Drawing, FileAsset,
-    ImageAsset, PageLinks, RenderNode, RenderNodeKind, RenderPage, Resolver, Special, Tongue, View,
+    Gaps, ImageAsset, PageLinks, RenderNode, RenderNodeKind, RenderPage, Resolver, Special, Tongue,
+    View,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -193,8 +197,9 @@ async fn show(
         (None, None) => None,
     };
     let current = template.zip(sample);
-    let shelf = Shelf::fill(&mut conn, &schema, &page.site_id, reach, &[&tree], current).await?;
-    let shelf = shelf.speaking(&mut conn, &page.site_id, &path).await?;
+    let site = (page.site_id.as_str(), &*schema);
+    let shelf = Shelf::fill(&mut conn, site, reach, &[&tree], current, ask.values).await?;
+    let mut shelf = shelf.speaking(&mut conn, &page.site_id, &path).await?;
     drop(conn);
     let around = (page.site_id.as_str(), path.as_str());
     let done = shelf
@@ -251,8 +256,8 @@ pub(super) async fn around(
 ) -> Result<Vec<(Nodes, Drawn)>, ApiError> {
     let schema = published::site_schema(&state.pool, site_id).await?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-    let shelf = Shelf::fill(&mut conn, &schema, site_id, reach, trees, None).await?;
-    let shelf = shelf.speaking(&mut conn, site_id, slug).await?;
+    let shelf = Shelf::fill(&mut conn, (site_id, &schema), reach, trees, None, None).await?;
+    let mut shelf = shelf.speaking(&mut conn, site_id, slug).await?;
     drop(conn);
     let done = shelf.show(state, trees, None, None, (site_id, slug));
     Ok(done.await?.shown)
@@ -326,12 +331,17 @@ async fn find_way(
     Ok(())
 }
 
-/// A collection that is read, and its live items; its drafts while it has none.
-type Stock<'s> = (&'s Shape, Vec<PublishedItem>);
+/// A collection that is read, and those of its live items that are shown; its
+/// drafts while it has none.
+type Read<'s> = (&'s Shape, Vec<PublishedItem>);
 
 /// The collections that some trees read.
 struct Shelf<'s> {
-    stock: Vec<Stock<'s>>,
+    items: Vec<Read<'s>>,
+    /// What a list shows is asked here, as for the published page.
+    stock: Stock,
+    /// Fields that the trees read.
+    keys: BTreeSet<String>,
     /// Slugs of the collections that show drafts here.
     drafts: Vec<String>,
     current: Option<(&'s Shape, (PublishedItem, bool))>,
@@ -352,11 +362,11 @@ struct Done {
 impl<'s> Shelf<'s> {
     async fn fill(
         conn: &mut SqliteConnection,
-        schema: &'s [Shape],
-        site_id: &str,
+        (site_id, schema): (&str, &'s [Shape]),
         reach: &Reach,
         trees: &[&Value],
         current: Option<(&'s Shape, (PublishedItem, bool))>,
+        values: Option<Extreme>,
     ) -> Result<Self, ApiError> {
         let mut wanted = Vec::new();
         for tree in trees {
@@ -373,20 +383,36 @@ impl<'s> Shelf<'s> {
             keys.extend(shape.collection.title_field.clone());
         }
         let keep = |key: &str| keys.contains(key);
-        let mut stock = Vec::new();
+        // Long values are borrowed from any other item.
+        let lends = own.filter(|_| matches!(values, Some(Extreme::Long)));
+        let any = Stretch {
+            oldest: false,
+            after: None,
+            skip: 0,
+            most: 1,
+        };
+        let mut stock = Stock::new(Version::Live);
+        let mut read = Vec::new();
         let mut drafts = Vec::new();
         for shape in schema {
             if reached.contains(shape.collection.slug.as_str()) {
-                let id = &shape.collection.id;
-                let mut items = published::all_items_with(conn, id, &keep).await?;
-                if items.is_empty() {
+                let (id, slug) = (&shape.collection.id, &shape.collection.slug);
+                let live = glance::dates(conn, id, Version::Live, None, any).await?;
+                let lends = lends == Some(slug.as_str());
+                let mut items = Vec::new();
+                if live.is_empty() {
                     items = published::stand_ins_with(conn, id, &keep).await?;
                     items.retain(|item| reach.has_item(&item.id, id));
                     if !items.is_empty() {
-                        drafts.push(shape.collection.slug.clone());
+                        drafts.push(slug.clone());
                     }
+                } else if lends {
+                    items = published::all_items_with(conn, id, &keep).await?;
                 }
-                stock.push((shape, items));
+                if live.is_empty() || lends {
+                    stock.known.whole.insert(slug.clone());
+                }
+                read.push((shape, items));
             }
         }
         let site = gesso_db::sites::get_in(conn, site_id).await?;
@@ -394,7 +420,9 @@ impl<'s> Shelf<'s> {
         let lang = site.map_or_else(String::new, crate::publish::language);
         let zone = site.map_or_else(Zone::default, gesso_core::content::Site::time_zone);
         Ok(Self {
+            items: read,
             stock,
+            keys,
             drafts,
             current,
             lang,
@@ -430,8 +458,8 @@ impl<'s> Shelf<'s> {
         let (shape, (item, live)) = self.current.as_ref()?;
         let mut item = item.clone();
         if let Some(how) = how {
-            let own = |s: &&Stock<'_>| s.0.collection.id == shape.collection.id;
-            let others = self.stock.iter().find(own).map_or(&[][..], |s| &s.1);
+            let own = |s: &&Read<'_>| s.0.collection.id == shape.collection.id;
+            let others = self.items.iter().find(own).map_or(&[][..], |s| &s.1);
             let others: Vec<_> = others.iter().map(|item| &item.data).collect();
             let title = shape.collection.title_field.as_deref();
             item.data = extreme(&shape.fields, title, &item.data, &others, how);
@@ -439,8 +467,68 @@ impl<'s> Shelf<'s> {
         Some((shape, item, *live))
     }
 
+    /// Read items by id, and those that lists ask for. `current` is the item of
+    /// the template.
+    async fn read(
+        &mut self,
+        library: &Library,
+        missing: Gaps,
+        current: Option<Current<'_>>,
+        media: &Later,
+    ) -> Result<(), ApiError> {
+        let mut ids = missing.items;
+        if !missing.lists.is_empty() {
+            let schema: Vec<Shape> = self.items.iter().map(|(s, _)| (*s).clone()).collect();
+            let desk = Desk {
+                library,
+                schema: &schema,
+                reached: &schema.iter().map(|s| s.collection.slug.clone()).collect(),
+                lang: &self.lang,
+                zone: &self.zone,
+                tongue: &|_| self.tongue.clone(),
+            };
+            // What is next to it is next to where visitors have it.
+            let live = current.and_then(|own| {
+                let here = |s: &&Read<'_>| s.0.collection.slug == own.collection;
+                let (shape, items) = self.items.iter().find(here)?;
+                let live = items.iter().find(|item| item.id == own.item.id)?;
+                Some((own.collection, super::item(shape, live, media)))
+            });
+            for question in missing.lists {
+                let list = &question.read.list;
+                let around = match list.near && list.filter.is_empty() {
+                    true => live.as_ref().map(|(slug, item)| (*slug, item)),
+                    false => current.map(|own| (own.collection, own.item)),
+                };
+                let answer = self.stock.answer(&desk, &question, around).await;
+                let answer = answer.map_err(broken)?;
+                ids.extend(answer.ids.iter().cloned());
+                self.stock.known.answers.push((question, answer));
+            }
+        }
+        let ids = ids.into_iter();
+        let ids: Vec<String> = ids
+            .filter(|id| self.stock.asked.insert(id.clone()))
+            .collect();
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let keep = |key: &str| self.keys.contains(key);
+        let mut conn = library.conn().await?;
+        let found = glance::look(&mut conn, Version::Live, Which::Ids(&ids), None, &keep).await?;
+        for (collection, item) in found {
+            let own = |s: &&mut Read<'_>| s.0.collection.id == collection;
+            let whole = &self.stock.known.whole;
+            let place = self.items.iter_mut().find(own);
+            if let Some((_, items)) = place.filter(|s| !whole.contains(&s.0.collection.slug)) {
+                items.push(item);
+            }
+        }
+        Ok(())
+    }
+
     async fn show(
-        &self,
+        &mut self,
         state: &AppState,
         trees: &[&Value],
         values: Option<Extreme>,
@@ -455,9 +543,6 @@ impl<'s> Shelf<'s> {
         });
         let mut files = Vec::new();
         let is_file = |ty| ty == FieldType::File;
-        for (shape, items) in &self.stock {
-            super::media_field_values(&shape.fields, items, is_file, &mut files);
-        }
         if let Some((shape, item, _)) = &current {
             let item = std::slice::from_ref(item);
             super::media_field_values(&shape.fields, item, is_file, &mut files);
@@ -474,14 +559,6 @@ impl<'s> Shelf<'s> {
             let folder = self.tongue.as_ref().map_or("", |tongue| &tongue.folder);
             crate::forms::embedded(&state.pool, site_id, (&self.lang, folder), forms).await?
         };
-        let collections: Vec<_> = (self.stock.iter())
-            .map(|(shape, items)| super::collection(shape, items, &media))
-            .collect();
-        let resolver = Resolver::new(&collections, &self.lang).in_zone(&self.zone);
-        let resolver = match &self.tongue {
-            Some(tongue) => resolver.speaking(tongue.clone()),
-            None => resolver,
-        };
         let current: Option<(&Shape, CollectionItem, bool)> =
             current.map(|(shape, item, live)| (shape, super::item(shape, &item, &media), live));
         let at = At {
@@ -491,20 +568,59 @@ impl<'s> Shelf<'s> {
             }),
             page: page.unwrap_or(1),
         };
-        let mut nodes = Vec::with_capacity(trees.len());
-        let mut blocks = Vec::with_capacity(trees.len());
-        // With their values in place, for a list of the headings.
-        let mut whole = Vec::with_capacity(trees.len());
+        let mut roots = Vec::with_capacity(trees.len());
         for tree in trees {
-            let mut root = super::node(tree, &media, 0, &mut super::MAX_NODES.clone())
-                .ok_or_else(|| ApiError::bad_request("invalid tree"))?;
-            nodes.push(resolver.view(&root, at));
-            let lists = has(&root, RenderNodeKind::Contents);
-            let filled = lists.then(|| resolver.resolve(&root, at)).transpose();
-            let filled = filled.map_err(|_| ApiError::bad_request("invalid tree"))?;
-            whole.push(filled.map(|filled| filled.tree));
+            let root = super::node(tree, &media, 0, &mut super::MAX_NODES.clone());
+            roots.push(root.ok_or_else(|| ApiError::bad_request("invalid tree"))?);
+        }
+        let library = Library {
+            pool: state.pool.clone(),
+            dir: Some(state.media_dir.clone()),
+        };
+        let mut missing = Gaps {
+            items: current.iter().map(|(_, item, _)| item.id.clone()).collect(),
+            ..Gaps::default()
+        };
+        // Put together, and read what is shown as long as something is missing.
+        let (mut nodes, whole) = loop {
+            self.read(&library, missing, at.item, &media).await?;
+            let mut files = Vec::new();
+            for (shape, items) in &self.items {
+                super::media_field_values(&shape.fields, items, is_file, &mut files);
+            }
+            if !files.is_empty() {
+                let files = MediaFiles::load(&state.pool, &state.media_dir, &[], &files).await?;
+                media.files.extend(files);
+            }
+            let collections: Vec<_> = (self.items.iter())
+                .map(|(shape, items)| super::collection(shape, items, &media))
+                .collect();
+            let resolver = Resolver::new(&collections, &self.lang).in_zone(&self.zone);
+            let resolver = resolver.partly(&self.stock.known);
+            let resolver = match &self.tongue {
+                Some(tongue) => resolver.speaking(tongue.clone()),
+                None => resolver,
+            };
+            let mut nodes = Vec::with_capacity(trees.len());
+            // With their values in place, for a list of the headings.
+            let mut whole = Vec::with_capacity(trees.len());
+            for root in &roots {
+                nodes.push(resolver.view(root, at));
+                let lists = has(root, RenderNodeKind::Contents);
+                let filled = lists.then(|| resolver.resolve(root, at)).transpose();
+                let filled = filled.map_err(|_| ApiError::bad_request("invalid tree"))?;
+                whole.push(filled.map(|filled| filled.tree));
+            }
+            missing = resolver.gaps();
+            missing.items.retain(|id| !self.stock.asked.contains(id));
+            if missing.items.is_empty() && missing.lists.is_empty() {
+                break (nodes, whole);
+            }
+        };
+        let mut blocks = Vec::with_capacity(trees.len());
+        for root in &mut roots {
             let mut drawn = Vec::new();
-            drawn_in(&mut root, &mut drawn);
+            drawn_in(root, &mut drawn);
             blocks.push(drawn);
         }
 

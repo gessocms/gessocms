@@ -473,3 +473,130 @@ async fn pages_of_a_new_collection_begin_where_the_header_does() {
     );
     assert!(!first.contains("--site-gutter"), "{first}");
 }
+
+/// A build has every item and the canvas reads a few, so both are asked.
+#[tokio::test]
+async fn a_canvas_lists_the_items_that_visitors_see() {
+    let desk = Desk::new().await;
+    let people = desk.collection("People", json!([])).await;
+    let mut names = Vec::new();
+    for name in ["Ann", "Bob"] {
+        names.push(id(&desk.live(&people, json!({ "title": name })).await));
+    }
+    let to = |collection: &str| json!({ "collection": collection });
+    let fields = json!([
+        { "name": "Rank", "key": "rank", "type": "number" },
+        { "name": "Note", "key": "note", "type": "longtext" },
+        { "name": "By", "key": "by", "type": "ref", "options": to("people") },
+        { "name": "With", "key": "with", "type": "multiref", "options": to("people") },
+    ]);
+    let posts = desk.collection("Posts", fields).await;
+    let route = json!({ "route": "blog", "singular_name": "post" });
+    let path = format!("/collections/{posts}");
+    desk.owner.patch(&path, route).await.expect(200);
+    let mut made = Vec::new();
+    for n in 0..14 {
+        let data = json!({ "title": format!("Post {n}"), "rank": n * 5 % 7, "by": names[n % 2],
+            "note": if n % 3 == 0 { "word ".repeat(900) } else { String::new() },
+            "with": if n % 4 == 0 { json!(names) } else { json!([names[1]]) } });
+        made.push(id(&desk.live(&posts, data).await));
+    }
+    // Some are from the same moment.
+    for (n, item) in made.iter().enumerate() {
+        sqlx::query("UPDATE items SET first_published_at = ? WHERE id = ?")
+            .bind(1_000 + i64::try_from(n / 2 * 5 % 6).unwrap())
+            .bind(item)
+            .execute(&desk.app.pool)
+            .await
+            .unwrap();
+    }
+    // Visitors see neither what is not published nor what is in the trash.
+    let changed = json!({ "set": { "title": "Not yet", "rank": 99 } });
+    let path = format!("/items/{}", made[3]);
+    desk.owner.patch(&path, changed).await.expect(200);
+    desk.draft(&posts, json!({ "title": "Draft", "rank": 100 }))
+        .await;
+    let path = format!("/items/{}", made[5]);
+    assert!(desk.owner.delete(&path).await.status.is_success());
+    let path = format!("/items/{}/unpublish", made[6]);
+    assert!(desk.owner.post(&path, json!({})).await.status.is_success());
+
+    let only =
+        |field: &str, op: &str, value: Value| json!([{ "field": field, "op": op, "value": value }]);
+    let by = |field: &str, dir: &str| json!([{ "field": field, "dir": dir }]);
+    let own = json!("$current");
+    let lists = [
+        json!({}),
+        json!({ "limit": 3 }),
+        json!({ "limit": 3, "offset": 2 }),
+        json!({ "limit": 9, "offset": 8 }),
+        json!({ "offset": 50 }),
+        json!({ "limit": 4, "sort": by("$published_at", "asc") }),
+        json!({ "limit": 4, "sort": by("$title", "desc") }),
+        json!({ "sort": [{ "field": "rank", "dir": "desc" }, { "field": "$slug", "dir": "asc" }] }),
+        json!({ "limit": 5, "offset": 1, "sort": by("by", "asc") }),
+        json!({ "limit": 3, "filter": only("rank", "gte", json!(3)) }),
+        json!({ "filter": only("note", "not_empty", Value::Null) }),
+        json!({ "limit": 6, "sort": by("rank", "asc"), "filter": only("$title", "contains", json!("1")) }),
+        json!({ "filter": only("by.$title", "eq", json!("Bob")) }),
+        json!({ "filter": only("by", "eq", json!(names[0])) }),
+        json!({ "limit": 4, "filter": only("$slug", "ne", own.clone()) }),
+        json!({ "near": true, "limit": 3 }),
+        json!({ "near": true, "limit": 3, "sort": by("$published_at", "asc") }),
+        json!({ "near": true, "limit": 4, "sort": by("rank", "asc") }),
+        json!({ "near": true, "limit": 4, "filter": only("with", "contains", json!(names[0])) }),
+    ];
+    let new = gesso_core::content::new_id;
+    let text = |field: &str| {
+        json!({ "id": new(), "kind": "text", "children": [],
+            "binding": { "collection": "posts", "field": field } })
+    };
+    let mark = |n: usize| json!({ "id": new(), "kind": "text", "props": { "text": format!("#{n}#") }, "children": [] });
+    let ids: Vec<String> = lists.iter().map(|_| new()).collect();
+    let mut children = Vec::new();
+    for (n, (id, list)) in ids.iter().zip(&lists).enumerate() {
+        children.push(mark(n));
+        children.push(json!({ "id": id, "kind": "collection-list", "props": {},
+            "binding": { "collection": "posts", "list": list },
+            "children": [text("$title"), text("by.$title"), text("note")] }));
+    }
+    children.push(mark(lists.len()));
+    let tree = json!({ "id": new(), "kind": "root", "children": children });
+    let path = format!("/collections/{posts}/templates");
+    let layout = id(&desk.owner.post(&path, json!({})).await.expect(201).json());
+    sqlx::query("UPDATE pages SET tree_json = ? WHERE id = ?")
+        .bind(tree.to_string())
+        .bind(&layout)
+        .execute(&desk.app.pool)
+        .await
+        .unwrap();
+    let path = format!("/pages/{layout}/publish");
+    desk.owner.post(&path, json!({})).await.expect(200);
+    desk.app.same_as_a_full_build().await;
+
+    for (n, item) in [0, 3, 7, 13].map(|n| (n, &made[n])) {
+        let file = format!("blog/post-{n}/index.html");
+        let html = std::fs::read_to_string(desk.app.state.public_dir.join(file)).unwrap();
+        let path = format!("/pages/{layout}/bound?item={item}");
+        let shown = desk.owner.get(&path).await.expect(200).json();
+        for (at, list) in lists.iter().enumerate() {
+            let from = html.split(&format!("#{at}#")).nth(1).unwrap();
+            let part = from.split(&format!("#{}#", at + 1)).next().unwrap();
+            let words = part.split(['<', '>']);
+            let live: Vec<&str> = words
+                .filter(|text| text.starts_with("Post ") || ["Ann", "Bob"].contains(text))
+                .collect();
+            let rows = shown["nodes"][&ids[at]]["rows"].as_array().unwrap();
+            let node = &children[2 * at + 1]["children"];
+            let mut canvas = Vec::new();
+            for row in rows {
+                for child in [0, 1] {
+                    let id = node[child]["id"].as_str().unwrap();
+                    canvas.push(row[id]["text"].as_str().unwrap());
+                }
+            }
+            assert_eq!(canvas, live, "of post {n}: {list}");
+            assert!(at == 4 || !live.is_empty(), "nothing in {list}");
+        }
+    }
+}
