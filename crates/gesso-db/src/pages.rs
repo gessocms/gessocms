@@ -7,13 +7,14 @@ use crate::rights::{Because, Right};
 use crate::standing::{self, Standing};
 use crate::translations;
 use crate::{
-    addons, addresses, clamp_limit, meant, menus, now_ms, own_roles, parse_object, parts,
+    addons, addresses, clamp_limit, listing, meant, menus, now_ms, own_roles, parse_object, parts,
     redirects, versions, DbError,
 };
 use gesso_core::content::{template_slug, validate_path, Page, PageSummary, Target};
 use gesso_core::reach::Reach;
 use serde_json::{json, Value};
-use sqlx::{SqliteConnection, SqlitePool};
+use sqlx::sqlite::SqliteArguments;
+use sqlx::{Arguments, QueryBuilder, Sqlite, SqliteConnection, SqlitePool};
 
 struct PageRow {
     id: String,
@@ -249,36 +250,105 @@ pub async fn list_seen(
     reach: &Reach,
     searched: bool,
 ) -> Result<Vec<PageSummary>, DbError> {
-    let inside = reach.pages("p");
     let title = match searched {
         true => {
             "coalesce(nullif(json_extract(iif(own, seo_json, published_seo_json), '$.title'), ''),
                       iif(own, title, published_title), '')"
         }
-        false => "iif(own, title, coalesce(published_title, ''))",
+        false => TITLE_SEEN,
     };
-    let rows: Vec<(String, String, String, String, i64)> =
-        sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "WITH own AS (SELECT p.*, {inside} AS own FROM pages p
-                 WHERE p.site_id = ?1 AND p.deleted_at IS NULL AND p.page_kind = 'page'),
-              seen AS (SELECT id, site_id, iif(own, slug, coalesce(published_slug, '')) AS slug,
-                  {title} AS title, updated_at FROM own WHERE own OR published_at IS NOT NULL)
-             SELECT * FROM seen WHERE (slug, id) > (?2, ?3) ORDER BY slug, id LIMIT ?4"
-        )))
-        .bind(site_id)
-        .bind(after.0)
-        .bind(after.1)
-        .bind(limit)
-        .fetch_all(conn)
-        .await?;
-    let page = |(id, site_id, slug, title, updated_at)| PageSummary {
+    let seen = seen(reach, title);
+    let rows: Vec<SummaryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{seen} SELECT * FROM seen WHERE (slug, id) > (?2, ?3) ORDER BY slug, id LIMIT ?4"
+    )))
+    .bind(site_id)
+    .bind(after.0)
+    .bind(after.1)
+    .bind(limit)
+    .fetch_all(conn)
+    .await?;
+    Ok(rows.into_iter().map(summary).collect())
+}
+
+type SummaryRow = (String, String, String, String, i64);
+
+fn summary((id, site_id, slug, title, updated_at): SummaryRow) -> PageSummary {
+    PageSummary {
         id,
         site_id,
         slug,
         title,
         updated_at,
-    };
-    Ok(rows.into_iter().map(page).collect())
+    }
+}
+
+const TITLE_SEEN: &str = "iif(own, title, coalesce(published_title, ''))";
+
+/// The pages of a site that somebody sees, as the table `seen`. The site is the
+/// first value to bind.
+fn seen(reach: &Reach, title: &str) -> String {
+    let inside = reach.pages("p");
+    format!(
+        "WITH own AS (SELECT p.*, {inside} AS own FROM pages p
+             WHERE p.site_id = ? AND p.deleted_at IS NULL AND p.page_kind = 'page'),
+          seen AS (SELECT id, site_id, iif(own, slug, coalesce(published_slug, '')) AS slug,
+              {title} AS title, updated_at FROM own WHERE own OR published_at IS NOT NULL)"
+    )
+}
+
+/// The pages with all words of `text` in their title or address: those that
+/// start with it first, and of these the shortest title.
+pub async fn find_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    text: &str,
+    limit: i64,
+    reach: &Reach,
+) -> Result<Vec<PageSummary>, DbError> {
+    let text = text.trim();
+    if text.len() > listing::MAX_TEXT {
+        return Err(DbError::Refused {
+            field: "q",
+            message: "This search is too long.".into(),
+        });
+    }
+    let mut args = SqliteArguments::default();
+    args.add(site_id).map_err(sqlx::Error::Encode)?;
+    let mut qb = QueryBuilder::<Sqlite>::with_arguments(seen(reach, TITLE_SEEN), args);
+    qb.push(" SELECT * FROM seen WHERE 1");
+    for word in listing::words(text) {
+        qb.push(" AND ");
+        listing::push_found(&mut qb, &listing::Text::Sql("title || ' /' || slug"), word);
+    }
+    qb.push(" ORDER BY instr(lower(title), lower(")
+        .push_bind(text)
+        .push(")) <> 1 AND instr('/' || slug, lower(")
+        .push_bind(text)
+        .push(")) NOT IN (1, 2), length(title), slug, id LIMIT ")
+        .push_bind(limit);
+    let rows: Vec<SummaryRow> = qb.build_query_as().fetch_all(conn).await?;
+    Ok(rows.into_iter().map(summary).collect())
+}
+
+/// The page at the address `slug`, and one more if that has the same title, so
+/// that whoever names the page can tell them apart. Nothing without such a page.
+pub async fn at_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    slug: &str,
+    reach: &Reach,
+) -> Result<Vec<PageSummary>, DbError> {
+    let seen = seen(reach, TITLE_SEEN);
+    let rows: Vec<SummaryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{seen} SELECT * FROM seen WHERE slug = ?2 OR lower(trim(title)) =
+             (SELECT lower(trim(title)) FROM seen WHERE slug = ?2)
+         ORDER BY slug <> ?2, slug, id LIMIT 2"
+    )))
+    .bind(site_id)
+    .bind(slug)
+    .fetch_all(conn)
+    .await?;
+    Ok(rows.into_iter().map(summary).collect())
 }
 
 /// Store the page that lays out one item of a collection, and make it the
@@ -1009,6 +1079,7 @@ mod tests {
     use crate::sites;
     use crate::test_pool;
     use gesso_core::content::{new_id, Node, Site};
+    use gesso_core::reach::Place;
     use serde_json::Map;
 
     async fn seed_site(pool: &SqlitePool) -> Site {
@@ -1310,6 +1381,75 @@ mod tests {
         pool.close().await;
         for ext in ["", "-wal", "-shm"] {
             let _ = std::fs::remove_file(format!("{}{ext}", path.display()));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_page_is_found_by_its_words_or_at_its_address() {
+        let pool = test_pool().await;
+        let site = seed_site(&pool).await;
+        let mut ids = std::collections::HashMap::new();
+        for (slug, title) in [
+            ("", "Home"),
+            ("a-team", "Our team and what is about it"),
+            ("about", "About us"),
+            ("about-boats", "ABOUT US "),
+            ("legal", "Über uns"),
+            ("trash", "About the trash"),
+        ] {
+            let mut page = sample_page(site.id.clone(), slug, sample_tree());
+            page.title = title.into();
+            ids.insert(slug, create(&pool, page).await.unwrap().id);
+        }
+        sqlx::query("UPDATE pages SET deleted_at = 1 WHERE slug = 'trash'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        // Another part of the site is seen as visitors see it.
+        sqlx::query(
+            "UPDATE pages SET published_at = 1, published_slug = 'old', published_title = 'Old name',
+                 published_tree_json = tree_json, published_seo_json = seo_json
+             WHERE slug = 'about-boats'",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let all = Reach::Everywhere;
+        let part = Reach::only(vec![Place::Page {
+            id: ids["legal"].clone(),
+        }]);
+        let mut conn = pool.acquire().await.unwrap();
+        for (reach, text, limit, wanted) in [
+            (&all, "about", 50, &["about", "about-boats", "a-team"][..]),
+            (&all, "about", 1, &["about"]),
+            (&all, " US  about ", 50, &["about", "about-boats"]),
+            (&all, "/about", 50, &["about", "about-boats"]),
+            (&all, "über", 50, &["legal"]),
+            (&all, "home /", 50, &[""]),
+            (&all, "100%", 50, &[]),
+            (&part, "o", 50, &["old"]),
+            (&part, "uns", 50, &["legal"]),
+            (&part, "about", 50, &[]),
+        ] {
+            let found = find_in(&mut conn, &site.id, text, limit, reach).await;
+            let slugs: Vec<_> = found.unwrap().into_iter().map(|p| p.slug).collect();
+            assert_eq!(slugs, wanted, "{text}");
+        }
+        assert!(find_in(&mut conn, &site.id, &"a".repeat(300), 50, &all)
+            .await
+            .is_err());
+        for (reach, slug, wanted) in [
+            (&all, "", &[""][..]),
+            (&all, "about", &["about", "about-boats"]),
+            (&all, "about-boats", &["about-boats", "about"]),
+            (&all, "trash", &[]),
+            (&all, "about/", &[]),
+            (&part, "old", &["old"]),
+            (&part, "about", &[]),
+        ] {
+            let found = at_in(&mut conn, &site.id, slug, reach).await.unwrap();
+            let slugs: Vec<_> = found.into_iter().map(|p| p.slug).collect();
+            assert_eq!(slugs, wanted, "at {slug}");
         }
     }
 }

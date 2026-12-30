@@ -152,6 +152,10 @@ struct PagesBody {
 struct ListQuery {
     after: Option<String>,
     limit: Option<i64>,
+    /// Words of the title or address: the pages that fit best, not all.
+    q: Option<String>,
+    /// Only the page at this address, and one more if that has the same title.
+    at: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -572,6 +576,20 @@ async fn list_pages(
         validate_path(after, true).map_err(|_| Fail::from(ApiError::bad_request("invalid id")))?;
     }
     let limit = page_limit(q.limit);
+    if q.at.is_some() || q.q.is_some() {
+        let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+        let pages = match &q.at {
+            Some(at) => pages::at_in(&mut conn, &site_id, at, &reach).await?,
+            None => {
+                let text = q.q.as_deref().unwrap_or_default();
+                pages::find_in(&mut conn, &site_id, text, limit, &reach).await?
+            }
+        };
+        return Ok(Json(PagesBody {
+            pages,
+            next_after: None,
+        }));
+    }
     let after = q.after.as_deref();
     let pages = match reach.is_limited() {
         // Nothing sorts behind this id.
@@ -1423,6 +1441,21 @@ mod tests {
         assert_eq!(rest.body["pages"].as_array().unwrap().len(), 1);
         assert_eq!(rest.body["pages"][0]["slug"], "blog");
         assert!(rest.body["next_after"].is_null());
+        for (query, wanted) in [
+            ("q=BLO&limit=1", vec!["blog"]),
+            ("q=o&limit=2", vec!["", "blog"]),
+            ("q=nothing", vec![]),
+            ("at=about", vec!["about"]),
+            ("at=%2Fabout%2F", vec![]),
+        ] {
+            let url = format!("/api/editor/sites/{}/pages?{query}", env.site_id);
+            let found = ed.get(&url).await;
+            assert_eq!(found.status, StatusCode::OK, "{query}");
+            let pages = found.body["pages"].as_array().unwrap();
+            let slugs: Vec<_> = pages.iter().map(|p| p["slug"].as_str().unwrap()).collect();
+            assert_eq!(slugs, wanted, "{query}");
+            assert!(found.body["next_after"].is_null());
+        }
     }
 
     #[tokio::test]

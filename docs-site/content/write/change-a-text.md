@@ -30,7 +30,7 @@ The copy has the look of its neighbour and empty words. Places that are still em
 
 ## Change where a link leads
 
-**Leads to** beside a button or a link has your pages, **A file** and **Another address**. When you change a telephone number or a mail address on the page, a link that led to the old one leads to the new one.
+**Leads to** beside a button or a link has your pages, **A file** and **Another address**. With 200 pages or more it has **Find a page…** instead of a list of all of them: type part of a name or an address and choose one. When you change a telephone number or a mail address on the page, a link that led to the old one leads to the new one.
 
 ## Words that are written elsewhere
 

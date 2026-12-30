@@ -10,6 +10,17 @@ not part of this file.
 
 ## [Unreleased]
 
+### Changed
+
+- On a site with many pages, a selected button or link says at once where it leads.
+  The editor used to load the list of all pages each time. With 200 pages or more,
+  **Leads to** has **Find a page…** instead of a list of all of them.
+
+### Fixed
+
+- The search for a page to link to finds every page. On a site with more than 1,000
+  pages, those further back could not be found.
+
 ## [0.1.0] - 2026-12-29
 
 The first release, and an early one. Nobody from outside has tested its security

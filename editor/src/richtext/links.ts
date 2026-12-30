@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { request } from '../api/request';
 import type { MediaItem } from '../media/api';
+import type { PageList } from '../panels/content/api';
 import { t } from '../words';
 
 /** Something of this site that a link can lead to. */
@@ -30,6 +31,13 @@ const siteId = () => {
 };
 
 const named = (title: string, state?: string) => (state === 'draft' ? t('richtext.links.a_draft', { title }) : title);
+
+/** All pages, or the first ones when there is a `next_after`. For a word, the ones that fit it best. */
+export async function findPages(q: string): Promise<PageList> {
+  const id = await siteId();
+  if (!id) return { pages: [], next_after: null };
+  return request<PageList>(`/sites/${encodeURIComponent(id)}/pages?${new URLSearchParams(q ? { q } : { limit: '200' })}`);
+}
 
 /** Posts, products and other items with a page of their own. */
 async function findItems(q: string, signal: AbortSignal): Promise<Target[]> {

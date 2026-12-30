@@ -98,3 +98,32 @@ it('takes the first match with Enter, and never one of an earlier word', async (
   await act(async () => release());
   await vi.waitFor(() => expect(pick).toHaveBeenCalledWith({ href: '/blog/tides/', label: 'Tides' }));
 });
+
+it('asks the server for the words on a site with more pages than one list', async () => {
+  const pages = Array.from({ length: 2003 }, (_, n) => ({ id: `p${n}`, title: `Page ${n}`, slug: `page-${n}`, site_id: 's', updated_at: 1 }));
+  let asked: string[] = [], broken = false;
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (!url.includes('/pages')) return Response.json(url.endsWith('/sites') ? { sites: [{ id: 's' }] } : { items: [] });
+    asked.push(url.split('?')[1]!);
+    if (broken) return new Response('', { status: 503 });
+    const q = new URL(url, 'http://x').searchParams.get('q');
+    return Response.json(q ? { pages: pages.filter(({ title }) => title.toLowerCase().includes(q)).slice(0, 50), next_after: null } : { pages: pages.slice(0, 200), next_after: 'page-199' });
+  });
+  const pick = vi.fn();
+  await act(() => render(<LinkPicker onPick={pick} onClose={() => {}} />, host));
+  await vi.waitFor(() => expect(links()).toHaveLength(200));
+  expect(asked).toEqual(['limit=200']);
+  asked = [];
+  await type('page 19');
+  await type('page 1999');
+  await press('Enter');
+  await vi.waitFor(() => expect(pick).toHaveBeenCalledWith({ href: '/page-1999', label: 'Page 1999' }));
+  expect(asked, 'one question when somebody stops typing').toEqual(['q=page+1999']);
+  broken = true;
+  await type('page 1500');
+  await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('Try again'));
+  broken = false;
+  await act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Try again')!.click());
+  await vi.waitFor(() => expect(links()).toEqual(['Page 1500/page-1500']));
+  expect(host.querySelector('[role=alert]')).toBeNull();
+});

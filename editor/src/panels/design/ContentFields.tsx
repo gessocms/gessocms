@@ -26,16 +26,14 @@ import {
   HEADING_LEVELS,
   isCodeEmbed,
   isHeadingLevel,
-  loadAllPages,
-  pageHref,
   selectedKind,
   startRich,
   wordsOf,
   type HeadingLevel,
-  type PageChoice,
 } from './content';
 import { can as may } from '../../state/role';
 import { host } from './host';
+import { isPagePath, listPages, pageHref, pagesAt, type PageChoice } from './pages';
 import { partSource } from './bind';
 import { knownCollections, loadCollections } from './collections';
 import { Plug } from './Plug';
@@ -44,8 +42,11 @@ import { t } from '../../words';
 /** Where a link can lead besides a page. No page has such an id. */
 const FILE = 'file';
 const ADDRESS = 'address';
+/** Look for a page, where they are too many for a list. */
+const FIND = 'find';
 
 type Picker = typeof import('../../media/MediaPicker').MediaPicker;
+type Links = typeof import('../../richtext/LinkPicker').LinkPicker;
 type ListSettings = typeof import('./ListFields').ListFields;
 
 const RANKS: Record<number, string> = { 1: t('panels.design.ContentFields.rank_1'), 2: t('panels.design.ContentFields.rank_2'), 3: t('panels.design.ContentFields.rank_3') };
@@ -54,6 +55,11 @@ const LEVELS = HEADING_LEVELS.map((n) => ({ value: String(n), label: RANKS[n] ? 
 function loadListFields(): Promise<{ ListFields: ListSettings }> {
   const url = './listFields.js';
   return import.meta.env.DEV ? import('./ListFields') : import(/* @vite-ignore */ url);
+}
+
+function loadLinks(): Promise<{ LinkPicker: Links }> {
+  const url = './linkPicker.js';
+  return import.meta.env.DEV ? import('../../richtext/LinkPicker') : import(/* @vite-ignore */ url);
 }
 
 function loadPartFields(): Promise<typeof import('../../parts/PartFields')> {
@@ -140,7 +146,10 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | AddonNo
   const [full, setFull] = useState<string | null>(null);
   const problem = hint ?? (node.kind === 'embed' ? embedError(href) : null);
   const problemId = useId();
-  const [pages, setPages] = useState<PageChoice[]>([]);
+  /** Null when they are too many for a list. Then only the one that the block leads to is looked up. */
+  const [all, setAll] = useState<PageChoice[] | null>();
+  const [there, setThere] = useState<{ href: string; pages: PageChoice[] }>();
+  const [Links, setLinks] = useState<Links | null>(null);
   const [Picker, setPicker] = useState<Picker | null>(null);
   const openPicker = () => void loadMediaPicker().then((m) => setPicker(() => m.MediaPicker));
   const linked = /^\/media\/([0-9a-f]{64})\./.exec(href)?.[1];
@@ -163,21 +172,36 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | AddonNo
 
   useEffect(() => {
     if (!siteId || (kind !== 'link' && kind !== 'button')) {
-      setPages([]);
+      setAll(undefined);
       return;
     }
     let live = true;
-    loadAllPages(siteId)
+    listPages(siteId)
       .then((list) => {
-        if (live) setPages(list);
+        if (live) setAll(list);
       })
       .catch(() => {
-        if (live) setPages([]);
+        // Without the list a page can still be searched for, where it can be tried again.
+        if (live) setAll(null);
       });
     return () => {
       live = false;
     };
   }, [siteId, kind]);
+
+  useEffect(() => {
+    // Whoever types an address keeps the field for it, so nothing is asked for each letter.
+    if (!siteId || all !== null || typed || !isPagePath(storedHref)) return;
+    let live = true;
+    pagesAt(siteId, storedHref).then(
+      (pages) => live && setThere({ href: storedHref, pages }),
+      // The address stays in the place of the name.
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [siteId, all, typed, storedHref]);
 
   useEffect(() => {
     if (!isList || !designer) return;
@@ -206,7 +230,11 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | AddonNo
   const showLabel = !showsText && node.kind === 'button';
   const leads = node.kind === 'link' || node.kind === 'button';
   const hasHref = leads || node.kind === 'embed';
-  const way = typed ? ADDRESS : (pages.find((p) => pageHref(p.slug) === href)?.id ?? (linked ? FILE : href ? ADDRESS : ''));
+  const looked = there?.href === href;
+  const pages = all ?? (looked ? there.pages : []);
+  const current = pages.find((p) => pageHref(p.slug) === href);
+  // Until its name is here, a page goes by its address.
+  const way = typed ? ADDRESS : (current?.id ?? (linked ? FILE : !all && !looked && isPagePath(href) ? href : href ? ADDRESS : ''));
   if (!kind && node.kind !== 'text' && !isList) return null;
   const plug = { node, collections, canEdit: canEdit && designer, can };
 
@@ -322,7 +350,8 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | AddonNo
               value={way}
               empty={t('panels.design.ContentFields.choose_or_type')}
               options={[
-                ...pages.map((p) => ({ value: p.id, label: pageName(p, pages, (each) => each.title) })),
+                ...(all ?? (current ? [current] : [])).map((p) => ({ value: p.id, label: pageName(p, pages, (each) => each.title) })),
+                ...(all !== null ? [] : [{ value: FIND, label: t('panels.design.ContentFields.find_a_page') }]),
                 { value: FILE, label: t('panels.design.ContentFields.a_file') },
                 { value: ADDRESS, label: t('panels.design.ContentFields.another_address') },
               ]}
@@ -330,6 +359,7 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | AddonNo
               onChange={(v) => {
                 setTyped(v === ADDRESS);
                 if (v === FILE) return openPicker();
+                if (v === FIND) return void loadLinks().then((m) => setLinks(() => m.LinkPicker), () => setHint(t('pages.Goal.the_list_of_pages_could')));
                 const page = pages.find((p) => p.id === v);
                 if (!page) return;
                 const next = pageHref(page.slug);
@@ -395,6 +425,16 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | AddonNo
             setPicker(null);
           }}
           onClose={() => setPicker(null)}
+        />
+      )}
+      {Links && (
+        <Links
+          onPick={({ href }) => {
+            setHref(href);
+            commitHref(href);
+            setLinks(null);
+          }}
+          onClose={() => setLinks(null)}
         />
       )}
     </details>

@@ -1,28 +1,13 @@
 import { Fragment } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { loadMediaPicker } from '../media/load';
-import { createHttpContent, type PageRow } from '../panels/content/api';
+import type { PageRow } from '../panels/content/api';
 import { Button, Dialog, Input } from '../ui/controls';
-import { useFound, type Target } from './links';
+import { findPages, useFound, type Target } from './links';
 import './linkPicker.css';
 import { t } from '../words';
 
 type Library = typeof import('../media/MediaPicker').MediaPicker;
-
-const LIMIT = 1000;
-
-async function* sitePages(): AsyncGenerator<PageRow[]> {
-  const api = createHttpContent();
-  const [site] = await api.listSites();
-  let after: string | undefined;
-  for (let n = 0; site && n < LIMIT; ) {
-    const { pages, next_after } = await api.listPages(site.id, after);
-    n += pages.length;
-    yield pages;
-    if (!next_after) return;
-    after = next_after;
-  }
-}
 
 /** The arrow keys go through everything that can be chosen, and back to the search. */
 function step(event: KeyboardEvent, box: HTMLElement): void {
@@ -44,36 +29,38 @@ export function LinkPicker({ words: start = '', onPick, onClose, onType }: {
   /** For somewhere else, when there is an input for addresses. */
   onType?: () => void;
 }) {
-  const [pages, setPages] = useState<PageRow[]>([]);
-  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [pages, setPages] = useState<{ q: string; rows: PageRow[] }>();
+  /** Too many for one list: the server looks for the words. */
+  const [many, setMany] = useState(false);
+  const [failed, fail] = useState(false);
   const [attempt, retry] = useState(0);
   const [query, setQuery] = useState(start);
   const [Files, setFiles] = useState<Library | null>(null);
   const [error, setError] = useState('');
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.focus(), [Files]);
+  const q = query.trim();
+  const asked = many ? q : '';
   useEffect(() => {
     let live = true;
-    setState('loading');
-    setPages([]);
-    void (async () => {
+    fail(false);
+    const timer = setTimeout(async () => {
       try {
-        for await (const more of sitePages()) {
-          if (!live) return;
-          setPages((all) => [...all, ...more]);
-        }
-        if (live) setState('ready');
+        const { pages: rows, next_after } = await findPages(asked);
+        if (!live) return;
+        setPages({ q: asked, rows });
+        if (next_after) setMany(true);
       } catch {
-        if (live) setState('failed');
+        if (live) fail(true);
       }
-    })();
+    }, asked ? 150 : 0);
     return () => {
       live = false;
+      clearTimeout(timer);
     };
-  }, [attempt]);
-  const q = query.trim();
+  }, [asked, attempt]);
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const hits = pages
+  const hits = (pages?.rows ?? [])
     .filter((p) => words.every((w) => `${p.title} /${p.slug}`.toLowerCase().includes(w)))
     .map(({ id, title, slug }): Target => ({
       id, href: `/${slug}`, label: title || `/${slug}`, title: (title || t('richtext.LinkPicker.untitled_page')) + (slug ? '' : t('richtext.LinkPicker.home_page')), note: `/${slug}`,
@@ -82,8 +69,9 @@ export function LinkPicker({ words: start = '', onPick, onClose, onType }: {
   const groups = [['', hits], [t('richtext.LinkPicker.items'), found?.items ?? []], [t('richtext.LinkPicker.files'), found?.files ?? []]] as const;
   const pick = ({ href, label }: Target) => onPick({ href, label });
   /** What Enter takes, once everything has answered for the words that are there now. */
-  const settled = found?.q === q && state !== 'loading';
-  const first = q && (settled || hits.length) ? groups.find(([, list]) => list.length)?.[1][0] : undefined;
+  const ready = pages?.q === asked;
+  const settled = found?.q === q && (ready || failed);
+  const first = q && (settled || (ready && hits.length)) ? groups.find(([, list]) => list.length)?.[1][0] : undefined;
   const [eager, hurry] = useState(false);
   useEffect(() => {
     if (!eager || !(first || settled)) return;
@@ -120,15 +108,15 @@ export function LinkPicker({ words: start = '', onPick, onClose, onType }: {
               </ul>
             </Fragment>
           ))}
-          {state === 'loading' && <p role="status">{t('richtext.LinkPicker.loading_pages')}</p>}
-          {state === 'failed' && (
+          {!pages && !failed && <p role="status">{t('richtext.LinkPicker.loading_pages')}</p>}
+          {failed && (
             <p role="alert">
               {t('richtext.LinkPicker.the_pages_could_not_be')} <Button onClick={() => retry(attempt + 1)}>{t('richtext.LinkPicker.try_again')}</Button>
             </p>
           )}
           {found && !found.items && <p role="alert">{t('richtext.LinkPicker.the_items_of_your_collections')}</p>}
           {found && !found.files && <p role="alert">{t('richtext.LinkPicker.the_library_could_not_be')}</p>}
-          {state === 'ready' && settled && !groups.some(([, list]) => list.length) && <p role="status">{q ? t('richtext.LinkPicker.nothing_matches', { q }) : t('richtext.LinkPicker.this_site_has_no_pages')}</p>}
+          {ready && settled && !groups.some(([, list]) => list.length) && <p role="status">{q ? t('richtext.LinkPicker.nothing_matches', { q }) : t('richtext.LinkPicker.this_site_has_no_pages')}</p>}
         </div>
       </div>
       {error && <p role="alert">{error}</p>}
