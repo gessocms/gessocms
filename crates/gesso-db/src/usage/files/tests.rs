@@ -116,6 +116,15 @@ async fn same(pool: &SqlitePool, look: &LastLook, files: &[String], when: &str) 
 
 /// Which columns the texts are made of, as SQLite reads them.
 async fn sources(conn: &mut SqliteConnection) -> BTreeSet<(String, String)> {
+    // With an index it can pass over rows by a column and not say that it read it.
+    let indexes = "SELECT name FROM sqlite_schema WHERE type = 'index' AND sql IS NOT NULL";
+    let indexes: Vec<String> = sqlx::query_scalar(indexes)
+        .fetch_all(&mut *conn)
+        .await
+        .unwrap();
+    for name in indexes {
+        run(conn, &format!("DROP INDEX \"{name}\"")).await;
+    }
     let sql = format!("EXPLAIN SELECT own, body FROM ({DOCUMENTS})");
     let steps = sqlx::query(AssertSqlSafe(sql));
     let steps = steps.fetch_all(&mut *conn).await.unwrap();
