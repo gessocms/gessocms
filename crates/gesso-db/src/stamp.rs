@@ -1,11 +1,17 @@
-//! Whether anything was stored since somebody last looked.
+//! Whether anything that the public API says was changed since somebody last
+//! looked.
 //!
 //! SQLite tells a connection when another one has stored something, whichever
 //! program that one belongs to. A connection that never writes hears of every
 //! change. Asking it takes a few hundredths of a millisecond, however large the
-//! site is. So what was worked out from the database can be kept beside the
-//! [`Stamp`] from before the work, and is right for as long as that is the one
-//! of now.
+//! site is. Only when something was stored, the database is asked whether it was
+//! more than drafts, visits and the like: triggers write that down together with
+//! the change, see [`crate::live_log`] and migration 0147.
+//!
+//! So an answer can be kept beside the [`Stamp`] from before the work, and is
+//! right for as long as that is the one of now. A new thing that answers go by
+//! needs a trigger. A test in `api_rest` changes every column there is and finds
+//! what has none.
 
 use crate::DbError;
 use sqlx::{ConnectOptions, Connection, SqliteConnection, SqlitePool};
@@ -13,14 +19,18 @@ use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
 use std::sync::Arc;
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
-/// The state of the database at one moment. Two that are equal have nothing
-/// stored between them.
+/// What the public API says at one moment. Two that are equal have no change of
+/// that between them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Stamp {
-    /// SQLite counts for each connection anew.
-    opened: u32,
-    version: i64,
-}
+pub struct Stamp(u64);
+
+/// The highest number that the log ever gave, which stays when rows are deleted,
+/// the mark of its last row, and the mark beside the log. The marks are random, so
+/// a database from a backup does not get to the same ones in another way. Without
+/// any row this is an error, and nothing is kept.
+const PUBLIC: &str = "SELECT (SELECT seq FROM sqlite_sequence WHERE name = 'live_log'),
+        mark, (SELECT mark FROM api_changes)
+ FROM live_log ORDER BY seq DESC LIMIT 1";
 
 #[derive(Default)]
 pub struct Stamps {
@@ -32,15 +42,20 @@ pub struct Stamps {
 #[derive(Default)]
 struct Last {
     conn: Option<SqliteConnection>,
-    opened: u32,
+    /// What `conn` heard last. SQLite counts for each connection anew.
+    version: Option<i64>,
+    /// See [`PUBLIC`].
+    public: Option<(i64, String, String)>,
     /// Number of the look that found `stamp`.
     look: u64,
+    /// Each one is given once.
+    given: u64,
     stamp: Option<Stamp>,
 }
 
 impl Stamps {
-    /// The stamp of now: everything that was stored before this was called has
-    /// changed it. Those who ask at the same time share one look. `None` for a
+    /// The stamp of now: every change that was stored before this was called has
+    /// made it another one. Those who ask at the same time share one look. `None` for a
     /// database in memory, which only one connection can see.
     pub async fn now(&self, pool: &SqlitePool) -> Result<Option<Stamp>, DbError> {
         if pool.options().get_max_connections() == 1 {
@@ -84,17 +99,25 @@ async fn once(
     let mut conn = match last.conn.take() {
         Some(conn) => conn,
         None => {
-            last.opened += 1;
+            // Nobody listened, so nothing from before counts.
+            (last.version, last.public) = (None, None);
             pool.connect_options().connect().await?
         }
     };
+    // This comes first. What is stored between the two questions is in the second
+    // answer already, and the next look asks again.
     let version = sqlx::query_scalar("PRAGMA data_version")
         .fetch_one(&mut conn)
         .await?;
-    let stamp = Stamp {
-        opened: last.opened,
-        version,
-    };
+    if last.version != Some(version) {
+        let public = Some(sqlx::query_as(PUBLIC).fetch_one(&mut conn).await?);
+        if last.public != public {
+            last.given += 1;
+            last.public = public;
+        }
+        last.version = Some(version);
+    }
+    let stamp = Stamp(last.given);
     last.conn = Some(conn);
     (last.look, last.stamp) = (look, Some(stamp));
     Ok(stamp)
@@ -118,6 +141,11 @@ mod tests {
         (dir, pool)
     }
 
+    /// Something that visitors get.
+    fn change(n: i64) -> sqlx::query::Query<'static, sqlx::Sqlite, sqlx::sqlite::SqliteArguments> {
+        sqlx::query("INSERT INTO live_log (kind, id) VALUES ('item', ?)").bind(n)
+    }
+
     #[tokio::test]
     async fn every_change_and_nothing_else_makes_another_stamp() {
         let (dir, pool) = on_disk("stamp").await;
@@ -128,25 +156,29 @@ mod tests {
         assert_eq!(read.fetch_one(&pool).await.unwrap(), 0);
         assert_eq!(now().await, first);
 
-        let write = |n: i64| sqlx::query("INSERT INTO t VALUES (?)").bind(n);
-        write(1).execute(&pool).await.unwrap();
+        // A draft, a visit.
+        let draft = "INSERT INTO t VALUES (1)";
+        sqlx::query(draft).execute(&pool).await.unwrap();
+        assert_eq!(now().await, first, "nobody else sees that");
+
+        change(1).execute(&pool).await.unwrap();
         let second = now().await;
         assert_ne!(second, first);
 
         let mut tx = begin_immediate(&pool).await.unwrap();
-        write(2).execute(&mut *tx).await.unwrap();
+        change(2).execute(&mut *tx).await.unwrap();
         assert_eq!(now().await, second, "not stored yet");
         tx.commit().await.unwrap();
         let third = now().await;
         assert_ne!(third, second);
         let mut tx = begin_immediate(&pool).await.unwrap();
-        write(3).execute(&mut *tx).await.unwrap();
+        change(3).execute(&mut *tx).await.unwrap();
         tx.rollback().await.unwrap();
         assert_eq!(now().await, third, "never stored");
 
         // Another program.
         let mut other = pool.connect_options().connect().await.unwrap();
-        write(4).execute(&mut other).await.unwrap();
+        change(4).execute(&mut other).await.unwrap();
         let fourth = now().await;
         assert_ne!(fourth, third);
         other.close().await.unwrap();
@@ -179,8 +211,7 @@ mod tests {
             .collect();
         let mut before = stamps.now(&pool).await.unwrap();
         for n in 0..300 {
-            let write = sqlx::query("INSERT INTO t VALUES (?)").bind(n);
-            write.execute(&pool).await.unwrap();
+            change(n).execute(&pool).await.unwrap();
             let now = stamps.now(&pool).await.unwrap();
             assert_ne!(now, before);
             before = now;
@@ -222,6 +253,67 @@ mod tests {
         // Before and right after the look begins. How many leave later depends on
         // how fast the disk is.
         assert!(left >= 20, "{left}");
+        pool.close().await;
+        stamps.rest().await;
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Rows of the log go, and a database can be put back to what it was and then
+    /// changed in another way. Neither leads to a stamp from before.
+    #[tokio::test]
+    async fn no_stamp_comes_again() {
+        let (dir, pool) = on_disk("stamp-again").await;
+        let stamps = Stamps::default();
+        let now = || async { stamps.now(&pool).await.unwrap().unwrap() };
+        let run = |sql: String| {
+            let pool = pool.clone();
+            async move {
+                let mut conn = pool.acquire().await.unwrap();
+                let sql = sqlx::raw_sql(sqlx::AssertSqlSafe(sql));
+                sql.execute(&mut *conn).await.unwrap();
+            }
+        };
+        let site = |id: &str| {
+            format!(
+                "INSERT INTO sites (id, name, domain, created_at) VALUES ('{id}', 'S', '{id}', 0)"
+            )
+        };
+        let mut all = vec![now().await];
+        let copy = dir.join("copy.db").display().to_string();
+        run(format!("VACUUM INTO '{copy}'")).await;
+        run(site("one")).await;
+        all.push(now().await);
+        // As it was in the copy, and then another change of the same kind before
+        // anybody looks.
+        run(format!(
+            "ATTACH '{copy}' AS old;
+             DELETE FROM sites;
+             DELETE FROM api_changes;
+             INSERT INTO api_changes SELECT * FROM old.api_changes;
+             DETACH old"
+        ))
+        .await;
+        run(site("two")).await;
+        all.push(now().await);
+
+        change(1).execute(&pool).await.unwrap();
+        // The last row is the one that was known again.
+        run("DELETE FROM live_log WHERE seq = (SELECT max(seq) FROM live_log)".into()).await;
+        all.push(now().await);
+        for n in 0..600 {
+            change(n).execute(&pool).await.unwrap();
+        }
+        all.push(now().await);
+        run("INSERT INTO live_log (kind) VALUES ('all')".into()).await;
+        all.push(now().await);
+        for (n, stamp) in all.iter().enumerate() {
+            assert!(!all[..n].contains(stamp), "{n}: {all:?}");
+        }
+        // Without a last row nobody can tell.
+        run("DELETE FROM live_log".into()).await;
+        assert!(stamps.now(&pool).await.is_err());
+        change(1).execute(&pool).await.unwrap();
+        assert!(!all.contains(&now().await));
         pool.close().await;
         stamps.rest().await;
         std::fs::remove_dir_all(dir).unwrap();

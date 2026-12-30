@@ -11,7 +11,8 @@ use axum::http::header::{self, HeaderMap, HeaderValue};
 use axum::http::{Method, Request, StatusCode};
 use axum::Router;
 use gesso_core::content::Target;
-use sqlx::{ConnectOptions, SqlitePool};
+use serde_json::json;
+use sqlx::{AssertSqlSafe, ConnectOptions, SqliteConnection, SqlitePool};
 use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 use std::sync::Arc;
 use std::time::Duration;
@@ -65,7 +66,11 @@ struct Got {
 }
 
 async fn ask(app: &Router, uri: &str, more: &[(header::HeaderName, &str)]) -> Got {
-    let mut req = Request::get(uri).header(header::HOST, "acme.test");
+    ask_at(app, "acme.test", uri, more).await
+}
+
+async fn ask_at(app: &Router, host: &str, uri: &str, more: &[(header::HeaderName, &str)]) -> Got {
+    let mut req = Request::get(uri).header(header::HOST, host);
     for (name, value) in more {
         req = req.header(name, *value);
     }
@@ -93,6 +98,324 @@ async fn ask(app: &Router, uri: &str, more: &[(header::HeaderName, &str)]) -> Go
     }
 }
 
+const GRAPHQL: &str = "/graphql?query=%7Bposts(sort:PUBLISHED_DESC)%7BtotalCount%20items%7Bslug%20language%20translations%7Bslug%20url%7D%20data%7Btitle%20body%7D%7D%7D%7D";
+
+/// Every kind of answer, once with all that it can say.
+fn questions() -> Vec<String> {
+    vec![
+        format!("{POSTS}?sort=-title&limit=2"),
+        format!("{POSTS}?sort=-publishedAt"),
+        format!("{POSTS}?sort=position"),
+        format!("{POSTS}?language=pt"),
+        format!("{POSTS}?filter[title][contains]=a"),
+        format!("{POSTS}/alpha"),
+        format!("{ARTICLES}?expand=author.photo,tags,cover"),
+        format!("{ARTICLES}?filter[author]=ada&expand=cover"),
+        format!("{ARTICLES}?filter[author.name]=Ada"),
+        format!("{ARTICLES}/bread?expand=author"),
+        "/api/v1/collections".into(),
+        "/api/v1/openapi.json".into(),
+        "/api/v1/pages".into(),
+        "/api/v1/pages?language=en".into(),
+        "/api/v1/pages?language=pt".into(),
+        "/api/v1/pages/index".into(),
+        "/api/v1/pages/about".into(),
+        "/api/v1/pages/pt/sobre".into(),
+        "/api/v1/pages/before".into(),
+        GRAPHQL.into(),
+    ]
+}
+
+/// A second language, with a page, a post and a shared part that say the same in
+/// both. The part stands on a page of each. An old address, and a writer.
+async fn speak(pool: &SqlitePool, site: &str) {
+    let part = |id: &str, slug: &str, words: &str| {
+        let tree = json!({ "id": "root", "kind": "page", "children": [
+            { "id": "w", "kind": "text", "props": { "text": words } }] });
+        format!(
+            "INSERT INTO pages (id, site_id, slug, title, tree_json, seo_json, updated_at, page_kind)
+             VALUES ('{id}', '{site}', '{slug}', '{words}', '{tree}', '{{}}', 1, 'part')"
+        )
+    };
+    let with_part = |page: &str| {
+        let tree = json!({ "id": "root", "kind": "page", "children": [
+            { "id": "p", "kind": "part", "props": { "part": PART } }] });
+        format!("UPDATE pages SET tree_json = '{tree}' WHERE slug = '{page}'")
+    };
+    let link = |group: &str, kind: &str, id: &str, lang: &str| {
+        format!(
+            "INSERT INTO translations (target_id, target_kind, site_id, group_id, lang)
+             SELECT id, '{kind}', '{site}', '{group}', '{lang}' FROM {kind}s WHERE {id}"
+        )
+    };
+    let posts = "(SELECT id FROM collections WHERE slug = 'posts')";
+    let title = |of: &str| format!("(SELECT id FROM pages WHERE slug = '{of}')");
+    for sql in [
+        "UPDATE sites SET settings_json = json_set(settings_json, '$.languages', json('[\"pt\"]'))"
+            .into(),
+        part(PART, "part:call", "Call us"),
+        part(PART_PT, "part:ligue", "Ligue"),
+        format!(
+            "INSERT INTO pages (id, site_id, slug, title, tree_json, seo_json, updated_at)
+             VALUES ('{PAGE_PT}', '{site}', 'pt/sobre', 'Sobre', '{{}}', '{{}}', 1)"
+        ),
+        with_part("about"),
+        with_part("pt/sobre"),
+        format!(
+            "INSERT INTO items (id, collection_id, slug, data_json, seo_json, updated_at)
+             VALUES ('{POST_PT}', {posts}, 'pt/alfa', '{{\"title\":\"Alfa\"}}', '{{}}', 1)"
+        ),
+        "INSERT INTO users (id, name, role, created_at) VALUES ('u', 'Dana', 'editor', 0)".into(),
+        "UPDATE items SET created_by = 'u' WHERE slug IN ('alpha', 'pt/alfa')".into(),
+        link("one", "page", "slug = 'about'", "en"),
+        link("one", "page", "slug = 'pt/sobre'", "pt"),
+        link("two", "item", "slug = 'alpha'", "en"),
+        link("two", "item", "slug = 'pt/alfa'", "pt"),
+        link("three", "page", "slug = 'part:call'", "en"),
+        link("three", "page", "slug = 'part:ligue'", "pt"),
+        format!(
+            "INSERT INTO redirects (id, site_id, source, target_kind, target_id, created_at)
+             VALUES ('r', '{site}', 'before', 'page', {}, 0)",
+            title("about")
+        ),
+    ] {
+        let done = sqlx::query(AssertSqlSafe(sql.clone())).execute(pool).await;
+        assert!(
+            done.unwrap_or_else(|e| panic!("{sql}: {e}"))
+                .rows_affected()
+                > 0,
+            "{sql}"
+        );
+    }
+    for page in [PART, PART_PT, PAGE_PT] {
+        gesso_db::published::publish_page(pool, page).await.unwrap();
+    }
+    let about: String = sqlx::query_scalar("SELECT id FROM pages WHERE slug = 'about'")
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    gesso_db::published::publish_page(pool, &about)
+        .await
+        .unwrap();
+    gesso_db::published::publish_item(pool, POST_PT)
+        .await
+        .unwrap();
+}
+
+const PART: &str = "01J00000000000000000000PA1";
+const PART_PT: &str = "01J00000000000000000000PA2";
+const PAGE_PT: &str = "01J00000000000000000000PG2";
+const POST_PT: &str = "01J00000000000000000000PT2";
+
+/// Tables that a trigger fills from others. A change of those counts.
+const MADE_OF_OTHERS: [&str; 1] = ["live_items"];
+
+/// All that the answers go by is changed here, whatever that is: each value of
+/// each row of each table that they read, and each row goes and comes back. When
+/// that makes another answer, the stamp has to be another one. So a new column or
+/// table without a trigger does not go unseen, see `gesso_db::stamp`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn whatever_an_answer_goes_by_makes_another_stamp() {
+    let site = Site::new().await;
+    speak(&site.pool, &site.seed.site_id).await;
+    let (works, _) = site.app(|c| c.public_api.public_cache_mib = 0);
+    let questions = questions();
+    let answers = || async {
+        let mut all = Vec::new();
+        for host in ["acme.test", "other.test"] {
+            for uri in &questions {
+                let got = ask_at(&works, host, uri, &[]).await;
+                all.push((host, uri, got.status, String::from_utf8(got.text).unwrap()));
+            }
+        }
+        all
+    };
+    let first = answers().await;
+    for (host, uri, status, text) in &first {
+        let good = matches!(status.as_u16(), 200 | 301);
+        assert!(good, "{host} {uri}: {status} {text}");
+    }
+    let said = first.iter().map(|(.., text)| &**text).collect::<String>();
+    for word in ["Ligue", "Call us", "pt/alfa", "A loaf", "translations"] {
+        assert!(said.contains(word), "nothing says {word}");
+    }
+
+    let mut conn = site.pool.connect_options().connect().await.unwrap();
+    sqlx::raw_sql(
+        "PRAGMA foreign_keys = OFF; PRAGMA ignore_check_constraints = ON;
+         PRAGMA legacy_alter_table = ON",
+    )
+    .execute(&mut conn)
+    .await
+    .unwrap();
+    let tables: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT l.name, l.wr FROM pragma_table_list l
+         JOIN sqlite_schema m ON m.name = l.name AND m.type = 'table' AND m.rootpage > 0
+         WHERE l.schema = 'main' AND l.name NOT LIKE 'sqlite~_%' ESCAPE '~'
+           AND l.name NOT LIKE '~_sqlx%' ESCAPE '~'
+         ORDER BY l.name",
+    )
+    .fetch_all(&mut conn)
+    .await
+    .unwrap();
+    let mut read = Vec::new();
+    for (table, without_rowid) in tables {
+        let away = format!("ALTER TABLE \"{table}\" RENAME TO away");
+        run(&mut conn, &away).await.unwrap();
+        if answers().await != first {
+            read.push((table.clone(), without_rowid));
+        }
+        let back = format!("ALTER TABLE away RENAME TO \"{table}\"");
+        run(&mut conn, &back).await.unwrap();
+    }
+    assert!(answers().await == first);
+    let names: Vec<&str> = read.iter().map(|(name, _)| &**name).collect();
+    // One that is new here is changed below like the others, if it has rows.
+    let known = [
+        "collections",
+        "fields",
+        "items",
+        "live_items",
+        "media",
+        "media_variants",
+        "pages",
+        "redirects",
+        "sites",
+        "translations",
+        "users",
+    ];
+    assert_eq!(names, known);
+
+    let mut before = first;
+    let (mut seen, mut unseen) = (0, 0);
+    for (table, without_rowid) in &read {
+        if MADE_OF_OTHERS.contains(&&**table) {
+            continue;
+        }
+        let columns: Vec<(String, i64)> =
+            sqlx::query_as("SELECT name, pk FROM pragma_table_info(?)")
+                .bind(table)
+                .fetch_all(&mut conn)
+                .await
+                .unwrap();
+        let key = match without_rowid {
+            false => "CAST(rowid AS TEXT)".to_owned(),
+            true => {
+                let own = columns.iter().filter(|(_, pk)| *pk > 0);
+                let own: Vec<String> = own.map(|(name, _)| format!("\"{name}\"")).collect();
+                own.join(" || '|' || ")
+            }
+        };
+        let rows = format!("SELECT {key} FROM \"{table}\"");
+        let mut steps: Vec<(String, Vec<String>)> = Vec::new();
+        for (column, _) in &columns {
+            let mut all = Vec::new();
+            for value in [
+                "iif(typeof({}) IN ('integer', 'real'), {} + 1000003, ifnull({}, 7) || 'x')",
+                "'{}'",
+                "NULL",
+                "''",
+                "0",
+            ] {
+                let quoted = format!("\"{column}\"");
+                // In the second one the braces are the value.
+                let value = match value {
+                    "'{}'" => value.to_owned(),
+                    value => value.replace("{}", &quoted),
+                };
+                all.push(format!(
+                    "UPDATE \"{table}\" SET {quoted} = {value} WHERE {key} = ?1 AND {quoted} IS NOT {value}"
+                ));
+            }
+            steps.push((format!("{table}.{column}"), all));
+        }
+        for (what, ways) in steps {
+            let (mut worked, mut stored) = (0, false);
+            for way in &ways {
+                let keys: Vec<String> = sqlx::query_scalar(AssertSqlSafe(rows.clone()))
+                    .fetch_all(&mut conn)
+                    .await
+                    .unwrap();
+                assert!(!keys.is_empty(), "{table} has nothing to change");
+                for one in keys {
+                    run(&mut conn, "BEGIN IMMEDIATE").await.unwrap();
+                    let public = public(&mut conn).await;
+                    let done = sqlx::query(AssertSqlSafe(way.clone())).bind(&one);
+                    let done = done.execute(&mut conn).await;
+                    let changed = done.is_ok_and(|done| done.rows_affected() == 1);
+                    worked += usize::from(changed);
+                    // What counts would change the answers for all that follows.
+                    let counts = self::public(&mut conn).await != public;
+                    let end = if changed && !counts {
+                        "COMMIT"
+                    } else {
+                        "ROLLBACK"
+                    };
+                    // Some errors have ended it already.
+                    let ended = run(&mut conn, end).await;
+                    assert!(ended.is_ok() || !changed);
+                    seen += usize::from(changed && counts);
+                    unseen += usize::from(changed && !counts);
+                    stored |= changed && !counts;
+                }
+            }
+            assert!(worked > 0, "{what} could not be changed");
+            if stored {
+                let now = answers().await;
+                for (old, new) in before.iter().zip(&now) {
+                    assert_eq!(old, new, "{what} is in this answer, and no trigger says so");
+                }
+                before = now;
+            }
+        }
+        // Gone, and there again.
+        let all: Vec<String> = sqlx::query_scalar(AssertSqlSafe(rows.clone()))
+            .fetch_all(&mut conn)
+            .await
+            .unwrap();
+        for one in all {
+            let keep =
+                format!("CREATE TEMP TABLE keep AS SELECT * FROM \"{table}\" WHERE {key} = ?1");
+            let keep = sqlx::query(AssertSqlSafe(keep)).bind(&one);
+            keep.execute(&mut conn).await.unwrap();
+            let gone = format!("DELETE FROM \"{table}\" WHERE {key} = ?1");
+            let there = format!("INSERT INTO \"{table}\" SELECT * FROM temp.keep");
+            run(&mut conn, "BEGIN IMMEDIATE").await.unwrap();
+            let at_first = public(&mut conn).await;
+            let done = sqlx::query(AssertSqlSafe(gone.clone())).bind(&one);
+            assert_eq!(done.execute(&mut conn).await.unwrap().rows_affected(), 1);
+            let without = public(&mut conn).await;
+            run(&mut conn, &there).await.unwrap();
+            let with = public(&mut conn).await;
+            run(&mut conn, "ROLLBACK").await.unwrap();
+            // Whichever of the two nobody hears of must not matter.
+            if without == at_first || with == without {
+                let done = sqlx::query(AssertSqlSafe(gone)).bind(&one);
+                done.execute(&mut conn).await.unwrap();
+                let now = answers().await;
+                assert!(without != at_first || now == before, "{table} lost {one}");
+                run(&mut conn, &there).await.unwrap();
+                let again = answers().await;
+                assert!(with != without || again == now, "{table} got {one}");
+                before = again;
+            }
+            run(&mut conn, "DROP TABLE temp.keep").await.unwrap();
+        }
+    }
+    assert!(seen > 200 && unseen > 200, "{seen} {unseen}");
+}
+
+async fn run(conn: &mut SqliteConnection, sql: &str) -> Result<(), sqlx::Error> {
+    let sql = sqlx::raw_sql(AssertSqlSafe(sql.to_owned()));
+    sql.execute(conn).await.map(|_| ())
+}
+
+/// What a stamp goes by.
+async fn public(conn: &mut SqliteConnection) -> (i64, String) {
+    let sql = "SELECT (SELECT max(seq) FROM live_log), (SELECT mark FROM api_changes)";
+    sqlx::query_as(sql).fetch_one(conn).await.unwrap()
+}
+
 /// Small numbers that look like chance and are the same in every run.
 struct Dice(u64);
 
@@ -113,22 +436,14 @@ async fn it_says_what_a_server_says_that_keeps_nothing() {
     let site = Site::new().await;
     let (keeps, _) = site.app(|_| {});
     let (works, _) = site.app(|c| c.public_api.public_cache_mib = 0);
-    let questions = [
-        format!("{POSTS}?sort=-title&limit=2"),
-        format!("{POSTS}?sort=-publishedAt"),
-        format!("{POSTS}?filter[title][contains]=a"),
+    speak(&site.pool, &site.seed.site_id).await;
+    let mut questions = questions();
+    questions.extend([
         format!("{POSTS}/beta"),
         format!("{POSTS}/alpha-2"),
-        format!("{ARTICLES}?expand=author.photo,tags,cover"),
-        format!("{ARTICLES}/bread?expand=author"),
-        "/api/v1/collections".into(),
         "/api/v1/collections/staff/items".into(),
-        "/api/v1/pages".into(),
-        "/api/v1/pages/index".into(),
-        "/api/v1/pages/about".into(),
         "/api/v1/pages/team".into(),
-        "/graphql?query=%7Bposts(sort:PUBLISHED_DESC)%7BtotalCount%20items%7Bslug%20data%7Btitle%20body%7D%7D%7D%7D".into(),
-    ];
+    ]);
     let ids: Vec<(String, String)> = sqlx::query_as(
         "SELECT i.id, i.slug FROM items i JOIN collections c ON c.id = i.collection_id
          WHERE c.slug = 'posts' AND i.slug <> 'zz-draft'",
@@ -145,7 +460,7 @@ async fn it_says_what_a_server_says_that_keeps_nothing() {
         let (id, slug) = &ids[dice.roll(ids.len() as u64) as usize];
         let item = Target::item(id);
         let mut conn = site.pool.acquire().await.unwrap();
-        match dice.roll(12) {
+        match dice.roll(17) {
             0..=2 => {
                 let text = format!("Title {step} {}", "word ".repeat(300));
                 sqlx::query("UPDATE items SET data_json = json_set(data_json, '$.title', ?, '$.body', ?), updated_at = ? WHERE id = ?")
@@ -207,7 +522,37 @@ async fn it_says_what_a_server_says_that_keeps_nothing() {
                     .unwrap();
             }
             10 => site.sql("UPDATE sites SET name = name || '!'").await,
-            // Nothing that anybody reads here.
+            // A file goes, or comes back, first without its sizes.
+            11 => {
+                let gone = sqlx::query("DELETE FROM media").execute(&mut *conn).await;
+                if gone.unwrap().rows_affected() == 0 {
+                    drop(conn);
+                    site.sql("INSERT INTO media (id, kind, mime, ext, bytes, width, height, original_name, alt, created_at)
+                              VALUES ('cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc', 'image', 'image/jpeg', 'jpg', 9, 1600, 900, 'a.jpg', 'Back', 1)").await;
+                }
+            }
+            12 => site.sql("INSERT OR IGNORE INTO media_variants (media_id, width, height, bytes) SELECT id, 480, 270, 5 FROM media").await,
+            // What says the same in another language, for one that is online.
+            13 => {
+                let gone = sqlx::query("DELETE FROM translations WHERE target_id = ?")
+                    .bind(POST_PT)
+                    .execute(&mut other)
+                    .await;
+                if gone.unwrap().rows_affected() == 0 {
+                    site.sql("INSERT INTO translations (target_id, target_kind, site_id, group_id, lang)
+                              SELECT '01J00000000000000000000PT2', 'item', site_id, 'two', 'pt' FROM translations WHERE group_id = 'two'").await;
+                }
+            }
+            // Drafts, which nobody gets.
+            14 | 15 => {
+                sqlx::query("UPDATE items SET data_json = json_set(data_json, '$.title', ?), updated_at = ? WHERE id = ?")
+                    .bind(format!("SECRET {step}"))
+                    .bind(step)
+                    .bind(id)
+                    .execute(&mut other)
+                    .await
+                    .unwrap();
+            }
             _ => {
                 sqlx::query(
                     "INSERT INTO sites (id, name, domain, created_at) VALUES (?, 'x', ?, 9)",
@@ -316,6 +661,42 @@ async fn an_answer_that_is_still_right_needs_no_place() {
     assert_eq!(busy.status, StatusCode::SERVICE_UNAVAILABLE);
     drop(held);
     assert_eq!(get(&app, &list).await.text, first.text);
+}
+
+/// Somebody writes, and visitors come: what the API says stays ready.
+#[tokio::test]
+async fn drafts_and_visits_leave_the_answers_as_they_are() {
+    let site = Site::new().await;
+    speak(&site.pool, &site.seed.site_id).await;
+    let (app, state) = site.app(|c| c.public_api.public_concurrency = Some(1));
+    let mut first = Vec::new();
+    for uri in questions() {
+        let got = ask(&app, &uri, &[]).await;
+        // Only whole answers are kept.
+        if got.status == StatusCode::OK {
+            first.push((uri, got.text));
+        }
+    }
+    assert!(first.len() > 15, "{}", first.len());
+    let nobody = std::net::Ipv4Addr::new(203, 0, 113, 9).into();
+    let _held = state.public.places.turn(nobody, Duration::ZERO).await;
+    for sql in [
+        "UPDATE items SET data_json = json_set(data_json, '$.title', 'SECRET new'), updated_at = 77",
+        "UPDATE items SET slug = slug || '-soon' WHERE slug = 'beta'",
+        "UPDATE pages SET title = 'SECRET', tree_json = '{}', updated_at = 77",
+        "INSERT INTO items (id, collection_id, slug, data_json, seo_json, updated_at)
+         SELECT '01J00000000000000000000NEW', id, 'new', '{}', '{}', 1 FROM collections WHERE slug = 'posts'",
+        "INSERT INTO translations (target_id, target_kind, site_id, group_id, lang)
+         SELECT '01J00000000000000000000NEW', 'item', site_id, 'new', 'pt' FROM collections WHERE slug = 'posts'",
+        "INSERT INTO meta (key, value) VALUES ('seen', '1')",
+    ] {
+        site.sql(sql).await;
+        for (uri, text) in &first {
+            let again = ask(&app, uri, &[]).await;
+            assert_eq!(again.status, StatusCode::OK, "{uri} after {sql}");
+            assert!(again.text == *text, "{uri} after {sql}");
+        }
+    }
 }
 
 #[tokio::test]
