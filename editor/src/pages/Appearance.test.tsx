@@ -51,6 +51,55 @@ it('says that visitors see it once the site is online', async () => {
   await vi.waitFor(() => expect(status()).toBe('Published. Visitors see it now.'));
 });
 
+it('says where a link leads once somebody is done typing it', async () => {
+  const asked: string[] = [];
+  const doc = { revision: 1, links: [{ label: 'Prices', href: '/prices' }, { label: 'About', href: '/about' }], theme: null, look: 1 };
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.includes('/addresses')) asked.push(url.split('?at=')[1]);
+    return Response.json(url.endsWith('/appearance') ? doc : { live: ['about'], drafts: ['soon'] });
+  });
+  await act(() => render(<Appearance tab="Navigation" siteId="s" writer />, host));
+  const hints = () => [...host.querySelectorAll('.ap-hint')].map((hint) => hint.textContent);
+  await vi.waitFor(() => expect(hints()).toEqual(['No page has the address /prices, so visitors who follow this link find nothing.']));
+  const goal = [...host.querySelectorAll('input')].find((input) => input.value === '/prices')!;
+  await act(() => goal.focus());
+  for (const text of ['/so', '/soon']) {
+    goal.value = text;
+    await act(() => void goal.dispatchEvent(new Event('input', { bubbles: true })));
+  }
+  expect(hints()).toEqual([]);
+  await act(() => goal.blur());
+  await vi.waitFor(() => expect(hints()).toHaveLength(1));
+  expect(hints()[0]).toContain('/soon is a draft');
+  expect(asked).toEqual(['prices,about', 'soon']);
+});
+
+it('asks once more where links lead when the line is back', async () => {
+  let asked = 0, away = true;
+  const doc = { revision: 1, links: [{ label: 'Prices', href: '/prices' }], theme: null, look: 1 };
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (!url.includes('/addresses')) return Response.json(doc);
+    asked++;
+    if (away) throw new TypeError('Failed to fetch');
+    return Response.json({ live: [], drafts: [] });
+  });
+  await act(() => render(<Appearance tab="Navigation" siteId="s" writer />, host));
+  await vi.waitFor(() => expect(asked).toBe(1));
+  const tell = (to: EventTarget, what: string) => act(async () => void to.dispatchEvent(new Event(what)));
+  const hints = () => host.querySelectorAll('.ap-hint').length;
+  // It is still away: one try for each time that somebody comes back, and none by itself.
+  await tell(document, 'visibilitychange');
+  await new Promise((done) => setTimeout(done, 50));
+  expect([asked, hints()]).toEqual([2, 0]);
+  away = false;
+  await tell(window, 'online');
+  await vi.waitFor(() => expect(hints()).toBe(1));
+  // Now it is known, and nobody has to ask any more.
+  await tell(window, 'online');
+  await tell(document, 'visibilitychange');
+  expect(asked).toBe(3);
+});
+
 it('puts a logo in the header, and the name back in its place', async () => {
   const logo = `/media/${'ab'.repeat(32)}.svg`;
   const doc = { revision: 1, links: [], theme: null, look: 1, header: { show: true, center: false, line: false, logo } };

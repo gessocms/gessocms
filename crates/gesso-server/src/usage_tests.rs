@@ -151,10 +151,228 @@ async fn deleting_a_file_that_visitors_see_updates_the_live_site() {
     // The same file comes back under the same name, and so does the image.
     let back = owner.upload(20).await;
     assert_eq!(back["id"], id);
+    app.state.media.arrived.settled().await;
     assert!(copies(&public, id) > 0, "the site has no copy");
     assert!(html().contains("<img") && html().contains("srcset"));
     let target = owner.get(&format!("/pages/{page}/link-targets")).await;
     assert_eq!(target.json()["missingImages"], 0);
+}
+
+/// Put `n` copies of a page online, without publishing them.
+async fn live_pages(app: &App, page: &str, n: usize) {
+    sqlx::query(
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+         INSERT INTO pages (id, site_id, slug, title, tree_json, updated_at, published_at,
+             published_slug, published_title, published_tree_json, published_seo_json)
+         SELECT printf('page%022d', i), site_id, 'p' || i, 'P', tree_json, 1, 2,
+             'p' || i, 'P', tree_json, seo_json FROM n, pages WHERE id = ?",
+    )
+    .bind(n as i64)
+    .bind(page)
+    .execute(&app.pool)
+    .await
+    .unwrap();
+}
+
+/// A live page whose picture somebody deleted all the same.
+struct Gap {
+    app: App,
+    owner: crate::testkit::Person,
+    id: String,
+}
+
+impl Gap {
+    async fn new() -> Self {
+        let app = App::new().await;
+        let owner = app.person("olga", "owner").await;
+        let file = owner.upload(20).await;
+        let id = file["id"].as_str().unwrap().to_owned();
+        let page = app.page("photo").await;
+        draft(&app, &page, &photo(&file["src"])).await;
+        owner.publish(&format!("/pages/{page}")).await.expect(200);
+        app.state.media.arrived.settled().await;
+        let gap = Self { app, owner, id };
+        assert!(gap.is_shown());
+        gap.delete().await;
+        assert!(!gap.is_shown());
+        gap
+    }
+
+    async fn delete(&self) {
+        let path = format!("/media/{}?force=1", self.id);
+        self.owner.delete(&path).await.expect(204);
+    }
+
+    /// Upload it again, which does not wait for the page.
+    async fn bring_back(&self) {
+        assert_eq!(self.owner.upload(20).await["id"], self.id.as_str());
+    }
+
+    fn is_shown(&self) -> bool {
+        let public = &self.app.state.public_dir;
+        let html = std::fs::read_to_string(public.join("photo/index.html")).unwrap();
+        assert_eq!(html.contains("<img"), copies(public, &self.id) > 0);
+        html.contains("<img")
+    }
+}
+
+#[tokio::test]
+async fn an_upload_does_not_wait_for_pages_that_miss_the_file() {
+    let gap = Gap::new().await;
+    let arrived = &gap.app.state.media.arrived;
+    let before = gap.app.state.rebuild.asked();
+    let turn = arrived.turn.lock().await;
+    // One that nobody waits for comes first and last, and one look finds the other.
+    gap.owner.upload(21).await;
+    gap.bring_back().await;
+    gap.owner.upload(22).await;
+    assert!(!gap.is_shown());
+    drop(turn);
+    arrived.settled().await;
+    assert!(gap.is_shown());
+    assert_eq!(gap.app.state.rebuild.asked(), before + 1);
+
+    // Nothing is published for a file that no page has.
+    gap.owner.upload(23).await;
+    arrived.settled().await;
+    assert_eq!(gap.app.state.rebuild.asked(), before + 1);
+    gap.app.same_as_a_full_build().await;
+}
+
+/// Nothing is noted for the look, so the next start has to find the file.
+#[tokio::test]
+async fn a_file_that_came_back_right_before_a_stop_is_on_its_page_after_the_start() {
+    let gap = Gap::new().await;
+    let _never = gap.app.state.media.arrived.turn.lock().await;
+    gap.bring_back().await;
+    assert!(!gap.is_shown());
+    crate::publish::start(&gap.app.restart()).await;
+    assert!(gap.is_shown());
+    gap.app.same_as_a_full_build().await;
+}
+
+#[tokio::test]
+async fn a_file_that_is_deleted_again_before_the_look_is_on_no_page() {
+    let gap = Gap::new().await;
+    let arrived = &gap.app.state.media.arrived;
+    let turn = arrived.turn.lock().await;
+    gap.bring_back().await;
+    gap.delete().await;
+    drop(turn);
+    arrived.settled().await;
+    assert!(!gap.is_shown());
+    gap.app.same_as_a_full_build().await;
+
+    // And the other way round: it goes and comes while the look waits.
+    let turn = arrived.turn.lock().await;
+    gap.bring_back().await;
+    gap.delete().await;
+    gap.bring_back().await;
+    drop(turn);
+    arrived.settled().await;
+    assert!(gap.is_shown());
+    gap.app.same_as_a_full_build().await;
+}
+
+/// The publish that runs has read the library, and does not know the file.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_that_comes_back_during_a_publish_is_in_the_next_one() {
+    let gap = Gap::new().await;
+    let rebuild = &gap.app.state.rebuild;
+    let page = gap.app.page("other").await;
+    live_pages(&gap.app, &page, 50).await;
+    let page = format!("/pages/{page}");
+    gap.owner.publish(&page).await.expect(200);
+    rebuild.idle().await;
+    // Every page has the name of the site, which is more than one step takes.
+    sqlx::query("UPDATE sites SET name = 'Another'")
+        .execute(&gap.app.pool)
+        .await
+        .unwrap();
+    let gate = rebuild.gate.clone();
+    let (held, ready) = std::sync::mpsc::channel();
+    let (go_on, wait) = std::sync::mpsc::channel::<()>();
+    let holds = std::thread::spawn(move || {
+        let _held = gate.lock();
+        held.send(()).unwrap();
+        let _ = wait.recv();
+    });
+    ready.recv().unwrap();
+    let before = rebuild.asked();
+    gap.owner.publish(&page).await.expect(200);
+    assert!(rebuild.is_running());
+    gap.bring_back().await;
+    let next = async {
+        while rebuild.asked() < before + 2 {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    };
+    let soon = std::time::Duration::from_secs(20);
+    tokio::time::timeout(soon, next).await.unwrap();
+    assert!(!gap.is_shown());
+    go_on.send(()).unwrap();
+    holds.join().unwrap();
+    gap.app.state.media.arrived.settled().await;
+    // It is answered after its first step, and this page can come after that.
+    rebuild.idle().await;
+    assert!(gap.is_shown());
+    gap.app.same_as_a_full_build().await;
+}
+
+/// A site that is closed to changes still gets what was uploaded before.
+#[tokio::test]
+async fn a_file_that_came_back_right_before_the_site_was_closed_is_on_its_page() {
+    let gap = Gap::new().await;
+    let state = &gap.app.state;
+    let turn = state.media.arrived.turn.lock().await;
+    gap.bring_back().await;
+    let last = gesso_db::begin_immediate(&gap.app.pool).await.unwrap();
+    let stopped = crate::host::switch::Stopped::after(state, last).await;
+    assert!(state.switch.now().read_only());
+    drop(turn);
+    state.media.arrived.settled().await;
+    assert!(gap.is_shown());
+    drop(stopped.unwrap());
+    gap.app.same_as_a_full_build().await;
+}
+
+/// Counted in steps of SQLite: what an upload costs does not follow from how much
+/// is online, and a folder of files is one look.
+#[tokio::test]
+async fn an_upload_reads_no_page_and_many_are_one_look() {
+    let mut answers = Vec::new();
+    for pages in [10, 1000] {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, steps) = App::counted(dir.path()).await;
+        let owner = app.person("olga", "owner").await;
+        let page = app.page("a").await;
+        live_pages(&app, &page, pages).await;
+        let arrived = &app.state.media.arrived;
+        owner.upload(0).await;
+        arrived.settled().await;
+
+        let mut shade = 1;
+        let mut looks = Vec::new();
+        for files in [2, 20] {
+            let turn = arrived.turn.lock().await;
+            steps.take();
+            for _ in 0..files {
+                owner.upload(shade).await;
+                shade += 1;
+            }
+            let answered = steps.take();
+            if files == 20 {
+                answers.push(answered);
+            }
+            drop(turn);
+            arrived.settled().await;
+            looks.push(steps.take());
+        }
+        let (two, all) = (looks[0], looks[1]);
+        assert!(all < two * 2, "{all} steps for 20 files, {two} for two");
+    }
+    let (few, many) = (answers[0], answers[1]);
+    assert!(many < few + few / 5, "{few} steps, {many} on a larger site");
 }
 
 #[tokio::test]

@@ -188,3 +188,22 @@ impl Nearby {
         (live || draft).then_some(live)
     }
 }
+
+/// Whether visitors can open what is at each of these paths of the live site,
+/// or an old address leads on from there. Without those where nothing is.
+pub(crate) async fn lead_where<'p>(
+    conn: &mut SqliteConnection,
+    site: &str,
+    paths: &BTreeSet<&'p str>,
+) -> Result<Vec<(&'p str, bool)>, DbError> {
+    let mut nearby = Nearby::new(site, false, None);
+    nearby.look(conn, paths.iter().copied()).await?;
+    let is_live = |path: &str| match nearby.forwards(path) {
+        true => Some(true),
+        false => nearby.opens(path),
+    };
+    let found = paths.iter().map(|path| (*path, is_live(path)));
+    Ok(found
+        .filter_map(|(path, live)| Some((path, live?)))
+        .collect())
+}
