@@ -986,6 +986,16 @@ mod tests {
             .await
             .body;
         assert_eq!(titles["pages"][0]["title"], "Search title");
+        let checks = editor
+            .get(&format!(
+                "/api/editor/sites/{}/seo?review=true&page={id}",
+                env.site_id
+            ))
+            .await
+            .body;
+        assert_eq!(checks["count"], 1);
+        assert_eq!(checks["page"]["title"], "Search title");
+        assert_eq!(checks["mend_count"], 0);
     }
 
     #[tokio::test]

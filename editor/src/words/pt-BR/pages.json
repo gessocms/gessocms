@@ -3966,6 +3966,10 @@
     "Shorten the title to about 60 characters.",
     "Encurte o título para cerca de 60 caracteres."
   ],
+  "Seo.the_first_of": [
+    "The first {shown} of {count}. The others follow once these are mended.",
+    "As primeiras {shown} de {count}. As outras aparecem quando estas estiverem corrigidas."
+  ],
   "Seo.the_page_has_one_main": [
     "The page has one main heading.",
     "A página tem um título principal."
@@ -3981,6 +3985,10 @@
   "Seo.titles_and_urls_to_review": [
     "Titles and URLs to review",
     "Títulos e URLs para revisar"
+  ],
+  "Seo.type_part_of_a_title": [
+    "Type part of a title or address",
+    "Digite parte de um título ou endereço"
   ],
   "Seo.unique_title": [
     "Unique title",

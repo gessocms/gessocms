@@ -10,6 +10,12 @@ not part of this file.
 
 ## [Unreleased]
 
+### Changed
+
+- **Statistics → Google** opens faster on a site with many pages: the server looks for
+  titles and addresses to mend. With more than 200 pages, **Inspect page** is a search
+  instead of a list of all of them.
+
 ## [0.1.0] - 2026-12-29
 
 The first release, and an early one. Nobody from outside has tested its security
