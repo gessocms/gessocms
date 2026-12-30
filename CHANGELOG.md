@@ -58,6 +58,19 @@ not part of this file.
   formatted texts used to stop the browser for seconds.
 - Page views that come at the same moment are stored together. A site that counts
   its visits takes many more of them at once, and saving waits less beside them.
+- While thousands of webhook deliveries wait, such as for a receiver that is down
+  or a webhook that is paused, sending the next one costs the server far less work.
+- After a crash, or when posts were due while Gesso was off, a large site answers
+  visitors sooner. What changed is online before the first answer as before, but
+  the look at every file of the site follows after it. That holds for up to 64
+  changed posts. Visitors still wait for that look after a restore, after a publish
+  that was cut off, after a change of the menu or the design, when a post with old
+  addresses went offline, and on a site with a search box, several languages or
+  locations. A file that somebody changed in or added to the folder of the published
+  site while Gesso was off is put right by the look, so visitors can get it until
+  then.
+- Posts that end at the same moment go offline together, with one publish instead
+  of one for each.
 
 ### Fixed
 
@@ -75,6 +88,14 @@ not part of this file.
   the site had the same picture.
 - A site that counts its visits stores a page view without reading through all
   posts. On a site with many posts, visitors and whoever saves waited for that.
+- A server sends two to three times as many pages a second as before, with half of
+  the processor time for each. With few visitors nobody notices: a page was
+  already there in about a millisecond. On more than two cores, more threads
+  (`TOKIO_WORKER_THREADS`) help now.
+- A file that does not belong to the published site, or was changed by hand there, is
+  put right also when somebody publishes while Gesso is still making the pages of a
+  large change. Before, it could stay online until the next look, such as a page that
+  is offline.
 - A post that was taken offline could stay in the list of an author or a tag. This
   happened when several people published within the same moment, on a site with
   enough posts for many list pages. The next look at the whole site put it right.
