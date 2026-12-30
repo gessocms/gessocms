@@ -90,6 +90,7 @@ not part of this file.
 - A very long page scrolls faster in the editor. On a page with 400 dishes, each step took
   about a tenth of the time on the screen of a phone, and about a sixth on that of a
   computer. A page with 100 dishes needs less than half, and a short one as long as before.
+- The button in the header can call a telephone number, with `tel:` in front of it.
 
 ### Fixed
 
@@ -124,6 +125,9 @@ not part of this file.
 - When the server goes down right after somebody changed a collection or its fields,
   the first visitors after the next start get the site with that change. Before, they
   got the old pages until Gesso had looked at the whole site.
+- When you keep a suggestion of an AI app for the design, you get all of it. A new
+  button in the header could not be kept at all, and of several colors some stayed as
+  they were, because Gesso took its own first step for a change by somebody else.
 
 ## [0.1.0] - 2026-12-29
 

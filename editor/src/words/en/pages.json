@@ -126,7 +126,7 @@
   "Appearance.remove": "Remove",
   "Appearance.served_from_your_own_site": "Served from your own site: {files} {value}, {ceil} KB. Visitors never contact the font service.",
   "Appearance.start_with_for_a_page": "Start with / for a page of this site, or with https://.",
-  "Appearance.start_with_for_a_page_2": "Start with / for a page of this site, or with https:// or mailto:.",
+  "Appearance.start_with_for_a_page_2": "Start with / for a page of this site, or with https://, mailto: or tel:.",
   "Appearance.stylesheet_url": "Address of the font",
   "Appearance.these_tags_were_not_saved": "These tags were not saved:",
   "Appearance.try_again": "Try again",

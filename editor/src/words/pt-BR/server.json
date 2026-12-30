@@ -690,7 +690,7 @@
   "The bucket needs an access key and a secret key.": "O bucket precisa de uma chave de acesso e de uma chave secreta.",
   "The button leads nowhere. Its words stay, and it needs an address.": "O botão não leva a lugar nenhum. O texto fica, e ele precisa de um endereço.",
   "The button of the header needs a label of at most 60 characters.": "O botão do cabeçalho precisa de um texto de no máximo 60 caracteres.",
-  "The button of the header needs a page, an https:// address or mailto: to lead to.": "O botão do cabeçalho precisa levar a uma página, a um endereço https:// ou a mailto:.",
+  "The button of the header needs a page, an https:// address, mailto: or tel: to lead to.": "O botão do cabeçalho precisa levar a uma página, a um endereço https://, a mailto: ou a tel:.",
   "The code can have at most 16 KB.": "O código pode ter no máximo 16 KB.",
   "The connection broke.": "A conexão caiu.",
   "The connection has to be made again, because the key of this server is another one now.": "É preciso conectar de novo, porque a chave deste servidor agora é outra.",

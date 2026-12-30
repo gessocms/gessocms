@@ -96,7 +96,7 @@ export function appearanceProblem(draft: Data): Problem | null {
   }
   const button = draft.header?.button;
   if (button && !named(button.label)) return { field: 'header.label', message: t('pages.Appearance.give_the_button_a_label') };
-  if (button && !linkWorks(button.href) && !/^mailto:[^\s\\"'<>]+$/.test(button.href)) {
+  if (button && !linkWorks(button.href) && !/^(mailto|tel):[^\s\\"'<>]+$/.test(button.href)) {
     return { field: 'header.href', message: t('pages.Appearance.start_with_for_a_page_2') };
   }
   for (const key of ['ink', 'paper', 'accent'] as const) {
