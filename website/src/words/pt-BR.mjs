@@ -2,7 +2,7 @@
 export default {
   lang: 'pt-BR', path: '/pt-br/', name: 'Português', number: 'pt-BR',
   title: 'Gesso. Nasceu rápido. Pronto para crescer.',
-  description: 'O GessoCMS é um CMS de código aberto, feito em Rust, que cria, gerencia e serve sites. Recursos de grande empresa, com pouco peso.',
+  description: 'O GessoCMS é um CMS de código aberto, feito em Rust, que cria, gerencia e serve sites. Recursos de grande empresa, com uma velocidade impressionante.',
   card: 'Nasceu rápido. Pronto para crescer. Ao lado, um pincel com a ponta em um ponto laranja. O texto da imagem está em inglês.',
   skip: 'Ir para o conteúdo', start: 'Gesso, página inicial', main: 'Principal', menu: 'Menu', more: 'Mais', languages: 'Idiomas',
   whatItDoes: 'O que faz', examples: 'Exemplos', docs: 'Documentação', security: 'Segurança', license: 'Licença',
@@ -10,7 +10,7 @@ export default {
   tryHere: 'Experimente aqui', product: 'Produto', forWhom: 'Para quem', compare: 'Comparações', project: 'Projeto',
 
   headline: '{Nasceu rápido.} {Pronto para crescer.}',
-  lead: 'O GessoCMS é um CMS de código aberto, feito em Rust, que cria, gerencia e serve sites. Recursos de grande empresa, com pouco peso.',
+  lead: 'O GessoCMS é um CMS de código aberto, feito em Rust, que cria, gerencia e serve sites. Recursos de grande empresa, com uma velocidade impressionante.',
   installGesso: 'Instalar o Gesso', build: 'Compilar do código-fonte', demo: 'Experimentar', readDocs: 'Ler a documentação',
   noRelease: 'Ainda não há uma versão pronta. A primeira está a caminho. A documentação está em inglês.',
   editAlt: 'O editor do Gesso com a página de uma floricultura. O preço de dez rosas está selecionado e agora diz 15 euros. Acima da página está escrito que as alterações não foram publicadas.',

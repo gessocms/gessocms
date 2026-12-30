@@ -2,7 +2,7 @@
 export default {
   lang: 'en', path: '/', name: 'English', number: 'en-US',
   title: 'Gesso. Built for speed. Designed for scale.',
-  description: 'GessoCMS is an open-source, Rust-powered CMS that builds, manages, and serves websites. Enterprise capabilities with a lightweight footprint.',
+  description: 'GessoCMS is an open-source, Rust-powered CMS that builds, manages, and serves websites. Enterprise capabilities with blazing-fast performance.',
   card: 'Built for speed. Designed for scale. Beside it a paint brush with its tip in an orange dot.',
   skip: 'Skip to content', start: 'Gesso, start page', main: 'Main', menu: 'Menu', more: 'More', languages: 'Languages',
   whatItDoes: 'What it does', examples: 'Examples', docs: 'Docs', security: 'Security', license: 'License',
@@ -10,7 +10,7 @@ export default {
   tryHere: 'Try it here', product: 'Product', forWhom: 'Who it’s for', compare: 'Compare', project: 'Project',
 
   headline: '{Built for speed.} {Designed for scale.}',
-  lead: 'GessoCMS is an open-source, Rust-powered CMS that builds, manages, and serves websites. Enterprise capabilities with a lightweight footprint.',
+  lead: 'GessoCMS is an open-source, Rust-powered CMS that builds, manages, and serves websites. Enterprise capabilities with blazing-fast performance.',
   installGesso: 'Install Gesso', build: 'Build from source', demo: 'Try the demo', readDocs: 'Read the docs',
   noRelease: 'No release yet. The first one is coming.',
   editAlt: 'The Gesso editor with the page of a flower shop. The price of ten roses is selected and now says 15 euros. Above the page it says that changes are not published.',
