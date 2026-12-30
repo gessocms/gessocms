@@ -84,7 +84,7 @@ export const top = ({ site, t, id, speed, wordmark }) => {
 
 /** The pages below the start page, by what they are for. The names are those that the pages give themselves. */
 const GROUPS = [
-  ['product', ['playground', 'migrate', 'pricing', 'agencies', 'enterprise', 'showcase']],
+  ['product', ['playground', 'migrate', 'pricing', 'agencies', 'franchise', 'enterprise', 'showcase']],
   ['compare', ['compare/wordpress', 'compare/webflow', 'compare/payload', 'compare/directus']],
   ['project', ['benchmarks', 'security', 'roadmap', 'changelog']],
 ];

@@ -17,8 +17,8 @@ test('the table of the plans says what the cards say, in every language', () => 
     assert.ok(table.every((row) => row.length === t.plans.length + 1), t.lang);
     const [price, , websites, people, space, messages, locations, , , , backups, help] = table.map(([, ...cells]) => digits(cells));
     assert.deepEqual([price, websites, people, space, messages, locations, backups, help], [
-      ['', '29', '69', '179 10 99 5 12 10', ''], ['', '1', '1', '10', ''], ['', '3', '10', '25', ''], ['', '10', '50', '200', ''],
-      ['', '1000', '10000', '', ''], ['', '', '10', '', ''], ['', '30', '90', '', ''], ['', '2', '1', '', ''],
+      ['', '29', '69', '179 10 99 5 12 10', '', '699'], ['', '1', '1', '10', '', ''], ['', '3', '10', '25', '', ''], ['', '10', '50', '200', '', ''],
+      ['', '1000', '10000', '', '', ''], ['', '', '10', '', '', ''], ['', '30', '90', '', '', ''], ['', '2', '1', '', '', '4'],
     ], t.lang);
     // The numbers that the table takes from a sentence are the ones that it means.
     const [, site, pro, studio] = t.plans.map(([, , , brings]) => digits(brings));
@@ -26,8 +26,17 @@ test('the table of the plans says what the cards say, in every language', () => 
   }
 });
 
+test('a price stays on one line, and no half of a sign is left in it', () => {
+  for (const t of LANGUAGES) {
+    const html = draw('pricing', t), [price] = sides({ t, w: find('pricing').words[t.lang] });
+    assert.doesNotMatch(html, /(?<!&)nbsp;|&amp;nbsp;/, t.lang);
+    assert.ok(price.every((text) => !/\$ \d/.test(text)), t.lang);
+    assert.ok(/<h1[^>]*>[^]*?\$\u00a0?29[^]*?<\/h1>/.test(html), t.lang);
+  }
+});
+
 test('no price is written down on a page: they come from the plans', () => {
-  for (const id of ['pricing', 'agencies', 'enterprise', 'showcase']) {
+  for (const id of ['pricing', 'agencies', 'franchise', 'enterprise', 'showcase']) {
     assert.doesNotMatch(readFileSync(new URL(`../src/words/pages/${id}.mjs`, import.meta.url), 'utf8').replaceAll('${', ''), /\$/, id);
   }
 });

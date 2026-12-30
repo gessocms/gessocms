@@ -158,10 +158,12 @@ const stand = ({ site, t }) => `<section class="wrap split" id="promise">
       ${rows(t.stands.map((one, i) => row(one, `${site.repo}/${['issues/new/choose', 'blob/main/SECURITY.md'][i]}`)))}
   </section>`;
 
+/** Plans whose price depends on what somebody needs: they begin with a talk. */
+const TALK = ['Franchise', 'Enterprise'];
 /** One of the plans, as a card. The first one is the program itself. Behind the others stands a person who answers mail. */
 export const plan = ({ site, t }, i) => {
-  const [name, price, per, brings] = t.plans[i];
-  return `<li><h3>${name}</h3><p><strong>${price}</strong> ${per}</p><ul>${brings.map((one) => `<li>${one}</li>`).join('')}</ul>${i ? link(`mailto:${site.sales}?subject=Gesso%20Cloud:%20${encodeURIComponent(LANGUAGES[0].plans[i][0])}`, i === t.plans.length - 1 ? t.write : t.begin, ' class="button plain small"') : link(`${t.path}#install`, site.install ? t.installGesso : t.build, ' class="button small"')}</li>`;
+  const [name, price, per, brings] = t.plans[i], [id] = LANGUAGES[0].plans[i];
+  return `<li><h3>${name}</h3><p><strong>${price}</strong> ${per}</p><ul>${brings.map((one) => `<li>${one}</li>`).join('')}</ul>${i ? link(`mailto:${site.sales}?subject=Gesso%20Cloud:%20${encodeURIComponent(id)}`, TALK.includes(id) ? t.write : t.begin, ' class="button plain small"') : link(`${t.path}#install`, site.install ? t.installGesso : t.build, ' class="button small"')}</li>`;
 };
 
 export const pricing = ({ site, t }) => `<section class="wrap" id="pricing">
