@@ -33,7 +33,7 @@ use gesso_db::own_roles::{self, Within};
 use gesso_db::published::Approval;
 use gesso_db::targets::Doc;
 use gesso_db::usage;
-use gesso_db::{approvals, audit, collections, items, schedules, DbError};
+use gesso_db::{approvals, audit, collections, effect, items, schedules, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::{Connection, SqliteConnection};
@@ -192,6 +192,13 @@ impl Kind {
     /// [`Proposal::permission`].
     fn permission(self) -> Permission {
         of_kind!(self, Body => Body::NEEDS, else self.needs())
+    }
+
+    /// Whether it takes something out of content that the request does not show:
+    /// the values of a field, or what points at an item. That can change while
+    /// the request waits, so it is compared before it is carried out.
+    fn reaches_further(self) -> bool {
+        matches!(self, Self::FieldDelete | Self::ItemDelete)
     }
 
     fn needs(self) -> Permission {
@@ -484,6 +491,9 @@ struct Proposal {
     after: Value,
     /// Of an [`AtOnce`]: its body, and the digest of all that comes of it.
     made: Option<(Value, String)>,
+    /// Of a deletion that reaches into other content: the digest of all that it
+    /// takes away there. See [`Kind::reaches_further`].
+    takes: Option<String>,
 }
 
 impl Proposal {
@@ -588,6 +598,7 @@ async fn proposal(conn: &mut SqliteConnection, site: &str, input: NewRequest) ->
             base: approvals::digest(&Value::Null),
             after: form,
             made: None,
+            takes: None,
         });
     }
     if input.kind == Kind::ItemCreate {
@@ -612,6 +623,7 @@ async fn proposal(conn: &mut SqliteConnection, site: &str, input: NewRequest) ->
             after: live::snapshot(&item),
             target: item.id,
             made: None,
+            takes: None,
         });
     }
     let mut now = current(conn, input.kind, site, &target)
@@ -689,6 +701,7 @@ async fn proposal(conn: &mut SqliteConnection, site: &str, input: NewRequest) ->
         base: now.base,
         after,
         made: None,
+        takes: None,
     })
 }
 
@@ -730,6 +743,7 @@ async fn tried<T: AtOnce>(
         base,
         after: after.shown,
         made: Some((input.change, outcome)),
+        takes: None,
         target,
     })
 }
@@ -1051,6 +1065,7 @@ fn digest_of(proposal: &Proposal) -> String {
         proposal.base,
         proposal.after,
         proposal.made,
+        proposal.takes,
     ]))
 }
 
@@ -1126,6 +1141,9 @@ async fn file_in(
         payload["change"] = change.clone();
         payload["outcome"] = json!(outcome);
     }
+    if let Some(takes) = &proposal.takes {
+        payload["takes"] = json!(takes);
+    }
     sqlx::query(
         "INSERT INTO review_requests
             (id, site_id, kind, target_id, title, payload, base, digest, message,
@@ -1177,6 +1195,10 @@ async fn checked(
     input: NewRequest,
 ) -> Res<Proposal> {
     let mut proposal = proposal(conn, site, input).await?;
+    if proposal.kind.reaches_further() {
+        proposal.takes = Some(taken(conn, state, actor, &proposal).await?);
+        return Ok(proposal);
+    }
     let mut trial = conn.begin().await.map_err(DbError::from)?;
     apply(&mut trial, state, actor, None, &proposal).await?;
     if matches!(proposal.kind, Kind::ItemCreate | Kind::ItemUpdate) {
@@ -1186,6 +1208,22 @@ async fn checked(
     }
     trial.rollback().await.map_err(DbError::from)?;
     Ok(proposal)
+}
+
+/// Names all that a deletion takes away, wherever that is. It is made on trial,
+/// by whoever asks for it, and taken back.
+async fn taken(
+    conn: &mut SqliteConnection,
+    state: &AppState,
+    asks: Actor<'_>,
+    proposal: &Proposal,
+) -> Res<String> {
+    let mut trial = conn.begin().await.map_err(DbError::from)?;
+    let seen = effect::begin_in(&mut trial).await?;
+    apply(&mut trial, state, asks, None, proposal).await?;
+    let takes = seen.digest_in(&mut trial, asks.user).await?;
+    trial.rollback().await.map_err(DbError::from)?;
+    Ok(takes)
 }
 
 /// A second request by the same person for the same thing replaces the first
@@ -1591,6 +1629,7 @@ async fn stored_in(conn: &mut SqliteConnection, id: &str) -> Result<Stored, DbEr
         #[serde(default)]
         change: Value,
         outcome: Option<String>,
+        takes: Option<String>,
     }
     let row: Row = sqlx::query_as(
         "SELECT r.site_id, r.kind, r.target_id, r.title, r.payload, r.base, r.digest, r.status,
@@ -1612,6 +1651,7 @@ async fn stored_in(conn: &mut SqliteConnection, id: &str) -> Result<Stored, DbEr
             base: row.base,
             after: payload.after,
             made: payload.outcome.map(|outcome| (payload.change, outcome)),
+            takes: payload.takes,
         },
         digest: row.digest,
         status: row.status,
@@ -2014,6 +2054,10 @@ async fn settle_as(
                 file = gesso_db::media::get_in(&mut tx, &asked.target).await?;
             }
             let writer = request.requested_by.as_deref();
+            let asked = Actor {
+                user: writer.unwrap_or(me),
+                ip: actor.ip,
+            };
             if request.proposal.made.is_some() {
                 let needed = request.proposal.permission();
                 let backs = request.requester.is_some_and(|who| who.can(needed));
@@ -2022,10 +2066,6 @@ async fn settle_as(
                     actor,
                     writer,
                     backer: if backs { writer } else { me },
-                };
-                let asked = Actor {
-                    user: writer,
-                    ip: actor.ip,
                 };
                 if !agreed(&mut tx, state, asked, &request.proposal).await? {
                     return void(tx, state, id, &request).await;
@@ -2036,7 +2076,14 @@ async fn settle_as(
                     body.make(&mut tx, state, proposal.on(), by).await?;
                 }, else return Err(ApiError::internal().into()));
             } else {
-                apply(&mut tx, state, actor, writer, &request.proposal).await?;
+                let proposal = &request.proposal;
+                // One of an earlier version does not say what it takes away.
+                if proposal.kind.reaches_further()
+                    && proposal.takes != Some(taken(&mut tx, state, asked, proposal).await?)
+                {
+                    return void(tx, state, id, &request).await;
+                }
+                apply(&mut tx, state, actor, writer, proposal).await?;
             }
             let step = Step {
                 event: "review.approve",

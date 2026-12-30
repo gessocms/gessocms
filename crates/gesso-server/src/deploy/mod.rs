@@ -559,6 +559,18 @@ fn workers_secret(
     Ok(new.then(|| all.to_string()))
 }
 
+/// The server that a saved credential is sent to, where somebody enters it.
+/// Shown without its secret part, an address still says that.
+fn server_in(kind: &str, config: &str) -> Option<url::Origin> {
+    let config: Value = serde_json::from_str(config).ok()?;
+    let address = match kind {
+        "webhook" => &config["url"],
+        "s3" => &config["endpoint"],
+        _ => return None,
+    };
+    Some(url::Url::parse(address.as_str()?).ok()?.origin())
+}
+
 async fn put(
     State(state): State<AppState>,
     Extension(user): Extension<AuthUser>,
@@ -567,7 +579,7 @@ async fn put(
 ) -> Res<Json<TargetOut>> {
     require_owner(&user)?;
     let kind = kind_of(&kind)?.to_owned();
-    let existing = deploy::get(&state.pool, &kind).await?;
+    let mut existing = deploy::get(&state.pool, &kind).await?;
     let config = match kind.as_str() {
         "webhook" => hook_config(&state, &body, existing.as_ref())?,
         _ => config_json(&kind, &body, state.webhook_test_allow_loopback)?,
@@ -576,6 +588,18 @@ async fn put(
         "workers" => workers_secret(&state, &body, existing.as_ref())?,
         _ => pack_secret(&kind, &body)?,
     };
+    // A saved credential belongs to the server it was entered for. Without this,
+    // another address would get it with the next deploy.
+    if let Some(row) = &mut existing {
+        let has_server = matches!(kind.as_str(), "webhook" | "s3");
+        if has_server && server_in(&kind, &row.config) != server_in(&kind, &config) {
+            (row.nonce, row.ciphertext, row.hint) = (None, None, None);
+            if kind == "s3" && fresh.is_none() {
+                let missing = "The bucket needs an access key and a secret key.";
+                return Err(Fail::field("accessKey", missing));
+            }
+        }
+    }
     if fresh.is_none()
         && kind != "webhook"
         && existing.as_ref().is_none_or(|r| r.ciphertext.is_none())

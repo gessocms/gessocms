@@ -146,12 +146,19 @@ struct SitesBody {
 struct PagesBody {
     pages: Vec<gesso_core::content::PageSummary>,
     next_after: Option<String>,
+    /// More pages than these have the words of a search.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    more: bool,
 }
 
 #[derive(Deserialize)]
 struct ListQuery {
     after: Option<String>,
     limit: Option<i64>,
+    /// Words of the title or address: the pages that fit best, not all.
+    q: Option<String>,
+    /// Only the page at this address, and one more if that has the same title.
+    at: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -572,6 +579,22 @@ async fn list_pages(
         validate_path(after, true).map_err(|_| Fail::from(ApiError::bad_request("invalid id")))?;
     }
     let limit = page_limit(q.limit);
+    if q.at.is_some() || q.q.is_some() {
+        let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+        let (pages, more) = match &q.at {
+            Some(at) => (pages::at_in(&mut conn, &site_id, at, &reach).await?, false),
+            None => {
+                let text = q.q.as_deref().unwrap_or_default();
+                let limit = usize::try_from(limit).unwrap_or(1);
+                pages::find_in(&mut conn, &site_id, text, limit, &reach).await?
+            }
+        };
+        return Ok(Json(PagesBody {
+            pages,
+            next_after: None,
+            more,
+        }));
+    }
     let after = q.after.as_deref();
     let pages = match reach.is_limited() {
         // Nothing sorts behind this id.
@@ -583,7 +606,11 @@ async fn list_pages(
         false => pages::list_summaries(&state.pool, &site_id, after, limit).await?,
     };
     let next_after = next_after(pages.last().map(|p| p.slug.as_str()), pages.len(), limit);
-    Ok(Json(PagesBody { pages, next_after }))
+    Ok(Json(PagesBody {
+        pages,
+        next_after,
+        more: false,
+    }))
 }
 
 async fn list_trashed_pages(
@@ -601,6 +628,7 @@ async fn list_trashed_pages(
     Ok(Json(PagesBody {
         pages,
         next_after: None,
+        more: false,
     }))
 }
 
@@ -986,6 +1014,16 @@ mod tests {
             .await
             .body;
         assert_eq!(titles["pages"][0]["title"], "Search title");
+        let checks = editor
+            .get(&format!(
+                "/api/editor/sites/{}/seo?review=true&page={id}",
+                env.site_id
+            ))
+            .await
+            .body;
+        assert_eq!(checks["count"], 1);
+        assert_eq!(checks["page"]["title"], "Search title");
+        assert_eq!(checks["mend_count"], 0);
     }
 
     #[tokio::test]
@@ -1423,6 +1461,23 @@ mod tests {
         assert_eq!(rest.body["pages"].as_array().unwrap().len(), 1);
         assert_eq!(rest.body["pages"][0]["slug"], "blog");
         assert!(rest.body["next_after"].is_null());
+        for (query, wanted, more) in [
+            ("q=BLO&limit=1", vec!["blog"], false),
+            ("q=o&limit=2", vec!["", "blog"], true),
+            ("q=nothing", vec![], false),
+            ("at=about", vec!["about"], false),
+            ("at=", vec![""], false),
+            ("at=%2Fabout%2F", vec![], false),
+        ] {
+            let url = format!("/api/editor/sites/{}/pages?{query}", env.site_id);
+            let found = ed.get(&url).await;
+            assert_eq!(found.status, StatusCode::OK, "{query}");
+            let pages = found.body["pages"].as_array().unwrap();
+            let slugs: Vec<_> = pages.iter().map(|p| p["slug"].as_str().unwrap()).collect();
+            assert_eq!(slugs, wanted, "{query}");
+            assert!(found.body["next_after"].is_null());
+            assert_eq!(found.body["more"] == true, more, "{query}");
+        }
     }
 
     #[tokio::test]

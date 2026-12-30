@@ -427,11 +427,17 @@ fn rfc822(from: &str, to: &str, subject: &str, text: &str) -> Result<String, Mai
     let number = u128::from_be_bytes(number);
     let host = from.rsplit_once('@').map_or("localhost", |(_, host)| host);
     let subject = header_text(subject);
+    // A mail has no line end but these two together, and some servers take one
+    // of them alone for a line end of their own.
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
     let mut body = text.replace('\n', "\r\n");
     if !body.ends_with("\r\n") {
         body.push_str("\r\n");
     }
     body = body.replace("\r\n.", "\r\n..");
+    if body.starts_with('.') {
+        body.insert(0, '.');
+    }
     Ok(format!("Date: {date}\r\nMessage-ID: <{number:032x}@{host}>\r\nFrom: {from}\r\nTo: {to}\r\nSubject: {subject}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n{body}"))
 }
 
@@ -483,6 +489,20 @@ mod tests {
     fn dots_at_line_start_are_stuffed() {
         let msg = rfc822("a@b.test", "c@d.test", "Hi", "hello\n.\nthere").unwrap();
         assert!(msg.contains("\r\n..\r\n"));
+        let msg = rfc822("a@b.test", "c@d.test", "Hi", ".\nthere").unwrap();
+        assert!(msg.ends_with("\r\n\r\n..\r\nthere\r\n"));
+    }
+
+    #[test]
+    fn every_line_ends_the_same_way() {
+        let text = "one\r\ntwo\rthree\n.four\r.five\r\n\r\rsix\r";
+        let msg = rfc822("a@b.test", "c@d.test", "Hi", text).unwrap();
+        let (_, body) = msg.split_once("\r\n\r\n").unwrap();
+        assert_eq!(
+            body,
+            "one\r\ntwo\r\nthree\r\n..four\r\n..five\r\n\r\n\r\nsix\r\n"
+        );
+        assert!(!msg.replace("\r\n", "").contains(['\r', '\n']));
     }
 
     #[test]

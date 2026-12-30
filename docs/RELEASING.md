@@ -113,6 +113,12 @@ you to look: delete a release that nobody has used yet, and run the job again.
 
 ### Once, before the first release
 
+- `main` is protected by the ruleset `main` (Settings, Rules): changes come through
+  a pull request whose checks have passed, and nobody can delete the branch or
+  replace its history. The rules name each check, such as `e2e (1 of 4)`. If a
+  job in `.github/workflows/` gets another name, change it there too, or
+  every pull request waits for a check that no longer runs. The check on macOS is not
+  among them, because GitHub often has no machine free. Look at it yourself.
 - Protect tags that match `v*` (Settings, Rules), so that only the maintainer
   can make, move or delete them. This is what everything else rests on: a run
   uses the workflow file of the tagged commit, so whoever can tag any commit can

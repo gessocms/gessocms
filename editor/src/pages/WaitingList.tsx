@@ -52,7 +52,7 @@ export function WaitingList({ desk, changed, titled }: { desk: Desk; changed: ()
         {row.kind === 'unread' || row.kind === 'suggestion' ? <span class="row-mark row-mark--ai" aria-hidden="true"><Icon path={SPARK} /></span> : <Mark name={row.by} />}
         <div>
           <a href={placeOf(row)} onClick={open}>{row.title}</a>
-          <p><Happened {...row} /> · <time dateTime={new Date(row.at).toISOString()}>{sinceText(row.at)}</time>{row.dueOn && <> · <b>{t('pages.waiting.by_day', { day: plainDay(row.dueOn) })}</b></>}</p>
+          <p><Happened {...row} /> · <time dateTime={new Date(row.at).toISOString()}>{sinceText(row.at)}</time>{row.language && ` · ${row.language}`}{row.dueOn && <> · <b>{t('pages.waiting.by_day', { day: plainDay(row.dueOn) })}</b></>}</p>
           {row.note && <p class="row-note">{isSaid(row.kind) ? t('pages.waiting.note', { note: row.note }) : row.note}</p>}
         </div>
         <span class="row-does">
@@ -103,6 +103,7 @@ interface Comment {
   authorName: string | null;
   guest: boolean;
   createdAt: string;
+  language?: string;
 }
 
 function Comments({ siteId }: { siteId: string }) {
@@ -115,12 +116,12 @@ function Comments({ siteId }: { siteId: string }) {
   return (
     <>
       <ul class="rows">
-        {all.slice(0, most).map(({ id, pageId, itemId, pageTitle, body, authorName, guest, createdAt }) => (
+        {all.slice(0, most).map(({ id, pageId, itemId, pageTitle, body, authorName, guest, createdAt, language }) => (
           <li key={id}>
             <Mark name={authorName} />
             <div>
               <a href={placeOf({ kind: 'comment', pageId, itemId, threadId: id, reviewId: null })} onClick={(event) => { if (!pageId) follow(event); }}>{pageTitle}</a>
-              <p><bdi>{authorName || t('pages.Threads.former_member')}</bdi>{guest && t('pages.Threads.guest')} · <time dateTime={createdAt}>{sinceText(Date.parse(createdAt))}</time></p>
+              <p><bdi>{authorName || t('pages.Threads.former_member')}</bdi>{guest && t('pages.Threads.guest')} · <time dateTime={createdAt}>{sinceText(Date.parse(createdAt))}</time>{language && ` · ${language}`}</p>
               <p class="row-note">{body}</p>
             </div>
           </li>

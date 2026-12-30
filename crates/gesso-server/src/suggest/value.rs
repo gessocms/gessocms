@@ -11,10 +11,10 @@ use super::names::{self, Names};
 use super::outline::{form_of, has_unseen, is_rich, markdown, quoted};
 use super::own;
 use super::refusal::{Code, Problem, Refusal};
-use super::say::value as say;
+use super::say::{value as say, whole};
 use gesso_core::blocks::{self, Prop, PropType};
-use gesso_core::changes::{looks_like_href, node_text, Node, Op};
-use gesso_core::content::value::Problem as FieldProblem;
+use gesso_core::changes::{looks_like_href, node_text, Node, Op, MAX_STRING_LEN};
+use gesso_core::content::value::{Problem as FieldProblem, MAX_TEXT};
 use gesso_core::content::{Binding, FieldOptions, FieldType};
 use gesso_core::css::{self, normalize_style_key, sanitize_style, style_prop, style_props, Key};
 use gesso_core::icons;
@@ -51,6 +51,35 @@ pub(super) fn string<'a>(name: &str, value: &'a Value) -> Result<&'a str, Refusa
     match text.contains(bad) {
         true => Err(refuse(Code::ValueRefused, say::NO_CHARACTER)),
         false => Ok(text),
+    }
+}
+
+/// Refuse a text that no block can hold, before anybody reads it.
+pub(crate) fn fits_block(text: &str) -> Result<(), Refusal> {
+    match text.len() > MAX_STRING_LEN {
+        true => Err(refuse(Code::ValueRefused, whole::LONG_TEXT).next(whole::LONG_TEXT_NEXT)),
+        false => Ok(()),
+    }
+}
+
+/// The same for a field of an entry, which holds more.
+pub(crate) fn fits_field(text: &str) -> Result<(), Refusal> {
+    match text.len() > MAX_TEXT {
+        true => Err(refuse(Code::ValueRefused, whole::LONG_FIELD)),
+        false => Ok(()),
+    }
+}
+
+/// Ask `fits` about every text in `value`.
+pub(crate) fn each_text(
+    value: &Value,
+    fits: fn(&str) -> Result<(), Refusal>,
+) -> Result<(), Refusal> {
+    match value {
+        Value::String(text) => fits(text),
+        Value::Array(all) => all.iter().try_for_each(|one| each_text(one, fits)),
+        Value::Object(all) => all.values().try_for_each(|one| each_text(one, fits)),
+        _ => Ok(()),
     }
 }
 
@@ -278,6 +307,7 @@ pub(crate) async fn formatted(
     node: &Node,
     text: &str,
 ) -> Result<(String, bool), Problem> {
+    fits_block(text)?;
     let form = form_of(&node.kind);
     let old = node_text(node).unwrap_or_default();
     let rich = is_rich(node);

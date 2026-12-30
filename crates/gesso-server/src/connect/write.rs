@@ -12,8 +12,10 @@ use crate::suggest::change::{self, Done, Edits, New};
 use crate::suggest::decide::{self, Which};
 use crate::suggest::outline::quoted;
 use crate::suggest::read;
+use crate::suggest::say::edit::which;
 use crate::suggest::say::{site, whole};
 use crate::suggest::site as whole_site;
+use crate::suggest::value;
 use gesso_core::content::value::ms_from_utc;
 use gesso_db::change_sets::{ChangeSet, State};
 use gesso_db::connections::Level;
@@ -117,8 +119,27 @@ struct Create {
     change: Option<String>,
 }
 
+/// Whether each text of an edit can be stored at all. Asked before the call
+/// begins: reading a long one takes a while, and nobody else can save during it.
+fn short_enough(edit: &Map<String, Value>) -> Result<(), Refusal> {
+    edit.iter()
+        .try_for_each(|(name, value)| match name.as_str() {
+            "blocks" => value::each_text(value, value::fits_block),
+            _ => value::each_text(value, value::fits_field),
+        })
+}
+
 async fn create(call: Call<'_>) -> Result<Answer, Problem> {
     let args: Create = call.args()?;
+    for text in [&args.title].into_iter().chain(&args.description) {
+        value::fits_field(text)?;
+    }
+    for value in args.fields.iter().flat_map(Map::values) {
+        value::each_text(value, value::fits_field)?;
+    }
+    for block in args.blocks.iter().flatten() {
+        value::each_text(block, value::fits_block)?;
+    }
     let (caller, state) = (call.caller, call.state);
     let mut tx = caller.begin(state).await?;
     let new = New {
@@ -154,6 +175,10 @@ struct Edit {
 
 async fn edit(call: Call<'_>) -> Result<Answer, Problem> {
     let args: Edit = call.args()?;
+    for (at, edit) in args.edits.iter().enumerate() {
+        let fits = edit.as_object().map_or(Ok(()), short_enough);
+        fits.map_err(|refusal| refusal.before(&which(at + 1, args.edits.len())))?;
+    }
     let (caller, state) = (call.caller, call.state);
     let mut tx = caller.begin(state).await?;
     let ask = Edits {

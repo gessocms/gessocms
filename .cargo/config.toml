@@ -9,3 +9,7 @@
 # crates/gesso-db/build.rs says so when a build goes without these.
 [env]
 LIBSQLITE3_FLAGS = "-DSQLITE_DEFAULT_MEMSTATUS=0 -DSQLITE_ENABLE_QPSG"
+# Tests run on threads with the stack that the server gives its own
+# (`STACK` in crates/gesso-server/src/program.rs): 8 MB. With the usual 2 MB the
+# tests of publishing, which nothing optimises, sometimes had too little.
+RUST_MIN_STACK = "8388608"

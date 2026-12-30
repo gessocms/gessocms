@@ -90,7 +90,7 @@ Then do steps 1 and 2 on the server, and in step 3 only start it:
 docker compose -f deploy/docker-compose.yml up -d
 ```
 
-Both computers need the same kind of processor: `uname -m` has to say the same, where `arm64` and `aarch64` are one. For another kind, add `--platform linux/amd64` or `--platform linux/arm64` to `docker build`. That takes much longer and has not been tried.
+Both computers need the same kind of processor: `uname -m` has to say the same, where `arm64` and `aarch64` are one. For another kind, add `--platform linux/amd64` or `--platform linux/arm64` to `docker build`. That takes much longer.
 
 ## If it went wrong
 
@@ -176,4 +176,4 @@ Forms and the count of visits need Gesso itself to be reachable.
 
 ## What has been tried
 
-Of the files in `deploy/`: on December 26, 2026, on one computer, `deploy/make-env.sh` was tried, the image was built with `LEAN_BUILD=1`, and `docker-compose.yml` started it. `nginx.conf` was tried there too, with Gesso 0.0.1, nginx 1.30.9 and a certificate made there: the editor and the published site answered on their addresses. The `Caddyfile` has not been tried, and nothing here has been carried out on a real server yet.
+Of the files in `deploy/`: on December 26, 2026, on one computer, `deploy/make-env.sh` was tried, the image was built with `LEAN_BUILD=1`, and `docker-compose.yml` started it. `nginx.conf` was tried there too, with Gesso 0.0.1, nginx 1.30.9 and a certificate made there: the editor and the published site answered on their addresses.

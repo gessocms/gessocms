@@ -41,57 +41,6 @@ export function embedError(href: string): string | null {
   return t('panels.design.content.this_cannot_be_embedded_so');
 }
 
-/** Public path for an internal page. Empty slug is the home page. */
-export function pageHref(slug: string): string {
-  return slug ? `/${slug}` : '/';
-}
-
-export type PageChoice = { id: string; title: string; slug: string };
-
-function isPageChoice(v: unknown): v is PageChoice {
-  const { isRecord } = host();
-  return (
-    isRecord(v) &&
-    typeof v.id === 'string' &&
-    typeof v.title === 'string' &&
-    typeof v.slug === 'string'
-  );
-}
-
-export function pagesFromList(data: unknown): PageChoice[] {
-  const { isRecord } = host();
-  if (!isRecord(data) || !Array.isArray(data.pages)) return [];
-  const out: PageChoice[] = [];
-  for (const row of data.pages) {
-    if (!isPageChoice(row)) continue;
-    out.push({ id: row.id, title: row.title, slug: row.slug });
-  }
-  return out;
-}
-
-function nextAfter(data: unknown): string | undefined {
-  const { isRecord } = host();
-  return isRecord(data) && typeof data.next_after === 'string' && data.next_after
-    ? data.next_after
-    : undefined;
-}
-
-/** Walk `/pages` until `next_after` is null so the inspector can pick any page. */
-export async function loadAllPages(
-  siteId: string,
-  get: (url: string) => Promise<unknown> = (url) => fetch(url).then((r) => r.json()),
-): Promise<PageChoice[]> {
-  const all: PageChoice[] = [];
-  let after: string | undefined;
-  do {
-    const q = after ? `?after=${encodeURIComponent(after)}` : '';
-    const data = await get(`/api/editor/sites/${encodeURIComponent(siteId)}/pages${q}`);
-    all.push(...pagesFromList(data));
-    after = nextAfter(data);
-  } while (after);
-  return all;
-}
-
 function currentProp(id: NodeId, prop: string): unknown {
   const { store, findNode } = host();
   const page = store.getState().page;
