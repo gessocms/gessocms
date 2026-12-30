@@ -1381,8 +1381,8 @@
     "Por ejemplo, https://s3.eu-west-1.amazonaws.com"
   ],
   "Deploy.forms_need_gesso": [
-    "Search works there too. Forms, counted visits and preview links do not: they need Gesso itself, on a server that visitors can reach.",
-    "La búsqueda también funciona allí. Los formularios, el recuento de visitas y los enlaces de vista previa no: necesitan el propio Gesso, en un servidor al que lleguen los visitantes."
+    "Search works there too. Forms, counted visits and preview links work only while visitors can reach this Gesso.",
+    "La búsqueda también funciona allí. Los formularios, el recuento de visitas y los enlaces de vista previa solo funcionan mientras los visitantes puedan llegar a este Gesso."
   ],
   "Deploy.gesso_removes_files_it_did": [
     "Gesso removes files it did not send from this folder. Without a folder it only touches its own files.",
@@ -1489,8 +1489,8 @@
     "Envía el sitio a un proyecto de Netlify."
   ],
   "Deploy.sends_the_site_to_a_3": [
-    "Sends the site to a Worker, with its forms and views coming back here.",
-    "Envía el sitio a un Worker. Los formularios y las visitas vuelven aquí."
+    "Sends the site to a Worker. Its forms and counted visits come back here, so visitors have to be able to reach this Gesso.",
+    "Envía el sitio a un Worker. Los formularios y el recuento de visitas vuelven aquí, así que los visitantes tienen que poder llegar a este Gesso."
   ],
   "Deploy.set_up": [
     "Set up",
@@ -1557,6 +1557,14 @@
   "Details.they_stand_in_several_places": [
     "They appear in several places on your site. Change one here, and every place follows.",
     "Aparecen en varios lugares de tu sitio. Cambia uno aquí, y lo siguen todos los lugares."
+  ],
+  "Details.asked": [
+    "Pages that say “{text}” get it, and so does every section you add.",
+    "Las páginas que dicen “{text}” la reciben, y también cada sección que añadas."
+  ],
+  "Details.kept": [
+    "Saved for your pages and for every section you add.",
+    "Guardado para tus páginas y para cada sección que añadas."
   ],
   "EditorAddress.copied": [
     "Copied",
@@ -3966,6 +3974,10 @@
     "Shorten the title to about 60 characters.",
     "Acorta el título a unos 60 caracteres."
   ],
+  "Seo.the_first_of": [
+    "The first {shown} of {count}. The others follow once these are mended.",
+    "Las primeras {shown} de {count}. Las demás aparecen cuando estas estén corregidas."
+  ],
   "Seo.the_page_has_one_main": [
     "The page has one main heading.",
     "La página tiene un título principal."
@@ -3978,9 +3990,17 @@
     "The URL is concise and contains no underscores.",
     "La URL es breve y no contiene guiones bajos."
   ],
+  "Seo.there_are_more_pages_keep": [
+    "There are more pages. Keep typing to find them.",
+    "Hay más páginas. Sigue escribiendo para encontrarlas."
+  ],
   "Seo.titles_and_urls_to_review": [
     "Titles and URLs to review",
     "Títulos y URL por revisar"
+  ],
+  "Seo.type_part_of_a_title": [
+    "Type part of a title or address",
+    "Escribe parte de un título o una dirección"
   ],
   "Seo.unique_title": [
     "Unique title",
@@ -4414,7 +4434,7 @@
   ],
   "Site.publishing": [
     "Publishing",
-    "Publicando"
+    "Publicación"
   ],
   "Site.put_edit_behind_an_address": [
     "On this site, {code} behind the address of a page or post opens it here. That does not work at a host that only holds the exported files.",
@@ -8261,8 +8281,8 @@
     "Abriendo…"
   ],
   "frame.skip": [
-    "Skip to the screen",
-    "Ir a la pantalla"
+    "Skip to content",
+    "Ir al contenido"
   ],
   "frame.view_site": [
     "View site",
@@ -8430,7 +8450,7 @@
   ],
   "home.new_one": [
     "New {one}",
-    "Nuevo: {one}"
+    "Crear {one}"
   ],
   "home.new_page": [
     "New page",
@@ -8445,8 +8465,8 @@
     "Google y los enlaces compartidos necesitan la dirección web de tu sitio."
   ],
   "home.no_drafts": [
-    "What you write and have not published yet appears here.",
-    "Lo que escribes y aún no publicas aparece aquí."
+    "Pages you change and have not published yet appear here.",
+    "Las páginas que cambias y aún no has publicado aparecen aquí."
   ],
   "home.no_next": [
     "Nothing is planned. When you publish, you can choose a day.",

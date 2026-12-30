@@ -26,6 +26,7 @@
 //!   the last complete one wrote ([`survey`]).
 
 use super::PublishError;
+use crate::datadir;
 use gesso_db::live_log::Seen;
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -480,11 +481,33 @@ pub(crate) fn make_dirs(root: &Path, rel: &str) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Give the folder of a site another name. Windows refuses that while somebody
+/// reads a file in it, which takes a moment, so there it is tried for a while.
+fn rename_site(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::time::{Duration, Instant};
+    const PATIENCE: Duration = Duration::from_secs(10);
+    /// Access is denied, and used by somebody else.
+    const IN_USE: [i32; 2] = [5, 32];
+    let started = Instant::now();
+    loop {
+        match fs::rename(from, to) {
+            Err(e)
+                if cfg!(windows)
+                    && e.raw_os_error().is_some_and(|code| IN_USE.contains(&code))
+                    && started.elapsed() < PATIENCE =>
+            {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            done => return done,
+        }
+    }
+}
+
 /// Swap `staging` in at `root`. Call with the [`lock`] held.
 pub(crate) fn commit(root: &Path, staging: &Path) -> Result<(), PublishError> {
     check_replaceable(root)?;
     if fs::symlink_metadata(root).is_err() {
-        fs::rename(staging, root)?;
+        rename_site(staging, root)?;
         sync_parent(root);
         return Ok(());
     }
@@ -495,9 +518,9 @@ pub(crate) fn commit(root: &Path, staging: &Path) -> Result<(), PublishError> {
         return Ok(());
     }
     let old = sibling(root, "old")?;
-    fs::rename(root, &old)?;
-    if let Err(e) = fs::rename(staging, root) {
-        if let Err(back) = fs::rename(&old, root) {
+    rename_site(root, &old)?;
+    if let Err(e) = rename_site(staging, root) {
+        if let Err(back) = rename_site(&old, root) {
             tracing::error!(error = %back, old = %old.display(), "could not restore previous output");
         }
         return Err(e.into());
@@ -513,12 +536,15 @@ pub(crate) fn commit(root: &Path, staging: &Path) -> Result<(), PublishError> {
 /// Make the swap itself durable. Either site is complete, so a failure here
 /// only means a power cut may bring the previous one back.
 fn sync_parent(root: &Path) {
-    let synced = root
+    // Windows cannot open a folder for this and does not need it.
+    #[cfg(unix)]
+    if let Err(e) = root
         .parent()
-        .map_or(Ok(()), |dir| fs::File::open(dir).and_then(|d| flush(&d)));
-    if let Err(e) = synced {
+        .map_or(Ok(()), |dir| fs::File::open(dir).and_then(|d| flush(&d)))
+    {
         tracing::warn!(error = %e, "could not flush the publish folder");
     }
+    let _ = root;
 }
 
 /// Atomically swap two folders. `Ok(false)` when the OS or filesystem does
@@ -541,13 +567,14 @@ fn exchange(_a: &Path, _b: &Path) -> Result<bool, PublishError> {
     Ok(false)
 }
 
+/// Above this many files one filesystem-wide flush is cheaper.
+#[cfg(target_os = "linux")]
+pub(crate) const FSYNC_EACH: usize = 64;
+
 /// Flush a finished staging folder to disk, so a power cut after the swap
 /// cannot leave empty files behind. One flush for the whole batch: a full
 /// device flush per file is what used to make large sites take minutes.
 pub(crate) fn sync(staging: &Path, written: &[PathBuf]) -> Result<(), PublishError> {
-    /// Above this many files one filesystem-wide flush is cheaper.
-    #[cfg(target_os = "linux")]
-    const FSYNC_EACH: usize = 64;
     #[cfg(target_os = "linux")]
     if written.len() > FSYNC_EACH {
         match rustix::fs::syncfs(fs::File::open(staging)?) {
@@ -556,13 +583,18 @@ pub(crate) fn sync(staging: &Path, written: &[PathBuf]) -> Result<(), PublishErr
             Err(e) => return Err(std::io::Error::from(e).into()),
         }
     }
-    for done in super::parallel(written, |path| flush(&fs::File::open(path)?)) {
+    Ok(sync_each(staging, written)?)
+}
+
+/// [`sync`] that asks for every one of `written`, so that each can say what went
+/// wrong, on any file system.
+pub(crate) fn sync_each(staging: &Path, written: &[PathBuf]) -> std::io::Result<()> {
+    for done in super::parallel(written, |path| flush(&datadir::open_to_sync(path)?)) {
         done?;
     }
     // On macOS `fsync` only reaches the drive's cache; this last full flush
     // makes everything handed over above durable too.
-    fs::File::open(staging)?.sync_all()?;
-    Ok(())
+    datadir::sync_dir(staging)
 }
 
 #[cfg(unix)]

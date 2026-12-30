@@ -55,6 +55,17 @@ async fn site(n: usize) -> (tempfile::TempDir, App, Steps, Person) {
              published_tree_json = tree_json, published_seo_json = seo_json
          WHERE id IN (SELECT target_id FROM approvals WHERE status = 'approved')"
             .into(),
+        "UPDATE items SET published_at = updated_at + 1, first_published_at = updated_at + 1,
+             published_slug = slug, published_data_json = data_json, published_seo_json = seo_json
+         WHERE updated_at > 2"
+            .into(),
+        // Who made something is noted for good, also when it is online.
+        format!(
+            "INSERT INTO text_authors (target_id, node, field, text, who_json, revision)
+             SELECT id, '', '$made', 0,
+                 json_array(json_object('user_id', '{me}', 'edits', 1, 'at', updated_at)), 0
+             FROM (SELECT id, updated_at FROM items UNION ALL SELECT id, updated_at FROM pages)"
+        ),
         format!(
             "{count} INSERT INTO schedules (target_kind, target_id, actor, publish_at, due_at, status, revision)
              SELECT 'page', printf('page%022d', i), '{me}', '2099-01-01T00:00:00.000Z',

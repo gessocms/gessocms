@@ -29,7 +29,7 @@ async function search(site: string, q: string, after: string, signal: AbortSigna
     const items = await findItems(site, '', 8, signal);
     return { list: items.map((item): Command => ({
       id: 'item:' + item.id, kind: 'items', name: item.title,
-      note: t('collections.Palette.edited', { updatedAt: sinceText(item.updatedAt) }), collection: item.collectionId, url: itemUrl(item.id),
+      note: [t('collections.Palette.edited', { updatedAt: sinceText(item.updatedAt) }), item.language].filter(Boolean).join(' · '), collection: item.collectionId, url: itemUrl(item.id),
     })) };
   }
   if (q.length < ENOUGH) return { list: [] };

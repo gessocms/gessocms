@@ -1,6 +1,7 @@
 //! The service without an app and without a model: what they would send is
 //! recorded here.
 
+mod addresses;
 mod answers;
 mod apart;
 mod blocks;
@@ -40,7 +41,7 @@ use gesso_db::sessions::SessionUser;
 use gesso_db::targets::Doc;
 use gesso_db::Right;
 use serde_json::{json, Map, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) const STARTERS: [&str; 7] = [
     "blog",

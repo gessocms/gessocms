@@ -313,7 +313,7 @@ pub(crate) fn write(
     class.push_str(own);
     match node.kind {
         RenderNodeKind::Icon => write_icon(out, site, node, &class, ext),
-        RenderNodeKind::Video => write_video(out, node, &class),
+        RenderNodeKind::Video => write_video(out, node, &class, first_image),
         RenderNodeKind::Divider => {
             let _ = write!(out, "<hr class=\"{class}\">");
         }
@@ -485,8 +485,27 @@ fn write_icon(
     );
 }
 
+/// `poster` takes one address, so the browser cannot choose from the sizes. The
+/// largest that is no wider than this stands for the picture, unless its file is
+/// larger too.
+const POSTER_WIDTH: u32 = 1600;
+
+fn poster_of(image: &ImageAsset) -> &str {
+    let copies = image.variants.iter();
+    let copies = copies.map(|v| (v.width, v.is_webp(), !v.heavier, v.src.as_str()));
+    let own = image
+        .width
+        .map(|width| (width, false, true, image.src.as_str()));
+    copies
+        .chain(own)
+        .filter(|(width, ..)| (1..=POSTER_WIDTH).contains(width))
+        .max_by_key(|(width, webp, ..)| (*width, *webp))
+        .filter(|(_, _, lighter, _)| *lighter)
+        .map_or(&image.src, |(.., src)| src)
+}
+
 /// Works without a script: the browser brings the buttons.
-fn write_video(out: &mut String, node: &RenderNode, class: &str) {
+fn write_video(out: &mut String, node: &RenderNode, class: &str, first_image: &mut bool) {
     let Some(Special::Film(film)) = &node.special else {
         return;
     };
@@ -495,10 +514,14 @@ fn write_video(out: &mut String, node: &RenderNode, class: &str) {
     };
     let _ = write!(out, "<video class=\"{class}\"");
     attr(out, "src", &src);
-    let poster = node.image.as_ref().map(|image| image.src.as_str());
+    let poster = node.image.as_ref().map(poster_of);
     let poster = poster.and_then(|src| sanitize_url(src, UrlKind::Resource));
     if let Some(poster) = &poster {
         attr(out, "poster", poster);
+        // As with other pictures, only the first one of a page loads at once.
+        if !std::mem::take(first_image) {
+            out.push_str(" loading=\"lazy\"");
+        }
     }
     if let Some((w, h)) = film.width.zip(film.height) {
         let _ = write!(out, " width=\"{w}\" height=\"{h}\"");
@@ -622,7 +645,7 @@ impl<'a> Drawing<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::CaptionAsset;
+    use crate::model::{CaptionAsset, ImageVariant};
     use crate::{render_page, MenuLink, RenderOptions, RenderPage};
 
     fn node(kind: RenderNodeKind) -> RenderNode {
@@ -678,10 +701,93 @@ mod tests {
             "{bare}"
         );
         assert!(bare.contains("<track kind=\"captions\" src=\"/media/a.vtt\" srclang=\"en\" label=\"English\" default></video>"));
-        let with = html(video.with_image(ImageAsset::new("/media/b.jpg", "")));
-        assert!(with.contains(" poster=\"/media/b.jpg\""));
+        let with = html(
+            video
+                .clone()
+                .with_image(ImageAsset::new("/media/b.jpg", "")),
+        );
+        assert!(with.contains(" poster=\"/media/b.jpg\" width"));
+        // Only the first picture of a page loads at once, and a film without one
+        // is not it.
+        let film = || {
+            video
+                .clone()
+                .with_image(ImageAsset::new("/media/b.jpg", ""))
+        };
+        let photo = || node(RenderNodeKind::Image).with_image(ImageAsset::new("/media/c.jpg", ""));
+        let page = |all: Vec<RenderNode>| {
+            let mut page = node(RenderNodeKind::Section);
+            page.children = all;
+            html(page)
+        };
+        let two = page(vec![video.clone(), film(), film(), photo()]);
+        assert_eq!(two.matches("<video").count(), 3);
+        assert_eq!(two.matches(" poster=\"/media/b.jpg\" width").count(), 1);
+        assert_eq!(
+            two.matches(" poster=\"/media/b.jpg\" loading=\"lazy\"")
+                .count(),
+            1
+        );
+        assert!(!two.contains("loading=\"eager\""), "{two}");
+        let after = page(vec![photo(), film()]);
+        assert!(after.contains("loading=\"eager\""), "{after}");
+        assert!(after.contains(" poster=\"/media/b.jpg\" loading=\"lazy\""));
         assert!(with.contains("preload=\"none\""));
         assert!(!html(node(RenderNodeKind::Video)).contains("<video"));
+    }
+
+    #[test]
+    fn the_picture_before_a_film_is_no_larger_than_a_page_can_show() {
+        let poster = |image: ImageAsset| {
+            let film = Box::new(ImageAsset::new("/media/a.mp4", ""));
+            let video = node(RenderNodeKind::Video).with_special(Special::Film(film));
+            let html = html(video.with_image(image));
+            let (_, after) = html.split_once(" poster=\"").unwrap();
+            after.split_once('"').unwrap().0.to_owned()
+        };
+        let webp = |image: &mut ImageAsset, src: &str, width| {
+            image.variants.push(ImageVariant::webp(src, width));
+        };
+        let sizes = |width: u32| {
+            let mut image = ImageAsset::new("/media/b.jpg", "").with_size(width, width / 2);
+            for size in [480, 960, 1600].into_iter().filter(|size| *size < width) {
+                image = image.with_variant(format!("/media/b-{size}.jpg"), size);
+            }
+            image
+        };
+
+        // A photo without WebP, and the same one with it.
+        let mut photo = sizes(4000);
+        assert_eq!(poster(photo.clone()), "/media/b-1600.jpg");
+        for size in [480, 960, 1600] {
+            webp(&mut photo, &format!("/media/b-{size}.webp"), size);
+        }
+        webp(&mut photo, "/media/b.webp", 4000);
+        assert_eq!(poster(photo), "/media/b-1600.webp");
+
+        // One that is small enough stays in its own size, never a smaller one.
+        let mut small = sizes(1280);
+        assert_eq!(poster(small.clone()), "/media/b.jpg");
+        webp(&mut small, "/media/b-960.webp", 960);
+        assert_eq!(poster(small.clone()), "/media/b.jpg");
+        webp(&mut small, "/media/b.webp", 1280);
+        assert_eq!(poster(small), "/media/b.webp");
+        assert_eq!(poster(sizes(1600)), "/media/b.jpg");
+        assert_eq!(poster(sizes(1601)), "/media/b-1600.jpg");
+
+        // Few colors and sharp edges: the copies are larger files. A smaller one
+        // that is not would be blurred.
+        let mut sharp = sizes(2400);
+        for copy in &mut sharp.variants {
+            copy.heavier = copy.width > 480;
+        }
+        assert_eq!(poster(sharp), "/media/b.jpg");
+
+        // Drawings and moving pictures have one file only.
+        let drawing = ImageAsset::new("/media/c.svg", "");
+        assert_eq!(poster(drawing), "/media/c.svg");
+        let moving = ImageAsset::new("/media/d.gif", "").with_size(2000, 1000);
+        assert_eq!(poster(moving), "/media/d.gif");
     }
 
     #[test]

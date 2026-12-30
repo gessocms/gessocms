@@ -604,3 +604,214 @@ async fn a_way_back_that_is_cut_short_is_finished_at_the_next_start() {
         }
     }
 }
+
+/// Every file and folder below `dir`, and `dir` itself.
+fn tree(dir: &Path) -> Vec<PathBuf> {
+    let mut all = vec![dir.to_path_buf()];
+    for entry in fs::read_dir(dir).unwrap() {
+        let entry = entry.unwrap();
+        match entry.file_type().unwrap().is_dir() {
+            true => all.extend(tree(&entry.path())),
+            false => all.push(entry.path()),
+        }
+    }
+    all
+}
+
+/// [`put`] with `flush` in place of the one that reaches the drive.
+async fn put_with(cfg: &Config, staged: Staged, flush: Flush<'_>) -> Result<(), BackupError> {
+    let dest = cfg.data_dir.canonicalize().unwrap();
+    let database = cfg.database().file().unwrap();
+    let mut yes = |_: &Restored| Ok(true);
+    let done = put(&dest, &cfg.data_dir, &database, staged, &mut yes, flush).await?;
+    assert!(done.is_some());
+    Ok(())
+}
+
+/// If the power fails, the journal must never name a file that is not on the drive.
+#[tokio::test]
+async fn everything_is_flushed_once_before_the_journal_and_the_first_move() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (cfg, _) = edited_site(tmp.path()).await;
+    let dest = cfg.data_dir.canonicalize().unwrap();
+    // More files than are flushed one by one on Linux, in folders within folders.
+    let source = tmp.path().join("large");
+    seed(&source).await;
+    for i in 0..100 {
+        let folder = source.join(format!("media/{:02x}/sizes", i % 7));
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join(format!("{i}.jpg")), [i; 3000]).unwrap();
+    }
+    fs::write(source.join(KEY_FILE), "k".repeat(64)).unwrap();
+    let source = Config {
+        secret: None,
+        ..cfg_for(&source)
+    };
+    let archive = tmp.path().join("large.tar.gz");
+    write_backup(&source, &archive, true, true).await.unwrap();
+
+    let staged = stage(&dest, &archive, Kind::Archive, None).await.unwrap();
+    let flushes = std::cell::Cell::new(0);
+    let flush = |folder: &Folder, all: &[PathBuf]| {
+        flushes.set(flushes.get() + 1);
+        assert!(!dest.join(JOURNAL).exists());
+        assert!(previous(&dest).is_empty());
+        assert_eq!(
+            fs::read(dest.join("media/ab/original.bin")).unwrap(),
+            b"replaced"
+        );
+        let mut wanted = tree(&folder.path);
+        wanted.push(dest.clone());
+        // Windows has no flush for folders.
+        wanted.retain(|path| cfg!(unix) || path.is_file());
+        let mut given = all.to_vec();
+        given.sort();
+        wanted.sort();
+        assert_eq!(given, wanted);
+        assert!(given.iter().filter(|path| path.is_file()).count() > 100);
+        flush_all(folder, all)
+    };
+    put_with(&cfg, staged, &flush).await.unwrap();
+    assert_eq!(flushes.get(), 1);
+    assert_eq!(marker(&dest).await.as_deref(), Some("keep-me"));
+    assert_eq!(
+        fs::read(dest.join("media/06/sizes/97.jpg")).unwrap(),
+        [97; 3000]
+    );
+    assert!(leftover_gesso(&dest).is_empty());
+}
+
+#[tokio::test]
+async fn a_flush_that_fails_stops_the_restore_and_nothing_was_changed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (cfg, archive) = edited_site(tmp.path()).await;
+    let dest = cfg.data_dir.canonicalize().unwrap();
+    for (kind, says) in [
+        (io::ErrorKind::StorageFull, "not enough disk space"),
+        (io::ErrorKind::QuotaExceeded, "not enough disk space"),
+        (io::ErrorKind::Other, "could not be written to the disk"),
+    ] {
+        let staged = stage(&dest, &archive, Kind::Archive, None).await.unwrap();
+        let fail = |_: &Folder, _: &[PathBuf]| Err(kind.into());
+        let put = put_with(&cfg, staged, &fail).await.map(|()| true);
+        let arrived = arrive_with(&cfg, &archive, &fail).await.map(|_| true);
+        for result in [put, arrived] {
+            let said = result.unwrap_err().to_string();
+            assert!(said.contains(says), "{said}");
+            assert!(said.contains("Nothing was changed"), "{said}");
+            assert_unchanged(&dest).await;
+        }
+    }
+    // The real one says so too when a file of it is not there.
+    let folder = Folder::open(&dest).unwrap();
+    flush_all(&folder, &[dest.join("gone")]).unwrap_err();
+}
+
+/// What a server unpacks is flushed before it stops. Then only what was changed
+/// since is left to do, and the site is away for a shorter time.
+#[tokio::test]
+async fn a_server_flushes_the_pictures_before_it_stops() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (cfg, archive) = edited_site(tmp.path()).await;
+    let dest = cfg.data_dir.canonicalize().unwrap();
+    let flushed = std::cell::RefCell::new(Vec::new());
+    let flush = |folder: &Folder, all: &[PathBuf]| {
+        assert!(!dest.join(JOURNAL).exists());
+        let files = all.iter().filter(|path| path.is_file());
+        let mut files: Vec<_> = files
+            .map(|path| path.strip_prefix(&folder.path).unwrap().to_path_buf())
+            .collect();
+        files.sort();
+        flushed.borrow_mut().push(files);
+        flush_all(folder, all)
+    };
+    let staged = arrive_with(&cfg, &archive, &flush).await.unwrap();
+    let picture = Path::new("media/ab/original.bin");
+    assert_eq!(flushed.take(), [[Path::new(DB_NAME), picture]]);
+    fs::write(staged.key(), "k".repeat(64)).unwrap();
+    put_with(&cfg, staged, &flush).await.unwrap();
+    assert_eq!(flushed.take(), [[Path::new(DB_NAME), Path::new(KEY_FILE)]]);
+    assert_restored(&dest).await;
+}
+
+/// It is on another disk than what was unpacked, so it has a flush of its own.
+#[tokio::test]
+async fn a_database_elsewhere_is_flushed_before_the_journal_too() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (cfg, archive) = edited_site(tmp.path()).await;
+    let dest = cfg.data_dir.canonicalize().unwrap();
+    let elsewhere = tmp.path().join("other");
+    fs::create_dir(&elsewhere).unwrap();
+    let elsewhere = elsewhere.canonicalize().unwrap();
+    let file = elsewhere.join("live.db");
+    fs::rename(dest.join(DB_NAME), &file).unwrap();
+    let cfg = Config {
+        database_url: Some(format!("sqlite://{}", file.display())),
+        ..cfg
+    };
+    let staged = stage(&dest, &archive, Kind::Archive, None).await.unwrap();
+    let seen = std::cell::RefCell::new(Vec::new());
+    let flush = |folder: &Folder, all: &[PathBuf]| {
+        assert!(!dest.join(JOURNAL).exists());
+        if folder.path == elsewhere {
+            assert!(all[0].is_file() && all[0] != file, "{all:?}");
+            assert_eq!(all[0].parent(), Some(elsewhere.as_path()));
+            assert!(cfg!(not(unix)) || all[1..] == [elsewhere.clone()]);
+        }
+        seen.borrow_mut().push(folder.path.clone());
+        flush_all(folder, all)
+    };
+    let incoming = staged.dir.clone();
+    put_with(&cfg, staged, &flush).await.unwrap();
+    assert_eq!(seen.take(), [elsewhere, incoming]);
+}
+
+#[test]
+fn one_flush_for_all_is_only_for_file_systems_that_say_what_failed() {
+    let (ext4, xfs, btrfs) = (0xEF53, 0x5846_5342, 0x9123_683E);
+    for kind in [ext4, xfs, btrfs] {
+        for good in ["5.8.0", "5.15.0-91-generic", "6.12.68-linuxkit", "10.1"] {
+            assert!(says_what_failed(kind, good), "{kind:x} {good}");
+        }
+        for old in ["5.7.19", "4.18.0-553.el8_10.x86_64", "3.10", "", "unknown"] {
+            assert!(!says_what_failed(kind, old), "{kind:x} {old}");
+        }
+    }
+    // FUSE, overlayfs, NFS, SMB, tmpfs, ZFS.
+    for kind in [
+        0x6573_5546,
+        0x794C_7630,
+        0x6969,
+        0xFF53_4D42,
+        0x0102_1994,
+        0x2FC1_2FC1,
+    ] {
+        assert!(!says_what_failed(kind, "6.12.0"), "{kind:x}");
+    }
+}
+
+/// The one flush never looks at the names, and the one for each file fails when a
+/// name is gone. That tells which of them was at work.
+#[cfg(target_os = "linux")]
+#[test]
+fn many_files_are_flushed_at_once_where_that_is_as_good() {
+    let tmp = tempfile::tempdir().unwrap();
+    let folder = Folder::open(tmp.path()).unwrap();
+    let gone = |n: usize| vec![tmp.path().join("gone"); n];
+    let good = can_flush_at_once(&folder).unwrap();
+    // `stat` is another way to ask what is below the folder for temporary files.
+    let stat = std::process::Command::new("stat")
+        .args(["-f", "-c", "%t"])
+        .arg(tmp.path())
+        .output()
+        .unwrap();
+    let kind = String::from_utf8(stat.stdout).unwrap();
+    let known = ["ef53", "58465342", "9123683e"].contains(&kind.trim());
+    assert_eq!(good, known, "{kind}");
+    assert_eq!(flush_all(&folder, &gone(65)).is_ok(), known, "{kind}");
+    flush_all(&folder, &gone(64)).unwrap_err();
+
+    let memory = Folder::open(Path::new("/dev/shm")).unwrap();
+    assert!(!can_flush_at_once(&memory).unwrap());
+    flush_all(&memory, &gone(65)).unwrap_err();
+}

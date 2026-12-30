@@ -28,7 +28,8 @@
   /* The chosen part of a switch. */
   --raised: light-dark(#fff, #45454c);
   --line: light-dark(#e4e4e7, #35353a);
-  --line-strong: light-dark(#c4c4cb, #54545c);
+  /* The edge of a field: three times as light or dark as what is around it. */
+  --line-strong: light-dark(#8e8e97, #72727c);
   --signal: light-dark(#ff4823, #ff6a4a);
   /* The mark is the same in both looks, and the brush is drawn in ink. */
   --dot: #ff4823;

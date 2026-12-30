@@ -29,7 +29,8 @@ test("the second time files come from the cache, and other hosts are counted and
   const site = await listen((req, res) => {
     const send = (type, cache, body) => res.writeHead(200, { "content-type": type, "cache-control": cache, etag: '"1"' }).end(body);
     if (req.url === "/kept.js") return send("text/javascript", "max-age=31536000, immutable", `/* ${"x".repeat(50_000)} */ document.body.append("text")`);
-    if (req.url !== "/asked.css") return send("text/html", "no-store", `<!doctype html><link rel="stylesheet" href="/asked.css"><title>Post</title><input value="Post">
+    // With an icon in it: a whole browser asks for /favicon.ico otherwise, and the small one without windows does not.
+    if (req.url !== "/asked.css") return send("text/html", "no-store", `<!doctype html><link rel="icon" href="data:,"><link rel="stylesheet" href="/asked.css"><title>Post</title><input value="Post">
       <img src="http://127.0.0.1:${other.port}/picture.png"><img src="http://pictures.example/a.png"><script src="/kept.js"></script>`);
     if (req.headers["if-none-match"] === '"1"') return res.writeHead(304, { etag: '"1"', "cache-control": "no-cache" }).end();
     return send("text/css", "no-cache", `/* ${"x".repeat(20_000)} */`);

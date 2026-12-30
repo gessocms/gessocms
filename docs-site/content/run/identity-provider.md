@@ -27,7 +27,7 @@ group = "People and access"
 
 Another installation of Gesso can be the provider too, for an agency and its clients: see [The sites of several clients](@/run/agency.md#one-sign-in).
 
-These notes are a starting point and were not tried with each provider. Their own documentation decides. Gesso's tests run against a stand-in on the same computer.
+These notes are a starting point. The documentation of your provider decides.
 
 ## If it went wrong
 

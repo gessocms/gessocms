@@ -81,6 +81,7 @@ pub use dark::{night, NightStyles};
 pub use data::shown_image;
 pub use embed::{map_place, parse_embed, EmbedProvider, SafeEmbed};
 pub use error::RenderError;
+pub use escape::escape;
 pub use ext::{
     catalog, extra_files, manifest, merge_config, reads_all_pages, Category, ConfigError,
     ExtensionRuntime, Manifest, Permission, CATEGORIES,
