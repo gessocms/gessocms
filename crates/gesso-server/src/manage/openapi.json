@@ -4732,7 +4732,7 @@
      },
      "position": {
       "type": "integer",
-      "description": "Its place in the order that people set by hand."
+      "description": "Its place in the order that people set by hand: a lower number comes first. Numbers can be left out or below zero."
      },
      "data": {
       "type": "object",
