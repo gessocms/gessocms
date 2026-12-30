@@ -144,6 +144,24 @@ async fn visitors_wait_for_the_look_when_the_folder_can_be_another_site() {
     }
 }
 
+/// The entries of a collection lose their pages with its address, and nothing
+/// else says so.
+#[tokio::test]
+async fn visitors_wait_for_a_change_of_a_collection() {
+    let off = Off::new().await;
+    let no_pages = "UPDATE collections SET route = NULL WHERE id = ?";
+    off.blog.env.sql(no_pages, &off.blog.posts.id).await;
+    let state = off.server();
+    prepare(&state).await;
+    for n in 0..14 {
+        assert!(!off.blog.has(&off.file(n)), "{n}");
+    }
+    start(&state).await;
+    state.rebuild.idle().await;
+    assert_eq!(state.rebuild.asked(), 1);
+    off.is_a_full_build().await;
+}
+
 /// Everything that ended is gone with one rebuild.
 #[tokio::test]
 async fn what_was_due_is_online_before_the_look() {

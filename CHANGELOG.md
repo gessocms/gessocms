@@ -90,6 +90,9 @@ not part of this file.
   put right also when somebody publishes while Gesso is still making the pages of a
   large change. Before, it could stay online until the next look, such as a page that
   is offline.
+- When the server goes down right after somebody changed a collection or its fields,
+  the first visitors after the next start get the site with that change. Before, they
+  got the old pages until Gesso had looked at the whole site.
 
 ## [0.1.0] - 2026-12-29
 
