@@ -387,7 +387,8 @@ declare -A ON_DEMAND=(
   # With the same rules for dark mode as night.js (0.1 KB).
   # Counts the file that turns pages dark, which also turns their sides around (0.4 KB).
   ["${DIST}/assets/readable.js"]="${READABLE_BUDGET_BYTES:-3712}"
-  ["${DIST}/assets/seo.js"]="${SEO_BUDGET_BYTES:-2944}"
+  # The checks of titles and addresses. Searches the pages of a large site instead of listing them (0.2 KB).
+  ["${DIST}/assets/seo.js"]="${SEO_BUDGET_BYTES:-3200}"
   ["${DIST}/assets/analytics.js"]="${ANALYTICS_BUDGET_BYTES:-4352}"
   ["${DIST}/assets/services.js"]="${SERVICES_BUDGET_BYTES:-1792}"
   ["${DIST}/assets/metrics.js"]="${METRICS_BUDGET_BYTES:-2624}"

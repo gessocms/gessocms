@@ -23,6 +23,9 @@ not part of this file.
   Saving all of them as a CSV file, and reading all of them through the write API,
   takes about an eighth of the time. The more posts, the larger the difference.
   Sorting by title or date, and the tabs, take as long as before.
+- **Statistics → Google** opens faster on a site with many pages: the server looks for
+  titles and addresses to mend. With more than 200 pages, **Inspect page** is a search
+  instead of a list of all of them.
 
 ### Fixed
 
