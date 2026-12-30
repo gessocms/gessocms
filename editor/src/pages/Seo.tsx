@@ -96,7 +96,7 @@ export function Seo({ siteId, writer }: { siteId: string; writer: boolean }) {
   const [page, choose] = useState<Page | null>(null);
   const [many, setMany] = useState(false);
   const [query, setQuery] = useState('');
-  const [found, find] = useState<{ q: string; pages: Page[] | null }>();
+  const [found, find] = useState<{ q: string; pages: Page[] | null; more?: boolean }>();
   const search = useRef<HTMLInputElement>(null);
   const [content, setContent] = useState<Content>();
   const [listError, setListError] = useState(false);
@@ -131,8 +131,8 @@ export function Seo({ siteId, writer }: { siteId: string; writer: boolean }) {
     if (!many || !q) return find(undefined);
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      ask<{ pages: Page[] }>({ q }, controller.signal).then(
-        ({ pages }) => find({ q, pages }),
+      ask<{ pages: Page[]; more: boolean }>({ q }, controller.signal).then(
+        (answer) => find({ q, ...answer }),
         () => {
           if (!controller.signal.aborted) find({ q, pages: null });
         },
@@ -213,6 +213,7 @@ export function Seo({ siteId, writer }: { siteId: string; writer: boolean }) {
               </Button>
             )}
           </div>
+          {many && q && !found && <Skeleton label={t('pages.Seo.loading_pages')} />}
           {found && (
             <div class="seo-empty">
               {found.pages?.map((p) => (
@@ -221,6 +222,7 @@ export function Seo({ siteId, writer }: { siteId: string; writer: boolean }) {
                 </Button>
               ))}
               {!found.pages && <LoadError retry={recheck}>{t('pages.Seo.couldnt_load_page_data')}</LoadError>}
+              {found.more && <p role="status">{t('pages.Seo.there_are_more_pages_keep')}</p>}
               {found.pages?.length === 0 && <p role="status">{t('richtext.LinkPicker.nothing_matches', { q: found.q })}</p>}
             </div>
           )}

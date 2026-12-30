@@ -3982,6 +3982,10 @@
     "The URL is concise and contains no underscores.",
     "La URL es breve y no contiene guiones bajos."
   ],
+  "Seo.there_are_more_pages_keep": [
+    "There are more pages. Keep typing to find them.",
+    "Hay más páginas. Sigue escribiendo para encontrarlas."
+  ],
   "Seo.titles_and_urls_to_review": [
     "Titles and URLs to review",
     "Títulos y URL por revisar"

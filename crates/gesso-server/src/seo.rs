@@ -336,10 +336,10 @@ fn review(rows: Vec<(String, String, String)>, page: Option<&str>, words: Option
         found.sort_by_key(|(all, row)| {
             let address = text.trim_start_matches('/');
             let starts = all.starts_with(&text) || row.1.starts_with(address);
-            (!starts, row.2.len())
+            (!starts, row.2.chars().count())
         });
         let pages: Vec<_> = found.iter().take(FOUND).map(|(_, one)| row(one)).collect();
-        return json!({ "pages": pages });
+        return json!({ "pages": pages, "more": found.len() > FOUND });
     }
     let mend: Vec<_> = rows
         .iter()
@@ -627,6 +627,8 @@ mod review_tests {
         assert_eq!(slugs(&search("PAGE 1999")["pages"]), ["page_1999"]);
         assert_eq!(slugs(&search("/page_200")["pages"])[0], "page_200");
         assert_eq!(slugs(&search("page")["pages"]).len(), 50);
+        assert_eq!(search("page")["more"], true);
+        assert_eq!(search("page 1999")["more"], false);
         assert!(slugs(&search("page zebra")["pages"]).is_empty());
     }
 }

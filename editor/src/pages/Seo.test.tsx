@@ -19,7 +19,7 @@ function serve(count: number) {
     asked.push(url.split('?')[1]!);
     const query = new URL(url, 'http://x').searchParams, q = query.get('q')?.toLowerCase();
     if (q === 'broken') return new Response('', { status: 503 });
-    if (q) return Response.json({ pages: all.filter(({ title }) => title.toLowerCase().includes(q)).slice(0, 50) });
+    if (q) return Response.json({ pages: all.filter(({ title }) => title.toLowerCase().includes(q)).slice(0, 50), more: q === 'page' });
     const mend = all.slice(7, 9);
     return Response.json({ count, pages: count > 200 ? [] : all, mend, mend_count: count > 200 ? 300 : mend.length, page: all.find(({ id }) => id === query.get('page')) ?? null });
   });
@@ -58,6 +58,11 @@ it('searches the pages of a large site instead of loading them', async () => {
     input.value = text;
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
+  await type('page');
+  expect(host.querySelector('.seo-empty'), 'it says that it is looking').not.toBeNull();
+  expect(host.textContent).toContain('Loading pages…');
+  await vi.waitFor(() => expect(host.textContent).toContain('There are more pages.'));
+  asked.pop();
   await type('page 19');
   await type('page 1999');
   await vi.waitFor(() => expect(button('Page 1999 · /page-1999')).toBeTruthy());
