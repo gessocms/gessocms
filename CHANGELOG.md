@@ -71,6 +71,10 @@ not part of this file.
   then.
 - Posts that end at the same moment go offline together, with one publish instead
   of one for each.
+- An upload to the library is answered as soon as the file is stored. On a large site
+  it used to wait until Gesso had read every text that is online, to see whether a
+  page shows a file that was deleted before. That happens afterwards now, once for
+  all files that arrive in the meantime.
 - A very long page scrolls faster in the editor. On a page with 400 dishes, each step took
   about a tenth of the time on the screen of a phone, and about a sixth on that of a
   computer. A page with 100 dishes needs less than half, and a short one as long as before.
