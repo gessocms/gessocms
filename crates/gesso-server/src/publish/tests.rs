@@ -376,7 +376,12 @@ async fn the_logo_and_the_icon_are_files_of_the_site() {
     );
     assert!(html.contains(&image), "{html}");
     assert!(html.contains(".site-name img{"));
+    // The tab shows a few pixels. A page from before still asks for the file.
+    let tab = format!("<link rel=\"icon\" href=\"/media/{icon}-480.jpg\">");
+    assert!(html.contains(&tab), "{html}");
     assert_eq!(there, [true, true]);
+    let copy = tmp.path().join(format!("dist/media/{icon}-480.jpg"));
+    assert_eq!(fs::read(copy).unwrap(), b"small");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
