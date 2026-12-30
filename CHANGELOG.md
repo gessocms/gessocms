@@ -96,6 +96,9 @@ not part of this file.
   put right also when somebody publishes while Gesso is still making the pages of a
   large change. Before, it could stay online until the next look, such as a page that
   is offline.
+- A page or a layout with a list opens and follows your changes faster in the
+  editor when the content type has many entries. The canvas read all of them
+  each time, and now it reads those it shows.
 - A post that was taken offline could stay in the list of an author or a tag. This
   happened when several people published within the same moment, on a site with
   enough posts for many list pages. The next look at the whole site put it right.
