@@ -452,11 +452,13 @@ fn push_order_key(qb: &mut QueryBuilder<Sqlite>, key: &Key<'_>, walks: bool) {
 }
 
 /// Whether a page is read in the order of an index, up to its last row, instead
-/// of sorting everything that matches. These columns have an index and are never
+/// of sorting all `total` that match. These columns have an index and are never
 /// NULL. With a state or a filter of our own columns another index can lead to
-/// a few items at once, and walking past all others would be slower.
-fn walks(query: &Query<'_>, sort: &SortKey) -> bool {
-    matches!(&*sort.field, "$updated_at" | "$slug" | "$position")
+/// a few items at once, and walking past all others would be slower. So would it
+/// be for the few that are left of a collection in the trash.
+fn walks(query: &Query<'_>, sort: &SortKey, limit: i64, total: i64) -> bool {
+    total > limit
+        && matches!(&*sort.field, "$updated_at" | "$slug" | "$position")
         && query.state.is_none()
         && !query.filters.iter().any(|f| f.field.starts_with('$'))
 }
@@ -490,9 +492,10 @@ fn picked(
     query: &Query<'_>,
     fields: &[Field],
     limit: i64,
+    total: i64,
 ) -> Result<QueryBuilder<Sqlite>, DbError> {
     let (sort, by) = order(query, fields)?;
-    let walks = walks(query, &sort);
+    let walks = walks(query, &sort, limit, total);
     let mut qb = QueryBuilder::<Sqlite>::new("WITH picked AS (SELECT i.id, ");
     push_order_key(&mut qb, &by, walks);
     qb.push(" AS order_key FROM items i JOIN collections c ON c.id = i.collection_id");
@@ -545,7 +548,7 @@ pub async fn list_in(
         .map_err(map_db_err)?;
 
     let (sort, by) = order(query, fields)?;
-    let mut qb = picked(query, fields, limit)?;
+    let mut qb = picked(query, fields, limit, total)?;
     qb.push(concat!(
         ") ",
         items::columns!("SELECT", ","),
@@ -1274,9 +1277,9 @@ mod tests {
         assert_eq!(pages.len(), 2);
     }
 
-    /// How SQLite finds the ids of a page.
-    async fn plan(posts: &Posts, query: &Query<'_>) -> String {
-        let mut qb = picked(query, &posts.fields, 50).unwrap();
+    /// How SQLite finds the ids of a page of 50 among `total`.
+    async fn plan(posts: &Posts, query: &Query<'_>, total: i64) -> String {
+        let mut qb = picked(query, &posts.fields, 50, total).unwrap();
         qb.push(") SELECT id FROM picked");
         let sql = format!("EXPLAIN QUERY PLAN {}", qb.sql().as_str());
         let steps = sqlx::query(AssertSqlSafe(sql)).fetch_all(&posts.pool);
@@ -1311,7 +1314,7 @@ mod tests {
                             filters,
                             ..Query::default()
                         };
-                        let plan = plan(&posts, &query).await;
+                        let plan = plan(&posts, &query, 20_000).await;
                         assert!(plan.contains(index), "{key} {dir:?} {after:?}: {plan}");
                         // By hand several can share a place, and only those are sorted.
                         let sorts = plan.replace("TEMP B-TREE FOR LAST TERM", "");
@@ -1336,9 +1339,16 @@ mod tests {
                 state: Some(state),
                 ..Query::default()
             };
-            let plan = plan(&posts, &query).await;
+            let plan = plan(&posts, &query, 20_000).await;
             assert!(plan.contains(part), "{state:?}: {plan}");
         }
+        // One page for all that are left, with thousands in the trash.
+        let query = Query {
+            collection_id: &posts.collection.id,
+            ..Query::default()
+        };
+        let left = plan(&posts, &query, 50).await;
+        assert!(left.contains("deleted_at=?"), "{left}");
         // An order without an index: only what matches is read, as before.
         for key in ["$title", "$created_at", "title"] {
             let query = Query {
@@ -1346,7 +1356,7 @@ mod tests {
                 sort: Some(SortKey::asc(key)),
                 ..Query::default()
             };
-            let plan = plan(&posts, &query).await;
+            let plan = plan(&posts, &query, 20_000).await;
             assert!(
                 plan.contains("(collection_id=? AND deleted_at=?)"),
                 "{key}: {plan}"
@@ -1360,7 +1370,7 @@ mod tests {
             filters: &filters,
             ..Query::default()
         };
-        let plan = plan(&posts, &query).await;
+        let plan = plan(&posts, &query, 20_000).await;
         assert!(plan.contains("position=?"), "{plan}");
     }
 
