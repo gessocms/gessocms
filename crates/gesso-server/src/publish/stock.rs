@@ -7,7 +7,6 @@
 //! over the short values of the items.
 
 use super::media::MediaFiles;
-use super::voices::Voices;
 use super::{blocking, PublishError};
 use crate::render;
 use gesso_core::content::binding::{Source, CURRENT};
@@ -35,14 +34,14 @@ const MOST: usize = if cfg!(test) { 8 } else { 4096 };
 
 /// Where files of the library are looked up.
 #[derive(Clone)]
-pub(super) struct Library {
+pub(crate) struct Library {
     pub pool: SqlitePool,
     pub dir: Option<PathBuf>,
 }
 
 impl Library {
     /// Held for one look only: the files of an item need another one.
-    pub(super) async fn conn(&self) -> Result<PoolConnection<Sqlite>, DbError> {
+    pub(crate) async fn conn(&self) -> Result<PoolConnection<Sqlite>, DbError> {
         Ok(self.pool.acquire().await?)
     }
 
@@ -59,7 +58,7 @@ impl Library {
 }
 
 /// What is known of the items of a site that are not all read.
-pub(super) struct Stock {
+pub(crate) struct Stock {
     pub version: Version,
     /// Items in the place of what is stored, with the id of their collection.
     pub own: Vec<(String, PublishedItem)>,
@@ -75,20 +74,21 @@ pub(super) struct Stock {
 type Counted = (String, Option<(String, String)>);
 
 /// The site around a list.
-pub(super) struct Desk<'a> {
+pub(crate) struct Desk<'a> {
     pub library: &'a Library,
     pub schema: &'a [Shape],
     /// Slugs of the collections that the page can show something of.
     pub reached: &'a BTreeSet<String>,
     pub lang: &'a str,
     pub zone: &'a Zone,
-    pub voices: &'a Voices,
+    /// The language with this folder, on a site with several.
+    pub tongue: &'a (dyn Fn(&str) -> Option<Tongue> + Sync),
 }
 
 impl Stock {
     /// How many items of the collection with this id visitors see, or only of
     /// those that point at one.
-    pub(super) async fn live(
+    pub(crate) async fn live(
         &self,
         library: &Library,
         id: &str,
@@ -112,16 +112,30 @@ impl Stock {
 
     /// Which items the page of a list shows. `current` is the item around it,
     /// with the slug of its collection.
-    pub(super) async fn answer(
+    pub(crate) async fn answer(
         &self,
         desk: &Desk<'_>,
         question: &Question,
         current: Option<(&str, &CollectionItem)>,
     ) -> Result<Answer, PublishError> {
+        let mut most = usize::MAX;
+        let answer = self.answer_among(desk, question, current, &mut most);
+        Ok(answer.await?.unwrap_or_default())
+    }
+
+    /// The same, or `None` when a filter that goes by date has not found enough
+    /// among the first `most` items. Those it looked at are taken off `most`.
+    pub(crate) async fn answer_among(
+        &self,
+        desk: &Desk<'_>,
+        question: &Question,
+        current: Option<(&str, &CollectionItem)>,
+        most: &mut usize,
+    ) -> Result<Option<Answer>, PublishError> {
         let read = &question.read;
         let of = |s: &&Shape| s.collection.slug == read.collection;
         let Some(shape) = desk.schema.iter().find(of) else {
-            return Ok(Answer::default());
+            return Ok(Some(Answer::default()));
         };
         let id = shape.collection.id.as_str();
         let sort = match read.list.sort.is_empty() {
@@ -135,7 +149,7 @@ impl Stock {
             _ => None,
         };
         let tongue = question.folder.as_deref();
-        let tongue = tongue.and_then(|folder| desk.voices.tongue(folder));
+        let tongue = tongue.and_then(|folder| (desk.tongue)(folder));
         let falls_back = shape.collection.route.is_none();
         let speaks = tongue.as_ref().map(|tongue| Speaks {
             lang: &tongue.lang,
@@ -161,7 +175,7 @@ impl Stock {
                 own: &own,
                 own_ids: &own_ids,
             };
-            return self.near(desk, question, current, next).await;
+            return self.near(desk, question, current, next).await.map(Some);
         }
         if let Some(oldest) = oldest.filter(|_| read.list.filter.is_empty()) {
             let count = match read.enough() {
@@ -188,10 +202,10 @@ impl Stock {
                 };
                 let mut conn = desk.library.conn().await?;
                 let dates = glance::dates(&mut conn, id, self.version, speaks, stretch).await?;
-                return Ok(Answer {
+                return Ok(Some(Answer {
                     ids: dates.into_iter().map(|date| date.id).collect(),
                     total,
-                });
+                }));
             }
             let last = read
                 .enough()
@@ -219,15 +233,15 @@ impl Stock {
             }
             let (range, total) = read.window(count.unwrap_or(dates.len()), sort);
             let shown = dates.drain(range).map(|date| date.id);
-            return Ok(Answer {
+            return Ok(Some(Answer {
                 ids: shown.collect(),
                 total,
-            });
+            }));
         }
 
         let linked = linked(shape, &read.list, current.map(|(_, item)| &*item.id));
         let linked = linked
-            .filter(|_| self.version == Version::Live && tongue.is_none() && self.own.is_empty());
+            .filter(|_| self.version == Version::Live && tongue.is_none() && own_ids.is_empty());
         if let Some((oldest, linked)) = oldest.zip(linked) {
             let count = self.live(desk.library, id, Some(linked)).await?;
             let mut conn = desk.library.conn().await?;
@@ -239,10 +253,10 @@ impl Stock {
                 most: range.len(),
             };
             let dates = glance::dates_linked(&mut conn, id, Some(linked), stretch).await?;
-            return Ok(Answer {
+            return Ok(Some(Answer {
                 ids: dates.into_iter().map(|date| date.id).collect(),
                 total,
-            });
+            }));
         }
 
         let mut sieve = Sieve::new(self, desk, shape, sort, &read.list, current);
@@ -254,6 +268,13 @@ impl Stock {
         let mut after: Option<Date> = None;
         let mut ids = Vec::new();
         loop {
+            if oldest.is_some() {
+                size = size.min(*most);
+                if size == 0 {
+                    return Ok(None);
+                }
+                *most -= size;
+            }
             let pointing = sieve.pointing.clone();
             let which = match oldest {
                 Some(oldest) => Which::Stretch(
@@ -301,10 +322,10 @@ impl Stock {
             size = (size * 4).min(MOST);
         }
         let (range, total) = read.window(ids.len(), sort);
-        Ok(Answer {
+        Ok(Some(Answer {
             ids: ids.drain(range).collect(),
             total,
-        })
+        }))
     }
 
     /// What stands next to the item around the list, see `ListConfig::near`.
@@ -389,7 +410,7 @@ impl Stock {
 
 /// When a list has what points at the item `current` with one field, and nothing
 /// else decides about it.
-pub(super) fn linked<'a>(
+pub(crate) fn linked<'a>(
     shape: &'a Shape,
     list: &'a ListConfig,
     current: Option<&'a str>,
@@ -404,6 +425,19 @@ pub(super) fn linked<'a>(
     };
     shape.field(key)?.refers_to().filter(|_| points)?;
     Some(Linked { key, to: current? })
+}
+
+/// The field that must have the item around the list in it. Few items do, and
+/// SQLite finds them.
+pub(crate) fn pointing(filters: &[Filter]) -> Option<&str> {
+    filters.iter().find_map(|f| {
+        let points =
+            f.value.as_str() == Some(CURRENT) && matches!(f.op, FilterOp::Eq | FilterOp::Contains);
+        match Source::parse(&f.field) {
+            Some(Source::Field(key)) if points => Some(key),
+            _ => None,
+        }
+    })
 }
 
 /// What [`Stock::near`] has to know.
@@ -457,16 +491,8 @@ impl<'a> Sieve<'a> {
         // References go by the title of what they name.
         let shapes = desk.schema.iter();
         keys.extend(shapes.filter_map(|s| s.collection.title_field.clone()));
-        let pointing = current.and_then(|(_, item)| {
-            list.filter.iter().find_map(|f| {
-                let points = f.value.as_str() == Some(CURRENT)
-                    && matches!(f.op, FilterOp::Eq | FilterOp::Contains);
-                match Source::parse(&f.field) {
-                    Some(Source::Field(key)) if points => Some((key.to_owned(), item.id.clone())),
-                    _ => None,
-                }
-            })
-        });
+        let pointing = current.zip(pointing(&list.filter));
+        let pointing = pointing.map(|((_, item), key)| (key.to_owned(), item.id.clone()));
         Self {
             stock,
             desk,
@@ -540,11 +566,15 @@ impl<'a> Sieve<'a> {
                 return Ok(ids);
             }
             let stored = self.look(Which::Ids(&missing), None).await?;
-            let is_own = |id: &str| self.stock.own.iter().any(|(_, item)| item.id == id);
-            let stored = stored.into_iter().filter(|(_, item)| !is_own(&item.id));
+            let missing: HashSet<String> = missing.into_iter().collect();
             let own = self.stock.own.iter();
-            let own = own.filter(|(_, item)| missing.contains(&item.id)).cloned();
-            let found = self.collections(stored.chain(own).collect()).await?;
+            let own = own.filter(|(_, item)| missing.contains(&item.id));
+            let own_ids: HashSet<&str> = own.clone().map(|(_, item)| &*item.id).collect();
+            let stored = stored.into_iter();
+            let stored = stored.filter(|(_, item)| !own_ids.contains(&*item.id));
+            let found = self
+                .collections(stored.chain(own.cloned()).collect())
+                .await?;
             self.around.extend(found);
         }
     }
@@ -554,9 +584,10 @@ impl<'a> Sieve<'a> {
         &self,
         items: Vec<(String, PublishedItem)>,
     ) -> Result<Vec<Collection>, PublishError> {
-        let is_file = |ty| matches!(ty, FieldType::Image | FieldType::Gallery | FieldType::File);
+        let is_file = |ty| ty == FieldType::File;
+        let is_picture = |ty| matches!(ty, FieldType::Image | FieldType::Gallery);
         let mut out = Vec::new();
-        let mut files = Vec::new();
+        let (mut files, mut pictures) = (Vec::new(), Vec::new());
         let mut rest = items;
         let shapes = self.desk.schema.iter();
         for shape in shapes.filter(|s| self.desk.reached.contains(&s.collection.slug)) {
@@ -566,14 +597,19 @@ impl<'a> Sieve<'a> {
             let here: Vec<PublishedItem> = here.into_iter().map(|(_, item)| item).collect();
             if !here.is_empty() {
                 render::media_field_values(&shape.fields, &here, is_file, &mut files);
+                render::media_field_values(&shape.fields, &here, is_picture, &mut pictures);
                 out.push((shape, here));
             }
         }
-        // Whether a picture is there decides whether its field is empty.
-        let media = match files.is_empty() {
+        let library = self.desk.library;
+        let mut media = match files.is_empty() {
             true => MediaFiles::default(),
-            false => self.desk.library.files([], &files).await?,
+            false => library.files([], &files).await?,
         };
+        // Whether a picture is there decides whether its field is empty.
+        if let Some(dir) = &library.dir {
+            media.find(&library.pool, dir, &pictures).await?;
+        }
         let out = out.into_iter();
         Ok(out
             .map(|(shape, items)| render::collection(shape, &items, &media))

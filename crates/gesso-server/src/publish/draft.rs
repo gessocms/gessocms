@@ -141,12 +141,12 @@ struct Draft {
     filled: Option<Filled>,
 }
 
-pub(super) fn broken(err: PublishError) -> Fail {
+pub(crate) fn broken(err: PublishError) -> ApiError {
     match err {
         PublishError::Db(err) => err.into(),
         err => {
             tracing::error!(error = %err, "could not put a draft together");
-            ApiError::internal().into()
+            ApiError::internal()
         }
     }
 }
@@ -561,7 +561,7 @@ pub(crate) async fn draft_html(state: &AppState, reach: &Reach, target: &Target)
         draft.site.texts.check()?;
         Ok(html)
     });
-    shown.await.map_err(broken)
+    Ok(shown.await.map_err(broken)?)
 }
 
 /// How much a finding matters.
