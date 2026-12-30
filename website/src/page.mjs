@@ -220,13 +220,13 @@ ${foot(d)}`;
 };
 
 /** For programs that read websites instead of looking at them. */
-export const plain = ({ site, pages }) => `# Gesso
+export const plain = ({ site, pages, guides }) => `# Gesso
 
 > Gesso (GessoCMS) is a free, open-source CMS. People edit the page itself, and it publishes plain HTML files. It is one program with one folder of data, written in Rust, under AGPL-3.0.
 
 ${site.install ? '' : 'There is no release yet. Until then it is built from source.\n\n'}- [Docs](${site.docs}): how to install, write, publish and move from another system
 - [Install](${docs(site, 'run/install')})
-- [Build a website with Gesso, for AI agents](${site.url}/start.md): the steps from nothing to a site that a person can look at
+- [Build a website with Gesso, for AI agents](${site.url}/start.md): begin here when somebody asks you for a website
 - [Prices: free on your own server, or hosted by us](${site.url}/pricing)
 - [Moving from WordPress, Ghost, Webflow, files or a feed](${docs(site, 'run/import')})
 - [Connecting AI apps](${docs(site, 'write/claude')})
@@ -234,4 +234,10 @@ ${site.install ? '' : 'There is no release yet. Until then it is built from sour
 - [Examples](${site.url}/#examples): finished sites made from the starters
 - [Source](${site.repo})
 ${pages.filter(({ id }) => id !== 'pricing').map(({ id, words: { en } }) => `- [${en.name}](${site.url}/${id}): ${en.description}`).join('\n')}
+
+## Docs
+
+Each page is there as Markdown too: ${site.repo.replace('github.com', 'raw.githubusercontent.com')}/main/docs-site/content/run/install.md is ${docs(site, 'run/install')}.
+
+${guides.map(({ title, pages: all }) => `### ${title}\n\n${all.map(({ id, title: name, about }) => `- [${name}](${docs(site, id)}): ${about}`).join('\n')}`).join('\n\n')}
 `;

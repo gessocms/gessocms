@@ -16,7 +16,7 @@ export default {
   installGesso: 'Instalar Gesso', build: 'Compilar el código fuente', demo: 'Probar la demo', readDocs: 'Leer la documentación',
   agent: {
     or: 'O deja que lo cree tu agente de IA', copy: 'Copiar el prompt', names: 'Para Claude Code, Codex, Grok Build, OpenCode y otros.', read: 'Lo que lee el agente',
-    prompt: (url) => `Créame un sitio web con Gesso. Lee ${url} y sigue las instrucciones. Mira primero esta carpeta y usa lo que ya te he contado. Si no sabes para qué es el sitio, hazme una pregunta. Ejecútalo en este ordenador y déjame ver todo antes de publicarlo.`,
+    prompt: (url) => `Crea mi sitio web con Gesso, en este ordenador. Tu guía es ${url}: te lleva desde iniciar Gesso hasta escribir páginas con sus herramientas. Usa lo que te he contado y lo que hay en esta carpeta, pregúntame lo que falte y no inventes datos. Todo lo que escribas es una sugerencia. Yo la reviso y yo la publico.`,
   },
   noRelease: 'Todavía no hay una versión lista. La primera está en camino. La documentación está en inglés.',
   editAlt: 'El editor de Gesso con la página de una floristería. El precio de diez rosas está seleccionado y ahora dice 15 euros. Encima de la página pone que los cambios no están publicados.',
