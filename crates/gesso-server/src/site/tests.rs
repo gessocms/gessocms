@@ -1293,6 +1293,10 @@ async fn the_quick_way_writes_the_same_line_into_the_log() {
         .without_time()
         .with_writer(move || writer.clone())
         .finish();
+    // While there is only one log, the first thread that writes a line decides
+    // for all whether the line is wanted, and the other tests have no log.
+    let silent = tracing_subscriber::fmt().with_max_level(tracing::level_filters::LevelFilter::OFF);
+    let _second = tracing::Dispatch::new(silent.finish());
     let _log = tracing::subscriber::set_default(log);
     // `send` asks both ways.
     env.quick();
