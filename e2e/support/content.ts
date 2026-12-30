@@ -246,11 +246,12 @@ export function longText(browser: Browser, bin: string) {
     const posts = await makePosts(site);
     const body = Array.from({ length: 60 }, (_, i) => `<p>Paragraph ${i}. ${'Bread, salt and time. '.repeat(12)}</p>`).join('');
     const { id } = await call<Item>(editor, 'POST', `/api/editor/collections/${posts.id}/items`, { data: { title: 'Long', body } });
+    // A busy browser scrolls a moment after the key.
     const seen = () =>
-      editor.evaluate(() => {
+      editor.waitForFunction(() => {
         const { left, top } = getSelection()!.getRangeAt(0).getBoundingClientRect();
         return !!document.elementFromPoint(left + 1, top + 4)?.closest('.rt-text');
-      });
+      }, undefined, { timeout: 5000 }).then(() => true, () => false);
     const out: Record<string, boolean[]> = {};
     for (const width of [1440, 390]) {
       await editor.setViewportSize({ width, height: 800 });

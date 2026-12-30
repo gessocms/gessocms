@@ -247,6 +247,8 @@ export function setUpLook(browser: Browser, bin: string): Promise<Record<string,
     await button(editor, 'Type an address').click();
     const link = editor.locator('.menu-links > li').last();
     const [label, address] = [link.getByRole('textbox').first(), link.getByRole('textbox').last()];
+    // The cursor goes into the new entry a moment after it is drawn, which would end the typing below.
+    await editor.waitForFunction(() => document.activeElement?.closest('.menu-links > li:last-child'));
     await label.fill('Nowhere');
     await address.fill('/nope');
     steps.typing = await link.getByText('No page has the address').count();
