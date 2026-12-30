@@ -1,21 +1,20 @@
 // The words of the website in Portuguese, as in en.mjs. The names of buttons are those of the editor (editor/src/words/pt-BR).
 export default {
   lang: 'pt-BR', path: '/pt-br/', name: 'Português', number: 'pt-BR',
-  title: 'Gesso. Clique no seu site. Mude.',
-  description: 'O GessoCMS é um CMS de alto desempenho, feito em Rust, que cria, gerencia e serve sites em altíssima velocidade. Recursos de grande empresa, com pouco peso.',
-  card: 'Clique no seu site. Mude. Ao lado, um pincel com a ponta em um ponto laranja. O texto da imagem está em inglês.',
+  title: 'Gesso. Nasceu rápido. Pronto para crescer.',
+  description: 'O GessoCMS é um CMS de código aberto, feito em Rust, que cria, gerencia e serve sites. Recursos de grande empresa, com pouco peso.',
+  card: 'Nasceu rápido. Pronto para crescer. Ao lado, um pincel com a ponta em um ponto laranja. O texto da imagem está em inglês.',
   skip: 'Ir para o conteúdo', start: 'Gesso, página inicial', main: 'Principal', menu: 'Menu', more: 'Mais', languages: 'Idiomas',
   whatItDoes: 'O que faz', examples: 'Exemplos', docs: 'Documentação', security: 'Segurança', license: 'Licença',
   install: 'Instalar', get: 'Obter o Gesso',
   tryHere: 'Experimente aqui', product: 'Produto', forWhom: 'Para quem', compare: 'Comparações', project: 'Projeto',
 
-  headline: 'Clique no seu site. {Mude.}',
-  motto: 'Feito para ser rápido. Pensado para crescer. De código aberto por princípio.',
-  lead: 'O GessoCMS é um CMS de alto desempenho, feito em Rust, que cria, gerencia e serve sites em altíssima velocidade. Recursos de grande empresa, com pouco peso.',
+  headline: '{Nasceu rápido.} {Pronto para crescer.}',
+  lead: 'O GessoCMS é um CMS de código aberto, feito em Rust, que cria, gerencia e serve sites. Recursos de grande empresa, com pouco peso.',
   installGesso: 'Instalar o Gesso', build: 'Compilar do código-fonte', demo: 'Experimentar', readDocs: 'Ler a documentação',
   noRelease: 'Ainda não há uma versão pronta. A primeira está a caminho. A documentação está em inglês.',
   editAlt: 'O editor do Gesso com a página de uma floricultura. O preço de dez rosas está selecionado e agora diz 15 euros. Acima da página está escrito que as alterações não foram publicadas.',
-  editCaption: 'Rosa aumenta um preço. Os visitantes veem o antigo até ela publicar. Nas imagens o editor está em inglês; ele também fala português.',
+  editCaption: '<b>Clique no seu site. Mude.</b> Rosa aumenta um preço. Os visitantes veem o antigo até ela publicar. Nas imagens o editor está em inglês; ele também fala português.',
 
   connect: 'Como conectar um app',
   apps: '{Peça ao Claude ou ao ChatGPT.} {A última palavra é sua.}',

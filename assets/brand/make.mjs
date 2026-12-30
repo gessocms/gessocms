@@ -18,11 +18,11 @@ const FONT = 'docs-site/static/geist.woff2';
 const social = () => `<style>
   @font-face { font-family: Geist; src: url(data:font/woff2;base64,${readFileSync(at(FONT), 'base64')}); font-weight: 100 900; }
   body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: ${PAPER}; color: ${INK}; position: relative; }
-  h1 { position: absolute; left: 72px; top: 118px; margin: 0; font: 600 96px/1 Geist; letter-spacing: -.055em; }
+  h1 { position: absolute; left: 72px; top: 64px; margin: 0; font: 600 96px/1 Geist; letter-spacing: -.055em; }
   .name { position: absolute; left: 72px; bottom: 58px; width: 190px; }
   .brush { position: absolute; left: 452px; top: 100px; width: 735px; }
   .name svg, .brush svg { display: block; width: 100%; height: auto; }
-</style><h1>Click your<br>website.<br>Change it.</h1><div class="name">${wordmark()}</div><div class="brush">${still()}</div>`;
+</style><h1>Built for<br>speed.<br>Designed<br>for scale.</h1><div class="name">${wordmark()}</div><div class="brush">${still()}</div>`;
 
 /** What is text, and where it lies. */
 const TEXT = {

@@ -21,7 +21,6 @@ function hero({ site, t, brush, picture }) {
   return `<section class="hero wrap">
     <div class="lead">
       <h1>${keep(t.headline)}</h1>
-      <p class="motto">${t.motto}</p>
       <p>${t.lead}</p>
       <p class="buttons"><a class="button" href="#install">${site.install ? t.installGesso : t.build}</a>${site.demo ? link(site.demo, t.demo, ' class="button plain"') : link(address(t, 'playground'), t.tryHere, ' class="button plain"')}</p>
 ${site.install ? '' : `      <p class="note">${t.noRelease}</p>\n`}    </div>
