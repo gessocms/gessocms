@@ -348,7 +348,7 @@ async fn effect_in(
             }
         }
         part::ALT => {
-            let used = usage::find(conn, usage::Target::Media(&one.subject)).await?;
+            let used = usage::shown(conn, &one.subject).await?;
             match used.live_sites().is_empty() {
                 true => (None, None),
                 false if !user.can(Permission::Publish) => (Some("publish"), None),

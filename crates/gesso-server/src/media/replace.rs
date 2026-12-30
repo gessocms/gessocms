@@ -92,8 +92,8 @@ pub(super) async fn replace(
 
     let mut tx = Asked::By(&user).begin(&state.pool).await?;
     state.switch.still_open()?;
-    super::handlers::check_theirs_in(&mut tx, &user, &source).await?;
-    let used = usage::find(&mut tx, usage::Target::Media(&id)).await?;
+    let used = usage::shown(&mut tx, &id).await?;
+    super::handlers::check_theirs_in(&mut tx, &user, &source, &used).await?;
     let mut candidates: Vec<String> = used
         .pages()
         .filter(|page| page.draft && !page.trashed)

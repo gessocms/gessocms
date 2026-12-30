@@ -29,6 +29,8 @@ const BESIDE: &[&str] = &[
     "editorial_notifications",
     "edits",
     "fact_fills",
+    "file_unread",
+    "file_uses",
     "live_items",
     "live_links",
     "live_log",
