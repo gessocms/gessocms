@@ -1,3 +1,4 @@
+import { csrfFromCookie } from '../api/csrf';
 import { isCatalog, isExtensionItem, type Catalog, type ExtensionItem } from './marketplace';
 import { t } from '../words';
 
@@ -36,20 +37,12 @@ function parseError(status: number, data: unknown): FieldError {
   return fieldError(status, t('pages.extensionsApi.that_didnt_work_try_again'), null);
 }
 
-function csrf(): string {
-  return /(?:^|;\s*)gesso_csrf=([^;]*)/.exec(document.cookie)?.[1] ?? '';
-}
-
-export function mutateHeaders(): HeadersInit {
-  return { 'content-type': 'application/json', 'x-csrf-token': csrf() };
-}
-
 async function send(path: string, init?: RequestInit): Promise<unknown> {
   const res = await fetch('/api/editor' + path, {
     ...init,
     headers: {
       'content-type': 'application/json',
-      'x-csrf-token': csrf(),
+      'x-csrf-token': csrfFromCookie(document.cookie),
       ...init?.headers,
     },
   });

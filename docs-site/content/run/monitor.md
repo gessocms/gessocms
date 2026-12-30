@@ -56,7 +56,7 @@ The status is 200 while Gesso can read its database, also when `ok` is false: lo
 
 `GET /healthz` returns `ok` with status 200. It is unauthenticated, not rate-limited, and includes no version or paths. Keep it that way.
 
-`GET /metrics` is Prometheus text exposition (`gesso_up`, `gesso_build_info`, `gesso_process_start_time_seconds`, `gesso_users`, `gesso_sessions`). It is **not** public. Access is a matching `GESSO_METRICS_TOKEN` (`Authorization: Bearer` or `X-Gesso-Metrics-Token`), a loopback TCP peer with no `X-Forwarded-For`, `Forwarded`, or `X-Real-IP` header, or the session of somebody who may change the settings. Editors receive 403. Distinct from `POST /metrics/{site}` (Web Vitals ingest). Reverse proxies on the same host make internet clients look like loopback, so those headers disable the loopback shortcut.
+`GET /metrics` is Prometheus text exposition (`gesso_up`, `gesso_build_info`, `gesso_process_start_time_seconds`, `gesso_users`, `gesso_sessions`). It is **not** public. Access is a matching `GESSO_METRICS_TOKEN` (`Authorization: Bearer` or `X-Gesso-Metrics-Token`), a loopback TCP peer with no `X-Forwarded-For`, `Forwarded`, or `X-Real-IP` header that asks for `localhost`, a loopback address or the host of `GESSO_ORIGIN`, or the session of somebody who may change the settings. Editors receive 403. Distinct from `POST /metrics/{site}` (Web Vitals ingest). Reverse proxies on the same host make internet clients look like loopback, so those headers disable the loopback shortcut.
 
 The image HEALTHCHECK runs `gesso --healthcheck`, which GETs `http://127.0.0.1:<port>/healthz` over loopback (distroless has no curl). Exit 0 only if the status is 200 and the body is `ok`.
 

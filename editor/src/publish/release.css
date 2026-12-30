@@ -4,7 +4,7 @@
 .dashboard .release section > p { margin: 8px 0 0; font-size: var(--text-body); }
 .release section > :is(label, .release-does) { margin-top: 12px; }
 .release section > label { display: grid; gap: 6px; max-width: 460px; font-size: var(--text-ui); }
-.release textarea { padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-control); color: inherit; background: var(--surface); font: inherit; resize: vertical; }
+.release textarea { padding: 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); color: inherit; background: var(--surface); font: inherit; resize: vertical; }
 .release small { color: var(--muted); font-size: var(--text-caption); }
 .release .rows li small, .release-pick small { margin-left: 8px; }
 .release section > small { display: block; margin-top: 6px; }

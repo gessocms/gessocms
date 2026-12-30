@@ -28,6 +28,14 @@ pub fn escape_attr_into(s: &str, out: &mut String) {
     }
 }
 
+/// `s` for HTML, as text or as a quoted attribute.
+#[must_use]
+pub fn escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    escape_attr_into(s, &mut out);
+    out
+}
+
 /// Escape text for XML (sitemaps and feeds). Characters that XML does not
 /// allow, not even escaped, are left out: one of them breaks the whole file.
 pub fn escape_xml_into(s: &str, out: &mut String) {
@@ -60,5 +68,6 @@ mod tests {
         let mut out = String::new();
         escape_attr_into(r#"x"y'z"#, &mut out);
         assert_eq!(out, "x&quot;y&#39;z");
+        assert_eq!(escape("<a b='&'>\""), "&lt;a b=&#39;&amp;&#39;&gt;&quot;");
     }
 }

@@ -3,6 +3,8 @@
 .look-panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-8); align-items: start; margin-top: var(--space-6); }
 .workspace .look h2 { margin: var(--space-6) 0 var(--space-2); font-size: var(--text-lead); }
 .appearance .look-hint { margin: 0 0 var(--space-3); color: var(--muted); font-size: var(--text-body); }
+/* Each of them can be seen: the column is narrower than the row. */
+.look .g-tabs > [role=tablist] { flex-wrap: wrap; row-gap: 0; }
 .look .g-tabs > [role=tabpanel] { padding-top: var(--space-4); }
 .look-group { margin-bottom: var(--space-6); }
 

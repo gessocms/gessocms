@@ -406,3 +406,44 @@ async fn the_calendar_shows_what_went_online_and_by_when_a_release_is_wanted() {
         .json();
     assert_eq!(later["online"], json!([]));
 }
+
+#[tokio::test]
+async fn pages_with_one_title_say_their_language_on_a_site_with_several() {
+    let app = App::new().await;
+    let owner = app.person("ann", "owner").await;
+    let writer = app.person("will", "contributor").await;
+    let more = json!({ "languages": ["pt-BR"], "pagesChangeLanguage": true });
+    let pages = [app.page("prices").await, app.page("pt-br/precos").await];
+    let name = async |title: &str| {
+        for page in &pages {
+            let body = json!({ "title": title });
+            let path = format!("/pages/{page}");
+            writer.patch(&path, body).await.expect(200);
+        }
+    };
+    let said = |rows: &Value| -> Vec<String> {
+        let rows = rows.as_array().unwrap().iter();
+        let mut said: Vec<_> = rows
+            .map(|row| format!("{} {}", row["title"], row["language"]))
+            .collect();
+        said.sort();
+        said
+    };
+    let home = async || writer.get("/sites/s/home").await.expect(200).json();
+    name("Maple").await;
+    assert_eq!(said(&home().await["drafts"]), [r#""Maple" null"#; 2]);
+
+    owner.patch("/sites/s", more).await.expect(200);
+    let both = [
+        r#""Maple" "English""#.to_owned(),
+        r#""Maple" "Português""#.to_owned(),
+    ];
+    assert_eq!(said(&home().await["drafts"]), both);
+    for page in &pages {
+        review(&writer, page, "submit", "").await;
+    }
+    let desk = owner.get("/sites/s/desk").await.json();
+    assert_eq!(said(&desk["waiting"]), both);
+    let found = owner.get("/sites/s/find?in=all&q=maple").await.expect(200);
+    assert_eq!(said(&found.json()["hits"]), both);
+}

@@ -514,6 +514,8 @@ struct Writer<'a> {
     named: RefCell<HashMap<String, Picture>>,
     kept: BTreeMap<String, (String, String)>,
     order: Vec<String>,
+    /// The id that the last block with this HTML got.
+    last: HashMap<String, String>,
     /// Write HTML where a `keep` would stand.
     open: bool,
 }
@@ -530,6 +532,7 @@ impl<'a> Writer<'a> {
             named: RefCell::default(),
             kept: BTreeMap::new(),
             order: Vec::new(),
+            last: HashMap::new(),
             open: false,
         }
     }
@@ -606,14 +609,36 @@ impl<'a> Writer<'a> {
         let mut html = String::new();
         write_stored(&copy, &mut html);
         let what = what_is(part);
-        let mut id = short(&html);
-        while self.kept.contains_key(&id) {
-            id = short(&format!("{id}{html}"));
-        }
+        let id = self.free_id(&html);
         let text = format!("{{{{keep {id}: {what}}}}}");
         self.kept.insert(id.clone(), (html, what));
         self.order.push(id);
         Some(text)
+    }
+
+    /// An id for a block that is not there yet. Each one of several blocks that
+    /// are the same follows from the one before it.
+    fn free_id(&mut self, html: &str) -> String {
+        /// More ids in a row are never taken by chance: they go in a circle.
+        const CIRCLE: usize = 32;
+        let next = |id: &str| short(&format!("{id}{html}"));
+        // All that lead to the last one are taken.
+        let first = self
+            .last
+            .get(html)
+            .map_or_else(|| short(html), |id| next(id));
+        let mut row = std::iter::successors(Some(first.clone()), |id| Some(next(id)));
+        let free = row
+            .by_ref()
+            .take(CIRCLE)
+            .find(|id| !self.kept.contains_key(id));
+        let id = free.unwrap_or_else(|| {
+            let mut numbered = (0_u64..).map(|n| short(&format!("{n} {first}{html}")));
+            let free = numbered.find(|id| !self.kept.contains_key(id));
+            free.unwrap_or(first)
+        });
+        self.last.insert(html.to_owned(), id.clone());
+        id
     }
 
     /// HTML that Markdown leaves alone: without an empty line, which would end
@@ -1416,6 +1441,10 @@ impl Reader<'_> {
 /// A picture as a tag goes around the names of the library.
 /// Refuse tags that rich text does not hold, and links without an address.
 fn only_known(raw: &str) -> Result<(), MarkdownError> {
+    // Tags do not overlap, so all links together are no longer than the text.
+    // Many that begin inside of each other are not links, and reading each to
+    // its end would take very long.
+    let mut left = raw.len().saturating_mul(4).max(4096);
     for (at, _) in raw.match_indices('<') {
         let tag = &raw[at + 1..];
         let name = tag.trim_start_matches('/');
@@ -1429,9 +1458,14 @@ fn only_known(raw: &str) -> Result<(), MarkdownError> {
             return Err(MarkdownError::Html(shown()));
         }
         let link = name.eq_ignore_ascii_case("a") && !tag.starts_with('/');
+        if !link {
+            continue;
+        }
         let one = &raw[at..raw[at..].find('>').map_or(raw.len(), |end| at + end + 1)];
+        let rest = left.checked_sub(one.len());
+        left = rest.ok_or_else(|| MarkdownError::Link(shown()))?;
         // With a word in it: a link without one is left out.
-        if link && !crate::sanitize_rich_text(&format!("{one}a")).contains(" href=") {
+        if !crate::sanitize_rich_text(&format!("{one}a")).contains(" href=") {
             return Err(MarkdownError::Link(shown()));
         }
     }

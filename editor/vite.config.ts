@@ -1,4 +1,4 @@
-import preact from '@preact/preset-vite';
+import prefresh from '@prefresh/vite';
 import { defineConfig, type Plugin } from 'vite';
 import { blockRegistry } from './plugins/blocks.ts';
 import { SCREENS } from './plugins/screens.ts';
@@ -156,6 +156,9 @@ function leaveRuntimeChunks(): Plugin {
   const runtime = new Set([...Object.keys(ENTRIES), 'answers'].map((name) => `./${name}.js`));
   return {
     name: 'leave-runtime-chunks',
+    // Before Vite looks for a file: a disk that ignores case finds Metadata.tsx for ./metadata.js,
+    // and then the editor is another one than the one that is built on Linux.
+    enforce: 'pre',
     resolveId(source) {
       const bare = source.replace(/[?#].*$/, '');
       if (runtime.has(bare)) return { id: source, external: true };
@@ -374,9 +377,10 @@ const names = language === 'en' ? undefined : readNames(files, WORDS, language);
 const base = language === 'en' ? '/editor/' : `/editor/${language}/`;
 
 export default defineConfig({
-  plugins: [wordCatalogue(files, WORDS, language), preact(), blockRegistry(names), styleGrammar(), sectionCatalogue(names), leaveRuntimeChunks(), refuseSourceFiles(), linkOwnStyles(), listFiles(base), canvasDocument()],
+  plugins: [wordCatalogue(files, WORDS, language), prefresh(), blockRegistry(names), styleGrammar(), sectionCatalogue(names), leaveRuntimeChunks(), refuseSourceFiles(), linkOwnStyles(), listFiles(base), canvasDocument()],
   // Embedded under /editor/ in the gesso binary (see crates/gesso-server/build.rs).
   base,
+  oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
   define: { 'import.meta.env.LANGUAGE': JSON.stringify(language) },
   // A style finds its fonts beside it, so it is the same file in every language.
   experimental: { renderBuiltUrl: (_, { hostType }) => (hostType === 'css' ? { relative: true } : undefined) },

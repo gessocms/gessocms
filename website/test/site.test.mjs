@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { serve } from '../scripts/serve.mjs';
+import { rules, serve } from '../scripts/serve.mjs';
 import { read as measured, table } from '../scripts/speed.mjs';
 import { home, LANGUAGES, SYSTEMS } from '../src/page.mjs';
 
@@ -24,7 +25,7 @@ before(() => {
 const all = (text, pattern) => [...text.matchAll(pattern)].map((match) => match[1]);
 /** The page as it is with other data. */
 const draw = (more = {}, speed = { place: null, systems: [] }) =>
-  home({ t: more.t, examples, site: { ...site, ...more }, speed, hash: (name) => name, wordmark: '', brush: '', picture: (name) => `<img alt="${name}">` });
+  home({ t: more.t, examples, site: { ...site, ...more }, speed, hash: (name) => name, style: '', wordmark: '', brush: '', picture: (name) => `<img alt="${name}">` });
 
 test('nothing is loaded from another host', () => {
   for (const html of pages) {
@@ -33,10 +34,30 @@ test('nothing is loaded from another host', () => {
     for (const address of loaded) assert.match(address, /^\//);
   }
   const rules = readFileSync(at('dist/_headers'), 'utf8');
-  assert.doesNotMatch(rules, /https?:/);
-  assert.match(rules, /default-src 'none'; script-src 'self'; style-src 'self'/);
-  // The policy would refuse both.
-  for (const html of pages) assert.doesNotMatch(html, /<style|\sstyle="|<script>|\son\w+="/);
+  // Cloudflare adds its count of visits to the pages that it sends. Nobody else gets in.
+  assert.deepEqual([...new Set(all(rules, /(https?:[^\s;]*)/g))], ['https://static.cloudflareinsights.com', 'https://cloudflareinsights.com']);
+  assert.match(rules, /default-src 'none'; script-src 'self' https:\/\/static\.cloudflareinsights\.com; style-src 'sha256-/);
+  assert.doesNotMatch(rules, /unsafe/);
+  // The policy would refuse all of these.
+  for (const html of pages) assert.doesNotMatch(html, /\sstyle="|<script>|\son\w+="/i);
+});
+
+/** Styles of a page that the policy for its address does not name. */
+const refused = (path, html) => {
+  const [policy] = rules(readFileSync(at('dist/_headers'), 'utf8')).filter((rule) => rule.path.test(path)).flatMap(({ headers }) => headers).filter(([name]) => name === 'Content-Security-Policy').slice(-1);
+  const styles = all(html, /<style>([^]*?)<\/style>/g);
+  assert.ok(styles.length > 0, path);
+  return styles.filter((text) => !policy[1].includes(`'sha256-${createHash('sha256').update(text).digest('base64')}'`));
+};
+
+test('a page brings its styles along, and the policy for its address names each of them', () => {
+  for (const html of pages) assert.doesNotMatch(html, /rel="stylesheet"/);
+  for (const [i, { path }] of LANGUAGES.entries()) {
+    assert.deepEqual(refused(path, pages[i * 2]), []);
+    assert.deepEqual(refused(`${path}nothing`, pages[i * 2 + 1]), []);
+  }
+  // A wrong address in an example gets the page of this website for that.
+  for (const { id } of examples) assert.deepEqual(refused(`/examples/${id}/nothing`, lost), []);
 });
 
 test('every file the page names is there', () => {
@@ -73,10 +94,18 @@ test('what does not exist yet is not named', () => {
   assert.match(later, /<a href="https:\/\/demo\.example\/" class="button plain">Try the demo/);
   assert.match(later, /curl -fsSL https:\/\/gessocms\.com\/install\.sh \| sh/);
   assert.match(later, />Install Gesso</);
-  // Said on the first screen, and only of a version that people can get.
-  assert.ok(later.indexOf('Version 0.1 is an early one') < later.indexOf('<figure'));
-  assert.doesNotMatch(now, /early one/);
   assert.doesNotMatch(later, /comes next|[Nn]o release|from source/);
+});
+
+test('the prices are the same in every language, and lead to somebody who answers', () => {
+  const numbers = (one) => JSON.stringify([one.plans, one.cloudMore]).match(/\d[\d.,]*/g).map((text) => text.replace(/\D/g, ''));
+  for (const t of LANGUAGES) {
+    const html = draw({ t }), part = html.slice(html.indexOf('id="pricing"'));
+    assert.deepEqual(numbers(t), numbers(LANGUAGES[0]), t.lang);
+    // Free first, with the way to install it. All others are written for.
+    assert.ok(part.indexOf('href="#install"') < part.indexOf(`href="mailto:${site.sales}?subject=Gesso%20Cloud:%20Site"`), t.lang);
+    assert.equal(part.split(`href="mailto:${site.sales}`).length - 1, t.plans.length, t.lang);
+  }
 });
 
 test('in both positions the page says how to connect an app, what the AI never gets, and what else it needs', () => {
@@ -91,13 +120,6 @@ test('in both positions the page says how to connect an app, what the AI never g
 test('an installer on this website is the file that it serves', () => {
   if (site.install) assert.equal(site.install, `${site.url}/install.sh`);
   assert.match(readFileSync(at('../install.sh'), 'utf8'), /there is no release yet\. Build from source/);
-});
-
-test('what was only tried with stand-ins and examples says so, until it was tried for real', () => {
-  const now = draw({ appsTried: false, movesTried: false });
-  assert.match(now, /not with Claude or ChatGPT themselves/);
-  assert.match(now, /example sites that we wrote ourselves/);
-  assert.doesNotMatch(draw({ appsTried: true, movesTried: true }), /Not tried yet|example sites/);
 });
 
 test('the installer puts gesso where the second command looks for it', () => {
@@ -115,7 +137,8 @@ test('every example is a finished site from a starter, whose links and files are
     for (const file of own) {
       const html = readFileSync(at(`dist/examples/${id}/${file}`), 'utf8');
       // The policy of the website holds for them too, and nobody can send a form that nobody reads.
-      assert.doesNotMatch(html, /<style|\sstyle="|<script|\son\w+="|<form[^>]*\saction=/, file);
+      assert.deepEqual(refused(`/examples/${id}/${file}`, html), [], file);
+      assert.doesNotMatch(html, /rel="stylesheet"|\sstyle="|<script|\son\w+="|<form[^>]*\saction=/i, file);
       for (const button of all(html, /(<button\b[^>]*type="submit"[^>]*>)/g)) assert.match(button, /disabled/, file);
       assert.match(html, /<p class="gesso-example">An example made with Gesso[^]*<a href="\/#examples">/, file);
       const named = [...all(html, /\s(?:href|src|action)="([^"]*)"/g), ...all(html, /\ssrcset="([^"]*)"/g).flatMap((list) => list.split(', ').map((one) => one.split(' ')[0]))];
@@ -144,6 +167,8 @@ test('every language says everything, and leads to the others', () => {
         assert.ok(html.includes(`<a href="${other.path}" lang="${other.lang}" hreflang="${other.lang}"`), `${t.lang} to ${other.lang}`);
       }
     }
+    // One list beside the links and one in the menu of a phone. More languages make it longer, and not the bar.
+    assert.equal(draw({ t }).split('<details class="languages">').length, 3, t.lang);
     assert.doesNotMatch(draw({ t }, table(every())), /undefined|NaN/, t.lang);
     // The words of another language in a translation were forgotten there.
     if (t !== LANGUAGES[0]) assert.ok(!Object.entries(t).some(([key, value]) => typeof value === 'string' && value.length > 24 && value === LANGUAGES[0][key]), t.lang);
@@ -286,7 +311,7 @@ test('it is served with its headers, and a wrong address gets the page for that'
     const start = await fetch(`${base}/`);
     assert.equal(start.status, 200);
     assert.match(start.headers.get('content-security-policy'), /default-src 'none'/);
-    assert.match((await fetch(`${base}/${/href="\/(assets\/style[^"]+)"/.exec(page)[1]}`)).headers.get('cache-control'), /immutable/);
+    assert.match((await fetch(`${base}/${/src="\/(assets\/page[^"]+)"/.exec(page)[1]}`)).headers.get('cache-control'), /immutable/);
     // The installer of this version, as a text that a browser shows.
     const installer = await fetch(`${base}/install.sh`);
     assert.match(installer.headers.get('content-type'), /^text\/plain/);
@@ -295,7 +320,11 @@ test('it is served with its headers, and a wrong address gets the page for that'
     assert.equal(wrong.status, 404);
     assert.match(await wrong.text(), /There is nothing here/);
     assert.match(await (await fetch(`${base}/es/nada/aqui`)).text(), /Aquí no hay nada/);
-    assert.equal((await fetch(`${base}/examples/blog/`)).headers.get('x-robots-tag'), 'noindex');
+    // Its own policy takes the place of the first one: with both, the browser would refuse its styles.
+    const example = (await fetch(`${base}/examples/blog/`)).headers;
+    assert.equal(example.get('content-security-policy').split('default-src').length, 2);
+    assert.notEqual(example.get('content-security-policy'), start.headers.get('content-security-policy'));
+    assert.equal(example.get('x-robots-tag'), null);
     assert.equal((await fetch(`${base}/_headers`)).status, 404);
     // Addresses that are none. `fetch` would repair the second one.
     assert.equal((await fetch(`${base}/%`)).status, 404);

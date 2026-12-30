@@ -377,6 +377,31 @@ pub async fn names_in(
     Ok(spoken.map(|spoken| all.into_iter().map(|one| name(&spoken, one)).collect()))
 }
 
+/// [`names_in`] for lists that have no address of what they name: by id, and
+/// empty on a site with one language.
+pub async fn names_of(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    ids: impl Iterator<Item = &str>,
+) -> Result<HashMap<String, String>, DbError> {
+    let Some(spoken) = Spoken::load_in(conn, site_id).await? else {
+        return Ok(HashMap::new());
+    };
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT id, slug FROM pages WHERE id IN (SELECT value FROM json_each(?1))
+         UNION ALL
+         SELECT id, slug FROM items WHERE id IN (SELECT value FROM json_each(?1))",
+    )
+    .bind(serde_json::to_string(&ids.collect::<Vec<_>>())?)
+    .fetch_all(conn)
+    .await?;
+    let name = |id: &str, slug: &str| spoken.site.name(spoken.of(id, slug));
+    Ok(rows
+        .into_iter()
+        .map(|(id, slug)| (id.clone(), name(&id, &slug)))
+        .collect())
+}
+
 /// Where a page, a design or a shared part would be, for its language: designs
 /// and parts have no address, and get the folder of theirs in front.
 pub async fn place_of(

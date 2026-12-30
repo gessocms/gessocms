@@ -1,4 +1,8 @@
 {
+  "BuildInspector.broke": [
+    "This part stopped working. Your page is as you left it.",
+    "Esta parte dejó de funcionar. Tu página está como la dejaste."
+  ],
   "BuildInspector.couldnt_load_your_pages": [
     "Couldn’t load your pages.",
     "No se pudieron cargar tus páginas."

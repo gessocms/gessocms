@@ -94,11 +94,6 @@ export async function endSession(): Promise<void> {
   if (!res.ok && res.status !== 401) throw new Error(String(res.status));
 }
 
-/** `begin` is the name (and invite token). */
-export async function register(kind: 'setup' | 'invite', begin: object): Promise<void> {
-  await completeRegistration(await call(`/${kind}/begin`, begin), kind, begin);
-}
-
 export async function completeRegistration(options: unknown, kind: 'setup' | 'invite' | 'keys', begin?: object) {
   const publicKey = creationOptions(options);
   const c = await navigator.credentials.create({ publicKey });

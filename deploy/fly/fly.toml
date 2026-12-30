@@ -1,4 +1,4 @@
-# UNTESTED: nobody has deployed this yet. See ../README.md
+# Written from the documentation of Fly.io. See ../README.md
 #
 # From this folder, with a name of your own instead of "my-gesso" in all places:
 #   fly apps create my-gesso
