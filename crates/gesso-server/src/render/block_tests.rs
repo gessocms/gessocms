@@ -143,7 +143,7 @@ async fn a_film_and_an_icon_are_shown_as_published() {
         assert!(live.contains(html), "{html}\n{live}");
     }
     assert!(live.contains(&format!(
-        "<video class=\"gesso-video\" src=\"{film}\" poster=\"{still}\""
+        "<video class=\"gesso-video\" src=\"{film}\" poster=\"{still}\" loading=\"lazy\""
     )));
     assert!(
         live.contains("<a class=\"gesso-icon\" href=\"tel:+15550100\" aria-label=\"Telephone\">")
@@ -152,6 +152,42 @@ async fn a_film_and_an_icon_are_shown_as_published() {
     assert_eq!(drawn.get(elsewhere.as_str()), None);
     assert!(!live.contains("films.example"));
     for file in [film, still] {
+        let file = desk.app.state.public_dir.join(file.trim_start_matches('/'));
+        assert!(file.is_file(), "{}", file.display());
+    }
+}
+
+/// The canvas and the page show the same size of it. The file itself stays in the
+/// site: a page from before, in the cache of a browser, still asks for it.
+#[tokio::test]
+async fn a_large_picture_before_a_film_is_shown_in_a_size_for_pages() {
+    let desk = Desk::new().await;
+    let sent = desk
+        .owner
+        .send_file("/media", "shop.mp4", &samples::video(), &[])
+        .await;
+    let film = sent.expect(201).json()["src"].as_str().unwrap().to_owned();
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbImage::from_pixel(2000, 1000, image::Rgb([90, 40, 20]))
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    let sent = desk
+        .owner
+        .send_file("/media", "shop.png", &png.into_inner(), &[])
+        .await;
+    let still = sent.expect(201).json()["src"].as_str().unwrap().to_owned();
+    let video = desk
+        .place("video", json!({ "src": film, "poster": still }))
+        .await;
+    desk.publish().await;
+
+    let (live, drawn) = (desk.live(), desk.drawn().await);
+    assert!(live.contains(drawn[&video].as_str().unwrap()), "{live}");
+    let (_, poster) = live.split_once(" poster=\"").unwrap();
+    let (poster, _) = poster.split_once('"').unwrap();
+    let name = still.strip_suffix(".png").unwrap();
+    assert!(poster.starts_with(&format!("{name}-1600.")), "{poster}");
+    for file in [poster, &still] {
         let file = desk.app.state.public_dir.join(file.trim_start_matches('/'));
         assert!(file.is_file(), "{}", file.display());
     }

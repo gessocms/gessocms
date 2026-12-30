@@ -10,6 +10,13 @@ not part of this file.
 
 ## [Unreleased]
 
+### Changed
+
+- The picture before a film (**Video** block) is sent in a size for pages, up to
+  1600 pixels wide, and no longer as the file that was uploaded. A photo of 4000
+  pixels took 9 to 20 times fewer bytes in our test. Pages with such a film change
+  once at the update.
+
 ## [0.1.0] - 2026-12-29
 
 The first release, and an early one. Nobody from outside has tested its security
