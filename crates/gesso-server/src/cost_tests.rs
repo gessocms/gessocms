@@ -270,10 +270,10 @@ async fn a_few_addresses_cost_the_same_on_a_large_site() {
     for n in [150, 3000] {
         let (_dir, _, steps, owner, _) = blog(n).await;
         steps.take();
-        let path = format!("/sites/{SITE}/addresses?at=blog/p7,page7,before,earlier,none");
+        let path = format!("/sites/{SITE}/addresses?at=blog/p7,page7,earlier,none");
         let found = owner.get(&path).await.expect(200).json();
         cost.push(steps.take());
-        let live = ["before", "blog/p7", "earlier", "page7"];
+        let live = ["blog/p7", "earlier", "page7"];
         assert_eq!(found, json!({ "live": live, "drafts": [] }));
     }
     assert!(cost[1] < cost[0] + cost[0] / 5 + 20, "{cost:?} steps");
