@@ -14,6 +14,9 @@ use gesso_core::roles::Permission;
 use gesso_db::DbError;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use tokio::sync::oneshot;
 
 pub fn public_router() -> Router<AppState> {
     Router::new().route(
@@ -165,14 +168,150 @@ async fn record(
     if !valid_id {
         return Err(ApiError::bad_request("invalid view").into());
     }
-    let slug = slug.filter(|_| column == "viewed");
-    let path = slug.as_deref().map(first_page);
+    let seen = Seen {
+        site,
+        view,
+        day: today(),
+        slug: slug.filter(|_| column == "viewed"),
+        column,
+        value,
+    };
+    if !store(&state, seen).await? {
+        return Err(ApiError::not_found().into());
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// One measurement as it is stored.
+struct Seen {
+    site: String,
+    view: String,
+    day: i64,
+    slug: Option<String>,
+    /// `viewed`, `lcp`, `inp` or `cls`.
+    column: &'static str,
+    value: f64,
+}
+
+/// Whether the site counts its visits, once the measurement is on the drive.
+type Stored = Result<bool, ApiError>;
+
+/// Measurements that wait for a turn to write. Each turn ends with a wait for
+/// the drive, and a visit sends four measurements. With a turn for each, a few
+/// dozen visitors kept everybody waiting who saves.
+///
+/// Whoever finds this empty takes a turn for all that are here by then. So there
+/// is somebody on the way as long as anything is in it.
+#[derive(Default)]
+pub(crate) struct Waiting(Mutex<Vec<(Seen, oneshot::Sender<Stored>)>>);
+
+/// As many are stored in one turn. It takes a few milliseconds.
+const TOGETHER: usize = 200;
+
+impl Waiting {
+    fn all(&self) -> MutexGuard<'_, Vec<(Seen, oneshot::Sender<Stored>)>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// The one on the way, until nothing is left. If it is stopped before that,
+/// those who wait hear it, and the next one starts anew.
+struct Carrier(Option<Arc<Waiting>>);
+
+impl Carrier {
+    /// The next ones to store, or `None` once everything is taken. Then whoever
+    /// comes next goes for a turn.
+    fn some(&mut self) -> Option<Vec<(Seen, oneshot::Sender<Stored>)>> {
+        let waiting = self.0.as_ref()?;
+        let mut all = waiting.all();
+        let some = all.len().min(TOGETHER);
+        let some = all.drain(..some).collect();
+        let done = all.is_empty();
+        drop(all);
+        if done {
+            self.0 = None;
+        }
+        Some(some)
+    }
+}
+
+impl Drop for Carrier {
+    fn drop(&mut self) {
+        if let Some(waiting) = &self.0 {
+            waiting.all().clear();
+        }
+    }
+}
+
+async fn store(state: &AppState, seen: Seen) -> Stored {
+    let (tell, told) = oneshot::channel();
+    let first = {
+        let mut all = state.views.all();
+        all.push((seen, tell));
+        all.len() == 1
+    };
+    if first {
+        // Beside the request, which may be cut off while others count on it.
+        let (pool, carrier) = (state.pool.clone(), Carrier(Some(Arc::clone(&state.views))));
+        tokio::spawn(async move { carry(&pool, carrier).await });
+    }
+    told.await.unwrap_or_else(|_| Err(DbError::Busy.into()))
+}
+
+async fn carry(pool: &sqlx::SqlitePool, mut carrier: Carrier) {
+    while carrier.0.is_some() {
+        // Those who come while it waits go along.
+        let turn = gesso_db::begin_immediate(pool).await;
+        let Some(some) = carrier.some() else { return };
+        let (seen, tell): (Vec<_>, Vec<_>) = some.into_iter().unzip();
+        let stored = match turn {
+            Ok(tx) => write(tx, &seen).await,
+            Err(e) => Err(e),
+        };
+        match stored {
+            Ok(known) => {
+                for (tell, known) in tell.into_iter().zip(known) {
+                    let _ = tell.send(Ok(known));
+                }
+            }
+            // Nothing of it is stored, so all hear the same.
+            Err(e) => {
+                let e = ApiError::from(e);
+                for tell in tell {
+                    let _ = tell.send(Err(e));
+                }
+            }
+        }
+    }
+}
+
+/// For each of them whether its site counts visits. They are on the drive then.
+async fn write(mut tx: gesso_db::Tx, all: &[Seen]) -> Result<Vec<bool>, DbError> {
+    let mut known = Vec::with_capacity(all.len());
+    for seen in all {
+        known.push(put(&mut tx, seen).await?);
+    }
+    let mut cleared = HashSet::new();
+    for (seen, known) in all.iter().zip(&known) {
+        if *known && seen.column == "viewed" && cleared.insert(&seen.site) {
+            sqlx::query("DELETE FROM page_measurements WHERE site_id=? AND day<?")
+                .bind(&seen.site)
+                .bind(seen.day - 89)
+                .execute(&mut *tx)
+                .await?;
+        }
+    }
+    tx.commit().await?;
+    Ok(known)
+}
+
+async fn put(conn: &mut sqlx::SqliteConnection, seen: &Seen) -> Result<bool, DbError> {
+    let path = seen.slug.as_deref().map(first_page);
     let places = path.map(gesso_core::languages::places).unwrap_or_default();
-    let places = serde_json::to_string(&places).map_err(gesso_db::DbError::from)?;
+    let vital = |column| (seen.column == column).then_some(seen.value);
     // Vitals can arrive before the page view. Merge in either order.
     // CROSS JOIN is the order in which SQLite looks: from the address to its item.
     // Left to itself it goes through every published item, while others wait to write.
-    let day = today();
     let changed = sqlx::query(
         "INSERT INTO page_measurements(site_id,view_id,day,viewed,lcp,inp,cls,page_id,item_id)
       SELECT m.site_id,?,?,?,?,?,?,p.id,
@@ -189,31 +328,19 @@ async fn record(
         viewed=max(viewed,excluded.viewed), lcp=coalesce(excluded.lcp,lcp),
         inp=coalesce(excluded.inp,inp), cls=coalesce(excluded.cls,cls)",
     )
-    .bind(view)
-    .bind(day)
-    .bind(column == "viewed")
-    .bind((column == "lcp").then_some(value))
-    .bind((column == "inp").then_some(value))
-    .bind((column == "cls").then_some(value))
-    .bind(places)
+    .bind(&seen.view)
+    .bind(seen.day)
+    .bind(seen.column == "viewed")
+    .bind(vital("lcp"))
+    .bind(vital("inp"))
+    .bind(vital("cls"))
+    .bind(serde_json::to_string(&places)?)
     .bind(path)
-    .bind(&site)
-    .execute(&mut *gesso_db::turn(&state.pool).await?)
-    .await
-    .map_err(DbError::from)?
+    .bind(&seen.site)
+    .execute(conn)
+    .await?
     .rows_affected();
-    if changed == 0 {
-        return Err(ApiError::not_found().into());
-    }
-    if column == "viewed" {
-        sqlx::query("DELETE FROM page_measurements WHERE site_id=? AND day<?")
-            .bind(site)
-            .bind(day - 89)
-            .execute(&mut *gesso_db::turn(&state.pool).await?)
-            .await
-            .map_err(DbError::from)?;
-    }
-    Ok(StatusCode::NO_CONTENT)
+    Ok(changed > 0)
 }
 
 /// The page whose list goes on at `path`: `blog` for `blog/page/2`.
@@ -340,6 +467,7 @@ async fn percentile(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testkit::{App, Steps, SITE};
     use axum::{body::Body, http::Request};
     use tower::ServiceExt;
     #[tokio::test]
@@ -455,6 +583,178 @@ mod tests {
                 .unwrap();
             let status_of = app.clone().oneshot(sent).await.unwrap().status();
             assert_eq!(status_of, status, "{origin}");
+        }
+    }
+
+    /// A visitor's measurement on its way, and how it ended.
+    type Sent = tokio::task::JoinHandle<u16>;
+
+    /// Send these beside each other, and wait until `waiting` stand in line.
+    async fn send_all(app: &App, all: Vec<(String, Value)>, waiting: usize) -> Vec<Sent> {
+        let mut sent = Vec::new();
+        for (site, body) in all {
+            let request = Request::post(format!("/metrics/{site}"))
+                .header(header::ORIGIN, "http://localhost:4848")
+                .header(header::HOST, "localhost:4848")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap();
+            // Past the limit for one address, which is not what this is about.
+            let (state, before) = (app.state.clone(), app.state.views.all().len());
+            sent.push(tokio::spawn(async move {
+                let app = public_router().with_state(state);
+                app.oneshot(request).await.unwrap().status().as_u16()
+            }));
+            while waiting > 0 && app.state.views.all().len() == before {
+                tokio::task::yield_now().await;
+            }
+        }
+        assert_eq!(app.state.views.all().len(), waiting);
+        sent
+    }
+
+    fn one(view: usize, metric: &str, value: f64) -> (String, Value) {
+        let view = format!("12345678-1234-1234-1234-{view:012}");
+        let slug = (metric == "view").then_some("prices");
+        let body = json!({ "view": view, "metric": metric, "value": value, "slug": slug });
+        (SITE.into(), body)
+    }
+
+    async fn counting(dir: &std::path::Path) -> (App, Steps) {
+        let (app, steps) = App::counted(dir).await;
+        sqlx::query("INSERT INTO metric_sites VALUES (?)")
+            .bind(SITE)
+            .execute(&app.pool)
+            .await
+            .unwrap();
+        (app, steps)
+    }
+
+    async fn rows(app: &App) -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM page_measurements")
+            .fetch_one(&app.pool)
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn what_waits_together_is_stored_in_one_turn() {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, steps) = counting(dir.path()).await;
+        let mut all = Vec::new();
+        for view in 0..10 {
+            let vitals = [
+                one(view, "LCP", 900.5),
+                one(view, "CLS", 0.1),
+                one(view, "INP", 40.),
+            ];
+            all.extend(vitals);
+            // The view itself comes last for some, and first for others.
+            let at = if view % 2 == 0 {
+                all.len()
+            } else {
+                all.len() - 3
+            };
+            all.insert(at, one(view, "view", 1.));
+        }
+        // Somebody whose site does not count is told so, among the others.
+        all.insert(7, ("other".into(), one(99, "view", 1.).1));
+        let turn = gesso_db::turn(&app.pool).await.unwrap();
+        let sent = send_all(&app, all, 41).await;
+        steps.visits();
+        drop(turn);
+        for (i, sent) in sent.into_iter().enumerate() {
+            assert_eq!(sent.await.unwrap(), if i == 7 { 404 } else { 204 }, "{i}");
+        }
+        assert_eq!(steps.visits(), 1, "turns to write");
+        let whole: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM page_measurements WHERE viewed=1 AND lcp=900.5 AND cls=0.1 AND inp=40",
+        )
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+        assert_eq!((whole, rows(&app).await), (10, 10));
+    }
+
+    #[tokio::test]
+    async fn more_than_fit_into_one_turn_are_all_stored() {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, steps) = counting(dir.path()).await;
+        let many = 2 * TOGETHER + 1;
+        let turn = gesso_db::turn(&app.pool).await.unwrap();
+        let all = (0..many).map(|view| one(view, "view", 1.)).collect();
+        let sent = send_all(&app, all, many).await;
+        steps.visits();
+        drop(turn);
+        for sent in sent {
+            assert_eq!(sent.await.unwrap(), 204);
+        }
+        assert_eq!(steps.visits(), 3, "turns to write");
+        assert_eq!(rows(&app).await, many as i64);
+    }
+
+    #[tokio::test]
+    async fn one_visitor_who_leaves_takes_nobody_along() {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, _) = counting(dir.path()).await;
+        let turn = gesso_db::turn(&app.pool).await.unwrap();
+        let all = (0..5).map(|view| one(view, "view", 1.)).collect();
+        let mut sent = send_all(&app, all, 5).await;
+        // The first one goes for the turn of all.
+        let first = sent.remove(0);
+        first.abort();
+        assert!(first.await.unwrap_err().is_cancelled());
+        drop(turn);
+        for sent in sent {
+            assert_eq!(sent.await.unwrap(), 204);
+        }
+        assert!(rows(&app).await >= 4);
+        let sent = send_all(&app, vec![one(9, "view", 1.)], 0).await;
+        for sent in sent {
+            assert_eq!(sent.await.unwrap(), 204);
+        }
+    }
+
+    #[tokio::test]
+    async fn nobody_hears_that_it_is_stored_when_it_is_not() {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, _) = counting(dir.path()).await;
+        let last = gesso_db::begin_immediate(&app.pool).await.unwrap();
+        let all = (0..5).map(|view| one(view, "view", 1.)).collect();
+        let sent = send_all(&app, all, 5).await;
+        // A backup is being put back, so nothing may be written.
+        let shut = gesso_db::Shut::after(last).await.unwrap();
+        for sent in sent {
+            assert_eq!(sent.await.unwrap(), 503);
+        }
+        assert_eq!(rows(&app).await, 0);
+        drop(shut);
+        for sent in send_all(&app, vec![one(1, "view", 1.)], 0).await {
+            assert_eq!(sent.await.unwrap(), 204);
+        }
+        assert_eq!(rows(&app).await, 1);
+    }
+
+    #[tokio::test]
+    async fn a_view_clears_the_days_that_are_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, _) = counting(dir.path()).await;
+        for (view, ago) in [("last", 89), ("over", 90), ("long", 400)] {
+            sqlx::query(
+                "INSERT INTO page_measurements(site_id,view_id,day,viewed) VALUES (?,?,?,1)",
+            )
+            .bind(SITE)
+            .bind(view)
+            .bind(today() - ago)
+            .execute(&app.pool)
+            .await
+            .unwrap();
+        }
+        for (metric, left) in [("LCP", 4), ("view", 2)] {
+            for sent in send_all(&app, vec![one(1, metric, 1.)], 0).await {
+                assert_eq!(sent.await.unwrap(), 204);
+            }
+            assert_eq!(rows(&app).await, left, "{metric}");
         }
     }
 
