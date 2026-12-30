@@ -176,7 +176,7 @@ async fn what_was_due_is_online_before_the_look() {
 /// when it looked at the folder is put right all the same.
 #[tokio::test]
 async fn what_a_look_found_is_not_lost_with_a_newer_publish() {
-    for why in ["design", "by hand"] {
+    for why in ["design", "by hand", "capitals"] {
         let off = Off::new().await;
         let live = off.blog.env.live();
         // A publish was cut off, and a page that it put online is offline since.
@@ -184,13 +184,21 @@ async fn what_a_look_found_is_not_lost_with_a_newer_publish() {
         fs::create_dir(live.join("left-over")).unwrap();
         fs::write(live.join("left-over/index.html"), "should be gone").unwrap();
         match why {
-            "design" => {
+            // A build makes them exactly as the last one did.
+            "by hand" => (0..14).for_each(|n| off.change_by_hand(n)),
+            _ => {
                 let site = off.blog.env.f.site_id.clone();
                 let renamed = "UPDATE sites SET name = 'Another' WHERE id = ?";
                 off.blog.env.sql(renamed, &site).await;
             }
-            // A build makes them exactly as the last one did.
-            _ => (0..14).for_each(|n| off.change_by_hand(n)),
+        }
+        if why == "capitals" {
+            // Some disks take it for the file of the new post, which must not go
+            // with it.
+            fs::create_dir(live.join("blog/Newcomer")).unwrap();
+            fs::write(live.join("blog/Newcomer/index.html"), "should be gone").unwrap();
+            let data = json!({ "title": "Newcomer" });
+            off.blog.add(&off.blog.posts, "newcomer", data).await;
         }
         let state = off.server();
         let gate = hold(&state);
