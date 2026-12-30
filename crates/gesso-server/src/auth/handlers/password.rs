@@ -45,20 +45,25 @@ async fn derive(state: &AppState, who: &Caller, password: String) -> Res<String>
 
 /// Always verify against Argon2id so unknown usernames take the same work as known ones.
 async fn verify_secret(permit: Place, password: String, stored: Option<String>) -> Res<bool> {
-    let present = stored.is_some();
     let secret = Zeroizing::new(password);
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
         let argon = Argon2::default();
-        let hash = match stored.as_deref() {
-            Some(hash) => hash,
-            None => dummy_hash(),
-        };
-        let parsed = PasswordHash::new(hash).map_err(internal)?;
-        Ok(present && argon.verify_password(secret.as_bytes(), &parsed).is_ok())
+        opens(stored.as_deref(), |hash| {
+            argon.verify_password(secret.as_bytes(), hash).is_ok()
+        })
     })
     .await
     .map_err(internal)?
+}
+
+/// Whether `fits` says so about the stored hash. Without one it is asked about
+/// a hash that nobody has, and the answer does not count.
+fn opens(stored: Option<&str>, fits: impl FnOnce(&PasswordHash<'_>) -> bool) -> Res<bool> {
+    let hash = PasswordHash::new(stored.unwrap_or_else(|| dummy_hash())).map_err(internal)?;
+    // First the work: `&&` would leave it out for an unknown name.
+    let right = fits(&hash);
+    Ok(right && stored.is_some())
 }
 
 /// Ask the person who is signed in for the password again. Guesses are
@@ -684,7 +689,32 @@ pub(super) async fn invite_accept(
 
 #[cfg(test)]
 mod tests {
-    use super::validate_password;
+    use super::{dummy_hash, opens, validate_password, Argon2, PasswordHash, PasswordVerifier};
+
+    /// The same work for a name that nobody has, told by what is worked on.
+    #[test]
+    fn a_name_that_nobody_has_takes_a_hash_as_well() {
+        let asked = |stored: Option<&str>, right: bool| {
+            let mut seen = Vec::new();
+            let opened = opens(stored, |hash| {
+                seen.push(hash.to_string());
+                right
+            });
+            (opened.ok().unwrap(), seen)
+        };
+        let nobody = vec![dummy_hash().to_owned()];
+        assert_eq!(asked(None, false), (false, nobody.clone()));
+        // Not even the right word for that hash lets anybody in.
+        assert_eq!(asked(None, true), (false, nobody.clone()));
+        fn fits(hash: &PasswordHash<'_>) -> bool {
+            let word = b"gesso-dummy-never-used";
+            Argon2::default().verify_password(word, hash).is_ok()
+        }
+        assert!(!opens(None, fits).ok().unwrap());
+        assert!(opens(Some(dummy_hash()), fits).ok().unwrap());
+        assert_eq!(asked(Some(dummy_hash()), false), (false, nobody.clone()));
+        assert_eq!(asked(Some(dummy_hash()), true), (true, nobody));
+    }
 
     #[test]
     fn a_password_has_fifteen_characters_or_more() {

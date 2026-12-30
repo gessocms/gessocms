@@ -78,4 +78,3 @@ From then on, **Open** leads straight into the editor of the client.
 - A client has one identity provider. If they already use Google or Microsoft for their own people, they cannot use the agency as well. Then leave one sign-in off: **Open** leads to their sign-in page.
 - The client reaches the agency over https. If one of them is on a private network, start both with [`--allow-local-sso`](@/run/settings.md).
 - When the agency cannot be reached, nobody signs in with it. An owner at the client should keep a password or a passkey.
-- Tried between two installations on one computer. It has not been tried between two real servers yet.
