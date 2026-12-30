@@ -158,7 +158,7 @@ async fn steps(site: &Site, job: Job) -> usize {
 
 #[tokio::test]
 async fn what_runs_for_each_item_does_not_look_at_all_of_them() {
-    let jobs: [(&str, Job); 25] = [
+    let jobs: [(&str, Job); 27] = [
         ("create an item", |conn, site| {
             Box::pin(async move {
                 let item = Item {
@@ -338,6 +338,21 @@ async fn what_runs_for_each_item_does_not_look_at_all_of_them() {
         ("when the next delivery is due", |conn, _| {
             Box::pin(async move {
                 assert!(webhooks::next_due(conn, &[]).await?.is_some());
+                Ok(())
+            })
+        }),
+        ("find the next delivery", |conn, _| {
+            Box::pin(async move {
+                let due = webhooks::oldest_due(conn, &[], 9000).await?;
+                assert_eq!(due.as_deref(), Some("d1"));
+                Ok(())
+            })
+        }),
+        ("find none beside a webhook that sends", |conn, _| {
+            Box::pin(async move {
+                let busy = ["hook".to_owned()];
+                assert_eq!(webhooks::oldest_due(&mut *conn, &busy, 9000).await?, None);
+                assert_eq!(webhooks::next_due(conn, &busy).await?, None);
                 Ok(())
             })
         }),
