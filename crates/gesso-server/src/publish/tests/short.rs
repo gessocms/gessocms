@@ -12,7 +12,7 @@ use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{ConnectOptions, Connection};
 use std::sync::mpsc;
 
-fn put(key: &str, value: Value) -> impl FnOnce(&mut Item) {
+pub(super) fn put(key: &str, value: Value) -> impl FnOnce(&mut Item) {
     let key = key.to_owned();
     move |item| drop(item.data.insert(key, value))
 }
@@ -28,7 +28,7 @@ fn heading(collection: &str) -> Value {
 
 /// A blog with lists of every kind that the short way knows: over pages, the
 /// newest and the oldest, by title, those next to a post, and those of a person.
-async fn blog(posts: usize) -> Blog {
+pub(super) async fn blog(posts: usize) -> Blog {
     let mut blog = Blog::new(posts).await;
     let site = blog.env.f.site_id.clone();
     blog.env
@@ -100,7 +100,7 @@ async fn date(blog: &Blog, id: &str, day: i64) {
         .unwrap();
 }
 
-async fn unpublish(blog: &Blog, id: &str) {
+pub(super) async fn unpublish(blog: &Blog, id: &str) {
     let mut conn = blog.env.pool.acquire().await.unwrap();
     published::unpublish_in(&mut conn, &Target::item(id))
         .await

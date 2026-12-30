@@ -75,7 +75,7 @@ pub(crate) use ends::SetEnd;
 pub(crate) use jobs::last_build;
 pub use jobs::Rebuild;
 pub(crate) use jobs::{owe, owe_if, Owed};
-pub(crate) use managed::{forget, is_ready, start};
+pub(crate) use managed::{forget, prepare, start};
 pub(crate) use media::count_deleted;
 pub use origin::parse_public_url;
 pub(crate) use origin::{
@@ -84,7 +84,6 @@ pub(crate) use origin::{
 pub(crate) use redirects::{all_follow, may_lead_away, redirect, redirects_of, Old, MAX_ALIASES};
 #[cfg(test)]
 pub(crate) use schedule::fire_due;
-pub(crate) use schedule::make_up;
 pub(crate) use schedule::plan_in;
 pub(crate) use seen::{Along, Cleared, Shown};
 pub(crate) use site::Instead;

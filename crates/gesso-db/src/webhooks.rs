@@ -501,18 +501,31 @@ pub async fn claim(
     lease: i64,
 ) -> Result<Option<Delivery>, DbError> {
     // Most polls find nothing. Look first, so they do not take the write lock.
-    let next: Option<String> = sqlx::query_scalar(
-        "SELECT d.id FROM webhook_deliveries d JOIN webhooks w ON w.id = d.webhook_id
-         WHERE d.status = 'pending' AND d.next_attempt_at <= ? AND w.enabled = 1
-           AND d.webhook_id NOT IN (SELECT value FROM json_each(?))
+    let Some(id) = oldest_due(pool, busy, now).await? else {
+        return Ok(None);
+    };
+    claim_one(pool, &id, now, lease).await
+}
+
+/// The delivery that [`claim`] takes. It looks at the first one of each webhook:
+/// thousands can wait for one that is busy or paused.
+pub(crate) async fn oldest_due(
+    db: impl SqliteExecutor<'_>,
+    busy: &[String],
+    now: i64,
+) -> Result<Option<String>, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT d.id FROM webhooks w CROSS JOIN webhook_deliveries d ON d.rowid =
+             (SELECT o.rowid FROM webhook_deliveries o
+              WHERE o.webhook_id = w.id AND o.status = 'pending' AND o.next_attempt_at <= ?
+              ORDER BY o.next_attempt_at, o.created_at, o.rowid LIMIT 1)
+         WHERE w.enabled = 1 AND w.id NOT IN (SELECT value FROM json_each(?))
          ORDER BY d.next_attempt_at, d.created_at, d.rowid LIMIT 1",
     )
     .bind(now)
     .bind(serde_json::to_string(busy)?)
-    .fetch_optional(pool)
-    .await?;
-    let Some(id) = next else { return Ok(None) };
-    claim_one(pool, &id, now, lease).await
+    .fetch_optional(db)
+    .await?)
 }
 
 /// When the next delivery is due that [`claim`] would take.
@@ -521,13 +534,13 @@ pub async fn next_due(
     busy: &[String],
 ) -> Result<Option<i64>, DbError> {
     Ok(sqlx::query_scalar(
-        "SELECT d.next_attempt_at FROM webhook_deliveries d JOIN webhooks w ON w.id = d.webhook_id
-         WHERE d.status = 'pending' AND w.enabled = 1
-           AND d.webhook_id NOT IN (SELECT value FROM json_each(?))
-         ORDER BY d.next_attempt_at LIMIT 1",
+        "SELECT min((SELECT min(d.next_attempt_at) FROM webhook_deliveries d
+                     WHERE d.webhook_id = w.id AND d.status = 'pending'))
+         FROM webhooks w
+         WHERE w.enabled = 1 AND w.id NOT IN (SELECT value FROM json_each(?))",
     )
     .bind(serde_json::to_string(busy)?)
-    .fetch_optional(db)
+    .fetch_one(db)
     .await?)
 }
 
@@ -810,6 +823,71 @@ mod tests {
             .await
             .unwrap();
         assert!(claim(&pool, &[], 500, 60).await.unwrap().is_none());
+    }
+
+    /// It once went through all that wait, in the order of time.
+    #[tokio::test]
+    async fn deliveries_leave_in_the_order_they_always_did() {
+        let pool = crate::test_pool().await;
+        for id in ["a", "b", "c", "paused", "empty"] {
+            hook(&pool, id).await;
+        }
+        sqlx::raw_sql(
+            "UPDATE webhooks SET enabled = 0 WHERE id = 'paused';
+             WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 240)
+             INSERT INTO webhook_deliveries
+                 (id, webhook_id, event, payload, status, attempts, created_at, next_attempt_at)
+             SELECT 'd' || i, substr('a  b  c  paused', 1 + 3 * (i * 7 % 4), iif(i * 7 % 4 = 3, 6, 1)),
+                 'e', '{}', iif(i % 9 = 0, 'failed', 'pending'), 0, i * 31 % 5, i * 53 % 17 FROM n",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let (mut sent, mut late) = (0, 0);
+        for round in 0.. {
+            let busy: &[&str] = [&[][..], &["a"], &["b", "c"], &["a", "b", "c"]][round % 4];
+            let busy: Vec<String> = busy.iter().map(|&id| id.to_owned()).collect();
+            let now = if round < 200 { 8 } else { 20 };
+            let named = serde_json::to_string(&busy).unwrap();
+            let from = "FROM webhook_deliveries d JOIN webhooks w ON w.id = d.webhook_id
+                 WHERE d.status = 'pending' AND w.enabled = 1
+                   AND d.webhook_id NOT IN (SELECT value FROM json_each(?))";
+            let before: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                "SELECT d.id {from} AND d.next_attempt_at <= ?
+                 ORDER BY d.next_attempt_at, d.created_at, d.rowid LIMIT 1"
+            )))
+            .bind(&named)
+            .bind(now)
+            .fetch_optional(&pool)
+            .await
+            .unwrap();
+            let due: Option<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                "SELECT d.next_attempt_at {from} ORDER BY d.next_attempt_at LIMIT 1"
+            )))
+            .bind(&named)
+            .fetch_optional(&pool)
+            .await
+            .unwrap();
+            assert_eq!(next_due(&pool, &busy).await.unwrap(), due, "{round}");
+            let taken = claim(&pool, &busy, now, 60).await.unwrap();
+            assert_eq!(taken.as_ref().map(|one| &one.id), before.as_ref());
+            late += usize::from(taken.is_none() && due.is_some());
+            if let Some(taken) = taken {
+                sent += 1;
+                // Some are put off, and come again among the others.
+                let end = match sent % 3 {
+                    0 if taken.attempts < 3 => Outcome::Retry(now + 5),
+                    _ => Outcome::Delivered,
+                };
+                finish(&pool, &taken, end, None, None).await.unwrap();
+            } else if busy.is_empty() && round > 200 {
+                break;
+            }
+        }
+        assert!(
+            sent > 150 && late > 0,
+            "{sent} sent, {late} times too early"
+        );
     }
 
     /// Somebody deletes the response while the redelivery waits for its turn.

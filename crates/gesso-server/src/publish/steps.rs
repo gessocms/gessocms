@@ -48,8 +48,11 @@ const LISTS_FIRST: usize = 64;
 pub(super) struct Steps {
     /// Nobody touched the folder since this program wrote it.
     pub trusted: bool,
+    /// Try a small publish first, although nobody looked at the folder since the
+    /// program started. If it comes to nothing, every file is looked at.
+    pub early: bool,
     /// Where the build before this one stopped for it.
-    pub resume: Option<Cache>,
+    pub resume: Option<Left>,
     /// Told when the first step is online and there is a second one.
     pub online: Option<Box<dyn FnOnce(PublishReport) + Send>>,
     /// Whether somebody waits for another change.
@@ -76,8 +79,20 @@ pub(super) struct Build<'a> {
 /// How a build ended.
 pub(super) struct Done {
     pub report: PublishReport,
+    /// Only a few pages were looked at, see [`super::short`].
+    pub small: bool,
     /// It stopped for a newer request, and the next build goes on from here.
-    pub left: Option<Cache>,
+    pub left: Option<Left>,
+}
+
+/// What a build knew that stopped for a newer request.
+#[derive(Default)]
+pub(super) struct Left {
+    pub cache: Cache,
+    /// What it found in the folder and has not put right yet.
+    pub survey: Survey,
+    /// See [`Now::over`].
+    pub over: HashMap<String, String>,
 }
 
 /// The folder that new files are written to first. Removed when dropped.
@@ -164,9 +179,15 @@ enum Later {
 }
 
 impl Build<'_> {
-    pub(super) fn run(&self, mut cache: Cache, steps: Steps) -> Result<Done, PublishError> {
+    /// `left` is from the build before this one, or only the cache of the folder.
+    pub(super) fn run(&self, left: Left, steps: Steps) -> Result<Done, PublishError> {
+        let Left {
+            mut cache,
+            survey: found,
+            over,
+        } = left;
         let survey = match self.swap || steps.trusted {
-            true => Survey::default(),
+            true => found,
             false => out_dir::survey(self.root, &cache.files())?,
         };
         let known = parallel(&self.sources, |source| self.known(source, &cache, &survey));
@@ -187,7 +208,11 @@ impl Build<'_> {
                         cache.note(path);
                     }
                     let report = report(cache.pages.len(), 0, false, files);
-                    return Ok(Done { report, left: None });
+                    return Ok(Done {
+                        report,
+                        small: false,
+                        left: None,
+                    });
                 }
             }
         }
@@ -207,7 +232,7 @@ impl Build<'_> {
                 said: Said::new(self.root),
                 rendered: 0,
                 touched: false,
-                over: HashMap::new(),
+                over,
             },
             dirty,
             steps,
@@ -313,7 +338,12 @@ impl Build<'_> {
                 let report = report(cache.pages.len(), now.rendered, true, Vec::new());
                 return Ok(Done {
                     report,
-                    left: Some(cache),
+                    small: false,
+                    left: Some(Left {
+                        cache,
+                        survey: std::mem::take(&mut now.survey),
+                        over: std::mem::take(&mut now.over),
+                    }),
                 });
             }
             let first = part.iter().filter_map(|work| match work {
@@ -811,6 +841,7 @@ impl Build<'_> {
         out_dir::end(self.root)?;
         Ok(Done {
             report: report(now.cache.pages.len(), now.rendered, changed, files),
+            small: false,
             left: None,
         })
     }

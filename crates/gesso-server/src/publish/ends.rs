@@ -353,17 +353,22 @@ async fn tell(
     .await
 }
 
-/// Take everything off the site whose day has come. One that cannot be handled
-/// must not hold up the rest.
+/// Take everything off the site whose day has come, with one rebuild for all of
+/// it. One that cannot be handled must not hold up the rest.
 pub(super) async fn fire_due(state: &AppState, now: i64) -> Result<(), DbError> {
+    let all = owe_if(state, false);
     let mut outcome = Ok(());
     for target in ends::due(&state.pool, now).await? {
         match fire(state, now, &target).await {
-            Ok(Some(owed)) => drop(owed.pay().await),
+            Ok(Some(owed)) => {
+                all.note();
+                owed.waive();
+            }
             Ok(None) => {}
             Err(err) => outcome = Err(err),
         }
     }
+    all.pay().await;
     outcome
 }
 
