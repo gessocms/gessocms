@@ -12,7 +12,8 @@
 //! 2. Unpack and check the whole archive in a private folder next to the live
 //!    files, open the database inside it, and end every sign-in it holds.
 //!    Nothing live is touched yet.
-//! 3. Write a journal that names every move, and flush it.
+//! 3. Flush all of it to the drive at once. Then write a journal that names
+//!    every move, and flush that.
 //! 4. Move the old files aside and the new ones in. Each move is one rename.
 //! 5. Remove the journal.
 //!
@@ -23,6 +24,7 @@
 use super::{unpack_problem, BackupError, Room, DB_NAME, MANIFEST_NAME, MEDIA_PREFIX};
 use crate::config::{Config, Secret};
 use crate::datadir::{self, LockError};
+use crate::publish::{out_dir, PublishError};
 use crate::secretbox::KEY_FILE;
 use crate::startup::plain;
 use serde::{Deserialize, Serialize};
@@ -101,6 +103,10 @@ pub struct Media {
 /// Asked once, after the archive is known to be good and before anything
 /// live is touched. `true` goes ahead.
 type Confirm<'a> = &'a mut dyn FnMut(&Restored) -> Result<bool, BackupError>;
+
+/// Puts these files and folders on the drive, where all of them share the disk
+/// of the first folder. It is [`flush_all`], or what a test has in its place.
+type Flush<'a> = &'a dyn Fn(&Path, &[PathBuf]) -> io::Result<()>;
 
 /// `gesso restore`: check, confirm, install, and say what happened.
 pub async fn run_cli(config: &Config, args: RestoreArgs) -> Result<(), Box<dyn std::error::Error>> {
@@ -288,7 +294,7 @@ async fn locked(
     })?;
     finish_interrupted(dest)?;
     let staged = stage(dest, archive, kind, None).await?;
-    let done = put(dest, shown, database, staged, confirm).await?;
+    let done = put(dest, shown, database, staged, confirm, &flush_all).await?;
     Ok(done.map(|(done, _)| done))
 }
 
@@ -303,6 +309,9 @@ pub(crate) struct Staged {
     /// Pictures and files that belong to it and are missing or damaged, by
     /// their path in the library.
     pub lost: Vec<String>,
+    /// Its pictures and files are on the drive already. Nothing changes them
+    /// once they are unpacked.
+    media_flushed: bool,
     cleanup: Cleanup,
 }
 
@@ -367,6 +376,7 @@ async fn stage(
         created_at,
         media,
         lost,
+        media_flushed: false,
         cleanup,
     })
 }
@@ -390,13 +400,13 @@ pub(crate) async fn arrive(config: &Config, archive: &Path) -> Result<Staged, Ba
             "this is a copy of a database, not a backup. Choose the .tar.gz file",
         ));
     }
-    stage(
-        &super::resolve_dest(&config.data_dir)?,
-        archive,
-        Kind::Archive,
-        config.host.storage_limit(),
-    )
-    .await
+    let dest = super::resolve_dest(&config.data_dir)?;
+    let limit = config.host.storage_limit();
+    let mut staged = stage(&dest, archive, Kind::Archive, limit).await?;
+    // Now, while the site still answers: [`install`] runs after it has stopped.
+    sync_tree(&dest, &staged.dir, true, &flush_all)?;
+    staged.media_flushed = true;
+    Ok(staged)
 }
 
 /// What was put in place, and how to take it back.
@@ -503,7 +513,8 @@ pub(crate) async fn install(config: &Config, staged: Staged) -> Result<Installed
         .file()
         .ok_or_else(|| message("restore needs a SQLite file (not an in-memory database)"))?;
     let mut always = |_: &Restored| Ok(true);
-    let done = put(&dest, &config.data_dir, &database, staged, &mut always).await?;
+    let shown = &config.data_dir;
+    let done = put(&dest, shown, &database, staged, &mut always, &flush_all).await?;
     let (_, journal) = done.ok_or_else(|| message("nothing was restored"))?;
     Ok(Installed { dest, journal })
 }
@@ -514,12 +525,14 @@ async fn put(
     database: &Path,
     staged: Staged,
     confirm: Confirm<'_>,
+    flush: Flush<'_>,
 ) -> Result<Option<(Restored, Journal)>, BackupError> {
     let Staged {
         dir: incoming,
         created_at,
         media,
         lost,
+        media_flushed,
         mut cleanup,
     } = staged;
     if database.is_file() && gesso_db::open::in_use(database).await {
@@ -553,7 +566,8 @@ async fn put(
         }
     }
 
-    sync_tree(&incoming)?;
+    // From the journal on, the next start relies on every one of these files.
+    sync_tree(dest, &incoming, !media_flushed, flush)?;
     write_journal(dest, &journal)?;
     let mut moved = Vec::new();
     if let Err(e) = carry_out(dest, &journal, &mut moved, &mut || Ok(())) {
@@ -625,6 +639,7 @@ fn plan(
         let staged = super::child_temp(&folder, INCOMING)?;
         cleanup.0.push(staged.clone());
         copy_synced(&incoming.join(DB_NAME), &staged).map_err(|e| unpack_problem(e.into()))?;
+        datadir::sync_dir(&folder)?;
         fs::remove_file(incoming.join(DB_NAME))?;
         (
             staged,
@@ -878,15 +893,52 @@ fn measure(dir: &Path) -> Result<Media, BackupError> {
     Ok(media)
 }
 
-/// Files were flushed as they were unpacked; flush the folders that name them.
-fn sync_tree(dir: &Path) -> io::Result<()> {
+/// Flush everything in `incoming`, and the name it has in `dest`, in one go: a
+/// flush for each file is what used to make a large library take minutes.
+/// Without `media`, its pictures and files are left out.
+fn sync_tree(
+    dest: &Path,
+    incoming: &Path,
+    media: bool,
+    flush: Flush<'_>,
+) -> Result<(), BackupError> {
+    let mut all = Vec::new();
+    let skip = (!media).then(|| incoming.join(MEDIA_PREFIX));
+    list_tree(incoming, skip.as_deref(), &mut all)?;
+    // Windows cannot open folders for this and does not need it.
+    if cfg!(unix) {
+        all.push(dest.to_path_buf());
+    }
+    flush(incoming, &all).map_err(|e| match e.kind() {
+        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => unpack_problem(e.into()),
+        _ => message(format!(
+            "the unpacked backup could not be written to the disk: {}. Nothing was changed",
+            plain(&e)
+        )),
+    })
+}
+
+fn list_tree(dir: &Path, skip: Option<&Path>, all: &mut Vec<PathBuf>) -> io::Result<()> {
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
-        if entry.file_type()?.is_dir() {
-            sync_tree(&entry.path())?;
+        let path = entry.path();
+        if !entry.file_type()?.is_dir() {
+            all.push(path);
+        } else if skip != Some(path.as_path()) {
+            list_tree(&path, skip, all)?;
         }
     }
-    datadir::sync_dir(dir)
+    if cfg!(unix) {
+        all.push(dir.to_path_buf());
+    }
+    Ok(())
+}
+
+fn flush_all(folder: &Path, all: &[PathBuf]) -> io::Result<()> {
+    out_dir::sync(folder, all).map_err(|e| match e {
+        PublishError::Io(e) => e,
+        e => io::Error::other(e),
+    })
 }
 
 #[cfg(test)]

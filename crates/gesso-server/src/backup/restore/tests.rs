@@ -604,3 +604,121 @@ async fn a_way_back_that_is_cut_short_is_finished_at_the_next_start() {
         }
     }
 }
+
+/// Every file and folder below `dir`, and `dir` itself.
+fn tree(dir: &Path) -> Vec<PathBuf> {
+    let mut all = vec![dir.to_path_buf()];
+    for entry in fs::read_dir(dir).unwrap() {
+        let entry = entry.unwrap();
+        match entry.file_type().unwrap().is_dir() {
+            true => all.extend(tree(&entry.path())),
+            false => all.push(entry.path()),
+        }
+    }
+    all
+}
+
+/// [`put`] with `flush` in place of the one that reaches the drive.
+async fn put_with(cfg: &Config, staged: Staged, flush: Flush<'_>) -> Result<(), BackupError> {
+    let dest = cfg.data_dir.canonicalize().unwrap();
+    let database = cfg.database().file().unwrap();
+    let mut yes = |_: &Restored| Ok(true);
+    let done = put(&dest, &cfg.data_dir, &database, staged, &mut yes, flush).await?;
+    assert!(done.is_some());
+    Ok(())
+}
+
+/// If the power fails, the journal must never name a file that is not on the drive.
+#[tokio::test]
+async fn everything_is_flushed_once_before_the_journal_and_the_first_move() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (cfg, _) = edited_site(tmp.path()).await;
+    let dest = cfg.data_dir.canonicalize().unwrap();
+    // More files than are flushed one by one on Linux, in folders within folders.
+    let source = tmp.path().join("large");
+    seed(&source).await;
+    for i in 0..100 {
+        let folder = source.join(format!("media/{:02x}/sizes", i % 7));
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join(format!("{i}.jpg")), [i; 3000]).unwrap();
+    }
+    fs::write(source.join(KEY_FILE), "k".repeat(64)).unwrap();
+    let source = Config {
+        secret: None,
+        ..cfg_for(&source)
+    };
+    let archive = tmp.path().join("large.tar.gz");
+    write_backup(&source, &archive, true, true).await.unwrap();
+
+    let staged = stage(&dest, &archive, Kind::Archive, None).await.unwrap();
+    let flushes = std::cell::Cell::new(0);
+    let flush = |folder: &Path, all: &[PathBuf]| {
+        flushes.set(flushes.get() + 1);
+        assert!(!dest.join(JOURNAL).exists());
+        assert!(previous(&dest).is_empty());
+        assert_eq!(
+            fs::read(dest.join("media/ab/original.bin")).unwrap(),
+            b"replaced"
+        );
+        let mut wanted = tree(folder);
+        wanted.push(dest.clone());
+        // Windows has no flush for folders.
+        wanted.retain(|path| cfg!(unix) || path.is_file());
+        let mut given = all.to_vec();
+        given.sort();
+        wanted.sort();
+        assert_eq!(given, wanted);
+        assert!(given.iter().filter(|path| path.is_file()).count() > 100);
+        flush_all(folder, all)
+    };
+    put_with(&cfg, staged, &flush).await.unwrap();
+    assert_eq!(flushes.get(), 1);
+    assert_eq!(marker(&dest).await.as_deref(), Some("keep-me"));
+    assert_eq!(
+        fs::read(dest.join("media/06/sizes/97.jpg")).unwrap(),
+        [97; 3000]
+    );
+    assert!(leftover_gesso(&dest).is_empty());
+}
+
+#[tokio::test]
+async fn a_flush_that_fails_stops_the_restore_and_nothing_was_changed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (cfg, archive) = edited_site(tmp.path()).await;
+    let dest = cfg.data_dir.canonicalize().unwrap();
+    for (kind, says) in [
+        (io::ErrorKind::StorageFull, "not enough disk space"),
+        (io::ErrorKind::QuotaExceeded, "not enough disk space"),
+        (io::ErrorKind::Other, "could not be written to the disk"),
+    ] {
+        let staged = stage(&dest, &archive, Kind::Archive, None).await.unwrap();
+        let fail = |_: &Path, _: &[PathBuf]| Err(kind.into());
+        let error = put_with(&cfg, staged, &fail).await.unwrap_err();
+        let said = error.to_string();
+        assert!(said.contains(says), "{said}");
+        assert!(said.contains("Nothing was changed"), "{said}");
+        assert_unchanged(&dest).await;
+    }
+    // The real one says so too when a file of it is not there.
+    flush_all(&dest, &[dest.join("gone")]).unwrap_err();
+}
+
+/// What a server unpacks is flushed before it stops. Then only what was changed
+/// since is left to do, and the site is away for a shorter time.
+#[tokio::test]
+async fn a_server_flushes_the_pictures_before_it_stops() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (cfg, archive) = edited_site(tmp.path()).await;
+    let dest = cfg.data_dir.canonicalize().unwrap();
+    let staged = arrive(&cfg, &archive).await.unwrap();
+    fs::write(staged.key(), "k".repeat(64)).unwrap();
+    let flush = |folder: &Path, all: &[PathBuf]| {
+        assert!(!dest.join(JOURNAL).exists());
+        let mut files: Vec<_> = all.iter().filter(|path| path.is_file()).collect();
+        files.sort();
+        assert_eq!(files, [&folder.join(DB_NAME), &folder.join(KEY_FILE)]);
+        flush_all(folder, all)
+    };
+    put_with(&cfg, staged, &flush).await.unwrap();
+    assert_restored(&dest).await;
+}

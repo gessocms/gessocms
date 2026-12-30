@@ -10,6 +10,13 @@ not part of this file.
 
 ## [Unreleased]
 
+### Changed
+
+- A backup with a large library is put in place and checked much faster:
+  `gesso restore`, **Settings → Backups** and moving a site to a new server write
+  everything to the drive in one go instead of file by file. Nothing of the
+  old site is touched before that is done, as until now.
+
 ## [0.1.0] - 2026-12-29
 
 The first release, and an early one. Nobody from outside has tested its security

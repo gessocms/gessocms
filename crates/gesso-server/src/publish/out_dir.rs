@@ -26,6 +26,7 @@
 //!   the last complete one wrote ([`survey`]).
 
 use super::PublishError;
+use crate::datadir;
 use gesso_db::live_log::Seen;
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -556,12 +557,12 @@ pub(crate) fn sync(staging: &Path, written: &[PathBuf]) -> Result<(), PublishErr
             Err(e) => return Err(std::io::Error::from(e).into()),
         }
     }
-    for done in super::parallel(written, |path| flush(&fs::File::open(path)?)) {
+    for done in super::parallel(written, |path| flush(&datadir::open_to_sync(path)?)) {
         done?;
     }
     // On macOS `fsync` only reaches the drive's cache; this last full flush
     // makes everything handed over above durable too.
-    fs::File::open(staging)?.sync_all()?;
+    datadir::sync_dir(staging)?;
     Ok(())
 }
 
