@@ -508,6 +508,16 @@ fn many_blocks_that_are_the_same_each_have_an_id() {
 }
 
 #[test]
+fn a_link_inside_a_link_is_no_link() {
+    let link = |text: &str| from_markdown(text, "", Form::Text, &find);
+    let many = format!("<p>{}", "<a href=x ".repeat(2000));
+    assert!(matches!(link(&many), Err(MarkdownError::Link(_))));
+    // As many that end are fine.
+    let many = "<a href=\"/x\">y</a> ".repeat(2000);
+    assert_eq!(link(&many).unwrap().matches("href=").count(), 2000);
+}
+
+#[test]
 fn for_other_programs_nothing_is_a_keep() {
     let film = format!(
         "<p>Before</p><figure><video src=\"/media/{ID}.mp4\"></video><figcaption>A film</figcaption></figure>\

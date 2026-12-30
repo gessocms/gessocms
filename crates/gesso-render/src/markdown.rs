@@ -1441,6 +1441,10 @@ impl Reader<'_> {
 /// A picture as a tag goes around the names of the library.
 /// Refuse tags that rich text does not hold, and links without an address.
 fn only_known(raw: &str) -> Result<(), MarkdownError> {
+    // Tags do not overlap, so all links together are no longer than the text.
+    // Many that begin inside of each other are not links, and reading each to
+    // its end would take very long.
+    let mut left = raw.len().saturating_mul(4).max(4096);
     for (at, _) in raw.match_indices('<') {
         let tag = &raw[at + 1..];
         let name = tag.trim_start_matches('/');
@@ -1454,9 +1458,14 @@ fn only_known(raw: &str) -> Result<(), MarkdownError> {
             return Err(MarkdownError::Html(shown()));
         }
         let link = name.eq_ignore_ascii_case("a") && !tag.starts_with('/');
+        if !link {
+            continue;
+        }
         let one = &raw[at..raw[at..].find('>').map_or(raw.len(), |end| at + end + 1)];
+        let rest = left.checked_sub(one.len());
+        left = rest.ok_or_else(|| MarkdownError::Link(shown()))?;
         // With a word in it: a link without one is left out.
-        if link && !crate::sanitize_rich_text(&format!("{one}a")).contains(" href=") {
+        if !crate::sanitize_rich_text(&format!("{one}a")).contains(" href=") {
             return Err(MarkdownError::Link(shown()));
         }
     }
