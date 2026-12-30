@@ -68,6 +68,26 @@ it('offers to publish the pages that wait for nothing else', async () => {
   await vi.waitFor(() => expect(host.textContent).toContain('Publish these 2 pages'));
 });
 
+it('has a field for a mail address that the example has not got', async () => {
+  const own = [{ what: 'phone', text: '0555 0100', now: '0221 555 0142' }];
+  const mail = { what: 'mail', text: 'Your mail address' };
+  known = { own, facts: [], asks: [mail] };
+  await show();
+  await vi.waitFor(() => expect(host.querySelectorAll('input')).toHaveLength(2));
+  expect(host.textContent).toContain('Pages that say “Your mail address” get it');
+  const field = host.querySelectorAll('input')[1];
+  await act(() => {
+    field.value = 'rosa@flowers.test';
+    field.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  });
+  known = { own: [...own, { ...mail, now: 'rosa@flowers.test' }], facts: [], asks: [] };
+  await act(async () => host.querySelector('form')!.requestSubmit());
+  // No draft has to have changed.
+  await vi.waitFor(() => expect(host.querySelector('[role=status]')?.textContent).toBe('Saved for your pages and for every section you add.'));
+  expect(sent).toEqual([{ facts: [{ what: 'mail', was: 'Your mail address', now: 'rosa@flowers.test' }] }]);
+  expect([...host.querySelectorAll('input')].map(({ value }) => value)).toEqual(['0221 555 0142', 'rosa@flowers.test']);
+});
+
 it('is not there on a site without such details', async () => {
   known = { own: [], facts: [] };
   await show();

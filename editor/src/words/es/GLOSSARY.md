@@ -5,7 +5,8 @@ One thing has one name, as in English. `checks/words.test.mjs` refuses the words
 Tone: short, friendly sentences, as somebody at the next desk would say them. "Tú", never "usted" and never
 "el usuario". Words that are understood in Spain and in America alike. No exclamation marks. "No se pudo …" for
 what failed, "Inténtalo de nuevo." for what to do. Where a name of unknown gender is filled in, the sentence does
-without an article: "Nuevo: {one}", "… ({noun})". Quotation marks are “ ”.
+without an article: "Crear {one}", "… ({noun})". A button says what it does, "Crear {one}", and a change says
+what happened, "Nuevo: {what}". Quotation marks are “ ”.
 
 Not read by a native speaker yet. Whoever has read all of it sets `read: true` in `src/words/languages.ts`.
 
