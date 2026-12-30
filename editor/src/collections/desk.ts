@@ -19,6 +19,7 @@ import { isRecord } from '../state/guards';
 import { edited, NEW } from '../state/standing';
 import type { Standing } from '../state/types';
 import { collectionsChanged, getCollection, getItem } from './api';
+import { known as listed } from './collectionList';
 import type { MediaItem } from '../media/api';
 import { same, startValues, type Choice, type Collection, type Content, type Data, type ItemDoc, type Value } from './model';
 import { begins, type Begins } from './own';
@@ -441,6 +442,12 @@ export async function openFresh(collection: Collection, id: string): Promise<Ope
   return item;
 }
 
+/** While the editor opens, the menu asks for all collections, so one request does for both. Later somebody may have changed one. */
+async function collectionOf(id: string): Promise<Collection> {
+  const all = performance.now() < 5000 && (await listed?.list.catch(() => {}));
+  return (all && all.find((one) => one.id === id)) || getCollection(id);
+}
+
 /** Load an item for editing, after sending what an earlier tab left on this device. */
 export async function openItem(id: string): Promise<OpenItem> {
   const known = open.get(id);
@@ -452,13 +459,14 @@ export async function openItem(id: string): Promise<OpenItem> {
   const journal = await adopt(id);
   if (journal?.fresh) {
     // The address of an item can come before the item: the tab went away while it was being made.
-    const item = resume(await getCollection(journal.collection), journal, blank(await getCollection(journal.collection), id));
+    const collection = await getCollection(journal.collection);
+    const item = resume(collection, journal, blank(collection, id));
     await settled(item);
     if (!item.fresh) await item.reload();
     return item;
   }
   const doc = await getItem(id);
-  const collection = await getCollection(doc.collection_id);
+  const collection = await collectionOf(doc.collection_id);
   if (!journal) return open.get(id) ?? new OpenItem(collection, doc, {});
   const item = resume(collection, journal, doc);
   await settled(item);
@@ -478,6 +486,8 @@ export async function sweepItems(): Promise<void> {
       const collection = await getCollection(journal.collection);
       const item = resume(collection, journal, journal.fresh ? blank(collection, id) : await getItem(id));
       await settled(item);
+      // Whoever shows a list reads it again, so only when something was sent.
+      collectionsChanged();
       if (item.queue.idle && !item.watched) open.delete(id);
     } catch {
       // It stays on this device. Its queue tries again, or asks when the item is opened.
@@ -485,7 +495,6 @@ export async function sweepItems(): Promise<void> {
   }
   sweeping = false;
   open.forEach((item) => item.tell());
-  collectionsChanged();
 }
 
 /** Other items whose edits need a decision. */
