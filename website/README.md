@@ -1,6 +1,6 @@
 # website
 
-The website at [gessocms.com](https://gessocms.com): one page of plain HTML and CSS, in English, Portuguese (`/pt-br/`) and Spanish (`/es/`). The files here load nothing from another host. Cloudflare adds one script to the pages that it sends, which counts visits without cookies (**Web Analytics**). The only script of our own (`src/page.ts`) moves the brush, copies the commands, closes the menu on a phone and lets the keyboard scroll what is too wide.
+The website at [gessocms.com](https://gessocms.com): one page of plain HTML and CSS, in English, Portuguese (`/pt-br/`) and Spanish (`/es/`). The files here load nothing from another host. Cloudflare adds one script to the pages that it sends, which counts visits without cookies (**Web Analytics**). The script of every page (`src/page.ts`) moves the brush, copies the commands, closes the menu on a phone and lets the keyboard scroll what is too wide. A page that needs one of its own names it as `script`, as `src/pages/playground.mjs` does with `src/playground.ts`, and only that page loads it.
 
 | | |
 | --- | --- |
@@ -9,6 +9,7 @@ The website at [gessocms.com](https://gessocms.com): one page of plain HTML and 
 | `src/style.css`, `src/page.ts` | The look, and the script. The brush is the one of the sign-in page (`editor/src/auth/brush.ts`). |
 | `data/site.json` | Addresses, and what exists already. |
 | `data/speed.json` | What the speed tables show. `scripts/speed.mjs` writes it. |
+| `data/showcase.json` | Websites that people sent in for `/showcase`. |
 | `examples/` | Finished sites, published by Gesso from its own starters. `scripts/examples.mjs` makes them from the list in `data/examples.json`. |
 | `pictures/` | Photographs of the app (`scripts/pictures.mjs`) and of the examples (`scripts/examples.mjs`). |
 | `public/` | Copied as it is: the font, and the headers for Cloudflare. |
@@ -43,6 +44,16 @@ The page does not name what does not exist yet. `data/site.json` turns it on:
 ## The prices
 
 The section **Pricing** begins with the free program and goes on with what we run for people. Its numbers stand in `plans` and `cloudMore` of each language; a test compares them. The buttons write to `sales` in `data/site.json`.
+
+## A website for the showcase
+
+`/showcase` shows the examples, and before them the websites in `data/showcase.json`. While that list is empty the page does not mention them. People send theirs with the form **A website made with Gesso** (`.github/ISSUE_TEMPLATE/website.yml`). Look at the website first, then add:
+
+```json
+{ "id": "corner-bakery", "title": "Corner Bakery", "url": "https://bakery.example/", "about": { "en": "…", "pt-BR": "…", "es": "…" } }
+```
+
+It needs two pictures of its start page as a phone shows it, in the size of those of the examples: `pictures/site-corner-bakery.webp` (780 by 910) and `pictures/site-corner-bakery-small.webp` (390 by 455).
 
 ## New pictures
 

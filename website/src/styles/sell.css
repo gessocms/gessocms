@@ -1,0 +1,47 @@
+/* Only for pricing, agencies, franchise, enterprise and showcase. */
+
+/* Six plans beside each other. The names of the rows stay where they are while the plans are moved sideways. */
+.wide-table table { min-width: 66rem; }
+.wide-table th[scope='row'] { width: 15%; }
+.wide-table thead th:not(:first-child) { color: var(--ink); font-size: 1.0625rem; font-weight: 600; }
+.wide-table tbody :is(th, td) { font-size: 1rem; }
+/* All rows weigh the same here. */
+.wide-table tbody tr:first-child th, #client tbody tr:first-child th { font-weight: 400; }
+#client table { min-width: 40rem; }
+#client :is(thead th, td) { width: 17%; }
+
+/* Fewer cards than on the start page: two beside each other, or one alone. */
+.plans.two > li:nth-child(n) { grid-column: span 3; }
+.plans.one > li:nth-child(n) { grid-column: 1 / -1; }
+
+/* The examples with more room than on the start page */
+.shown { margin: 0; padding: 0; list-style: none; }
+.shown > li { display: grid; grid-template-columns: minmax(0, 460px) minmax(0, 1fr); gap: 28px clamp(28px, 6vw, 88px); align-items: center; padding-block: clamp(28px, 4vw, 52px); border-top: 1px solid var(--line); }
+.shown > li:first-child { border-top-color: var(--ink); }
+.shown img { width: 100%; height: auto; border: 1px solid var(--edge); border-radius: 14px; }
+.shown a:hover img { border-color: var(--ink); }
+.kind { margin-bottom: 8px; font-size: 0.9375rem; color: var(--muted); }
+.shown h3 { font-size: clamp(1.5rem, 1rem + 1.4vw, 2rem); line-height: 1.15; letter-spacing: -.03em; }
+.shown h3 + p { margin: 14px 0 24px; max-width: 34rem; font-size: 1.1875rem; color: var(--muted); }
+.shown .rows > div, .shown .rows > div:first-child { grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); padding: 12px 0; border-top-color: var(--line); }
+.shown .rows dt { font-size: 1rem; }
+.shown .rows dd { font-size: 1rem; }
+.shown .more { margin-top: 10px; }
+
+@media (max-width: 53.75em) {
+  .shown > li { grid-template-columns: minmax(0, 1fr); }
+  .shown > li > a { max-width: 460px; }
+}
+@media (max-width: 75em) {
+  .wide-table th[scope='row'], .wide-table thead th:first-child { position: sticky; left: 0; background: var(--bg); }
+}
+/* On a phone some of the second plan is seen, so that nobody takes the first one for all. */
+@media (max-width: 40em) {
+  .wide-table table { width: 58rem; min-width: 0; table-layout: fixed; }
+  .wide-table thead th:first-child { width: 6.75rem; }
+  .plans.two > li:nth-child(n) { grid-column: 1 / -1; }
+}
+@media (max-width: 32.5em) {
+  .shown .rows > div, .shown .rows > div:first-child { grid-template-columns: minmax(0, 1fr); }
+}
+@media print { .wide-table table, #client table { min-width: 0; } .shown > li { break-inside: avoid; } .shown > li > a { max-width: 220px; } }

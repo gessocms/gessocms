@@ -1,3 +1,7 @@
+@import './styles/proof.css';
+@import './styles/compare.css';
+@import './styles/sell.css';
+@import './styles/start.css';
 @font-face { font-family: Geist; src: url('/geist.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
 /* Takes the same room until Geist is there, so that nothing jumps. */
 @font-face { font-family: 'Geist before'; src: local('Arial'), local('Liberation Sans'); size-adjust: 104.5%; ascent-override: 96%; descent-override: 28%; line-gap-override: 0%; }
@@ -55,41 +59,70 @@ img, svg { display: block; }
 .name svg { height: 27px; width: auto; }
 .top nav a, footer nav a { display: inline-flex; align-items: center; min-height: 2.75rem; font-size: 0.9375rem; text-decoration: none; }
 .top nav a:hover, footer nav a:hover { text-decoration: underline; }
-.top .wide { display: flex; gap: 26px; margin-right: 14px; }
+.top .wide { display: flex; align-items: center; gap: 22px; margin-right: 10px; }
 .top .narrow { display: none; position: relative; }
 summary { list-style: none; display: flex; align-items: center; justify-content: center; width: 46px; height: 46px; border: 1px solid var(--edge); border-radius: 9px; cursor: pointer; }
 summary::-webkit-details-marker { display: none; }
 summary :is(path, circle) { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.fold { position: relative; }
+.fold summary { justify-content: flex-start; gap: 5px; width: auto; height: auto; min-height: 2.75rem; border: 0; font-size: 0.9375rem; white-space: nowrap; }
+.fold summary:hover { text-decoration: underline; }
 .languages { position: relative; margin-right: 4px; }
 .languages summary { gap: 8px; width: auto; min-height: 2.875rem; height: auto; padding: 0 12px; font-size: 0.9375rem; white-space: nowrap; }
 .languages summary:hover, .languages[open] summary { border-color: var(--ink); }
 .languages summary :is(path, circle) { stroke-width: 1.4; }
-.languages[open] .down { rotate: 180deg; }
-.languages ul { position: absolute; right: 0; top: calc(100% + 8px); z-index: 5; min-width: 100%; max-height: min(24rem, 70vh); margin: 0; padding: 6px; overflow-y: auto; list-style: none; background: var(--bg); border: 1px solid var(--edge); border-radius: 12px; box-shadow: 0 12px 32px #0002; }
-.languages a { display: flex; align-items: center; min-height: 2.75rem; padding: 0 12px; border-radius: 7px; font-size: 0.9375rem; text-decoration: none; white-space: nowrap; }
-.languages a:hover { background: var(--raised); }
-.languages [aria-current] { font-weight: 600; }
+:is(.languages, .fold)[open] .down { rotate: 180deg; }
+:is(.languages ul, .list) { position: absolute; right: 0; top: calc(100% + 8px); z-index: 5; min-width: 100%; max-height: min(24rem, 70vh); margin: 0; padding: 6px; overflow-y: auto; list-style: none; background: var(--bg); border: 1px solid var(--edge); border-radius: 12px; box-shadow: 0 12px 32px #0002; }
+.fold ul { margin: 0; padding: 0; list-style: none; }
+.wide .list { left: -18px; right: auto; min-width: 19rem; max-height: calc(100vh - 100px); }
+.top .wide .fold li a { padding-block: 8px; }
+.top .wide .fold span { font-weight: 550; }
+.fold small { display: block; font-size: 0.875rem; font-weight: 400; line-height: 1.4; color: var(--muted); }
+/* Two lists beside each other: for whom, and from where. */
+.wide .solutions .list { left: -72px; }
+.wide .product .list { left: -228px; }
+.wide .product .list > ul { display: grid; grid-template: repeat(5, auto) / auto auto; grid-auto-flow: column; }
+.wide .fold.two[open] .list { display: grid; grid-template-columns: auto auto; }
+.wide .fold.two .list > div { margin-left: 6px; padding-left: 6px; border-left: 1px solid var(--line); }
+.fold.two p { margin: 0; padding: 9px 12px 5px; font-size: 0.875rem; color: var(--muted); }
+:is(.languages, .top .fold) a { display: flex; align-items: center; min-height: 2.75rem; padding: 0 12px; border-radius: 7px; font-size: 0.9375rem; text-decoration: none; white-space: nowrap; }
+:is(.languages, .top .fold) a:hover { background: var(--raised); text-decoration: none; }
+.top [aria-current] { font-weight: 600; }
 .languages [aria-current]::after { content: '✓' / ''; margin-left: auto; padding-left: 20px; }
 /* In the menu of a phone the list opens in its place. */
 .narrow .languages { margin: 8px 0; padding-top: 12px; border-top: 1px solid var(--line); }
 .narrow .languages summary { justify-content: flex-start; font-size: 1.0625rem; }
 .narrow .languages .down { margin-left: auto; }
-.top .narrow .languages a { display: flex; }
-.narrow .languages ul { position: static; padding: 6px 0 0; border: 0; border-radius: 0; box-shadow: none; }
-.narrow nav { position: absolute; right: 0; top: 54px; z-index: 5; display: flex; flex-direction: column; width: 13.75rem; padding: 8px 18px; background: var(--bg); border: 1px solid var(--edge); border-radius: 12px; box-shadow: 0 12px 32px #0002; }
+.narrow .fold summary { min-height: 3rem; font-size: 1.0625rem; }
+.narrow .fold .down { margin-left: auto; }
+.narrow .fold .list { padding-inline: 6px 0; }
+.narrow :is(.languages ul, .list) { position: static; max-height: none; padding: 0 0 6px; border: 0; border-radius: 0; box-shadow: none; }
+.narrow nav { position: absolute; right: 0; top: 54px; z-index: 5; display: flex; flex-direction: column; width: 16rem; max-width: calc(100vw - 40px); padding: 8px 18px; background: var(--bg); border: 1px solid var(--edge); border-radius: 12px; box-shadow: 0 12px 32px #0002; }
 .top .narrow nav a { min-height: 3rem; font-size: 1.0625rem; }
-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 28px; padding-block: 26px 34px; position: relative; }
+footer { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 32px 28px; padding-block: 40px 56px; margin-top: var(--gap); position: relative; }
+#pricing:last-child { padding-bottom: 0; }
 footer::before { content: ''; position: absolute; inset: 0 calc(50% - 50vw) auto; border-top: 1px solid var(--line); }
-footer nav { display: flex; flex-wrap: wrap; gap: 0 28px; color: var(--muted); }
+footer nav { display: flex; flex-direction: column; align-items: flex-start; color: var(--muted); }
+footer h2 { margin: 11px 0 6px; font-size: 0.9375rem; line-height: 1.5; letter-spacing: 0; color: var(--ink); }
+footer .name { align-self: start; }
 footer .name svg { height: 22px; }
 
 /* The first screen */
-.hero { display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr); gap: 0 40px; padding-top: clamp(28px, 4vw, 56px); }
+.hero { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 0 40px; padding-top: clamp(28px, 4vw, 56px); }
 /* The brush reaches beyond its place. What can be pressed or read lies above it. */
 .lead, .hero figure { position: relative; z-index: 1; }
 .lead { display: flex; flex-direction: column; align-items: flex-start; gap: 24px; padding-top: clamp(0px, 3vw, 44px); }
 .lead > p:not(.buttons, .note) { max-width: 31.25rem; font-size: clamp(1.125rem, .5rem + 1vw, 1.3125rem); color: var(--muted); }
+.hero h1 { font-size: min(clamp(2.5rem, .5rem + 5.2vw, 4.75rem), 15vw); }
+.hero h1 .keep { display: block; }
 .buttons { display: flex; flex-wrap: wrap; gap: 12px; }
+.agent { font-size: 0.9375rem; color: var(--muted); }
+.agent .code { width: fit-content; max-width: 31.25rem; margin: 8px 0; border: 0; background: none; }
+.agent .marks { display: inline-flex; gap: 12px; margin-left: 16px; vertical-align: middle; color: var(--ink); }
+.agent .marks svg { width: 20px; height: 20px; }
+.agent .prompt { display: block; min-height: 0; margin-top: 10px; padding: 12px 14px; border: 1px solid var(--edge); border-radius: 12px; background: var(--raised); font-weight: 400; color: var(--ink); }
+.agent .prompt[hidden] { display: none; }
+.agent a { color: var(--ink); }
 .brush { position: relative; align-self: start; width: 100%; max-width: 560px; margin-inline: auto; aspect-ratio: 666 / 430; }
 .brush svg, .brush canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* Room above and below, so that a brush that moves is not cut off. Its width sets its size, so the drawing stays where it is. */
@@ -105,6 +138,13 @@ figure picture, .panel picture { display: block; overflow: hidden; border: 1px s
 picture img { width: 100%; height: auto; }
 .hero figure { grid-column: 1 / -1; margin-top: clamp(24px, 3vw, 40px); }
 figcaption { margin-top: 14px; font-size: 0.9375rem; color: var(--muted); }
+
+/* The first screen of a page below the start page, and where it ends */
+.opening, .next { display: flex; flex-direction: column; align-items: flex-start; gap: 24px; }
+main > section.opening { padding-top: clamp(40px, 6vw, 88px); }
+.opening h1 { max-width: 60rem; font-size: min(clamp(2.5rem, .75rem + 4.6vw, 4.5rem), 15vw); line-height: 1.02; letter-spacing: -.045em; }
+.opening > p:not(.buttons, .note), .next > p:not(.buttons) { max-width: 40rem; font-size: clamp(1.125rem, .5rem + 1vw, 1.3125rem); color: var(--muted); }
+.opening .note { margin: -8px 0 0; }
 
 /* The parts below */
 main > section:not(.dark, .hero) { padding-top: var(--gap); }
@@ -161,13 +201,12 @@ figure + .rows { margin-top: clamp(28px, 4vw, 48px); }
 .ahead { margin-bottom: 24px; }
 #install .rows { margin-top: 40px; }
 
-/* Three and two, or one and two and two, or one below the other. */
+/* Six: three beside each other, or two, or one. */
 .plans { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 20px; margin: 0; padding: 0; list-style: none; }
 .plans > li { grid-column: span 2; display: flex; flex-direction: column; padding: 24px; border: 1px solid var(--edge); border-radius: 20px; }
 .plans h3 { font-size: 1.125rem; }
 .plans p { margin: 10px 0 20px; color: var(--muted); }
 .plans strong { display: block; color: var(--ink); font-size: 2rem; font-weight: 600; line-height: 1.15; letter-spacing: -.03em; }
-.plans > li:nth-child(n + 4) { grid-column: span 3; }
 .plans ul { margin: 0 0 20px; padding: 0; list-style: none; }
 /* How somebody is helped, which is what a plan is chosen for. */
 .plans ul li:last-child { font-weight: 550; }
@@ -175,7 +214,6 @@ figure + .rows { margin-top: clamp(28px, 4vw, 48px); }
 .plans ul li { padding: 10px 0; border-top: 1px solid var(--line); font-size: 1rem; }
 .plans + .rows { margin-top: clamp(28px, 4vw, 48px); }
 
-#pricing { padding-bottom: clamp(80px, 9vw, 130px); }
 .code { border: 1px solid var(--edge); border-radius: 12px; background: var(--raised); }
 .code p { display: flex; align-items: center; justify-content: space-between; min-height: 3.625rem; padding: 6px 8px 6px 18px; border-bottom: 1px solid var(--line); font-size: 0.9375rem; font-weight: 500; }
 pre { padding: 18px; overflow-x: auto; font: 400 0.9375rem/1.7 ui-monospace, Menlo, Consolas, monospace; }
@@ -184,9 +222,12 @@ code { font: inherit; }
 .missing { display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr); gap: 32px 40px; padding-block: clamp(40px, 7vw, 110px); }
 
 /* In em, so that very large text gets the narrow page too. */
-@media (max-width: 53.75em) {
+/* From here on the links do not fit beside each other in every language. */
+@media (max-width: 70em) {
   .top .wide, .top > .languages { display: none; }
   .top .narrow { display: block; }
+}
+@media (max-width: 53.75em) {
   .hero, .missing, .split, .cards { grid-template-columns: minmax(0, 1fr); }
   .brush { max-width: 420px; margin-top: 12px; }
   .brush .air { --air: 24px; }
@@ -194,8 +235,13 @@ code { font: inherit; }
 }
 @media (max-width: 62em) {
   .plans > li:nth-child(n) { grid-column: span 3; }
-  .plans > li:first-child { grid-column: 1 / -1; }
 }
+@media (max-width: 53.75em) {
+  /* Two beside each other, or one with very large text. */
+  footer { grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); gap: 32px 20px; }
+  footer > .name { grid-column: 1 / -1; }
+}
+/* A phone with very large text. */
 @media (max-width: 62em) { .sites { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 32.5em) {
   .button { padding-inline: 18px; }
@@ -216,7 +262,7 @@ code { font: inherit; }
   .brush, .buttons, .button, .top .wide, .top details { display: none; }
   .hero figure { margin-top: 24px; }
   main > section:not(.dark, .hero), .dark { padding-top: 32px; }
-  #pricing, .dark { padding-bottom: 0; }
+  .dark { padding-bottom: 0; }
   .dark { margin: 0; background: none; }
   .split { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }

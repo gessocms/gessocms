@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
-const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.sh': 'text/plain; charset=utf-8', '.xml': 'application/xml' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.sh': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.xml': 'application/xml' };
 
 /** The rules of _headers: a path, maybe with one star, and the headers for it. `! Name` takes away what a rule before it set. */
 export function rules(text) {
@@ -23,7 +23,7 @@ function pathOf(address) {
   try {
     return normalize(decodeURIComponent(new URL(address, 'http://localhost').pathname));
   } catch {
-    return '/404';
+    return '/no/such/page';
   }
 }
 
@@ -31,7 +31,9 @@ export function serve(port = 0) {
   const all = rules(readFileSync(dist + '_headers', 'utf8'));
   const server = createServer((request, response) => {
     const path = pathOf(request.url);
-    const wanted = join(dist, path.endsWith('/') ? path + 'index.html' : path);
+    const whole = join(dist, path.endsWith('/') ? path + 'index.html' : path);
+    // As `html_handling` says: /pricing is the file pricing.html.
+    const wanted = !extname(whole) && existsSync(whole + '.html') ? whole + '.html' : whole;
     const found = wanted.startsWith(dist) && path !== '/_headers' && existsSync(wanted) && statSync(wanted).isFile();
     // Like Cloudflare: the page for a wrong address that is nearest to it.
     let near = found ? wanted : join(wanted, '404.html');

@@ -1,10 +1,8 @@
-// The structure of the website. Its words are in src/words, one file for each language. scripts/build.mjs fills in the data and writes the files.
-import en from './words/en.mjs';
-import es from './words/es.mjs';
-import pt from './words/pt-BR.mjs';
+// The structure of the start page. Its words are in src/words, one file for each language. The pages below it are in src/pages. scripts/build.mjs fills in the data and writes the files.
+import { AGENTS } from './logos.mjs';
+import { address, commands, docs, foot, head, keep, LANGUAGES, link, linked, row, rows, top } from './shared.mjs';
 
-/** The first one is what a reader gets whose language is not here. */
-export const LANGUAGES = [en, pt, es];
+export { LANGUAGES };
 
 /** The systems of bench/, in the order of the tables. `api` marks those without a website of their own. */
 export const SYSTEMS = [
@@ -20,93 +18,20 @@ export const SYSTEMS = [
   ['directus', 'Directus', 'api'],
 ];
 
-const link = (href, text, more = '') => `<a href="${href}"${more}>${text}</a>`;
-/** A page of the docs, by its place in docs-site/content. */
-const docs = (site, page) => `${site.docs}/${page}/`;
-const rows = (list) => `<dl class="rows">
-${list.map(([name, text]) => `        <div><dt>${name}</dt><dd>${text}</dd></div>`).join('\n')}
-      </dl>`;
-/** {Words} stay on one line as long as they fit on one. */
-const keep = (text) => text.replace(/\{(.*?)\}/g, '<span class="keep">$1</span>');
-/** [Words] are a link to there. */
-const linked = (text, href) => text.replace(/\[(.*?)\]/, (all, words) => link(href, words));
-/** A row whose words have a link in them. */
-const row = ([name, text], href) => [name, linked(text, href)];
-
-/** Where the page stands in each language, for search engines and for whoever changes it. */
-const others = (site) => [...LANGUAGES.map(({ lang, path }) => [lang, path]), ['x-default', LANGUAGES[0].path]].map(([lang, path]) => `<link rel="alternate" hreflang="${lang}" href="${site.url}${path}">`).join('\n');
-
-function head({ site, t, title, description, path, hash, style }) {
-  return `<!doctype html>
-<html lang="${t.lang}">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title}</title>
-${path ? `<meta name="description" content="${description}">
-<link rel="canonical" href="${site.url}${path}">
-${others(site)}
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="Gesso">
-<meta property="og:locale" content="${t.lang.replace('-', '_')}">
-<meta property="og:title" content="${title}">
-<meta property="og:description" content="${description}">
-<meta property="og:url" content="${site.url}${path}">
-<meta property="og:image" content="${site.url}/og.png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="${t.card}">
-<meta name="twitter:card" content="summary_large_image">` : '<meta name="robots" content="noindex">'}
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#141513" media="(prefers-color-scheme: dark)">
-<link rel="icon" href="/favicon.ico" sizes="48x48">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="preload" href="/geist.woff2" as="font" type="font/woff2" crossorigin>
-<style>${style}</style>
-<script type="module" src="/${hash('page.js')}"></script>
-</head>
-<body>
-<a class="skip" href="#content">${t.skip}</a>`;
-}
-
-/** The language of this page, which opens the list of all, each named in itself. Links, so it works without a script and search engines follow them. */
-const languages = (t) => `<details class="languages">
-    <summary><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="7.25"/><path d="M2.75 10h14.5M10 2.75c4 4 4 10.5 0 14.5M10 2.75c-4 4-4 10.5 0 14.5"/></svg><span><span class="unseen">${t.languages}: </span>${t.name}</span><svg class="down" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></summary>
-    <ul>${LANGUAGES.map((one) => `<li>${link(one.path, one.name, ` lang="${one.lang}" hreflang="${one.lang}"${one === t ? ' aria-current="true"' : ''}`)}</li>`).join('')}</ul>
-  </details>`;
-
-const top = ({ site, t, speed, wordmark }) => {
-  const links = [[`${t.path}#what`, t.whatItDoes], [`${t.path}#examples`, t.examples], [`${t.path}#pricing`, t.pricing], ...(speed.place ? [[`${t.path}#speed`, t.speed]] : []), [site.docs, t.docs], [site.repo, 'GitHub']].map(([href, text]) => link(href, text));
-  return `<header class="top wrap">
-  <a class="name" href="${t.path}" aria-label="${t.start}">${wordmark}</a>
-  <nav class="wide" aria-label="${t.main}">${links.join('')}</nav>
-  ${languages(t)}
-  <a class="button small" href="${t.path}#install">${site.install ? t.install : t.get}</a>
-  <details class="narrow">
-    <summary aria-label="${t.menu}"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14"/></svg></summary>
-    <nav aria-label="${t.main}">${links.join('')}${languages(t)}</nav>
-  </details>
-</header>`;
-};
-
-const foot = ({ site, t, wordmark }) => `<footer class="wrap">
-  <a class="name" href="${t.path}" aria-label="${t.start}">${wordmark}</a>
-  <nav aria-label="${t.more}">${[
-    [site.docs, t.docs], [site.repo, 'GitHub'], [`${site.repo}/blob/main/SECURITY.md`, t.security], [`${site.repo}/blob/main/LICENSE`, t.license],
-  ].map(([href, text]) => link(href, text)).join('')}</nav>
-</footer>
-</body>
-</html>
-`;
+/** For somebody whose AI agent does the work: a few sentences to paste, which lead it to public/start.md. They are shown when they cannot be copied. */
+const agent = ({ site, t: { agent: a, select, copied } }) => `<div class="agent">
+        <p>${a.or}</p>
+        <div class="code"><button type="button" class="button plain small" data-copied="${copied}" data-select="${select}" hidden>${a.copy}</button><span class="marks" aria-hidden="true">${AGENTS.map((d) => `<svg viewBox="0 0 24 24" fill="currentColor"><path d="${d}"/></svg>`).join('')}</span><p class="prompt" hidden><code>${a.prompt(`${site.url}/start.md`)}</code></p></div>
+        <p class="names">${a.names} ${link('/start.md', a.read)}</p>
+      </div>`;
 
 function hero({ site, t, brush, picture }) {
   return `<section class="hero wrap">
     <div class="lead">
       <h1>${keep(t.headline)}</h1>
       <p>${t.lead}</p>
-      <p class="buttons"><a class="button" href="#install">${site.install ? t.installGesso : t.build}</a>${site.demo ? link(site.demo, t.demo, ' class="button plain"') : link(site.docs, t.readDocs, ' class="button plain"')}</p>
+      <p class="buttons"><a class="button" href="#install">${site.install ? t.installGesso : t.build}</a>${site.demo ? link(site.demo, t.demo, ' class="button plain"') : link(address(t, 'playground'), t.tryHere, ' class="button plain"')}</p>
+      ${agent({ site, t })}
 ${site.install ? '' : `      <p class="note">${t.noRelease}</p>\n`}    </div>
     <div class="brush" aria-hidden="true">${brush}</div>
     <figure>
@@ -153,7 +78,7 @@ const cards = ({ t, picture }) => `<section class="wrap cards">
   </section>`;
 
 /** Sites that scripts/examples.mjs made from the starters. They open as they were published. */
-const finished = ({ site, t, examples, picture }) => `<section class="wrap" id="examples">
+export const finished = ({ site, t, examples, picture }) => `<section class="wrap" id="examples">
     <div class="beside">
       <h2>${keep(t.finished)}</h2>
       <div><p>${t.finishedLead}</p>${link(docs(site, 'run/first-site'), t.finishedHow, ' class="more"')}</div>
@@ -176,7 +101,7 @@ const num = (t, value) => value.toLocaleString(t.number, { maximumFractionDigits
 const time = (t, ms) => (Math.round(ms) < 1000 ? `${num(t, Math.round(ms))} ms` : `${num(t, ms / 1000)} s`);
 
 /** Nothing at all until there are results: a large band without a number says less than no band. */
-function speed({ site, t, speed: { place, systems } }) {
+export function speed({ site, t, speed: { place, systems } }) {
   if (!place) return '';
   const more = (text) => link(`${site.repo}/tree/main/bench`, text, ' class="more"');
   const section = (left, right) => `<section class="dark" id="speed">
@@ -224,7 +149,7 @@ function install({ site, t }) {
     </div>
     <div>${site.install ? '' : `
       <p class="ahead">${linked(t.ahead, site.repo)}</p>`}
-      <div class="code"><p><span>${label}</span><button type="button" class="button plain small" data-copied="${t.copied}" data-select="${t.select}" hidden>${t.copy}</button></p><pre role="region" aria-label="${t.commands}"><code>${lines.join('\n')}</code></pre></div>
+      ${commands(t, label, lines)}
       <p class="note">${linked(note, how)}</p>
       <p class="unseen" role="status"></p>
       ${rows([t.team, t.several, row(t.places, docs(site, 'run/locations')), row(t.programs, docs(site, 'build/content-api'))])}
@@ -237,26 +162,33 @@ const stand = ({ site, t }) => `<section class="wrap split" id="promise">
     <div>
       <h2>${keep(t.stand)}</h2>
       <p>${t.standLead}</p>
-      ${link(`${site.repo}/blob/main/docs/ROADMAP.md`, t.standPlan, ' class="more"')}
+      ${link(address(t, 'roadmap'), t.standPlan, ' class="more"')}
     </div>
       ${rows(t.stands.map((one, i) => row(one, `${site.repo}/${['issues/new/choose', 'blob/main/SECURITY.md'][i]}`)))}
   </section>`;
 
-/** The first plan is the program itself. Behind the others stands a person who answers mail. */
-const pricing = ({ site, t }) => `<section class="wrap" id="pricing">
+/** Plans whose price depends on what somebody needs: they begin with a talk. */
+const TALK = ['Franchise', 'Enterprise'];
+/** One of the plans, as a card. The first one is the program itself. Behind the others stand people, with AI agents that help them answer. */
+export const plan = ({ site, t }, i) => {
+  const [name, price, per, brings] = t.plans[i], [id] = LANGUAGES[0].plans[i];
+  return `<li><h3>${name}</h3><p><strong>${price}</strong> ${per}</p><ul>${brings.map((one) => `<li>${one}</li>`).join('')}</ul>${i ? link(`mailto:${site.sales}?subject=Gesso%20Cloud:%20${encodeURIComponent(id)}`, TALK.includes(id) ? t.write : t.begin, ' class="button plain small"') : link(`${t.path}#install`, site.install ? t.installGesso : t.build, ' class="button small"')}</li>`;
+};
+
+export const pricing = ({ site, t }) => `<section class="wrap" id="pricing">
     <div class="beside">
       <h2>${keep(t.cloud)}</h2>
       <div><p>${t.cloudLead}</p></div>
     </div>
     <ul class="plans">
-      ${t.plans.map(([name, price, per, brings], i) => `<li><h3>${name}</h3><p><strong>${price}</strong> ${per}</p><ul>${brings.map((one) => `<li>${one}</li>`).join('')}</ul>${i ? link(`mailto:${site.sales}?subject=Gesso%20Cloud:%20${encodeURIComponent(LANGUAGES[0].plans[i][0])}`, i === t.plans.length - 1 ? t.write : t.begin, ' class="button plain small"') : link('#install', site.install ? t.installGesso : t.build, ' class="button small"')}</li>`).join('\n      ')}
+      ${t.plans.map((one, i) => plan({ site, t }, i)).join('\n      ')}
     </ul>
       ${rows(t.cloudMore.map((one) => row(one, `mailto:${site.sales}`)))}
   </section>`;
 
 export const home = ({ t = LANGUAGES[0], ...more }) => {
-  const d = { ...more, t };
-  return `${head({ ...d, path: t.path, title: t.title, description: t.description })}
+  const d = { ...more, t, id: '' };
+  return `${head({ ...d, title: t.title, description: t.description })}
 ${top(d)}
 <main id="content">
   ${hero(d)}
@@ -288,16 +220,18 @@ ${foot(d)}`;
 };
 
 /** For programs that read websites instead of looking at them. */
-export const plain = ({ site }) => `# Gesso
+export const plain = ({ site, pages }) => `# Gesso
 
 > Gesso (GessoCMS) is a free, open-source CMS. People edit the page itself, and it publishes plain HTML files. It is one program with one folder of data, written in Rust, under AGPL-3.0.
 
 ${site.install ? '' : 'There is no release yet. Until then it is built from source.\n\n'}- [Docs](${site.docs}): how to install, write, publish and move from another system
 - [Install](${docs(site, 'run/install')})
-- [Prices: free on your own server, or hosted by us](${site.url}/#pricing)
+- [Build a website with Gesso, for AI agents](${site.url}/start.md): the steps from nothing to a site that a person can look at
+- [Prices: free on your own server, or hosted by us](${site.url}/pricing)
 - [Moving from WordPress, Ghost, Webflow, files or a feed](${docs(site, 'run/import')})
 - [Connecting AI apps](${docs(site, 'write/claude')})
 - [API](${docs(site, 'build/content-api')})
 - [Examples](${site.url}/#examples): finished sites made from the starters
 - [Source](${site.repo})
+${pages.filter(({ id }) => id !== 'pricing').map(({ id, words: { en } }) => `- [${en.name}](${site.url}/${id}): ${en.description}`).join('\n')}
 `;
