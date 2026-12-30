@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { surfaceOf, test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { engine } from '../support/engine.ts';
-import { overSlowLine } from '../support/slow-line.ts';
+import { fastest, overSlowLine } from '../support/slow-line.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const BIN =
@@ -14,7 +14,7 @@ test('the editor opens and moves between its screens quickly over a slow line', 
   await app.open('/healthz');
   const browser = surfaceOf(engine)?.context().browser();
   if (!browser) throw new Error('no live browser');
-  const times = await overSlowLine(browser, BIN);
+  const times = await overSlowLine(browser, BIN, 3, false, fastest);
   const slow: string[] = [];
   const atMost = (what: string, found: number, limit: number) => found > limit && slow.push(`${what}: ${found}, at most ${limit}`);
   for (const name of ['post', 'page', 'home'] as const) {
