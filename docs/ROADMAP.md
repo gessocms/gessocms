@@ -2,9 +2,7 @@
 
 What Gesso does today, what is being worked on, what is planned, and what is not.
 There are no dates here, because they would only be guesses. What changed in each version
-is in the [changelog](../CHANGELOG.md). The website has
-[the same, shorter](https://gessocms.com/roadmap), in three languages. Whoever changes one
-changes the other (`website/src/words/pages/roadmap.mjs`).
+is in the [changelog](../CHANGELOG.md).
 
 ## What Gesso does today
 

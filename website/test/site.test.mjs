@@ -179,6 +179,38 @@ test('the installer puts gesso where the second command looks for it', () => {
   assert.match(readFileSync(at('../install.sh'), 'utf8'), /GESSO_INSTALL_DIR:-\$\{HOME\}\/\.local\/bin/);
 });
 
+test('the prompt leads an agent to steps that are there, and leaves the decisions to the person', () => {
+  const steps = readFileSync(at('dist/start.md'), 'utf8');
+  for (const t of LANGUAGES) {
+    const prompt = /<p class="prompt" hidden><code>([^<]+)<\/code>/.exec(draw({ t }))[1];
+    assert.ok(prompt.includes(`${site.url}/start.md`), t.lang);
+  }
+  for (const [, path, anchor] of steps.matchAll(/\(https:\/\/docs\.gessocms\.com\/([^)#]*?)\/?(?:#([^)]+))?\)/g)) {
+    const text = readFileSync(at(`../docs-site/content/${path}.md`), 'utf8');
+    if (anchor) assert.ok([...text.matchAll(/^#+ (.+)$/gm)].some(([, name]) => name.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-') === anchor), `${path}#${anchor}`);
+  }
+  // What it names is there under that name.
+  const tools = readdirSync(at('../crates/gesso-server/src'), { recursive: true }).filter((file) => file.endsWith('.rs')).map((file) => readFileSync(at(`../crates/gesso-server/src/${file}`), 'utf8')).join('\n');
+  const named = new Set(steps.match(/`(?:get|read|edit|create|add|find|undo)_[a-z]+`/g));
+  assert.equal(named.size, 7);
+  for (const name of named) assert.ok(tools.includes(`"${name.slice(1, -1)}"`), name);
+  assert.equal(JSON.parse(readFileSync(at('../editor/src/words/en/connect.json'), 'utf8'))['words.suggest_changes'], 'Suggest changes');
+  assert.match(steps, /Never ask for their password/);
+  assert.match(steps, /You cannot publish/);
+  // Its examples are JSON, the ready-made sections are there, and what it says about errors is so.
+  const examples = [...steps.matchAll(/```json\n(.*?)```/gs)].map(([, text]) => JSON.parse(text));
+  assert.equal(examples.length, 3);
+  for (const [, code] of steps.matchAll(/`((?:ref|text)_not_found|changed_since|[a-z]+_(?:field|kind|refused|design|person|down))`/g)) assert.ok(tools.includes(`=> "${code}"`), code);
+});
+
+test('programs find every page of the docs, with what it is about', () => {
+  const list = readFileSync(at('dist/llms.txt'), 'utf8');
+  for (const part of ['write', 'run', 'build']) {
+    for (const file of readdirSync(at(`../docs-site/content/${part}`)).filter((name) => name !== '_index.md')) assert.ok(list.includes(`](${site.docs}/${part}/${file.slice(0, -3)}/): `), file);
+  }
+  assert.doesNotMatch(list, /undefined|NaN/);
+});
+
 test('every example is a finished site from a starter, whose links and files are there', () => {
   assert.ok(examples.length >= 6);
   for (const { id, title } of examples) {

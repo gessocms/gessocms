@@ -1,4 +1,4 @@
-// The pages /benchmarks, /changelog and /roadmap: what they take from files, and what they show with and without it.
+// The pages /benchmarks and /changelog: what they take from files, and what they show with and without it.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -6,7 +6,6 @@ import { LANGUAGES, SYSTEMS } from '../src/page.mjs';
 import { PAGES } from '../src/pages/index.mjs';
 import benchmarks, { WORK } from '../src/pages/benchmarks.mjs';
 import changelog, { main, released } from '../src/pages/changelog.mjs';
-import roadmap from '../src/pages/roadmap.mjs';
 import { page } from '../src/shared.mjs';
 
 const site = JSON.parse(readFileSync(new URL('../data/site.json', import.meta.url), 'utf8'));
@@ -49,11 +48,4 @@ test('the changelog shows what was released, the newest first, and nothing else'
 test('the words of a version are of one that is in the changelog', () => {
   const known = released(readFileSync(new URL('../../CHANGELOG.md', import.meta.url), 'utf8')).map(([version]) => version);
   for (const version of Object.keys(changelog.words.en.versions)) assert.ok(known.includes(version), version);
-});
-
-test('the roadmap stops naming the comparison once it is there', () => {
-  for (const t of LANGUAGES) {
-    const [name] = roadmap.words[t.lang].others;
-    assert.ok(draw(roadmap, t).includes(name) && !draw(roadmap, t, measured).includes(name), t.lang);
-  }
 });

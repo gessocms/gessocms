@@ -14,6 +14,10 @@ export default {
   headline: '{Built for speed.} {Designed for scale.}',
   lead: 'GessoCMS is an open-source, Rust-powered CMS that builds, manages, and serves websites. Enterprise capabilities with blazing-fast performance.',
   installGesso: 'Install Gesso', build: 'Build from source', demo: 'Try the demo', readDocs: 'Read the docs',
+  agent: {
+    or: 'Or let your AI agent build it', copy: 'Copy the prompt', names: 'For Claude Code, Codex, Grok Build, OpenCode and others.', read: 'What the agent reads',
+    prompt: (url) => `Build my website with Gesso, on this computer. Your guide is ${url}: it takes you from starting Gesso to writing pages with its tools. Use what I have told you and what is in this folder, ask me for what is missing, and never make up facts. Everything you write is a suggestion. I look at it, and I publish it.`,
+  },
   noRelease: 'No release yet. The first one is coming.',
   editAlt: 'The Gesso editor with the page of a flower shop. The price of ten roses is selected and now says 15 euros. Above the page it says that changes are not published.',
   editCaption: '<b>Click your website. Change it.</b> Rosa raises a price. Her visitors still see the old one until she publishes.',
@@ -85,10 +89,10 @@ export default {
   programs: ['For developers', 'Your published content over REST and GraphQL. With a key, programs can also write and publish. [The API]'],
 
   stand: 'We stand {behind it}',
-  standLead: 'Gesso is made for websites that people depend on. We put our work into it for the long run, and the plan is public.',
-  standPlan: 'Read the plan',
+  standLead: 'Gesso is made for websites that people depend on. We put our work into it for the long run.',
+  standNews: 'What each version brings',
   stands: [
-    ['Straight to the makers', 'Your questions and reports go to the people who build Gesso. [Write on GitHub]'],
+    ['You get an answer', 'Your questions and reports reach the team that builds Gesso. AI helps us answer fast, and a person takes over whenever you ask. [Write on GitHub]'],
     ['Security comes first', 'Report a problem in private, and the fix goes to everybody at the same time. [How we handle security]'],
     ['Tested at every change', 'More than 5,000 automatic checks run, and Gesso is started on Linux, macOS and Windows.'],
     ['Safe by habit', 'A backup every night by itself, a way back for everything you publish, and all of your content in one folder.'],
@@ -102,8 +106,8 @@ export default {
     ['Site', '$29', 'a month', ['One website at your own address', '3 people who edit', '10 GB for pictures and files', '1,000 form messages a month', 'Updates, certificate and a watch on your site', 'A backup every day, kept for 30 days', 'Answers by email within 2 working days']],
     ['Pro', '$69', 'a month', ['Everything in Site, with more room:', '10 people who edit, 50 GB, 10,000 form messages', 'Up to 10 locations', 'A second person approves what goes live', 'A test copy, and publishing to a host of your own', 'Backups kept for 90 days, and a report every month', 'Answers by email within 1 working day']],
     ['Studio', '$179', 'a month for 10 websites', ['Everything in Pro, for agencies and freelancers:', '25 people who edit, and 200 GB for all websites together', '$99 a month for up to 5 websites, $12 for each above 10', 'All your clients in one place and on one bill', 'Hand a website over to your client', 'A call to get you started', 'Answers on the same working day, before Site and Pro']],
-    ['Franchise', 'Contact us', 'for a price that fits', ['Everything in Studio, for many locations:', 'One change for all of them, or all but a few', 'Locations that write for themselves, if you like, with approval by head office', 'A server of your own, and sign-in with your company accounts', 'We set it up and move your old websites', 'One person who knows you, by email and by phone', 'Answer times that we agree in writing']],
-    ['Enterprise', 'From $699', 'a month, paid by the year', ['Everything in Pro, for companies with rules:', 'Sign-in with your company accounts', 'On a server of your own that we run, or on yours with our help', 'As many people who edit as you need', 'We help you set up, update and move in', 'One person who knows you, by email and by phone', 'First answer on the same working day, before all others']],
+    ['Franchise', 'Contact us', 'for a price that fits', ['Everything in Studio, for many locations:', 'One change for all of them, or all but a few', 'Locations that write for themselves, if you like, with approval by head office', 'A server of your own, and sign-in with your company accounts', 'We set it up and move your old websites', 'AI helps us answer fast, and a person takes over whenever you ask, by email or by phone', 'Answer times that we agree in writing']],
+    ['Enterprise', 'From $699', 'a month, paid by the year', ['Everything in Pro, for companies with rules:', 'Sign-in with your company accounts', 'On a server of your own that we run, or on yours with our help', 'As many people who edit as you need', 'We help you set up, update and move in', 'AI helps us answer fast, and a person takes over whenever you ask, by email or by phone', 'First answer on the same working day, before all others']],
   ],
   write: 'Contact us', begin: 'Get started',
   cloudMore: [

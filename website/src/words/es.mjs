@@ -14,6 +14,10 @@ export default {
   headline: '{Nació rápido.} {Listo para crecer.}',
   lead: 'GessoCMS es un CMS de código abierto, hecho en Rust, que crea, gestiona y sirve sitios web. Funciones de gran empresa con una velocidad asombrosa.',
   installGesso: 'Instalar Gesso', build: 'Compilar el código fuente', demo: 'Probar la demo', readDocs: 'Leer la documentación',
+  agent: {
+    or: 'O deja que lo cree tu agente de IA', copy: 'Copiar el prompt', names: 'Para Claude Code, Codex, Grok Build, OpenCode y otros.', read: 'Lo que lee el agente',
+    prompt: (url) => `Crea mi sitio web con Gesso, en este ordenador. Tu guía es ${url}: te lleva desde iniciar Gesso hasta escribir páginas con sus herramientas. Usa lo que te he contado y lo que hay en esta carpeta, pregúntame lo que falte y no inventes datos. Todo lo que escribas es una sugerencia. Yo la reviso y yo la publico.`,
+  },
   noRelease: 'Todavía no hay una versión lista. La primera está en camino. La documentación está en inglés.',
   editAlt: 'El editor de Gesso con la página de una floristería. El precio de diez rosas está seleccionado y ahora dice 15 euros. Encima de la página pone que los cambios no están publicados.',
   editCaption: '<b>Haz clic en tu sitio. Cámbialo.</b> Rosa sube un precio. Sus visitantes ven el antiguo hasta que lo publique. En las imágenes el editor está en inglés; también habla español.',
@@ -85,10 +89,10 @@ export default {
   programs: ['Para quien programa', 'Tu contenido publicado por REST y GraphQL. Con una clave, los programas también pueden escribir y publicar. [La API]'],
 
   stand: 'Respondemos {por él}',
-  standLead: 'Gesso está hecho para sitios de los que la gente depende. Trabajamos en él a largo plazo, y el plan es público.',
-  standPlan: 'Leer el plan',
+  standLead: 'Gesso está hecho para sitios de los que la gente depende. Trabajamos en él a largo plazo.',
+  standNews: 'Qué trae cada versión',
   stands: [
-    ['Directo con quienes lo hacen', 'Tus preguntas y tus avisos llegan a las personas que construyen Gesso. [Escribir en GitHub]'],
+    ['Recibes una respuesta', 'Tus preguntas y tus avisos llegan al equipo que construye Gesso. La IA nos ayuda a responder rápido, y una persona se hace cargo siempre que lo pidas. [Escribir en GitHub]'],
     ['La seguridad es lo primero', 'Informa de un problema en privado, y la corrección llega a todos al mismo tiempo. [Cómo cuidamos la seguridad]'],
     ['Probado en cada cambio', 'Se hacen más de 5.000 comprobaciones automáticas, y Gesso se inicia en Linux, macOS y Windows.'],
     ['Seguro por costumbre', 'Una copia de seguridad cada noche, sola, un camino de vuelta para todo lo que publicas, y todo tu contenido en una carpeta.'],
@@ -102,8 +106,8 @@ export default {
     ['Sitio', 'US$ 29', 'al mes', ['Un sitio en tu propia dirección', '3 personas que editan', '10 GB para imágenes y archivos', '1.000 mensajes de formulario al mes', 'Actualizaciones, certificado y un ojo en tu sitio', 'Una copia de seguridad cada día, guardada 30 días', 'Respuestas por correo en 2 días laborables']],
     ['Pro', 'US$ 69', 'al mes', ['Todo lo de Sitio, con más espacio:', '10 personas que editan, 50 GB, 10.000 mensajes de formulario', 'Hasta 10 locales', 'Una segunda persona aprueba lo que se publica', 'Una copia de prueba, y publicación en un alojamiento tuyo', 'Copias guardadas 90 días, y un informe cada mes', 'Respuestas por correo en 1 día laborable']],
     ['Studio', 'US$ 179', 'al mes para 10 sitios', ['Todo lo de Pro, para agencias y freelancers:', '25 personas que editan, y 200 GB para todos los sitios juntos', 'US$ 99 al mes para hasta 5 sitios, US$ 12 por cada uno por encima de 10', 'Todos tus clientes en un lugar y en una factura', 'Entrega un sitio a tu cliente', 'Una llamada para empezar', 'Respuestas el mismo día laborable, antes que Sitio y Pro']],
-    ['Franquicia', 'Contáctanos', 'para un precio a medida', ['Todo lo de Studio, para muchos locales:', 'Un cambio para todos, o para todos menos algunos', 'Locales que escriben por su cuenta, si quieres, con aprobación de la central', 'Un servidor solo tuyo, y entrada con las cuentas de tu empresa', 'Lo configuramos y traemos tus sitios antiguos', 'Una persona que te conoce, por correo y por teléfono', 'Plazos de respuesta acordados por escrito']],
-    ['Empresas', 'Desde US$ 699', 'al mes, con pago anual', ['Todo lo de Pro, para empresas con reglas:', 'Entrada con las cuentas de tu empresa', 'En un servidor solo tuyo del que nos ocupamos, o en el tuyo con nuestra ayuda', 'Tantas personas que editan como necesites', 'Te ayudamos a configurar, a actualizar y a traer lo que tienes', 'Una persona que te conoce, por correo y por teléfono', 'Primera respuesta el mismo día laborable, antes que todos los demás']],
+    ['Franquicia', 'Contáctanos', 'para un precio a medida', ['Todo lo de Studio, para muchos locales:', 'Un cambio para todos, o para todos menos algunos', 'Locales que escriben por su cuenta, si quieres, con aprobación de la central', 'Un servidor solo tuyo, y entrada con las cuentas de tu empresa', 'Lo configuramos y traemos tus sitios antiguos', 'La IA nos ayuda a responder rápido, y una persona se hace cargo siempre que lo pidas, por correo o por teléfono', 'Plazos de respuesta acordados por escrito']],
+    ['Empresas', 'Desde US$ 699', 'al mes, con pago anual', ['Todo lo de Pro, para empresas con reglas:', 'Entrada con las cuentas de tu empresa', 'En un servidor solo tuyo del que nos ocupamos, o en el tuyo con nuestra ayuda', 'Tantas personas que editan como necesites', 'Te ayudamos a configurar, a actualizar y a traer lo que tienes', 'La IA nos ayuda a responder rápido, y una persona se hace cargo siempre que lo pidas, por correo o por teléfono', 'Primera respuesta el mismo día laborable, antes que todos los demás']],
   ],
   write: 'Contáctanos', begin: 'Empezar',
   cloudMore: [

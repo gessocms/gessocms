@@ -88,7 +88,7 @@ Tags, releases and images are published by the maintainer only.
    without such a section.
    In the same pull request, give the version a few rows under `versions` in
    `website/src/words/pages/changelog.mjs`, and take out of
-   [ROADMAP.md](ROADMAP.md) and `website/src/words/pages/roadmap.mjs` what is done. The website
+   [ROADMAP.md](ROADMAP.md) what is done. The website
    takes the number and the day from `CHANGELOG.md` when it is built, so
    deploy it when the release is out, not before.
    Does it close a security hole? Then it needs a part `### Security`, with exactly

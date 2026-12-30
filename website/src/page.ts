@@ -42,8 +42,10 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copied]
   button.hidden = false;
   const [copy, { copied, select }] = [button.textContent, button.dataset];
   button.addEventListener('click', async () => {
-    const text = button.closest('.code')!.querySelector('code')!.textContent!;
-    const said = await navigator.clipboard.writeText(text).then(() => copied!, () => select!);
+    const code = button.closest('.code')!.querySelector('code')!;
+    const said = await navigator.clipboard.writeText(code.textContent!).then(() => copied!, () => select!);
+    // The prompt for an agent is out of sight until somebody has to select it.
+    if (said === select) code.parentElement!.hidden = false;
     const status = document.querySelector('[role=status]')!;
     button.textContent = status.textContent = said;
     setTimeout(() => {

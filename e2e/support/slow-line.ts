@@ -31,11 +31,13 @@ async function canvasOf(page: Page): Promise<Frame> {
   return page.frames().find(is) ?? page.waitForEvent('framenavigated', { predicate: is });
 }
 const middle = (all: number[]) => all.sort((a, b) => a - b)[all.length >> 1];
+/** For a limit: a busy computer only ever adds time, and an editor that got slower is slower in every round. */
+export const fastest = (all: number[]) => Math.min(...all);
 
 export interface Times { post: Opened; page: Opened; home: Opened; clicks: Record<string, number>; log: string[] }
 
-/** Opens screens as somebody who has never been here and once more, and goes through the menu. The middle of `rounds`. */
-export function overSlowLine(browser: Browser, bin: string, rounds = 3, trace = false): Promise<Times> {
+/** Opens screens as somebody who has never been here and once more, and goes through the menu. The middle of `rounds`, or what `of` takes from them. */
+export function overSlowLine(browser: Browser, bin: string, rounds = 3, trace = false, of = middle): Promise<Times> {
   return withSite(browser, bin, 'blog', async ({ base, editor, pages }) => {
     const { sites } = await call<{ sites: { id: string }[] }>(editor, 'GET', '/api/editor/sites');
     const { collections } = await call<{ collections: { id: string; slug: string }[] }>(editor, 'GET', `/api/editor/sites/${sites[0].id}/collections`);
@@ -92,7 +94,7 @@ export function overSlowLine(browser: Browser, bin: string, rounds = 3, trace = 
         askedAgain = count;
         await context.close();
       }
-      return { first: middle(found.first), again: middle(found.again), asked, askedAgain, twice: [...twice], unused };
+      return { first: of(found.first), again: of(found.again), asked, askedAgain, twice: [...twice], unused };
     }
 
     async function click(): Promise<Record<string, number>> {
@@ -126,7 +128,7 @@ export function overSlowLine(browser: Browser, bin: string, rounds = 3, trace = 
         }
         await context.close();
       }
-      return Object.fromEntries(Object.entries(found).map(([name, all]) => [name, middle(all)]));
+      return Object.fromEntries(Object.entries(found).map(([name, all]) => [name, of(all)]));
     }
 
     return {

@@ -263,11 +263,18 @@ try {
     const box = await page.locator('.brush').boundingBox();
     await page.mouse.move(box.x + 100, box.y + 100);
     check(await frames(page) > 0, 'the brush does not follow the pointer');
-    const copy = page.getByRole('button', { name: 'Copy' });
-    await copy.click();
-    await page.getByRole('button', { name: 'Copied' }).waitFor();
-    check(await page.evaluate(() => document.querySelector('[role=status]')?.textContent) === 'Copied', 'nobody hears that it was copied');
-    check(await page.evaluate(() => navigator.clipboard.readText()) === await page.locator('.code code').textContent(), 'Copy copies something else');
+    for (const [name, place] of [['Copy the prompt', '.agent'], ['Copy', '#install']]) {
+      const part = page.locator(place);
+      await part.getByRole('button', { name, exact: true }).click();
+      await part.getByRole('button', { name: 'Copied' }).waitFor();
+      check(await page.evaluate(() => document.querySelector('[role=status]')?.textContent) === 'Copied', `${name}: nobody hears that it was copied`);
+      check(await page.evaluate(() => navigator.clipboard.readText()) === await part.locator('.code code').textContent(), `${name}: copies something else`);
+      await part.getByRole('button', { name, exact: true }).waitFor();
+    }
+    check(!(await page.locator('.agent .prompt').isVisible()), 'the prompt is shown although it was copied');
+    await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('no')); });
+    await page.getByRole('button', { name: 'Copy the prompt' }).click();
+    check(await page.locator('.agent .prompt').isVisible(), 'nobody can select the prompt when it cannot be copied');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.waitForFunction(() => !document.querySelector('.brush canvas'));
     check(await page.locator('.brush svg').isVisible(), 'no picture for people who want less motion');
