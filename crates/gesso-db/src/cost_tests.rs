@@ -158,7 +158,7 @@ async fn steps(site: &Site, job: Job) -> usize {
 
 #[tokio::test]
 async fn what_runs_for_each_item_does_not_look_at_all_of_them() {
-    let jobs: [(&str, Job); 25] = [
+    let jobs: [(&str, Job); 27] = [
         ("create an item", |conn, site| {
             Box::pin(async move {
                 let item = Item {
