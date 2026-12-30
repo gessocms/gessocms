@@ -7,6 +7,7 @@ export default {
   skip: 'Skip to content', start: 'Gesso, start page', main: 'Main', menu: 'Menu', more: 'More', languages: 'Languages',
   whatItDoes: 'What it does', examples: 'Examples', speed: 'Speed', docs: 'Docs', security: 'Security', license: 'License',
   install: 'Install', get: 'Get Gesso',
+  tryHere: 'Try it here', product: 'Product', compare: 'Compare', project: 'Project',
 
   headline: 'Click your website. {Change it.}',
   lead: 'Gesso is a free, open-source program for making and running your website. You edit the page itself.',

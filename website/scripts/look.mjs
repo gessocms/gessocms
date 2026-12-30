@@ -8,6 +8,8 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { inspect } from '../../e2e/support/axe.ts';
 import { LANGUAGES } from '../src/page.mjs';
+import { PAGES } from '../src/pages/index.mjs';
+import { address } from '../src/shared.mjs';
 import { serve } from './serve.mjs';
 
 const { chromium } = createRequire(fileURLToPath(new URL('../../e2e/package.json', import.meta.url)))('playwright-core');
@@ -16,6 +18,9 @@ if (shots) mkdirSync(shots, { recursive: true });
 /** Each start page, and one for a wrong address. */
 const PATHS = [...LANGUAGES.map(({ path }) => path), '/nothing'];
 const WIDTHS = [320, 390, 640, 768, 861, 1024, 1360, 1920];
+/** The pages below them: in English at three widths and in both looks, in the other languages at the narrowest and on a desk. `ONLY=pricing,migrate` looks at some. */
+const only = process.env.ONLY?.split(',');
+const BELOW = PAGES.filter(({ id }) => !only || only.includes(id)).flatMap(({ id }) => LANGUAGES.flatMap((t, i) => (i ? [320, 1360] : [320, 861, 1360]).flatMap((width) => (i ? ['light'] : ['light', 'dark']).map((look) => [address(t, id), width, look]))));
 const problems = [];
 const check = (right, what) => { if (!right) problems.push(what); };
 
@@ -71,30 +76,36 @@ const frames = (page) => page.evaluate(() => new Promise((done) => {
 }));
 
 try {
-  for (const width of WIDTHS) {
-    for (const colorScheme of ['light', 'dark']) {
-      for (const path of PATHS) {
-        const where = `${path} ${width} ${colorScheme}`;
-        await open({ viewport: { width, height: 900 }, colorScheme, reducedMotion: 'reduce' }, async (page) => {
-          // Pictures further down load when they are near.
-          const pictures = await page.evaluate(async () => {
-            for (const image of document.images) image.loading = 'eager';
-            return (await Promise.all([...document.images].map((image) => image.decode().then(() => '', () => image.currentSrc)))).filter(Boolean);
-          });
-          check(!pictures.length, `${where}: no picture at ${pictures}`);
-          // The width in the page is that of the app when the picture was taken, so this says how much smaller its words are.
-          const tiny = await page.evaluate(() => [...document.querySelectorAll('figure picture, .sites a')].flatMap((picture) => {
-            const image = picture.querySelector('img'), used = [...picture.querySelectorAll('source')].find((one) => matchMedia(one.media).matches) ?? image;
-            const scale = image.getBoundingClientRect().width / used.getAttribute('width');
-            return scale < 0.7 ? [`${image.currentSrc.split('/').at(-1)} at ${Math.round(scale * 100)} %`] : [];
-          }));
-          check(!tiny.length, `${where}: too small to read: ${tiny}`);
-          check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${where}: scrolls sideways`);
-          for (const found of await inspect(page, { headings: true })) problems.push(`${where}: ${typeof found === 'string' ? found : JSON.stringify(found)}`);
-          if (shots) await page.screenshot({ path: `${shots}/${path === '/' ? 'home' : path.replaceAll('/', '')}-${width}-${colorScheme}.png`, fullPage: true });
-        }, path);
-      }
+  const views = [...(only ? [] : WIDTHS.flatMap((width) => ['light', 'dark'].flatMap((look) => PATHS.map((path) => [path, width, look])))), ...BELOW];
+  // Four at a time.
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let view = views.shift(); view; view = views.shift()) {
+      const [path, width, colorScheme] = view;
+      const where = `${path} ${width} ${colorScheme}`;
+      await open({ viewport: { width, height: 900 }, colorScheme, reducedMotion: 'reduce' }, async (page) => {
+        // Pictures further down load when they are near.
+        const pictures = await page.evaluate(async () => {
+          for (const image of document.images) image.loading = 'eager';
+          return (await Promise.all([...document.images].map((image) => image.decode().then(() => '', () => image.currentSrc)))).filter(Boolean);
+        });
+        check(!pictures.length, `${where}: no picture at ${pictures}`);
+        // The width in the page is that of the app when the picture was taken, so this says how much smaller its words are.
+        const tiny = await page.evaluate(() => [...document.querySelectorAll('figure picture, .sites a')].flatMap((picture) => {
+          const image = picture.querySelector('img'), used = [...picture.querySelectorAll('source')].find((one) => matchMedia(one.media).matches) ?? image;
+          const scale = image.getBoundingClientRect().width / used.getAttribute('width');
+          return scale < 0.7 ? [`${image.currentSrc.split('/').at(-1)} at ${Math.round(scale * 100)} %`] : [];
+        }));
+        check(!tiny.length, `${where}: too small to read: ${tiny}`);
+        check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${where}: scrolls sideways`);
+        for (const found of await inspect(page, { headings: true })) problems.push(`${where}: ${typeof found === 'string' ? found : JSON.stringify(found)}`);
+        if (shots) await page.screenshot({ path: `${shots}/${path === '/' ? 'home' : path.slice(1).replaceAll('/', '-')}-${width}-${colorScheme}.png`, fullPage: true });
+      }, path);
     }
+  }));
+
+  if (only) {
+    console.log([...new Set(problems)].join('\n') || `${only}: 0 problems`);
+    process.exit(problems.length ? 1 : 0);
   }
 
   // Every page of the examples, as the website serves them.

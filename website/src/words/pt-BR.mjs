@@ -7,6 +7,7 @@ export default {
   skip: 'Ir para o conteúdo', start: 'Gesso, página inicial', main: 'Principal', menu: 'Menu', more: 'Mais', languages: 'Idiomas',
   whatItDoes: 'O que faz', examples: 'Exemplos', speed: 'Velocidade', docs: 'Documentação', security: 'Segurança', license: 'Licença',
   install: 'Instalar', get: 'Obter o Gesso',
+  tryHere: 'Experimente aqui', product: 'Produto', compare: 'Comparações', project: 'Projeto',
 
   headline: 'Clique no seu site. {Mude.}',
   lead: 'O Gesso é um programa livre e de código aberto para fazer e manter o seu site. Você edita a própria página.',

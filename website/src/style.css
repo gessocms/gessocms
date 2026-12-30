@@ -1,3 +1,7 @@
+@import './styles/proof.css';
+@import './styles/compare.css';
+@import './styles/sell.css';
+@import './styles/start.css';
 @font-face { font-family: Geist; src: url('/geist.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
 /* Takes the same room until Geist is there, so that nothing jumps. */
 @font-face { font-family: 'Geist before'; src: local('Arial'), local('Liberation Sans'); size-adjust: 104.5%; ascent-override: 96%; descent-override: 28%; line-gap-override: 0%; }
@@ -78,9 +82,11 @@ summary :is(path, circle) { fill: none; stroke: currentColor; stroke-width: 1.6;
 .narrow .languages ul { position: static; padding: 6px 0 0; border: 0; border-radius: 0; box-shadow: none; }
 .narrow nav { position: absolute; right: 0; top: 54px; z-index: 5; display: flex; flex-direction: column; width: 13.75rem; padding: 8px 18px; background: var(--bg); border: 1px solid var(--edge); border-radius: 12px; box-shadow: 0 12px 32px #0002; }
 .top .narrow nav a { min-height: 3rem; font-size: 1.0625rem; }
-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 28px; padding-block: 26px 34px; position: relative; }
+footer { display: grid; grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax(0, 1fr)); gap: 32px 28px; padding-block: 40px 56px; margin-top: var(--gap); position: relative; }
+#pricing:last-child { padding-bottom: 0; }
 footer::before { content: ''; position: absolute; inset: 0 calc(50% - 50vw) auto; border-top: 1px solid var(--line); }
-footer nav { display: flex; flex-wrap: wrap; gap: 0 28px; color: var(--muted); }
+footer nav { display: flex; flex-direction: column; align-items: flex-start; color: var(--muted); }
+footer h2 { margin: 11px 0 6px; font-size: 0.9375rem; line-height: 1.5; letter-spacing: 0; color: var(--ink); }
 footer .name svg { height: 22px; }
 
 /* The first screen */
@@ -105,6 +111,13 @@ figure picture, .panel picture { display: block; overflow: hidden; border: 1px s
 picture img { width: 100%; height: auto; }
 .hero figure { grid-column: 1 / -1; margin-top: clamp(24px, 3vw, 40px); }
 figcaption { margin-top: 14px; font-size: 0.9375rem; color: var(--muted); }
+
+/* The first screen of a page below the start page, and where it ends */
+.opening, .next { display: flex; flex-direction: column; align-items: flex-start; gap: 24px; }
+main > section.opening { padding-top: clamp(40px, 6vw, 88px); }
+.opening h1 { max-width: 60rem; font-size: min(clamp(2.5rem, .75rem + 4.6vw, 4.5rem), 15vw); line-height: 1.02; letter-spacing: -.045em; }
+.opening > p:not(.buttons, .note), .next > p:not(.buttons) { max-width: 40rem; font-size: clamp(1.125rem, .5rem + 1vw, 1.3125rem); color: var(--muted); }
+.opening .note { margin: -8px 0 0; }
 
 /* The parts below */
 main > section:not(.dark, .hero) { padding-top: var(--gap); }
@@ -175,7 +188,6 @@ figure + .rows { margin-top: clamp(28px, 4vw, 48px); }
 .plans ul li { padding: 10px 0; border-top: 1px solid var(--line); font-size: 1rem; }
 .plans + .rows { margin-top: clamp(28px, 4vw, 48px); }
 
-#pricing { padding-bottom: clamp(80px, 9vw, 130px); }
 .code { border: 1px solid var(--edge); border-radius: 12px; background: var(--raised); }
 .code p { display: flex; align-items: center; justify-content: space-between; min-height: 3.625rem; padding: 6px 8px 6px 18px; border-bottom: 1px solid var(--line); font-size: 0.9375rem; font-weight: 500; }
 pre { padding: 18px; overflow-x: auto; font: 400 0.9375rem/1.7 ui-monospace, Menlo, Consolas, monospace; }
@@ -195,6 +207,10 @@ code { font: inherit; }
 @media (max-width: 62em) {
   .plans > li:nth-child(n) { grid-column: span 3; }
   .plans > li:first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 53.75em) {
+  footer { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  footer > .name { grid-column: 1 / -1; }
 }
 @media (max-width: 62em) { .sites { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 32.5em) {
@@ -216,7 +232,7 @@ code { font: inherit; }
   .brush, .buttons, .button, .top .wide, .top details { display: none; }
   .hero figure { margin-top: 24px; }
   main > section:not(.dark, .hero), .dark { padding-top: 32px; }
-  #pricing, .dark { padding-bottom: 0; }
+  .dark { padding-bottom: 0; }
   .dark { margin: 0; background: none; }
   .split { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
