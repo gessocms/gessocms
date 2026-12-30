@@ -127,13 +127,9 @@ not part of this file.
 - When the server goes down right after somebody changed a collection or its fields,
   the first visitors after the next start get the site with that change. Before, they
   got the old pages until Gesso had looked at the whole site.
-
-### Security
-
 - At a location of a brand network, the entries of a **Fixed** content type keep the
   order that head office gave them, and visitors see them as head office last sent
-  them. A location still puts its own entries where it wants them. Since 0.1.0, this
-  was not held in every case.
+  them. A location still puts its own entries where it wants them.
 
 ## [0.1.0] - 2026-12-29
 
