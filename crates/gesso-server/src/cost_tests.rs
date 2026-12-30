@@ -264,6 +264,22 @@ async fn one_page_costs_by_what_is_on_it() {
     assert!(slow.is_empty(), "{slow:#?}");
 }
 
+/// The menu editor asks where its links lead, and the site can be large.
+#[tokio::test]
+async fn a_few_addresses_cost_the_same_on_a_large_site() {
+    let mut cost = Vec::new();
+    for n in [150, 3000] {
+        let (_dir, _, steps, owner, _) = blog(n).await;
+        steps.take();
+        let path = format!("/sites/{SITE}/addresses?at=blog/p7,page7,earlier,none");
+        let found = owner.get(&path).await.expect(200).json();
+        cost.push(steps.take());
+        let live = ["blog/p7", "earlier", "page7"];
+        assert_eq!(found, json!({ "live": live, "drafts": [] }));
+    }
+    assert!(cost[1] < cost[0] + cost[0] / 5 + 20, "{cost:?} steps");
+}
+
 /// The editor asks again with every change that somebody makes to a page.
 #[tokio::test]
 async fn a_canvas_costs_by_what_its_lists_show() {

@@ -216,6 +216,7 @@ async fn a_deleted_file_is_reported_and_leaves_no_broken_image() {
     assert!(html().contains("Look") && !html().contains("<img"));
 
     desk.owner.upload(9).await;
+    desk.app.state.media.arrived.settled().await;
     assert!(
         html().contains("<img") && html().contains("Oak"),
         "{}",

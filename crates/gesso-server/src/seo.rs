@@ -11,7 +11,7 @@ use axum::{
     Extension, Json, Router,
 };
 use gesso_core::content::address::{url_path, Source};
-use gesso_core::content::{validate_id, Page, Site, Target};
+use gesso_core::content::{is_address, validate_id, Page, Site, Target};
 use gesso_core::reach::Reach;
 use gesso_db::approvals::{self, revision};
 use gesso_db::rights::{Because, Right};
@@ -26,6 +26,7 @@ pub fn router() -> Router<AppState> {
         .route("/pages/{id}/seo", get(read).put(save))
         .route("/sites/{site}/seo", get(summaries))
         .route("/pages/{id}/link-targets", get(link_targets))
+        .route("/sites/{site}/addresses", get(lead_where))
         .route("/pages/{id}/comparison", get(comparison))
 }
 
@@ -360,6 +361,40 @@ fn review(rows: Vec<(String, String, String)>, page: Option<&str>, words: Option
         "mend_count": mend.len(),
         "page": rows.iter().find(|(id, _, _)| Some(id.as_str()) == page).map(row),
     })
+}
+
+#[derive(Deserialize)]
+struct Asked {
+    /// Paths with commas between them.
+    at: String,
+}
+
+/// Most addresses in one question. The menu has up to 40 and the header one.
+const ASKED: usize = 64;
+
+/// Which of these addresses visitors can open, and which are drafts. Only they
+/// are looked up, however large the site is.
+async fn lead_where(
+    State(state): State<AppState>,
+    Part(reach): Part,
+    Path(site): Path<String>,
+    Query(q): Query<Asked>,
+) -> Res<Json<Value>> {
+    let asked = q.at.split(',').map(|path| path.trim_matches('/'));
+    let asked: BTreeSet<&str> = asked.filter(|path| is_address(path)).collect();
+    if asked.len() > ASKED {
+        return Err(ApiError::bad_request("too many addresses").into());
+    }
+    let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
+    let found = crate::publish::lead_where(&mut conn, &site, &asked).await?;
+    let of = |live: bool| -> Vec<&str> {
+        let paths = found.iter().filter(|(_, is_live)| *is_live == live);
+        paths.map(|(path, _)| *path).collect()
+    };
+    let mut drafts = of(false);
+    // Of the drafts of others only that a link leads nowhere yet.
+    drafts.retain(|path| !reach.is_limited() || reach.has_address(path));
+    Ok(Json(json!({ "live": of(true), "drafts": drafts })))
 }
 
 // Model the site immediately after this page is published. Its old snapshot

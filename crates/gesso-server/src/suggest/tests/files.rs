@@ -209,6 +209,46 @@ async fn an_address_is_asked_when_a_person_keeps_and_not_before() {
 }
 
 #[tokio::test]
+async fn a_deleted_file_that_an_app_brings_is_on_live_pages_again() {
+    let there = Elsewhere::start().await;
+    let bench = Bench::near().await;
+    let (app, owner) = (&bench.app, &bench.owner);
+    let sent = owner.send_file("/media", "a.png", &picture(77), &[]).await;
+    let file = sent.expect(201).json();
+    let page = gesso_core::content::new_id();
+    let image =
+        json!({ "id": "i", "kind": "image", "props": { "src": file["src"] }, "children": [] });
+    let tree = json!({ "id": "r", "kind": "root", "children": [image] });
+    let new = "INSERT INTO pages (id, site_id, slug, title, tree_json, seo_json, updated_at)
+         VALUES (?, ?, 'photo', 'Photo', ?, '{}', 1)";
+    sqlx::query(new)
+        .bind(&page)
+        .bind(&bench.site)
+        .bind(tree.to_string())
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    owner.publish(&format!("/pages/{page}")).await.expect(200);
+    let gone = format!("/media/{}?force=1", file["id"].as_str().unwrap());
+    owner.delete(&gone).await.expect(204);
+    let html = || {
+        let html = app.state.public_dir.join("photo/index.html");
+        std::fs::read_to_string(html).unwrap()
+    };
+    assert!(!html().contains("<img"));
+
+    let url = there.at("/shop.png");
+    let (new, id, _) = bench.add_file(None, Some(&url), "The shop").await.unwrap();
+    let home = bench.read("/").await;
+    let at = format!("/#{}", find(&home, "h1 "));
+    let edit = bench.edit_in(Some(&id), self::image(&at, &new), Map::new());
+    edit.await.unwrap();
+    bench.load_and_keep(&id, Which::All).await.unwrap();
+    app.state.media.arrived.settled().await;
+    assert!(html().contains("<img"));
+}
+
+#[tokio::test]
 async fn a_file_that_cannot_be_loaded_stops_nothing_for_good() {
     let there = Elsewhere::start().await;
     let bench = Bench::near().await;
