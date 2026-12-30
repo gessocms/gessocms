@@ -162,7 +162,7 @@ const stand = ({ site, t }) => `<section class="wrap split" id="promise">
     <div>
       <h2>${keep(t.stand)}</h2>
       <p>${t.standLead}</p>
-      ${link(address(t, 'roadmap'), t.standPlan, ' class="more"')}
+      ${link(address(t, 'changelog'), t.standNews, ' class="more"')}
     </div>
       ${rows(t.stands.map((one, i) => row(one, `${site.repo}/${['issues/new/choose', 'blob/main/SECURITY.md'][i]}`)))}
   </section>`;

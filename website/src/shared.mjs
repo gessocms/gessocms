@@ -76,7 +76,7 @@ const GROUPS = {
   see: ['#examples', 'playground', 'benchmarks', 'security'],
   solutions: ['small-business', 'teams', 'agencies', 'franchise', 'enterprise', 'developers'],
   switching: ['migrate', 'compare/wordpress', 'compare/webflow', 'compare/payload', 'compare/directus'],
-  resources: ['showcase', 'roadmap', 'changelog', 'github'],
+  resources: ['showcase', 'changelog', 'github'],
 };
 /** What /features is about, each with the place where it stands there, and then the page itself. */
 const features = ({ t, pages }) => {
