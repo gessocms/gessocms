@@ -127,7 +127,7 @@ async fn where_a_file_is_used_is_known_before_and_after_the_texts_were_read() {
     let is_shown = async |shown: bool, when: &str| {
         let usage = owner.get(&format!("/media/{id}/usage")).await.json();
         assert_eq!(
-            usage["places"].as_array().unwrap().len(),
+            usage["pages"].as_array().unwrap().len(),
             usize::from(shown),
             "{when}"
         );

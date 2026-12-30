@@ -160,7 +160,7 @@ async fn every_text_that_can_name_a_file_is_noted_when_it_changes() {
     let sources = sources(&mut conn).await;
     let tables: BTreeSet<&str> = sources.iter().map(|(table, _)| &**table).collect();
     assert_eq!(tables.len(), 14, "{tables:?}");
-    let named = "SELECT count(DISTINCT own) FROM (SELECT own FROM ({}) WHERE instr(body, ?))";
+    let named = "SELECT count(DISTINCT kind || own) FROM ({}) WHERE instr(body, ?)";
     let named: i64 = sqlx::query_scalar(AssertSqlSafe(named.replace("{}", DOCUMENTS)))
         .bind(id(0))
         .fetch_one(&mut *conn)
@@ -193,6 +193,68 @@ async fn every_text_that_can_name_a_file_is_noted_when_it_changes() {
         }
     }
     assert!(missed.is_empty(), "{missed:#?}");
+}
+
+/// The same for rows that come and go. A row that is a document of its own takes
+/// everything with it. One that belongs to another has that read again.
+#[tokio::test]
+async fn every_row_that_comes_or_goes_is_noted() {
+    let named = |table: &str, of: &str| {
+        format!("SELECT count(*) FROM {table} WHERE doc IN (SELECT {of} FROM kept)")
+    };
+    for (table, of, own) in [
+        ("pages", "id", true),
+        ("items", "id", true),
+        ("schedules", "target_id", false),
+        ("location_changes", "id", true),
+        ("location_trials", "page_id", false),
+        ("fields", "id", true),
+        ("site_appearance", "site_id", false),
+        ("sites", "id", true),
+        ("forms", "id", true),
+        ("site_extensions", "extension_id", false),
+        ("review_requests", "id", true),
+        ("page_templates", "id", true),
+        ("versions", "id", true),
+        ("appearance_versions", "id", true),
+    ] {
+        let pool = all_places(&id(0)).await;
+        settle(&pool).await;
+        let mut conn = pool.acquire().await.unwrap();
+        // Only this table, and nothing that hangs on it.
+        run(&mut conn, "PRAGMA foreign_keys = OFF").await;
+        let columns = "SELECT group_concat(name) FROM pragma_table_info(?)";
+        let columns = sqlx::query_scalar(columns).bind(table);
+        let columns: String = columns.fetch_one(&mut *conn).await.unwrap();
+        let sql = format!("CREATE TEMP TABLE kept AS SELECT {columns} FROM {table}");
+        run(&mut conn, &sql).await;
+        let rows = format!("SELECT count(DISTINCT {of}) FROM kept");
+        let rows: i64 = sqlx::query_scalar(AssertSqlSafe(rows))
+            .fetch_one(&mut *conn)
+            .await
+            .unwrap();
+        assert!(rows > 0, "{table}");
+        let mut noted = Vec::new();
+        for sql in [
+            format!("DELETE FROM {table}"),
+            format!("INSERT INTO {table} ({columns}) SELECT * FROM kept"),
+            // Gone before anybody read it.
+            format!("DELETE FROM {table}"),
+        ] {
+            run(&mut conn, &sql).await;
+            for list in ["file_unread", "file_uses"] {
+                let count = sqlx::query_scalar(AssertSqlSafe(named(list, of)));
+                let count: i64 = count.fetch_one(&mut *conn).await.unwrap();
+                noted.push(count);
+            }
+        }
+        if own {
+            assert_eq!(noted, [0, 0, rows, 0, 0, 0], "{table}");
+        } else {
+            let unread = [noted[0], noted[2], noted[4]];
+            assert_eq!(unread, [rows; 3], "{table}");
+        }
+    }
 }
 
 #[tokio::test]
