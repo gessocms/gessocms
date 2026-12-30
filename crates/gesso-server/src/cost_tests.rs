@@ -299,3 +299,27 @@ async fn a_canvas_costs_by_what_its_lists_show() {
     }
     assert!(slow.is_empty(), "{slow:#?}");
 }
+
+/// Lists that find nothing have to look at every item, but each of them does
+/// not have to do so again.
+#[tokio::test]
+async fn many_lists_on_a_canvas_go_through_a_collection_together() {
+    let (_dir, _, steps, owner, [page, _]) = blog(600).await;
+    let mut cost = Vec::new();
+    for n in [2, 8] {
+        let lists: Vec<_> = (0..n)
+            .map(|n| {
+                let filter = json!([{ "field": "$title", "op": "contains", "value": format!("none {n}") }]);
+                json!({ "id": format!("l{n}"), "kind": "collection-list", "children": [],
+                    "binding": { "collection": "posts", "list": { "limit": 3, "filter": filter } } })
+            })
+            .collect();
+        let tree = json!({ "id": "r", "kind": "page", "children": lists });
+        steps.take();
+        let path = format!("/pages/{page}/bound");
+        let shown = owner.post(&path, json!({ "tree": tree })).await.expect(200);
+        cost.push(steps.take());
+        assert_eq!(shown.json()["nodes"]["l1"]["total"], 0);
+    }
+    assert!(cost[1] < cost[0] + 100, "{cost:?} steps");
+}

@@ -30,8 +30,8 @@ use gesso_db::translations::{self, Twins};
 use gesso_db::{bindings, items, parts, DbError};
 use gesso_render::{
     page_links, sanitize_rich_text, At, Bound, CollectionItem, Crumb, Current, Drawing, FileAsset,
-    Gaps, ImageAsset, PageLinks, Partly, Question, RenderNode, RenderNodeKind, RenderPage,
-    Resolver, Special, Tongue, View,
+    Gaps, ImageAsset, ListRead, PageLinks, Partly, Question, RenderNode, RenderNodeKind,
+    RenderPage, Resolver, Special, Tongue, View,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -347,8 +347,28 @@ fn goes_through(shape: &Shape, question: &Question) -> bool {
         [key] => key.field == "$published_at",
         _ => false,
     };
-    let ends = read.list.filter.is_empty() || read.enough().is_some();
+    // Few items point at the one around the list.
+    let ends = match read.list.near {
+        true => read.list.filter.is_empty(),
+        false => read.list.filter.is_empty() || read.enough().is_some() || read.looks_around(),
+    };
     read.collection == shape.collection.slug && !(by_date && ends)
+}
+
+/// Every live item in the place of those that are known.
+async fn read_all(
+    library: &Library,
+    (shape, items): &mut Read<'_>,
+    keys: &BTreeSet<String>,
+) -> Result<(), DbError> {
+    items.clear();
+    let mut add = |item| {
+        items.push(item);
+        true
+    };
+    let keep = |key: &str| keys.contains(key);
+    let mut conn = library.conn().await?;
+    published::look_through(&mut conn, &shape.collection.id, &keep, &mut add).await
 }
 
 /// The collections that some trees read.
@@ -512,30 +532,19 @@ impl<'s> Shelf<'s> {
     async fn read(
         &mut self,
         library: &Library,
-        mut missing: Gaps,
+        missing: Gaps,
         current: Option<Current<'_>>,
         media: &Later,
     ) -> Result<(), ApiError> {
         let mut ids = missing.items;
         // What several lists would go through is read once.
-        for (shape, items) in &mut self.items {
-            let through = |question: &&Question| goes_through(shape, question);
-            if missing.lists.iter().filter(through).count() < 2 {
-                continue;
+        for place in &mut self.items {
+            let through = |question: &&Question| goes_through(place.0, question);
+            if missing.lists.iter().filter(through).count() > 1 {
+                read_all(library, place, &self.keys).await?;
+                let slug = place.0.collection.slug.clone();
+                self.stock.known.whole.insert(slug);
             }
-            let slug = &shape.collection.slug;
-            let keep = |key: &str| self.keys.contains(key);
-            let mut conn = library.conn().await?;
-            items.clear();
-            let mut add = |item| {
-                items.push(item);
-                true
-            };
-            published::look_through(&mut conn, &shape.collection.id, &keep, &mut add).await?;
-            self.stock.known.whole.insert(slug.clone());
-            missing
-                .lists
-                .retain(|question| question.read.collection != *slug);
         }
         if !missing.lists.is_empty() {
             let schema: Vec<Shape> = self.items.iter().map(|(s, _)| (*s).clone()).collect();
@@ -562,8 +571,12 @@ impl<'s> Shelf<'s> {
                 });
                 is_here.then(|| (own.collection, super::item(shape, live, media)))
             });
-            for question in missing.lists {
-                let list = &question.read.list;
+            let mut open = missing.lists.into_iter();
+            while let Some(question) = open.next() {
+                let (list, slug) = (&question.read.list, &question.read.collection);
+                if self.stock.known.whole.contains(slug) {
+                    continue;
+                }
                 let around = match list.near && list.filter.is_empty() {
                     true => live.as_ref().map(|(slug, item)| (*slug, item)),
                     false => current.map(|own| (own.collection, own.item)),
@@ -571,6 +584,20 @@ impl<'s> Shelf<'s> {
                 let answer = self.stock.answer(&desk, &question, around).await;
                 let answer = answer.map_err(broken)?;
                 ids.extend(answer.ids.iter().cloned());
+                // It went through all of them to find so few, and the next one
+                // with a filter may as well.
+                let filters = |read: &ListRead| {
+                    read.collection == *slug && !read.list.filter.is_empty() && !read.looks_around()
+                };
+                let most = list.limit.map_or(usize::MAX, |limit| limit as usize);
+                let few = filters(&question.read) && answer.total < most;
+                if few && open.as_slice().iter().any(|next| filters(&next.read)) {
+                    let here = |s: &&mut Read<'_>| s.0.collection.slug == *slug;
+                    if let Some(place) = self.items.iter_mut().find(here) {
+                        read_all(library, place, &self.keys).await?;
+                        self.stock.known.whole.insert(slug.clone());
+                    }
+                }
                 self.stock.known.answers.push((question, answer));
             }
         }
