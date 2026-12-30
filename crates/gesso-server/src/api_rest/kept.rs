@@ -3,11 +3,12 @@
 //! Websites ask the same few questions again and again, and content changes
 //! seldom. So the work is done once for each change: an answer is kept with the
 //! [`Stamp`] from before it was worked out, and is given again only while
-//! nothing at all has been stored since. Nobody gets anything older than what
-//! the database says when they ask.
+//! nothing that answers can say was changed since. Nobody gets anything older
+//! than what the database says when they ask. Page views, drafts and all else
+//! that is stored beside that do not matter.
 //!
-//! Something else was stored, such as a page view or a draft: the answer is
-//! worked out again. When it says the same, its compressed form is used again.
+//! Something else was changed that is public: the answer is worked out again.
+//! When it says the same, its compressed form is used again.
 //!
 //! There is a limit to what is kept, and all of it goes when nobody has asked
 //! for a while.
@@ -209,7 +210,7 @@ impl Kept {
         Some(stamp)
     }
 
-    /// The answer, if nothing was stored since it was worked out.
+    /// The answer, if nothing public was changed since it was worked out.
     pub fn fresh(&self, question: &Question, now: Stamp) -> Option<Answer> {
         let mut held = self.held();
         if let Some((stamp, answer)) = held.new.answers.get(question) {
