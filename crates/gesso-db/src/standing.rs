@@ -46,15 +46,32 @@ macro_rules! changed_items {
     };
 }
 
-/// The ids of everything that says something else than what visitors see. Each
-/// of the four parts reads its rows from an index, so this costs by what waits.
-pub const WAITING: &str = concat!(
+/// The ids of everything that says something else than what visitors see.
+pub(crate) const WAITING: &str = concat!(
     "SELECT id FROM pages WHERE deleted_at IS NULL AND published_at IS NULL
      UNION ALL SELECT id FROM items WHERE deleted_at IS NULL AND published_at IS NULL
      UNION ALL ",
     changed_pages!(),
     " UNION ALL ",
     changed_items!()
+);
+
+/// Everything of the site `?1` that waits in that way, as `id`, and as `draft`
+/// whether visitors see nothing of it. Each part finds its rows in an index, so
+/// this costs by what waits there.
+pub const WAITING_HERE: &str = concat!(
+    "SELECT p.id, 1 AS draft FROM pages p INDEXED BY pages_not_online
+     WHERE p.site_id = ?1 AND p.deleted_at IS NULL AND p.published_at IS NULL
+     UNION ALL SELECT i.id, 1 FROM collections c CROSS JOIN items i INDEXED BY items_state_idx
+         ON i.collection_id = c.id
+     WHERE c.site_id = ?1 AND i.deleted_at IS NULL AND i.published_at IS NULL
+     UNION ALL SELECT p.id, 0 FROM pages p INDEXED BY pages_changed
+     WHERE p.site_id = ?1 AND p.deleted_at IS NULL AND ",
+    page_changed!(),
+    " UNION ALL SELECT i.id, 0 FROM collections c CROSS JOIN items i INDEXED BY items_changed
+         ON i.collection_id = c.id
+     WHERE c.site_id = ?1 AND i.deleted_at IS NULL AND ",
+    item_changed!()
 );
 
 /// Columns of a [`Standing`] for the row `$t`, with the joins of

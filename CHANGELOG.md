@@ -13,8 +13,10 @@ not part of this file.
 ### Fixed
 
 - Home lists your open drafts again after more than 200 newer things of yours
-  went online, for example with an import. It opens faster too: what is online
-  already is not read for it.
+  went online, for example with an import. What somebody else changes in
+  something you made is no longer listed as your draft while it is online.
+- Home takes longer with more open drafts on the site, and no longer with
+  everything that was ever made there. Large sites where most is online notice it.
 
 ## [0.1.0] - 2026-12-29
 
