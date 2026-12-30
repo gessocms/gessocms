@@ -398,7 +398,11 @@ impl Lab {
                 else {
                     return "nothing".into();
                 };
-                if self.dice.roll(4) == 0 {
+                // Nobody can save a post that points at one that is gone for good.
+                let named = "SELECT EXISTS (SELECT 1 FROM items WHERE instr(data_json, ?) > 0)";
+                let named = sqlx::query_scalar::<_, bool>(named).bind(one);
+                let named = named.fetch_one(&pool).await.unwrap();
+                if self.dice.roll(4) == 0 && !named {
                     self.purge(one).await;
                     return format!("{one} is gone for good");
                 }
