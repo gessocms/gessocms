@@ -379,7 +379,10 @@ async fn whatever_an_answer_goes_by_makes_another_stamp() {
             let keep = sqlx::query(AssertSqlSafe(keep)).bind(&one);
             keep.execute(&mut conn).await.unwrap();
             let gone = format!("DELETE FROM \"{table}\" WHERE {key} = ?1");
-            let there = format!("INSERT INTO \"{table}\" SELECT * FROM temp.keep");
+            // Without those that SQLite works out from others.
+            let own: Vec<String> = columns.iter().map(|(c, _)| format!("\"{c}\"")).collect();
+            let own = own.join(", ");
+            let there = format!("INSERT INTO \"{table}\" ({own}) SELECT {own} FROM temp.keep");
             run(&mut conn, "BEGIN IMMEDIATE").await.unwrap();
             let at_first = public(&mut conn).await;
             let done = sqlx::query(AssertSqlSafe(gone.clone())).bind(&one);
@@ -838,22 +841,44 @@ fn what_is_too_small_or_too_large_is_not_compressed() {
     assert_eq!(no_body.headers()[header::CONTENT_LENGTH], "5");
 }
 
+/// So many who ask and have to wait for a place. Each goes on by itself: one that
+/// stands still in the middle of a look would keep everybody else from looking.
+async fn in_line(
+    app: &Router,
+    uri: &str,
+    many: usize,
+) -> Vec<tokio::task::JoinHandle<super::tests::Reply>> {
+    let ask = |_| {
+        let (app, uri) = (app.clone(), uri.to_owned());
+        tokio::spawn(async move { get(&app, &uri).await })
+    };
+    let mut waiting: Vec<_> = (0..many).map(ask).collect();
+    for one in &mut waiting {
+        let soon = tokio::time::timeout(Duration::from_millis(20), one);
+        assert!(soon.await.is_err(), "there is no place for it");
+    }
+    waiting
+}
+
+/// As [`Site::app`], for a computer that has a lot to do.
+fn patient(site: &Site) -> (Router, AppState) {
+    let (_, mut state) = site.app(|_| {});
+    state.public.place_wait = Duration::from_secs(60);
+    (app_for_test(state.clone()), state)
+}
+
 /// Many ask the same long question at once: it is worked out once, also for
 /// those who were in line for a place already.
 #[tokio::test]
 async fn those_in_line_for_a_long_question_get_the_answer_of_the_first() {
     let site = Site::new().await;
-    let (app, state) = site.app(|_| {});
+    let (app, state) = patient(&site);
     let nobody = std::net::Ipv4Addr::new(203, 0, 113, 9).into();
     let held = state.public.places.turn(nobody, Duration::ZERO).await;
     let held = held.unwrap();
     held.long().await.unwrap();
     let uri = format!("{POSTS}?sort=-title");
-    let mut waiting: Vec<_> = (0..6).map(|_| Box::pin(get(&app, &uri))).collect();
-    for one in &mut waiting {
-        let soon = tokio::time::timeout(Duration::from_millis(20), one);
-        assert!(soon.await.is_err(), "there is no place for it");
-    }
+    let waiting = in_line(&app, &uri, 6).await;
     // Only what is kept can say this.
     let now = state.public.kept.now(&site.pool).await.unwrap();
     state
@@ -862,7 +887,7 @@ async fn those_in_line_for_a_long_question_get_the_answer_of_the_first() {
         .keep(Question::new("", &uri, None), now, answer("\"first\"", 3));
     drop(held);
     for one in waiting {
-        let got = one.await;
+        let got = one.await.unwrap();
         assert_eq!((got.status, got.text.as_str()), (StatusCode::OK, "xxx"));
     }
 }
@@ -892,7 +917,7 @@ async fn what_changed_while_somebody_waited_counts() {
 #[tokio::test]
 async fn a_change_does_not_make_everybody_in_line_work() {
     let site = Site::new().await;
-    let (app, state) = site.app(|_| {});
+    let (app, state) = patient(&site);
     let nobody = std::net::Ipv4Addr::new(203, 0, 113, 9).into();
     let graphql = "/graphql?query=%7Bposts(orderBy:title_DESC)%7BtotalCount%20items%7Bslug%20data%7Btitle%7D%7D%7D%7D";
     for (n, uri) in [format!("{POSTS}?sort=-title"), graphql.into()]
@@ -902,11 +927,7 @@ async fn a_change_does_not_make_everybody_in_line_work() {
         let held = state.public.places.turn(nobody, Duration::ZERO).await;
         let held = held.unwrap();
         held.long().await.unwrap();
-        let mut waiting: Vec<_> = (0..4).map(|_| Box::pin(get(&app, uri))).collect();
-        for one in &mut waiting {
-            let soon = tokio::time::timeout(Duration::from_millis(20), one);
-            assert!(soon.await.is_err(), "there is no place for it");
-        }
+        let mut waiting = in_line(&app, uri, 4).await;
         let title = format!("New title {n}");
         sqlx::query("UPDATE items SET published_data_json = json_set(published_data_json, '$.title', ?) WHERE slug = 'beta'")
             .bind(&title)
@@ -914,7 +935,7 @@ async fn a_change_does_not_make_everybody_in_line_work() {
             .await
             .unwrap();
         drop(held);
-        let first = waiting.remove(0).await;
+        let first = waiting.remove(0).await.unwrap();
         assert_eq!(first.status, StatusCode::OK, "{}", first.text);
         assert!(first.text.contains(&title), "{}", first.text);
         // It is there for the others, and right.
@@ -922,7 +943,7 @@ async fn a_change_does_not_make_everybody_in_line_work() {
         let kept = state.public.kept.fresh(&Question::new("", uri, None), now);
         assert_eq!(kept.unwrap().body, first.text.as_bytes());
         for one in waiting {
-            assert_eq!(one.await.text, first.text);
+            assert_eq!(one.await.unwrap().text, first.text);
         }
     }
 }
