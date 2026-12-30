@@ -10,6 +10,11 @@ not part of this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Statistics** opens quickly on a site with many posts or many visits, and also
+  answers with a million stored page views. It gave up after 30 seconds before.
+
 ## [0.1.0] - 2026-12-29
 
 The first release, and an early one. Nobody from outside has tested its security

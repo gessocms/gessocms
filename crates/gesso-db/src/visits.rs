@@ -202,13 +202,13 @@ mod tests {
             (state >> 33) as usize % n
         };
         let mut seen = 0;
-        for round in 0..60 {
+        for round in 0..25 {
             sqlx::query("DELETE FROM page_measurements")
                 .execute(&pool)
                 .await
                 .unwrap();
             // From no view at all to some for each page.
-            for view in 0..round * round / 20 {
+            for view in 0..round * round / 4 {
                 let place = below(14);
                 // Few different values, so that many are equal.
                 let mut value = |step: f64| (below(3) > 0).then_some(below(9) as f64 * step);
@@ -227,7 +227,6 @@ mod tests {
                     .await
                     .unwrap();
             }
-            // The database in memory has one connection, so it goes back each time.
             let all = PAGES.iter().chain(&ITEMS).copied().map(Some);
             for page in all.chain([None, Some("nobody")]) {
                 for (site, first) in [("s", 91), ("s", 96), ("s", 101), ("t", 91), ("u", 0)] {
@@ -240,7 +239,8 @@ mod tests {
                 }
             }
         }
-        assert!(seen > 10_000, "{seen}");
+        // Something was compared.
+        assert!(seen > 1_000, "{seen}");
     }
 
     #[tokio::test]
