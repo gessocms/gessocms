@@ -365,7 +365,7 @@ async fn snapshot(config: &Config, pool: &SqlitePool, schema: i64) -> Result<Pat
         .await
         .map_err(|e| failed(reason(&e)).about_room(e.is_full()))?;
     datadir::restrict_file(&partial.0)
-        .and_then(|()| fs::File::open(&partial.0)?.sync_all())
+        .and_then(|()| datadir::open_to_sync(&partial.0)?.sync_all())
         .and_then(|()| fs::rename(&partial.0, &path))
         .and_then(|()| datadir::sync_dir(&dir))
         .map_err(|e| failed(plain(&e)).about_room(is_full(&e)))?;

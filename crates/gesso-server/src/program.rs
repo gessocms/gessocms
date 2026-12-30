@@ -12,7 +12,10 @@ const ANSWERING: usize = 2;
 
 /// Windows gives the first thread of a program 1 MB of stack, Linux and macOS
 /// 8 MB. So the server and every command run on a thread of their own, and
-/// where it starts it does not make a difference. Only what is used takes memory.
+/// where it starts it does not make a difference. The threads that answer have as
+/// much: publishing goes through large functions, and 2 MB, the usual size, is just
+/// too little for them in a build without optimisation. Tests get the same from
+/// `.cargo/config.toml`. Only what is used takes memory.
 const STACK: usize = 8 << 20;
 
 /// What `main.rs` of the package `gesso` runs. It is here and not there, or the compiler would make
@@ -55,7 +58,7 @@ fn runtime() -> std::io::Result<tokio::runtime::Runtime> {
         let cores = std::thread::available_parallelism().map_or(1, usize::from);
         runtime.worker_threads(cores.min(ANSWERING));
     }
-    runtime.enable_all().build()
+    runtime.thread_stack_size(STACK).enable_all().build()
 }
 
 async fn serve(config: Config) -> ExitCode {

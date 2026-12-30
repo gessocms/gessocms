@@ -1,5 +1,6 @@
 {
-  "binary": { "mb": 40 },
+  "binary": { "mb": 40,
+    "linux": { "mb": 48, "why": "The program for x86-64 with glibc had 46.4 MB on 29 Dec 2026, when it was measured for the first time. The one for arm64 had 37 MB, and the one for macOS 36: see docs/BENCHMARKS.md" } },
   "3: after the first sign-in": { "memory_mb": 40 },
   "3: idle": { "cpu_ms_per_min": 60, "wakeups_per_s": 1, "memory_mb": 28 },
   "1000: import": { "cpu_ms": 12000, "peak_mb": 150 },

@@ -255,6 +255,57 @@ async fn a_build_hook_address_is_stored_encrypted_and_shown_without_its_secret()
 }
 
 #[tokio::test]
+async fn a_saved_credential_stays_with_the_server_it_was_entered_for() {
+    let env = env().await;
+    let owner = env.authed(Role::Owner).await;
+    let hook = "/api/editor/deploy/webhook";
+    let save = |url: &str, token: &str| json!({ "url": url, "token": token });
+    let first = "https://build.example.com/hooks/0123456789abcdef";
+    let made = owner.put(hook, save(first, "hook-token-1234")).await;
+    assert_eq!(made.status, StatusCode::OK, "{:?}", made.body);
+    let hint = made.body["hint"].clone();
+    assert!(hint.is_string());
+    let has_token = "SELECT ciphertext IS NOT NULL FROM deploy_targets WHERE kind = 'webhook'";
+    // The shown address, and another path of the same server.
+    let shown = made.body["config"]["url"].as_str().unwrap().to_owned();
+    for same in [shown.as_str(), "https://BUILD.example.com:443/other"] {
+        let kept = owner.put(hook, save(same, "")).await;
+        assert_eq!(kept.status, StatusCode::OK, "{:?}", kept.body);
+        assert_eq!(kept.body["hint"], hint, "{same}");
+    }
+    for other in [
+        "https://build.example.org/other",
+        "https://build.example.com:8443/other",
+    ] {
+        owner.put(hook, save(first, "hook-token-1234")).await;
+        let moved = owner.put(hook, save(other, "")).await;
+        assert_eq!(moved.status, StatusCode::OK, "{:?}", moved.body);
+        assert!(moved.body.get("hint").is_none(), "{other}");
+        let has: bool = sqlx::query_scalar(has_token)
+            .fetch_one(&env.pool)
+            .await
+            .unwrap();
+        assert!(!has, "{other}");
+    }
+
+    let s3 = "/api/editor/deploy/s3";
+    let bucket = |endpoint: &str, bucket: &str, key: &str| json!({ "endpoint": endpoint, "bucket": bucket, "accessKey": key, "secretKey": key });
+    let first = "https://s3.example.com";
+    let made = owner.put(s3, bucket(first, "site", "key-12345678")).await;
+    assert_eq!(made.status, StatusCode::OK, "{:?}", made.body);
+    let kept = owner.put(s3, bucket("https://s3.example.com/", "other", ""));
+    assert_eq!(kept.await.status, StatusCode::OK);
+    let moved = owner.put(s3, bucket("https://s3.example.org", "site", ""));
+    let moved = moved.await;
+    assert_eq!(moved.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(moved.body["field"], "accessKey");
+    let there = owner.get(s3).await.body;
+    assert_eq!(there["config"]["endpoint"], "https://s3.example.com/");
+    let new = owner.put(s3, bucket("https://s3.example.org", "site", "key-87654321"));
+    assert_eq!(new.await.status, StatusCode::OK);
+}
+
+#[tokio::test]
 async fn a_worker_keeps_its_token_when_only_the_bucket_is_added() {
     let env = env().await;
     let owner = env.authed(Role::Owner).await;

@@ -17,7 +17,7 @@ use tokio::io::AsyncWriteExt;
 
 /// Pages in memory at once. One can be a few hundred kilobytes.
 const PAGES: i64 = 50;
-const ITEMS: i64 = 200;
+const ITEMS: usize = 200;
 const FILES: i64 = 500;
 
 pub(crate) const README: &str = include_str!("README.txt");
@@ -704,8 +704,16 @@ async fn items(
 ) -> Done<()> {
     let folder = format!("content/{}", collection.slug);
     let mut list = List::begin(texts, format!("{folder}.json")).await?;
-    let mut last = String::new();
-    while let Some(rows) = item_rows(conn, &collection.id, &mut last).await? {
+    // All ids in order once. Asking for "the next 200" would sort the whole
+    // collection for each of them.
+    let ids: Vec<String> = sqlx::query_scalar(
+        "SELECT id FROM items WHERE collection_id = ? AND deleted_at IS NULL ORDER BY id",
+    )
+    .bind(&collection.id)
+    .fetch_all(&mut *conn)
+    .await?;
+    for ids in ids.chunks(ITEMS) {
+        let rows = item_rows(conn, ids).await?;
         let mut entries = Vec::with_capacity(rows.len());
         for row in &rows {
             let (draft, live) = row.versions()?;
@@ -721,8 +729,8 @@ async fn items(
     }
     list.end().await?;
 
-    let mut last = String::new();
-    while let Some(rows) = item_rows(conn, &collection.id, &mut last).await? {
+    for ids in ids.chunks(ITEMS) {
+        let rows = item_rows(conn, ids).await?;
         let mut shown = Vec::with_capacity(rows.len());
         for row in &rows {
             let (draft, live) = row.versions()?;
@@ -769,10 +777,9 @@ async fn items(
 
 async fn item_rows(
     conn: &mut SqliteConnection,
-    collection_id: &str,
-    last: &mut String,
-) -> Result<Option<Vec<ItemRow>>, sqlx::Error> {
-    let rows: Vec<ItemRow> = sqlx::query_as(
+    ids: &[String],
+) -> Result<Vec<ItemRow>, sqlx::Error> {
+    sqlx::query_as(
         "SELECT i.id, i.slug, i.data_json, i.seo_json, i.position, i.created_at, i.updated_at,
                 i.published_at, i.first_published_at, i.published_slug, i.published_data_json,
                 i.published_seo_json, i.sample, t.lang, t.group_id,
@@ -781,19 +788,11 @@ async fn item_rows(
          LEFT JOIN translations t ON t.target_id = i.id
          LEFT JOIN schedules s ON s.target_id = i.id AND s.status = 'pending'
          LEFT JOIN end_dates e ON e.target_id = i.id AND e.status = 'pending'
-         WHERE i.collection_id = ? AND i.deleted_at IS NULL AND i.id > ?
-         ORDER BY i.id LIMIT ?",
+         WHERE i.id IN (SELECT value FROM json_each(?)) ORDER BY i.id",
     )
-    .bind(collection_id)
-    .bind(&*last)
-    .bind(ITEMS)
+    .bind(json!(ids).to_string())
     .fetch_all(conn)
-    .await?;
-    let Some(end) = rows.last() else {
-        return Ok(None);
-    };
-    last.clone_from(&end.id);
-    Ok(Some(rows))
+    .await
 }
 
 /// Learn what the items are called that these ones name.

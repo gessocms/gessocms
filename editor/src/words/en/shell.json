@@ -1,4 +1,5 @@
 {
+  "BuildInspector.broke": "This part stopped working. Your page is as you left it.",
   "BuildInspector.couldnt_load_your_pages": "Couldn’t load your pages.",
   "BuildInspector.pages": "Pages",
   "Shell.canvas": "Canvas",

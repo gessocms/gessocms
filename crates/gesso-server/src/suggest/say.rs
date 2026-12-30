@@ -460,6 +460,7 @@ pub(crate) mod whole {
     pub(crate) const LONG_TEXT: &str =
         "This text is too long. One block takes up to 32,000 characters.";
     pub(crate) const LONG_TEXT_NEXT: &str = "Make several blocks of it.";
+    pub(crate) const LONG_FIELD: &str = "This text is too long. A text can hold 512 KB.";
     pub(crate) const LONG: &str = "Split the change into several.";
 
     pub(crate) const OWN_DRAFT: &str = "(a new draft of this change, with these edits in it)";
