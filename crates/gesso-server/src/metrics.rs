@@ -659,6 +659,112 @@ mod tests {
         assert_eq!(rows(&app).await, 1);
     }
 
+    /// One that does not fit takes the others of its turn along. They all hear it.
+    #[tokio::test]
+    async fn a_full_drive_is_told_to_everybody_and_leaves_nothing_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, _) = counting(dir.path()).await;
+        for sent in send_all(&app, vec![one(1, "view", 1.)], 0).await {
+            assert_eq!(sent.await.unwrap(), 204);
+        }
+        let pages: i64 = sqlx::query_scalar("PRAGMA page_count")
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
+        // Room for a few of them, but not for all.
+        gesso_db::open::limit(&app.pool, (pages as u64 + 2) * 4096)
+            .await
+            .unwrap();
+        let turn = gesso_db::turn(&app.pool).await.unwrap();
+        let all = (100..300).map(|view| one(view, "view", 1.)).collect();
+        let sent = send_all(&app, all, TOGETHER).await;
+        drop(turn);
+        for sent in sent {
+            assert_eq!(sent.await.unwrap(), 507);
+        }
+        assert_eq!(rows(&app).await, 1);
+        // Later ones that fit are stored: nobody is stuck in the line.
+        for sent in send_all(&app, vec![one(1, "LCP", 5.)], 0).await {
+            assert_eq!(sent.await.unwrap(), 204);
+        }
+    }
+
+    #[tokio::test]
+    async fn what_is_deleted_while_views_wait_harms_no_other_view() {
+        let dir = tempfile::tempdir().unwrap();
+        let (app, _) = counting(dir.path()).await;
+        for sql in [
+            "INSERT INTO sites(id,name,domain,created_at) VALUES('gone','Gone','',0)",
+            "INSERT INTO metric_sites VALUES('gone')",
+            "INSERT INTO pages(id,site_id,slug,title,tree_json,updated_at,published_slug,published_title,published_tree_json,published_seo_json,published_at)
+             SELECT value, (SELECT id FROM sites WHERE id<>'gone'), value, 'P', '{}', 1, value, 'P', '{}', '{}', 1
+             FROM json_each('[\"prices\",\"old\"]')",
+            "INSERT INTO collections(id,site_id,name,slug,route,title_field)
+             SELECT 'c', id, 'Posts', 'posts', 'blog', 'title' FROM sites WHERE id<>'gone'",
+            "INSERT INTO items(id,collection_id,slug,data_json,created_at,updated_at,published_slug,published_data_json,published_seo_json,published_at,first_published_at)
+             SELECT value, 'c', value, '{}', 1, 1, value, '{}', '{}', 1, 1 FROM json_each('[\"soup\",\"cake\"]')",
+        ] {
+            sqlx::query(sql).execute(&app.pool).await.unwrap();
+        }
+        let at = |view, slug: &str| {
+            let (site, mut body) = one(view, "view", 1.);
+            body["slug"] = slug.into();
+            (site, body)
+        };
+        let gone = ("gone".to_owned(), one(6, "view", 1.).1);
+        let mut tx = gesso_db::begin_immediate(&app.pool).await.unwrap();
+        let all = vec![
+            at(1, "prices"),
+            at(2, "old"),
+            at(3, "blog/soup"),
+            at(4, "blog/cake"),
+            one(5, "LCP", 7.),
+            gone,
+        ];
+        let sent = send_all(&app, all, 6).await;
+        for sql in [
+            "DELETE FROM pages WHERE id='old'",
+            "DELETE FROM items WHERE id='cake'",
+            "DELETE FROM sites WHERE id='gone'",
+        ] {
+            sqlx::query(sql).execute(&mut *tx).await.unwrap();
+        }
+        tx.commit().await.unwrap();
+        let mut heard = Vec::new();
+        for sent in sent {
+            heard.push(sent.await.unwrap());
+        }
+        assert_eq!(heard, [204, 204, 204, 204, 204, 404]);
+        let of: Vec<Option<String>> = sqlx::query_scalar(
+            "SELECT coalesce(page_id,item_id) FROM page_measurements ORDER BY view_id",
+        )
+        .fetch_all(&app.pool)
+        .await
+        .unwrap();
+        let of: Vec<_> = of.iter().map(Option::as_deref).collect();
+        assert_eq!(of, [Some("prices"), None, Some("soup"), None, None]);
+    }
+
+    #[tokio::test]
+    async fn if_the_one_on_the_way_is_stopped_the_others_hear_it() {
+        let waiting = Arc::new(Waiting::default());
+        let carrier = Carrier(Some(Arc::clone(&waiting)));
+        let (tell, told) = oneshot::channel();
+        let seen = Seen {
+            site: SITE.into(),
+            view: String::new(),
+            day: 1,
+            slug: None,
+            column: "lcp",
+            value: 1.,
+        };
+        waiting.all().push((seen, tell));
+        drop(carrier);
+        assert!(told.await.is_err());
+        // So the next one finds nobody, and goes itself.
+        assert!(waiting.all().is_empty());
+    }
+
     #[tokio::test]
     async fn a_view_clears_the_days_that_are_over() {
         let dir = tempfile::tempdir().unwrap();

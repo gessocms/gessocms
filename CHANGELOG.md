@@ -50,6 +50,8 @@ not part of this file.
   nothing of the old site is touched before everything is on the drive. This
   helps on macOS, and on Linux (5.8 or newer) with ext4, XFS or Btrfs. Elsewhere,
   as on Windows, only checking a backup is faster.
+- Page views that come at the same moment are stored together. A site that counts
+  its visits takes many more of them at once, and saving waits less beside them.
 
 ### Fixed
 
@@ -67,8 +69,6 @@ not part of this file.
   the site had the same picture.
 - A site that counts its visits stores a page view without reading through all
   posts. On a site with many posts, visitors and whoever saves waited for that.
-- Page views that come at the same moment are stored together. A site that counts
-  its visits takes many more of them at once, and saving waits less beside them.
 
 ## [0.1.0] - 2026-12-29
 
