@@ -10,6 +10,11 @@ not part of this file.
 
 ## [Unreleased]
 
+### Changed
+
+- An AI app reads and edits posts of a large blog as fast as those of a small one,
+  and people who save in the meantime no longer wait for seconds.
+
 ## [0.1.0] - 2026-12-29
 
 The first release, and an early one. Nobody from outside has tested its security
