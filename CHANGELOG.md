@@ -102,6 +102,9 @@ not part of this file.
 - A page or a layout with a list opens and follows your changes faster in the
   editor when the content type has many entries. The canvas read all of them
   each time, and now it reads those it shows.
+- When the server goes down right after somebody changed a collection or its fields,
+  the first visitors after the next start get the site with that change. Before, they
+  got the old pages until Gesso had looked at the whole site.
 
 ## [0.1.0] - 2026-12-29
 
