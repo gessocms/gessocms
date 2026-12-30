@@ -517,3 +517,162 @@ async fn the_order_of_head_office_holds_among_entries_of_a_location() {
         assert_eq!(shown, head.iter().collect::<Vec<_>>(), "{moved:?}");
     }
 }
+
+/// Whoever moves something, and by whatever way, the entries of head office
+/// keep their order. Those of the location go where it wants them.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_location_moves_its_own_entries_only() {
+    let net = Net::new().await;
+    let (of, entries) = net.services(&["alpha", "bravo", "charlie"]).await;
+    net.share(&of, "type", "fixed", json!({ "adds": true }))
+        .await;
+    let web = net.join("Austin", json!({})).await;
+    net.send(&[&of]).await;
+    net.settled().await;
+    for own in ["own-one", "own-two"] {
+        web.offer(&of, own).await;
+    }
+    let slugs = ["alpha", "bravo", "charlie", "own-one", "own-two"];
+    assert_eq!(web.by_hand(&of).await, slugs);
+    let id = async |slug: &str| -> String {
+        let one = sqlx::query_scalar("SELECT id FROM items WHERE slug = ?").bind(slug);
+        one.fetch_one(&web.app.pool).await.unwrap()
+    };
+    let order = async |moved: &[&str], after: Option<&str>| {
+        let mut ids = Vec::new();
+        for one in moved {
+            ids.push(id(one).await);
+        }
+        let after = match after {
+            Some(after) => Some(id(after).await),
+            None => None,
+        };
+        json!({ "ids": ids, "after": after })
+    };
+    let path = format!("/collections/{of}/items/order");
+    for (moved, after) in [
+        (vec!["charlie"], None),
+        (vec!["alpha"], Some("bravo")),
+        (vec!["alpha"], Some("own-two")),
+        (vec!["own-one", "bravo", "alpha"], None),
+        (vec!["charlie", "own-one", "bravo"], Some("alpha")),
+    ] {
+        let body = order(&moved, after).await;
+        let refused = web.owner.put(&path, body).await.expect(409);
+        assert!(refused.text.contains("Head office keeps this"), "{moved:?}");
+        assert_eq!(web.by_hand(&of).await, slugs, "{moved:?} behind {after:?}");
+    }
+    // Asked for by one person and approved by another, it stays the same.
+    let first = order(&["charlie"], None).await;
+    let body = json!({ "kind": "item.order", "targetId": of, "change": first });
+    let asked = web.owner.post("/sites/s/reviews", body).await;
+    if asked.status.is_success() {
+        let asked = asked.json();
+        let ann = web.app.person("ann", "owner").await;
+        let review = format!("/reviews/{}", asked["id"].as_str().unwrap());
+        let body = json!({ "action": "approve", "digest": asked["digest"], "note": "Yes." });
+        ann.post(&review, body).await.expect(409);
+    }
+    assert_eq!(web.by_hand(&of).await, slugs);
+
+    for (moved, after, now) in [
+        (
+            vec!["own-two"],
+            Some("alpha"),
+            ["alpha", "own-two", "bravo", "charlie", "own-one"],
+        ),
+        (
+            vec!["own-one", "own-two"],
+            None,
+            ["own-one", "own-two", "alpha", "bravo", "charlie"],
+        ),
+        // The same as moving the other one.
+        (
+            vec!["alpha"],
+            Some("own-one"),
+            ["own-one", "alpha", "own-two", "bravo", "charlie"],
+        ),
+    ] {
+        let body = order(&moved, after).await;
+        web.owner.put(&path, body).await.expect(204);
+        assert_eq!(web.by_hand(&of).await, now, "{moved:?} behind {after:?}");
+    }
+
+    // The rest of such an entry stays by every way too.
+    let entry = format!("/items/{}", entries[0]);
+    let seen = web.owner.get(&entry).await.expect(200).json();
+    for set in [json!({ "title": "Mine" }), json!({ "$slug": "mine" })] {
+        let body = json!({ "set": set, "base": seen["revision"] });
+        web.owner.patch(&entry, body).await.expect(409);
+    }
+    web.owner.delete(&entry).await.expect(409);
+    web.owner
+        .post(&format!("{entry}/unpublish"), json!({}))
+        .await
+        .expect(409);
+    for body in [
+        json!({ "action": "set", "ids": [entries[0]], "set": { "title": "Mine" } }),
+        json!({ "action": "trash", "ids": [entries[0]] }),
+        json!({ "action": "unpublish", "ids": [entries[0]] }),
+    ] {
+        let path = format!("/collections/{of}/items/bulk");
+        let done = web.owner.post(&path, body).await.expect(200).json();
+        assert_eq!(done["results"][0]["ok"], false, "{done}");
+    }
+    let now = web.owner.get(&entry).await.expect(200).json();
+    for key in ["slug", "data", "revision", "live"] {
+        assert_eq!(now[key], seen[key], "{key}");
+    }
+
+    // A website that left does with them what it wants.
+    let left = web.owner.delete("/sites/s/brand/home").await;
+    assert!(left.status.is_success(), "{}", left.text);
+    let body = order(&["charlie"], None).await;
+    web.owner.put(&path, body).await.expect(204);
+    assert_eq!(web.by_hand(&of).await[0], "charlie");
+}
+
+/// What visitors see of an entry goes back only where a location writes itself.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_older_version_of_head_office_does_not_come_back() {
+    let net = Net::new().await;
+    let (of, entries) = net.services(&["alpha"]).await;
+    net.head.field(&of, "price", "Price").await;
+    net.head
+        .set(
+            &entries[0],
+            json!({ "title": "First words", "price": "$1" }),
+        )
+        .await;
+    let free = json!({ "fields": ["price"] });
+    net.share(&of, "type", "fixed", free).await;
+    let web = net.join("Austin", json!({})).await;
+    net.send(&[&of]).await;
+    net.settled().await;
+    net.head
+        .set(&entries[0], json!({ "title": "Second words" }))
+        .await;
+    net.send(&[&of]).await;
+    net.settled().await;
+    let live = async || {
+        let sql = "SELECT published_data_json FROM items WHERE id = ?";
+        let one = sqlx::query_scalar(sql).bind(&entries[0]);
+        let text: String = one.fetch_one(&web.app.pool).await.unwrap();
+        let data: Value = serde_json::from_str(&text).unwrap();
+        (data["title"].clone(), data["price"].clone())
+    };
+    assert_eq!(live().await, (json!("Second words"), json!("$1")));
+    let back = format!("/items/{}/put-back", entries[0]);
+    let refused = web.owner.post(&back, json!({})).await.expect(409);
+    assert!(
+        refused.text.contains("Head office keeps this"),
+        "{}",
+        refused.text
+    );
+    assert_eq!(live().await, (json!("Second words"), json!("$1")));
+    // Its own price does.
+    web.set(&entries[0], json!({ "price": "$2" })).await;
+    assert_eq!(live().await, (json!("Second words"), json!("$2")));
+    web.owner.post(&back, json!({})).await.expect(200);
+    assert_eq!(live().await, (json!("Second words"), json!("$1")));
+}

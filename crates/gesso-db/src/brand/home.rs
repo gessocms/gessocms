@@ -2,8 +2,9 @@
 
 use super::Sharing;
 use crate::{now_ms, DbError};
+use gesso_core::content::Item;
 use sqlx::SqliteConnection;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct Home {
@@ -367,6 +368,66 @@ pub async fn fixed_entries_in(
     rows.into_iter()
         .map(|(id, fixed)| Ok((id, serde_json::from_str(&fixed)?)))
         .collect()
+}
+
+/// Refuse another order of the entries that head office keeps as they are.
+/// Those of this website can stand anywhere among them. `had` and `next` are
+/// the rows of the content type `of` in their order, before and after.
+///
+/// Triggers hold the rest of an entry. They see one row at a time, and an order
+/// is about all of them.
+pub(crate) async fn check_order_in(
+    conn: &mut SqliteConnection,
+    of: &str,
+    had: impl Iterator<Item = i64>,
+    next: &[i64],
+) -> Result<(), DbError> {
+    let fixed: HashSet<i64> = sqlx::query_scalar(
+        "SELECT i.rowid FROM collections c
+         JOIN brand_homes h ON h.site_id = c.site_id AND h.applying = 0
+         CROSS JOIN brand_kept k ON k.site_id = h.site_id AND k.kind = 'entry'
+         CROSS JOIN items i ON i.id = k.id AND i.collection_id = c.id
+         WHERE c.id = ? AND k.off = 0 AND k.sharing = 'fixed'",
+    )
+    .bind(of)
+    .fetch_all(conn)
+    .await?
+    .into_iter()
+    .collect();
+    let next = next.iter().copied().filter(|row| fixed.contains(row));
+    match had.filter(|row| fixed.contains(row)).eq(next) {
+        true => Ok(()),
+        false => Err(DbError::Brand(super::Lock::Fixed)),
+    }
+}
+
+/// Refuse to show visitors something else than the entry says that head office
+/// keeps as it is, such as an older version. `next` would be online instead of
+/// the draft `item`, which triggers hold.
+pub(crate) async fn check_shown_in(
+    conn: &mut SqliteConnection,
+    item: &Item,
+    next: &Item,
+) -> Result<(), DbError> {
+    let fixed: Option<String> = sqlx::query_scalar(
+        "SELECT k.fixed FROM brand_kept k JOIN brand_homes h ON h.site_id = k.site_id
+         WHERE k.id = ? AND k.off = 0 AND k.sharing = 'fixed' AND h.applying = 0",
+    )
+    .bind(&item.id)
+    .fetch_optional(conn)
+    .await?;
+    let Some(fixed) = fixed else {
+        return Ok(());
+    };
+    let fixed: Vec<String> = serde_json::from_str(&fixed)?;
+    // No value and an empty one are the same, as in the triggers.
+    let value = |of: &Item, key: &str| of.data.get(key).filter(|value| !value.is_null()).cloned();
+    let same = (&item.slug, &item.seo) == (&next.slug, &next.seo)
+        && fixed.iter().all(|key| value(item, key) == value(next, key));
+    match same {
+        true => Ok(()),
+        false => Err(DbError::Brand(super::Lock::Fixed)),
+    }
 }
 
 /// The fields of an entry that nobody here can change. `None` for one that did
