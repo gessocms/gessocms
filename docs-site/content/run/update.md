@@ -122,7 +122,7 @@ On a site made before 28 December 2026 nothing changes by itself. Each page, pos
 
 ## The picture in the browser tab
 
-On a site made with 0.1.0 or older whose picture for the tab is 960 pixels wide or more, every page changes once at the update: it names a smaller copy of that picture. The next deploy to another host sends these pages once. The picture stays at its address, so a page that a browser or a proxy still keeps from before goes on to work.
+On a site made with 0.1.0 or older, every page changes once at the update if it can name [a smaller copy](@/build/design.md#colors-fonts-and-styles-with-a-name) of the picture for the tab. That is so for most pictures that are 960 pixels wide or more. The next deploy to another host sends these pages once. The picture stays at its address, so a page that a browser or a proxy still keeps from before goes on to work.
 
 ## Text that follows the browser
 
@@ -141,7 +141,7 @@ The [search box](@/write/blocks.md) finds every word now and has files of its ow
 
 ## From the first public version
 
-This is for sites made with the code of 21 December 2026 (commit `ed2ef9e`). The first start builds every published page again, and the HTML differs from before. Sites from later code keep their files byte for byte, but for [the pages of long lists](#pages-of-long-lists), pages with a [search box](#the-search-file) and [links to pages that moved](#links-to-pages-that-moved-and-to-translations).
+This is for sites made with the code of 21 December 2026 (commit `ed2ef9e`). The first start builds every published page again, and the HTML differs from before. Sites from later code keep their files byte for byte, but for pages that name [a smaller picture for the browser tab](#the-picture-in-the-browser-tab), [the pages of long lists](#pages-of-long-lists), pages with a [search box](#the-search-file) and [links to pages that moved](#links-to-pages-that-moved-and-to-translations).
 
 What a visitor can see:
 

@@ -1793,7 +1793,7 @@ fn tab_icon(icon: ImageAsset) -> String {
         half && !v.is_webp() && own.min(high) >= LEAST
     };
     let copies = icon.variants.iter().filter(enough);
-    let smallest = copies.min_by_key(|v| v.width);
+    let smallest = copies.min_by_key(|v| v.width).filter(|v| !v.heavier);
     smallest.map_or(icon.src.clone(), |v| v.src.clone())
 }
 
@@ -2096,6 +2096,11 @@ mod tests {
         // Long and flat ones stay high enough for search engines.
         assert_eq!(icon("png", (3000, 200)), "/media/a-960.png");
         assert_eq!(icon("png", (4000, 40)), "/media/a.png");
+        // Few colors and sharp edges: the copy is a larger file.
+        let mut sharp = ImageAsset::new("/media/a.png", "").with_size(1024, 1024);
+        let copy = ImageVariant::raster("/media/a-480.png", 480);
+        sharp.variants.push(copy.heavier(true));
+        assert_eq!(tab_icon(sharp), "/media/a.png");
         // Drawings, icon files and moving pictures have no copies, and the
         // size is not always known.
         let bare = |src: &str| tab_icon(ImageAsset::new(src, ""));

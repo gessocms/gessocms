@@ -12,8 +12,9 @@ not part of this file.
 
 ### Changed
 
-- Pages name a small copy of the picture for the browser tab when the chosen one is
-  960 pixels wide or more. Every page of such a site changes once at the update.
+- Pages name a small copy of the picture for the browser tab, if the chosen one is
+  a JPEG, PNG, WebP or still GIF of 960 pixels or more and the copy is the smaller
+  file. Every page of such a site changes once at the update.
 
 ## [0.1.0] - 2026-12-29
 
