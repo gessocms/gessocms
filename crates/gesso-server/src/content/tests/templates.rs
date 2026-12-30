@@ -642,3 +642,123 @@ async fn a_canvas_lists_what_is_next_to_an_item_in_its_language() {
     // One that is not in the list has no place in it.
     assert_eq!(near(&made[3]).await, json!([made[2], made[1], made[0]]));
 }
+
+/// What the lists of a canvas show, each alone and all of them together.
+async fn on_a_canvas(desk: &Desk, layout: &str, item: &str, lists: &[Value]) -> Vec<Value> {
+    let node = |(n, list): (usize, &Value)| {
+        json!({ "id": format!("l{n}"), "kind": "collection-list", "children": [],
+            "binding": { "collection": "posts", "list": list } })
+    };
+    let nodes: Vec<Value> = lists.iter().enumerate().map(node).collect();
+    let ask = async |nodes: &[Value]| {
+        let tree = json!({ "id": "r", "kind": "page", "children": nodes });
+        let ask = json!({ "tree": tree, "item": item });
+        let path = format!("/pages/{layout}/bound");
+        desk.owner.post(&path, ask).await.expect(200).json()["nodes"].clone()
+    };
+    let together = ask(&nodes).await;
+    let mut out = Vec::new();
+    for (n, list) in lists.iter().enumerate() {
+        let id = format!("l{n}");
+        let alone = ask(&nodes[n..=n]).await;
+        assert_eq!(alone[&id], together[&id], "{list}");
+        out.push(alone[&id]["items"].clone());
+    }
+    out
+}
+
+/// Drafts stand in for a collection without anything online, also where a list
+/// of others is filtered or put in order by them.
+#[tokio::test]
+async fn a_canvas_finds_items_by_the_drafts_they_refer_to() {
+    let desk = Desk::new().await;
+    let people = desk.collection("People", json!([])).await;
+    let mut names = Vec::new();
+    for name in ["Bob", "Ann"] {
+        names.push(id(&desk.draft(&people, json!({ "title": name })).await));
+    }
+    let by = json!([{ "name": "By", "key": "by", "type": "ref", "options": { "collection": "people" } }]);
+    let posts = desk.collection("Posts", by).await;
+    let path = format!("/collections/{posts}/templates");
+    let layout = id(&desk.owner.post(&path, json!({})).await.expect(201).json());
+    let mut made = Vec::new();
+    for n in 0..5 {
+        let data = json!({ "title": format!("Post {n}"), "by": names[n % 2] });
+        made.push(id(&desk.live(&posts, data).await));
+        sqlx::query("UPDATE items SET first_published_at = ? WHERE id = ?")
+            .bind(i64::try_from(n).unwrap())
+            .bind(made.last())
+            .execute(&desk.app.pool)
+            .await
+            .unwrap();
+    }
+    let ann = |field: &str, value: &str| json!([{ "field": field, "op": "eq", "value": value }]);
+    let order = json!([{ "field": "by.$title", "dir": "asc" }]);
+    let shown = on_a_canvas(
+        &desk,
+        &layout,
+        &made[2],
+        &[
+            json!({ "limit": 3, "filter": ann("by.$title", "Ann") }),
+            json!({ "filter": ann("by", "ann") }),
+            json!({ "limit": 3, "sort": order }),
+            json!({ "near": true, "limit": 3, "filter": ann("by.$title", "Ann") }),
+        ],
+    )
+    .await;
+    let items = |all: &[usize]| json!(all.iter().map(|n| &made[*n]).collect::<Vec<_>>());
+    assert_eq!(shown[0], items(&[3, 1]));
+    assert_eq!(shown[1], items(&[3, 1]));
+    assert_eq!(shown[2], items(&[3, 1, 4]));
+    assert_eq!(shown[3], items(&[1, 3]));
+}
+
+/// As on the published page, where a picture that was deleted is not there.
+#[tokio::test]
+async fn a_canvas_takes_a_deleted_picture_as_missing() {
+    let desk = Desk::new().await;
+    let cover = json!([{ "name": "Cover", "key": "cover", "type": "image" }]);
+    let posts = desk.collection("Posts", cover).await;
+    let path = format!("/collections/{posts}/templates");
+    let layout = id(&desk.owner.post(&path, json!({})).await.expect(201).json());
+    let files = ["ab", "cd"].map(|id| id.repeat(32));
+    for file in &files {
+        sqlx::query(
+            "INSERT INTO media (id, kind, mime, ext, bytes, width, height, original_name, created_at)
+             VALUES (?, 'image', 'image/png', 'png', 1, 1, 1, 'one', 0)",
+        )
+        .bind(file)
+        .execute(&desk.app.pool)
+        .await
+        .unwrap();
+        let folder = desk.app.state.media_dir.join(&file[..2]);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(format!("{file}.png")), "x").unwrap();
+    }
+    let mut made = Vec::new();
+    for (n, cover) in [Some(&files[0]), Some(&files[1]), None].iter().enumerate() {
+        let mut data = json!({ "title": format!("Post {n}") });
+        if let Some(cover) = cover {
+            data["cover"] = json!(cover);
+        }
+        made.push(id(&desk.live(&posts, data).await));
+    }
+    sqlx::query("DELETE FROM media WHERE id = ?")
+        .bind(&files[1])
+        .execute(&desk.app.pool)
+        .await
+        .unwrap();
+    let cover = |op: &str| json!([{ "field": "cover", "op": op }]);
+    let order = json!([{ "field": "$title", "dir": "asc" }]);
+    let shown = on_a_canvas(
+        &desk,
+        &layout,
+        &made[0],
+        &[
+            json!({ "sort": order, "filter": cover("not_empty") }),
+            json!({ "sort": order, "filter": cover("empty") }),
+        ],
+    )
+    .await;
+    assert_eq!(shown, [json!([made[0]]), json!([made[1], made[2]])]);
+}

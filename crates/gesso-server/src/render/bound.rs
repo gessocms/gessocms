@@ -13,7 +13,7 @@ use crate::http::wire::{Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, Turn};
 use crate::publish::draft::broken;
 use crate::publish::media::MediaFiles;
-use crate::publish::stock::{Desk, Library, Stock};
+use crate::publish::stock::{pointing, Desk, Library, Stock};
 use axum::extract::{Path, Query, State};
 use axum::routing::get;
 use axum::{Json, Router};
@@ -30,12 +30,13 @@ use gesso_db::translations::{self, Twins};
 use gesso_db::{bindings, items, parts, DbError};
 use gesso_render::{
     page_links, sanitize_rich_text, At, Bound, CollectionItem, Crumb, Current, Drawing, FileAsset,
-    Gaps, ImageAsset, ListRead, PageLinks, Partly, Question, RenderNode, RenderNodeKind,
-    RenderPage, Resolver, Special, Tongue, View,
+    Gaps, ImageAsset, PageLinks, Partly, Question, RenderNode, RenderNodeKind, RenderPage,
+    Resolver, Special, Tongue, View,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sqlx::SqliteConnection;
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::{Arc, Mutex};
 
@@ -335,25 +336,48 @@ async fn find_way(
 /// drafts while it has none.
 type Read<'s> = (&'s Shape, Vec<PublishedItem>);
 
-/// Whether every item is looked at to answer this. By date an index has them.
-fn goes_through(shape: &Shape, question: &Question) -> bool {
-    let read = &question.read;
-    let sort = match read.list.sort.is_empty() {
-        true => &shape.collection.settings.sort,
-        false => &read.list.sort,
-    };
-    let by_date = match sort.as_slice() {
-        [] => true,
-        [key] => key.field == "$published_at",
-        _ => false,
-    };
-    // Few items point at the one around the list.
-    let ends = match read.list.near {
-        true => read.list.filter.is_empty(),
-        false => read.list.filter.is_empty() || read.enough().is_some() || read.looks_around(),
-    };
-    read.collection == shape.collection.slug && !(by_date && ends)
+/// How often every item of the collection is looked at to answer something.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Looks {
+    Never,
+    /// Once, unless a filter finds enough before.
+    Perhaps,
+    Once,
+    Twice,
 }
+
+impl Looks {
+    fn of(shape: &Shape, question: &Question) -> Self {
+        let read = &question.read;
+        let list = &read.list;
+        let sort = match list.sort.is_empty() {
+            true => &shape.collection.settings.sort,
+            false => &list.sort,
+        };
+        // An index has the items by date.
+        let by_date = match sort.as_slice() {
+            [] => true,
+            [key] => key.field == "$published_at",
+            _ => false,
+        };
+        let points = question.current.is_some() && pointing(&list.filter).is_some();
+        let filters = !list.filter.is_empty() && !points;
+        match (list.near, by_date) {
+            (true, false) if filters => Self::Twice,
+            (true, true) if !filters => Self::Never,
+            (true, _) => Self::Once,
+            (false, _) if points => Self::Never,
+            (false, false) => Self::Once,
+            (false, true) if !filters => Self::Never,
+            (false, true) if read.enough().is_some() => Self::Perhaps,
+            (false, true) => Self::Once,
+        }
+    }
+}
+
+/// While other lists may need all items as well, they look at this part of them
+/// together before all are read.
+const PART: usize = 16;
 
 /// Every live item in the place of those that are known.
 async fn read_all(
@@ -380,6 +404,8 @@ struct Shelf<'s> {
     lenders: Vec<PublishedItem>,
     /// Fields that the trees read.
     keys: BTreeSet<String>,
+    /// Those of them that a list is filtered by.
+    filters: BTreeSet<String>,
     /// Slugs of the collections that show drafts here.
     drafts: Vec<String>,
     current: Option<(&'s Shape, (PublishedItem, bool))>,
@@ -447,6 +473,9 @@ impl<'s> Shelf<'s> {
                     if !items.is_empty() {
                         drafts.push(slug.clone());
                     }
+                    // A list of others is filtered by them too.
+                    let own = items.iter().map(|item| (id.clone(), item.clone()));
+                    stock.own.extend(own);
                     stock.known.whole.insert(slug.clone());
                 }
                 read.push((shape, items));
@@ -482,6 +511,7 @@ impl<'s> Shelf<'s> {
             stock,
             lenders,
             keys,
+            filters: super::filter_keys(trees.iter().copied()),
             drafts,
             current,
             lang,
@@ -537,15 +567,6 @@ impl<'s> Shelf<'s> {
         media: &Later,
     ) -> Result<(), ApiError> {
         let mut ids = missing.items;
-        // What several lists would go through is read once.
-        for place in &mut self.items {
-            let through = |question: &&Question| goes_through(place.0, question);
-            if missing.lists.iter().filter(through).count() > 1 {
-                read_all(library, place, &self.keys).await?;
-                let slug = place.0.collection.slug.clone();
-                self.stock.known.whole.insert(slug);
-            }
-        }
         if !missing.lists.is_empty() {
             let schema: Vec<Shape> = self.items.iter().map(|(s, _)| (*s).clone()).collect();
             let desk = Desk {
@@ -571,33 +592,58 @@ impl<'s> Shelf<'s> {
                 });
                 is_here.then(|| (own.collection, super::item(shape, live, media)))
             });
-            let mut open = missing.lists.into_iter();
+            let looks = |question: &Question| {
+                let of = |s: &&Shape| s.collection.slug == question.read.collection;
+                let shape = schema.iter().find(of);
+                shape.map_or(Looks::Never, |shape| Looks::of(shape, question))
+            };
+            // Those that may end early come before those that cannot.
+            let mut lists = missing.lists;
+            lists.sort_by_key(looks);
+            let mut left = BTreeMap::new();
+            let mut open = lists.into_iter();
             while let Some(question) = open.next() {
                 let (list, slug) = (&question.read.list, &question.read.collection);
-                if self.stock.known.whole.contains(slug) {
+                let here = |s: &&mut Read<'_>| s.0.collection.slug == *slug;
+                let place = self.items.iter_mut().find(here);
+                let Some(place) = place.filter(|_| !self.stock.known.whole.contains(slug)) else {
                     continue;
-                }
+                };
+                // What several lists would go through is read once.
+                let more =
+                    |next: &Question| next.read.collection == *slug && looks(next) > Looks::Never;
+                let shared = open.as_slice().iter().any(more);
+                let (mut none, mut all) = (0, usize::MAX);
+                let most = match looks(&question) {
+                    Looks::Perhaps if shared => match left.entry(slug.clone()) {
+                        Entry::Occupied(left) => left.into_mut(),
+                        Entry::Vacant(left) => {
+                            let id = &place.0.collection.id;
+                            let count = self.stock.live(library, id, None).await;
+                            left.insert(count? / PART + 1)
+                        }
+                    },
+                    Looks::Once if shared => &mut none,
+                    Looks::Twice => &mut none,
+                    _ => &mut all,
+                };
                 let around = match list.near && list.filter.is_empty() {
                     true => live.as_ref().map(|(slug, item)| (*slug, item)),
                     false => current.map(|own| (own.collection, own.item)),
                 };
-                let answer = self.stock.answer(&desk, &question, around).await;
-                let answer = answer.map_err(broken)?;
-                ids.extend(answer.ids.iter().cloned());
-                // It went through all of them to find so few, and the next one
-                // with a filter may as well.
-                let filters = |read: &ListRead| {
-                    read.collection == *slug && !read.list.filter.is_empty() && !read.looks_around()
-                };
-                let most = list.limit.map_or(usize::MAX, |limit| limit as usize);
-                let few = filters(&question.read) && answer.total < most;
-                if few && open.as_slice().iter().any(|next| filters(&next.read)) {
-                    let here = |s: &&mut Read<'_>| s.0.collection.slug == *slug;
-                    if let Some(place) = self.items.iter_mut().find(here) {
-                        read_all(library, place, &self.keys).await?;
-                        self.stock.known.whole.insert(slug.clone());
+                let answer = match *most {
+                    0 => None,
+                    _ => {
+                        let answer = self.stock.answer_among(&desk, &question, around, most);
+                        answer.await.map_err(broken)?
                     }
-                }
+                };
+                let Some(answer) = answer else {
+                    read_all(library, place, &self.keys).await?;
+                    self.stock.known.whole.insert(slug.clone());
+                    continue;
+                };
+                ids.extend(answer.ids.iter().cloned());
                 self.stock.known.answers.push((question, answer));
             }
         }
@@ -644,6 +690,7 @@ impl<'s> Shelf<'s> {
         }
         let mut media = Later {
             files: MediaFiles::load(&state.pool, &state.media_dir, &[], &files).await?,
+            looked: files.into_iter().collect(),
         };
         let mut forms = Vec::new();
         for tree in trees {
@@ -687,7 +734,15 @@ impl<'s> Shelf<'s> {
             let mut files = Vec::new();
             for (shape, items) in &self.items {
                 super::media_field_values(&shape.fields, items, is_file, &mut files);
+                // Without its picture an item is not in a list of those that
+                // have one.
+                let own = shape.fields.iter();
+                let own = own.filter(|field| self.filters.contains(&field.key));
+                let own: Vec<Field> = own.cloned().collect();
+                let is_picture = |ty| matches!(ty, FieldType::Image | FieldType::Gallery);
+                super::media_field_values(&own, items, is_picture, &mut files);
             }
+            files.retain(|id| media.looked.insert(id.clone()));
             if !files.is_empty() {
                 let files = MediaFiles::load(&state.pool, &state.media_dir, &[], &files).await?;
                 media.files.extend(files);
@@ -981,10 +1036,15 @@ const LATER: &str = "/media/";
 /// collection can have thousands, and each costs several looks at the disk.
 struct Later {
     files: MediaFiles,
+    /// Ids that `files` was asked for.
+    looked: HashSet<String>,
 }
 
 impl MediaSource for Later {
     fn resolve(&self, src: &str) -> Option<ImageAsset> {
+        if self.looked.contains(src) && self.files.resolve(src).is_none() {
+            return None;
+        }
         let src = match validate_media_id(src) {
             Ok(()) => format!("{LATER}{src}"),
             Err(_) => src.to_owned(),

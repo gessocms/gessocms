@@ -323,3 +323,62 @@ async fn many_lists_on_a_canvas_go_through_a_collection_together() {
     }
     assert!(cost[1] < cost[0] + 100, "{cost:?} steps");
 }
+
+/// Whatever is on a canvas, it costs little more than one look through all.
+#[tokio::test]
+async fn lists_on_a_canvas_never_cost_much_more_than_all_items() {
+    let (_dir, app, steps, owner, [_, item]) = blog(600).await;
+    let posts: String = sqlx::query_scalar("SELECT id FROM collections WHERE slug = 'posts'")
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    let path = format!("/collections/{posts}/templates");
+    let layout = owner.post(&path, json!({})).await.expect(201).json();
+    let path = format!("/pages/{}/bound", layout["id"].as_str().unwrap());
+    let mut cost = async |lists: &[serde_json::Value]| {
+        let lists = lists.iter().enumerate().map(|(n, list)| {
+            json!({ "id": format!("l{n}"), "kind": "collection-list", "children": [],
+                "binding": { "collection": "posts", "list": list } })
+        });
+        let tree = json!({ "id": "r", "kind": "page", "children": lists.collect::<Vec<_>>() });
+        steps.take();
+        let ask = json!({ "tree": tree, "item": item });
+        owner.post(&path, ask).await.expect(200);
+        steps.take()
+    };
+    let title = json!([{ "field": "$title", "dir": "asc" }]);
+    // Two that need all items read them once.
+    let all = json!({ "limit": 3, "sort": title });
+    let once = cost(&[all.clone(), all.clone()]).await;
+    let none =
+        |n: usize| json!({ "field": "$title", "op": "contains", "value": format!("none {n}") });
+    let other = json!({ "field": "$slug", "op": "ne", "value": "$current" });
+    let filtered = |n| json!({ "limit": 3, "filter": [none(n)] });
+    let mut slow = Vec::new();
+    for (what, lists) in [
+        (
+            "ten without the item around them",
+            (0..10)
+                .map(|n| json!({ "limit": 3, "filter": [none(n), other] }))
+                .collect(),
+        ),
+        (
+            "one by title, two with a filter",
+            vec![all, filtered(1), filtered(2)],
+        ),
+        (
+            "next to the item by title, with a filter",
+            vec![json!({ "near": true, "limit": 3, "sort": title, "filter": [none(1)] })],
+        ),
+        (
+            "three with a filter",
+            vec![filtered(1), filtered(2), filtered(3)],
+        ),
+    ] {
+        let cost = cost(&lists).await;
+        if cost > once + once / 5 {
+            slow.push(format!("{what}: {cost} steps, and {once} for all items"));
+        }
+    }
+    assert!(slow.is_empty(), "{slow:#?}");
+}

@@ -88,7 +88,7 @@ pub(crate) struct Desk<'a> {
 impl Stock {
     /// How many items of the collection with this id visitors see, or only of
     /// those that point at one.
-    pub(super) async fn live(
+    pub(crate) async fn live(
         &self,
         library: &Library,
         id: &str,
@@ -118,10 +118,24 @@ impl Stock {
         question: &Question,
         current: Option<(&str, &CollectionItem)>,
     ) -> Result<Answer, PublishError> {
+        let mut most = usize::MAX;
+        let answer = self.answer_among(desk, question, current, &mut most);
+        Ok(answer.await?.unwrap_or_default())
+    }
+
+    /// The same, or `None` when a filter that goes by date has not found enough
+    /// among the first `most` items. Those it looked at are taken off `most`.
+    pub(crate) async fn answer_among(
+        &self,
+        desk: &Desk<'_>,
+        question: &Question,
+        current: Option<(&str, &CollectionItem)>,
+        most: &mut usize,
+    ) -> Result<Option<Answer>, PublishError> {
         let read = &question.read;
         let of = |s: &&Shape| s.collection.slug == read.collection;
         let Some(shape) = desk.schema.iter().find(of) else {
-            return Ok(Answer::default());
+            return Ok(Some(Answer::default()));
         };
         let id = shape.collection.id.as_str();
         let sort = match read.list.sort.is_empty() {
@@ -161,7 +175,7 @@ impl Stock {
                 own: &own,
                 own_ids: &own_ids,
             };
-            return self.near(desk, question, current, next).await;
+            return self.near(desk, question, current, next).await.map(Some);
         }
         if let Some(oldest) = oldest.filter(|_| read.list.filter.is_empty()) {
             let count = match read.enough() {
@@ -188,10 +202,10 @@ impl Stock {
                 };
                 let mut conn = desk.library.conn().await?;
                 let dates = glance::dates(&mut conn, id, self.version, speaks, stretch).await?;
-                return Ok(Answer {
+                return Ok(Some(Answer {
                     ids: dates.into_iter().map(|date| date.id).collect(),
                     total,
-                });
+                }));
             }
             let last = read
                 .enough()
@@ -219,15 +233,15 @@ impl Stock {
             }
             let (range, total) = read.window(count.unwrap_or(dates.len()), sort);
             let shown = dates.drain(range).map(|date| date.id);
-            return Ok(Answer {
+            return Ok(Some(Answer {
                 ids: shown.collect(),
                 total,
-            });
+            }));
         }
 
         let linked = linked(shape, &read.list, current.map(|(_, item)| &*item.id));
         let linked = linked
-            .filter(|_| self.version == Version::Live && tongue.is_none() && self.own.is_empty());
+            .filter(|_| self.version == Version::Live && tongue.is_none() && own_ids.is_empty());
         if let Some((oldest, linked)) = oldest.zip(linked) {
             let count = self.live(desk.library, id, Some(linked)).await?;
             let mut conn = desk.library.conn().await?;
@@ -239,10 +253,10 @@ impl Stock {
                 most: range.len(),
             };
             let dates = glance::dates_linked(&mut conn, id, Some(linked), stretch).await?;
-            return Ok(Answer {
+            return Ok(Some(Answer {
                 ids: dates.into_iter().map(|date| date.id).collect(),
                 total,
-            });
+            }));
         }
 
         let mut sieve = Sieve::new(self, desk, shape, sort, &read.list, current);
@@ -254,6 +268,13 @@ impl Stock {
         let mut after: Option<Date> = None;
         let mut ids = Vec::new();
         loop {
+            if oldest.is_some() {
+                size = size.min(*most);
+                if size == 0 {
+                    return Ok(None);
+                }
+                *most -= size;
+            }
             let pointing = sieve.pointing.clone();
             let which = match oldest {
                 Some(oldest) => Which::Stretch(
@@ -301,10 +322,10 @@ impl Stock {
             size = (size * 4).min(MOST);
         }
         let (range, total) = read.window(ids.len(), sort);
-        Ok(Answer {
+        Ok(Some(Answer {
             ids: ids.drain(range).collect(),
             total,
-        })
+        }))
     }
 
     /// What stands next to the item around the list, see `ListConfig::near`.
@@ -406,6 +427,19 @@ pub(super) fn linked<'a>(
     Some(Linked { key, to: current? })
 }
 
+/// The field that must have the item around the list in it. Few items do, and
+/// SQLite finds them.
+pub(crate) fn pointing(filters: &[Filter]) -> Option<&str> {
+    filters.iter().find_map(|f| {
+        let points =
+            f.value.as_str() == Some(CURRENT) && matches!(f.op, FilterOp::Eq | FilterOp::Contains);
+        match Source::parse(&f.field) {
+            Some(Source::Field(key)) if points => Some(key),
+            _ => None,
+        }
+    })
+}
+
 /// What [`Stock::near`] has to know.
 struct Next<'a> {
     shape: &'a Shape,
@@ -457,16 +491,8 @@ impl<'a> Sieve<'a> {
         // References go by the title of what they name.
         let shapes = desk.schema.iter();
         keys.extend(shapes.filter_map(|s| s.collection.title_field.clone()));
-        let pointing = current.and_then(|(_, item)| {
-            list.filter.iter().find_map(|f| {
-                let points = f.value.as_str() == Some(CURRENT)
-                    && matches!(f.op, FilterOp::Eq | FilterOp::Contains);
-                match Source::parse(&f.field) {
-                    Some(Source::Field(key)) if points => Some((key.to_owned(), item.id.clone())),
-                    _ => None,
-                }
-            })
-        });
+        let pointing = current.zip(pointing(&list.filter));
+        let pointing = pointing.map(|((_, item), key)| (key.to_owned(), item.id.clone()));
         Self {
             stock,
             desk,
@@ -540,11 +566,15 @@ impl<'a> Sieve<'a> {
                 return Ok(ids);
             }
             let stored = self.look(Which::Ids(&missing), None).await?;
-            let is_own = |id: &str| self.stock.own.iter().any(|(_, item)| item.id == id);
-            let stored = stored.into_iter().filter(|(_, item)| !is_own(&item.id));
+            let missing: HashSet<String> = missing.into_iter().collect();
             let own = self.stock.own.iter();
-            let own = own.filter(|(_, item)| missing.contains(&item.id)).cloned();
-            let found = self.collections(stored.chain(own).collect()).await?;
+            let own = own.filter(|(_, item)| missing.contains(&item.id));
+            let own_ids: HashSet<&str> = own.clone().map(|(_, item)| &*item.id).collect();
+            let stored = stored.into_iter();
+            let stored = stored.filter(|(_, item)| !own_ids.contains(&*item.id));
+            let found = self
+                .collections(stored.chain(own.cloned()).collect())
+                .await?;
             self.around.extend(found);
         }
     }
