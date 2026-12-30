@@ -81,7 +81,7 @@ pub use origin::parse_public_url;
 pub(crate) use origin::{
     configured, language, parse_language, public_url, searchable, LANG_KEY, SEARCH_KEY, URL_KEY,
 };
-pub(crate) use redirects::{all_follow, redirect, redirects_of, Old, MAX_ALIASES};
+pub(crate) use redirects::{all_follow, may_lead_away, redirect, redirects_of, Old, MAX_ALIASES};
 #[cfg(test)]
 pub(crate) use schedule::fire_due;
 pub(crate) use schedule::plan_in;

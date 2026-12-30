@@ -136,6 +136,12 @@ impl Switch {
         self.host.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// As if the file had just been read.
+    #[cfg(test)]
+    pub(crate) fn set_host(&self, flags: Flags) {
+        *self.host() = (Some(Instant::now()), flags);
+    }
+
     /// Whoever runs the server has it closed to changes, not the owners.
     pub(crate) fn held_by_host(&self) -> bool {
         self.now().host.read_only
@@ -144,6 +150,21 @@ impl Switch {
     pub(crate) fn now(&self) -> Now {
         let owners = self.owners.read().unwrap_or_else(|e| e.into_inner());
         let owners = owners.clone();
+        Now {
+            owners,
+            host: self.looked_at().1.clone(),
+            restoring: self.restoring.load(Ordering::Acquire),
+        }
+    }
+
+    /// As it is nearly always. Every visit asks.
+    pub(crate) fn is_nothing_on(&self) -> bool {
+        let owners = self.owners.read().unwrap_or_else(|e| e.into_inner());
+        !owners.is_on() && !self.looked_at().1.is_on() && !self.restoring.load(Ordering::Acquire)
+    }
+
+    /// The switches of the host, with a look at the file when it is time for one.
+    fn looked_at(&self) -> MutexGuard<'_, (Option<Instant>, Flags)> {
         let mut host = self.host();
         if host.0.is_none_or(|at| at.elapsed() >= LOOK) {
             let was = host.1.read_only;
@@ -152,11 +173,7 @@ impl Switch {
                 self.opened.notify_waiters();
             }
         }
-        Now {
-            owners,
-            host: host.1.clone(),
-            restoring: self.restoring.load(Ordering::Acquire),
-        }
+        host
     }
 
     /// Work of the server itself waits here while nothing may change. A site can
