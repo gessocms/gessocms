@@ -514,6 +514,8 @@ struct Writer<'a> {
     named: RefCell<HashMap<String, Picture>>,
     kept: BTreeMap<String, (String, String)>,
     order: Vec<String>,
+    /// The id that the last block with this HTML got.
+    last: HashMap<String, String>,
     /// Write HTML where a `keep` would stand.
     open: bool,
 }
@@ -530,6 +532,7 @@ impl<'a> Writer<'a> {
             named: RefCell::default(),
             kept: BTreeMap::new(),
             order: Vec::new(),
+            last: HashMap::new(),
             open: false,
         }
     }
@@ -606,14 +609,36 @@ impl<'a> Writer<'a> {
         let mut html = String::new();
         write_stored(&copy, &mut html);
         let what = what_is(part);
-        let mut id = short(&html);
-        while self.kept.contains_key(&id) {
-            id = short(&format!("{id}{html}"));
-        }
+        let id = self.free_id(&html);
         let text = format!("{{{{keep {id}: {what}}}}}");
         self.kept.insert(id.clone(), (html, what));
         self.order.push(id);
         Some(text)
+    }
+
+    /// An id for a block that is not there yet. Each one of several blocks that
+    /// are the same follows from the one before it.
+    fn free_id(&mut self, html: &str) -> String {
+        /// More ids in a row are never taken by chance: they go in a circle.
+        const CIRCLE: usize = 32;
+        let next = |id: &str| short(&format!("{id}{html}"));
+        // All that lead to the last one are taken.
+        let first = self
+            .last
+            .get(html)
+            .map_or_else(|| short(html), |id| next(id));
+        let mut row = std::iter::successors(Some(first.clone()), |id| Some(next(id)));
+        let free = row
+            .by_ref()
+            .take(CIRCLE)
+            .find(|id| !self.kept.contains_key(id));
+        let id = free.unwrap_or_else(|| {
+            let mut numbered = (0_u64..).map(|n| short(&format!("{n} {first}{html}")));
+            let free = numbered.find(|id| !self.kept.contains_key(id));
+            free.unwrap_or(first)
+        });
+        self.last.insert(html.to_owned(), id.clone());
+        id
     }
 
     /// HTML that Markdown leaves alone: without an empty line, which would end

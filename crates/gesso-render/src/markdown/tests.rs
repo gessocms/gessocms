@@ -491,6 +491,23 @@ fn hostile_text_stays_cheap() {
 }
 
 #[test]
+fn many_blocks_that_are_the_same_each_have_an_id() {
+    let table = "<table><tbody><tr><td colspan=\"2\">Wide</td></tr></tbody></table>";
+    // Each id follows from the one before, as in texts that apps have read.
+    let few = md(&table.repeat(3));
+    assert_eq!(
+        few,
+        "{{keep b224: table 1x1}}\n\n{{keep c69n: table 1x1}}\n\n{{keep radx: table 1x1}}"
+    );
+    let html = table.repeat(3000);
+    let text = md(&html);
+    assert!(text.starts_with(&few));
+    let ids: HashSet<&str> = text.split("\n\n").collect();
+    assert_eq!(ids.len(), 3000);
+    assert_eq!(from_markdown(&text, &html, Form::Text, &find), Ok(html));
+}
+
+#[test]
 fn for_other_programs_nothing_is_a_keep() {
     let film = format!(
         "<p>Before</p><figure><video src=\"/media/{ID}.mp4\"></video><figcaption>A film</figcaption></figure>\
