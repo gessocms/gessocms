@@ -105,7 +105,7 @@ The package of the command, and nothing but `main`. The last step of a release b
 - `extensions`: the first-party ones (RSS, llms.txt, JSON-LD, TOC, reading time, home link, and others).
 - `locations`: the add-on for a chain, off by default. `gesso_db::locations` has its tables, `gesso_core::places` says which locations something is for (`all`, `except` or `only`, by group or by name) and `gesso_core::local` what a change does. Head office's changes are never written into the entries: `publish/locals.rs` puts them into the values while a build reads them, so taking one back is deleting nothing. `gesso_render::local::fit` leaves out of a page what is not for its location and adds what that wrote, and `fill_values` puts `{town}` and others into texts. What a location shows besides its own values is in the key of its pages, so only pages that changed are made again. `canvas` fills the blocks about a location while somebody designs, `table` is the CSV file, `offers` the services with the questions of locations. A site without the add-on is asked one short question per build.
 - `forms`: editor CRUD and public hosted forms.
-- `metrics`: opt-in page views and Core Web Vitals.
+- `metrics`: opt-in page views and Core Web Vitals. What visitors send while one of them waits for a turn to write is stored in one transaction, with one wait for the drive, and each is answered after it.
 - `site`: serves the published folder (compression, ETags, ranges, per-site policy) and writes what a publish adds to it (fonts, `_headers`, the page-view script).
 - `graphql` / `api_rest`: published content API.
 - `media`: sniff, re-encode, WebP versions, SVG sanitize, usage, replace-in-drafts.
