@@ -23,10 +23,6 @@ not part of this file.
   Saving all of them as a CSV file, and reading all of them through the write API,
   takes about an eighth of the time. The more posts, the larger the difference.
   Sorting by title or date, and the tabs, take as long as before.
-- A post opened from a long list knows sooner which are the previous and the next
-  one. With 20,000 posts by last edit, by address or by hand, that takes about a
-  twentieth of the work near the top of the list and a quarter at its end. By title
-  it is an eighth. A search and the tabs gain less.
 - **Statistics → Google** opens faster on a site with many pages: the server looks for
   titles and addresses to mend. With more than 200 pages, **Inspect page** is a search
   instead of a list of all of them.
@@ -57,6 +53,10 @@ not part of this file.
   nothing of the old site is touched before everything is on the drive. This
   helps on macOS, and on Linux (5.8 or newer) with ext4, XFS or Btrfs. Elsewhere,
   as on Windows, only checking a backup is faster.
+- A post opened from a long list knows sooner which are the previous and the next
+  one. With 20,000 posts by last edit, by address or by hand, that takes about a
+  twentieth of the work near the top of the list and a quarter at its end. By title
+  it is an eighth. A search and the tabs gain less.
 
 ### Fixed
 
