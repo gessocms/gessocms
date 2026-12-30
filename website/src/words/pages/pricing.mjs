@@ -9,8 +9,8 @@ export default {
     which: { headline: 'Which one {is for you?}', lead: 'Think of three things: who looks after the server, how many websites you have, and who has to agree before something goes online.' },
     fits: [
       'You, or somebody you know, can look after a small server. Or Gesso stays on your computer, and a web host gets the finished pages.',
-      'You have one website, a few people write, and nobody wants to look after a server.',
-      'More people write, and one of them checks before something goes online. Or you have a few shops, each with a page of its own.',
+      'You have one website, a few people write, and nobody wants to look after a server. [Gesso for small businesses]',
+      'More people write, and one of them checks before something goes online. Or you have a few shops, each with a page of its own. [Gesso for teams]',
       'You look after the websites of clients. [Gesso for agencies]',
       'You have many locations and one brand. [Gesso for franchises]',
       'Your company has rules for servers and for signing in, with one website or with many. [Gesso for companies]',
@@ -46,8 +46,8 @@ export default {
     which: { headline: 'Qual é {o seu?}', lead: 'Pense em três coisas: quem cuida do servidor, quantos sites você tem, e quem precisa concordar antes que algo entre no ar.' },
     fits: [
       'Você, ou alguém que você conhece, sabe cuidar de um servidor pequeno. Ou o Gesso fica no seu computador, e uma hospedagem recebe as páginas prontas.',
-      'Você tem um site, poucas pessoas escrevem, e ninguém quer cuidar de um servidor.',
-      'Mais pessoas escrevem, e uma delas confere antes que algo entre no ar. Ou você tem algumas lojas, cada uma com a sua página.',
+      'Você tem um site, poucas pessoas escrevem, e ninguém quer cuidar de um servidor. [Gesso para pequenos negócios]',
+      'Mais pessoas escrevem, e uma delas confere antes que algo entre no ar. Ou você tem algumas lojas, cada uma com a sua página. [Gesso para equipes]',
       'Você cuida dos sites de clientes. [Gesso para agências]',
       'Você tem muitas unidades e uma marca. [Gesso para franquias]',
       'A sua empresa tem regras para servidores e para o acesso, com um site ou com muitos. [Gesso para empresas]',
@@ -83,8 +83,8 @@ export default {
     which: { headline: '¿Cuál es {para ti?}', lead: 'Piensa en tres cosas: quién se ocupa del servidor, cuántos sitios tienes, y quién tiene que estar de acuerdo antes de que algo se publique.' },
     fits: [
       'Tú, o alguien que conoces, sabe ocuparse de un servidor pequeño. O Gesso se queda en tu equipo, y un alojamiento recibe las páginas terminadas.',
-      'Tienes un sitio, escriben pocas personas, y nadie quiere ocuparse de un servidor.',
-      'Escriben más personas, y una de ellas revisa antes de que algo se publique. O tienes unas cuantas tiendas, cada una con su página.',
+      'Tienes un sitio, escriben pocas personas, y nadie quiere ocuparse de un servidor. [Gesso para pequeños negocios]',
+      'Escriben más personas, y una de ellas revisa antes de que algo se publique. O tienes unas cuantas tiendas, cada una con su página. [Gesso para equipos]',
       'Te ocupas de los sitios de clientes. [Gesso para agencias]',
       'Tienes muchas sedes y una marca. [Gesso para franquicias]',
       'Tu empresa tiene reglas para los servidores y para el inicio de sesión, con un sitio o con muchos. [Gesso para empresas]',

@@ -2,7 +2,7 @@
 // The numbers of the versions and their days come from CHANGELOG.md. `versions` has a few rows for each one, at most ten. A link in them leads to the page about updating.
 export default {
   en: {
-    name: 'Changelog', title: 'What is new in Gesso, version by version. Gesso.',
+    name: 'Changelog', line: 'What is new in each version', title: 'What is new in Gesso, version by version. Gesso.',
     description: 'What each version of Gesso brings, in a few plain sentences, with a link to the whole list of changes. And what the version numbers mean for you.',
     headline: 'What is new', lead: 'What each version of Gesso brings, for the people who use it.',
     all: 'Every single change', update: 'How to update',
@@ -32,7 +32,7 @@ export default {
     onward: 'Read the roadmap',
   },
   'pt-BR': {
-    name: 'Novidades', title: 'O que há de novo no Gesso, versão por versão. Gesso.',
+    name: 'Novidades', line: 'O que há de novo em cada versão', title: 'O que há de novo no Gesso, versão por versão. Gesso.',
     description: 'O que cada versão do Gesso traz, em poucas frases simples, com um link para a lista completa. E o que os números das versões dizem a você.',
     headline: 'O que há de novo', lead: 'O que cada versão do Gesso traz para quem usa.',
     all: 'Todas as alterações, em inglês', update: 'Como atualizar, em inglês',
@@ -62,7 +62,7 @@ export default {
     onward: 'Ver os próximos passos',
   },
   es: {
-    name: 'Novedades', title: 'Qué hay de nuevo en Gesso, versión por versión. Gesso.',
+    name: 'Novedades', line: 'Lo nuevo de cada versión', title: 'Qué hay de nuevo en Gesso, versión por versión. Gesso.',
     description: 'Lo que trae cada versión de Gesso, en pocas frases sencillas, con un enlace a la lista completa. Y lo que te dicen los números de las versiones.',
     headline: 'Qué hay de nuevo', lead: 'Lo que trae cada versión de Gesso para quienes lo usan.',
     all: 'Todos los cambios, en inglés', update: 'Cómo actualizar, en inglés',

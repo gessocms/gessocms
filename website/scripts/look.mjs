@@ -281,13 +281,13 @@ try {
     check(!(await page.locator('[data-copy]').isVisible()), 'a button without a script behind it');
     await page.locator('.narrow > summary').click();
     await page.locator('.narrow .fold summary').first().click();
-    check(await page.locator('.narrow').getByRole('link', { name: 'What it does' }).isVisible(), 'no menu without scripts');
+    check(await page.locator('.narrow').getByRole('link', { name: 'Examples' }).isVisible(), 'no menu without scripts');
     await page.locator('.narrow .languages summary').click();
     await page.locator('.narrow').getByRole('link', { name: 'Español' }).click();
     check(await page.evaluate(() => document.documentElement.lang) === 'es', 'without scripts nobody gets to another language');
   });
   await open({ viewport: { width: 390, height: 844 } }, async (page) => {
-    const summary = page.locator('.narrow > summary'), entry = page.locator('.narrow').getByRole('link', { name: 'What it does' }), folds = page.locator('.narrow .fold summary');
+    const summary = page.locator('.narrow > summary'), entry = page.locator('.narrow').getByRole('link', { name: 'Examples' }), folds = page.locator('.narrow .fold summary');
     await summary.focus();
     await page.keyboard.press('Enter');
     await folds.first().waitFor();
@@ -309,14 +309,14 @@ try {
     if (shots) await page.screenshot({ path: `${shots}/menu-open.png`, fullPage: true });
     await entry.click();
     await entry.waitFor({ state: 'hidden' });
-    check(page.url().endsWith('/#what'), 'the menu leads nowhere');
+    check(page.url().endsWith('/#examples'), 'the menu leads nowhere');
     await page.evaluate(async () => {
       for (let y = -1; y !== scrollY || !y;) {
         y = scrollY;
         await new Promise((done) => setTimeout(done, 150));
       }
     });
-    check(await page.evaluate(() => [...document.querySelectorAll('h2')].some((h) => { const { top } = h.getBoundingClientRect(); return top >= 0 && top < innerHeight / 2; })), '"What it does" leads to a place without a heading');
+    check(await page.evaluate(() => [...document.querySelectorAll('h2')].some((h) => { const { top } = h.getBoundingClientRect(); return top >= 0 && top < innerHeight / 2; })), '"Examples" leads to a place without a heading');
     // On with the keyboard, past the last entry.
     await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
     await summary.focus();
@@ -332,25 +332,25 @@ try {
       check(await page.locator('.top').evaluate((el) => el.offsetHeight < 90 && document.documentElement.scrollWidth <= innerWidth), `${where}: they do not fit on one line`);
       check(await page.locator('.wide [aria-current=page]').innerText() === t.pricing, `${where}: this page is not marked`);
       for (let i = 0; i < await folds.count(); i++) {
-        const fold = folds.nth(i), list = fold.locator('ul');
+        const fold = folds.nth(i), list = fold.locator('.list');
         check(!(await list.isVisible()), `${where}: a list is open before anybody asks`);
         await fold.locator('summary').click();
         await list.waitFor();
         check(await page.locator('.wide .fold[open]').count() === 1, `${where}: two lists are open`);
         check(await list.evaluate((el) => { const { left, right } = el.getBoundingClientRect(); return left >= 0 && right <= innerWidth; }), `${where}: a list leaves the window`);
         for (const found of await inspect(page, { headings: true })) problems.push(`${where}: ${typeof found === 'string' ? found : JSON.stringify(found)}`);
-        if (shots && colorScheme === 'light') await page.screenshot({ path: `${shots}/top-${width}-${t.lang}-${i}.png`, clip: { x: 0, y: 0, width, height: 420 } });
+        if (shots && colorScheme === 'light') await page.screenshot({ path: `${shots}/top-${width}-${t.lang}-${i}.png`, clip: { x: 0, y: 0, width, height: 560 } });
       }
       await page.keyboard.press('Escape');
-      await folds.last().locator('ul').waitFor({ state: 'hidden' });
+      await folds.last().locator('.list').waitFor({ state: 'hidden' });
       check(await folds.last().locator('summary').evaluate((el) => el === document.activeElement), `${where}: Escape leaves the keyboard nowhere`);
       await page.keyboard.press('Enter');
-      await folds.last().locator('ul').waitFor();
+      await folds.last().locator('.list').waitFor();
       await page.mouse.click(5, 600);
-      check(!(await folds.last().locator('ul').isVisible()), `${where}: a list stays open`);
+      check(!(await folds.last().locator('.list').isVisible()), `${where}: a list stays open`);
       await folds.first().locator('summary').click();
       await folds.first().getByRole('link').last().click();
-      await page.waitForURL(`${base}${t.path}showcase`);
+      await page.waitForURL(`${base}${t.path}security`);
     });
   }
   // The choice of a language: on a desk beside the links, on a phone in the menu. The page that opens says which language it is in.

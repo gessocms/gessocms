@@ -5,9 +5,11 @@ export default {
   description: 'GessoCMS es un CMS de código abierto, hecho en Rust, que crea, gestiona y sirve sitios web. Funciones de gran empresa con una velocidad asombrosa.',
   card: 'Nació rápido. Listo para crecer. Al lado, un pincel con la punta en un punto naranja. El texto de la imagen está en inglés.',
   skip: 'Ir al contenido', start: 'Gesso, página de inicio', main: 'Principal', menu: 'Menú', more: 'Más', languages: 'Idiomas',
-  whatItDoes: 'Qué hace', examples: 'Ejemplos', docs: 'Documentación', security: 'Seguridad', license: 'Licencia',
+  examples: 'Ejemplos', docs: 'Documentación', security: 'Seguridad', license: 'Licencia',
   install: 'Instalar', get: 'Obtener Gesso',
-  tryHere: 'Pruébalo aquí', product: 'Producto', forWhom: 'Para quién', compare: 'Comparaciones', project: 'Proyecto',
+  tryHere: 'Pruébalo aquí', product: 'Producto', solutions: 'Soluciones', see: 'Míralo tú mismo', switching: 'Cambiar a Gesso', resources: 'Recursos', versus: (name) => `Gesso y ${name}`,
+  developers: ['Desarrolladores', 'APIs, webhooks, tipos de contenido y Astro'],
+  lines: { examples: 'Seis sitios terminados para recorrer', github: 'El código fuente, y el lugar para preguntas' },
 
   headline: '{Nació rápido.} {Listo para crecer.}',
   lead: 'GessoCMS es un CMS de código abierto, hecho en Rust, que crea, gestiona y sirve sitios web. Funciones de gran empresa con una velocidad asombrosa.',
@@ -101,7 +103,7 @@ export default {
     ['Pro', 'US$ 69', 'al mes', ['Todo lo de Sitio, con más espacio:', '10 personas que editan, 50 GB, 10.000 mensajes de formulario', 'Hasta 10 locales', 'Una segunda persona aprueba lo que se publica', 'Una copia de prueba, y publicación en un alojamiento tuyo', 'Copias guardadas 90 días, y un informe cada mes', 'Respuestas por correo en 1 día laborable']],
     ['Studio', 'US$ 179', 'al mes para 10 sitios', ['Todo lo de Pro, para agencias y freelancers:', '25 personas que editan, y 200 GB para todos los sitios juntos', 'US$ 99 al mes para hasta 5 sitios, US$ 12 por cada uno por encima de 10', 'Todos tus clientes en un lugar y en una factura', 'Entrega un sitio a tu cliente', 'Una llamada para empezar', 'Respuestas el mismo día laborable, antes que Sitio y Pro']],
     ['Franquicia', 'Contáctanos', 'para un precio a medida', ['Todo lo de Studio, para muchos locales:', 'Un cambio para todos, o para todos menos algunos', 'Locales que escriben por su cuenta, si quieres, con aprobación de la central', 'Un servidor solo tuyo, y entrada con las cuentas de tu empresa', 'Lo configuramos y traemos tus sitios antiguos', 'Una persona que te conoce, por correo y por teléfono', 'Plazos de respuesta acordados por escrito']],
-    ['Empresas', 'Desde US$ 699', 'al mes, con pago anual', ['Todo lo de Pro, para empresas con reglas:', 'Entrada con las cuentas de tu empresa', 'En un servidor solo tuyo del que nos ocupamos, o en el tuyo con nuestra ayuda', 'Tantas personas que editan como necesites', 'Te ayudamos a configurar, a actualizar y a traer lo que tienes', 'Una persona que te conoce, por correo y por teléfono', 'Primera respuesta en 1 día laborable, antes que todos los demás']],
+    ['Empresas', 'Desde US$ 699', 'al mes, con pago anual', ['Todo lo de Pro, para empresas con reglas:', 'Entrada con las cuentas de tu empresa', 'En un servidor solo tuyo del que nos ocupamos, o en el tuyo con nuestra ayuda', 'Tantas personas que editan como necesites', 'Te ayudamos a configurar, a actualizar y a traer lo que tienes', 'Una persona que te conoce, por correo y por teléfono', 'Primera respuesta el mismo día laborable, antes que todos los demás']],
   ],
   write: 'Contáctanos', begin: 'Empezar',
   cloudMore: [

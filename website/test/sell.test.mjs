@@ -18,7 +18,7 @@ test('the table of the plans says what the cards say, in every language', () => 
     const [price, , websites, people, space, messages, locations, , , , backups, help] = table.map(([, ...cells]) => digits(cells));
     assert.deepEqual([price, websites, people, space, messages, locations, backups, help], [
       ['', '29', '69', '179 10 99 5 12 10', '', '699'], ['', '1', '1', '10', '', ''], ['', '3', '10', '25', '', ''], ['', '10', '50', '200', '', ''],
-      ['', '1000', '10000', '', '', ''], ['', '', '10', '', '', ''], ['', '30', '90', '', '', ''], ['', '2', '1', '', '', '1'],
+      ['', '1000', '10000', '', '', ''], ['', '', '10', '', '', ''], ['', '30', '90', '', '', ''], ['', '2', '1', '', '', ''],
     ], t.lang);
     // The numbers that the table takes from a sentence are the ones that it means.
     const [, site, pro, studio] = t.plans.map(([, , , brings]) => digits(brings));
@@ -36,7 +36,7 @@ test('a price stays on one line, and no half of a sign is left in it', () => {
 });
 
 test('no price is written down on a page: they come from the plans', () => {
-  for (const id of ['pricing', 'agencies', 'franchise', 'enterprise', 'showcase']) {
+  for (const id of ['pricing', 'features', 'small-business', 'teams', 'agencies', 'franchise', 'enterprise', 'showcase']) {
     assert.doesNotMatch(readFileSync(new URL(`../src/words/pages/${id}.mjs`, import.meta.url), 'utf8').replaceAll('${', ''), /\$/, id);
   }
 });

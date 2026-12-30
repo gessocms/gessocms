@@ -40,7 +40,7 @@ export default {
   main: (d) => {
     const { site, t, w } = d;
     const [, [, from]] = t.plans;
-    const there = [, , , address(t, 'agencies'), address(t, 'franchise'), address(t, 'enterprise')];
+    const there = [, address(t, 'small-business'), address(t, 'teams'), address(t, 'agencies'), address(t, 'franchise'), address(t, 'enterprise')];
     const answers = [, , , docs(site, 'run/take-along'), docs(site, 'run/move'), address(t, 'migrate'), docs(site, 'write/ai-help')];
     return `${opening({ ...w, headline: w.from(whole(from)) })}
   ${pricing(d)}

@@ -1,7 +1,7 @@
 // The words of /agencies, in every language. {Words in braces} stay on one line, and [words in brackets] are a link.
 export default {
   en: {
-    name: 'Agencies', title: 'For agencies: every client changes their own words. Gesso.',
+    name: 'Agencies', line: 'All your clients in one place', title: 'For agencies: every client changes their own words. Gesso.',
     description: 'Your clients change texts and pictures, and the design stays as you made it. See all their websites on one screen, and hand one over with everything in it.',
     headline: 'Your clients change the words. {The design stays.}',
     lead: 'For everybody who looks after the websites of others. Each client gets a website of their own, and you see on one screen how all of them are.',
@@ -42,7 +42,7 @@ export default {
     next: { headline: 'Begin with {one website}', lead: 'Make it for one client, and see how far they get without calling you.' },
   },
   'pt-BR': {
-    name: 'Agências', title: 'Para agências: cada cliente muda seus textos. Gesso.',
+    name: 'Agências', line: 'Todos os seus clientes em um lugar', title: 'Para agências: cada cliente muda seus textos. Gesso.',
     description: 'Seus clientes mudam textos e imagens, e o design fica como você fez. Veja todos os sites deles em uma tela, e entregue um site com tudo o que há nele.',
     headline: 'Seus clientes mudam os textos. {O design fica.}',
     lead: 'Para quem cuida dos sites de outras pessoas. Cada cliente tem o seu próprio site, e você vê em uma tela como estão todos.',
@@ -83,7 +83,7 @@ export default {
     next: { headline: 'Comece com {um site}', lead: 'Faça para um cliente, e veja até onde ele chega sem ligar para você.' },
   },
   es: {
-    name: 'Agencias', title: 'Para agencias: cada cliente cambia sus textos. Gesso.',
+    name: 'Agencias', line: 'Todos tus clientes en un lugar', title: 'Para agencias: cada cliente cambia sus textos. Gesso.',
     description: 'Tus clientes cambian textos e imágenes, y el diseño queda como lo hiciste. Mira todos sus sitios en una pantalla, y entrega un sitio con todo lo que contiene.',
     headline: 'Tus clientes cambian los textos. {El diseño queda.}',
     lead: 'Para quien se ocupa de los sitios de otras personas. Cada cliente tiene su propio sitio, y tú ves en una pantalla cómo están todos.',
