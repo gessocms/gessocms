@@ -154,7 +154,13 @@ async fn sources(conn: &mut SqliteConnection) -> BTreeSet<(String, String)> {
 #[tokio::test]
 async fn every_text_that_can_name_a_file_is_noted_when_it_changes() {
     // Rows keep these for good.
-    const KEYS: &[&str] = &["id", "site_id", "target_id", "collection_id"];
+    const KEYS: &[&str] = &[
+        "id",
+        "site_id",
+        "target_id",
+        "collection_id",
+        "extension_id",
+    ];
     let pool = all_places(&id(0)).await;
     let mut conn = pool.acquire().await.unwrap();
     let sources = sources(&mut conn).await;
@@ -219,6 +225,11 @@ async fn every_row_that_comes_or_goes_is_noted() {
         ("appearance_versions", "id", true),
     ] {
         let pool = all_places(&id(0)).await;
+        if own {
+            // They belong to a page or an item, and would go with it.
+            let sql = "DELETE FROM schedules; DELETE FROM location_trials";
+            run(&mut pool.acquire().await.unwrap(), sql).await;
+        }
         settle(&pool).await;
         let mut conn = pool.acquire().await.unwrap();
         // Only this table, and nothing that hangs on it.
