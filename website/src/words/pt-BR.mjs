@@ -89,8 +89,8 @@ export default {
   programs: ['Para quem desenvolve', 'Seu conteúdo publicado por REST e GraphQL. Com uma chave, programas também podem escrever e publicar. [A API]'],
 
   stand: 'Nós respondemos {por ele}',
-  standLead: 'O Gesso é feito para sites dos quais as pessoas dependem. Trabalhamos nele pensando no longo prazo, e o plano é público.',
-  standPlan: 'Ler o plano',
+  standLead: 'O Gesso é feito para sites dos quais as pessoas dependem. Trabalhamos nele pensando no longo prazo.',
+  standNews: 'O que cada versão traz',
   stands: [
     ['Você recebe uma resposta', 'Suas perguntas e seus relatos chegam à equipe que constrói o Gesso. A IA nos ajuda a responder rápido, e uma pessoa assume sempre que você pedir. [Escrever no GitHub]'],
     ['Segurança em primeiro lugar', 'Relate um problema em particular, e a correção chega a todos ao mesmo tempo. [Como cuidamos da segurança]'],

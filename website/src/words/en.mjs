@@ -89,8 +89,8 @@ export default {
   programs: ['For developers', 'Your published content over REST and GraphQL. With a key, programs can also write and publish. [The API]'],
 
   stand: 'We stand {behind it}',
-  standLead: 'Gesso is made for websites that people depend on. We put our work into it for the long run, and the plan is public.',
-  standPlan: 'Read the plan',
+  standLead: 'Gesso is made for websites that people depend on. We put our work into it for the long run.',
+  standNews: 'What each version brings',
   stands: [
     ['You get an answer', 'Your questions and reports reach the team that builds Gesso. AI helps us answer fast, and a person takes over whenever you ask. [Write on GitHub]'],
     ['Security comes first', 'Report a problem in private, and the fix goes to everybody at the same time. [How we handle security]'],
