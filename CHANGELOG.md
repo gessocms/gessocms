@@ -75,11 +75,6 @@ not part of this file.
   it used to wait until Gesso had read every text that is online, to see whether a
   page shows a file that was deleted before. That happens afterwards now, once for
   all files that arrive in the meantime.
-- Putting an item first in the order by hand, or moving it a few places, no longer
-  keeps everybody else from saving on a large site. With 20,000 posts, all of them
-  got a new number each time. The `position` in the write API and in a takeout still
-  says what comes first, but it is no longer 1, 2, 3 and so on after a move: numbers
-  are left out, and they can be below zero.
 - **Design → Menu and footer** says sooner which links lead to a draft or to
   nothing on a site with many posts. It asks only about those links, and no longer
   for every address of the site.
