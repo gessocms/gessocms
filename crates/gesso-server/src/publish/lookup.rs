@@ -27,8 +27,8 @@ pub(super) struct Kept {
     /// Hash of everything its files are made of.
     key: String,
     /// Address of each page, and the hash of its words.
-    pages: Vec<(String, String)>,
-    files: Room,
+    pub pages: Vec<(String, String)>,
+    pub files: Room,
 }
 
 /// The words of the pages that this build rendered.
@@ -159,7 +159,13 @@ impl Build<'_> {
                         continue;
                     }
                 }
-                let (kept, files) = self.make_room(now, plan, &old, &sources)?;
+                let metas = plan.paths.iter();
+                let metas: Vec<&PageMeta> = metas.map(|path| &now.cache.pages[path].meta).collect();
+                let made = match self.change_room(now, &metas, &old, Some(&sources))? {
+                    Some(made) => made,
+                    None => self.make_room(now, &metas, &sources)?,
+                };
+                let (kept, files) = kept(&metas, made);
                 named.extend(
                     files
                         .iter()
@@ -181,13 +187,27 @@ impl Build<'_> {
     fn make_room(
         &self,
         now: &Now,
-        plan: Plan,
-        old: &Kept,
+        metas: &[&PageMeta],
         sources: &HashMap<&str, usize>,
-    ) -> Result<(Kept, Vec<Other>), PublishError> {
-        let metas = plan.paths.iter();
-        let metas: Vec<&PageMeta> = metas.map(|path| &now.cache.pages[path].meta).collect();
-        let said = |meta: &PageMeta| meta.said.clone().unwrap_or_default();
+    ) -> Result<Made, PublishError> {
+        let said = self.words_of(now, metas, (0..metas.len()).collect(), Some(sources))?;
+        let nothing = Before {
+            files: &[],
+            to: &[],
+        };
+        Ok(room(metas, &nothing, &said.unwrap_or_default()).unwrap_or_default())
+    }
+
+    /// Make a room out of the one before, whose words are in the folder. `None` when
+    /// they are not, or when the words of another page are needed and nobody has
+    /// `sources`.
+    fn change_room(
+        &self,
+        now: &Now,
+        metas: &[&PageMeta],
+        old: &Kept,
+        sources: Option<&HashMap<&str, usize>>,
+    ) -> Result<Option<Made>, PublishError> {
         let numbers = metas.iter().enumerate();
         let numbers: HashMap<&str, usize> = numbers.map(|(at, meta)| (&*meta.slug, at)).collect();
         let to = old.pages.iter().map(|(path, words)| {
@@ -197,59 +217,61 @@ impl Build<'_> {
         });
         let to: Vec<Option<u32>> = to.collect();
         let files = self.words_before(now, old).unwrap_or_default();
-        let made = match files.is_empty() {
-            true => None,
-            false => {
-                let mut missing = vec![true; metas.len()];
-                for at in to.iter().flatten() {
-                    missing[*at as usize] = false;
-                }
-                let missing = (0..metas.len()).filter(|at| missing[*at]).collect();
-                let said = self.words_of(now, &metas, missing, sources)?;
-                let before = Before {
-                    files: &files,
-                    to: &to,
-                };
-                room(&metas, &before, &said)
-            }
+        if files.is_empty() {
+            return Ok(None);
+        }
+        let mut missing = vec![true; metas.len()];
+        for at in to.iter().flatten() {
+            missing[*at as usize] = false;
+        }
+        let missing = (0..metas.len()).filter(|at| missing[*at]).collect();
+        let Some(said) = self.words_of(now, metas, missing, sources)? else {
+            return Ok(None);
         };
-        let made = match made {
-            Some(made) => made,
-            None => {
-                let said = self.words_of(now, &metas, (0..metas.len()).collect(), sources)?;
-                let nothing = Before {
-                    files: &[],
-                    to: &[],
-                };
-                room(&metas, &nothing, &said).unwrap_or_default()
-            }
+        let before = Before {
+            files: &files,
+            to: &to,
         };
-        let (files, bodies) = made;
-        let bodies = bodies.into_iter();
-        let bodies = bodies.map(|(rel, body)| Other::new(rel, body.into_bytes()));
-        let kept = Kept {
-            key: plan.key,
-            pages: metas.iter().map(|m| (m.slug.clone(), said(m))).collect(),
-            files,
-        };
-        Ok((kept, bodies.collect()))
+        Ok(room(metas, &before, &said))
     }
 
-    /// What these pages say, with their numbers.
+    /// The rooms that these pages are in now, or were, made again. `all` are the
+    /// rooms of the site without their pages, `pages` those of these rooms as they
+    /// are now, in the order of the site. `None` when that is not certain.
+    pub(super) fn change_rooms(
+        &self,
+        now: &Now,
+        old: &BTreeMap<usize, Kept>,
+        pages: &BTreeMap<usize, Vec<&PageMeta>>,
+    ) -> Result<Option<Vec<(usize, Kept, Vec<Other>)>>, PublishError> {
+        let mut out = Vec::new();
+        for (nr, metas) in pages {
+            let Some(made) = self.change_room(now, metas, &old[nr], None)? else {
+                return Ok(None);
+            };
+            let (kept, files) = kept(metas, made);
+            out.push((*nr, kept, files));
+        }
+        Ok(Some(out))
+    }
+
+    /// What these pages say, with their numbers. `None` when one was not made now
+    /// and there are no `sources` to work it out from.
     fn words_of(
         &self,
         now: &Now,
         metas: &[&PageMeta],
         missing: Vec<usize>,
-        sources: &HashMap<&str, usize>,
-    ) -> Result<Vec<(u32, String)>, PublishError> {
+        sources: Option<&HashMap<&str, usize>>,
+    ) -> Result<Option<Vec<(u32, String)>>, PublishError> {
         let said = parallel(&missing, |at| {
             let path = &*metas[*at].slug;
-            let words = match now.said.of(path) {
-                Some(words) => words,
-                None => self.words_from(sources, path)?,
+            let words = match (now.said.of(path), sources) {
+                (Some(words), _) => words,
+                (None, Some(sources)) => self.words_from(sources, path)?,
+                (None, None) => return Ok(None),
             };
-            Ok((*at as u32, words))
+            Ok(Some((*at as u32, words)))
         });
         said.into_iter().collect()
     }
@@ -283,6 +305,27 @@ impl Build<'_> {
     }
 }
 
+/// A room, and its files.
+type Made = (Room, Vec<(String, String)>);
+
+fn kept(pages: &[&PageMeta], (files, bodies): Made) -> (Kept, Vec<Other>) {
+    let said = |meta: &PageMeta| meta.said.clone().unwrap_or_default();
+    let bodies = bodies.into_iter();
+    let bodies = bodies.map(|(rel, body)| Other::new(rel, body.into_bytes()));
+    let kept = Kept {
+        key: key_of(pages),
+        pages: pages.iter().map(|m| (m.slug.clone(), said(m))).collect(),
+        files,
+    };
+    (kept, bodies.collect())
+}
+
+/// Changes with everything that the search files say of a page. `None` for one that
+/// nobody finds there.
+pub(super) fn key(page: &PageMeta) -> Option<String> {
+    page.said.is_some().then(|| key_of(&[page]))
+}
+
 fn key_of(pages: &[&PageMeta]) -> String {
     // With their number, so that a room without pages has a key too.
     let many = pages.len().to_string();
@@ -294,7 +337,7 @@ fn key_of(pages: &[&PageMeta]) -> String {
     hash(std::iter::once(&*many).chain(parts).map(str::as_bytes))
 }
 
-fn list_of(folder: &str) -> String {
+pub(super) fn list_of(folder: &str) -> String {
     match folder {
         "" => LOOKUP_FILE.to_owned(),
         folder => format!("{folder}/{LOOKUP_FILE}"),

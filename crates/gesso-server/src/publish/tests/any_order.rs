@@ -76,6 +76,11 @@ fn of(field: &str, mut config: Value) -> Value {
 
 impl Lab {
     pub(super) async fn new(posts: usize) -> Self {
+        Self::with(posts, false).await
+    }
+
+    /// `search`: a page has a search box.
+    pub(super) async fn with(posts: usize, search: bool) -> Self {
         let mut blog = Blog::new(0).await;
         let env = &blog.env;
         let site = env.f.site_id.clone();
@@ -143,7 +148,7 @@ impl Lab {
         // The entries of the other collection are read for it, and shown nowhere.
         let none = json!([{ "field": "$title", "op": "eq", "value": "nobody" }]);
         let b = "b".repeat(64);
-        let archive = page_of(&[
+        let mut archive = page_of(&[
             list("old", "articles", json!({ "limit": 4, "sort": sort })),
             list("none", "hidden", json!({ "limit": 2, "filter": none })),
             json!({ "id": "doc", "kind": "link", "text": "Menu", "props": { "href": files[0] } }),
@@ -151,6 +156,10 @@ impl Lab {
             json!({ "id": "b", "kind": "image", "props": { "src": format!("/media/{b}.jpg") } }),
             small_copy("A small copy"),
         ]);
+        if search {
+            let find = json!({ "id": "find", "kind": "search" });
+            archive["children"].as_array_mut().unwrap().push(find);
+        }
         let archive = fixture::page(&blog.env.pool, &site, "archive", "Archive", archive).await;
         published::publish_page(&blog.env.pool, &archive)
             .await
@@ -538,6 +547,7 @@ async fn remembered(root: &Path) -> BTreeMap<String, String> {
         "SELECT 'moved ' || source, leads FROM moved",
         "SELECT 'other ' || rel, hash FROM others",
         "SELECT 'packed ' || rel, '' FROM packed",
+        "SELECT 'room ' || folder || nr, kept FROM rooms",
         "SELECT 'media ' || name, '' FROM media",
         "SELECT k, json_remove(v, '$.seen', '$.brings', '$.missing') FROM meta",
     ] {
@@ -551,7 +561,16 @@ async fn remembered(root: &Path) -> BTreeMap<String, String> {
 
 #[tokio::test]
 async fn any_changes_in_any_order_are_a_full_build() {
-    let mut lab = Lab::new(POSTS).await;
+    any_changes(Lab::new(POSTS).await).await;
+}
+
+/// Its files have the words of every page, and each page is in one of them.
+#[tokio::test]
+async fn any_changes_with_a_search_box_are_a_full_build() {
+    any_changes(Lab::with(POSTS, true).await).await;
+}
+
+async fn any_changes(mut lab: Lab) {
     let mut before = Vec::new();
     let (mut small, mut idle) = (0, 0);
     for nr in 0..80 {

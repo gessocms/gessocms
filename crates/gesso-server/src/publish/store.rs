@@ -834,6 +834,44 @@ impl Store {
         run(&mut self.0, sql, &text(&names)?).await
     }
 
+    /// The folder of each room of the search box, its number, and how many pages it has.
+    pub(super) async fn room_sizes(&mut self) -> Result<Vec<(String, i64, i64)>, PublishError> {
+        let sql = "SELECT folder, nr, json_array_length(kept, '$.pages') FROM rooms
+             WHERE ?1 IS NOT NULL ORDER BY folder, nr";
+        self.rows(sql, String::new()).await
+    }
+
+    /// These rooms of a site in one language.
+    pub(super) async fn rooms(
+        &mut self,
+        numbers: &BTreeSet<usize>,
+    ) -> Result<BTreeMap<usize, Kept>, PublishError> {
+        let sql = "SELECT nr, kept FROM rooms
+             WHERE folder = '' AND nr IN (SELECT value FROM json_each(?1))";
+        let rows: Vec<(i64, String)> = self.rows(sql, text(numbers)?).await?;
+        let rows = rows.into_iter();
+        rows.map(|(nr, kept)| Ok((usize::try_from(nr).unwrap_or(usize::MAX), value(&kept)?)))
+            .collect()
+    }
+
+    /// The files of every room, in their order.
+    pub(super) async fn room_files(&mut self) -> Result<Vec<gesso_render::Room>, PublishError> {
+        let sql = "SELECT kept ->> '$.files' FROM rooms WHERE ?1 IS NOT NULL ORDER BY folder, nr";
+        let all = self.words(sql, String::new()).await?;
+        all.iter().map(|own| value(own)).collect()
+    }
+
+    pub(super) async fn write_rooms(
+        &mut self,
+        rooms: &[(usize, Kept)],
+    ) -> Result<(), PublishError> {
+        for (nr, kept) in rooms {
+            let sql = "UPDATE rooms SET kept = ?1 ->> 1 WHERE folder = '' AND nr = ?1 ->> 0";
+            run(&mut self.0, sql, &text(&(nr, text(kept)?))?).await?;
+        }
+        Ok(())
+    }
+
     /// How many pages the sitemap has.
     pub(super) async fn mapped(&mut self) -> Result<usize, PublishError> {
         let all = sqlx::query_scalar::<_, i64>("SELECT count(*) FROM maps");

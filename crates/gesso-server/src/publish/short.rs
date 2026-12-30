@@ -17,6 +17,7 @@
 //! everything, which finds the same. Nothing is written before that is decided.
 
 use super::build::{Asked, BuildId, Cache, Other, PageEntry, Whole};
+use super::lookup::{self, Kept};
 use super::nearby::Nearby;
 use super::out_dir::{self, PublishLock, Survey};
 use super::precompress;
@@ -34,7 +35,8 @@ use gesso_db::glance::{self, Date, Stretch, Version};
 use gesso_db::live_log::{self, Seen};
 use gesso_db::{published, DbError};
 use gesso_render::{
-    page_path, sitemap_of, FieldValue, Gaps, ListRead, PageMeta, FEED_ENTRIES, MAX_URLS,
+    lookup_list, page_path, room_of, sitemap_of, FieldValue, Gaps, ListRead, PageMeta,
+    Room as Files, FEED_ENTRIES, LOOKUP_FILE, MAX_URLS,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -854,6 +856,125 @@ impl Short {
         }
     }
 
+    /// Make the rooms of the search box again that the changed pages are in, or were.
+    /// `found` is what those pages were found by. `None` when all rooms are to be made.
+    fn rooms(
+        &mut self,
+        build: &Build<'_>,
+        now: &mut Now,
+        found: &HashMap<String, String>,
+        gone: &HashSet<&String>,
+        places: &[String],
+        old: &mut BuildId,
+    ) -> Result<Option<Rooms>, PublishError> {
+        let wait = tokio::runtime::Handle::current();
+        // Whether somebody finds it now, by the path.
+        let mut changed: BTreeMap<String, bool> = BTreeMap::new();
+        for (path, page) in now.cache.pages.iter() {
+            let key = lookup::key(&page.meta).filter(|_| !gone.contains(path));
+            if key.as_ref() != found.get(path) {
+                changed.insert(path.clone(), key.is_some());
+            }
+        }
+        if changed.is_empty() {
+            return Ok(Some(Rooms::default()));
+        }
+        let sizes = wait.block_on(self.store.room_sizes())?;
+        if sizes.iter().any(|(folder, _, _)| !folder.is_empty()) {
+            return Ok(None);
+        }
+        let pages: i64 = sizes.iter().map(|(_, _, pages)| pages).sum();
+        let went = changed.keys().filter(|path| found.contains_key(*path));
+        let came = changed.values().filter(|is_there| **is_there);
+        let pages = pages as usize + came.count() - went.count();
+        let many = sizes.len();
+        if gesso_render::rooms(pages) != many {
+            return Ok(None);
+        }
+        let numbers = changed.keys().map(|path| room_of(path, many)).collect();
+        let before = wait.block_on(self.store.rooms(&numbers))?;
+        if before.len() != numbers.len() {
+            return Ok(None);
+        }
+
+        // Pages come first, and then the collections one after the other.
+        let mut paths: BTreeMap<usize, Vec<String>> = BTreeMap::new();
+        for (nr, kept) in &before {
+            let same = kept.pages.iter().map(|(path, _)| path);
+            let same = same.filter(|path| !changed.contains_key(*path)).cloned();
+            paths.insert(*nr, same.collect());
+        }
+        for path in changed.iter().filter(|(_, is_there)| **is_there) {
+            paths
+                .entry(room_of(path.0, many))
+                .or_default()
+                .push(path.0.clone());
+        }
+        let all: BTreeSet<String> = paths.values().flatten().cloned().collect();
+        let titles = wait.block_on(self.store.titles(&all))?;
+        let mut is_page: HashSet<String> = titles.into_iter().map(|(path, _)| path).collect();
+        for (path, page) in now.cache.pages.iter() {
+            if let Some(beside) = &page.beside {
+                match beside.title.is_some() {
+                    true => drop(is_page.insert(path.clone())),
+                    false => drop(is_page.remove(path)),
+                }
+            }
+        }
+        let routes = build.site.schema.iter().filter_map(|shape| {
+            let nr = places.iter().position(|id| *id == shape.collection.id)?;
+            Some((shape.collection.route.as_deref()?, nr))
+        });
+        let routes: HashMap<&str, usize> = routes.collect();
+        let place = |path: &str| {
+            let route = path.rsplit_once('/').map_or("", |(route, _)| route);
+            let of_item = routes.get(route).filter(|_| !is_page.contains(path));
+            of_item.copied().unwrap_or_default()
+        };
+        for paths in paths.values_mut() {
+            paths.sort_by_cached_key(|path| (place(path), path.clone()));
+        }
+        let others = all
+            .iter()
+            .filter(|path| !now.cache.pages.contains_key(*path));
+        let others: Vec<&String> = others.collect();
+        let others = wait.block_on(self.store.entries(&others))?;
+
+        let mut known: Vec<String> = before
+            .values()
+            .flat_map(|kept| kept.files.files())
+            .collect();
+        known.push(LOOKUP_FILE.to_owned());
+        wait.block_on(know(&mut self.store, &known, now, old))?;
+        let mut metas: BTreeMap<usize, Vec<&PageMeta>> = BTreeMap::new();
+        for (nr, paths) in &paths {
+            let own = paths.iter();
+            let own = own.map(|path| now.cache.pages.get(path).or_else(|| others.get(path)));
+            let Some(own) = own.map(|page| Some(&page?.meta)).collect() else {
+                return Ok(None);
+            };
+            metas.insert(*nr, own);
+        }
+        let Some(made) = build.change_rooms(now, &before, &metas)? else {
+            return Ok(None);
+        };
+        let mut rooms = Rooms::default();
+        let mut all: Vec<Files> = wait.block_on(self.store.room_files())?;
+        for (nr, kept, files) in made {
+            all[nr] = kept.files.clone();
+            rooms.files.extend(files);
+            rooms.kept.push((nr, kept));
+        }
+        let still: HashSet<String> = all.iter().flat_map(Files::files).collect();
+        known.pop();
+        known.retain(|rel| !still.contains(rel));
+        rooms.away = known;
+        let list = lookup_list(&all.iter().collect::<Vec<_>>());
+        let list = Other::new(LOOKUP_FILE.to_owned(), list.into_bytes());
+        rooms.files.push(list);
+        Ok(Some(rooms))
+    }
+
     /// Whether an old address has its file where a further page of a list comes or
     /// goes. Nobody claims those addresses, so an import can have brought one.
     async fn numbered_meet_old(
@@ -1013,6 +1134,9 @@ impl Short {
         };
         let mut old = cache.sum();
         let before: HashSet<String> = cache.pages.keys().cloned().collect();
+        let found = cache.pages.iter().filter(|_| site.render.lookup);
+        let found = found.map(|(path, page)| Some((path.clone(), lookup::key(&page.meta)?)));
+        let found: HashMap<String, String> = found.flatten().collect();
         let nothing = Survey::default();
         let known = build.sources.iter().map(|source| {
             let look = &plan.looks[&source.path];
@@ -1106,6 +1230,14 @@ impl Short {
         } else if wait.block_on(self.numbered_meet_old(now, &gone, &before))? {
             return no("a list has a page more or less where an old address is");
         }
+        let mut rooms = Rooms::default();
+        if site.render.lookup {
+            let changed = self.rooms(&build, now, &found, &is_gone, &plan.places, &mut old);
+            let Some(changed) = changed? else {
+                return no("the files of the search box are to be made again");
+            };
+            rooms = changed;
+        }
         let there: HashSet<String> = now.cache.media.keys().cloned().collect();
         let (media, new) =
             (site.media).place(&now.cache.media, |name| there.contains(name), &now.staging)?;
@@ -1125,7 +1257,13 @@ impl Short {
             _ => other,
         });
         files.extend(build.write_others(now, to_write)?);
-        files.sort_by_key(|file| file.rel != crate::site::INFO);
+        files.extend(build.write_others(now, rooms.files.iter())?);
+        // The list goes after the files that it names.
+        files.sort_by_key(|file| match &*file.rel {
+            crate::site::INFO => 0,
+            LOOKUP_FILE => 2,
+            _ => 1,
+        });
         files.extend(fresh);
         build.apply(now, files)?;
         for path in &gone {
@@ -1140,8 +1278,11 @@ impl Short {
         for name in &plan.lost {
             now.cache.media.remove(name);
         }
+        for rel in &rooms.away {
+            now.cache.others.remove(rel);
+        }
         let mut away: Vec<String> = gone.iter().map(|path| page_file(path)).collect();
-        away.extend(leavers.into_iter().chain(lost));
+        away.extend(leavers.into_iter().chain(lost).chain(rooms.away));
         build.remove(now, away)?;
 
         let grown = build.sources.iter().map(|source| {
@@ -1203,6 +1344,7 @@ impl Short {
             self.store.write_brings(&site.brings, &ids).await?;
             self.store.write_files(&now.cache).await?;
             self.store.drop_copies(&plan.lost).await?;
+            self.store.write_rooms(&rooms.kept).await?;
             if let Some(moved) = &moved {
                 self.store.write_moved(&moved.other).await?;
             }
@@ -1215,6 +1357,14 @@ impl Short {
         let done = report(pages, now.rendered, changed, Vec::new());
         Ok(Some(about.clone().with(done)))
     }
+}
+
+/// What changes in the files of the search box.
+#[derive(Default)]
+struct Rooms {
+    files: Vec<Other>,
+    away: Vec<String>,
+    kept: Vec<(usize, Kept)>,
 }
 
 /// The files that stand in for old addresses, as far as they are new or different,
@@ -1258,17 +1408,28 @@ async fn stand_ins(
     if moving.any(|rel| rel.bytes().any(|b| b.is_ascii_uppercase())) {
         return Ok(None);
     }
+    know(store, &known, now, old).await?;
+    Ok(Some((new, away)))
+}
+
+/// Tell `now` what the folder has of these files, and add them to `old`.
+async fn know(
+    store: &mut Store,
+    names: &[String],
+    now: &mut Now,
+    old: &mut BuildId,
+) -> Result<(), PublishError> {
     let own = Cache {
-        others: Table::stored(store.others(&known).await?),
+        others: Table::stored(store.others(names).await?),
         ..Cache::default()
     };
     old.join(own.sum());
     now.cache.others.know(own.others.take());
-    let copies: Vec<String> = (known.iter())
+    let copies: Vec<String> = (names.iter())
         .flat_map(|rel| precompress::names(rel).collect::<Vec<_>>())
         .collect();
     now.cache.packed.know(store.packed(&copies).await?);
-    Ok(Some((new, away)))
+    Ok(())
 }
 
 impl Site {

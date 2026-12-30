@@ -1540,10 +1540,10 @@ impl Site {
             && self.changers.key().is_none()
     }
 
-    /// Whether no file but the sitemap is made from all pages.
+    /// Whether no file but the sitemap and those of the search box is made from all
+    /// pages.
     pub(super) fn is_plain(&self) -> bool {
-        !self.render.lookup
-            && !self.render.search
+        !self.render.search
             && !gesso_render::reads_all_pages(&self.extensions)
             && self.titles.contains_key("")
     }
