@@ -42,19 +42,6 @@ it('offers a new copy when the time is over', () => {
   expect(vi.getTimerCount()).toBe(0);
 });
 
-it('says this is a playground and how soon it resets, with install and cloud', () => {
-  const host = { store: { getState: () => ({ page: { id: 'prices' } }), canUndo: () => false, subscribe: () => () => {} }, useDoc: (pick: (state: unknown) => unknown) => pick({ page: { id: 'prices' } }) } as unknown as GessoHost;
-  place = document.body.appendChild(document.createElement('div'));
-  act(() => render(<Bar until={Date.now() + 3_600_000} page="prices" host={host} playground />, place));
-  expect(place.textContent).toContain('This is a playground. It resets in 60 minutes.');
-  expect(place.textContent).not.toContain('Click a price');
-  const links = [...place.querySelectorAll<HTMLAnchorElement>('.button')];
-  expect(links.map((a) => [a.textContent, a.href])).toEqual([
-    ['Install free', 'https://github.com/gessocms/gessocms'],
-    ['Get GessoCMS Cloud', 'https://gessocms.com/'],
-  ]);
-});
-
 describe('on a phone', () => {
   const price = { id: 'n1', type: 'heading', props: { text: '€14', level: 3 }, children: [] };
   const post = vi.fn();

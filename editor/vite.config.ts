@@ -146,6 +146,7 @@ const ENTRIES = {
   designMore: 'src/panels/design/More.tsx',
   night: 'src/canvas/night.ts',
   demo: 'src/demo/Bar.tsx',
+  playground: 'src/demo/PlaygroundBar.tsx',
   lost: 'src/api/lost.tsx',
 } satisfies Record<string, string>;
 

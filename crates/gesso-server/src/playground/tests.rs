@@ -151,7 +151,8 @@ async fn it_lands_locked_down_with_the_library() {
     .await;
     assert_eq!(editor.status, StatusCode::OK, "{}", editor.text);
     assert!(
-        editor.text.contains("data-kind=\"playground\""),
+        editor.text.contains("data-kind=\"playground\"")
+            && editor.text.contains("assets/playground.js"),
         "{}",
         editor.text
     );

@@ -196,7 +196,7 @@ fn inject_bar(html: &str, left: i64, page: &str) -> String {
         return html.to_owned();
     };
     let bar = format!(
-        "<meta name=\"gesso-demo\" content=\"{left}\" data-page=\"{page}\" data-kind=\"playground\">\n    <script type=\"module\" src=\"{folder}assets/demo.js\"></script>\n  </head>"
+        "<meta name=\"gesso-demo\" content=\"{left}\" data-page=\"{page}\" data-kind=\"playground\">\n    <script type=\"module\" src=\"{folder}assets/playground.js\"></script>\n  </head>"
     );
     html.replacen("</head>", &bar, 1)
 }

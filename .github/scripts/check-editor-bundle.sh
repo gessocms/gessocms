@@ -38,6 +38,7 @@
 # a provider sent somebody back, and assets/signInRules.js, loaded by the team
 # screen for sessions and the identity provider;
 # assets/demo.js, which the server of the public demo puts into the page of its visitors and nobody else loads;
+# assets/playground.js, the same for the public playground;
 # assets/password.js, loaded on demand for password access;
 # assets/arrive.js, loaded by the first screen to take a site in, and for somebody
 # from support, and assets/host.js, loaded by Settings for closing a site, access
@@ -634,6 +635,8 @@ declare -A ON_DEMAND=(
   # No editor of a real site loads it.
   # Shows the first price while the tip asks to change it (0.3 KB).
   ["${DIST}/assets/demo.js"]="${DEMO_BUDGET_BYTES:-1856}"
+  # The line at the bottom of the public playground: how soon it resets, Install free, and Cloud.
+  ["${DIST}/assets/playground.js"]="${PLAYGROUND_BUDGET_BYTES:-1280}"
   # How long sessions last and the settings of the identity provider, for owners,
   # with the people who were removed and what connects them with others.
   # Has the switch for links to a new password by mail (0.1 KB).
@@ -1058,7 +1061,7 @@ fi
 # somebody signed in or in the sandbox of the canvas, counts everything.
 WORKSPACE=(dashboard library live)
 PAGE=(pages canvas edit move saves live)
-ELSEWHERE=" ${WORKSPACE[*]} ${PAGE[*]} signin password sso arrivals arrive consent brushPanel brush demo metrics search finder hands write "
+ELSEWHERE=" ${WORKSPACE[*]} ${PAGE[*]} signin password sso arrivals arrive consent brushPanel brush demo playground metrics search finder hands write "
 
 # gather NAME FILE...: into the array NAME, these files and what they import, without the initial load.
 gather() {
