@@ -176,7 +176,7 @@ Stop Gesso before `gesso restore`; it refuses while a server is using the data d
 
 1. Unpacks the archive next to your data and checks everything: checksums, paths, symlinks, and that the database opens. Nothing of yours has changed yet.
 2. Shows what the backup contains and asks. Pass `--yes` in scripts. In the browser, a backup of the present state follows here.
-3. Moves the current database and `media/` to `pre-restore-<date>/` and puts the backup in their place. It does not touch `backups/` or any other file.
+3. Waits until everything that it unpacked is on the drive. Then it moves the current database and `media/` to `pre-restore-<date>/` and puts the backup in their place. It does not touch `backups/` or any other file.
 
 If the computer loses power in the middle, the next start finishes the job. If a step fails, the finished steps are undone. When a server that restored from the browser does not start with the backup, it puts back what was there. The public site is rebuilt at the next start.
 

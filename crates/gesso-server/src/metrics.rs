@@ -171,14 +171,16 @@ async fn record(
     let places = path.map(gesso_core::languages::places).unwrap_or_default();
     let places = serde_json::to_string(&places).map_err(gesso_db::DbError::from)?;
     // Vitals can arrive before the page view. Merge in either order.
+    // CROSS JOIN is the order in which SQLite looks: from the address to its item.
+    // Left to itself it goes through every published item, while others wait to write.
     let day = today();
     let changed = sqlx::query(
         "INSERT INTO page_measurements(site_id,view_id,day,viewed,lcp,inp,cls,page_id,item_id)
       SELECT m.site_id,?,?,?,?,?,?,p.id,
         (SELECT i.id FROM json_each(?) v
-         JOIN collections c ON c.site_id=m.site_id AND c.route=v.value->>0
-         JOIN items i ON i.collection_id=c.id AND i.published_slug=v.value->>1
-         WHERE i.published_at IS NOT NULL AND p.id IS NULL LIMIT 1)
+         CROSS JOIN collections c ON c.site_id=m.site_id AND c.route=v.value->>0
+         CROSS JOIN items i ON i.collection_id=c.id AND i.published_slug=v.value->>1
+         WHERE i.published_at IS NOT NULL AND p.id IS NULL ORDER BY c.route LIMIT 1)
       FROM metric_sites m
       LEFT JOIN pages p ON p.site_id=m.site_id AND p.published_at IS NOT NULL AND p.published_slug=?
       WHERE m.site_id=?
@@ -392,6 +394,115 @@ mod tests {
         ] {
             assert_eq!(first_page(path), first);
         }
+    }
+
+    #[tokio::test]
+    async fn every_address_leads_to_the_item_that_it_led_to_before() {
+        let pool = crate::http::test_pool().await;
+        for sql in [
+            "INSERT INTO sites(id,name,domain,created_at) VALUES('s','Site','',0),('t','Other','',0)",
+            "INSERT INTO metric_sites VALUES('s')",
+            "INSERT INTO pages(id,site_id,slug,title,tree_json,updated_at,published_slug,published_title,published_tree_json,published_seo_json,published_at)
+             VALUES ('about','s','about','A','{}',1,'about','A','{}','{}',1),
+                    ('deep','s','blog/page-here','D','{}',1,'blog/page-here','D','{}','{}',1),
+                    ('off','s','blog/off','O','{}',1,NULL,NULL,NULL,NULL,NULL)",
+            // The ids are in another order than the routes.
+            "INSERT INTO collections(id,site_id,name,slug,route,title_field)
+             VALUES ('c1','s','Portuguese','pt','pt/blog','title'), ('c2','s','Posts','posts','blog','title'),
+                    ('c3','s','German','de','de/news','title'), ('c4','s','News','news','news','title'),
+                    ('c5','s','Parts','parts',NULL,'title'), ('c6','t','Posts','posts','blog','title')",
+            "INSERT INTO items(id,collection_id,slug,data_json,created_at,updated_at,published_slug,published_data_json,published_seo_json,published_at,first_published_at)
+             SELECT value->>0, value->>1, 'draft-'||(value->>0), '{}', 1, 1, value->>2, '{}', '{}', 9-key, 1
+             FROM json_each('[[\"soup\",\"c2\",\"soup\"], [\"sopa\",\"c2\",\"pt/sopa\"], [\"own\",\"c1\",\"own\"],
+               [\"twice1\",\"c1\",\"twice\"], [\"twice2\",\"c2\",\"pt/twice\"], [\"both1\",\"c3\",\"both\"], [\"both2\",\"c4\",\"de/both\"],
+               [\"hidden\",\"c2\",\"page-here\"], [\"under\",\"c2\",\"off\"], [\"part\",\"c5\",\"part\"], [\"far\",\"c6\",\"far\"]]')",
+            "INSERT INTO items(id,collection_id,slug,data_json,created_at,updated_at) VALUES ('secret','c2','secret','{}',1,1)",
+        ] {
+            sqlx::query(sql).execute(&pool).await.unwrap();
+        }
+        let app = crate::http::app(&crate::config::test_config(), pool.clone());
+        let mut found = Vec::new();
+        for (i, slug) in [
+            "",
+            "about",
+            "soup",
+            "blog",
+            "blog/soup",
+            "blog/pt/sopa",
+            "pt/blog/sopa",
+            "pt/blog/own",
+            "pt/pt/blog/own",
+            "pt/blog/twice",
+            "de/news/both",
+            "blog/page-here",
+            "blog/off",
+            "blog/secret",
+            "blog/draft-soup",
+            "blog/far",
+            "parts/part",
+            "blog/soup/page/2",
+            "blog//soup",
+            "/blog/soup",
+            "blog/",
+            "blog/' OR 1",
+            "no/such/address/at/all",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let id = format!("12345678-1234-1234-1234-{i:012}");
+            let view = json!({"view":id,"metric":"view","value":1,"slug":slug});
+            let sent = Request::post("/metrics/s")
+                .header(header::ORIGIN, "http://localhost")
+                .header(header::HOST, "localhost")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(view.to_string()))
+                .unwrap();
+            let status = app.clone().oneshot(sent).await.unwrap().status();
+            assert_eq!(status, StatusCode::NO_CONTENT, "{slug}");
+            type Place = (Option<String>, Option<String>);
+            let now: Place =
+                sqlx::query_as("SELECT page_id,item_id FROM page_measurements WHERE view_id=?")
+                    .bind(id)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            // As it was asked before, in the order that SQLite chose.
+            let path = first_page(slug);
+            let before: Place = sqlx::query_as(
+                "SELECT p.id,
+                   (SELECT i.id FROM json_each(?) v
+                    JOIN collections c ON c.site_id=m.site_id AND c.route=v.value->>0
+                    JOIN items i ON i.collection_id=c.id AND i.published_slug=v.value->>1
+                    WHERE i.published_at IS NOT NULL AND p.id IS NULL LIMIT 1)
+                 FROM metric_sites m
+                 LEFT JOIN pages p ON p.site_id=m.site_id AND p.published_at IS NOT NULL AND p.published_slug=?
+                 WHERE m.site_id='s'",
+            )
+            .bind(json!(gesso_core::languages::places(path)).to_string())
+            .bind(path)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(now, before, "{slug}");
+            found.extend(now.0.or(now.1).map(|id| (slug, id)));
+        }
+        let found: Vec<_> = found.iter().map(|(at, id)| (*at, id.as_str())).collect();
+        // Two items at one address: the route that comes first in the alphabet.
+        assert_eq!(
+            found,
+            [
+                ("about", "about"),
+                ("blog/soup", "soup"),
+                ("pt/blog/sopa", "sopa"),
+                ("pt/blog/own", "own"),
+                ("pt/blog/twice", "twice2"),
+                ("de/news/both", "both1"),
+                ("blog/page-here", "deep"),
+                ("blog/off", "under"),
+                ("blog/soup/page/2", "soup"),
+            ]
+        );
     }
 
     #[tokio::test]
