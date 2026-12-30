@@ -212,6 +212,8 @@ code { font: inherit; }
   footer { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   footer > .name { grid-column: 1 / -1; }
 }
+/* A phone with very large text. */
+@media (max-width: 18em) { footer { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 62em) { .sites { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 32.5em) {
   .button { padding-inline: 18px; }

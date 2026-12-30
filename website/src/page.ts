@@ -1,4 +1,4 @@
-// The only script of the website: the brush, the button Copy, what scrolls, and closing the languages and the menu. Everything can be read without it.
+// The script of every page: the brush, the button Copy, what scrolls, and closing the languages and the menu. Everything can be read without it.
 import type { Live } from '../../editor/src/auth/brush';
 
 const box = document.querySelector<HTMLElement>('.brush');

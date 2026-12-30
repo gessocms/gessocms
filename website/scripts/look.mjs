@@ -103,6 +103,51 @@ try {
     }
   }));
 
+  // The small shop of /playground, with the keyboard alone: visitors see a change when it is published, and what somebody types stays text.
+  if (!only || only.includes('playground')) {
+    for (const [t, width, colorScheme] of [[LANGUAGES[0], 320, 'light'], [LANGUAGES[1], 320, 'dark'], [LANGUAGES[2], 1360, 'light'], [LANGUAGES[0], 1360, 'dark']]) {
+      await open({ viewport: { width, height: 900 }, colorScheme, reducedMotion: 'reduce' }, async (page) => {
+        const { texts, say } = PAGES.find(({ id }) => id === 'playground').words[t.lang].model, where = `playground ${t.lang} ${width}`;
+        const mine = page.locator('.mine [data-text=price1]'), theirs = page.locator('.half:last-child [data-text=price1]'), field = page.locator('.mine textarea'), [, old] = texts.price1;
+        const says = async (state) => check(await page.locator('.state span').textContent() === say[state], `${where}: it does not say "${say[state]}"`);
+        const type = async (text, key = 'Enter') => { await mine.press('Enter'); await field.fill(text); await field.press(key); };
+        const asked = [];
+        // Pictures further down load when they are near.
+        page.on('request', (request) => /\/assets\/[\w-]+\.webp$/.test(request.url()) || asked.push(request.url()));
+        await page.locator('.mine .publish').press('Enter');
+        await says('nothing');
+        await type('99', 'Escape');
+        await type(' ');
+        check(await mine.textContent() === old, `${where}: Escape or an empty field changes the price`);
+        const typed = '<img src=x onerror=alert(1)> 15 € and-a-word-that-is-longer-than-the-phone';
+        await type(typed);
+        await says('changed');
+        check(await mine.evaluate((el) => el === document.activeElement), `${where}: Enter leaves the keyboard nowhere`);
+        check(await mine.getAttribute('aria-label') === `${texts.price1[0]}: ${typed}`, `${where}: the button has the old name`);
+        check(await theirs.textContent() === old, `${where}: visitors see what is not published`);
+        await page.locator('.mine [value=green]').press('ArrowRight');
+        for (const found of await inspect(page, { headings: true })) problems.push(`${where}, changed: ${found}`);
+        await page.locator('.mine .publish').press('Enter');
+        await says('published');
+        check(await theirs.textContent() === typed && !await page.locator('.model [onerror]').count(), `${where}: visitors do not see the text as it was typed`);
+        check(await page.locator('.half:last-child .shop').getAttribute('data-color') === 'red', `${where}: visitors do not see the new color`);
+        check((await page.locator('.model td').allTextContents()).slice(0, 2).join() === [old, typed].join(), `${where}: before and now are not there`);
+        for (const found of await inspect(page, { headings: true })) problems.push(`${where}, published: ${found}`);
+        if (shots) await page.locator('.model').screenshot({ path: `${shots}/playground-published-${t.lang}-${width}.png` });
+        await page.locator('.mine .undo').press('Enter');
+        await page.locator('.mine .undo').press('Enter');
+        check(await mine.textContent() === old, `${where}: Undo does not bring back the price`);
+        await says('changed');
+        check(!asked.length, `${where}: asked for ${asked}`);
+      }, address(t, 'playground'));
+    }
+    await open({ viewport: { width: 320, height: 900 }, javaScriptEnabled: false }, async (page) => {
+      check(await page.locator('.model button, .model input, .waits').filter({ visible: true }).count() === 0, 'playground: something to press without a script behind it');
+      check(await page.locator('.half:last-child .shop').isVisible() && await page.locator('noscript p').isVisible(), 'playground: nothing to see without scripts');
+      if (shots) await page.screenshot({ path: `${shots}/playground-no-script.png` });
+    }, '/playground');
+  }
+
   if (only) {
     console.log([...new Set(problems)].join('\n') || `${only}: 0 problems`);
     process.exit(problems.length ? 1 : 0);
