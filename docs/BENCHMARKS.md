@@ -817,6 +817,8 @@ so read these as before and after, not as what another computer needs.
 | --- | ---: | ---: | --- |
 | Home of the editor | 127 ms | 0.5 ms | [#93](https://github.com/gessocms/gessocms/pull/93) |
 | the list of posts, last edit first | 59 ms | 7.3 ms | [#97](https://github.com/gessocms/gessocms/pull/97) |
+| the posts of a list in the page editor, on opening the page | 229 ms | 7.8 ms | [#108](https://github.com/gessocms/gessocms/pull/108) |
+| the same on opening the layout of a post | 474 ms | 18.6 ms | [#108](https://github.com/gessocms/gessocms/pull/108) |
 | all posts as a CSV file | 5.1 s | 0.59 s | [#97](https://github.com/gessocms/gessocms/pull/97) |
 | a program reads all posts through the write API | 9.6 s | 1.1 s | [#97](https://github.com/gessocms/gessocms/pull/97) |
 | a program reads 20,005 redirects through the write API | 19.3 s | 1.2 s | [#100](https://github.com/gessocms/gessocms/pull/100) |
@@ -862,7 +864,9 @@ few visitors at once nobody notices a difference.
 
 What did not change: a list sorted by title or with the tab **live** still reads all
 posts (about 80 and 50 ms), and #110 does nothing for one visitor at a time. With 1,000
-posts the differences are smaller, and some are too small to notice.
+posts the differences are smaller, and some are too small to notice. A list in the page
+editor that shows every post with a picture, without a limit, takes more work than before
+(1.8 times with 1,000 posts).
 
 ## Publishing a whole site
 
