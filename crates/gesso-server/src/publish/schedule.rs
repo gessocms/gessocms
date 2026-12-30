@@ -403,7 +403,7 @@ async fn next_planned(state: &AppState) -> Result<Option<i64>, DbError> {
 /// Do what was due while the server was off, before visitors get an answer: a
 /// page that ended in that time is not shown again. Waits for the new site as
 /// long as it takes.
-pub(crate) async fn make_up(state: &AppState) {
+pub(super) async fn make_up(state: &AppState) {
     // Another server has the site now, or it is about to.
     if state.switch.now().read_only() {
         return;

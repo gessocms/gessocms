@@ -20,9 +20,9 @@
 use super::lookup::Rooms;
 use super::media::Copies;
 use super::out_dir::{self, Stamp};
-use super::short::{Short, Way};
+use super::short::{Short, Tried, Way};
 use super::site::{hash, Ask, Hashes, Instead, Row, Site, Uses};
-use super::steps::{page_file, Build, Done, Steps};
+use super::steps::{page_file, Build, Done, Left, Steps};
 use super::store::{Store, Table};
 use super::{parallel, PublishError, PublishReport, PublishRequest};
 use gesso_core::content::address::Source as Address;
@@ -344,6 +344,9 @@ fn forget_broken(path: &Path, error: &PublishError) {
     }
 }
 
+/// How often a small publish begins again because somebody published meanwhile.
+const SMALL_TRIES: usize = 3;
+
 /// Render and write a site. See the module docs of [`super`] for the guarantees.
 pub async fn publish_site(
     pool: &sqlx::SqlitePool,
@@ -384,38 +387,48 @@ pub(super) async fn publish_in_steps(
     let resume = steps.resume.take();
     if resume.is_none() && out_dir::is_unfinished(&root) {
         steps.trusted = false;
+        steps.early = false;
     }
-    let mut short = None;
-    if let Some(file) = cache_file.as_deref() {
-        if steps.trusted && resume.is_none() && req.max_bytes.is_none() {
-            short = Box::pin(Short::open(file, &root, pool)).await?;
-        }
-    }
-    if let Some((short, file)) = short.zip(cache_file.as_deref()) {
-        let way = Way {
-            pool,
-            found: &found,
-            root: &root,
-            base_url: req.base_url,
-            default_url: req.default_url,
-            media_dir: req.media_dir.as_deref(),
-            pretty: req.pretty,
-            seen: &seen,
-            lock: lock.clone(),
-        };
-        // On the heap, or every publish has room for it on its stack.
-        let report = Box::pin(short.publish(way, &templates, &mut steps));
-        match report.await {
-            Ok(Some(report)) => {
-                note_seen(&root, &seen, None);
-                return Ok(Done { report, left: None });
-            }
-            Ok(None) => {}
-            // It goes by a file that is only there to save time.
-            Err(error) => {
-                tracing::warn!(%error, "a small publish did not work, building the whole site");
-                forget_broken(file, &error);
-                steps.trusted = false;
+    let small = steps.trusted || steps.early;
+    let small = small && resume.is_none() && req.max_bytes.is_none();
+    if let Some(file) = cache_file.as_deref().filter(|_| small) {
+        let mut seen = seen.clone();
+        for _ in 0..SMALL_TRIES {
+            let Some(short) = Box::pin(Short::open(file, &root, pool)).await? else {
+                break;
+            };
+            let way = Way {
+                pool,
+                found: &found,
+                root: &root,
+                base_url: req.base_url,
+                default_url: req.default_url,
+                media_dir: req.media_dir.as_deref(),
+                pretty: req.pretty,
+                seen: &seen,
+                lock: lock.clone(),
+            };
+            // On the heap, or every publish has room for it on its stack.
+            match Box::pin(short.publish(way, &templates, &mut steps)).await {
+                Ok(Tried::Done(report)) => {
+                    note_seen(&root, &seen, None);
+                    return Ok(Done {
+                        report,
+                        small: true,
+                        left: None,
+                    });
+                }
+                // Another site or template is not a small change, so what was read of
+                // them above still holds when it comes to one.
+                Ok(Tried::Meanwhile) => seen = gesso_db::live_log::last(pool).await?,
+                Ok(Tried::Whole) => break,
+                // It goes by a file that is only there to save time.
+                Err(error) => {
+                    tracing::warn!(%error, "a small publish did not work, building the whole site");
+                    forget_broken(file, &error);
+                    steps.trusted = false;
+                    break;
+                }
             }
         }
     }
@@ -423,13 +436,16 @@ pub(super) async fn publish_in_steps(
     if let Some(bad) = rows.iter().find(|p| !super::is_publishable_slug(&p.slug)) {
         return Err(PublishError::Slug(bad.slug.clone()));
     }
-    let cache = match resume {
-        Some(cache) => cache,
-        None => Cache::load(cache_file.as_deref(), &root).await,
+    let left = match resume {
+        Some(left) => left,
+        None => Left {
+            cache: Cache::load(cache_file.as_deref(), &root).await,
+            ..Left::default()
+        },
     };
-    let (cache, rows) = super::blocking(move || {
-        let rows = scan(rows, &cache.pages)?;
-        Ok((cache, rows))
+    let (left, rows) = super::blocking(move || {
+        let rows = scan(rows, &left.cache.pages)?;
+        Ok((left, rows))
     })
     .await?;
     let ask = Ask {
@@ -455,7 +471,7 @@ pub(super) async fn publish_in_steps(
         let hashes = Hashes::of_site(&site);
         let sources = site.sources(&rows, &hashes);
         let live = sources.iter().map(|source| source.path.as_str()).collect();
-        let before = cache.pages.keys().map(String::as_str);
+        let before = left.cache.pages.keys().map(String::as_str);
         let gone = site.gone(before, &live);
         let mut moved = site.redirects.clone();
         for (path, _, to) in &gone {
@@ -486,7 +502,7 @@ pub(super) async fn publish_in_steps(
             }));
         }
         let build = Build {
-            swap: cache.build.is_empty(),
+            swap: left.cache.build.is_empty(),
             site: &site,
             resolvers: &resolvers,
             sources,
@@ -497,7 +513,7 @@ pub(super) async fn publish_in_steps(
             max_bytes: req.max_bytes,
             seen: note,
         };
-        let mut done = build.run(cache, steps)?;
+        let mut done = build.run(left, steps)?;
         if cache_file.is_some() && done.left.is_none() {
             note_seen(&root, &seen, due);
         }

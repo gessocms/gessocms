@@ -21,13 +21,14 @@ pub(crate) mod wire;
 pub use error::{ApiError, ErrorBody};
 pub(crate) use gate::Source;
 pub(crate) use heavy::Turn;
-pub(crate) use listen::{listen, serve, shutdown_signal};
-pub(crate) use rate_limit::{ip_behind, ip_of, ClientIp};
+pub(crate) use listen::{listen, serve, shutdown_signal, Front};
+pub(crate) use rate_limit::{ip_behind, ip_of, visit_counts, ClientIp};
 pub use rate_limit::{FormLimiter, RateLimiter, SiteLimits};
+pub(crate) use security::{add as add_headers, headers as security_headers, origin_allowed};
 pub(crate) use security::{
     canvas_policy, editor_policy, is_loopback_host, origin_host, permissions,
 };
-pub(crate) use security::{headers as security_headers, origin_allowed};
+pub(crate) use trace::answered as log_answer;
 
 use crate::config::Config;
 use axum::extract::{DefaultBodyLimit, Request};
@@ -69,7 +70,7 @@ pub struct Shared {
     pub limiter: Arc<RateLimiter>,
     asset_limiter: Arc<RateLimiter>,
     /// Published pages, media and hosted forms.
-    site_limiter: Arc<RateLimiter>,
+    pub(crate) site_limiter: Arc<RateLimiter>,
     /// Tighter buckets for what anybody may send: answers to forms, and page
     /// views with Web Vitals.
     answer_limiter: Arc<RateLimiter>,

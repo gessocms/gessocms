@@ -8,11 +8,12 @@ use crate::publish::build::publish_in_steps;
 use crate::publish::steps::Steps;
 use gesso_core::content::Item;
 use serde_json::Value;
-use sqlx::sqlite::SqliteConnectOptions;
+use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use sqlx::{ConnectOptions, Connection};
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
+use std::sync::{mpsc, Arc};
 
-fn put(key: &str, value: Value) -> impl FnOnce(&mut Item) {
+pub(super) fn put(key: &str, value: Value) -> impl FnOnce(&mut Item) {
     let key = key.to_owned();
     move |item| drop(item.data.insert(key, value))
 }
@@ -28,7 +29,7 @@ fn heading(collection: &str) -> Value {
 
 /// A blog with lists of every kind that the short way knows: over pages, the
 /// newest and the oldest, by title, those next to a post, and those of a person.
-async fn blog(posts: usize) -> Blog {
+pub(super) async fn blog(posts: usize) -> Blog {
     let mut blog = Blog::new(posts).await;
     let site = blog.env.f.site_id.clone();
     blog.env
@@ -100,7 +101,7 @@ async fn date(blog: &Blog, id: &str, day: i64) {
         .unwrap();
 }
 
-async fn unpublish(blog: &Blog, id: &str) {
+pub(super) async fn unpublish(blog: &Blog, id: &str) {
     let mut conn = blog.env.pool.acquire().await.unwrap();
     published::unpublish_in(&mut conn, &Target::item(id))
         .await
@@ -522,6 +523,105 @@ async fn publish(blog: &Blog) -> PublishReport {
     req.incremental = true;
     let done = Box::pin(publish_in_steps(&blog.env.pool, req, steps)).await;
     done.unwrap().report
+}
+
+/// What somebody else does while a publish reads.
+#[derive(Default)]
+struct Meanwhile {
+    /// How often a connection is asked for until then, 0 for never.
+    left: AtomicUsize,
+    /// How often one was asked for.
+    asked: AtomicUsize,
+    /// Then, and every time after it.
+    always: AtomicBool,
+}
+
+impl Meanwhile {
+    /// Whether it is now.
+    fn now(&self) -> bool {
+        self.asked.fetch_add(1, SeqCst);
+        let left = self.left.load(SeqCst);
+        self.left.store(left.saturating_sub(1), SeqCst);
+        left == 1 || (left == 0 && self.always.load(SeqCst))
+    }
+}
+
+/// The blog on a database whose connection does `sql` with `id`, when its time has
+/// come, before somebody gets it: between two things that a publish reads.
+async fn beside(blog: &mut Blog, sql: &'static str, id: &str) -> Arc<Meanwhile> {
+    let file = blog.env.tmp.path().join("beside.db");
+    let mut conn = blog.env.pool.acquire().await.unwrap();
+    fs::write(&file, conn.serialize(None).await.unwrap()).unwrap();
+    drop(conn);
+    let meanwhile = Arc::new(Meanwhile::default());
+    let (when, id) = (meanwhile.clone(), id.to_owned());
+    let pool = SqlitePoolOptions::new().max_connections(1);
+    let pool = pool.before_acquire(move |conn, _| {
+        let id = when.now().then(|| id.clone());
+        Box::pin(async move {
+            if let Some(id) = id {
+                sqlx::query(sql).bind(id).execute(conn).await?;
+            }
+            Ok(true)
+        })
+    });
+    let options = SqliteConnectOptions::new().filename(file);
+    blog.env.pool = pool.connect_with(options).await.unwrap();
+    meanwhile
+}
+
+/// Somebody takes a post offline between any two things that a publish of another
+/// one reads. One page of a long list may not have what its neighbour lacks: the
+/// next publish would not look at both.
+#[tokio::test]
+async fn a_post_that_goes_while_another_is_published_is_in_no_list() {
+    let mut blog = blog(18).await;
+    let new = blog.id(&blog.posts, "post-16").await;
+    let old = blog.id(&blog.posts, "post-2").await;
+    let offline = "UPDATE items SET published_slug = NULL, published_data_json = NULL,
+         published_seo_json = NULL, published_at = NULL WHERE id = ?";
+    let meanwhile = beside(&mut blog, offline, &old).await;
+    let mut quiet = 0;
+    for at in 1.. {
+        match at % 2 {
+            1 => unpublish(&blog, &new).await,
+            _ => drop(published::publish_item(&blog.env.pool, &new).await.unwrap()),
+        }
+        meanwhile.asked.store(0, SeqCst);
+        meanwhile.left.store(at, SeqCst);
+        let live = blog.env.live();
+        let first = blog.env.publish(&live, true).await;
+        assert!(first.changed && first.files.is_empty(), "{at}");
+        if meanwhile.left.swap(0, SeqCst) > 0 {
+            quiet = meanwhile.asked.load(SeqCst);
+            break;
+        }
+        let is_there = blog.has("blog/post-2/index.html");
+        blog.env.publish(&live, true).await;
+        blog.env.is_whole(&format!("at {at}")).await;
+        // Nothing is read after the last look at what changed.
+        assert!(!is_there, "at {at}: what was read before it is online");
+        published::publish_item(&blog.env.pool, &old).await.unwrap();
+        assert!(blog.env.publish(&live, true).await.files.is_empty());
+    }
+    assert!(quiet > 10, "{quiet}");
+}
+
+/// Somebody changes something before everything that a publish reads. It comes to
+/// an end all the same, and the next one has the rest.
+#[tokio::test]
+async fn a_publish_ends_also_when_others_never_do() {
+    let mut blog = blog(8).await;
+    let post = blog.id(&blog.posts, "post-3").await;
+    let later = "UPDATE items SET first_published_at = first_published_at + 1 WHERE id = ?";
+    let meanwhile = beside(&mut blog, later, &post).await;
+    let live = blog.env.live();
+    meanwhile.always.store(true, SeqCst);
+    let whole = blog.env.publish(&live, true).await;
+    assert!(!whole.files.is_empty(), "it was a small one");
+    meanwhile.always.store(false, SeqCst);
+    small(&mut blog, "the next one").await;
+    blog.env.is_whole("after it").await;
 }
 
 /// The store can be opened, and a part of it is not readable.
