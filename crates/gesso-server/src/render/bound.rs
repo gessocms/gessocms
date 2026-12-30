@@ -731,7 +731,7 @@ impl<'s> Shelf<'s> {
         // Put together, and read what is shown as long as something is missing.
         let (mut nodes, whole) = loop {
             self.read(&library, missing, at.item, &media).await?;
-            let mut files = Vec::new();
+            let (mut files, mut pictures) = (Vec::new(), Vec::new());
             for (shape, items) in &self.items {
                 super::media_field_values(&shape.fields, items, is_file, &mut files);
                 // Without its picture an item is not in a list of those that
@@ -740,13 +740,16 @@ impl<'s> Shelf<'s> {
                 let own = own.filter(|field| self.filters.contains(&field.key));
                 let own: Vec<Field> = own.cloned().collect();
                 let is_picture = |ty| matches!(ty, FieldType::Image | FieldType::Gallery);
-                super::media_field_values(&own, items, is_picture, &mut files);
+                super::media_field_values(&own, items, is_picture, &mut pictures);
             }
             files.retain(|id| media.looked.insert(id.clone()));
             if !files.is_empty() {
                 let files = MediaFiles::load(&state.pool, &state.media_dir, &[], &files).await?;
                 media.files.extend(files);
             }
+            pictures.retain(|id| media.looked.insert(id.clone()));
+            let library = media.files.find(&state.pool, &state.media_dir, &pictures);
+            library.await?;
             let collections: Vec<_> = (self.items.iter())
                 .map(|(shape, items)| super::collection(shape, items, &media))
                 .collect();

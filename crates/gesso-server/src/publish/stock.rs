@@ -584,9 +584,10 @@ impl<'a> Sieve<'a> {
         &self,
         items: Vec<(String, PublishedItem)>,
     ) -> Result<Vec<Collection>, PublishError> {
-        let is_file = |ty| matches!(ty, FieldType::Image | FieldType::Gallery | FieldType::File);
+        let is_file = |ty| ty == FieldType::File;
+        let is_picture = |ty| matches!(ty, FieldType::Image | FieldType::Gallery);
         let mut out = Vec::new();
-        let mut files = Vec::new();
+        let (mut files, mut pictures) = (Vec::new(), Vec::new());
         let mut rest = items;
         let shapes = self.desk.schema.iter();
         for shape in shapes.filter(|s| self.desk.reached.contains(&s.collection.slug)) {
@@ -596,14 +597,19 @@ impl<'a> Sieve<'a> {
             let here: Vec<PublishedItem> = here.into_iter().map(|(_, item)| item).collect();
             if !here.is_empty() {
                 render::media_field_values(&shape.fields, &here, is_file, &mut files);
+                render::media_field_values(&shape.fields, &here, is_picture, &mut pictures);
                 out.push((shape, here));
             }
         }
-        // Whether a picture is there decides whether its field is empty.
-        let media = match files.is_empty() {
+        let library = self.desk.library;
+        let mut media = match files.is_empty() {
             true => MediaFiles::default(),
-            false => self.desk.library.files([], &files).await?,
+            false => library.files([], &files).await?,
         };
+        // Whether a picture is there decides whether its field is empty.
+        if let Some(dir) = &library.dir {
+            media.find(&library.pool, dir, &pictures).await?;
+        }
         let out = out.into_iter();
         Ok(out
             .map(|(shape, items)| render::collection(shape, &items, &media))
