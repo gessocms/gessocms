@@ -1,7 +1,7 @@
-/* Only for pricing, agencies, enterprise and showcase. */
+/* Only for pricing, agencies, franchise, enterprise and showcase. */
 
-/* Five plans beside each other. The names of the rows stay where they are while the plans are moved sideways. */
-.wide-table table { min-width: 62rem; }
+/* Six plans beside each other. The names of the rows stay where they are while the plans are moved sideways. */
+.wide-table table { min-width: 66rem; }
 .wide-table th[scope='row'] { width: 15%; }
 .wide-table thead th:not(:first-child) { color: var(--ink); font-size: 1.0625rem; font-weight: 600; }
 .wide-table tbody :is(th, td) { font-size: 1rem; }
@@ -32,12 +32,14 @@
   .shown > li { grid-template-columns: minmax(0, 1fr); }
   .shown > li > a { max-width: 460px; }
 }
+@media (max-width: 75em) {
+  .wide-table th[scope='row'], .wide-table thead th:first-child { position: sticky; left: 0; background: var(--bg); }
+}
 /* On a phone some of the second plan is seen, so that nobody takes the first one for all. */
 @media (max-width: 40em) {
-  .wide-table table { width: 50rem; min-width: 0; table-layout: fixed; }
+  .wide-table table { width: 58rem; min-width: 0; table-layout: fixed; }
   .wide-table thead th:first-child { width: 6.75rem; }
   .plans.two > li:nth-child(n) { grid-column: 1 / -1; }
-  .wide-table th[scope='row'], .wide-table thead th:first-child { position: sticky; left: 0; background: var(--bg); }
 }
 @media (max-width: 32.5em) {
   .shown .rows > div, .shown .rows > div:first-child { grid-template-columns: minmax(0, 1fr); }
