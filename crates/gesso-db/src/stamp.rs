@@ -32,6 +32,11 @@ const PUBLIC: &str = "SELECT (SELECT seq FROM sqlite_sequence WHERE name = 'live
         mark, (SELECT mark FROM api_changes)
  FROM live_log ORDER BY seq DESC LIMIT 1";
 
+/// What a stamp goes by, as `conn` sees it.
+pub async fn public(conn: &mut SqliteConnection) -> Result<(i64, String, String), DbError> {
+    Ok(sqlx::query_as(PUBLIC).fetch_one(conn).await?)
+}
+
 #[derive(Default)]
 pub struct Stamps {
     /// How many looks have begun.
@@ -110,7 +115,7 @@ async fn once(
         .fetch_one(&mut conn)
         .await?;
     if last.version != Some(version) {
-        let public = Some(sqlx::query_as(PUBLIC).fetch_one(&mut conn).await?);
+        let public = Some(public(&mut conn).await?);
         if last.public != public {
             last.given += 1;
             last.public = public;
@@ -294,6 +299,40 @@ mod tests {
         ))
         .await;
         run(site("two")).await;
+        all.push(now().await);
+
+        // The whole log as it was in the copy, with its count, and then as many
+        // changes as before. Only the marks tell the two apart.
+        run(format!(
+            "ATTACH '{copy}' AS old;
+             DELETE FROM api_changes;
+             INSERT INTO api_changes SELECT * FROM old.api_changes;
+             DELETE FROM live_log;
+             INSERT INTO live_log SELECT * FROM old.live_log;
+             UPDATE sqlite_sequence SET seq = (SELECT max(seq) FROM live_log) WHERE name = 'live_log';
+             DETACH old"
+        ))
+        .await;
+        let count = |n: i64| {
+            let pool = pool.clone();
+            async move {
+                let sql = "SELECT max(seq) = ? FROM live_log";
+                let same = sqlx::query_scalar::<_, bool>(sql).bind(n);
+                assert!(same.fetch_one(&pool).await.unwrap());
+            }
+        };
+        let back = "SELECT max(seq) FROM live_log";
+        let back: i64 = sqlx::query_scalar(back).fetch_one(&pool).await.unwrap();
+        change(1).execute(&pool).await.unwrap();
+        count(back + 1).await;
+        all.push(now().await);
+        run(format!(
+            "DELETE FROM live_log WHERE seq > {back};
+             UPDATE sqlite_sequence SET seq = {back} WHERE name = 'live_log'"
+        ))
+        .await;
+        change(1).execute(&pool).await.unwrap();
+        count(back + 1).await;
         all.push(now().await);
 
         change(1).execute(&pool).await.unwrap();

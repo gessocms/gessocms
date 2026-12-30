@@ -411,9 +411,8 @@ async fn run(conn: &mut SqliteConnection, sql: &str) -> Result<(), sqlx::Error> 
 }
 
 /// What a stamp goes by.
-async fn public(conn: &mut SqliteConnection) -> (i64, String) {
-    let sql = "SELECT (SELECT max(seq) FROM live_log), (SELECT mark FROM api_changes)";
-    sqlx::query_as(sql).fetch_one(conn).await.unwrap()
+async fn public(conn: &mut SqliteConnection) -> (i64, String, String) {
+    gesso_db::stamp::public(conn).await.unwrap()
 }
 
 /// Small numbers that look like chance and are the same in every run.
