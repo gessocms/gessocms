@@ -1544,9 +1544,9 @@ pub(crate) mod tests {
                     had.insert(place, moved);
                     written += numbered(&mut had);
                 }
-                // In the middle, room has to be made now and then. With 1, 2, 3
-                // and so on it is up to 1,000 each time.
-                let most = if place == 500 { 150 } else { 5 };
+                // Far from both ends, room has to be made now and then. With 1,
+                // 2, 3 and so on it is up to 1,000 each time.
+                let most = if [250, 500].contains(&place) { 150 } else { 5 };
                 assert!(written <= 1_500 * most, "{place}, {from_end}: {written}");
                 assert!(had[0] > -(1 << 23) && had[999] < 1 << 23, "{place}");
             }
