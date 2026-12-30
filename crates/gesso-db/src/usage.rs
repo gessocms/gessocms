@@ -480,10 +480,20 @@ pub async fn is_live(conn: &mut SqliteConnection, media: &[&str]) -> Result<bool
         .bind(one)
         .fetch_one(conn)
         .await?),
-        // One pass, however many there are: an import brings thousands.
+        // One pass, however many there are: an import brings thousands. The texts
+        // are megabytes on a large site, so none of them is kept.
         many => {
-            let named = media_named(conn, "d.live").await?;
-            Ok(many.iter().any(|id| named.contains(*id)))
+            let many: HashSet<&str> = many.iter().copied().collect();
+            let texts = media_texts("j.atom", "d.live");
+            let mut texts = sqlx::query_scalar::<_, String>(texts).fetch(conn);
+            let mut found = false;
+            while let Some(text) = texts.try_next().await? {
+                media_ids(&text, &mut |id| found |= many.contains(id));
+                if found {
+                    break;
+                }
+            }
+            Ok(found)
         }
     }
 }
@@ -498,18 +508,22 @@ pub async fn media_in_use(conn: &mut SqliteConnection) -> Result<HashSet<String>
     Ok(ids)
 }
 
+/// Asks for the texts that can name a file.
+fn media_texts(what: &'static str, only: &'static str) -> sqlx::AssertSqlSafe<String> {
+    sqlx::AssertSqlSafe(format!(
+        "SELECT {what} FROM ({DOCUMENTS}) d, json_tree(d.body) j
+         WHERE {only}
+           AND j.type = 'text' AND (instr(j.atom, '/media/') > 0 OR length(j.atom) = 64)"
+    ))
+}
+
 /// The media ids that the documents of one kind name.
 async fn media_named(
     conn: &mut SqliteConnection,
     only: &'static str,
 ) -> Result<HashSet<String>, DbError> {
-    let texts: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT DISTINCT j.atom FROM ({DOCUMENTS}) d, json_tree(d.body) j
-         WHERE {only}
-           AND j.type = 'text' AND (instr(j.atom, '/media/') > 0 OR length(j.atom) = 64)"
-    )))
-    .fetch_all(conn)
-    .await?;
+    let texts = media_texts("DISTINCT j.atom", only);
+    let texts: Vec<String> = sqlx::query_scalar(texts).fetch_all(conn).await?;
     let mut ids = HashSet::new();
     for text in &texts {
         media_ids(text, &mut |id| {
@@ -954,5 +968,36 @@ mod tests {
             "the template \"draft\" and the field \"Story\" of \"Work\""
         );
         assert_eq!(usage.places[0].slug, None);
+    }
+
+    /// One file is looked for in another way than many. Drafts do not count.
+    #[tokio::test]
+    async fn a_look_for_many_files_finds_what_one_for_each_finds() {
+        let pool = crate::test_pool().await;
+        let id = |n: u8| format!("{n:02x}").repeat(32);
+        let text = |n: u8| json!({ "text": format!("<img src=\"/media/{}-480.webp\">", id(n)) });
+        sqlx::query("INSERT INTO sites (id, name, domain, created_at) VALUES ('s', 'S', 's', 0)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let page =
+            "INSERT INTO pages (id, site_id, slug, title, tree_json, updated_at, published_at,
+                 published_slug, published_title, published_tree_json, published_seo_json)
+             VALUES ('p', 's', 'p', 'P', ?, 1, 2, 'p', 'P', ?, ?)";
+        sqlx::query(page)
+            .bind(text(1).to_string())
+            .bind(text(2).to_string())
+            .bind(json!({ "image": id(3) }).to_string())
+            .execute(&pool)
+            .await
+            .unwrap();
+        let mut conn = pool.acquire().await.unwrap();
+        for (n, live) in [(1, false), (2, true), (3, true), (4, false)] {
+            let (it, other) = (id(n), id(9));
+            for ids in [&[&*it][..], &[&it, &other], &[&other, &it]] {
+                assert_eq!(is_live(&mut conn, ids).await.unwrap(), live, "{n} {ids:?}");
+            }
+        }
+        assert!(!is_live(&mut conn, &[]).await.unwrap());
     }
 }
