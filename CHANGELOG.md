@@ -10,6 +10,11 @@ not part of this file.
 
 ## [Unreleased]
 
+### Changed
+
+- A program that reads all redirects of a large site through the write API is done
+  in a fraction of the time.
+
 ## [0.1.0] - 2026-12-29
 
 The first release, and an early one. Nobody from outside has tested its security

@@ -341,6 +341,41 @@ async fn what_runs_for_each_item_does_not_look_at_all_of_them() {
     assert!(slow.is_empty(), "{slow:#?}");
 }
 
+/// A program reads the redirects of a site in parts. What stands before and
+/// after a part is only counted, and those of other sites are not read.
+#[tokio::test]
+async fn a_part_of_the_redirects_does_not_look_up_where_all_of_them_lead() {
+    let part: Job = |conn, site| {
+        Box::pin(async move {
+            let id = &site.page.site_id;
+            let (part, _) = redirects::part_of_site_in(conn, id, "to3", 21).await?;
+            assert_eq!(part.len(), 21);
+            assert!(part.iter().all(|one| one.target.is_some()));
+            Ok(())
+        })
+    };
+    let (small, large) = (site(150).await, site(3000).await);
+    let cost = [steps(&small, part).await, steps(&large, part).await];
+    // About 13 steps of SQLite each. Looking up where one leads takes 60.
+    let each = (cost[1] - cost[0]) * EVERY as usize / (3000 - 150);
+    assert!(each < 25, "{each} steps for each: {cost:?}");
+
+    for sql in [
+        "INSERT INTO sites (id, domain, name, created_at) VALUES ('other', 'other.test', 'O', 0)",
+        "INSERT INTO redirects (id, site_id, source, target_kind, target_id, created_at)
+         SELECT r.id || 'x' || n.i, 'other', r.source || 'x' || n.i, r.target_kind, r.target_id, 1
+         FROM redirects r, (SELECT 1 AS i UNION SELECT 2 UNION SELECT 3) n",
+    ] {
+        sqlx::query(sql).execute(&large.posts.pool).await.unwrap();
+    }
+    let beside = steps(&large, part).await;
+    assert!(
+        beside < cost[1] + cost[1] / 5 + 20,
+        "{} became {beside}",
+        cost[1]
+    );
+}
+
 /// The report of an import names the pages that are still hidden. It reads what
 /// the import made once, and no other draft of the site.
 #[tokio::test]
