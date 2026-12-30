@@ -10,8 +10,10 @@
 //! of the last publish ([`Whole::outside`]), that a changed page has the address
 //! and the title that it had, that nobody touched the folder, and
 //! that no old address comes or goes with a page. A list is asked again when a
-//! change can matter to it. Whatever is not certain is left to the build of
-//! everything, which finds the same. Nothing is written before that is decided.
+//! change can matter to it. A file of the library with another alt text or name is
+//! a change of the items and pages that show it. Whatever is not certain is left to
+//! the build of everything, which finds the same. Nothing is written before that is
+//! decided.
 
 use super::build::{Asked, BuildId, Cache, Other, PageEntry, Whole};
 use super::nearby::Nearby;
@@ -58,6 +60,8 @@ pub(super) struct Short {
     changed: BTreeMap<String, Vec<Option<i64>>>,
     /// Ids of pages that are not of items.
     edited: BTreeSet<String>,
+    /// Paths of pages with a file on them that is described in another way.
+    described: Vec<String>,
 }
 
 /// Where and how to publish.
@@ -141,6 +145,7 @@ impl Short {
             whole: Whole::default(),
             changed: BTreeMap::new(),
             edited: BTreeSet::new(),
+            described: Vec::new(),
         };
         // The file follows from the site, so a damaged one is not an error.
         match short.read(root, pool).await {
@@ -170,11 +175,27 @@ impl Short {
         let Some(new) = live_log::since(&mut conn, &seen).await? else {
             return Ok(false);
         };
+        let (mut described, mut copies) = (BTreeSet::new(), BTreeSet::new());
         for change in new {
             match change.kind.as_str() {
                 "item" => self.changed.entry(change.id).or_default().push(change.was),
-                _ => drop(self.edited.insert(change.id)),
+                "page" => drop(self.edited.insert(change.id)),
+                "file" => drop(described.insert(change.id)),
+                "copies" => drop(copies.insert(change.id)),
+                _ => return Ok(false),
             }
+        }
+        // The site can have other files then. One that it does not have, or only
+        // since now, comes with what shows it.
+        if !copies.is_empty() && self.store.has_file(&copies).await? {
+            return Ok(false);
+        }
+        if !described.is_empty() {
+            // As if somebody had published them again as they are.
+            for item in self.store.bringing(&described, MOST_CHANGES + 1).await? {
+                self.changed.entry(item).or_default();
+            }
+            self.described = self.store.using(&described, MOST_PAGES + 1).await?;
         }
         Ok(self.changed.len() + self.edited.len() <= MOST_CHANGES)
     }
@@ -333,6 +354,7 @@ impl Short {
 
         // The pages that show them, and those with a list that has others now.
         paths.extend(self.store.showing(&ids, MOST_PAGES).await?);
+        paths.extend(std::mem::take(&mut self.described));
         let Some((after, asked)) = self.asked(site, &changed, &places).await? else {
             return no("many lists can be different");
         };
@@ -370,6 +392,9 @@ impl Short {
         let more: Vec<Row> = more.into_iter().map(Row::new).collect::<Result<_, _>>()?;
         let srcs = more.iter().flat_map(|row| &row.uses.images);
         site.media.extend(site.library.files(srcs, &[]).await?);
+        if !site.media.downloads_in(&self.whole.downloads) {
+            return no("visitors get a file under another name");
+        }
         rows.extend(more);
         let above = looks.keys().flat_map(|path| above(path));
         let above = self
