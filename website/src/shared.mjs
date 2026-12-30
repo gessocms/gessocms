@@ -62,42 +62,58 @@ ${others(site, id)}
 <a class="skip" href="#content">${t.skip}</a>`;
 }
 
+const DOWN = '<svg class="down" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>';
+
 /** The language of this page, which opens the list of all, each named in itself. Links, so it works without a script and search engines follow them. */
 const languages = (t, id) => `<details class="languages">
-    <summary><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="7.25"/><path d="M2.75 10h14.5M10 2.75c4 4 4 10.5 0 14.5M10 2.75c-4 4-4 10.5 0 14.5"/></svg><span><span class="unseen">${t.languages}: </span>${t.name}</span><svg class="down" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg></summary>
+    <summary><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="7.25"/><path d="M2.75 10h14.5M10 2.75c4 4 4 10.5 0 14.5M10 2.75c-4 4-4 10.5 0 14.5"/></svg><span><span class="unseen">${t.languages}: </span>${t.name}</span>${DOWN}</summary>
     <ul>${LANGUAGES.map((one) => `<li>${link(address(one, id), one.name, ` lang="${one.lang}" hreflang="${one.lang}"${one === t ? ' aria-current="true"' : ''}`)}</li>`).join('')}</ul>
   </details>`;
 
-export const top = ({ site, t, id, speed, wordmark }) => {
-  const links = [[`${t.path}#what`, t.whatItDoes], [`${t.path}#examples`, t.examples], [address(t, 'pricing'), t.pricing], ...(speed.place ? [[address(t, 'benchmarks'), t.speed]] : []), [site.docs, t.docs], [site.repo, 'GitHub']].map(([href, text]) => link(href, text));
+/** All pages, by what they are for: the lists at the top and at the end. A page has the name that it gives itself. */
+const GROUPS = [
+  ['product', ['#what', '#examples', 'playground', 'migrate', 'security', 'showcase']],
+  ['forWhom', ['agencies', 'franchise', 'enterprise']],
+  ['compare', ['compare/wordpress', 'compare/webflow', 'compare/payload', 'compare/directus']],
+  ['project', ['benchmarks', 'roadmap', 'changelog']],
+];
+/** The links of a group as [address, words, name of the page]. */
+const inside = ({ site, t, pages }, [group, ids]) => [
+  ...ids.map((id) => [address(t, id), { '#what': t.whatItDoes, '#examples': t.examples }[id] ?? pages.find((one) => one.id === id).words[t.lang].name, id]),
+  ...(group === 'project' ? [[site.repo, 'GitHub']] : []),
+];
+
+export const top = (d) => {
+  const { site, t, id, wordmark } = d;
+  const to = ([href, text, place]) => link(href, text, place && place === id ? ' aria-current="page"' : '');
+  // On a desk an open list closes the one before it. In the menu of a phone they stay, so that nothing moves away under a finger.
+  const links = (name) => [
+    ...GROUPS.map((group) => `<details class="fold"${name}><summary>${t[group[0]]}${DOWN}</summary><ul>${inside(d, group).map((one) => `<li>${to(one)}</li>`).join('')}</ul></details>`),
+    to([address(t, 'pricing'), t.pricing, 'pricing']), link(site.docs, t.docs),
+  ].join('');
   return `<header class="top wrap">
   <a class="name" href="${t.path}" aria-label="${t.start}">${wordmark}</a>
-  <nav class="wide" aria-label="${t.main}">${links.join('')}</nav>
+  <nav class="wide" aria-label="${t.main}">${links(' name="top"')}</nav>
   ${languages(t, id)}
   <a class="button small" href="${t.path}#install">${site.install ? t.install : t.get}</a>
   <details class="narrow">
     <summary aria-label="${t.menu}"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14"/></svg></summary>
-    <nav aria-label="${t.main}">${links.join('')}${languages(t, id)}</nav>
+    <nav aria-label="${t.main}">${links('')}${languages(t, id)}</nav>
   </details>
 </header>`;
 };
 
-/** The pages below the start page, by what they are for. The names are those that the pages give themselves. */
-const GROUPS = [
-  ['product', ['playground', 'migrate', 'pricing', 'agencies', 'franchise', 'enterprise', 'showcase']],
-  ['compare', ['compare/wordpress', 'compare/webflow', 'compare/payload', 'compare/directus']],
-  ['project', ['benchmarks', 'security', 'roadmap', 'changelog']],
-];
-export const foot = ({ site, t, pages, wordmark }) => `<footer class="wrap">
+export const foot = (d) => {
+  const { site, t, wordmark } = d;
+  const more = { product: [[address(t, 'pricing'), t.pricing]], project: [[site.docs, t.docs], [`${site.repo}/blob/main/LICENSE`, t.license]] };
+  return `<footer class="wrap">
   <a class="name" href="${t.path}" aria-label="${t.start}">${wordmark}</a>
-  ${GROUPS.map(([group, ids]) => `<nav aria-labelledby="end-${group}"><h2 id="end-${group}">${t[group]}</h2>${[
-    ...ids.map((id) => [address(t, id), pages.find((one) => one.id === id).words[t.lang].name]),
-    ...(group === 'project' ? [[site.docs, t.docs], [site.repo, 'GitHub'], [`${site.repo}/blob/main/LICENSE`, t.license]] : []),
-  ].map(([href, text]) => link(href, text)).join('')}</nav>`).join('\n  ')}
+  ${GROUPS.map((group) => `<nav aria-labelledby="end-${group[0]}"><h2 id="end-${group[0]}">${t[group[0]]}</h2>${[...inside(d, group), ...(more[group[0]] ?? [])].map(([href, text]) => link(href, text)).join('')}</nav>`).join('\n  ')}
 </footer>
 </body>
 </html>
 `;
+};
 
 /** The first screen of a page below the start page. `buttons` are [address, words], the first one stands out. `[Words]` in the note lead to `there`. */
 export const opening = ({ headline, lead, buttons = [], note, there }) => `<section class="opening wrap">

@@ -62,7 +62,7 @@ const sizes = new ResizeObserver((boxes) => {
 });
 for (const wide of document.querySelectorAll('pre, .scroll')) sizes.observe(wide);
 
-/** The list of languages and the menu of a phone, which has such a list in it. The inner one comes last. */
+/** The lists at the top and the menu of a phone, which has such lists in it. The inner ones come last. */
 const folds = [...document.querySelectorAll<HTMLDetailsElement>('.top details')];
 for (const fold of folds) {
   fold.addEventListener('click', (event) => {
@@ -75,9 +75,9 @@ document.addEventListener('keydown', (event) => {
   fold.open = false;
   fold.querySelector('summary')!.focus();
 });
-// Closed as soon as somebody goes on elsewhere, with the pointer or the keyboard.
+// Closed as soon as somebody goes on elsewhere, with the pointer or the keyboard. Inside the menu of a phone nothing closes by itself, or the next entry would move away under the finger.
 for (const away of ['pointerdown', 'focusin']) {
   document.addEventListener(away, (event) => {
-    for (const fold of folds) if (fold.open && !fold.contains(event.target as Node)) fold.open = false;
+    for (const fold of folds) if (fold.open && !(fold.closest('.narrow') ?? fold).contains(event.target as Node)) fold.open = false;
   });
 }

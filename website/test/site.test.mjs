@@ -228,6 +228,9 @@ test('every language says everything, and leads to the others', () => {
     }
     // One list beside the links and one in the menu of a phone. More languages make it longer, and not the bar.
     assert.equal(draw({ t }).split('<details class="languages">').length, 3, t.lang);
+    // Every page is in the lists at the top, in those of a phone and at the end.
+    const html = draw({ t });
+    for (const { id } of PAGES) assert.equal(html.split(`<a href="${t.path}${id}">`).length >= 4, true, `${id} in ${t.lang}`);
     assert.doesNotMatch(draw({ t }, table(every())), /undefined|NaN/, t.lang);
     // The words of another language in a translation were forgotten there.
     if (t !== LANGUAGES[0]) assert.ok(!Object.entries(t).some(([key, value]) => typeof value === 'string' && value.length > 24 && value === LANGUAGES[0][key]), t.lang);
@@ -281,7 +284,7 @@ test('the speed tables say where they come from, and do not mix websites with AP
   const full = draw({}, table(every()));
   assert.doesNotMatch(full, /[Nn]othing has been measured|undefined|NaN|null/);
   assert.match(full, /Every system ran on the same computer/);
-  assert.match(full, />Speed</);
+  assert.match(full, /id="speed"/);
   assert.match(full, /2027-01-02\. A processor, 4 cores, 8 GB of memory, of which each system may use 2 cores and 2 GB\. 500 posts\./);
   const [websites, apis] = full.match(/<table>[^]*?<\/table>/g);
   assert.match(websites, /<small>01234567<\/small><\/th><td>80 ms<\/td><td>7\.3 MB<\/td>/);

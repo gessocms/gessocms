@@ -17,7 +17,7 @@ const shots = process.argv[2];
 if (shots) mkdirSync(shots, { recursive: true });
 /** Each start page, and one for a wrong address. */
 const PATHS = [...LANGUAGES.map(({ path }) => path), '/nothing'];
-const WIDTHS = [320, 390, 640, 768, 861, 1024, 1360, 1920];
+const WIDTHS = [320, 390, 640, 768, 861, 1121, 1360, 1920];
 /** The pages below them: in English at three widths and in both looks, in the other languages at the narrowest and on a desk. `ONLY=pricing,migrate` looks at some. */
 const only = process.env.ONLY?.split(',');
 const BELOW = PAGES.filter(({ id }) => !only || only.includes(id)).flatMap(({ id }) => LANGUAGES.flatMap((t, i) => (i ? [320, 1360] : [320, 861, 1360]).flatMap((width) => (i ? ['light'] : ['light', 'dark']).map((look) => [address(t, id), width, look]))));
@@ -280,21 +280,33 @@ try {
     check(await page.locator('.brush svg').isVisible(), 'no picture without scripts');
     check(!(await page.locator('[data-copy]').isVisible()), 'a button without a script behind it');
     await page.locator('.narrow > summary').click();
+    await page.locator('.narrow .fold summary').first().click();
     check(await page.locator('.narrow').getByRole('link', { name: 'What it does' }).isVisible(), 'no menu without scripts');
     await page.locator('.narrow .languages summary').click();
     await page.locator('.narrow').getByRole('link', { name: 'Español' }).click();
     check(await page.evaluate(() => document.documentElement.lang) === 'es', 'without scripts nobody gets to another language');
   });
   await open({ viewport: { width: 390, height: 844 } }, async (page) => {
-    const summary = page.locator('.narrow > summary'), entry = page.locator('.narrow').getByRole('link', { name: 'What it does' });
+    const summary = page.locator('.narrow > summary'), entry = page.locator('.narrow').getByRole('link', { name: 'What it does' }), folds = page.locator('.narrow .fold summary');
     await summary.focus();
     await page.keyboard.press('Enter');
-    await entry.waitFor();
+    await folds.first().waitFor();
     if (shots) await page.screenshot({ path: `${shots}/menu.png` });
+    // One Escape for the list, and one more for the menu.
+    await folds.first().press('Enter');
+    await entry.waitFor();
     await page.keyboard.press('Escape');
     await entry.waitFor({ state: 'hidden' });
+    check(await folds.first().evaluate((el) => el === document.activeElement), 'Escape leaves the keyboard nowhere in the menu');
+    await page.keyboard.press('Escape');
+    await folds.first().waitFor({ state: 'hidden' });
     check(await summary.evaluate((el) => el === document.activeElement), 'Escape leaves the keyboard nowhere');
+    // A list that is open does not close while a finger goes to the next one.
     await summary.click();
+    for (const fold of await folds.all()) await fold.click();
+    check(await page.locator('.narrow .fold[open]').count() === await folds.count(), 'the next list of the menu does not open');
+    for (const found of await inspect(page, { headings: true })) problems.push(`the open menu of a phone: ${typeof found === 'string' ? found : JSON.stringify(found)}`);
+    if (shots) await page.screenshot({ path: `${shots}/menu-open.png`, fullPage: true });
     await entry.click();
     await entry.waitFor({ state: 'hidden' });
     check(page.url().endsWith('/#what'), 'the menu leads nowhere');
@@ -309,11 +321,40 @@ try {
     await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
     await summary.focus();
     await page.keyboard.press('Enter');
-    for (let i = await page.locator('.narrow > nav > a').count() + 2; i; i--) await page.keyboard.press('Tab');
-    check(!(await entry.isVisible()), 'the menu stays open behind the keyboard');
+    for (let i = await page.locator('.narrow > nav').locator('a, summary').filter({ visible: true }).count() + 1; i; i--) await page.keyboard.press('Tab');
+    check(!(await summary.locator('..').evaluate((el) => el.open)), 'the menu stays open behind the keyboard');
   });
+  // The lists beside each other on a desk, at the narrowest place for them and on a wide one, in every language.
+  for (const width of [1121, 1360]) for (const t of LANGUAGES) for (const colorScheme of ['light', 'dark']) {
+    await open({ viewport: { width, height: 900 }, colorScheme, reducedMotion: 'reduce' }, async (page) => {
+      await page.goto(`${base}${t.path}pricing`);
+      const where = `the lists at the top, ${width} ${colorScheme} ${t.lang}`, folds = page.locator('.wide .fold');
+      check(await page.locator('.top').evaluate((el) => el.offsetHeight < 90 && document.documentElement.scrollWidth <= innerWidth), `${where}: they do not fit on one line`);
+      check(await page.locator('.wide [aria-current=page]').innerText() === t.pricing, `${where}: this page is not marked`);
+      for (let i = 0; i < await folds.count(); i++) {
+        const fold = folds.nth(i), list = fold.locator('ul');
+        check(!(await list.isVisible()), `${where}: a list is open before anybody asks`);
+        await fold.locator('summary').click();
+        await list.waitFor();
+        check(await page.locator('.wide .fold[open]').count() === 1, `${where}: two lists are open`);
+        check(await list.evaluate((el) => { const { left, right } = el.getBoundingClientRect(); return left >= 0 && right <= innerWidth; }), `${where}: a list leaves the window`);
+        for (const found of await inspect(page, { headings: true })) problems.push(`${where}: ${typeof found === 'string' ? found : JSON.stringify(found)}`);
+        if (shots && colorScheme === 'light') await page.screenshot({ path: `${shots}/top-${width}-${t.lang}-${i}.png`, clip: { x: 0, y: 0, width, height: 420 } });
+      }
+      await page.keyboard.press('Escape');
+      await folds.last().locator('ul').waitFor({ state: 'hidden' });
+      check(await folds.last().locator('summary').evaluate((el) => el === document.activeElement), `${where}: Escape leaves the keyboard nowhere`);
+      await page.keyboard.press('Enter');
+      await folds.last().locator('ul').waitFor();
+      await page.mouse.click(5, 600);
+      check(!(await folds.last().locator('ul').isVisible()), `${where}: a list stays open`);
+      await folds.first().locator('summary').click();
+      await folds.first().getByRole('link').last().click();
+      await page.waitForURL(`${base}${t.path}showcase`);
+    });
+  }
   // The choice of a language: on a desk beside the links, on a phone in the menu. The page that opens says which language it is in.
-  for (const [width, inside] of [[320, '.narrow '], [390, '.narrow '], [861, '.top > '], [1360, '.top > ']]) {
+  for (const [width, inside] of [[320, '.narrow '], [390, '.narrow '], [861, '.narrow '], [1121, '.top > '], [1360, '.top > ']]) {
     for (const colorScheme of ['light', 'dark']) {
       await open({ viewport: { width, height: 900 }, colorScheme, reducedMotion: 'reduce' }, async (page) => {
         for (const { lang, name, path, languages } of [...LANGUAGES.slice(1), LANGUAGES[0]]) {
