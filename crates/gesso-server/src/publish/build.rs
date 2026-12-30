@@ -19,7 +19,7 @@
 
 use super::lookup::Rooms;
 use super::media::Copies;
-use super::out_dir::{self, Stamp, Survey};
+use super::out_dir::{self, Stamp};
 use super::short::{Short, Way};
 use super::site::{hash, Ask, Hashes, Instead, Row, Site, Uses};
 use super::steps::{page_file, Build, Done, Left, Steps};
@@ -429,16 +429,16 @@ pub(super) async fn publish_in_steps(
     if let Some(bad) = rows.iter().find(|p| !super::is_publishable_slug(&p.slug)) {
         return Err(PublishError::Slug(bad.slug.clone()));
     }
-    let Left { cache, survey } = match resume {
+    let left = match resume {
         Some(left) => left,
         None => Left {
             cache: Cache::load(cache_file.as_deref(), &root).await,
-            survey: Survey::default(),
+            ..Left::default()
         },
     };
-    let (cache, rows) = super::blocking(move || {
-        let rows = scan(rows, &cache.pages)?;
-        Ok((cache, rows))
+    let (left, rows) = super::blocking(move || {
+        let rows = scan(rows, &left.cache.pages)?;
+        Ok((left, rows))
     })
     .await?;
     let ask = Ask {
@@ -464,7 +464,7 @@ pub(super) async fn publish_in_steps(
         let hashes = Hashes::of_site(&site);
         let sources = site.sources(&rows, &hashes);
         let live = sources.iter().map(|source| source.path.as_str()).collect();
-        let before = cache.pages.keys().map(String::as_str);
+        let before = left.cache.pages.keys().map(String::as_str);
         let gone = site.gone(before, &live);
         let mut moved = site.redirects.clone();
         for (path, _, to) in &gone {
@@ -495,7 +495,7 @@ pub(super) async fn publish_in_steps(
             }));
         }
         let build = Build {
-            swap: cache.build.is_empty(),
+            swap: left.cache.build.is_empty(),
             site: &site,
             resolvers: &resolvers,
             sources,
@@ -506,7 +506,7 @@ pub(super) async fn publish_in_steps(
             max_bytes: req.max_bytes,
             seen: note,
         };
-        let mut done = build.run(cache, survey, steps)?;
+        let mut done = build.run(left, steps)?;
         if cache_file.is_some() && done.left.is_none() {
             note_seen(&root, &seen, due);
         }

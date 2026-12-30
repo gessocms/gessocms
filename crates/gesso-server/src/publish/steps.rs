@@ -86,10 +86,13 @@ pub(super) struct Done {
 }
 
 /// What a build knew that stopped for a newer request.
+#[derive(Default)]
 pub(super) struct Left {
     pub cache: Cache,
     /// What it found in the folder and has not put right yet.
     pub survey: Survey,
+    /// See [`Now::over`].
+    pub over: HashMap<String, String>,
 }
 
 /// The folder that new files are written to first. Removed when dropped.
@@ -176,13 +179,13 @@ enum Later {
 }
 
 impl Build<'_> {
-    /// `found` is what the build before this one left to put right.
-    pub(super) fn run(
-        &self,
-        mut cache: Cache,
-        found: Survey,
-        steps: Steps,
-    ) -> Result<Done, PublishError> {
+    /// `left` is from the build before this one, or only the cache of the folder.
+    pub(super) fn run(&self, left: Left, steps: Steps) -> Result<Done, PublishError> {
+        let Left {
+            mut cache,
+            survey: found,
+            over,
+        } = left;
         let survey = match self.swap || steps.trusted {
             true => found,
             false => out_dir::survey(self.root, &cache.files())?,
@@ -229,7 +232,7 @@ impl Build<'_> {
                 said: Said::new(self.root),
                 rendered: 0,
                 touched: false,
-                over: HashMap::new(),
+                over,
             },
             dirty,
             steps,
@@ -339,6 +342,7 @@ impl Build<'_> {
                     left: Some(Left {
                         cache,
                         survey: std::mem::take(&mut now.survey),
+                        over: std::mem::take(&mut now.over),
                     }),
                 });
             }
