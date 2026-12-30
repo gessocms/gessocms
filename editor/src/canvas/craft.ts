@@ -149,7 +149,8 @@ export function craft(stage: Stage, root: ShadowRoot, say: (text: string) => voi
     const z = zoom();
     const r = stage.box(el);
     const css = getComputedStyle(el);
-    if (r.width < 40 * z || r.height < 20 * z || node.kind === 'part') return [];
+    // One line of text is this low where the page is shown small. How high it is depends on the fonts of the computer.
+    if (r.width < 40 * z || r.height < 6 * z || node.kind === 'part') return [];
     const list: Grip[] = [];
     const near = 5 * z;
     const space = (key: string, label: string, way: 'x' | 'y', by: number, value: number, area: Rect, spot: [number, number]): Grip => ({

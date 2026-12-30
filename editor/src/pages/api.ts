@@ -102,23 +102,6 @@ export async function trashPage(id: string, cookie: string, post: typeof fetch, 
   if (!res.ok) throw await failure(res);
 }
 
-export async function restorePage(id: string, cookie: string, post: typeof fetch): Promise<void> {
-  const res = await post(`/api/editor/pages/${encodeURIComponent(id)}/restore`, {
-    method: 'POST',
-    headers: headers(cookie),
-    body: '{}',
-  });
-  if (!res.ok) throw await failure(res);
-}
-
-export async function purgePage(id: string, cookie: string, post: typeof fetch): Promise<void> {
-  const res = await post(`/api/editor/pages/${encodeURIComponent(id)}/permanent`, {
-    method: 'DELETE',
-    headers: headers(cookie),
-  });
-  if (!res.ok) throw await failure(res);
-}
-
 /** Before the id of a saved template, where a layout is asked for. */
 export const TEMPLATE = 'template:';
 

@@ -17,8 +17,6 @@ import { t } from '../words';
 import { LANGUAGES, type Language } from '../words/languages';
 import { LANGUAGE, speak } from '../words/speak';
 
-const UNREAD = LANGUAGES.filter(({ read }) => !read).map(({ name }) => name).join(', ');
-
 function isAccount(data: unknown): data is AccountInfo {
   const item = (v: unknown) => isRecord(v) && typeof v.id === 'string' && typeof v.label === 'string' && typeof v.created === 'number';
   return isRecord(data) && typeof data.name === 'string' && typeof data.displayName === 'string' &&
@@ -145,7 +143,7 @@ export function Account({ close, inline }: { close: () => void; inline?: boolean
               <select value={LANGUAGE} aria-describedby="account-language" onChange={(e) => speak(e.currentTarget.value as Language)}>
                 {LANGUAGES.map(({ tag, name }) => <option value={tag} lang={tag} key={tag}>{name}</option>)}
               </select>
-              <small id="account-language">{t('auth.Account.on_this_browser_not_yet', { UNREAD })}</small>
+              <small id="account-language">{t('auth.Account.on_this_browser')}</small>
             </label>
             {user.about && <p><small>{t('auth.Account.gesso_free_software_under_the', { version: user.about.version, license: user.about.license })}{' '}
               <a href={user.about.source} target="_blank" rel="noopener">{t('auth.Account.source_code')}</a></small></p>}

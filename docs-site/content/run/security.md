@@ -22,7 +22,7 @@ group = "The server"
 12. If more than one person edits, turn on **Require approval before publishing** and give people the narrowest role that works. See [Who may do what](@/run/roles.md).
 13. Store the recovery key offline. Turn on two-step sign-in or add a passkey, then require it for owners under **Settings → People**.
 14. Invite teammates only over the production HTTPS origin, never a localhost token.
-15. Keep `GET /metrics` and `GET /healthz/details` off the public internet, or set `GESSO_METRICS_TOKEN` (16+ characters) and scrape with that bearer token. Direct loopback scrapes (no `X-Forwarded-For`, `Forwarded`, or `X-Real-IP`) and sessions of people who may change the settings also work.
+15. Keep `GET /metrics` and `GET /healthz/details` off the public internet, or set `GESSO_METRICS_TOKEN` (16+ characters) and scrape with that bearer token. Direct loopback scrapes (no `X-Forwarded-For`, `Forwarded`, or `X-Real-IP`) that ask for `localhost`, a loopback address or the host of `GESSO_ORIGIN`, and sessions of people who may change the settings also work.
 16. Hear of security fixes. [Update Gesso](@/run/update.md#hear-of-a-new-version) says how.
 
 ## Report a hole

@@ -645,6 +645,10 @@
     "File",
     "Arquivo"
   ],
+  "design.ContentFields.find_a_page": [
+    "Find a page…",
+    "Buscar uma página…"
+  ],
   "design.ContentFields.from_the_media_library": [
     "From the media library",
     "Da biblioteca de mídia"

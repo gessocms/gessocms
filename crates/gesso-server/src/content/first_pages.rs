@@ -96,6 +96,7 @@ pub(super) async fn create_in(
             kind: TargetKind::Page,
             id: page.id,
         };
+        approvals::note_editor(conn, &target, actor.user).await?;
         if publish && approvals::check(conn, &target).await.is_ok() {
             let admitted = (Approval::Required, Cleared::own());
             crate::publish::go_live(conn, state, actor, &target, admitted).await?;
@@ -109,7 +110,10 @@ pub(super) async fn create_in(
             ..page_of(about, about.name.clone(), &tree)
         };
         match pages::create_in(conn, page, right).await {
-            Ok(page) => record(conn, actor, "page.create", &page.id, None).await?,
+            Ok(page) => {
+                approvals::note_editor(conn, &Target::page(&page.id), actor.user).await?;
+                record(conn, actor, "page.create", &page.id, None).await?;
+            }
             // Another page is there already.
             Err(DbError::Address(_)) => {}
             Err(err) => return Err(err.into()),

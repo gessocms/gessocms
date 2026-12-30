@@ -15,6 +15,7 @@ use axum::Router;
 use gesso_core::content::Target;
 use gesso_db::links::{self, Link};
 use gesso_db::{drafts, now_ms, DbError};
+use gesso_render::escape;
 use serde_json::json;
 use sqlx::SqliteConnection;
 
@@ -565,15 +566,6 @@ fn has_key(headers: &HeaderMap, link: &Link, token: &str, password_hash: &str) -
 fn day(ms: i64) -> String {
     let text = crate::forms::csv::timestamp(ms);
     text.chars().take(10).collect()
-}
-
-fn escape(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-        .replace('\'', "&#39;")
 }
 
 #[cfg(test)]

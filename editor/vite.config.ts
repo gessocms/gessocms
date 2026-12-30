@@ -156,6 +156,9 @@ function leaveRuntimeChunks(): Plugin {
   const runtime = new Set([...Object.keys(ENTRIES), 'answers'].map((name) => `./${name}.js`));
   return {
     name: 'leave-runtime-chunks',
+    // Before Vite looks for a file: a disk that ignores case finds Metadata.tsx for ./metadata.js,
+    // and then the editor is another one than the one that is built on Linux.
+    enforce: 'pre',
     resolveId(source) {
       const bare = source.replace(/[?#].*$/, '');
       if (runtime.has(bare)) return { id: source, external: true };

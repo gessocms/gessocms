@@ -88,6 +88,8 @@ The public site in `public/` is built from the database. At startup, before it a
 
 `gesso publish` is not a migration. After content changes, export again and deploy the folder.
 
+In a site made with code from before 0.1.0, a request to delete a field or an item that waits during the update has to be sent again.
+
 ## Pages of long lists
 
 A site made before 27 December 2026 changes once in two places, so that a new post no longer changes thousands of files:
@@ -128,10 +130,14 @@ On a site made with 0.1.0 or older, every page changes once at the update if it 
 
 People who need larger letters can set that in their browser. On a new site all text follows: sizes, starters and ready-made sections are measured from the size that the reader chose. Whoever did not choose one sees the same pages as before.
 
-On a site made before 30 December 2026 no page changes by itself:
+On a site made with code from before 0.1.0 no page changes by itself:
 
 - **The sizes of the site** follow from the next change under **Design → Colors and fonts** on. A size that you typed yourself in pixels stays as it is until you set it again there.
 - **A block with a size of its own** keeps it. Type the size again, or choose one of the names of the site, such as **Large**.
+
+## The picture before a film
+
+On a site made with 0.1.0 or older, a page with a film that has a picture changes once at the update. For a large photo it names a smaller version, which visitors load much faster. The files stay at their addresses, so a page that a browser or a proxy still keeps from before goes on to work.
 
 ## The search file
 
@@ -141,7 +147,7 @@ The [search box](@/write/blocks.md) finds every word now and has files of its ow
 
 ## From the first public version
 
-This is for sites made with the code of 21 December 2026 (commit `ed2ef9e`). The first start builds every published page again, and the HTML differs from before. Sites from later code keep their files byte for byte, but for pages that name [a smaller picture for the browser tab](#the-picture-in-the-browser-tab), [the pages of long lists](#pages-of-long-lists), pages with a [search box](#the-search-file) and [links to pages that moved](#links-to-pages-that-moved-and-to-translations).
+This is for sites made with the code of 21 December 2026 (commit `ed2ef9e`). The first start builds every published page again, and the HTML differs from before. Sites from later code keep their files byte for byte, but for pages with [a picture before a film](#the-picture-before-a-film), pages that name [a smaller picture for the browser tab](#the-picture-in-the-browser-tab), [the pages of long lists](#pages-of-long-lists), pages with a [search box](#the-search-file) and [links to pages that moved](#links-to-pages-that-moved-and-to-translations).
 
 What a visitor can see:
 

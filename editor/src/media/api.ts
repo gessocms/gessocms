@@ -2,6 +2,7 @@
 // vouches for it; there are no casts. This file is part of the on-demand
 // `assets/media.js` entry, never the initial bundle.
 
+import { csrfFromCookie } from '../api/csrf';
 import { RequestError } from '../api/request';
 import { sendForm, type Upload } from '../api/upload';
 import { isMediaKind, KINDS, type MediaKind } from './formats';
@@ -124,10 +125,6 @@ export function toPicked(item: MediaItem): PickedImage {
     height: item.height,
     variants: item.variants.map(({ src, width }) => ({ src, width })),
   };
-}
-
-export function csrfFromCookie(cookie: string): string {
-  return /(?:^|;\s*)gesso_csrf=([^;]*)/.exec(cookie)?.[1] ?? '';
 }
 
 type Fetch = typeof fetch;

@@ -92,7 +92,7 @@ export function responseBody(id: string, r: Record<string, unknown>): Record<str
   return out;
 }
 
-/** Read the double-submit CSRF token the server sets on `/editor/`. */
+/** The one of api/csrf.ts, once more: the sign-in page would load 3 KB of the workspace with that. */
 export function csrfFromCookie(cookie: string): string {
   return /(?:^|;\s*)gesso_csrf=([^;]*)/.exec(cookie)?.[1] ?? '';
 }

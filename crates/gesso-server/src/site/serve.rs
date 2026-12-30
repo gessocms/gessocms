@@ -14,7 +14,7 @@ use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs::{self, File, Metadata};
 use std::io::{Read, Seek};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
@@ -313,9 +313,9 @@ fn head(
         *res.status_mut() = StatusCode::NOT_FOUND;
     }
     let headers = res.headers_mut();
-    let rel = path.strip_prefix(root).ok().and_then(Path::to_str);
-    let framed = info.as_ref().zip(rel);
-    let framed = framed.and_then(|(info, rel)| info.framed.get(rel));
+    let rel = path.strip_prefix(root).ok();
+    let framed = info.as_ref().filter(|info| !info.framed.is_empty());
+    let framed = framed.and_then(|info| info.framed.get(&name_of(rel?)?));
     let policy = match framed.and_then(|policy| HeaderValue::from_str(policy).ok()) {
         Some(policy) => {
             headers.insert(
@@ -435,6 +435,16 @@ fn cache_control(rel: &Path) -> &'static str {
     }
 }
 
+/// A file of the site as the list of them names it: with `/` on every system.
+fn name_of(rel: &Path) -> Option<String> {
+    let part = |part: Component<'_>| match part {
+        Component::Normal(part) => part.to_str().map(str::to_owned),
+        _ => None,
+    };
+    let parts: Option<Vec<String>> = rel.components().map(part).collect();
+    parts.map(|parts| parts.join("/"))
+}
+
 /// Under `media/`, a name that contains the file's own hash. Its content can
 /// never change, so browsers need not ask again.
 fn hashed(rel: &Path) -> bool {
@@ -448,6 +458,13 @@ fn hashed(rel: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_has_the_same_name_on_every_system() {
+        let rel: PathBuf = ["embeds", "form-1", "index.html"].iter().collect();
+        assert_eq!(name_of(&rel).as_deref(), Some("embeds/form-1/index.html"));
+        assert_eq!(name_of(Path::new("../index.html")), None);
+    }
 
     #[test]
     fn only_names_that_hold_a_hash_are_immutable() {

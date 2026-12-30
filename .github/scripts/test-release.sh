@@ -28,9 +28,31 @@ same() {
 }
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
 
-echo "-- tags"
+echo "-- migrations"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@localhost GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@localhost
+old="$work/migrations"
+git init -q -b main "$old"
+folder="$old/crates/gesso-db/migrations"
+mkdir -p "$folder"
+echo one > "$folder/0001_a.sql"
+echo two > "$folder/0003_c.sql"
+git -C "$old" add . && git -C "$old" commit -q -m before
+migrations() { (cd "$old" && git add . && git commit -q --allow-empty -m next && bash "$scripts/check-migrations.sh" "${1:-main~1}"; code=$?; git reset -q --hard main~1; exit $code); }
+expect ok "2 published" "nothing new" migrations
+echo new > "$folder/0004_d.sql"
+expect ok "2 published" "a new one" migrations
+echo other > "$folder/0001_a.sql"
+expect fail "0001_a.sql" "a changed one" migrations
+rm "$folder/0003_c.sql"
+expect fail "0003_c.sql" "a deleted one" migrations
+mv "$folder/0003_c.sql" "$folder/0004_c.sql"
+expect fail "0003_c.sql" "a renamed one" migrations
+echo late > "$folder/0002_b.sql"
+expect fail "0002_b.sql" "a number before the last" migrations
+expect fail "not here" "an unknown commit" migrations 1111111111111111111111111111111111111111
+
+echo "-- tags"
 repo="$work/repo"
 git init -q -b main "$repo"
 tag_check() { (cd "$repo" && bash "$scripts/check-tag.sh" "$1" "$2" "${3:-main}"); }

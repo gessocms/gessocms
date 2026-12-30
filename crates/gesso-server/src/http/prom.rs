@@ -1,15 +1,16 @@
 //! Prometheus text exposition at `GET /metrics`.
 //!
 //! Access: matching `GESSO_METRICS_TOKEN`, a loopback TCP peer with no
-//! forwarded-client headers, or an owner session. Operational counters are
-//! not public.
+//! forwarded-client headers that asks for this server by one of its names, or
+//! an owner session. Operational counters are not public.
 
 use super::error::ApiError;
+use super::security::host_allowed;
 use super::AppState;
 use crate::host::health;
 use axum::extract::{ConnectInfo, Request, State};
 use axum::http::header::{self, HeaderMap};
-use axum::http::StatusCode;
+use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use gesso_core::roles::Permission;
@@ -21,7 +22,7 @@ const CONTENT_TYPE: &str = "text/plain; version=0.0.4; charset=utf-8";
 pub async fn metrics(State(state): State<AppState>, req: Request) -> Response {
     let headers = req.headers().clone();
     let peer = req.extensions().get::<ConnectInfo<SocketAddr>>().cloned();
-    match authorize(&state, &headers, peer).await {
+    match authorize(&state, (req.uri(), &headers), peer).await {
         Ok(()) => match render(&state).await {
             Ok(body) => (
                 StatusCode::OK,
@@ -45,7 +46,7 @@ pub async fn metrics(State(state): State<AppState>, req: Request) -> Response {
 pub async fn details(State(state): State<AppState>, req: Request) -> Response {
     let headers = req.headers().clone();
     let peer = req.extensions().get::<ConnectInfo<SocketAddr>>().cloned();
-    if let Err(err) = authorize(&state, &headers, peer).await {
+    if let Err(err) = authorize(&state, (req.uri(), &headers), peer).await {
         return err.into_response();
     }
     let (status, body) = match health::look(&state).await {
@@ -57,7 +58,7 @@ pub async fn details(State(state): State<AppState>, req: Request) -> Response {
 
 async fn authorize(
     state: &AppState,
-    headers: &HeaderMap,
+    (uri, headers): (&Uri, &HeaderMap),
     peer: Option<ConnectInfo<SocketAddr>>,
 ) -> Result<(), ApiError> {
     if let Some(expected) = state.metrics_token_hash.as_ref() {
@@ -69,7 +70,11 @@ async fn authorize(
         }
     }
     let peer_ip = peer.as_ref().map(|c| c.0.ip().to_canonical());
-    if peer_ip.is_some_and(|ip| ip.is_loopback()) && !forwarded_client_ip(headers) {
+    // A page in a browser on this computer reaches this address too, under the
+    // name of its own site. With a token any name will do, which is why the gate
+    // does not ask.
+    let own_name = host_allowed(uri, headers, &state.origin);
+    if peer_ip.is_some_and(|ip| ip.is_loopback()) && !forwarded_client_ip(headers) && own_name {
         return Ok(());
     }
     match crate::auth::current_user(state, headers).await {
@@ -218,6 +223,30 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert!(body.contains("gesso_up 1"));
+    }
+
+    #[tokio::test]
+    async fn loopback_counts_only_under_a_name_of_the_server() {
+        let mut cfg = test_config();
+        cfg.metrics_token = Some(crate::config::Secret::new("metrics-token-16"));
+        let app = app(&cfg, test_pool().await);
+        for path in ["/metrics", "/healthz/details"] {
+            for (host, token, wanted) in [
+                ("localhost:4848", None, StatusCode::OK),
+                ("127.0.0.1:4848", None, StatusCode::OK),
+                ("rebound.test:4848", None, StatusCode::UNAUTHORIZED),
+                // Scrapers call it by the name of its container, for example.
+                ("gesso:4848", Some("metrics-token-16"), StatusCode::OK),
+            ] {
+                let mut request = Request::get(path).header(header::HOST, host);
+                if let Some(token) = token {
+                    request = request.header("x-gesso-metrics-token", token);
+                }
+                let request = loopback(request.body(Body::empty()).unwrap());
+                let (status, _, body) = send(app.clone(), request).await;
+                assert_eq!(status, wanted, "{path} {host}: {body}");
+            }
+        }
     }
 
     #[tokio::test]

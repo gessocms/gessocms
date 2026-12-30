@@ -128,7 +128,7 @@
   width: 100%;
   min-height: 8em;
   padding: 10px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: 8px;
   background: var(--bg);
   resize: vertical;
