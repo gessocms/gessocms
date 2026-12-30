@@ -72,7 +72,12 @@ async fn every_word_is_found_also_after_a_change() {
     let folder = blog.env.live().join("media/gesso");
     let files = fs::read_dir(&folder).unwrap().map(|file| file.unwrap());
     let words = files.map(|file| file.path());
-    let words = words.filter(|path| path.to_string_lossy().contains("/words-"));
+    let words = words.filter(|path| {
+        path.file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("words-")
+    });
     let words: Vec<_> = words.collect();
     assert_eq!(words.len(), 1);
     fs::write(&words[0], "nothing 0\n").unwrap();

@@ -22,6 +22,8 @@ export interface StartPage {
   held: boolean;
   /** Ids of the pages that its links and buttons lead to. */
   leads: string[];
+  /** What its language is called, on a site with several. */
+  language?: string;
 }
 export interface StartState {
   /** Visitors find a page at the address of the site. */
@@ -31,6 +33,8 @@ export interface StartState {
   facts: Sample[];
   /** What somebody has put in for a fact of the example. */
   own: (Sample & { now: string })[];
+  /** What the example has not got, and somebody can add: the words of a section that asks for it. */
+  asks?: Sample[];
   /** A page has a place for a map of the address. */
   map: boolean;
   mapOn: boolean;

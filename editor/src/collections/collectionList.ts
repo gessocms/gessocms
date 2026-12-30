@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { listCollections, onCollections } from './api';
 import type { Collection } from './model';
 
-let known: { site: string; list: Promise<Collection[]> } | undefined;
+export let known: { site: string; list: Promise<Collection[]> } | undefined;
 onCollections(() => {
   known = undefined;
 });

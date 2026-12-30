@@ -29,7 +29,7 @@ E2E = "npx --no-install e2e run --strict-cache --config"
 # Whatever decides how every crate is built.
 RUST_ROOTS = ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "clippy.toml", ".cargo/")
 RELEASE = (".github/", "deploy/", "bench/", "scripts/", "install.sh", "Dockerfile", ".dockerignore", "deny.toml",
-           ".gitleaks.toml", ".gitleaksignore")
+           ".gitleaks.toml", ".gitleaksignore", ".gitattributes")
 # Only people read these. A test that reads one all the same names it, see `named_in`.
 WORDS = ("docs/", "assets/", "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md",
          "CODE_OF_CONDUCT.md", "LICENSE", ".gitignore")

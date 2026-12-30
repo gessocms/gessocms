@@ -23,7 +23,7 @@ use gesso_db::parts::Version;
 use gesso_db::standing::{Pending, Standing};
 use gesso_db::targets::Doc;
 use gesso_db::usage::{parts_shown, Spread};
-use gesso_db::{audit, bindings, own_roles, pending, targets, translations, DbError};
+use gesso_db::{approvals, audit, bindings, own_roles, pending, targets, translations, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::SqliteConnection;
@@ -240,6 +240,7 @@ async fn create(
         gesso_db::parts::create_in(&mut tx, &site, title, start.tree, start.seo, right).await?;
     let made = Target::page(&part.id);
     pending::made_from_in(&mut tx, &made, actor.user, source.as_ref(), &ids).await?;
+    approvals::note_editor(&mut tx, &made, actor.user).await?;
     let who = Some(actor.user);
     audit::record(&mut *tx, "part.create", who, Some(&part.id), actor.ip, None).await?;
     tx.commit().await.map_err(DbError::from)?;

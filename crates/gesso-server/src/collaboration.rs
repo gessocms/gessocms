@@ -17,6 +17,7 @@ use gesso_core::reach::Reach;
 use gesso_core::roles::Permission;
 use gesso_db::own_roles::Within;
 use gesso_db::targets::{targets, Doc};
+use gesso_db::translations::names_of;
 use gesso_db::{audit, collections, connections, links, own_roles, DbError};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -576,6 +577,10 @@ struct InboxComment {
     author_name: Option<String>,
     guest: bool,
     created_at: String,
+    /// What the language of the page or the item is called, on a site with several.
+    #[sqlx(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    language: Option<String>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -617,7 +622,13 @@ async fn inbox(
         return Err(ApiError::not_found().into());
     }
     let reach = user.0.reach();
-    let comments = open_comments(&mut tx, &site, &reach).await?;
+    let mut comments = open_comments(&mut tx, &site, &reach).await?;
+    let about = |one: &InboxComment| one.page_id.clone().or_else(|| one.item_id.clone());
+    let ids: Vec<_> = comments.iter().filter_map(about).collect();
+    let languages = names_of(&mut tx, &site, ids.iter().map(String::as_str)).await?;
+    for one in &mut comments {
+        one.language = about(one).and_then(|id| languages.get(&id).cloned());
+    }
     let reviews = open_reviews(&mut tx, &site, &reach).await?;
     let pending = crate::reviews::Status::Pending;
     let requests = crate::reviews::list_in(&mut tx, &site, pending, None, &reach).await?;

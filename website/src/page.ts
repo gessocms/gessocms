@@ -1,4 +1,4 @@
-// The only script of the website: the brush, the button Copy, what scrolls, and the menu on a phone. Everything can be read without it.
+// The only script of the website: the brush, the button Copy, what scrolls, and closing the languages and the menu. Everything can be read without it.
 import type { Live } from '../../editor/src/auth/brush';
 
 const box = document.querySelector<HTMLElement>('.brush');
@@ -62,18 +62,22 @@ const sizes = new ResizeObserver((boxes) => {
 });
 for (const wide of document.querySelectorAll('pre, .scroll')) sizes.observe(wide);
 
-const menu = document.querySelector<HTMLDetailsElement>('details.narrow');
-menu?.addEventListener('click', (event) => {
-  if ((event.target as Element).closest('a')) menu.open = false;
-});
+/** The list of languages and the menu of a phone, which has such a list in it. The inner one comes last. */
+const folds = [...document.querySelectorAll<HTMLDetailsElement>('.top details')];
+for (const fold of folds) {
+  fold.addEventListener('click', (event) => {
+    if ((event.target as Element).closest('a')) fold.open = false;
+  });
+}
 document.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape' || !menu?.open) return;
-  menu.open = false;
-  menu.querySelector('summary')!.focus();
+  const fold = event.key === 'Escape' && folds.findLast((one) => one.open);
+  if (!fold) return;
+  fold.open = false;
+  fold.querySelector('summary')!.focus();
 });
 // Closed as soon as somebody goes on elsewhere, with the pointer or the keyboard.
 for (const away of ['pointerdown', 'focusin']) {
   document.addEventListener(away, (event) => {
-    if (menu?.open && !menu.contains(event.target as Node)) menu.open = false;
+    for (const fold of folds) if (fold.open && !fold.contains(event.target as Node)) fold.open = false;
   });
 }

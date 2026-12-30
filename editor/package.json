@@ -30,7 +30,7 @@
     "web-vitals": "4.2.4"
   },
   "devDependencies": {
-    "@preact/preset-vite": "^2.10.0",
+    "@prefresh/vite": "^2.4.12",
     "jsdom": "^31.3.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",

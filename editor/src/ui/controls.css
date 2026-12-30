@@ -6,7 +6,7 @@
 .g-button--ghost { border-color: transparent; background: transparent; box-shadow: none; }
 .g-button--danger { color: var(--bad); border-color: var(--bad-line); background: var(--surface); }
 .g-button:disabled, .g-button[aria-disabled='true'] { opacity: .55; cursor: not-allowed; }
-.g-input, .g-select { min-width: 0; min-height: 36px; padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--radius-control); background-color: var(--surface); box-shadow: var(--shadow-control); }
+.g-input, .g-select { min-width: 0; min-height: 36px; padding: 7px 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background-color: var(--surface); box-shadow: var(--shadow-control); }
 .g-input::placeholder { color: var(--muted); }
 .g-button.g-close.g-close { flex: none; width: 40px; min-height: 40px; padding: 0; color: var(--muted); }
 .g-button.g-close:hover { color: var(--ink); }

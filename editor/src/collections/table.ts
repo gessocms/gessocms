@@ -7,11 +7,9 @@ import {
   dayText, isEmpty, momentText, NO_NAMES, sinceText, titleField, valueText,
   type Collection, type Field, type FieldType, type Names, type Row, type Value,
 } from './model';
-import type { Choice } from './model';
 import { t } from '../words';
 
 export const NO_QUERY: ListQuery = { q: '', state: '', sort: '', filter: [] };
-export const LIST_KEYS = ['q', 'state', 'sort', 'filter'] as const;
 
 const OPS: Op[] = ['eq', 'ne', 'contains', 'gt', 'gte', 'lt', 'lte', 'empty', 'not_empty'];
 
@@ -262,5 +260,3 @@ export const BULK: Record<BulkAction, { name: string; doing: string; done: strin
   restore: { name: t('collections.table.restore'), doing: t('collections.table.restoring'), done: t('collections.table.restored_as_drafts') },
   delete: { name: t('collections.table.delete_forever'), doing: t('collections.table.deleting'), done: t('collections.table.deleted') },
 };
-
-export const refsById = (list: Choice[]) => new Map(list.map((ref) => [ref.id, ref]));

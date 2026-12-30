@@ -591,6 +591,8 @@ mod quote_and_drop_tests {
     use super::*;
     use std::fs;
 
+    // On Windows a folder like these gets the letter of a drive.
+    #[cfg(unix)]
     #[test]
     fn restore_command_quotes_spaces_and_apostrophes() {
         let config = |dir: &str, url: Option<&str>| Config {

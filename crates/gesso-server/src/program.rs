@@ -10,6 +10,14 @@ use std::process::ExitCode;
 /// wait for each other, and the same page costs up to eight times the processor.
 const ANSWERING: usize = 2;
 
+/// Windows gives the first thread of a program 1 MB of stack, Linux and macOS
+/// 8 MB. So the server and every command run on a thread of their own, and
+/// where it starts it does not make a difference. The threads that answer have as
+/// much: publishing goes through large functions, and 2 MB, the usual size, is just
+/// too little for them in a build without optimisation. Tests get the same from
+/// `.cargo/config.toml`. Only what is used takes memory.
+const STACK: usize = 8 << 20;
+
 /// What `main.rs` of the package `gesso` runs. It is here and not there, or the compiler would make
 /// everything the server waits for once for the library and once for the command.
 pub fn main() -> ExitCode {
@@ -28,9 +36,15 @@ pub fn main() -> ExitCode {
             }
         };
     }
-    match runtime() {
-        Ok(runtime) => runtime.block_on(serve(config)),
-        Err(err) => {
+    let work = move || Ok(runtime()?.block_on(serve(config)));
+    let thread = std::thread::Builder::new()
+        .name("gesso".to_owned())
+        .stack_size(STACK);
+    match thread.spawn(work).map(std::thread::JoinHandle::join) {
+        Ok(Ok(Ok(code))) => code,
+        // What a program ends with when it panics. The message is out already.
+        Ok(Err(_)) => ExitCode::from(101),
+        Ok(Ok(Err(err))) | Err(err) => {
             tell(format_args!("gesso: {err}"));
             ExitCode::FAILURE
         }
@@ -44,7 +58,7 @@ fn runtime() -> std::io::Result<tokio::runtime::Runtime> {
         let cores = std::thread::available_parallelism().map_or(1, usize::from);
         runtime.worker_threads(cores.min(ANSWERING));
     }
-    runtime.enable_all().build()
+    runtime.thread_stack_size(STACK).enable_all().build()
 }
 
 async fn serve(config: Config) -> ExitCode {
