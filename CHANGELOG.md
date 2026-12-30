@@ -10,6 +10,13 @@ not part of this file.
 
 ## [Unreleased]
 
+### Changed
+
+- After somebody changed the description or the name of a file in the library, the
+  next publish of a post no longer looks at the whole site. A new description of a
+  picture reaches the pages that show it as fast as a corrected post. The first
+  publish after the update still looks at every page once.
+
 ## [0.1.0] - 2026-12-29
 
 The first release, and an early one. Nobody from outside has tested its security
