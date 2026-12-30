@@ -131,7 +131,7 @@ On a site made before 30 December 2026 no page changes by itself:
 
 ## The picture before a film
 
-On a site made with 0.1.0 or older, each page with a film that has a picture changes once at the update. It names a smaller version of the picture, which visitors load much faster. The files stay at their addresses, so a page that a browser or a proxy still keeps from before goes on to work.
+On a site made with 0.1.0 or older, a page with a film that has a picture changes once at the update. For a large photo it names a smaller version, which visitors load much faster. The files stay at their addresses, so a page that a browser or a proxy still keeps from before goes on to work.
 
 ## The search file
 
