@@ -90,6 +90,9 @@ not part of this file.
 - A very long page scrolls faster in the editor. On a page with 400 dishes, each step took
   about a tenth of the time on the screen of a phone, and about a sixth on that of a
   computer. A page with 100 dishes needs less than half, and a short one as long as before.
+- The public API keeps its ready answers while somebody writes or visitors are counted.
+  Before, every saved draft and every stored page view made it work out all of them
+  again. After something public changed, it still does.
 
 ### Fixed
 
