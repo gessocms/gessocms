@@ -77,6 +77,7 @@ pub use jobs::Rebuild;
 pub(crate) use jobs::{owe, owe_if, Owed};
 pub(crate) use managed::{forget, prepare, start};
 pub(crate) use media::count_deleted;
+pub(crate) use nearby::lead_where;
 pub use origin::parse_public_url;
 pub(crate) use origin::{
     configured, language, parse_language, public_url, searchable, LANG_KEY, SEARCH_KEY, URL_KEY,
