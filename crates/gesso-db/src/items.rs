@@ -505,8 +505,8 @@ pub async fn sample_in(
     // By date an index has the first one. Only without one online in the
     // language are all of them compared.
     let online: Option<String> = sqlx::query_scalar(
-        "SELECT id FROM items WHERE collection_id = ?1 AND deleted_at IS NULL
-           AND published_at IS NOT NULL
+        "SELECT id FROM items INDEXED BY items_first_published_idx
+         WHERE collection_id = ?1 AND deleted_at IS NULL AND published_at IS NOT NULL
            AND CASE WHEN ?2 = '' THEN instr(slug, '/') = 0
                     ELSE substr(slug, 1, length(?2)) = ?2 END
          ORDER BY first_published_at DESC, updated_at DESC, id LIMIT 1",
