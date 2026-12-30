@@ -502,6 +502,22 @@ pub async fn sample_in(
         Some((folder, _)) => format!("{folder}/"),
         None => String::new(),
     };
+    // By date an index has the first one. Only without one online in the
+    // language are all of them compared.
+    let online: Option<String> = sqlx::query_scalar(
+        "SELECT id FROM items WHERE collection_id = ?1 AND deleted_at IS NULL
+           AND published_at IS NOT NULL
+           AND CASE WHEN ?2 = '' THEN instr(slug, '/') = 0
+                    ELSE substr(slug, 1, length(?2)) = ?2 END
+         ORDER BY first_published_at DESC, updated_at DESC, id LIMIT 1",
+    )
+    .bind(collection_id)
+    .bind(&folder)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if online.is_some() {
+        return Ok(online);
+    }
     Ok(sqlx::query_scalar(
         "SELECT id FROM items WHERE collection_id = ?1 AND deleted_at IS NULL
          ORDER BY CASE WHEN ?2 = '' THEN instr(slug, '/') > 0
@@ -1403,5 +1419,43 @@ pub(crate) mod tests {
         let slugs: Vec<_> = all.iter().map(|i| i.slug.as_str()).collect();
         assert_eq!(slugs, ["c", "a", "d", "b"]);
         assert!(all.iter().all(|i| i.revision == 1), "order is not content");
+    }
+
+    #[tokio::test]
+    async fn a_template_is_shown_with_the_newest_that_is_online_in_its_language() {
+        let posts = posts(Vec::new()).await;
+        let mut ids = HashMap::new();
+        for (slug, status, day) in [
+            ("old", ItemStatus::Published, 10),
+            ("new", ItemStatus::Published, 30),
+            ("same", ItemStatus::Published, 30),
+            ("draft", ItemStatus::Draft, 90),
+            ("pt/old", ItemStatus::Published, 5),
+            ("pt/draft", ItemStatus::Draft, 95),
+            ("de/draft", ItemStatus::Draft, 99),
+        ] {
+            let id = posts.add(slug, status, json!({})).await.id;
+            let set = "UPDATE items SET updated_at = ?2, first_published_at = iif(published_at IS NULL, NULL, ?2)
+                       WHERE id = ?1";
+            let set = sqlx::query(set).bind(&id).bind(day);
+            set.execute(&posts.pool).await.unwrap();
+            ids.insert(id, slug);
+        }
+        // Of two from the same day, the one that was changed last.
+        sqlx::query("UPDATE items SET updated_at = 40 WHERE slug = 'new'")
+            .execute(&posts.pool)
+            .await
+            .unwrap();
+        let shown = async |path: &str| {
+            let mut conn = posts.pool.acquire().await.unwrap();
+            let id = sample_in(&mut conn, &posts.collection.id, path).await;
+            ids[&id.unwrap().unwrap()]
+        };
+        assert_eq!(shown("").await, "new");
+        assert_eq!(shown("blog").await, "new");
+        assert_eq!(shown("pt/blog").await, "pt/old");
+        // A draft in the language comes before what is online in another.
+        assert_eq!(shown("de/blog").await, "de/draft");
+        assert_eq!(shown("fr/blog").await, "new");
     }
 }

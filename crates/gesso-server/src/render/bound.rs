@@ -19,7 +19,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 use gesso_core::content::binding::Source;
 use gesso_core::content::{
-    address, extreme, validate_id, validate_media_id, value, Binding, Collection, Extreme,
+    address, extreme, validate_id, validate_media_id, value, Binding, Collection, Extreme, Field,
     FieldType, Item, Schema, Shape,
 };
 use gesso_core::reach::Reach;
@@ -34,7 +34,7 @@ use gesso_render::{
     View,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use sqlx::SqliteConnection;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -340,6 +340,8 @@ struct Shelf<'s> {
     items: Vec<Read<'s>>,
     /// What a list shows is asked here, as for the published page.
     stock: Stock,
+    /// Items that have what the one of the template lacks.
+    lenders: Vec<PublishedItem>,
     /// Fields that the trees read.
     keys: BTreeSet<String>,
     /// Slugs of the collections that show drafts here.
@@ -383,8 +385,6 @@ impl<'s> Shelf<'s> {
             keys.extend(shape.collection.title_field.clone());
         }
         let keep = |key: &str| keys.contains(key);
-        // Long values are borrowed from any other item.
-        let lends = own.filter(|_| matches!(values, Some(Extreme::Long)));
         let any = Stretch {
             oldest: false,
             after: None,
@@ -398,7 +398,6 @@ impl<'s> Shelf<'s> {
             if reached.contains(shape.collection.slug.as_str()) {
                 let (id, slug) = (&shape.collection.id, &shape.collection.slug);
                 let live = glance::dates(conn, id, Version::Live, None, any).await?;
-                let lends = lends == Some(slug.as_str());
                 let mut items = Vec::new();
                 if live.is_empty() {
                     items = published::stand_ins_with(conn, id, &keep).await?;
@@ -406,13 +405,30 @@ impl<'s> Shelf<'s> {
                     if !items.is_empty() {
                         drafts.push(slug.clone());
                     }
-                } else if lends {
-                    items = published::all_items_with(conn, id, &keep).await?;
-                }
-                if live.is_empty() || lends {
                     stock.known.whole.insert(slug.clone());
                 }
                 read.push((shape, items));
+            }
+        }
+        // Long values are borrowed from others where the item has none.
+        let mut lenders = Vec::new();
+        if let (Some((shape, (item, _))), Some(Extreme::Long)) = (&current, values) {
+            let lacks = |data: &Map<String, Value>, field: &Field| {
+                let value = data.get(&field.key);
+                value.is_none_or(|value| value::is_empty(field.field_type, value))
+            };
+            let own = shape.fields.iter().filter(|field| keep(&field.key));
+            let mut open: Vec<&Field> = own.filter(|field| lacks(&item.data, field)).collect();
+            if !open.is_empty() {
+                let mut more = |other: PublishedItem| {
+                    let before = open.len();
+                    open.retain(|field| lacks(&other.data, field));
+                    if open.len() < before {
+                        lenders.push(other);
+                    }
+                    !open.is_empty()
+                };
+                published::look_through(conn, &shape.collection.id, &keep, &mut more).await?;
             }
         }
         let site = gesso_db::sites::get_in(conn, site_id).await?;
@@ -422,6 +438,7 @@ impl<'s> Shelf<'s> {
         Ok(Self {
             items: read,
             stock,
+            lenders,
             keys,
             drafts,
             current,
@@ -460,7 +477,8 @@ impl<'s> Shelf<'s> {
         if let Some(how) = how {
             let own = |s: &&Read<'_>| s.0.collection.id == shape.collection.id;
             let others = self.items.iter().find(own).map_or(&[][..], |s| &s.1);
-            let others: Vec<_> = others.iter().map(|item| &item.data).collect();
+            let others = others.iter().chain(&self.lenders);
+            let others: Vec<_> = others.map(|item| &item.data).collect();
             let title = shape.collection.title_field.as_deref();
             item.data = extreme(&shape.fields, title, &item.data, &others, how);
         }
@@ -487,11 +505,15 @@ impl<'s> Shelf<'s> {
                 zone: &self.zone,
                 tongue: &|_| self.tongue.clone(),
             };
-            // What is next to it is next to where visitors have it.
+            // What is next to it is next to where visitors have it, and an item
+            // in another language is not in the list.
+            let tongue = self.tongue.as_ref();
             let live = current.and_then(|own| {
                 let here = |s: &&Read<'_>| s.0.collection.slug == own.collection;
                 let (shape, items) = self.items.iter().find(here)?;
                 let live = items.iter().find(|item| item.id == own.item.id)?;
+                let is_here = tongue.is_none_or(|tongue| tongue.has(&live.slug));
+                let live = Some(live).filter(|_| is_here)?;
                 Some((own.collection, super::item(shape, live, media)))
             });
             for question in missing.lists {

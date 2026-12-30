@@ -1390,30 +1390,33 @@ pub async fn all_items(
     Ok(out)
 }
 
-/// [`all_items`] with only the fields that `keep` wants. The rest of a row is
-/// gone before the next one is read, so what is in memory depends on what is
-/// asked for and not on how much people have written.
-pub async fn all_items_with(
+/// [`all_items`] one after the other, with only the fields that `keep` wants,
+/// as long as `more` says so.
+pub async fn look_through(
     conn: &mut SqliteConnection,
     collection_id: &str,
     keep: &(dyn Fn(&str) -> bool + Sync),
-) -> Result<Vec<PublishedItem>, DbError> {
-    some_of(all_rows(conn, collection_id), keep).await
+    more: &mut (dyn FnMut(PublishedItem) -> bool + Send),
+) -> Result<(), DbError> {
+    let mut rows = all_rows(conn, collection_id);
+    while let Some(row) = rows.try_next().await? {
+        let data = parse_some(row.data(), "published_data_json", &|key| keep(key))?;
+        if !more(row.with(data)) {
+            break;
+        }
+    }
+    Ok(())
 }
 
-/// [`stand_ins`] with only the fields that `keep` wants.
+/// [`stand_ins`] with only the fields that `keep` wants. The rest of a row is
+/// gone before the next one is read, so what is in memory depends on what is
+/// asked for and not on how much people have written.
 pub async fn stand_ins_with(
     conn: &mut SqliteConnection,
     collection_id: &str,
     keep: &(dyn Fn(&str) -> bool + Sync),
 ) -> Result<Vec<PublishedItem>, DbError> {
-    some_of(stand_ins(conn, collection_id), keep).await
-}
-
-async fn some_of(
-    mut rows: BoxStream<'_, Result<LiveRow, sqlx::Error>>,
-    keep: &(dyn Fn(&str) -> bool + Sync),
-) -> Result<Vec<PublishedItem>, DbError> {
+    let mut rows = stand_ins(conn, collection_id);
     let mut out = Vec::new();
     while let Some(row) = rows.try_next().await? {
         let data = parse_some(row.data(), "published_data_json", &|key| keep(key))?;

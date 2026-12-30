@@ -263,6 +263,7 @@ async fn a_canvas_costs_by_what_its_lists_show() {
     for (list, values) in [
         (json!({ "limit": 3 }), json!(null)),
         (json!({ "limit": 3 }), json!("short")),
+        (json!({ "limit": 3 }), json!("long")),
         (json!({ "limit": 3, "offset": 4 }), json!(null)),
         (json!({ "limit": 3, "sort": first }), json!(null)),
         (json!({ "limit": 3, "filter": some }), json!(null)),
@@ -283,6 +284,7 @@ async fn a_canvas_costs_by_what_its_lists_show() {
                   "children": [{ "id": "t", "kind": "text",
                       "binding": { "collection": "posts", "field": "$title" } }] },
             ]});
+            let item = Some(item).filter(|_| values.is_null());
             let ask = json!({ "tree": tree, "item": item, "values": values });
             let path = format!("/pages/{}/bound", layout["id"].as_str().unwrap());
             steps.take();
