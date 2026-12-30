@@ -149,7 +149,9 @@ pub(crate) async fn prepare(state: &AppState) {
 /// then start the work that can happen behind the server's back. Visitors are
 /// answered already.
 pub(crate) async fn start(state: &AppState) {
-    // It was done before the first answer when it could not wait.
+    // It was done before the first answer when it could not wait. With many pages
+    // to make it is still under way.
+    let _ = tokio::time::timeout(READY_WITHIN, state.rebuild.idle()).await;
     if state.rebuild.is_new() {
         state.rebuild.look_again();
         bring_up_to_date(state).await;

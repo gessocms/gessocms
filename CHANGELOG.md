@@ -10,6 +10,17 @@ not part of this file.
 
 ## [Unreleased]
 
+### Changed
+
+- After a crash, or when posts were due while Gesso was off, a large site answers
+  visitors sooner. What changed is online before the first answer as before, but
+  the look at every file of the site follows after it. That holds for up to 64
+  changed posts. Visitors still wait for that look after a restore, after a publish
+  that was cut off, after a change of the menu or the design, and on a site with a
+  search box, several languages or locations.
+- Posts that end at the same moment go offline together, with one publish instead
+  of one for each.
+
 ## [0.1.0] - 2026-12-29
 
 The first release.

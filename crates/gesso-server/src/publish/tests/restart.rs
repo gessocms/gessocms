@@ -16,7 +16,7 @@ struct Off {
 
 impl Off {
     async fn new() -> Self {
-        let mut blog = blog(8).await;
+        let mut blog = blog(14).await;
         blog.env.trusted = false;
         let mut config = test_config();
         config.data_dir = blog.env.tmp.path().join("data");
@@ -70,8 +70,8 @@ async fn visitors_wait_for_what_changed_and_not_for_the_look() {
     let title = put("title", json!("After a crash"));
     off.blog.edit(&edited, title, true).await;
     unpublish(&off.blog, &gone).await;
-    off.change_by_hand(5);
-    fs::remove_file(off.blog.env.live().join(off.file(6))).unwrap();
+    off.change_by_hand(8);
+    fs::remove_file(off.blog.env.live().join(off.file(9))).unwrap();
 
     let state = off.server();
     prepare(&state).await;
@@ -83,7 +83,7 @@ async fn visitors_wait_for_what_changed_and_not_for_the_look() {
         assert!(!text.contains("post-2/"), "{file} leads to what is gone");
     }
     // Nobody looked at the others yet.
-    assert!(off.is_changed_by_hand(5) && !off.blog.has(&off.file(6)));
+    assert!(off.is_changed_by_hand(8) && !off.blog.has(&off.file(9)));
     assert_eq!(state.rebuild.asked(), 1);
 
     start(&state).await;
@@ -116,11 +116,12 @@ async fn visitors_wait_for_the_look_when_the_folder_can_be_another_site() {
                 off.blog.env.sql(renamed, &site).await;
             }
         }
-        off.change_by_hand(5);
+        off.change_by_hand(8);
         let state = off.server();
         prepare(&state).await;
         assert!(off.blog.read(&off.file(1)).contains(why));
-        assert!(!off.is_changed_by_hand(5), "{why}");
+        state.rebuild.idle().await;
+        assert!(!off.is_changed_by_hand(8), "{why}");
         start(&state).await;
         state.rebuild.idle().await;
         assert_eq!(state.rebuild.asked(), 1, "{why}");
@@ -136,19 +137,20 @@ async fn what_was_due_is_online_before_the_look() {
     let user = "INSERT INTO users (id, name, role, created_at)
          VALUES ('01MAFBXSMBHPK0093D2ET2C9RK', 'Ada', 'owner', 0)";
     sqlx::query(user).execute(pool).await.unwrap();
-    for n in [0, 3, 7] {
+    for n in [0, 3, 13] {
         let ended = "INSERT INTO end_dates (target_kind, target_id, actor, end_at, due_at, bypass)
              VALUES ('item', ?, '01MAFBXSMBHPK0093D2ET2C9RK', '2024-01-01T00:00:00.000Z',
                      1704067200000, 1)";
         off.blog.env.sql(ended, &off.post(n).await).await;
     }
-    off.change_by_hand(5);
+    off.change_by_hand(8);
     let state = off.server();
     prepare(&state).await;
-    for n in [0, 3, 7] {
+    for n in [0, 3, 13] {
         assert!(!off.blog.has(&off.file(n)), "{n}");
     }
-    assert!(off.is_changed_by_hand(5));
+    state.rebuild.idle().await;
+    assert!(off.is_changed_by_hand(8));
     assert_eq!(state.rebuild.asked(), 1);
     start(&state).await;
     state.rebuild.idle().await;

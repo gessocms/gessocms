@@ -376,14 +376,15 @@ async fn a_folder_from_an_older_version_is_closed_until_it_is_rebuilt() {
     fs::remove_file(&info).unwrap();
     assert_eq!(env.get("/").await.sources("frame-src"), ["'none'"]);
 
-    crate::publish::start(&env.state).await;
+    let again = || AppState::new(&env.state.config, env.state.pool.clone());
+    crate::publish::start(&again()).await;
     assert!(info.is_file());
     assert_eq!(
         env.get("/").await.sources("frame-src"),
         ["https://player.vimeo.com"]
     );
     let before = fs::metadata(&info).unwrap().modified().unwrap();
-    crate::publish::start(&env.state).await;
+    crate::publish::start(&again()).await;
     assert_eq!(fs::metadata(&info).unwrap().modified().unwrap(), before);
 }
 
