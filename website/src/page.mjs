@@ -21,7 +21,7 @@ export const SYSTEMS = [
 /** For somebody whose AI agent does the work: a few sentences to paste, which lead it to public/start.md. They are shown when they cannot be copied. */
 const agent = ({ site, t: { agent: a, select, copied } }) => `<div class="agent">
         <p>${a.or}</p>
-        <div class="code"><button type="button" class="button plain small" data-copied="${copied}" data-select="${select}" hidden>${a.copy}</button><span class="marks" aria-hidden="true">${AGENTS.map((d) => `<svg viewBox="0 0 24 24" fill="currentColor"><path d="${d}"/></svg>`).join('')}</span><p class="prompt" hidden><code>${a.prompt(`${site.url}/start.md`)}</code></p></div>
+        <div class="code"><button type="button" class="button plain small" data-copied="${copied}" data-select="${select}" hidden>${a.copy}</button><span class="marks" aria-hidden="true">${AGENTS.map(({ size, shapes }) => `<svg viewBox="0 0 ${size} ${size}" fill-rule="evenodd">${shapes.map(([color, d]) => `<path class="${color}" d="${d}"/>`).join('')}</svg>`).join('')}</span><p class="prompt" hidden><code>${a.prompt(`${site.url}/start.md`)}</code></p></div>
         <p class="names">${a.names} ${link('/start.md', a.read)}</p>
       </div>`;
 
