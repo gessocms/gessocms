@@ -74,6 +74,8 @@ pub struct Shared {
     /// views with Web Vitals.
     answer_limiter: Arc<RateLimiter>,
     view_limiter: Arc<RateLimiter>,
+    /// Page views and vitals that are stored together.
+    pub(crate) views: Arc<crate::metrics::Waiting>,
     /// Extra per-IP, per-form budget so one form cannot exhaust the one for all.
     pub(crate) form_limiter: Arc<FormLimiter>,
     /// Editor origin (`GESSO_ORIGIN`). Used to validate hosted form posts.
@@ -197,6 +199,7 @@ impl AppState {
             site_limiter: site_limiter(),
             answer_limiter: Arc::new(RateLimiter::new(40, 8)),
             view_limiter: Arc::new(RateLimiter::new(40, 8)),
+            views: Arc::default(),
             form_limiter: Arc::new(FormLimiter::new(8, 1)),
             origin: config.origin.clone(),
             trusted_proxy: config.trusted_proxy.clone(),

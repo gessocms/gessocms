@@ -742,11 +742,13 @@ async fn a_database_elsewhere_is_flushed_before_the_journal_too() {
     let dest = cfg.data_dir.canonicalize().unwrap();
     let elsewhere = tmp.path().join("other");
     fs::create_dir(&elsewhere).unwrap();
+    // The full path of Windows has a `?`, which ends the path in an address.
+    let database_url = Some(format!("sqlite://{}", elsewhere.join("live.db").display()));
     let elsewhere = elsewhere.canonicalize().unwrap();
     let file = elsewhere.join("live.db");
     fs::rename(dest.join(DB_NAME), &file).unwrap();
     let cfg = Config {
-        database_url: Some(format!("sqlite://{}", file.display())),
+        database_url,
         ..cfg
     };
     let staged = stage(&dest, &archive, Kind::Archive, None).await.unwrap();

@@ -56,6 +56,8 @@ not part of this file.
   it is an eighth. A search and the tabs gain less.
 - The translation of a long page opens without a standstill. A page with hundreds of
   formatted texts used to stop the browser for seconds.
+- Page views that come at the same moment are stored together. A site that counts
+  its visits takes many more of them at once, and saving waits less beside them.
 
 ### Fixed
 

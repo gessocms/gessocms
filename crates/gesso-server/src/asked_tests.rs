@@ -917,6 +917,7 @@ const UNASKED: &[(&str, &str, &str)] = &[
     ("mail.rs", "with_reset_link", "the server's own work"),
     ("mail.rs", "write", "the server's own work"),
     ("manage/mod.rs", "forget_calls", "the server's own work"),
+    ("metrics.rs", "carry", "visitors have no account"),
     (
         "publish/archive.rs",
         "download",
