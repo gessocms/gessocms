@@ -101,14 +101,14 @@ export default {
     ['Pro', 'US$ 69', 'al mes', ['Todo lo de Sitio, con más espacio:', '10 personas que editan, 50 GB, 10.000 mensajes de formulario', 'Hasta 10 locales', 'Una segunda persona aprueba lo que se publica', 'Una copia de prueba, y publicación en un alojamiento tuyo', 'Copias guardadas 90 días, y un informe cada mes', 'Respuestas por correo en 1 día laborable']],
     ['Studio', 'US$ 179', 'al mes para 10 sitios', ['Todo lo de Pro, para agencias y freelancers:', '25 personas que editan, y 200 GB para todos los sitios juntos', 'US$ 99 al mes para hasta 5 sitios, US$ 12 por cada uno por encima de 10', 'Todos tus clientes en un lugar y en una factura', 'Entrega un sitio a tu cliente', 'Una llamada para empezar', 'Respuestas el mismo día laborable, antes que Sitio y Pro']],
     ['Franquicia', 'Contáctanos', 'para un precio a medida', ['Todo lo de Studio, para muchos locales:', 'Un cambio para todos, o para todos menos algunos', 'Locales que escriben por su cuenta, si quieres, con aprobación de la central', 'Un servidor solo tuyo, y entrada con las cuentas de tu empresa', 'Lo configuramos y traemos tus sitios antiguos', 'Una persona que te conoce, por correo y por teléfono', 'Plazos de respuesta acordados por escrito']],
-    ['Empresas', 'Desde US$ 699', 'al mes, con pago anual', ['Todo lo de Pro, para empresas con reglas:', 'Entrada con las cuentas de tu empresa', 'En un servidor solo tuyo del que nos ocupamos, o en el tuyo con nuestra ayuda', 'Tantas personas que editan como necesites', 'Te ayudamos a configurar, a actualizar y a traer lo que tienes', 'Una persona que te conoce, por correo y por teléfono', 'Primera respuesta en 4 horas laborables, antes que todos los demás']],
+    ['Empresas', 'Desde US$ 699', 'al mes, con pago anual', ['Todo lo de Pro, para empresas con reglas:', 'Entrada con las cuentas de tu empresa', 'En un servidor solo tuyo del que nos ocupamos, o en el tuyo con nuestra ayuda', 'Tantas personas que editan como necesites', 'Te ayudamos a configurar, a actualizar y a traer lo que tienes', 'Una persona que te conoce, por correo y por teléfono', 'Primera respuesta en 1 día laborable, antes que todos los demás']],
   ],
   write: 'Contáctanos', begin: 'Empezar',
   cloudMore: [
     ['En todos los planes', 'Todos los idiomas, IA con tu propia clave, actualizaciones, y una copia de todo cuando quieras irte.'],
-    ['Para empezar', 'Elige un plan y escribe a [sales@gessocms.com]. Montamos tu sitio contigo, y puedes probarlo 14 días antes de pagar.'],
+    ['Para empezar', 'Elige un plan y escribe a [sales@gessocms.com]. Montamos tu sitio contigo, y puedes probar Sitio, Pro y Studio 14 días antes de pagar.'],
     ['Pago', 'Si pagas Sitio, Pro o Studio por año, dos meses son gratis. Precios en dólares estadounidenses, sin impuestos.'],
-    ['Mudanza', 'Gratis si la haces tú. Si la hacemos nosotros, desde US$ 400.'],
+    ['Mudanza', 'Gratis si la haces tú. Si la hacemos nosotros para Sitio, Pro o Studio, desde US$ 400.'],
   ],
 
   lost: 'Esta página no existe. Gesso.', lostHead: 'Aquí no hay nada.',
