@@ -7,7 +7,7 @@ use crate::revisions::Author;
 use crate::Right;
 use crate::{
     addresses, collections, imports, items, links, listing, pages, published, redirects, schedules,
-    sessions, webhooks, DbError,
+    sessions, visits, webhooks, DbError,
 };
 use futures_util::future::BoxFuture;
 use gesso_core::content::{new_id, FieldType, Item, ItemStatus, Page, Target};
@@ -112,6 +112,11 @@ async fn site(n: usize) -> Site {
                  body, next_attempt_at, created_at)
              SELECT '{site}', 'u', 'told' || i, 'a@b.test', 'S', '', 1000 + i, 1 FROM n"
         ),
+        format!("INSERT INTO metric_sites VALUES ('{site}')"),
+        format!(
+            "INSERT INTO page_measurements (site_id, view_id, day, viewed, item_id)
+             VALUES ('{site}', 'view1', 9, 1, 'item1'), ('{site}', 'view2', 9, 1, 'item3')"
+        ),
     ] {
         sqlx::query(AssertSqlSafe(sql))
             .execute(&posts.pool)
@@ -153,7 +158,7 @@ async fn steps(site: &Site, job: Job) -> usize {
 
 #[tokio::test]
 async fn what_runs_for_each_item_does_not_look_at_all_of_them() {
-    let jobs: [(&str, Job); 24] = [
+    let jobs: [(&str, Job); 25] = [
         ("create an item", |conn, site| {
             Box::pin(async move {
                 let item = Item {
@@ -287,6 +292,13 @@ async fn what_runs_for_each_item_does_not_look_at_all_of_them() {
                 Ok(())
             })
         }),
+        ("name the pages of a few views", |conn, site| {
+            Box::pin(async move {
+                let visits = visits::since(conn, &site.page.site_id, 9, None).await?;
+                assert_eq!(visits.pages.len(), 2);
+                Ok(())
+            })
+        }),
         ("read live items that another one names", |conn, site| {
             Box::pin(async move {
                 let (id, mut left) = (&site.posts.collection.id, 1 << 20);
@@ -339,6 +351,46 @@ async fn what_runs_for_each_item_does_not_look_at_all_of_them() {
         }
     }
     assert!(slow.is_empty(), "{slow:#?}");
+}
+
+/// A program reads the redirects of a site in parts. What stands before and
+/// after a part is only counted, and those of other sites are not read.
+#[tokio::test]
+async fn a_part_of_the_redirects_does_not_look_up_where_all_of_them_lead() {
+    let part: Job = |conn, site| {
+        Box::pin(async move {
+            let id = &site.page.site_id;
+            let (part, _) = redirects::part_of_site_in(conn, id, "to3", 21).await?;
+            assert_eq!(part.len(), 21);
+            assert!(part.iter().all(|one| one.target.is_some()));
+            Ok(())
+        })
+    };
+    let (small, large) = (site(150).await, site(3000).await);
+    let cost = [steps(&small, part).await, steps(&large, part).await];
+    // About 13 steps of SQLite each. Looking up where one leads takes 60.
+    let each = (cost[1] - cost[0]) * EVERY as usize / (3000 - 150);
+    assert!(each < 25, "{each} steps for each: {cost:?}");
+
+    for sql in [
+        "INSERT INTO sites (id, domain, name, created_at) VALUES ('other', 'other.test', 'O', 0)",
+        "INSERT INTO redirects (id, site_id, source, target_kind, target_id, created_at)
+         SELECT 'zz' || id, 'other', source, target_kind, target_id, 1 FROM redirects LIMIT 21",
+    ] {
+        sqlx::query(sql).execute(&large.posts.pool).await.unwrap();
+    }
+    let beside: Job = |conn, _| {
+        Box::pin(async move {
+            let (part, total) = redirects::part_of_site_in(conn, "other", "", 21).await?;
+            assert_eq!((part.len(), total), (21, 21));
+            Ok(())
+        })
+    };
+    let beside = steps(&large, beside).await;
+    assert!(
+        beside < cost[0],
+        "{beside} for a small site beside a large one"
+    );
 }
 
 /// The report of an import names the pages that are still hidden. It reads what

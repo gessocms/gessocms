@@ -70,12 +70,6 @@ export function againOp({ node, parent, index }: Place): Insert {
   return { op: 'insert', parent: parent.id, index: index + 1, node: copyOf(node) };
 }
 
-/** One more entry at the end of a box, made like its last one. */
-export function anotherOp(box: Node): Insert | null {
-  const last = box.children.at(-1);
-  return last ? againOp({ node: last, parent: box, index: box.children.length - 1, around: [] }) : null;
-}
-
 /** The first block in it that somebody writes in. */
 export function firstWords(node: Node): Node | undefined {
   if (/^(heading|text|button|link|accordion)$/.test(node.kind) && !node.binding) return node;

@@ -22,7 +22,7 @@ group = "Pages and posts"
 
 ## Tabs, filters and views
 
-A list stays quick with ten thousand items. Rows load as you scroll.
+A list stays quick with twenty thousand items. Rows load as you scroll.
 
 - **Tabs** show drafts, live items, live items with changes that wait, everything that is planned, and the trash. They [overlap](@/write/publish.md#what-the-label-says).
 - **Search** looks through all the text of an item.

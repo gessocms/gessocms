@@ -14,7 +14,7 @@ import { fieldProblem, useFieldErrors } from '../ui/fieldErrors';
 import { useUnsaved } from '../ui/unsaved';
 import { store, stored } from '../collections/remember';
 import './dashboard.css';
-import { LoadError, startAgain } from '../ui/loaded';
+import { LoadError, startAgain, Within } from '../ui/loaded';
 import { t } from '../words';
 import { LANGUAGE } from '../words/speak';
 
@@ -267,8 +267,9 @@ export function Dashboard() {
   // Until then the page that brought this says that Gesso opens.
   const ready = Library && !firstSite;
   if (!(ready && site) && !failed && !firstSite) return null;
+  const broken = <LoadError retry={startAgain}>{t('pages.Dashboard.did_not_open', { name: tabLabel(tab) })}</LoadError>;
   return (
-    <div class={ready ? 'dashboard studio' : 'dashboard'}>
+    <div class={ready ? 'dashboard studio' : 'dashboard'}><Within at={tab} instead={<main class="workspace">{broken}</main>}>
       {ready && site ? (
         <Library key={site.id} select={select} name={name} search={openSearch} site={site} rename={name => setSite({ ...site, name })} useLayout={setLayout} />
       ) : <>
@@ -277,8 +278,7 @@ export function Dashboard() {
           {firstSite && <PageActions dashboard />}
         </header>
         <main>
-          {failed ? <LoadError retry={startAgain}>{t('pages.Dashboard.did_not_open', { name: tabLabel(tab) })}</LoadError>
-            : <FirstSite />}
+          {failed ? broken : <FirstSite />}
         </main>
       </>}
       {searching && Palette && site && <Palette siteId={site.id} close={() => search(false)} typed={() => {
@@ -287,6 +287,6 @@ export function Dashboard() {
         return text;
       }} newPage={() => setLayout('blank')} />}
       {layout && <NewPageDialog dashboard siteId={site?.id} initialLayout={layout} onClose={() => setLayout('')} />}
-    </div>
+    </Within></div>
   );
 }

@@ -1,6 +1,6 @@
 # Railway
 
-**Untested.** Nobody has deployed this yet. See [the table](../README.md).
+Written from the documentation of Railway. See [the table](../README.md).
 
 Railway reads `railway.json` for the build and the health check. Volumes and
 variables have to be set in the project.

@@ -52,7 +52,7 @@ function Form({ path, was, saved }: { path: string; was: string; saved: (address
   return <form class="settings-card" onSubmit={submit}>
     <label>{words.address}
       <Input class="plain" type="url" inputMode="url" autoComplete="off" spellcheck={false} maxLength={500} value={address} disabled={busy}
-        placeholder="https://www.example.com/preview"
+        placeholder="https://example.com/preview"
         onInput={(e) => { tell(''); errors.clear(); setAddress(e.currentTarget.value); }} {...errors.at('address', 'front-hint')} />
       {errors.note('address')}
       <small id="front-hint">{words.hint}</small>
