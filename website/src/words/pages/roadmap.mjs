@@ -2,7 +2,7 @@
 // They say what docs/ROADMAP.md says. Whoever changes one changes the other.
 export default {
   en: {
-    name: 'Roadmap', title: 'What Gesso does, what comes next, what does not. Gesso.',
+    name: 'Roadmap', line: 'What we plan to build', title: 'What Gesso does, what comes next, what does not. Gesso.',
     description: 'What Gesso does today, what we are working on, what is planned, and what you should not wait for. Without dates, because we would only be guessing.',
     headline: 'What comes next, {and what does not}', lead: 'There are no dates here. We would only be guessing.',
     read: 'Read it on GitHub',
@@ -39,7 +39,7 @@ export default {
     write: 'Write on GitHub',
   },
   'pt-BR': {
-    name: 'Próximos passos', title: 'O que o Gesso faz, o que vem e o que não vem. Gesso.',
+    name: 'Próximos passos', line: 'O que vem a seguir', title: 'O que o Gesso faz, o que vem e o que não vem. Gesso.',
     description: 'O que o Gesso faz hoje, no que estamos trabalhando, o que está previsto e pelo que não vale a pena esperar. Sem datas, porque seriam só um palpite.',
     headline: 'O que vem por aí, {e o que não vem}', lead: 'Aqui não há datas. Seriam só um palpite.',
     read: 'Ler no GitHub, em inglês',
@@ -76,7 +76,7 @@ export default {
     write: 'Escrever no GitHub',
   },
   es: {
-    name: 'Próximos pasos', title: 'Lo que hace Gesso, lo que viene y lo que no. Gesso.',
+    name: 'Próximos pasos', line: 'Lo que viene después', title: 'Lo que hace Gesso, lo que viene y lo que no. Gesso.',
     description: 'Lo que Gesso hace hoy, en qué trabajamos, qué está previsto y qué no conviene esperar. Sin fechas, porque solo serían una suposición.',
     headline: 'Lo que viene, {y lo que no}', lead: 'Aquí no hay fechas. Solo serían una suposición.',
     read: 'Leer en GitHub, en inglés',

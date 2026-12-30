@@ -1,7 +1,7 @@
 // The words of /playground, in every language. {Words in braces} stay on one line, and [words in brackets] are a link.
 export default {
   en: {
-    name: 'Playground', title: 'Try Gesso here, without installing it',
+    name: 'Playground', line: 'Change a page here, without an account', title: 'Try Gesso here, without installing it',
     description: 'Change a price in a small flower shop, publish it, and see what visitors saw before and what they see now. It runs in this page and saves nothing.',
     headline: 'Try it {right here.}',
     lead: 'Change a price in this flower shop. Your visitors go on seeing the old one until you publish.',
@@ -46,7 +46,7 @@ export default {
     end: 'Now {your own website}', endLead: 'Start from a finished site, or bring the one you have.', first: 'Make your first site',
   },
   'pt-BR': {
-    name: 'Experimente', title: 'Experimente o Gesso aqui, sem instalar',
+    name: 'Experimente', line: 'Mude uma página aqui, sem conta', title: 'Experimente o Gesso aqui, sem instalar',
     description: 'Mude um preço em uma pequena floricultura, publique e compare o que os visitantes viam com o que veem agora. Funciona nesta página e não salva nada.',
     headline: 'Experimente {aqui mesmo.}',
     lead: 'Mude um preço nesta floricultura. Seus visitantes continuam vendo o antigo até você publicar.',
@@ -91,7 +91,7 @@ export default {
     end: 'Agora, {o seu site}', endLead: 'Comece com um site pronto, ou traga o que você já tem.', first: 'Fazer o primeiro site',
   },
   es: {
-    name: 'Pruébalo', title: 'Prueba Gesso aquí, sin instalarlo',
+    name: 'Pruébalo', line: 'Cambia una página aquí, sin cuenta', title: 'Prueba Gesso aquí, sin instalarlo',
     description: 'Cambia un precio en una pequeña floristería, publícalo y compara lo que veían tus visitantes con lo que ven ahora. Funciona en esta página y no guarda nada.',
     headline: 'Pruébalo {aquí mismo.}',
     lead: 'Cambia un precio en esta floristería. Tus visitantes siguen viendo el antiguo hasta que publiques.',

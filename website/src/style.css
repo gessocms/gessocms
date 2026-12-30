@@ -72,8 +72,17 @@ summary :is(path, circle) { fill: none; stroke: currentColor; stroke-width: 1.6;
 .languages summary:hover, .languages[open] summary { border-color: var(--ink); }
 .languages summary :is(path, circle) { stroke-width: 1.4; }
 :is(.languages, .fold)[open] .down { rotate: 180deg; }
-:is(.languages, .fold) ul { position: absolute; right: 0; top: calc(100% + 8px); z-index: 5; min-width: 100%; max-height: min(24rem, 70vh); margin: 0; padding: 6px; overflow-y: auto; list-style: none; background: var(--bg); border: 1px solid var(--edge); border-radius: 12px; box-shadow: 0 12px 32px #0002; }
-.wide .fold ul { left: -18px; right: auto; min-width: 11rem; }
+:is(.languages ul, .list) { position: absolute; right: 0; top: calc(100% + 8px); z-index: 5; min-width: 100%; max-height: min(24rem, 70vh); margin: 0; padding: 6px; overflow-y: auto; list-style: none; background: var(--bg); border: 1px solid var(--edge); border-radius: 12px; box-shadow: 0 12px 32px #0002; }
+.fold ul { margin: 0; padding: 0; list-style: none; }
+.wide .list { left: -18px; right: auto; min-width: 19rem; max-height: calc(100vh - 100px); }
+.top .wide .fold li a { padding-block: 8px; }
+.top .wide .fold span { font-weight: 550; }
+.fold small { display: block; font-size: 0.875rem; font-weight: 400; line-height: 1.4; color: var(--muted); }
+/* Two lists beside each other: for whom, and from where. */
+.wide .fold.two .list { left: -72px; }
+.wide .fold.two[open] .list { display: grid; grid-template-columns: auto auto; }
+.wide .fold.two .list > div { margin-left: 6px; padding-left: 6px; border-left: 1px solid var(--line); }
+.fold.two p { margin: 0; padding: 9px 12px 5px; font-size: 0.875rem; color: var(--muted); }
 :is(.languages, .top .fold) a { display: flex; align-items: center; min-height: 2.75rem; padding: 0 12px; border-radius: 7px; font-size: 0.9375rem; text-decoration: none; white-space: nowrap; }
 :is(.languages, .top .fold) a:hover { background: var(--raised); text-decoration: none; }
 .top [aria-current] { font-weight: 600; }
@@ -84,8 +93,8 @@ summary :is(path, circle) { fill: none; stroke: currentColor; stroke-width: 1.6;
 .narrow .languages .down { margin-left: auto; }
 .narrow .fold summary { min-height: 3rem; font-size: 1.0625rem; }
 .narrow .fold .down { margin-left: auto; }
-.narrow .fold ul { padding-inline: 6px 0; }
-.narrow :is(.languages, .fold) ul { position: static; max-height: none; padding: 0 0 6px; border: 0; border-radius: 0; box-shadow: none; }
+.narrow .fold .list { padding-inline: 6px 0; }
+.narrow :is(.languages ul, .list) { position: static; max-height: none; padding: 0 0 6px; border: 0; border-radius: 0; box-shadow: none; }
 .narrow nav { position: absolute; right: 0; top: 54px; z-index: 5; display: flex; flex-direction: column; width: 16rem; max-width: calc(100vw - 40px); padding: 8px 18px; background: var(--bg); border: 1px solid var(--edge); border-radius: 12px; box-shadow: 0 12px 32px #0002; }
 .top .narrow nav a { min-height: 3rem; font-size: 1.0625rem; }
 footer { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 32px 28px; padding-block: 40px 56px; margin-top: var(--gap); position: relative; }

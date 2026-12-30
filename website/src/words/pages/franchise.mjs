@@ -1,7 +1,7 @@
 // The words of /franchise, in every language. {Words in braces} stay on one line, and [words in brackets] are a link.
 export default {
   en: {
-    name: 'Franchise', title: 'For franchises and brands with many locations. Gesso.',
+    name: 'Franchise', line: 'One change for every location', title: 'For franchises and brands with many locations. Gesso.',
     description: 'Change something once for all locations, or for all but a few. Head office keeps the brand together, and each location writes what only it knows.',
     headline: 'One change. {Every location.}',
     lead: 'For franchises, chains and brands with branches. Head office keeps the brand together, and each location writes what only it knows.',
@@ -34,7 +34,7 @@ export default {
     allPlans: 'All plans side by side',
   },
   'pt-BR': {
-    name: 'Franquias', title: 'Para franquias e marcas com muitas unidades. Gesso.',
+    name: 'Franquias', line: 'Uma alteração para todas as unidades', title: 'Para franquias e marcas com muitas unidades. Gesso.',
     description: 'Mude algo uma vez para todas as unidades, ou para todas menos algumas. A matriz mantém a marca unida, e cada unidade escreve o que só ela sabe.',
     headline: 'Uma alteração. {Todas as unidades.}',
     lead: 'Para franquias, redes e marcas com filiais. A matriz mantém a marca unida, e cada unidade escreve o que só ela sabe.',
@@ -67,7 +67,7 @@ export default {
     allPlans: 'Todos os planos lado a lado',
   },
   es: {
-    name: 'Franquicias', title: 'Para franquicias y marcas con muchas sedes. Gesso.',
+    name: 'Franquicias', line: 'Un cambio para todas las sedes', title: 'Para franquicias y marcas con muchas sedes. Gesso.',
     description: 'Cambia algo una vez para todas las sedes, o para todas menos algunas. La central mantiene unida la marca, y cada sede escribe lo que solo ella sabe.',
     headline: 'Un cambio. {Todas las sedes.}',
     lead: 'Para franquicias, cadenas y marcas con sucursales. La central mantiene unida la marca, y cada sede escribe lo que solo ella sabe.',

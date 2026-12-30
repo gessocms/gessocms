@@ -2,7 +2,7 @@
 // The numbers of the table are in src/pages/benchmarks.mjs. `work` has the names of its rows, in the same order.
 export default {
   en: {
-    name: 'Benchmarks', title: 'How fast Gesso is, and where others are ahead. Gesso.',
+    name: 'Benchmarks', line: 'How fast it is, and how we measured it', title: 'How fast Gesso is, and where others are ahead. Gesso.',
     description: 'How we measure Gesso, what came out, and where other programs are ahead of it. The scripts are public, so you can repeat everything yourself.',
     headline: 'Do not just take {our word for it}', lead: 'We measure Gesso, publish the scripts, and write down where others are ahead.',
     repeat: 'Repeat it yourself', all: 'All numbers',
@@ -45,7 +45,7 @@ export default {
     write: 'Tell us on GitHub', onward: 'What we work on next',
   },
   'pt-BR': {
-    name: 'Medições', title: 'A velocidade do Gesso, e onde outros estão à frente. Gesso.',
+    name: 'Medições', line: 'A velocidade, e como a medimos', title: 'A velocidade do Gesso, e onde outros estão à frente. Gesso.',
     description: 'Como medimos o Gesso, o que deu, e onde outros programas estão à frente. Os scripts são públicos, e você pode repetir tudo por conta própria.',
     headline: 'Não acredite {só em nós}', lead: 'Medimos o Gesso, publicamos os scripts e escrevemos onde outros estão à frente.',
     repeat: 'Repita você mesmo', all: 'Todos os números, em inglês',
@@ -88,7 +88,7 @@ export default {
     write: 'Escrever no GitHub', onward: 'No que trabalhamos agora',
   },
   es: {
-    name: 'Mediciones', title: 'Lo rápido que es Gesso, y dónde otros van por delante. Gesso.',
+    name: 'Mediciones', line: 'La velocidad, y cómo la medimos', title: 'Lo rápido que es Gesso, y dónde otros van por delante. Gesso.',
     description: 'Cómo medimos Gesso, qué salió, y dónde otros programas van por delante. Los scripts son públicos, y puedes repetirlo todo por tu cuenta.',
     headline: 'No nos creas {sin comprobarlo}', lead: 'Medimos Gesso, publicamos los scripts y escribimos dónde otros van por delante.',
     repeat: 'Repítelo tú', all: 'Todos los números, en inglés',

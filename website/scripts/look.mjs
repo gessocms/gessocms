@@ -332,25 +332,25 @@ try {
       check(await page.locator('.top').evaluate((el) => el.offsetHeight < 90 && document.documentElement.scrollWidth <= innerWidth), `${where}: they do not fit on one line`);
       check(await page.locator('.wide [aria-current=page]').innerText() === t.pricing, `${where}: this page is not marked`);
       for (let i = 0; i < await folds.count(); i++) {
-        const fold = folds.nth(i), list = fold.locator('ul');
+        const fold = folds.nth(i), list = fold.locator('.list');
         check(!(await list.isVisible()), `${where}: a list is open before anybody asks`);
         await fold.locator('summary').click();
         await list.waitFor();
         check(await page.locator('.wide .fold[open]').count() === 1, `${where}: two lists are open`);
         check(await list.evaluate((el) => { const { left, right } = el.getBoundingClientRect(); return left >= 0 && right <= innerWidth; }), `${where}: a list leaves the window`);
         for (const found of await inspect(page, { headings: true })) problems.push(`${where}: ${typeof found === 'string' ? found : JSON.stringify(found)}`);
-        if (shots && colorScheme === 'light') await page.screenshot({ path: `${shots}/top-${width}-${t.lang}-${i}.png`, clip: { x: 0, y: 0, width, height: 420 } });
+        if (shots && colorScheme === 'light') await page.screenshot({ path: `${shots}/top-${width}-${t.lang}-${i}.png`, clip: { x: 0, y: 0, width, height: 560 } });
       }
       await page.keyboard.press('Escape');
-      await folds.last().locator('ul').waitFor({ state: 'hidden' });
+      await folds.last().locator('.list').waitFor({ state: 'hidden' });
       check(await folds.last().locator('summary').evaluate((el) => el === document.activeElement), `${where}: Escape leaves the keyboard nowhere`);
       await page.keyboard.press('Enter');
-      await folds.last().locator('ul').waitFor();
+      await folds.last().locator('.list').waitFor();
       await page.mouse.click(5, 600);
-      check(!(await folds.last().locator('ul').isVisible()), `${where}: a list stays open`);
+      check(!(await folds.last().locator('.list').isVisible()), `${where}: a list stays open`);
       await folds.first().locator('summary').click();
       await folds.first().getByRole('link').last().click();
-      await page.waitForURL(`${base}${t.path}showcase`);
+      await page.waitForURL(`${base}${t.path}benchmarks`);
     });
   }
   // The choice of a language: on a desk beside the links, on a phone in the menu. The page that opens says which language it is in.

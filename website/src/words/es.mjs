@@ -7,7 +7,9 @@ export default {
   skip: 'Ir al contenido', start: 'Gesso, página de inicio', main: 'Principal', menu: 'Menú', more: 'Más', languages: 'Idiomas',
   whatItDoes: 'Qué hace', examples: 'Ejemplos', docs: 'Documentación', security: 'Seguridad', license: 'Licencia',
   install: 'Instalar', get: 'Obtener Gesso',
-  tryHere: 'Pruébalo aquí', product: 'Producto', forWhom: 'Para quién', compare: 'Comparaciones', project: 'Proyecto',
+  tryHere: 'Pruébalo aquí', product: 'Producto', solutions: 'Soluciones', switching: 'Cambiar a Gesso', resources: 'Recursos', versus: (name) => `Gesso y ${name}`,
+  developers: ['Desarrolladores', 'APIs, webhooks, tipos de contenido y Astro'],
+  lines: { what: 'Edita la propia página, con IA si quieres', examples: 'Seis sitios terminados para recorrer', github: 'El código fuente, y el lugar para preguntas' },
 
   headline: '{Nació rápido.} {Listo para crecer.}',
   lead: 'GessoCMS es un CMS de código abierto, hecho en Rust, que crea, gestiona y sirve sitios web. Funciones de gran empresa con una velocidad asombrosa.',

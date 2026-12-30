@@ -1,7 +1,7 @@
 // The words of /enterprise, in every language. {Words in braces} stay on one line, and [words in brackets] are a link.
 export default {
   en: {
-    name: 'Enterprise', title: 'For companies with rules of their own. Gesso.',
+    name: 'Enterprise', line: 'Company sign-in, approval, your own server', title: 'For companies with rules of their own. Gesso.',
     description: 'Sign-in with your company accounts, approval by a second person, a log of who did what, and a server of your own. With help from the people who build Gesso.',
     headline: 'Your company decides {what goes online.}',
     lead: 'For companies that have rules: who gets in, who may put something online, and where the program runs. It does not matter whether you have one website or many.',
@@ -50,7 +50,7 @@ export default {
     allPlans: 'All plans side by side',
   },
   'pt-BR': {
-    name: 'Empresas', title: 'Para empresas com regras próprias. Gesso.',
+    name: 'Empresas', line: 'Contas da empresa, aprovação, servidor próprio', title: 'Para empresas com regras próprias. Gesso.',
     description: 'Entrada com as contas da empresa, aprovação por uma segunda pessoa, um registro de quem fez o quê, e um servidor só seu. Com a ajuda de quem constrói o Gesso.',
     headline: 'Sua empresa decide {o que entra no ar.}',
     lead: 'Para empresas que têm regras: quem entra, quem pode colocar algo no ar, e onde o programa roda. Tanto faz se você tem um site ou muitos.',
@@ -99,7 +99,7 @@ export default {
     allPlans: 'Todos os planos lado a lado',
   },
   es: {
-    name: 'Empresas', title: 'Para empresas con reglas propias. Gesso.',
+    name: 'Empresas', line: 'Cuentas de empresa, aprobación, servidor propio', title: 'Para empresas con reglas propias. Gesso.',
     description: 'Entrada con las cuentas de la empresa, aprobación por una segunda persona, un registro de quién hizo qué, y un servidor solo tuyo. Con ayuda de quienes construyen Gesso.',
     headline: 'Tu empresa decide {qué se publica.}',
     lead: 'Para empresas que tienen reglas: quién entra, quién puede publicar algo, y dónde funciona el programa. Da igual si tienes un sitio o muchos.',

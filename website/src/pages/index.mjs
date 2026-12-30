@@ -14,5 +14,7 @@ import pricing from './pricing.mjs';
 import roadmap from './roadmap.mjs';
 import security from './security.mjs';
 import showcase from './showcase.mjs';
+import smallBusiness from './small-business.mjs';
+import teams from './teams.mjs';
 
-export const PAGES = [playground, migrate, pricing, agencies, franchise, enterprise, showcase, compareWordpress, compareWebflow, comparePayload, compareDirectus, benchmarks, security, roadmap, changelog];
+export const PAGES = [playground, migrate, pricing, smallBusiness, teams, agencies, franchise, enterprise, showcase, compareWordpress, compareWebflow, comparePayload, compareDirectus, benchmarks, security, roadmap, changelog];
