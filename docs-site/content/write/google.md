@@ -31,7 +31,7 @@ group = "Publishing"
 
 ## Check all pages
 
-**Statistics → Google** checks titles and slugs, including drafts. Open a page for a five-point checklist (title length, uniqueness, URL, main heading, image descriptions). **Recheck page** after you save. Decorative pictures can do without a description.
+**Statistics → Google** checks titles and slugs, including drafts, and lists the pages with something to mend. On a site with more than 200 pages, type part of a title or an address under **Inspect page** to find any other. Open a page for a five-point checklist (title length, uniqueness, URL, main heading, image descriptions). **Recheck page** after you save. Decorative pictures can do without a description.
 
 ## If it went wrong
 

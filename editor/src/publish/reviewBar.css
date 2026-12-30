@@ -25,7 +25,7 @@ html:has(.item-screen > .review-bar) { scroll-padding-bottom: calc(var(--review-
 .review-bar.review-bar .review-bar-hint { color: var(--muted); font-size: var(--text-ui); }
 .review-bar-act { display: flex; align-items: start; margin-top: 4px; gap: var(--space-3); }
 .review-bar-act label { flex: 1; min-width: 0; }
-.review-bar textarea { display: block; width: 100%; min-height: 40px; max-height: 30dvh; padding: 8px 12px; box-sizing: border-box; field-sizing: content; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-control); font: inherit; resize: none; }
+.review-bar textarea { display: block; width: 100%; min-height: 40px; max-height: 30dvh; padding: 8px 12px; box-sizing: border-box; field-sizing: content; color: inherit; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-control); font: inherit; resize: none; }
 .review-bar-buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 /* The page and the item make room. */
 div.shell:has(.review-bar) { height: calc(100dvh - var(--review-bar, 0px)); }

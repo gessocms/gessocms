@@ -39,7 +39,7 @@ function settle(html, id, name, styles, single) {
     return path.startsWith('/') && !path.startsWith('//') ? own(path) + end : address;
   };
   const out = html
-    // For search engines, which are asked to leave these sites out.
+    // They name the address of the server here.
     .replace(/<script type="application\/ld\+json">[^]*?<\/script>|<link rel="(?:canonical|alternate)"[^>]*>/g, '')
     .replace(/(<[^>]*)\sstyle="([^"]*)"/g, (all, before, text) => {
       if (!single.includes(text)) single.push(text);

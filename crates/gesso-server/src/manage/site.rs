@@ -125,19 +125,16 @@ fn redirect_of(one: &Redirect) -> Value {
 
 pub(super) async fn redirects(ctx: Ctx) -> Res<Answer> {
     let limit = ctx.limit()?;
-    let all = redirects::list_for_site(&ctx.state.pool, ctx.site()).await?;
-    let total = all.len();
-    let after = ctx.asks("cursor");
-    let rest = all
-        .into_iter()
-        .filter(|one| after.is_none_or(|after| one.id.as_str() > after));
-    let mut rest: Vec<Redirect> = rest.collect();
-    rest.sort_by(|a, b| a.id.cmp(&b.id));
+    let after = ctx.asks("cursor").unwrap_or_default();
+    // One more shows whether there are others after these.
+    let mut tx = ctx.state.pool.begin().await.map_err(DbError::from)?;
+    let part = redirects::part_of_site_in(&mut tx, ctx.site(), after, limit + 1);
+    let (mut rest, total) = part.await?;
     let more = rest.len() as i64 > limit;
     rest.truncate(limit as usize);
     let next = rest.last().filter(|_| more).map(|one| one.id.clone());
     let data = rest.iter().map(redirect_of).collect();
-    Ok(Answer::part(data, limit, next, i64::try_from(total).ok()))
+    Ok(Answer::part(data, limit, next, Some(total)))
 }
 
 pub(super) async fn add_redirect(ctx: Ctx) -> Res<Answer> {

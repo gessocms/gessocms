@@ -55,6 +55,10 @@ struct Work {
     /// When it was edited last, or when it goes live.
     at: i64,
     standing: Standing,
+    /// What its language is called, on a site with several: two pages can have
+    /// the same title.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    language: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -186,6 +190,11 @@ async fn home(
             out.next.push(work(row.about, row.at, standing));
         }
     }
+    let ids = out.drafts.iter().chain(&out.next).map(|work| &*work.id);
+    let languages = translations::names_of(&mut conn, &site, ids).await?;
+    for work in out.drafts.iter_mut().chain(&mut out.next) {
+        work.language = languages.get(&work.id).cloned();
+    }
     if !reach.is_limited() {
         let ahead = (gesso_db::now_ms(), i64::MAX);
         out.many = crate::locations::planned_in(&mut conn, &site, ahead).await?;
@@ -206,6 +215,7 @@ fn work(about: Entered, at: i64, standing: Standing) -> Work {
         title: about.title,
         at,
         standing,
+        language: None,
     }
 }
 
@@ -242,6 +252,16 @@ pub(crate) struct Waiting {
     /// last one. Of a suggestion, how many changes wait in it.
     #[sqlx(default)]
     pub count: i64,
+    /// What the language of the page or the item is called, on a site with several.
+    #[sqlx(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+}
+
+impl Waiting {
+    fn about(&self) -> Option<&str> {
+        self.page_id.as_deref().or(self.item_id.as_deref())
+    }
 }
 
 #[derive(Serialize)]
@@ -606,6 +626,11 @@ async fn desk(
     let mut waiting = waiting(&mut tx, &site, &user).await?;
     waiting.extend(crate::locations::questions_in(&mut tx, &site, &user).await?);
     let (more, seen) = from_outside(&mut tx, &site, &user, &mut waiting).await?;
+    let ids = waiting.iter().filter_map(Waiting::about);
+    let languages = translations::names_of(&mut tx, &site, ids).await?;
+    for row in &mut waiting {
+        row.language = row.about().and_then(|id| languages.get(id).cloned());
+    }
     let comments = match user.can(Permission::Comment) {
         true => open_comments(&mut tx, &site, &user.0.reach()).await?,
         false => 0,

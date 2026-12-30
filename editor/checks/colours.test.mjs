@@ -56,6 +56,8 @@ describe('the colours of the editor', () => {
     ];
     for (const [text, under] of pairs) expect(contrast(of(text), of(under)), `${text} on ${under}`).toBeGreaterThanOrEqual(4.5);
     expect(contrast(of('focus'), of('surface'))).toBeGreaterThanOrEqual(3);
+    // Where a field begins and ends.
+    for (const under of ['surface', 'bg']) expect(contrast(of('line-strong'), of(under)), `edge on ${under}`).toBeGreaterThanOrEqual(3);
   });
 
   it('can be read in both looks wherever one rule names the words and what is behind them', () => {

@@ -1,4 +1,4 @@
-import type { ComponentChildren } from 'preact';
+import { Component, type ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { messageOf } from '../api/message';
 import { Button } from './controls';
@@ -51,6 +51,21 @@ export function LoadError({ children, retry }: { children: string; retry: () => 
 
 /** A part of the editor did not come. Only a fresh page asks for it again. */
 export const startAgain = () => location.reload();
+
+/** What breaks while it is drawn stays inside, and `instead` stands there until `at` is another one. */
+export class Within extends Component<{ at: string; instead: ComponentChildren; children: ComponentChildren }> {
+  broken?: string;
+  componentDidCatch(cause: unknown) {
+    console.error(cause);
+    this.broken = this.props.at;
+    this.setState({});
+  }
+  render() {
+    // Whoever comes back later gets another try.
+    if (this.broken !== this.props.at) this.broken = undefined;
+    return this.broken === undefined ? this.props.children : this.props.instead;
+  }
+}
 
 /** A screen of its own file, fetched the first time it is needed. */
 export function useScreen<T>(load: () => Promise<T>): { screen?: T; failed: boolean } {

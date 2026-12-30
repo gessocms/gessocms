@@ -8,6 +8,7 @@ use crate::content::live::Actor;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, ClientIp};
 use crate::policy::Bypass;
+use crate::publish::sections::{asks_for_mail, mail_in};
 use crate::publish::whole::{self, Trade};
 use crate::reviews::{AtOnce, By, Face, On};
 use crate::samples::{self, Left};
@@ -53,6 +54,9 @@ struct Ready {
     held: bool,
     /// Ids of the pages in this list that its links and buttons lead to.
     leads: Vec<String>,
+    /// What its language is called, on a site with several.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    language: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -73,6 +77,8 @@ struct Start {
     facts: Vec<Sample>,
     /// What was put in for a fact, as long as it can be changed here.
     own: Vec<Put>,
+    /// What the example has not got, and somebody can add.
+    asks: Vec<Sample>,
     /// A page has a place for a map of the address.
     map: bool,
     /// The map is shown there.
@@ -233,13 +239,17 @@ async fn read(conn: &mut SqliteConnection, site: &str, me: &str) -> Res<Start> {
             left,
             held,
             leads: Vec::new(),
+            language: None,
         });
     }
+    let ids = pages.iter().map(|page| &*page.id);
+    let languages = gesso_db::translations::names_of(conn, site, ids).await?;
     let by_slug: HashMap<String, String> = pages
         .iter()
         .map(|page| (page.slug.clone(), page.id.clone()))
         .collect();
     for page in &mut pages {
+        page.language = languages.get(&page.id).cloned();
         let links = hrefs.remove(&page.id).unwrap_or_default();
         let slugs = links.iter().filter_map(|href| appearance::page_slug(href));
         let ids: BTreeSet<_> = slugs.filter_map(|slug| by_slug.get(slug)).collect();
@@ -273,6 +283,7 @@ async fn read(conn: &mut SqliteConnection, site: &str, me: &str) -> Res<Start> {
         in_english: lang.is_none(),
         online: begun && !crate::home::home_waits_in(conn, site).await?,
         begun,
+        asks: asks(lang, &own, &facts),
         facts,
         own,
         map,
@@ -391,7 +402,9 @@ pub(crate) async fn known(
         .bind(stored)
         .fetch_one(&mut *conn)
         .await?;
-        if on_a_page || frame.contains(stored) {
+        // No page has asked for it yet, or somebody has written another one since.
+        let unsaid = asks_for_mail(&sample.text) && !writes_mail(conn, site, &frame).await?;
+        if on_a_page || frame.contains(stored) || unsaid {
             of.push(now);
         }
     }
@@ -402,6 +415,24 @@ pub(crate) async fn known(
         (!said.is_empty()).then(|| (what, said.join("; ")))
     };
     Ok(known.into_iter().filter_map(line).collect())
+}
+
+/// Whether the site has a link that writes a mail, on a page or around all of them.
+async fn writes_mail(
+    conn: &mut SqliteConnection,
+    site: &str,
+    frame: &str,
+) -> Result<bool, DbError> {
+    const LINK: &str = "mailto:";
+    let on_a_page: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM pages WHERE site_id = ?1 AND deleted_at IS NULL
+           AND (instr(tree_json, ?2) > 0 OR instr(seo_json, ?2) > 0))",
+    )
+    .bind(site)
+    .bind(LINK)
+    .fetch_one(conn)
+    .await?;
+    Ok(on_a_page || frame.contains(LINK))
 }
 
 /// How many changes of the details are looked through for the one that visitors
@@ -509,6 +540,8 @@ async fn look(
 struct Details {
     own: Vec<Put>,
     facts: Vec<Sample>,
+    /// What the example has not got, and somebody can add.
+    asks: Vec<Sample>,
 }
 
 /// Pages that are searched for made-up details, once a site is online.
@@ -535,9 +568,28 @@ async fn details(
             }
         }
     }
+    let settings = sites::get_in(&mut tx, &site)
+        .await?
+        .map(|site| site.settings);
+    let lang = settings.and_then(|settings| crate::templates::spoken(&settings));
     tx.commit().await.map_err(DbError::from)?;
     let facts = one_answer(left.iter());
-    Ok(Json(Details { own, facts }))
+    let asks = asks(lang, &own, &facts);
+    Ok(Json(Details { own, facts, asks }))
+}
+
+/// Most starters have a number and no mail address, and a section can ask for one:
+/// whoever has details has a field for it. It stands for the words of the section.
+fn asks(lang: Option<&str>, own: &[Put], facts: &[Sample]) -> Vec<Sample> {
+    let mut known = own.iter().map(|put| &put.sample).chain(facts).peekable();
+    if known.peek().is_none() || known.any(|sample| sample.what == Fact::Mail) {
+        return Vec::new();
+    }
+    let text = mail_in(lang).to_owned();
+    vec![Sample {
+        text,
+        what: Fact::Mail,
+    }]
 }
 
 /// What has one right answer, each once.
@@ -596,7 +648,9 @@ fn checked(facts: Vec<Own>, own: &[Put]) -> Res<Vec<Put>> {
             what: fact.what,
         };
         let is_sample = known.contains(&sample)
-            || sample.what == Fact::Mail && samples::addresses(&sample.text).eq([&*sample.text]);
+            || sample.what == Fact::Mail
+                && (asks_for_mail(&sample.text)
+                    || samples::addresses(&sample.text).eq([&*sample.text]));
         if !sample.what.is_one() || !is_sample {
             return Err(refuse("That is no example of a starter."));
         }
@@ -703,7 +757,9 @@ impl Change {
     /// Change only what is new, in a document that somebody has edited since.
     fn put_new(&self, doc: &mut Doc) -> usize {
         let new = self.new.iter();
-        let telling = new.filter(|(old, _)| old.text.chars().count() >= TELLING);
+        // An address stays where somebody has edited the page around it.
+        let telling =
+            new.filter(|(old, now)| old.text.chars().count() >= TELLING && !asks_for_mail(now));
         let mut count = telling.map(|(old, now)| put(doc, old, now, false)).sum();
         let Doc::Page(page) = doc else { return count };
         for put in self.own.iter().filter(|p| p.sample.what == Fact::Address) {
@@ -817,7 +873,15 @@ async fn fill_in(
                 }
             }
         }
-        match known.is_some() && back.is_none() {
+        let edited = known.is_some() && back.is_none();
+        // A page that was made since has one's own details from the start, and no
+        // example to go back to.
+        let late = known.is_none() && {
+            let text = was.to_string();
+            let mut own = places.own.iter().map(|put| &*put.now);
+            own.any(|own| own.chars().count() >= TELLING && text.contains(own))
+        };
+        match edited || late {
             true => change.put_new(&mut doc),
             false => change.put_all(&mut doc),
         };
@@ -839,7 +903,7 @@ async fn fill_in(
         let right = Right::Allowed(Because::NoLook);
         let doc = doc.update_in(tx, &author, right).await?;
         let at = stored_at(&doc);
-        if let Some(version) = version {
+        if let Some(version) = version.filter(|_| !late) {
             places.docs.push(Place {
                 at,
                 version,
@@ -869,7 +933,7 @@ async fn fill_in(
         match known.is_some() && back.is_none() {
             true => {
                 for (old, now) in &change.new {
-                    if old.text.chars().count() >= TELLING {
+                    if old.text.chars().count() >= TELLING && !asks_for_mail(now) {
                         samples::put_text(text, old, now);
                     }
                 }
@@ -897,7 +961,9 @@ async fn fill_in(
     places.own = change.own;
     places.map = change.map;
     // Hours like those of the example change no page, and are one's own from now on.
-    let same = places.own.iter().any(|put| put.now == put.sample.text);
+    // So is a mail address that no page asks for yet.
+    let same = (places.own.iter())
+        .any(|put| put.now == put.sample.text || asks_for_mail(&put.sample.text));
     if news && (id.is_some() || changed > 0 || same) {
         store(tx, writer, site, id.as_deref(), &places).await?;
     }

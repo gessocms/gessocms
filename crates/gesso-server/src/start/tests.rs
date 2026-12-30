@@ -232,6 +232,86 @@ async fn hours_like_those_of_the_example_are_ones_own_once_somebody_says_so() {
     assert!(!online().await.contains("\"opens\""));
 }
 
+/// Most starters have a number and no mail address. A page asks for one only
+/// while nobody can call, and one that is given goes where a page asks for it.
+#[tokio::test]
+async fn a_mail_address_has_a_field_and_no_page_asks_for_it_beside_a_number() {
+    let (_app, owner, start) = made_from("local-business").await;
+    let site = start.split('/').nth(2).unwrap();
+    let path = format!("{start}/facts");
+    let details = async || owner.get(&path).await.expect(200).json();
+    let asked = json!([{ "what": "mail", "text": "Your mail address" }]);
+    assert_eq!(details().await["asks"], asked);
+    let made = async |title: &str| {
+        let page = json!({ "site_id": site, "title": title, "layout": "about" });
+        let page = owner.post("/pages", page).await.expect(201).json();
+        format!("/pages/{}", page["id"].as_str().unwrap())
+    };
+    let says = async |page: &str| owner.get(page).await.expect(200).json()["root"].to_string();
+    let say = async |facts: Value| owner.post(&path, facts).await.expect(200).json();
+    let first = made("First").await;
+    assert!(says(&first).await.contains("Your mail address"));
+
+    say(put("phone", "0555 0100", "0912 345")).await;
+    let second = made("Second").await;
+    let words = says(&second).await;
+    assert!(
+        words.contains("tel:0912345") && !words.contains("mail"),
+        "{words}"
+    );
+
+    let was = "Your mail address";
+    let now = say(put("mail", was, "rosa@flowers.test")).await;
+    assert_eq!(now["asks"], json!([]), "{now}");
+    assert_eq!(details().await["asks"], json!([]));
+    let link = "mailto:rosa@flowers.test";
+    let words = says(&first).await;
+    assert!(words.contains(link) && !words.contains(was), "{words}");
+    assert_eq!(says(&second).await.matches("rosa@").count(), 0);
+    let third = made("Third").await;
+    assert!(says(&third).await.contains(link));
+
+    for own in ["lily@flowers.test", "hello@flowers.test"] {
+        say(put("mail", was, own)).await;
+        for page in [&first, &third] {
+            let words = says(page).await;
+            assert!(words.contains(&format!("mailto:{own}")), "{words}");
+            assert_eq!(words.matches("@flowers").count(), 2, "{words}");
+        }
+    }
+    // Taken back, it is not made up again on a page that has had it from the start.
+    let now = say(put("mail", was, "")).await;
+    assert_eq!(now["asks"], asked);
+    assert!(says(&first).await.contains(was));
+    assert!(says(&third).await.contains("mailto:hello@flowers.test"));
+}
+
+/// Without a page that asks for it, a section that comes later has it.
+#[tokio::test]
+async fn a_mail_address_that_no_page_says_yet_is_known_until_another_one_is_written() {
+    let (_app, owner, start) = made_from("local-business").await;
+    let site = start.trim_end_matches("/start");
+    let facts = put("mail", "Your mail address", "rosa@flowers.test");
+    let path = format!("{start}/facts");
+    owner.post(&path, facts).await.expect(200);
+    let known = async || {
+        let own = owner
+            .get(&format!("{site}/sections"))
+            .await
+            .expect(200)
+            .json();
+        own["texts"]["call"]["mail"].clone()
+    };
+    assert_eq!(known().await, "rosa@flowers.test");
+    let look_at = format!("{site}/appearance");
+    let mut look = owner.get(&look_at).await.expect(200).json();
+    look.as_object_mut().unwrap().remove("offline");
+    let button = json!({ "label": "Write", "href": "mailto:new@flowers.test" });
+    look["header"]["button"] = button;
+    owner.put(&look_at, look).await.expect(200);
+    assert_eq!(known().await, Value::Null);
+}
+
 /// What the check before publishing calls made up is what this list says.
 #[tokio::test]
 async fn every_starter_says_what_is_made_up_on_its_pages() {

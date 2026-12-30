@@ -4,7 +4,6 @@
   "repo": "https://github.com/gessocms/gessocms",
   "demo": null,
   "install": "https://gessocms.com/install.sh",
-  "suggestions": true,
-  "appsTried": false,
-  "movesTried": false
+  "sales": "sales@gessocms.com",
+  "suggestions": true
 }

@@ -121,7 +121,7 @@ export function pasteAndAddEverything(browser: Browser, bin: string, starter = '
     const writer = await join(browser, site, 'contributor', 'Cora Writer');
     const refused: string[] = [];
     const done = { pasted: 0, declined: 0, blocks: 0, sections: 0 };
-    type Host = { __gesso: { act(act: object): void; flushPersist(): Promise<unknown>; store: { getState(): { page: { root: Block } }; undo(): void; select(id: string): void } } };
+    type Host = { __gesso: { act(act: object): Promise<void>; flushPersist(): Promise<unknown>; store: { getState(): { page: { root: Block } }; undo(): void; select(id: string): void } } };
     const root = () => writer.evaluate(() => JSON.stringify((globalThis as unknown as Host).__gesso.store.getState().page.root));
     const below = (block: Block): Block[] => block.children.flatMap((child) => [child, ...below(child)]);
     /** Save, say what was refused and go back. */
@@ -149,7 +149,6 @@ export function pasteAndAddEverything(browser: Browser, bin: string, starter = '
           for (const id of near) {
             const was = await root();
             await writer.evaluate(([html, id]) => (globalThis as unknown as Host).__gesso.act({ what: 'paste', html, id }), [html, id] as const);
-            await writer.waitForTimeout(done.pasted + done.declined ? 0 : 1000);
             if ((await root()) === was) done.declined++;
             else done.pasted++, await settle(`${slug}: ${block.kind} pasted at ${id}`);
           }

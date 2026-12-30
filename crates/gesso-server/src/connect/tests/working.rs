@@ -2,6 +2,7 @@
 //! is tested in `suggest::tests`.
 
 use super::*;
+use crate::suggest::refusal::Problem;
 
 /// A site with the pages of a starter, and an app of its owner.
 pub(super) struct Desk {
@@ -225,4 +226,63 @@ async fn a_draft_that_somebody_wrote_in_is_named_when_a_change_is_taken_back() {
         back.contains("The draft /jobs stays, because Ben has written in it."),
         "{back}"
     );
+}
+
+/// What is too long is refused before the call takes its turn at the database.
+#[tokio::test]
+async fn a_text_that_is_too_long_holds_nobody_up() {
+    let desk = Desk::new("blog").await;
+    let post = "posts/the-list-on-the-fridge";
+    let set = |at: &str, value: String| json!([{ "at": at, "do": "set", "value": value }]);
+    // Not one of the connections, so its turn never comes.
+    let caller = super::super::tools::Caller {
+        connection: "ended".into(),
+        app: "Claude".into(),
+        site: desk.site.clone(),
+        level: Level::Suggest,
+        user: crate::suggest::tests::as_user(
+            &desk.owner.id,
+            "Ana",
+            gesso_core::roles::Role::Owner,
+            true,
+        ),
+        ip: None,
+        limits: connections::Limits::default(),
+        last_used_at: None,
+    };
+    let block = json!([{ "kind": "text", "text": "word ".repeat(9_000) }]);
+    let long = "word ".repeat(120_000);
+    let new = |kind: &str| json!({ "kind": kind, "title": "Long" });
+    let mut page = new("page");
+    page["blocks"] = block.clone();
+    let mut entry = new("posts");
+    entry["fields"] = json!({ "body": long });
+    let body = format!("{post}#body");
+    let insert = json!([{ "at": "/", "do": "insert", "blocks": block }]);
+    for (tool, ask, says) in [
+        ("create_content", page, "32,000"),
+        ("create_content", entry, "512 KB"),
+        (
+            "edit_content",
+            json!({ "edits": insert, "note": "n" }),
+            "32,000",
+        ),
+        (
+            "edit_content",
+            json!({ "edits": set(&body, long.clone()), "note": "n" }),
+            "512 KB",
+        ),
+    ] {
+        let tool = TOOLS.iter().find(|one| one.name == tool).unwrap();
+        let ask = ask.as_object().unwrap().clone();
+        let done = super::super::tools::run(tool, &desk.app.state, &caller, ask).await;
+        let Err(Problem::Refused(refusal)) = done else {
+            panic!("{} began", tool.name);
+        };
+        let refusal = refusal.text();
+        assert!(refusal.contains(says), "{}: {refusal}", tool.name);
+    }
+    // An entry holds more than a block does.
+    let fits = json!({ "edits": set(&body, "word ".repeat(9_000)), "note": "Long" });
+    desk.call("edit_content", fits).await;
 }
