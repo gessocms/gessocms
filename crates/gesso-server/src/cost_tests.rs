@@ -342,6 +342,19 @@ async fn lists_on_a_canvas_do_not_go_through_all_items_twice() {
         .fetch_one(&app.pool)
         .await
         .unwrap();
+    // All of them point at the item that the layout is shown for.
+    let to = json!({ "collection": "posts" });
+    let about = json!({ "name": "About", "key": "about", "type": "ref", "options": to });
+    let path = format!("/collections/{posts}/fields");
+    owner.post(&path, about).await.expect(201);
+    sqlx::query(
+        "UPDATE items SET data_json = json_set(data_json, '$.about', ?1),
+             published_data_json = json_set(published_data_json, '$.about', ?1)",
+    )
+    .bind(&item)
+    .execute(&app.pool)
+    .await
+    .unwrap();
     let path = format!("/collections/{posts}/templates");
     let layout = owner.post(&path, json!({})).await.expect(201).json();
     let path = format!("/pages/{}/bound", layout["id"].as_str().unwrap());
@@ -363,6 +376,7 @@ async fn lists_on_a_canvas_do_not_go_through_all_items_twice() {
     let none =
         |n: usize| json!({ "field": "$title", "op": "contains", "value": format!("none {n}") });
     let other = json!({ "field": "$slug", "op": "ne", "value": "$current" });
+    let points = json!({ "field": "about", "op": "eq", "value": "$current" });
     let filtered = |n| json!({ "limit": 3, "filter": [none(n)] });
     let mut slow = Vec::new();
     for (what, lists) in [
@@ -379,6 +393,18 @@ async fn lists_on_a_canvas_do_not_go_through_all_items_twice() {
         (
             "next to the item by title, with a filter",
             vec![json!({ "near": true, "limit": 3, "sort": title, "filter": [none(1)] })],
+        ),
+        (
+            "ten of what points at the item, by title",
+            (0..10)
+                .map(|n| json!({ "limit": 3, "offset": n, "sort": title, "filter": [points] }))
+                .collect(),
+        ),
+        (
+            "ten of what points at the item, with a filter",
+            (0..10)
+                .map(|n| json!({ "limit": 3, "filter": [points, none(n)] }))
+                .collect(),
         ),
         (
             "three with a filter",

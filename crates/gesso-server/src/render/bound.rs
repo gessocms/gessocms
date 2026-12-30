@@ -13,7 +13,7 @@ use crate::http::wire::{Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, Turn};
 use crate::publish::draft::broken;
 use crate::publish::media::MediaFiles;
-use crate::publish::stock::{pointing, Desk, Library, Stock};
+use crate::publish::stock::{linked, pointing, Desk, Library, Stock};
 use axum::extract::{Path, Query, State};
 use axum::routing::get;
 use axum::{Json, Router};
@@ -24,7 +24,7 @@ use gesso_core::content::{
 };
 use gesso_core::reach::Reach;
 use gesso_core::zone::Zone;
-use gesso_db::glance::{self, Stretch, Version, Which};
+use gesso_db::glance::{self, Linked, Stretch, Version, Which};
 use gesso_db::published::{self, PublishedItem};
 use gesso_db::translations::{self, Twins};
 use gesso_db::{bindings, items, parts, DbError};
@@ -342,6 +342,8 @@ enum Looks {
     Never,
     /// Once, unless a filter finds enough before.
     Perhaps,
+    /// Only at those that point at the item around the list.
+    Pointing,
     Once,
     Twice,
 }
@@ -360,19 +362,55 @@ impl Looks {
             [key] => key.field == "$published_at",
             _ => false,
         };
-        let points = question.current.is_some() && pointing(&list.filter).is_some();
+        let current = question.current.as_deref();
+        let points = current.is_some() && pointing(&list.filter).is_some();
+        // An index has those too, where nothing else decides.
+        let linked = question.folder.is_none() && linked(shape, list, current).is_some();
         let filters = !list.filter.is_empty() && !points;
         match (list.near, by_date) {
             (true, false) if filters => Self::Twice,
             (true, true) if !filters => Self::Never,
             (true, _) => Self::Once,
-            (false, _) if points => Self::Never,
+            (false, true) if linked => Self::Never,
+            (false, _) if points => Self::Pointing,
             (false, false) => Self::Once,
             (false, true) if !filters => Self::Never,
             (false, true) if read.enough().is_some() => Self::Perhaps,
             (false, true) => Self::Once,
         }
     }
+}
+
+/// How many of the `all` items of a collection a list looks at for sure, when
+/// it is answered by itself.
+async fn load_of(
+    (stock, library): (&Stock, &Library),
+    shape: &Shape,
+    question: &Question,
+    tongue: Option<&Tongue>,
+    all: usize,
+) -> Result<usize, DbError> {
+    match Looks::of(shape, question) {
+        Looks::Never | Looks::Perhaps => return Ok(0),
+        Looks::Pointing => {}
+        Looks::Once => return Ok(all),
+        Looks::Twice => return Ok(2 * all),
+    }
+    let to = question.current.as_deref().unwrap_or_default();
+    let key = pointing(&question.read.list.filter).unwrap_or_default();
+    // SQLite looks for the id in the short values of all, which is quicker.
+    let mut load = all / 8;
+    // In another language they can name it as it is called there.
+    let here = tongue.and_then(|tongue| tongue.twin(to)).unwrap_or(to);
+    let twins = tongue.iter().flat_map(|tongue| tongue.twins.iter());
+    let twins = twins.filter(|(_, same)| *same == here).map(|(id, _)| &**id);
+    for to in twins.chain([here]) {
+        let linked = Linked { key, to };
+        load += stock
+            .live(library, &shape.collection.id, Some(linked))
+            .await?;
+    }
+    Ok(load)
 }
 
 /// While other lists may need all items as well, they look at this part of them
@@ -610,12 +648,15 @@ impl<'s> Shelf<'s> {
                     continue;
                 };
                 // What several lists would go through is read once.
-                let more =
-                    |next: &Question| next.read.collection == *slug && looks(next) > Looks::Never;
-                let shared = open.as_slice().iter().any(more);
+                let own =
+                    |next: &&Question| next.read.collection == *slug && looks(next) > Looks::Never;
+                let rest: Vec<&Question> = open.as_slice().iter().filter(own).collect();
                 let (mut none, mut all) = (0, usize::MAX);
                 let most = match looks(&question) {
-                    Looks::Perhaps if shared => match left.entry(slug.clone()) {
+                    Looks::Never => &mut all,
+                    Looks::Twice => &mut none,
+                    _ if rest.is_empty() => &mut all,
+                    Looks::Perhaps => match left.entry(slug.clone()) {
                         Entry::Occupied(left) => left.into_mut(),
                         Entry::Vacant(left) => {
                             let id = &place.0.collection.id;
@@ -623,9 +664,22 @@ impl<'s> Shelf<'s> {
                             left.insert(count? / PART + 1)
                         }
                     },
-                    Looks::Once if shared => &mut none,
-                    Looks::Twice => &mut none,
-                    _ => &mut all,
+                    Looks::Pointing | Looks::Once => {
+                        let stock = (&self.stock, library);
+                        let count = self
+                            .stock
+                            .live(library, &place.0.collection.id, None)
+                            .await?;
+                        let mut load = 0;
+                        for next in rest.into_iter().chain([&question]) {
+                            load += load_of(stock, place.0, next, tongue, count).await?;
+                        }
+                        // A look at short values is less work than reading all.
+                        match load > count + count / 4 {
+                            true => &mut none,
+                            false => &mut all,
+                        }
+                    }
                 };
                 let around = match list.near && list.filter.is_empty() {
                     true => live.as_ref().map(|(slug, item)| (*slug, item)),

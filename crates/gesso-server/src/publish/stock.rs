@@ -410,7 +410,7 @@ impl Stock {
 
 /// When a list has what points at the item `current` with one field, and nothing
 /// else decides about it.
-pub(super) fn linked<'a>(
+pub(crate) fn linked<'a>(
     shape: &'a Shape,
     list: &'a ListConfig,
     current: Option<&'a str>,
