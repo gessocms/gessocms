@@ -453,7 +453,8 @@ async fn a_file_with_another_alt_text_or_name_is_a_small_publish() {
     assert!(!lab.blog.has(&format!("media/{a}.jpg")));
     lab.delete_or_add(&a).await;
     whole(&mut lab, "and is back").await;
-    assert!(is_small(&mut lab, &post, "after all of it").await);
+    let other = lab.blog.id(&lab.blog.posts, "post-1").await;
+    assert!(is_small(&mut lab, &other, "after all of it").await);
 }
 
 /// The store of the version before does not say which file is on which page.

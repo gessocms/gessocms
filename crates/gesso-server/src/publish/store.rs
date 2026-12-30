@@ -82,8 +82,8 @@ CREATE INDEX uses_media ON uses (media, path);
 /// `uses` of the pages that are there.
 const FILL_USES: &str = "
 INSERT OR IGNORE INTO uses (path, media)
-    SELECT path, substr(value, 8, 64) FROM pages, json_each(entry, '$.uses.images')
-    WHERE value LIKE '/media/%';
+    SELECT p.path, substr(i.value, 8, 64) FROM pages p, json_each(p.entry, '$.uses.images') i
+    WHERE i.value LIKE '/media/%';
 ";
 
 /// A map that knows which of its entries are not in the file yet.

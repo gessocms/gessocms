@@ -110,7 +110,7 @@ mod tests {
         assert_eq!(since(&mut conn, &other).await.unwrap(), None);
         // Of a kind that this version does not know.
         let other = "INSERT INTO live_log (kind, id) VALUES ('later', 'x')";
-        sqlx::query(other).execute(&pool).await.unwrap();
+        sqlx::query(other).execute(&mut *conn).await.unwrap();
         assert_eq!(since(&mut conn, &first).await.unwrap(), None);
         drop(conn);
         for id in 2..501 {
