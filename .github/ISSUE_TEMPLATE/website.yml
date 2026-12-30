@@ -1,0 +1,36 @@
+name: A website made with Gesso
+description: Show it on gessocms.com/showcase
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Everybody can read what you write here. Leave out private addresses and telephone numbers.
+  - type: input
+    id: address
+    attributes:
+      label: Address of the website
+      placeholder: https://
+    validations:
+      required: true
+  - type: input
+    id: name
+    attributes:
+      label: Its name
+    validations:
+      required: true
+  - type: input
+    id: about
+    attributes:
+      label: One sentence about it
+      description: Who it is for, or what it is about. In English, Portuguese or Spanish.
+    validations:
+      required: true
+  - type: checkboxes
+    id: allowed
+    attributes:
+      label: May we show it?
+      options:
+        - label: It is my website, or I may speak for whoever it belongs to
+          required: true
+        - label: You may show its name, this sentence, a picture of its start page and a link
+          required: true

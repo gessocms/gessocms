@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Writes the website to dist/: the page from src/, the pictures, the files of public/ and the brand
+// Writes the website to dist/: the pages from src/, the pictures, the files of public/ and the brand
 // files of assets/brand. Wrangler runs it before `dev` and `deploy`.
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { wordmark } from '../../assets/brand/mark.mjs';
 import { INK, still } from '../../editor/src/auth/brushShape.ts';
 import { home, LANGUAGES, missing, plain as words } from '../src/page.mjs';
+import { PAGES } from '../src/pages/index.mjs';
+import { address, page } from '../src/shared.mjs';
 
 const at = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 const read = (path) => JSON.parse(readFileSync(at(path), 'utf8'));
@@ -22,7 +24,7 @@ mkdirSync(out + 'assets', { recursive: true });
 const named = {};
 let style = '';
 const { outputFiles } = await build({
-  absWorkingDir: at('.'), entryPoints: ['src/page.ts', 'src/style.css'], bundle: true, minify: true, splitting: true, format: 'esm',
+  absWorkingDir: at('.'), entryPoints: ['src/page.ts', ...PAGES.flatMap(({ script }) => script ? [`src/${script}.ts`] : []), 'src/style.css'], bundle: true, minify: true, splitting: true, format: 'esm',
   target: ['chrome123', 'firefox120', 'safari17.5'], external: ['/geist.woff2'], outdir: out + 'assets', entryNames: '[name]-[hash]', chunkNames: '[name]-[hash]', write: false,
 });
 for (const file of outputFiles) {
@@ -73,7 +75,7 @@ function picture(name, alt, { phone, phoneSizes = '92vw', tablet, sizes, eager, 
 
 const plain = (svg, more) => svg.replace(/\n\s*/g, '').replace('<svg ', `<svg ${more} `);
 const data = {
-  site, speed: read('data/speed.json'), examples: read('data/examples.json'), hash, style, picture,
+  site, speed: read('data/speed.json'), examples: read('data/examples.json'), pages: PAGES, hash, style, picture,
   // In the colors of the page around them.
   wordmark: plain(wordmark('currentColor'), 'aria-hidden="true"').replace(/ role="img" aria-label="[^"]*"/, '').replace(/<title>.*?<\/title>/, ''),
   brush: plain(still(), '').replaceAll(`stroke="${INK}"`, 'stroke="currentColor"'),
@@ -81,12 +83,18 @@ const data = {
 for (const t of LANGUAGES) {
   mkdirSync(out + t.path, { recursive: true });
   writeFileSync(`${out}${t.path}index.html`, home({ ...data, t }));
+  // Without a slash at the end of its address, as `/pricing`.
+  for (const one of PAGES) {
+    const to = `${out}${address(t, one.id)}.html`;
+    mkdirSync(dirname(to), { recursive: true });
+    writeFileSync(to, page(one, { ...data, t }));
+  }
   // Cloudflare sends the one that is nearest to the address.
   writeFileSync(`${out}${t.path}404.html`, missing({ ...data, t }));
 }
 writeFileSync(out + 'llms.txt', words(data));
 writeFileSync(out + 'robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${site.url}/sitemap.xml\n`);
-writeFileSync(out + 'sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${LANGUAGES.map(({ path }) => `<url><loc>${site.url}${path}</loc></url>`).join('')}</urlset>\n`);
+writeFileSync(out + 'sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${['', ...PAGES.map(({ id }) => id)].flatMap((id) => LANGUAGES.map((t) => `<url><loc>${site.url}${address(t, id)}</loc></url>`)).join('')}</urlset>\n`);
 cpSync(at('public'), out, { recursive: true });
 
 // The policy names each style by its hash, so nothing else that stands in a page is obeyed. An example has

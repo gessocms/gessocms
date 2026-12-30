@@ -23,7 +23,7 @@ function pathOf(address) {
   try {
     return normalize(decodeURIComponent(new URL(address, 'http://localhost').pathname));
   } catch {
-    return '/404';
+    return '/no/such/page';
   }
 }
 
@@ -31,7 +31,9 @@ export function serve(port = 0) {
   const all = rules(readFileSync(dist + '_headers', 'utf8'));
   const server = createServer((request, response) => {
     const path = pathOf(request.url);
-    const wanted = join(dist, path.endsWith('/') ? path + 'index.html' : path);
+    const whole = join(dist, path.endsWith('/') ? path + 'index.html' : path);
+    // As `html_handling` says: /pricing is the file pricing.html.
+    const wanted = !extname(whole) && existsSync(whole + '.html') ? whole + '.html' : whole;
     const found = wanted.startsWith(dist) && path !== '/_headers' && existsSync(wanted) && statSync(wanted).isFile();
     // Like Cloudflare: the page for a wrong address that is nearest to it.
     let near = found ? wanted : join(wanted, '404.html');
