@@ -26,7 +26,7 @@ use sqlx::{AssertSqlSafe, FromRow, QueryBuilder, Row, Sqlite, SqliteConnection};
 /// Most items on one page of the list.
 pub const MAX_LIMIT: i64 = 200;
 /// Longest search text and filter value, in bytes.
-pub(crate) const MAX_TEXT: usize = 256;
+const MAX_TEXT: usize = 256;
 /// Most characters of a text in a table.
 const SHORT: usize = 500;
 /// Most bytes of rows or free data in a table.
@@ -383,12 +383,12 @@ fn has_words(kind: FieldType) -> bool {
 const MAX_WORDS: usize = 8;
 
 /// The words of a search. An item has to have all of them, in any order.
-pub(crate) fn words(text: &str) -> impl Iterator<Item = &str> {
+fn words(text: &str) -> impl Iterator<Item = &str> {
     text.split_whitespace().take(MAX_WORDS)
 }
 
 /// Where a word is looked for.
-pub(crate) enum Text<'a> {
+enum Text<'a> {
     Sql(&'a str),
     /// The JSON path of a field.
     Field(String),
@@ -397,7 +397,7 @@ pub(crate) enum Text<'a> {
 /// That a text has this word, in capitals or not. `lower()` of SQLite knows
 /// only the letters of ASCII, so a word with others is looked for as it stands
 /// in a sentence, at its start and in capitals.
-pub(crate) fn push_found(qb: &mut QueryBuilder<Sqlite>, text: &Text<'_>, word: &str) {
+fn push_found(qb: &mut QueryBuilder<Sqlite>, text: &Text<'_>, word: &str) {
     let small = word.to_lowercase();
     let mut spellings = vec![small.clone()];
     if !small.is_ascii() {

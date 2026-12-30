@@ -32,11 +32,14 @@ const siteId = () => {
 
 const named = (title: string, state?: string) => (state === 'draft' ? t('richtext.links.a_draft', { title }) : title);
 
-/** All pages, or the first ones when there is a `next_after`. For a word, the ones that fit it best. */
-export async function findPages(q: string): Promise<PageList> {
+/** The server takes no longer search, in bytes. Whoever asks compares the rest. */
+const cut = (q: string) => new TextDecoder().decode(new TextEncoder().encode(q).subarray(0, 256), { stream: true });
+
+/** The first pages, or for a word the ones that fit it best. `next_after` and `more` say that there are others. */
+export async function findPages(q: string): Promise<PageList & { more?: boolean }> {
   const id = await siteId();
   if (!id) return { pages: [], next_after: null };
-  return request<PageList>(`/sites/${encodeURIComponent(id)}/pages?${new URLSearchParams(q ? { q } : { limit: '200' })}`);
+  return request<PageList>(`/sites/${encodeURIComponent(id)}/pages?${new URLSearchParams({ limit: '200', ...(q && { q: cut(q) }) })}`);
 }
 
 /** Posts, products and other items with a page of their own. */

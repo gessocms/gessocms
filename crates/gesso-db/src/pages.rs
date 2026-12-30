@@ -7,14 +7,13 @@ use crate::rights::{Because, Right};
 use crate::standing::{self, Standing};
 use crate::translations;
 use crate::{
-    addons, addresses, clamp_limit, listing, meant, menus, now_ms, own_roles, parse_object, parts,
+    addons, addresses, clamp_limit, meant, menus, now_ms, own_roles, parse_object, parts,
     redirects, versions, DbError,
 };
 use gesso_core::content::{template_slug, validate_path, Page, PageSummary, Target};
 use gesso_core::reach::Reach;
 use serde_json::{json, Value};
-use sqlx::sqlite::SqliteArguments;
-use sqlx::{Arguments, QueryBuilder, Sqlite, SqliteConnection, SqlitePool};
+use sqlx::{SqliteConnection, SqlitePool};
 
 struct PageRow {
     id: String,
@@ -250,84 +249,88 @@ pub async fn list_seen(
     reach: &Reach,
     searched: bool,
 ) -> Result<Vec<PageSummary>, DbError> {
+    let inside = reach.pages("p");
     let title = match searched {
         true => {
             "coalesce(nullif(json_extract(iif(own, seo_json, published_seo_json), '$.title'), ''),
                       iif(own, title, published_title), '')"
         }
-        false => TITLE_SEEN,
+        false => "iif(own, title, coalesce(published_title, ''))",
     };
-    let seen = seen(reach, title);
-    let rows: Vec<SummaryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{seen} SELECT * FROM seen WHERE (slug, id) > (?2, ?3) ORDER BY slug, id LIMIT ?4"
-    )))
-    .bind(site_id)
-    .bind(after.0)
-    .bind(after.1)
-    .bind(limit)
-    .fetch_all(conn)
-    .await?;
-    Ok(rows.into_iter().map(summary).collect())
-}
-
-type SummaryRow = (String, String, String, String, i64);
-
-fn summary((id, site_id, slug, title, updated_at): SummaryRow) -> PageSummary {
-    PageSummary {
+    let rows: Vec<(String, String, String, String, i64)> =
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "WITH own AS (SELECT p.*, {inside} AS own FROM pages p
+                 WHERE p.site_id = ?1 AND p.deleted_at IS NULL AND p.page_kind = 'page'),
+              seen AS (SELECT id, site_id, iif(own, slug, coalesce(published_slug, '')) AS slug,
+                  {title} AS title, updated_at FROM own WHERE own OR published_at IS NOT NULL)
+             SELECT * FROM seen WHERE (slug, id) > (?2, ?3) ORDER BY slug, id LIMIT ?4"
+        )))
+        .bind(site_id)
+        .bind(after.0)
+        .bind(after.1)
+        .bind(limit)
+        .fetch_all(conn)
+        .await?;
+    let page = |(id, site_id, slug, title, updated_at)| PageSummary {
         id,
         site_id,
         slug,
         title,
         updated_at,
-    }
+    };
+    Ok(rows.into_iter().map(page).collect())
 }
 
-const TITLE_SEEN: &str = "iif(own, title, coalesce(published_title, ''))";
+/// Longest search for a page, in bytes.
+const MAX_SEARCH: usize = 256;
 
-/// The pages of a site that somebody sees, as the table `seen`. The site is the
-/// first value to bind.
-fn seen(reach: &Reach, title: &str) -> String {
-    let inside = reach.pages("p");
-    format!(
-        "WITH own AS (SELECT p.*, {inside} AS own FROM pages p
-             WHERE p.site_id = ? AND p.deleted_at IS NULL AND p.page_kind = 'page'),
-          seen AS (SELECT id, site_id, iif(own, slug, coalesce(published_slug, '')) AS slug,
-              {title} AS title, updated_at FROM own WHERE own OR published_at IS NOT NULL)"
-    )
+/// Everything that somebody sees of the pages, in the order of the addresses.
+async fn all_seen(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    reach: &Reach,
+) -> Result<Vec<PageSummary>, DbError> {
+    // SQLite takes a limit below zero for none.
+    list_seen(conn, site_id, ("", ""), -1, reach, false).await
 }
 
 /// The pages with all words of `text` in their title or address: those that
-/// start with it first, and of these the shortest title.
+/// start with it first, and of these the shortest title. And whether there are
+/// more than `limit`. Compared here, because `lower()` of SQLite knows only the
+/// letters of ASCII.
 pub async fn find_in(
     conn: &mut SqliteConnection,
     site_id: &str,
     text: &str,
-    limit: i64,
+    limit: usize,
     reach: &Reach,
-) -> Result<Vec<PageSummary>, DbError> {
-    let text = text.trim();
-    if text.len() > listing::MAX_TEXT {
+) -> Result<(Vec<PageSummary>, bool), DbError> {
+    if text.len() > MAX_SEARCH {
         return Err(DbError::Refused {
             field: "q",
             message: "This search is too long.".into(),
         });
     }
-    let mut args = SqliteArguments::default();
-    args.add(site_id).map_err(sqlx::Error::Encode)?;
-    let mut qb = QueryBuilder::<Sqlite>::with_arguments(seen(reach, TITLE_SEEN), args);
-    qb.push(" SELECT * FROM seen WHERE 1");
-    for word in listing::words(text) {
-        qb.push(" AND ");
-        listing::push_found(&mut qb, &listing::Text::Sql("title || ' /' || slug"), word);
+    let text = text.trim().to_lowercase();
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let mut found = Vec::new();
+    for page in all_seen(conn, site_id, reach).await? {
+        let title = page.title.to_lowercase();
+        let address = format!("/{}", page.slug.to_lowercase());
+        // As the editor looks through a list that it has.
+        let whole = format!("{title} {address}");
+        if words.iter().all(|word| whole.contains(word)) {
+            let starts = title.starts_with(&text)
+                || address.starts_with(&text)
+                || address[1..].starts_with(&text);
+            found.push(((!starts, title.chars().count()), page));
+        }
     }
-    qb.push(" ORDER BY instr(lower(title), lower(")
-        .push_bind(text)
-        .push(")) <> 1 AND instr('/' || slug, lower(")
-        .push_bind(text)
-        .push(")) NOT IN (1, 2), length(title), slug, id LIMIT ")
-        .push_bind(limit);
-    let rows: Vec<SummaryRow> = qb.build_query_as().fetch_all(conn).await?;
-    Ok(rows.into_iter().map(summary).collect())
+    // Pages of the same rank stay in the order of their addresses.
+    found.sort_by_key(|(rank, _)| *rank);
+    let more = found.len() > limit;
+    let best = found.into_iter().take(limit).map(|(_, page)| page);
+    Ok((best.collect(), more))
 }
 
 /// The page at the address `slug`, and one more if that has the same title, so
@@ -338,17 +341,15 @@ pub async fn at_in(
     slug: &str,
     reach: &Reach,
 ) -> Result<Vec<PageSummary>, DbError> {
-    let seen = seen(reach, TITLE_SEEN);
-    let rows: Vec<SummaryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{seen} SELECT * FROM seen WHERE slug = ?2 OR lower(trim(title)) =
-             (SELECT lower(trim(title)) FROM seen WHERE slug = ?2)
-         ORDER BY slug <> ?2, slug, id LIMIT 2"
-    )))
-    .bind(site_id)
-    .bind(slug)
-    .fetch_all(conn)
-    .await?;
-    Ok(rows.into_iter().map(summary).collect())
+    let mut all = all_seen(conn, site_id, reach).await?;
+    let Some(at) = all.iter().position(|page| page.slug == slug) else {
+        return Ok(Vec::new());
+    };
+    let page = all.remove(at);
+    let name = |page: &PageSummary| page.title.trim().to_lowercase();
+    let wanted = name(&page);
+    let same = all.into_iter().find(|other| name(other) == wanted);
+    Ok(std::iter::once(page).chain(same).collect())
 }
 
 /// Store the page that lays out one item of a collection, and make it the
@@ -1394,8 +1395,19 @@ mod tests {
             ("a-team", "Our team and what is about it"),
             ("about", "About us"),
             ("about-boats", "ABOUT US "),
-            ("legal", "Über uns"),
+            ("cafe", "Café-Élan"),
+            ("city", "Санкт-Петербург"),
+            ("east", "Süd-Östliche Gegend"),
+            ("istanbul", "İstanbul"),
+            ("mueller", "Müller"),
+            ("mueller-2", "MÜLLER"),
+            ("network", "ВКонтакте"),
+            ("sale", "100 chairs"),
+            ("sale-now", "100% wool"),
+            ("snake", "One_two"),
+            ("text", "Text: über"),
             ("trash", "About the trash"),
+            ("ueber", "Über uns und mehr"),
         ] {
             let mut page = sample_page(site.id.clone(), slug, sample_tree());
             page.title = title.into();
@@ -1416,24 +1428,48 @@ mod tests {
         .unwrap();
         let all = Reach::Everywhere;
         let part = Reach::only(vec![Place::Page {
-            id: ids["legal"].clone(),
+            id: ids["ueber"].clone(),
         }]);
         let mut conn = pool.acquire().await.unwrap();
-        for (reach, text, limit, wanted) in [
-            (&all, "about", 50, &["about", "about-boats", "a-team"][..]),
-            (&all, "about", 1, &["about"]),
-            (&all, " US  about ", 50, &["about", "about-boats"]),
-            (&all, "/about", 50, &["about", "about-boats"]),
-            (&all, "über", 50, &["legal"]),
-            (&all, "home /", 50, &[""]),
-            (&all, "100%", 50, &[]),
-            (&part, "o", 50, &["old"]),
-            (&part, "uns", 50, &["legal"]),
-            (&part, "about", 50, &[]),
+        for (reach, text, limit, wanted, more) in [
+            (
+                &all,
+                "about",
+                50,
+                &["about", "about-boats", "a-team"][..],
+                false,
+            ),
+            (&all, "about", 3, &["about", "about-boats", "a-team"], false),
+            (&all, "about", 1, &["about"], true),
+            (&all, " US  about ", 50, &["about", "about-boats"], false),
+            (&all, "/about", 50, &["about", "about-boats"], false),
+            (&all, "home /", 50, &[""], false),
+            (&all, "100%", 50, &["sale-now"], false),
+            (&all, "one_two", 50, &["snake"], false),
+            (&all, "one two", 50, &["snake"], false),
+            (&all, "one-two", 50, &[], false),
+            (&all, "café-Élan", 50, &["cafe"], false),
+            (&all, "CAFÉ-élan", 50, &["cafe"], false),
+            (&all, "Санкт-Петербург", 50, &["city"], false),
+            (&all, "вконтакте", 50, &["network"], false),
+            (&all, "Süd-Östliche", 50, &["east"], false),
+            (&all, "İstanbul", 50, &["istanbul"], false),
+            (&all, "über", 50, &["ueber", "text"], false),
+            (&part, "o", 50, &["old"], false),
+            (&part, "uns", 50, &["ueber"], false),
+            (&part, "about", 50, &[], false),
         ] {
             let found = find_in(&mut conn, &site.id, text, limit, reach).await;
-            let slugs: Vec<_> = found.unwrap().into_iter().map(|p| p.slug).collect();
-            assert_eq!(slugs, wanted, "{text}");
+            let (pages, rest) = found.unwrap();
+            let slugs: Vec<_> = pages.into_iter().map(|p| p.slug).collect();
+            assert_eq!(
+                (&slugs[..], rest),
+                (
+                    &wanted.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>()[..],
+                    more
+                ),
+                "{text}"
+            );
         }
         assert!(find_in(&mut conn, &site.id, &"a".repeat(300), 50, &all)
             .await
@@ -1442,6 +1478,7 @@ mod tests {
             (&all, "", &[""][..]),
             (&all, "about", &["about", "about-boats"]),
             (&all, "about-boats", &["about-boats", "about"]),
+            (&all, "mueller-2", &["mueller-2", "mueller"]),
             (&all, "trash", &[]),
             (&all, "about/", &[]),
             (&part, "old", &["old"]),

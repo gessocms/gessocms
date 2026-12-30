@@ -29,7 +29,7 @@ export function LinkPicker({ words: start = '', onPick, onClose, onType }: {
   /** For somewhere else, when there is an input for addresses. */
   onType?: () => void;
 }) {
-  const [pages, setPages] = useState<{ q: string; rows: PageRow[] }>();
+  const [pages, setPages] = useState<{ q: string; rows: PageRow[]; more: boolean }>();
   /** Too many for one list: the server looks for the words. */
   const [many, setMany] = useState(false);
   const [failed, fail] = useState(false);
@@ -46,9 +46,9 @@ export function LinkPicker({ words: start = '', onPick, onClose, onType }: {
     fail(false);
     const timer = setTimeout(async () => {
       try {
-        const { pages: rows, next_after } = await findPages(asked);
+        const { pages: rows, next_after, more } = await findPages(asked);
         if (!live) return;
-        setPages({ q: asked, rows });
+        setPages({ q: asked, rows, more: !!(next_after || more) });
         if (next_after) setMany(true);
       } catch {
         if (live) fail(true);
@@ -108,7 +108,8 @@ export function LinkPicker({ words: start = '', onPick, onClose, onType }: {
               </ul>
             </Fragment>
           ))}
-          {!pages && !failed && <p role="status">{t('richtext.LinkPicker.loading_pages')}</p>}
+          {!ready && !failed && !hits.length && <p role="status">{t('richtext.LinkPicker.loading_pages')}</p>}
+          {ready && pages.more && <p role="status">{t('richtext.LinkPicker.there_are_more_pages_keep')}</p>}
           {failed && (
             <p role="alert">
               {t('richtext.LinkPicker.the_pages_could_not_be')} <Button onClick={() => retry(attempt + 1)}>{t('richtext.LinkPicker.try_again')}</Button>

@@ -107,23 +107,65 @@ it('asks the server for the words on a site with more pages than one list', asyn
     asked.push(url.split('?')[1]!);
     if (broken) return new Response('', { status: 503 });
     const q = new URL(url, 'http://x').searchParams.get('q');
-    return Response.json(q ? { pages: pages.filter(({ title }) => title.toLowerCase().includes(q)).slice(0, 50), next_after: null } : { pages: pages.slice(0, 200), next_after: 'page-199' });
+    return Response.json(q ? { pages: pages.filter(({ title }) => title.toLowerCase().includes(q)).slice(0, 200), next_after: null, more: q === 'page' } : { pages: pages.slice(0, 200), next_after: 'page-199' });
   });
   const pick = vi.fn();
   await act(() => render(<LinkPicker onPick={pick} onClose={() => {}} />, host));
   await vi.waitFor(() => expect(links()).toHaveLength(200));
   expect(asked).toEqual(['limit=200']);
+  const more = 'There are more pages. Keep typing to find them.';
+  expect(host.textContent).toContain(more);
+  await type('page');
+  await vi.waitFor(() => expect(asked).toHaveLength(2));
+  await vi.waitFor(() => expect(links()).toHaveLength(200));
+  expect(host.textContent, 'the list ends early and says so').toContain(more);
   asked = [];
   await type('page 19');
   await type('page 1999');
   await press('Enter');
   await vi.waitFor(() => expect(pick).toHaveBeenCalledWith({ href: '/page-1999', label: 'Page 1999' }));
-  expect(asked, 'one question when somebody stops typing').toEqual(['q=page+1999']);
+  expect(asked, 'one question when somebody stops typing').toEqual(['limit=200&q=page+1999']);
+  expect(host.textContent).not.toContain(more);
   broken = true;
   await type('page 1500');
   await vi.waitFor(() => expect(host.querySelector('[role=alert]')?.textContent).toContain('Try again'));
   broken = false;
   await act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Try again')!.click());
   await vi.waitFor(() => expect(links()).toEqual(['Page 1500/page-1500']));
+  expect(host.querySelector('[role=alert]')).toBeNull();
+});
+
+it('says that it is looking, and shows no answer to an earlier word', async () => {
+  const waiting = new Map<string, (pages: object[]) => void>();
+  const row = (title: string) => ({ id: title, title, slug: title.toLowerCase(), site_id: 's', updated_at: 1 });
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (!url.includes('/pages')) return Response.json(url.endsWith('/sites') ? { sites: [{ id: 's' }] } : { items: [] });
+    const q = new URL(url, 'http://x').searchParams.get('q');
+    if (!q) return Response.json({ pages: [row('Home')], next_after: 'home' });
+    return Response.json({ pages: await new Promise((go) => waiting.set(q, go)), next_after: null });
+  });
+  const pick = vi.fn();
+  await act(() => render(<LinkPicker onPick={pick} onClose={() => {}} />, host));
+  await vi.waitFor(() => expect(links()).toHaveLength(1));
+  const says = () => [...host.querySelectorAll('[role=status]')].map((each) => each.textContent);
+  await type('ta');
+  expect(says()).toEqual(['Loading pages…']);
+  await vi.waitFor(() => expect(waiting.has('ta')).toBe(true));
+  await type('tab');
+  await press('Enter');
+  await vi.waitFor(() => expect(waiting.has('tab')).toBe(true));
+  await act(async () => waiting.get('tab')!([row('Tables')]));
+  await vi.waitFor(() => expect(pick).toHaveBeenCalledWith({ href: '/tables', label: 'Tables' }));
+  await act(async () => waiting.get('ta')!([row('Tablets'), row('Tango')]));
+  await act(() => new Promise((go) => setTimeout(go, 20)));
+  expect(links()).toEqual(['Tables/tables']);
+  expect(says()).toEqual([]);
+
+  // 300 bytes: the server gets as many whole letters as it takes, and the rest is compared here.
+  const long = 'ü'.repeat(150);
+  await type(long);
+  await vi.waitFor(() => expect(waiting.has('ü'.repeat(128))).toBe(true));
+  await act(async () => waiting.get('ü'.repeat(128))!([row(long), row('ü'.repeat(140))]));
+  await vi.waitFor(() => expect(links()).toEqual([`${long}/${long}`]));
   expect(host.querySelector('[role=alert]')).toBeNull();
 });

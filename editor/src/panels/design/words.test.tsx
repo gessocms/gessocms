@@ -104,12 +104,13 @@ it('names the page a button leads to on a large site without loading all pages',
   const where = () => box.querySelector('select')!;
   const shown = () => where().selectedOptions[0]!.textContent;
   const address = () => box.querySelector<HTMLInputElement>('input[aria-label="Address"]');
+  const finder = () => [...box.querySelectorAll('button')].find((each) => each.textContent === 'Find a page…');
 
   await select('one');
   expect(address(), 'no field comes and goes while the name is on its way').toBeNull();
   await vi.waitFor(() => expect(shown()).toBe('Page 1999'));
   expect(asked).toEqual(['?limit=200', '?at=page-1999']);
-  expect([...where().options].map((each) => each.textContent)).toEqual(['Choose, or type an address', 'Page 1999', 'Find a page…', 'A file', 'Another address']);
+  expect([...where().options].map((each) => each.textContent)).toEqual(['Choose, or type an address', 'Page 1999', 'A file', 'Another address']);
   await select('twin');
   await vi.waitFor(() => expect(shown()).toBe('Twins · /page-1501'));
   expect(asked).toEqual(['?at=page-1501']);
@@ -121,10 +122,7 @@ it('names the page a button leads to on a large site without loading all pages',
   expect(asked).toEqual([]);
 
   const find = async () => {
-    await act(() => {
-      where().value = 'find';
-      where().dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    await act(() => finder()!.click());
     await vi.waitFor(() => expect(box.querySelectorAll('.rt-picker li')).toHaveLength(200));
   };
   await find();
@@ -153,7 +151,7 @@ it('does not take a refused list for a site without pages', async () => {
   s.apply([{ op: 'insert', parent: 'hero', index: 0, node: { id: 'go', kind: 'button', props: { label: 'Go', href: '/contact' }, children: [] } as Node }]);
   const box = document.body.appendChild(document.createElement('div'));
   await act(() => render(<ContentFields node={findNode(s.getState().page!.root, 'go')!} />, box));
-  await vi.waitFor(() => expect([...box.querySelectorAll('option')].map((each) => each.textContent)).toContain('Find a page…'));
+  await vi.waitFor(() => expect([...box.querySelectorAll('button')].map((each) => each.textContent)).toContain('Find a page…'));
   expect(box.querySelector('select')!.selectedOptions[0]!.textContent).toBe('/contact');
   expect(box.querySelector('input[aria-label="Address"]')).toBeNull();
   render(null, box);

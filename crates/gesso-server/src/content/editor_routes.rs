@@ -146,6 +146,9 @@ struct SitesBody {
 struct PagesBody {
     pages: Vec<gesso_core::content::PageSummary>,
     next_after: Option<String>,
+    /// More pages than these have the words of a search.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    more: bool,
 }
 
 #[derive(Deserialize)]
@@ -578,16 +581,18 @@ async fn list_pages(
     let limit = page_limit(q.limit);
     if q.at.is_some() || q.q.is_some() {
         let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-        let pages = match &q.at {
-            Some(at) => pages::at_in(&mut conn, &site_id, at, &reach).await?,
+        let (pages, more) = match &q.at {
+            Some(at) => (pages::at_in(&mut conn, &site_id, at, &reach).await?, false),
             None => {
                 let text = q.q.as_deref().unwrap_or_default();
+                let limit = usize::try_from(limit).unwrap_or(1);
                 pages::find_in(&mut conn, &site_id, text, limit, &reach).await?
             }
         };
         return Ok(Json(PagesBody {
             pages,
             next_after: None,
+            more,
         }));
     }
     let after = q.after.as_deref();
@@ -601,7 +606,11 @@ async fn list_pages(
         false => pages::list_summaries(&state.pool, &site_id, after, limit).await?,
     };
     let next_after = next_after(pages.last().map(|p| p.slug.as_str()), pages.len(), limit);
-    Ok(Json(PagesBody { pages, next_after }))
+    Ok(Json(PagesBody {
+        pages,
+        next_after,
+        more: false,
+    }))
 }
 
 async fn list_trashed_pages(
@@ -619,6 +628,7 @@ async fn list_trashed_pages(
     Ok(Json(PagesBody {
         pages,
         next_after: None,
+        more: false,
     }))
 }
 
@@ -1441,12 +1451,13 @@ mod tests {
         assert_eq!(rest.body["pages"].as_array().unwrap().len(), 1);
         assert_eq!(rest.body["pages"][0]["slug"], "blog");
         assert!(rest.body["next_after"].is_null());
-        for (query, wanted) in [
-            ("q=BLO&limit=1", vec!["blog"]),
-            ("q=o&limit=2", vec!["", "blog"]),
-            ("q=nothing", vec![]),
-            ("at=about", vec!["about"]),
-            ("at=%2Fabout%2F", vec![]),
+        for (query, wanted, more) in [
+            ("q=BLO&limit=1", vec!["blog"], false),
+            ("q=o&limit=2", vec!["", "blog"], true),
+            ("q=nothing", vec![], false),
+            ("at=about", vec!["about"], false),
+            ("at=", vec![""], false),
+            ("at=%2Fabout%2F", vec![], false),
         ] {
             let url = format!("/api/editor/sites/{}/pages?{query}", env.site_id);
             let found = ed.get(&url).await;
@@ -1455,6 +1466,7 @@ mod tests {
             let slugs: Vec<_> = pages.iter().map(|p| p["slug"].as_str().unwrap()).collect();
             assert_eq!(slugs, wanted, "{query}");
             assert!(found.body["next_after"].is_null());
+            assert_eq!(found.body["more"] == true, more, "{query}");
         }
     }
 

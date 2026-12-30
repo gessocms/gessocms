@@ -42,8 +42,6 @@ import { t } from '../../words';
 /** Where a link can lead besides a page. No page has such an id. */
 const FILE = 'file';
 const ADDRESS = 'address';
-/** Look for a page, where they are too many for a list. */
-const FIND = 'find';
 
 type Picker = typeof import('../../media/MediaPicker').MediaPicker;
 type Links = typeof import('../../richtext/LinkPicker').LinkPicker;
@@ -351,7 +349,6 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | AddonNo
               empty={t('panels.design.ContentFields.choose_or_type')}
               options={[
                 ...(all ?? (current ? [current] : [])).map((p) => ({ value: p.id, label: pageName(p, pages, (each) => each.title) })),
-                ...(all !== null ? [] : [{ value: FIND, label: t('panels.design.ContentFields.find_a_page') }]),
                 { value: FILE, label: t('panels.design.ContentFields.a_file') },
                 { value: ADDRESS, label: t('panels.design.ContentFields.another_address') },
               ]}
@@ -359,7 +356,6 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | AddonNo
               onChange={(v) => {
                 setTyped(v === ADDRESS);
                 if (v === FILE) return openPicker();
-                if (v === FIND) return void loadLinks().then((m) => setLinks(() => m.LinkPicker), () => setHint(t('pages.Goal.the_list_of_pages_could')));
                 const page = pages.find((p) => p.id === v);
                 if (!page) return;
                 const next = pageHref(page.slug);
@@ -367,6 +363,12 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | AddonNo
                 commitHref(next);
               }}
             />
+          )}
+          {/* A button, since the arrow keys change a closed select in some browsers, and would open the search. */}
+          {leads && all === null && canEdit && (
+            <button type="button" class="d-link d-go" onClick={() => loadLinks().then((m) => setLinks(() => m.LinkPicker), () => setHint(t('pages.Goal.the_list_of_pages_could')))}>
+              {t('panels.design.ContentFields.find_a_page')}
+            </button>
           )}
           {(!leads || !way || way === ADDRESS) && !(node.kind === 'embed' && isCodeEmbed(node.props.href)) && (
             <label class="d-row">
@@ -430,6 +432,7 @@ function BlockFields({ node, canEdit }: { node: Exclude<Node, PartNode | AddonNo
       {Links && (
         <Links
           onPick={({ href }) => {
+            setTyped(false);
             setHref(href);
             commitHref(href);
             setLinks(null);
