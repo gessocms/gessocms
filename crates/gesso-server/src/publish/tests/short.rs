@@ -609,12 +609,8 @@ async fn a_link_on_very_many_pages_is_looked_at_on_all_of_them() {
     let plain = "UPDATE sites SET settings_json = '{\"base_url\":\"https://acme.test\"}'
          WHERE id = ?";
     blog.env.sql(plain, &site).await;
-    let mut link = node(
-        "l",
-        "link",
-        json!({ "collection": "people", "field": "$title" }),
-    );
-    link["props"] = json!({ "href": "/before" });
+    let link = json!({ "id": "l", "kind": "text", "props": {
+        "rich": true, "text": "<p><a href=\"/before\">There</a></p>" } });
     let people = blog.people.clone();
     blog.template(&people, page_of(&[link])).await;
     for n in 0..162 {
@@ -628,7 +624,8 @@ async fn a_link_on_very_many_pages_is_looked_at_on_all_of_them() {
     blog.env.check("an old address").await;
     blog.env.trusted = true;
     let last = "people/name-99/index.html";
-    assert!(blog.read(last).contains("/people/ann/"));
+    let html = blog.read(last);
+    assert!(html.contains("/people/ann/"), "{html}");
     unpublish(&blog, &ann).await;
     let before = blog.env.short;
     blog.env.check("it leads nowhere").await;
