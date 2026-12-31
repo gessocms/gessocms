@@ -145,6 +145,9 @@ not part of this file.
 - A page or a layout with a list opens and follows your changes faster in the
   editor when the content type has many entries. The canvas read all of them
   each time, and now it reads those it shows.
+- A picture that is deleted from the library while somebody publishes is gone from the
+  pages, too. In a rare moment a page kept an empty frame in its place until the next
+  look at the whole site.
 - A post that was taken offline could stay in the list of an author or a tag. This
   happened when several people published within the same moment, on a site with
   enough posts for many list pages. The next look at the whole site put it right.
