@@ -47,6 +47,9 @@ pub(crate) fn blocks() -> &'static str {
                     return name.to_owned();
                 };
                 match prop.kind {
+                    PropType::Url if kind == "embed" => {
+                        format!("{name} (an address, or a street and town for a map)")
+                    }
                     PropType::Level => format!("{name} (1 to 6)"),
                     PropType::Length => format!("{name} (pixels)"),
                     // Its name alone says little.

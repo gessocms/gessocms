@@ -731,6 +731,50 @@ async fn a_long_page_is_sent_in_several_calls() {
     assert!(refusal.contains("32,000"), "{refusal}");
 }
 
+/// What visitors would not see is refused, and a place becomes a map.
+#[tokio::test]
+async fn an_embed_shows_something_or_is_refused() {
+    let bench = Bench::with("blog").await;
+    let insert = |href: &str| {
+        let blocks = json!([{ "kind": "embed", "href": href }]);
+        json!([{ "at": "/about", "do": "insert", "blocks": blocks }])
+    };
+    for (href, stored) in [
+        (
+            "https://youtu.be/dQw4w9WgXcQ",
+            "https://youtu.be/dQw4w9WgXcQ",
+        ),
+        ("8 Mill Lane, Porto", "q=8+Mill+Lane%2C+Porto&output=embed"),
+        (
+            "https://www.google.com/maps?q=Mill+Lane&output=embed",
+            "https://maps.google.com/maps?q=Mill+Lane&output=embed",
+        ),
+        (
+            "https://www.google.com/maps/search/?api=1&query=Mill%20Lane",
+            "https://maps.google.com/maps?q=Mill+Lane&output=embed",
+        ),
+        (
+            "https://www.google.de/maps/place/Mill+Lane/@41.1,-8.6,17z",
+            "https://maps.google.com/maps?q=Mill+Lane&output=embed",
+        ),
+    ] {
+        let done = bench.edit(insert(href)).await.unwrap();
+        let said = done.text("LINK");
+        assert!(said.contains(stored), "{href}: {said}");
+    }
+    for href in [
+        "https://example.com/film",
+        "https://maps.app.goo.gl/abc",
+        "https://www.google.com/search?q=mill",
+        "youtube.com/watch?v=dQw4w9WgXcQ",
+        "/contact",
+        "javascript:alert(1)",
+    ] {
+        let refused = bench.edit(insert(href)).await.unwrap_err().text();
+        assert!(refused.contains("street and town"), "{href}: {refused}");
+    }
+}
+
 /// What Markdown cannot say goes away by its id, in an entry and in a block.
 #[tokio::test]
 async fn an_embed_in_a_text_is_removed_by_its_id() {
