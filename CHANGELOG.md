@@ -28,6 +28,8 @@ not part of this file.
 
 - A switch in the environment takes `1`, `yes` and `on` too, as in
   `GESSO_DEMO=1`. Only `true` was taken, and Gesso did not start with the others.
+- On a Mac a page could be missing for one visitor at the moment the whole site
+  was published anew. It took many visitors at once, and was rare.
 
 ## [0.1.0] - 2026-12-31
 
