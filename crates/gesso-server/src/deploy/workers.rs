@@ -6,9 +6,9 @@
 //! Without such files there is no Worker, and no request is counted as one.
 
 use super::client::{
-    content_type, hash_files, problem, thousands, Client, DeployError, Progress, Request,
+    content_type, problem, thousands, whole, Client, DeployError, Progress, Request,
 };
-use super::cloudflare::{accepted, pages_hash, redirects, result, API, HOSTS, MAX_FILE_BYTES};
+use super::cloudflare::{accepted, redirects, result, API, HOSTS, MAX_FILE_BYTES, PAGES};
 use super::s3;
 use crate::ai::egress::{Dial, HttpReply, Resolve};
 use crate::publish::archive::{SiteFile, Snapshot};
@@ -43,12 +43,13 @@ pub(super) async fn deploy<R: Resolve, D: Dial>(
     site: Snapshot,
     progress: &Progress,
 ) -> Result<(), DeployError> {
-    let (assets, large) = site.split(|file| {
+    let (mut assets, mut large) = site.split(|file| {
         target.bucket.is_some()
             && file.rel.starts_with("media/")
             && (file.len > MAX_FILE_BYTES
                 || MEDIA.iter().any(|m| content_type(&file.rel).starts_with(m)))
     });
+    assets.hash(PAGES).await?;
     if let Some(file) = assets.files.iter().find(|f| f.len > MAX_FILE_BYTES) {
         let more = match target.bucket {
             None => {
@@ -70,12 +71,15 @@ pub(super) async fn deploy<R: Resolve, D: Dial>(
             thousands(files.len())
         )));
     }
+    assets
+        .hold(assets.files.iter().filter(|f| is_config(f)))
+        .await?;
     let config = Config::read(&assets).await?;
 
     // The new pages may show a film from the first second on. What they do not
     // show any more goes after them.
     let bucket = match &target.bucket {
-        Some(bucket) => Some(s3::upload(client, bucket, pool, &large, progress).await?),
+        Some(bucket) => Some(s3::upload(client, bucket, pool, &mut large, progress).await?),
         None => None,
     };
     let jwt = upload(client, target, &assets, progress).await?;
@@ -152,14 +156,13 @@ async fn upload<R: Resolve, D: Dial>(
     site: &Snapshot,
     progress: &Progress,
 ) -> Result<String, DeployError> {
-    let hashes = hash_files(site, pages_hash).await?;
     let mut manifest = Map::new();
     let mut by_hash: HashMap<&str, &SiteFile> = HashMap::new();
-    for (file, hash) in site.files.iter().zip(&hashes) {
+    for file in &site.files {
         if !is_config(file) {
-            let entry = json!({ "hash": hash, "size": file.len });
+            let entry = json!({ "hash": file.hash, "size": file.len });
             manifest.insert(format!("/{}", file.rel), entry);
-            by_hash.insert(hash, file);
+            by_hash.insert(&file.hash, file);
         }
     }
     let count = manifest.len();
@@ -177,6 +180,9 @@ async fn upload<R: Resolve, D: Dial>(
         if buckets.is_empty() {
             return Ok(done);
         }
+        let asked = buckets.iter().flatten();
+        let asked = asked.filter_map(|hash| by_hash.get(hash.as_str()).copied());
+        site.hold(asked).await?;
         progress.expect(buckets.iter().map(Vec::len).sum());
         let auth = format!("Bearer {done}");
         let mut expired = false;
@@ -254,7 +260,7 @@ async fn send_files<R: Resolve, D: Dial>(
              Content-Type: {}\r\n\r\n",
             content_type(&file.rel)
         ));
-        STANDARD.encode_string(tokio::fs::read(&file.path).await?, &mut body);
+        STANDARD.encode_string(whole(file).await?, &mut body);
         body.push_str("\r\n");
     }
     body.push_str(&format!("--{boundary}--\r\n"));

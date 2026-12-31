@@ -7,7 +7,7 @@ use crate::revisions::Author;
 use crate::Right;
 use crate::{
     addresses, collections, imports, items, links, listing, pages, published, redirects, schedules,
-    sessions, visits, webhooks, DbError,
+    sessions, usage, visits, webhooks, DbError,
 };
 use futures_util::future::BoxFuture;
 use gesso_core::content::{new_id, FieldType, Item, ItemStatus, Page, Target};
@@ -24,7 +24,10 @@ struct Site {
     /// One of the items and one of the pages.
     item: Item,
     page: Page,
+    look: usage::LastLook,
 }
+
+const FILE: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 
 /// A site with `n` of everything that grows.
 async fn site(n: usize) -> Site {
@@ -135,7 +138,17 @@ async fn site(n: usize) -> Site {
         updated_at: 0,
     };
     let page = pages::create(&posts.pool, page).await.unwrap();
-    Site { posts, item, page }
+    let look = usage::last_look(&posts.pool, &[FILE]).await.unwrap();
+    while let Some(read) = usage::next_unread(&posts.pool, 0).await.unwrap() {
+        let tx = crate::begin_immediate(&posts.pool).await.unwrap();
+        read.store(tx).await.unwrap();
+    }
+    Site {
+        posts,
+        item,
+        page,
+        look,
+    }
 }
 
 type Job = for<'a> fn(&'a mut SqliteConnection, &'a Site) -> BoxFuture<'a, Result<(), DbError>>;
@@ -158,7 +171,13 @@ async fn steps(site: &Site, job: Job) -> usize {
 
 #[tokio::test]
 async fn what_runs_for_each_item_does_not_look_at_all_of_them() {
-    let jobs: [(&str, Job); 27] = [
+    let jobs: [(&str, Job); 29] = [
+        ("show where a file is used", |conn, _| {
+            Box::pin(async move { usage::shown(conn, FILE).await.map(drop) })
+        }),
+        ("look at a file again when it is deleted", |conn, site| {
+            Box::pin(async move { site.look.find(conn, FILE).await.map(drop) })
+        }),
         ("create an item", |conn, site| {
             Box::pin(async move {
                 let item = Item {

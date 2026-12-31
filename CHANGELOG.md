@@ -73,12 +73,17 @@ not part of this file.
   locations. A file that somebody changed in or added to the folder of the published
   site while Gesso was off is put right by the look, so visitors can get it until
   then.
+- An automatic deploy to a bucket, Cloudflare or Netlify starts sooner on a large site,
+  and takes far less work on the server: it reads only files that changed since the
+  last one, and no longer copies the site first. **Deploy now** still reads all of
+  them. On Windows every deploy does.
 - Posts that end at the same moment go offline together, with one publish instead
   of one for each.
 - An upload to the library is answered as soon as the file is stored. On a large site
   it used to wait until Gesso had read every text that is online, to see whether a
   page shows a file that was deleted before. That happens afterwards now, once for
   all files that arrive in the meantime.
+- The button in the header can call a telephone number, with `tel:` in front of it.
 - **Design → Menu and footer** says sooner which links lead to a draft or to
   nothing on a site with many posts. It asks only about those links, and no longer
   for every address of the site.
@@ -97,7 +102,10 @@ not part of this file.
 - The public API keeps its ready answers while somebody writes or visitors are counted.
   Before, every saved draft and every stored page view made it work out all of them
   again. After something public changed, it still does.
-- The button in the header can call a telephone number, with `tel:` in front of it.
+- In the library, **Used in** and **Unused only** answer at once on a site with many
+  posts, and deleting a file no longer keeps others from saving while Gesso looks for
+  places that still use it. After the update Gesso reads all texts of the site once, in
+  the background. Until that is done, these answers take as long as before.
 
 ### Fixed
 

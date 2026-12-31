@@ -3,12 +3,13 @@
 
 use super::http::{self, HostPolicy, HttpError};
 use crate::ai::egress::{Dial, EgressError, Feature, HttpReply, Resolve, ResolverFor};
-use crate::publish::archive::{SiteFile, Snapshot};
+use crate::publish::archive::SiteFile;
+use crate::publish::PublishError;
 use crate::webhooks::ssrf::SsrfError;
 use serde_json::Value;
 use std::future::Future;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::sync::{Semaphore, SemaphorePermit};
@@ -25,6 +26,8 @@ pub enum DeployError {
     Problem(String),
     /// The site could not be read.
     Site(String),
+    /// It is not any more what the provider was told of.
+    Moved,
     Http(HttpError),
 }
 
@@ -33,6 +36,7 @@ impl std::fmt::Display for DeployError {
         match self {
             Self::Problem(what) => f.write_str(what),
             Self::Site(what) => write!(f, "The published site could not be read: {what}."),
+            Self::Moved => f.write_str("The site changed while it was sent. Deploy it again."),
             Self::Http(HttpError::Timeout) => {
                 f.write_str("The provider took too long to answer. Try again later.")
             }
@@ -65,6 +69,15 @@ impl From<HttpError> for DeployError {
 impl From<io::Error> for DeployError {
     fn from(e: io::Error) -> Self {
         Self::Site(e.to_string())
+    }
+}
+
+impl From<PublishError> for DeployError {
+    fn from(e: PublishError) -> Self {
+        match e {
+            PublishError::Busy(_) => Self::Moved,
+            e => Self::Site(e.to_string()),
+        }
     }
 }
 
@@ -133,7 +146,7 @@ impl<R, D> Client<R, D> {
         // Only a closed semaphore refuses, and this one is never closed.
         let permit = self.held.acquire_many(mib.min(HELD_MIB)).await.ok();
         Ok(Held {
-            bytes: tokio::fs::read(&file.path).await?,
+            bytes: whole(file).await?,
             _permit: permit,
         })
     }
@@ -302,26 +315,13 @@ where
     Ok(())
 }
 
-/// One value per file, computed on several threads.
-pub(super) async fn hash_files<T: Send + 'static>(
-    site: &Snapshot,
-    hash: impl Fn(&str, &mut dyn io::Read) -> io::Result<T> + Sync + Send + 'static,
-) -> Result<Vec<T>, DeployError> {
-    let files: Vec<(String, PathBuf)> = site
-        .files
-        .iter()
-        .map(|f| (f.rel.clone(), f.path.clone()))
-        .collect();
-    let hashed = tokio::task::spawn_blocking(move || {
-        crate::publish::parallel(&files, |(rel, path)| {
-            hash(rel, &mut std::fs::File::open(path)?)
-        })
-        .into_iter()
-        .collect::<io::Result<Vec<T>>>()
-    })
-    .await
-    .map_err(io::Error::other)??;
-    Ok(hashed)
+/// What is in this file, if it is what the provider was told of.
+pub(super) async fn whole(file: &SiteFile) -> Result<Vec<u8>, DeployError> {
+    let bytes = tokio::fs::read(&file.path).await?;
+    match file.is(&mut bytes.as_slice())? {
+        true => Ok(bytes),
+        false => Err(DeployError::Moved),
+    }
 }
 
 pub(super) fn content_type(rel: &str) -> &'static str {

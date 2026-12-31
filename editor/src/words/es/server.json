@@ -886,6 +886,7 @@
   "The shortcode was removed. The text inside it stays.": "Se quitó el shortcode. El texto que llevaba dentro se queda.",
   "The shortcode was removed. What it showed is not in the export.": "Se quitó el shortcode. Lo que mostraba no está en la exportación.",
   "The site changed after this was requested. It has to be requested again.": "El sitio cambió después de esta solicitud. Hay que pedirlo de nuevo.",
+  "The site changed while it was sent. Deploy it again.": "El sitio cambió durante el despliegue. Despliégalo de nuevo.",
   "The site could not be saved on the server.": "No se pudo guardar el sitio en el servidor.",
   "The site has more than Gesso reads from an address. Use its export for the rest.": "El sitio tiene más de lo que Gesso lee desde una dirección. Usa su exportación para el resto.",
   "The site has something at /{1}/ already. To show the items there, add a list to that page.": "El sitio ya tiene algo en /{1}/. Para mostrar los elementos allí, añade una lista a esa página.",
