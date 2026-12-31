@@ -15,6 +15,8 @@ each, right after one another in the same night, and each began with a new, empt
 No answer failed. Other work on the computer took 7 to 22 % of all cores while nobody
 asked for anything. Before each measurement the script waited until it was quiet.
 
+**With 10,000 posts** the same was measured right afterwards: [the results](2026-12-31-10000/README.md).
+
 **This is the Gesso that ships:** built with the settings of the `Dockerfile`, 40 MB,
 in a container with nothing else. It was compiled before the last pull requests were
 merged, so its own commit is not public. The code of the program is that of `b0845eeb`.

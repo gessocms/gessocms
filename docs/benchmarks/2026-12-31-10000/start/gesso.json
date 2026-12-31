@@ -1,0 +1,100 @@
+{
+ "system": "Gesso",
+ "version": "this checkout",
+ "setup": "A program built before (release, as the Dockerfile builds it, compiled on Darwin), in a container with nothing else. Starter \"Blog\", served by Gesso itself.",
+ "settings": [
+  "limits on requests from one address are off (GESSO_*RATE_LIMIT_*), as all come from one here",
+  "everything else as it comes: finished pages in files, every save on the drive before the answer (synchronous=FULL)"
+ ],
+ "cannot": {},
+ "quick": false,
+ "containers": true,
+ "commit": "eb2f7ef1f85747816886ad08f150e96f3ca45ab9 with changes",
+ "machine": {
+  "cpu": "Apple M5",
+  "cores": 10,
+  "memoryGiB": 24,
+  "system": "Darwin 25.6.0 arm64"
+ },
+ "started": "2026-12-31T12:58:45.818Z",
+ "posts": 10000,
+ "plan": {
+  "rounds": 1,
+  "starts": 3,
+  "settle": 20,
+  "idle": 60,
+  "warmup": 0,
+  "seconds": 0,
+  "rates": [],
+  "edits": 0,
+  "news": 0
+ },
+ "line": {
+  "roundTripMs": 40,
+  "mbitPerSecond": 20
+ },
+ "pages": {
+  "website post": {
+   "bytes": 15629,
+   "sent": 5385,
+   "compressed": "gzip"
+  },
+  "website list": {
+   "bytes": 12959,
+   "sent": 3662,
+   "compressed": "gzip"
+  },
+  "api post": {
+   "bytes": 3746,
+   "sent": 1873,
+   "compressed": "gzip"
+  },
+  "api list": {
+   "bytes": 36303,
+   "sent": 14587,
+   "compressed": "gzip"
+  }
+ },
+ "rounds": [
+  {
+   "date": "2026-12-31T12:59:59.549Z",
+   "order": 1,
+   "startMs": [
+    146,
+    133,
+    139
+   ],
+   "load": {},
+   "editMs": {},
+   "editAnswerMs": {},
+   "newMs": {},
+   "failed": {},
+   "idle": {
+    "memoryMiB": 15.6,
+    "withFilesMiB": 15.7,
+    "cpuPercentOfOneCore": 0.047,
+    "parts": {
+     "web": {
+      "memoryMiB": 15.6,
+      "cpuPercentOfOneCore": 0.047
+     }
+    },
+    "computerBusyPercent": 7.1
+   }
+  }
+ ],
+ "place": {
+  "docker": "29.2.1",
+  "engine": "Docker Desktop, Linux 6.12.68-linuxkit, 10 cores, 8217317376 bytes of memory",
+  "images": [
+   "bench/gesso:local sha256:81f8dca02edcb7c29f0011e6c7a48371ddf67d6f1efe5c8718f7eeb27e6631b4"
+  ]
+ },
+ "program": {
+  "sha256": "fff23c7124651773cbe478985410f629ea8afccc4419272a7f5dd771ff091f4c",
+  "bytes": 39886744,
+  "commit": "eb2f7ef1f85747816886ad08f150e96f3ca45ab9",
+  "profile": "release, as the Dockerfile builds it, compiled on Darwin"
+ },
+ "fillSeconds": 71
+}
