@@ -23,6 +23,9 @@ Usage: scripts/bench.sh [--mode ci|full] [--out DIR] [--skip-editor] [--criterio
   --out DIR       Write summary.md and summary.json here (default: target/perf).
   --skip-editor   Do not build the editor or check bundle size.
   --criterion     Run cargo bench -p gesso-render --bench render even in ci.
+
+  GESSO_BENCH_DATA=DIR  Keep the data of the suites there. In memory (/dev/shm on Linux)
+                        the numbers are those of Gesso, without the disk.
 EOF
 }
 
@@ -86,14 +89,29 @@ for one in "${SUITES[@]}"; do
   read -r crate bench _ <<<"$one"
   cargo bench -p "$crate" --bench "$bench" --locked --no-run
 done
-# A build leaves gigabytes that the system still has to write. Whoever publishes meanwhile
-# waits for the same disk, and the numbers would be those of the build.
 sync
+
+# How long the disk alone takes to keep 20 KB. Each save and each publish waits for that at least once.
+python3 - "${GESSO_BENCH_DATA:-${TMPDIR:-/tmp}}" "${TMPDIR:-/tmp}" <<'PY'
+import os, sys, tempfile, time
+for name, folder in zip(("data of the suites", "disk"), sys.argv[1:]):
+    os.makedirs(folder, exist_ok=True)
+    took = []
+    with tempfile.TemporaryFile(dir=folder) as file:
+        for _ in range(500):
+            began = time.perf_counter()
+            file.write(b"x" * 20_000)
+            file.flush()
+            os.fsync(file.fileno())
+            took.append((time.perf_counter() - began) * 1000)
+    took.sort()
+    print(f"    {name} ({folder}): 20 KB kept in {took[250]:.2f} ms, p99 {took[495]:.2f} ms, longest {took[-1]:.2f} ms")
+PY
 
 for one in "${SUITES[@]}"; do
   read -r crate bench name <<<"$one"
   echo "==> $name suite"
-  cargo bench -p "$crate" --bench "$bench" --locked -- --mode "$MODE" --json-out "$OUT/$name.json"
+  TMPDIR="${GESSO_BENCH_DATA:-${TMPDIR:-/tmp}}" cargo bench -p "$crate" --bench "$bench" --locked -- --mode "$MODE" --json-out "$OUT/$name.json"
 done
 
 if [[ "$RUN_CRITERION" == 1 ]]; then
