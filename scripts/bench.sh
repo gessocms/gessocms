@@ -84,11 +84,13 @@ else
 fi
 
 echo "==> build all suites"
-SUITES=("gesso-render suite render" "gesso-server http http" "gesso-server publish publish" "gesso-server search search")
-for one in "${SUITES[@]}"; do
-  read -r crate bench _ <<<"$one"
-  cargo bench -p "$crate" --bench "$bench" --locked --no-run
-done
+SUITES=("suite render" "http http" "publish publish" "search search")
+# All in one, so that cargo builds the crates once, and the suites side by side. The
+# packages are named each time: other packages can mean other features, and another build.
+PACKAGES=(-p gesso-render -p gesso-server)
+NAMES=()
+for one in "${SUITES[@]}"; do NAMES+=(--bench "${one% *}"); done
+cargo bench "${PACKAGES[@]}" "${NAMES[@]}" --locked --no-run
 sync
 
 # How long the disk alone takes to keep 20 KB. Each save and each publish waits for that at least once.
@@ -109,9 +111,9 @@ for name, folder in zip(("data of the suites", "disk"), sys.argv[1:]):
 PY
 
 for one in "${SUITES[@]}"; do
-  read -r crate bench name <<<"$one"
+  read -r bench name <<<"$one"
   echo "==> $name suite"
-  TMPDIR="${GESSO_BENCH_DATA:-${TMPDIR:-/tmp}}" cargo bench -p "$crate" --bench "$bench" --locked -- --mode "$MODE" --json-out "$OUT/$name.json"
+  TMPDIR="${GESSO_BENCH_DATA:-${TMPDIR:-/tmp}}" cargo bench "${PACKAGES[@]}" --bench "$bench" --locked -- --mode "$MODE" --json-out "$OUT/$name.json"
 done
 
 if [[ "$RUN_CRITERION" == 1 ]]; then
