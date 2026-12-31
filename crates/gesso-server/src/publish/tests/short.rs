@@ -4,6 +4,7 @@
 use super::any_order::{field, small_copy, Lab};
 use super::items::{list, node, page_of, Blog};
 use super::*;
+use crate::http::encoding::{unpacks_to, Coding};
 use crate::publish::build::publish_in_steps;
 use crate::publish::steps::Steps;
 use gesso_core::content::{FieldType, Item};
@@ -314,6 +315,49 @@ async fn the_sitemap_of_a_large_site_follows_after_the_answer() {
     assert!(!map.contains("post-20"));
     assert!(blog.read("sitemap.xml").contains("post-20"));
     assert!(!out_dir::is_unfinished(&live));
+    blog.env.is_whole("after it").await;
+}
+
+/// Who publishes waits for what visitors see. Compressed copies follow, and until
+/// then there is none of the page from before.
+#[tokio::test]
+async fn a_changed_post_is_online_with_the_sitemap_and_before_its_copies() {
+    let mut blog = blog(4).await;
+    small(&mut blog, "nothing").await;
+    let id = blog.id(&blog.posts, "post-2").await;
+    let text = json!(format!("<p>{}</p>", "A new text. ".repeat(200)));
+    blog.edit(&id, put("body", text), true).await;
+    blog.post(4).await;
+    let live = blog.env.live();
+    let copies = |root: &Path| {
+        let of = |rel: &str| {
+            let plain = fs::read(root.join(rel)).unwrap();
+            Coding::ALL.map(|coding| {
+                let packed = fs::read(root.join(format!("{rel}.{}", coding.suffix())));
+                packed.ok().map(|it| unpacks_to(&it, coding, &plain))
+            })
+        };
+        [of("blog/post-2/index.html"), of("sitemap.xml")]
+    };
+    let (tell, told) = mpsc::channel();
+    let root = live.clone();
+    let steps = Steps {
+        trusted: true,
+        online: Some(Box::new(move |_| {
+            let read = |rel: &str| fs::read_to_string(root.join(rel)).unwrap();
+            let there = read("blog/post-2/index.html").contains("A new text.")
+                && read("sitemap.xml").contains("post-4");
+            tell.send((there, copies(&root))).unwrap();
+        })),
+        ..Steps::default()
+    };
+    let mut req = request(&live, &blog.env.tmp.path().join("data"));
+    req.base_url = None;
+    req.media_dir = Some(blog.env.media_dir.clone());
+    req.incremental = true;
+    publish_in_steps(&blog.env.pool, req, steps).await.unwrap();
+    assert_eq!(told.recv().unwrap(), (true, [[None; 2]; 2]));
+    assert_eq!(copies(&live)[0], [Some(true); 2]);
     blog.env.is_whole("after it").await;
 }
 

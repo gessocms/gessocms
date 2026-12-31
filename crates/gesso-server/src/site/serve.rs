@@ -86,6 +86,9 @@ pub(super) struct Known {
     pub(super) tag: String,
     /// Compressed copies next to the file that really hold the same bytes.
     pub(super) codings: Vec<Coding>,
+    /// Nothing more comes beside it, so this may be remembered. A small publish puts
+    /// the copies there a moment after the page is online.
+    settled: bool,
     /// The ways to write its address by which the router has led here.
     written: std::sync::atomic::AtomicU8,
 }
@@ -135,12 +138,25 @@ impl Cache {
         led && (self.at_once.can() || self.held.has(path))
     }
 
-    fn known(&self, path: &Path, file: &File, stamp: Stamp) -> std::io::Result<Arc<Known>> {
+    /// `root` is the folder of the site, for a file that a publish puts there.
+    fn known(
+        &self,
+        (root, path): (Option<&Path>, &Path),
+        file: &File,
+        stamp: Stamp,
+    ) -> std::io::Result<Arc<Known>> {
         if let Some(known) = self.known_already(path, stamp) {
             return Ok(known);
         }
-        let known = Arc::new(Known::read(path, file)?);
-        self.remember(path, stamp, &known);
+        // Asked before the copies are: when it ends in between, they are looked at
+        // again with the next request.
+        let publishing = root.is_some_and(crate::publish::out_dir::is_unfinished);
+        let mut known = Known::read(path, file)?;
+        known.settled = !publishing || known.codings.len() == Coding::ALL.len();
+        let known = Arc::new(known);
+        if known.settled {
+            self.remember(path, stamp, &known);
+        }
         Ok(known)
     }
 
@@ -164,6 +180,7 @@ impl Known {
         Self {
             tag: tag.to_owned(),
             codings,
+            settled: true,
             written: Default::default(),
         }
     }
@@ -224,6 +241,7 @@ impl Known {
         Ok(Self {
             tag,
             codings,
+            settled: true,
             written: Default::default(),
         })
     }
@@ -376,7 +394,7 @@ fn opened(
     let mut file = File::open(&real)?;
     let meta = file.metadata()?;
     let stamp = Stamp::of(&meta);
-    let known = cache.known(path, &file, stamp)?;
+    let known = cache.known((Some(root), path), &file, stamp)?;
     known.note(written);
     let mut len = meta.len();
     let mut coding = negotiate(asked, &known.codings);
@@ -409,7 +427,8 @@ fn opened(
     }
     let content = Content::of(file, span, len)?;
     let mut first = false;
-    if let (Content::Read(bytes), true) = (&content, whole && !cache.for_one) {
+    let hold = whole && known.settled && !cache.for_one;
+    if let (Content::Read(bytes), true) = (&content, hold) {
         // A publish in between may have put a copy of the new page beside the
         // old one. The folder still showing the old one says it did not.
         if fs::symlink_metadata(path).is_ok_and(|now| Stamp::of(&now) == stamp) {
@@ -504,7 +523,7 @@ pub(crate) async fn copy_of(
     let copied = move || {
         let file = File::open(&path).ok()?;
         let known = cache
-            .known(&path, &file, Stamp::of(&file.metadata().ok()?))
+            .known((None, &path), &file, Stamp::of(&file.metadata().ok()?))
             .ok()?;
         let coding = negotiate(&wanted, &known.codings)?;
         let copy = File::open(beside(&path, coding)).ok()?;

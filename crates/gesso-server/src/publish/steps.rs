@@ -161,6 +161,18 @@ pub(super) struct Now {
     pub touched: bool,
     /// New files that took the place of others, by their names in small letters.
     pub over: HashMap<String, String>,
+    /// Files that are online and get their compressed copies with the next ones.
+    pub bare: Vec<String>,
+}
+
+/// When new files get their compressed copies.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Copies {
+    /// They go online together.
+    Now,
+    /// With the next files, as somebody waits for these. Until then visitors get
+    /// them as they are.
+    Next,
 }
 
 /// A file in the staging folder.
@@ -233,6 +245,7 @@ impl Build<'_> {
                 rendered: 0,
                 touched: false,
                 over,
+                bare: Vec::new(),
             },
             dirty,
             steps,
@@ -319,7 +332,7 @@ impl Build<'_> {
         // Whoever gets a page needs the policy that fits it.
         files.sort_by_key(|file| file.rel != INFO);
         files.extend(fresh);
-        self.apply(now, files)?;
+        self.apply(now, files, Copies::Now)?;
 
         if later.is_empty() {
             return self.finish(now, &media, &others);
@@ -362,7 +375,7 @@ impl Build<'_> {
                 }
             }
             fresh.extend(self.render(now, &more)?);
-            self.apply(now, fresh)?;
+            self.apply(now, fresh, Copies::Now)?;
         }
         let others = self.others(&now.cache)?;
         self.finish(now, &media, &others)
@@ -618,7 +631,12 @@ impl Build<'_> {
     }
 
     /// Give new files their compressed copies and put all in place.
-    pub(super) fn apply(&self, now: &mut Now, files: Vec<Fresh>) -> Result<(), PublishError> {
+    pub(super) fn apply(
+        &self,
+        now: &mut Now,
+        files: Vec<Fresh>,
+        copies: Copies,
+    ) -> Result<(), PublishError> {
         let written: HashSet<&str> = files.iter().map(|file| file.rel.as_str()).collect();
         let mut plain: Vec<Plain> = files
             .iter()
@@ -635,8 +653,10 @@ impl Build<'_> {
         let bad: HashSet<&str> = bad
             .filter_map(|rel| Some(rel.rsplit_once('.')?.0))
             .collect();
-        let bad = bad.into_iter().filter(|rel| !written.contains(rel));
-        let bad: Vec<String> = bad.map(str::to_owned).collect();
+        let bare = std::mem::take(&mut now.bare);
+        let bad = bad.into_iter().chain(bare.iter().map(String::as_str));
+        let bad = bad.filter(|rel| !written.contains(rel));
+        let bad: BTreeSet<String> = bad.map(str::to_owned).collect();
         for rel in &bad {
             // Of a file that is not published any more there is nothing.
             if let Ok(there) = fs::symlink_metadata(self.root.join(rel)) {
@@ -651,7 +671,13 @@ impl Build<'_> {
             packed.remove(&rel);
             now.survey.bad.remove(&rel);
         }
-        let new = precompress::place(&plain, &now.staging)?;
+        let new = match copies {
+            Copies::Now => precompress::place(&plain, &now.staging)?,
+            Copies::Next => {
+                now.bare.extend(plain.iter().map(|file| file.rel.clone()));
+                Default::default()
+            }
+        };
         self.site.texts.check()?;
         if let Some(max) = self.max_bytes.filter(|_| !self.swap) {
             let mut wanted = self.wanted(&now.cache);
@@ -783,7 +809,7 @@ impl Build<'_> {
         files.extend(fresh);
         // A list goes after the files that it names.
         files.sort_by_key(|file| file.rel.ends_with(gesso_render::LOOKUP_FILE));
-        self.apply(now, files)?;
+        self.apply(now, files, Copies::Now)?;
         let live = self.addresses(&now.cache, None);
         let mut gone = drop_pages(&mut now.cache, &live);
         let old = std::mem::replace(&mut now.cache.media, media.clone());

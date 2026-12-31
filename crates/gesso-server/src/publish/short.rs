@@ -22,7 +22,7 @@ use super::out_dir::{self, PublishLock, Survey};
 use super::precompress;
 use super::redirects;
 use super::site::{above, Ask, Hashes, Instead, Row, Site, What};
-use super::steps::{page_file, report, Build, Now, Room, Staging, Steps};
+use super::steps::{page_file, report, Build, Copies, Now, Room, Staging, Steps};
 use super::stock::linked;
 use super::store::{Known, Store, Table, There};
 use super::voices::Resolvers;
@@ -1053,6 +1053,7 @@ impl Short {
             rendered: 0,
             touched: false,
             over: Default::default(),
+            bare: Vec::new(),
         };
         let now = &mut now;
 
@@ -1161,7 +1162,7 @@ impl Short {
             files.extend(build.write_others(now, map.iter())?);
             others.extend(map);
         }
-        build.apply(now, files)?;
+        build.apply(now, files, Copies::Next)?;
         // A page can be there instead by now.
         for rel in &leavers {
             now.cache.others.remove(rel);
@@ -1176,7 +1177,7 @@ impl Short {
         build.remove(now, away)?;
 
         // What follows is the sitemap of a large site, the policy without what the
-        // old pages needed, and what the next publish goes by.
+        // old pages needed, the compressed copies, and what the next publish goes by.
         if now.touched {
             if let Some(online) = online.take() {
                 let first = report(pages, now.rendered, true, Vec::new());
@@ -1187,7 +1188,7 @@ impl Short {
             others.extend(wait.block_on(self.note_pages(now, site, &plan.places))?);
         }
         let files = build.write_others(now, others.iter())?;
-        build.apply(now, files)?;
+        build.apply(now, files, Copies::Now)?;
 
         id.swap(old, now.cache.sum());
         let id = id.text();
