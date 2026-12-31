@@ -7,7 +7,7 @@ export default {
   skip: 'Skip to content', start: 'Gesso, start page', main: 'Main', menu: 'Menu', more: 'More', languages: 'Languages',
   examples: 'Examples', docs: 'Docs', security: 'Security', license: 'License',
   install: 'Install', get: 'Get Gesso',
-  tryHere: 'Try it here', product: 'Product', solutions: 'Solutions', see: 'See for yourself', switching: 'Switching to Gesso', resources: 'Resources', versus: (name) => `Gesso and ${name}`,
+  tryHere: 'Try it here', product: 'Product', solutions: 'Solutions', see: 'See for yourself', resources: 'Resources',
   developers: ['Developers', 'APIs, webhooks, content types and Astro'],
   lines: { examples: 'Six finished websites to look around in', github: 'The source code, and the place for questions' },
 

@@ -213,6 +213,11 @@ pub(crate) async fn set(
             }
             ops
         }
+        PropType::Url if kind == "embed" => match embed(string(name, value)?)? {
+            href if !href.is_empty() => vec![set(name, href.into())],
+            _ if node.props.contains_key(name) => vec![unset(name)],
+            _ => Vec::new(),
+        },
         PropType::Url => match link(conn, names, string(name, value)?).await? {
             href if !href.is_empty() => vec![set(name, href.into())],
             _ if node.props.contains_key(name) => vec![unset(name)],
@@ -418,6 +423,50 @@ async fn led(
 /// An address that looks like another one to whoever reads it.
 fn unseen(href: &str) -> Refusal {
     refuse(Code::ValueRefused, say::unseen(&quoted(href))).allowed(say::LINK)
+}
+
+/// The address of something from another site, as it is stored. A place, or any
+/// link to one in Google Maps, becomes a map of it, as for people in the editor.
+/// What visitors would not see is refused: the page would only have a hole.
+fn embed(raw: &str) -> Result<String, Refusal> {
+    let raw = raw.trim();
+    if has_unseen(raw) {
+        return Err(unseen(raw));
+    }
+    if raw.is_empty() || gesso_render::parse_embed(raw).is_some() {
+        return Ok(raw.to_owned());
+    }
+    let map = |place: &str| {
+        let asked = [("q", place.trim()), ("output", "embed")];
+        let map = url::Url::parse_with_params("https://maps.google.com/maps", asked).ok()?;
+        Some(map.to_string()).filter(|map| gesso_render::parse_embed(map).is_some())
+    };
+    let found = match url::Url::parse(raw) {
+        Ok(url) => place_in(&url).and_then(|place| map(&place)),
+        // An address without its https://, or one of this site.
+        Err(_) if !raw.contains(char::is_whitespace) && raw.contains(['/', '.', '#']) => None,
+        Err(_) => map(raw),
+    };
+    found.ok_or_else(|| wrong("href", &json!(raw), say::EMBED))
+}
+
+/// The place that somebody looked at in Google Maps.
+fn place_in(url: &url::Url) -> Option<String> {
+    let host = url.host_str()?.trim_start_matches("www.");
+    let mut path = url.path_segments()?.peekable();
+    let maps = path.next_if_eq(&"maps").is_some() || host.starts_with("maps.");
+    if !maps || !host.trim_start_matches("maps.").starts_with("google.") {
+        return None;
+    }
+    let asked = url.query_pairs();
+    let mut asked = asked.filter(|(key, _)| matches!(&**key, "q" | "query"));
+    if let Some((_, place)) = asked.next() {
+        return Some(place.into_owned());
+    }
+    path.next_if(|kind| matches!(*kind, "place" | "search"))?;
+    // Written as in a form: a plus is a space.
+    let mut place = url::form_urlencoded::parse(path.next()?.as_bytes());
+    place.next().map(|(place, _)| place.into_owned())
 }
 
 /// Where a link leads, as it is stored.

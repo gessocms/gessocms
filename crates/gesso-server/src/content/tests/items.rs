@@ -277,6 +277,98 @@ async fn a_save_that_arrives_twice_counts_once() {
 }
 
 #[tokio::test]
+async fn an_answer_does_not_repeat_the_texts_that_the_writer_has() {
+    let desk = Desk::new().await;
+    let cora = desk.app.person("cora", "contributor").await;
+    let fields = json!([
+        { "name": "Body", "key": "body", "type": "richtext" },
+        { "name": "Notes", "key": "notes", "type": "longtext" },
+    ]);
+    let posts = desk.collection("Posts", fields).await;
+    let long = |word: &str| format!("<p>{}</p>", vec![word; 200].join(" "));
+    let (body, notes) = (long("One"), vec!["Note"; 100].join("\n"));
+    let start = json!({ "title": "A", "body": body, "notes": notes });
+    let item = desk.live(&posts, start.clone()).await;
+    let path = format!("/items/{}", id(&item));
+    let item = desk.item(&id(&item)).await;
+    let with = |item: &Value| format!("{path}?have={}", item["texts"].as_str().unwrap());
+    let edit =
+        |base: &Value, set: Value| json!({ "base": base["revision"], "client": "t1", "set": set });
+
+    // Who does not say what it has gets everything, as before.
+    let next = json!({ "body": long("Two") });
+    let saved = desk.owner.patch(&path, edit(&item, next)).await;
+    let whole = saved.expect(200).json();
+    assert_eq!(whole["data"]["body"], long("Two"));
+    assert_eq!(whole["live"]["data"], start);
+    assert_eq!(whole.get("same"), None);
+
+    // What was sent, what nobody touched and what visitors see.
+    let next = json!({ "title": "B", "body": long("Three") });
+    let saved = desk.owner.patch(&with(&whole), edit(&whole, next)).await;
+    let short = saved.expect(200).json();
+    assert_eq!(short["same"], json!(["body", "notes", "$live"]));
+    assert_eq!(short["data"], json!({ "title": "B" }));
+    assert_eq!(short["live"]["data"], json!({}));
+    assert_eq!(short["live"]["slug"], whole["live"]["slug"]);
+    let stored = desk.item(&id(&item)).await;
+    assert_eq!(stored["data"]["body"], long("Three"));
+    // The next save can go on from it.
+    assert_eq!(stored["texts"], short["texts"]);
+
+    // The server cleans what it gets. Then the answer says what it made of it.
+    let next = json!({ "body": long("Four<script>x</script>") });
+    let saved = desk.owner.patch(&with(&short), edit(&short, next)).await;
+    let clean = saved.expect(200).json();
+    assert_eq!(clean["same"], json!(["notes", "$live"]));
+    let stored = desk.item(&id(&item)).await;
+    assert_eq!(clean["data"]["body"], stored["data"]["body"]);
+    // Also when that is what was there already.
+    let next = json!({ "body": long("Four<script>x</script>") });
+    let saved = desk.owner.patch(&with(&clean), edit(&clean, next)).await;
+    let again = saved.expect(200).json();
+    assert_eq!(again["data"]["body"], stored["data"]["body"]);
+
+    // Somebody else wrote: the writer has the item as it was, and gets their text.
+    let theirs =
+        json!({ "base": again["revision"], "client": "c1", "set": { "notes": long("Hers") } });
+    cora.patch(&path, theirs).await.expect(200);
+    let mine = json!({ "body": long("Five") });
+    let saved = desk.owner.patch(&with(&again), edit(&again, mine)).await;
+    let both = saved.expect(200).json();
+    assert_eq!(both["behind"], true);
+    assert_eq!(both["same"], json!(["body"]));
+    assert_eq!(both["data"]["notes"], long("Hers"));
+    assert_eq!(both["live"]["data"], start);
+
+    // The answer got lost, and the same save comes again.
+    let now = desk.item(&id(&item)).await;
+    let mut save = edit(&now, json!({ "body": long("Six") }));
+    save["batch"] = json!("b6");
+    desk.owner
+        .patch(&with(&now), save.clone())
+        .await
+        .expect(200);
+    let twice = desk.owner.patch(&with(&now), save).await.expect(200).json();
+    assert_eq!(twice["repeated"], true);
+    assert_eq!(twice["same"], json!(["body"]));
+    assert_eq!(twice["data"]["notes"], long("Hers"));
+
+    // Both in one text: the answer has the words of both.
+    let now = desk.item(&id(&item)).await;
+    let text = format!("{}<p>End</p>", long("Six"));
+    let theirs = json!({ "base": now["revision"], "client": "c1", "set": { "body": text } });
+    cora.patch(&path, theirs).await.expect(200);
+    let first = format!("<p>Start</p>{}", long("Six"));
+    let mut mine = edit(&now, json!({ "body": first }));
+    mine["was"] = json!({ "body": { "start": 0, "end": long("Six").len(), "text": "" } });
+    let saved = desk.owner.patch(&with(&now), mine).await;
+    let merged = saved.expect(200).json();
+    let all = format!("<p>Start</p>{}<p>End</p>", long("Six"));
+    assert_eq!(merged["data"]["body"], all);
+}
+
+#[tokio::test]
 async fn an_open_form_never_puts_an_item_back_online() {
     let desk = Desk::new().await;
     let eddie = desk.app.person("eddie", "editor").await;

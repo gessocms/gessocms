@@ -423,15 +423,16 @@ pub(super) async fn keep_in(
         user: &user.0.user_id,
         ip,
     };
-    let mut look = appearance::load_in(conn, site).await?;
+    let was = appearance::load_in(conn, site).await?;
+    let mut look = was.clone();
     let mut changed = false;
-    for one in mine().filter(|one| one.kind != part::REDIRECT) {
+    for one in in_turn(mine()) {
         let needed = match one.kind.as_str() {
             part::MENU => MENU,
             _ => Permission::ManageAppearance,
         };
         user.require(needed)?;
-        let done = step(&mut look, one);
+        let done = step(&mut look, &was, one);
         changed |= done;
         let status = match done {
             true => ChangeStatus::Kept,
@@ -487,12 +488,27 @@ pub(super) async fn keep_in(
     Ok(visible)
 }
 
-/// One step on the look, when it is still what the suggestion was made for.
-fn step(look: &mut Appearance, one: &Part) -> bool {
-    match now(look, one) {
-        Some(now) if now == one.after => return true,
-        Some(now) if now == one.before => {}
-        _ => return false,
+/// The menu and the values of the look, those first that others follow: a color
+/// that nobody chose is worked out from the ones of the theme, and in dark mode
+/// from the light one.
+fn in_turn<'a>(parts: impl Iterator<Item = &'a Part>) -> Vec<&'a Part> {
+    let mut all: Vec<&Part> = parts.filter(|one| one.kind != part::REDIRECT).collect();
+    all.sort_by_key(|one| {
+        (
+            !appearance::is_followed(&one.name),
+            one.name.starts_with("dark."),
+        )
+    });
+    all
+}
+
+/// One step on the look, when the site is still what the suggestion was made
+/// for. That is asked of the look as it `was` before the first step: each step
+/// can change what the next value is, and that is nobody else's doing.
+fn step(look: &mut Appearance, was: &Appearance, one: &Part) -> bool {
+    let known = now(was, one).is_some_and(|now| now == one.before || now == one.after);
+    if !known || now(look, one).as_ref() == Some(&one.after) {
+        return known;
     }
     if one.kind == part::DESIGN {
         return look.set_named(&one.name, one.after.as_str()).is_ok();
@@ -614,9 +630,10 @@ pub(super) async fn hard_to_read(
     if open.peek().is_none() {
         return Ok(Vec::new());
     }
-    let mut look = appearance::load_in(conn, site).await?;
-    for one in open {
-        step(&mut look, one);
+    let was = appearance::load_in(conn, site).await?;
+    let mut look = was.clone();
+    for one in in_turn(open) {
+        step(&mut look, &was, one);
     }
     Ok(look.hard_to_read())
 }
@@ -703,18 +720,19 @@ pub(super) async fn undo_in(
     if let Some(request) = request_in(conn, set, parts).await? {
         crate::reviews::withdraw_look_in(conn, actor, &request, say::TAKEN_BACK).await?;
     }
-    let mut look = appearance::load_in(conn, site).await?;
+    let was = appearance::load_in(conn, site).await?;
+    let mut look = was.clone();
     let mut changed = false;
-    for one in kept(parts).filter(|one| one.kind != part::REDIRECT) {
+    for one in in_turn(kept(parts)) {
         let needed = match one.kind.as_str() {
             part::MENU => MENU,
             _ => Permission::ManageAppearance,
         };
         user.require(needed)?;
-        match now(&look, one) {
+        match now(&was, one) {
             // Nobody has approved it, or it is back already.
             Some(now) if now == one.before => {}
-            Some(now) if now == one.after && put_back(&mut look, one) => changed = true,
+            Some(now) if now == one.after && put_back(&mut look, &was, one) => changed = true,
             _ => {
                 let title = title_of(&look, one).unwrap_or_else(|| say::MENU.to_owned());
                 return Ok(Err(say::changed_since(&title)));
@@ -751,19 +769,25 @@ pub(super) async fn undo_in(
     Ok(Ok(visible))
 }
 
-fn put_back(look: &mut Appearance, one: &Part) -> bool {
+fn put_back(look: &mut Appearance, was: &Appearance, one: &Part) -> bool {
     if one.kind == part::DESIGN {
-        // A value that came with the theme goes on following it.
-        return look.set_named(&one.name, None).is_ok()
-            && now(look, one).as_ref() == Some(&one.before)
-            || look.set_named(&one.name, one.before.as_str()).is_ok();
+        // A value that came with the theme goes on following it. Tried on a copy:
+        // the button of the header would go, with what else it says.
+        let mut without = look.clone();
+        if without.set_named(&one.name, None).is_ok()
+            && now(&without, one).as_ref() == Some(&one.before)
+        {
+            *look = without;
+            return true;
+        }
+        return look.set_named(&one.name, one.before.as_str()).is_ok();
     }
     let back = Part {
         before: one.after.clone(),
         after: one.before.clone(),
         ..one.clone()
     };
-    step(look, &back)
+    step(look, was, &back)
 }
 
 /// What a value of the look is called on the screen "Design".

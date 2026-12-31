@@ -48,6 +48,7 @@ it('names the field that the server would refuse', () => {
   const button = (label: string, href: string) =>
     appearanceProblem({ ...draft, header: { show: true, center: false, line: false, button: { label, href } } });
   expect(button('Write to us', 'mailto:hello@example.com')).toBeNull();
+  expect(button('Call us', 'tel:+351222555014')).toBeNull();
   expect(button('', '/contact')?.field).toBe('header.label');
   expect(button('Contact', 'contact')?.field).toBe('header.href');
 });

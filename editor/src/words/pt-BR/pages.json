@@ -502,8 +502,8 @@
     "Comece com / para uma página deste site, ou com https://."
   ],
   "Appearance.start_with_for_a_page_2": [
-    "Start with / for a page of this site, or with https:// or mailto:.",
-    "Comece com / para uma página deste site, ou com https:// ou mailto:."
+    "Start with / for a page of this site, or with https://, mailto: or tel:.",
+    "Comece com / para uma página deste site, ou com https://, mailto: ou tel:."
   ],
   "Appearance.stylesheet_url": [
     "Address of the font",

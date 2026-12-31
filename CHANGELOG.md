@@ -64,6 +64,9 @@ not part of this file.
   its visits takes many more of them at once, and saving waits less beside them.
 - While thousands of webhook deliveries wait, such as for a receiver that is down
   or a webhook that is paused, sending the next one costs the server far less work.
+- Writing in a long article uses less of the connection: the answer to each save no
+  longer repeats the text. For one word in an article of 50 KB the server used to
+  send 50 KB back, and 100 KB once the article was published.
 - After a crash, or when posts were due while Gesso was off, a large site answers
   visitors sooner. What changed is online before the first answer as before, but
   the look at every file of the site follows after it. That holds for up to 64
@@ -83,6 +86,7 @@ not part of this file.
   it used to wait until Gesso had read every text that is online, to see whether a
   page shows a file that was deleted before. That happens afterwards now, once for
   all files that arrive in the meantime.
+- The button in the header can call a telephone number, with `tel:` in front of it.
 - **Design → Menu and footer** says sooner which links lead to a draft or to
   nothing on a site with many posts. It asks only about those links, and no longer
   for every address of the site.
@@ -142,6 +146,12 @@ not part of this file.
 - At a location of a brand network, the entries of a **Fixed** content type keep the
   order that head office gave them, and visitors see them as head office last sent
   them. A location still puts its own entries where it wants them.
+- When you keep a suggestion of an AI app for the design, you get all of it. A new
+  button in the header could not be kept at all, and of several colors some stayed as
+  they were, because Gesso took its own first step for a change by somebody else.
+- An AI app that adds a map writes the street and town, or any link to a place in
+  Google Maps. An address that cannot be shown is refused. Before, it was taken and
+  the published page had nothing in its place.
 
 ## [0.1.0] - 2026-12-29
 

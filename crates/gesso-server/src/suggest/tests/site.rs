@@ -150,6 +150,77 @@ async fn the_menu_and_the_look_wait_for_a_person() {
     assert!(why.contains("online since a person kept them"), "{why}");
 }
 
+/// Colors that nobody chose follow those of the theme. When one change has both,
+/// the first must not look like somebody else's change of the second.
+#[tokio::test]
+async fn every_color_of_a_change_is_kept_and_taken_back() {
+    let bench = Bench::with("local-business").await;
+    let values = json!({
+        "color.accent": "#1d4e89", "color.ink": "#1a2433", "color.paper": "#fdfdfb",
+        "color.link": "#1d4e89", "color.line": "#d5dde8", "color.muted": "#5c6675",
+        "color.on-accent": "#ffffff", "color.surface": "#eef4fb", "dark.ink": "#e8edf5",
+        "dark.surface": "#1b2533",
+    });
+    let values = values.as_object().unwrap();
+    let shown = || async {
+        let all = bench.look().await.settings().into_iter();
+        let colors = all.filter(|one| one.name.contains("color.") || one.name.contains("dark."));
+        let colors = colors.map(|one| (one.name, one.value));
+        colors.collect::<BTreeMap<_, _>>()
+    };
+    let before = shown().await;
+    let ask = Ask {
+        design: Some(values),
+        ..ASK
+    };
+    let id = bench.site(ask).await.unwrap().set.id;
+    bench.keep(&id, &BTreeMap::new()).await;
+    let after = shown().await;
+    for (name, value) in values {
+        assert_eq!(after[name].as_deref(), value.as_str(), "{name}");
+    }
+    let read = bench.told(&id).await;
+    assert!(!read.contains("discarded"), "{read}");
+    bench.undo(&id).await;
+    assert_eq!(shown().await, before);
+}
+
+/// It is two values that need each other, and each is kept and taken back by itself.
+#[tokio::test]
+async fn the_button_of_the_header_can_be_kept_changed_and_taken_back() {
+    let bench = Bench::with("product-launch").await;
+    let none = json!({ "header.button.label": null, "header.button.to": null });
+    let new = json!({ "header.button.label": "Order", "header.button.to": "/" });
+    let words = json!({ "header.button.label": "Order by phone" });
+    let other = json!({ "header.button.label": "Call", "header.button.to": "tel:+351222555014" });
+    let shown = || async {
+        let label = bench.design("header.button.label").await;
+        (label, bench.design("header.button.to").await)
+    };
+    let button = |label: &str, to: &str| (Some(label.to_owned()), Some(to.to_owned()));
+    let mut before = shown().await;
+    for (values, after) in [
+        (&none, (None, None)),
+        (&new, button("Order", "/")),
+        (&words, button("Order by phone", "/")),
+        (&other, button("Call", "tel:+351222555014")),
+        (&none, (None, None)),
+    ] {
+        let ask = || Ask {
+            design: values.as_object(),
+            ..ASK
+        };
+        let id = bench.site(ask()).await.unwrap().set.id;
+        bench.keep(&id, &BTreeMap::new()).await;
+        assert_eq!(shown().await, after, "kept {values}");
+        bench.undo(&id).await;
+        assert_eq!(shown().await, before, "taken back {values}");
+        let id = bench.site(ask()).await.unwrap().set.id;
+        bench.keep(&id, &BTreeMap::new()).await;
+        before = after;
+    }
+}
+
 #[tokio::test]
 async fn what_somebody_changed_meanwhile_stays() {
     let bench = Bench::with("product-launch").await;
