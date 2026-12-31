@@ -23,6 +23,9 @@ Usage: scripts/bench.sh [--mode ci|full] [--out DIR] [--skip-editor] [--criterio
   --out DIR       Write summary.md and summary.json here (default: target/perf).
   --skip-editor   Do not build the editor or check bundle size.
   --criterion     Run cargo bench -p gesso-render --bench render even in ci.
+
+  GESSO_BENCH_DATA=DIR  Keep the data of the suites there. In memory (/dev/shm on Linux)
+                        the numbers are those of Gesso, without the disk.
 EOF
 }
 
@@ -80,17 +83,36 @@ else
   echo "==> skipping editor bundle check"
 fi
 
-echo "==> render suite"
-cargo bench -p gesso-render --bench suite --locked -- --mode "$MODE" --json-out "$OUT/render.json"
+echo "==> build all suites"
+SUITES=("gesso-render suite render" "gesso-server http http" "gesso-server publish publish" "gesso-server search search")
+for one in "${SUITES[@]}"; do
+  read -r crate bench _ <<<"$one"
+  cargo bench -p "$crate" --bench "$bench" --locked --no-run
+done
+sync
 
-echo "==> HTTP / Axum / SQLite suite"
-cargo bench -p gesso-server --bench http --locked -- --mode "$MODE" --json-out "$OUT/http.json"
+# How long the disk alone takes to keep 20 KB. Each save and each publish waits for that at least once.
+python3 - "${GESSO_BENCH_DATA:-${TMPDIR:-/tmp}}" "${TMPDIR:-/tmp}" <<'PY'
+import os, sys, tempfile, time
+for name, folder in zip(("data of the suites", "disk"), sys.argv[1:]):
+    os.makedirs(folder, exist_ok=True)
+    took = []
+    with tempfile.TemporaryFile(dir=folder) as file:
+        for _ in range(500):
+            began = time.perf_counter()
+            file.write(b"x" * 20_000)
+            file.flush()
+            os.fsync(file.fileno())
+            took.append((time.perf_counter() - began) * 1000)
+    took.sort()
+    print(f"    {name} ({folder}): 20 KB kept in {took[250]:.2f} ms, p99 {took[495]:.2f} ms, longest {took[-1]:.2f} ms")
+PY
 
-echo "==> publishing suite"
-cargo bench -p gesso-server --bench publish --locked -- --mode "$MODE" --json-out "$OUT/publish.json"
-
-echo "==> search suite"
-cargo bench -p gesso-server --bench search --locked -- --mode "$MODE" --json-out "$OUT/search.json"
+for one in "${SUITES[@]}"; do
+  read -r crate bench name <<<"$one"
+  echo "==> $name suite"
+  TMPDIR="${GESSO_BENCH_DATA:-${TMPDIR:-/tmp}}" cargo bench -p "$crate" --bench "$bench" --locked -- --mode "$MODE" --json-out "$OUT/$name.json"
+done
 
 if [[ "$RUN_CRITERION" == 1 ]]; then
   echo "==> Criterion render benches"
