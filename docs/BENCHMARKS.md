@@ -835,7 +835,7 @@ so read these as before and after, not as what another computer needs.
 | where a picture is used, one in one post | 459 ms | 2.7 ms | [#136](https://github.com/gessocms/gessocms/pull/136) |
 | the list of unused files | 1,676 ms | 13 ms | [#136](https://github.com/gessocms/gessocms/pull/136) |
 | the longest save of a person while a file is deleted | 406 ms | 22 ms | [#136](https://github.com/gessocms/gessocms/pull/136) |
-| another address for one of the newest posts, each with an old address | 1,731 ms | 410 ms | [#137](https://github.com/gessocms/gessocms/pull/137), 3 rounds |
+| another address for one of the newest posts, each with an old address | 933 ms | 256 ms | [#137](https://github.com/gessocms/gessocms/pull/137), 3 rounds |
 | an automatic deploy to a bucket on the same computer, after two corrected posts | 26.1 s | 1.5 s | [#135](https://github.com/gessocms/gessocms/pull/135), 3 rounds |
 | publish a post after a new description of a picture | 1,013 ms | 46 ms | [#95](https://github.com/gessocms/gessocms/pull/95) |
 | the longest save of a person while an AI app edits 50 posts | 4.2 s | 55 ms | [#96](https://github.com/gessocms/gessocms/pull/96) |
