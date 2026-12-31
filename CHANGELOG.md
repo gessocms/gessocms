@@ -100,6 +100,10 @@ not part of this file.
 - The public API keeps its ready answers while somebody writes or visitors are counted.
   Before, every saved draft and every stored page view made it work out all of them
   again. After something public changed, it still does.
+- In the library, **Used in** and **Unused only** answer at once on a site with many
+  posts, and deleting a file no longer keeps others from saving while Gesso looks for
+  places that still use it. After the update Gesso reads all texts of the site once, in
+  the background. Until that is done, these answers take as long as before.
 
 ### Fixed
 

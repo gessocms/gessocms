@@ -240,6 +240,7 @@ async fn background(state: AppState) {
         import::jobs::run(state.clone()),
         mail::run(state.clone()),
         host::chores::run(state.clone()),
+        media::uses::run(state.clone()),
         backup::nightly::run(state.clone()),
         addons::hooks::run(state.clone()),
         brand::run(state)

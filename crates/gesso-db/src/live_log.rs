@@ -1,6 +1,6 @@
 //! What changed of the published items and pages, of the files that they show and
 //! of the old addresses that lead to them, see migrations 0137, 0142, 0144,
-//! 0145 and 0146.
+//! 0145 and 0147.
 //!
 //! Something that was made of them is kept with the [`Seen`] from before it was
 //! made. It says later what to look at again, and whether this is still the
