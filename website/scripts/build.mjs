@@ -75,7 +75,7 @@ function picture(name, alt, { phone, phoneSizes = '92vw', tablet, sizes, eager, 
 
 const plain = (svg, more) => svg.replace(/\n\s*/g, '').replace('<svg ', `<svg ${more} `);
 const data = {
-  site, speed: read('data/speed.json'), examples: read('data/examples.json'), pages: PAGES, hash, style, picture,
+  site, speed: read('data/speed.json'), comparison: read('data/comparison.json'), examples: read('data/examples.json'), pages: PAGES, hash, style, picture,
   // In the colors of the page around them.
   wordmark: plain(wordmark('currentColor'), 'aria-hidden="true"').replace(/ role="img" aria-label="[^"]*"/, '').replace(/<title>.*?<\/title>/, ''),
   brush: plain(still(), '').replaceAll(`stroke="${INK}"`, 'stroke="currentColor"'),

@@ -1,0 +1,115 @@
+{
+  "date": "2026-12-26",
+  "posts": 500,
+  "cpu": "Apple M5",
+  "systems": [
+    {
+      "system": "gesso",
+      "posts": 500,
+      "memoryMB": 14,
+      "startMs": 158,
+      "websitePerSecond": 26092,
+      "atLeast": false,
+      "apiPerSecond": 49482,
+      "websiteChangeMs": 40,
+      "apiChangeMs": 38,
+      "postBytes": 5925
+    },
+    {
+      "system": "wordpress-cache",
+      "posts": 500,
+      "memoryMB": 468,
+      "startMs": 1306,
+      "websitePerSecond": 139739,
+      "atLeast": true,
+      "apiPerSecond": null,
+      "websiteChangeMs": 42,
+      "apiChangeMs": null,
+      "postBytes": 451204
+    },
+    {
+      "system": "wordpress",
+      "posts": 500,
+      "memoryMB": 510,
+      "startMs": 1535,
+      "websitePerSecond": 110,
+      "atLeast": false,
+      "apiPerSecond": 282,
+      "websiteChangeMs": 36,
+      "apiChangeMs": 24,
+      "postBytes": 455280
+    },
+    {
+      "system": "ghost",
+      "posts": 500,
+      "memoryMB": 593,
+      "startMs": 2196,
+      "websitePerSecond": 271,
+      "atLeast": false,
+      "apiPerSecond": 1385,
+      "websiteChangeMs": 20,
+      "apiChangeMs": 15,
+      "postBytes": 102320
+    },
+    {
+      "system": "emdash",
+      "posts": 500,
+      "memoryMB": 57,
+      "startMs": 315,
+      "websitePerSecond": 17308,
+      "atLeast": false,
+      "apiPerSecond": null,
+      "websiteChangeMs": 13,
+      "apiChangeMs": null,
+      "postBytes": 15711
+    },
+    {
+      "system": "astro",
+      "posts": 500,
+      "memoryMB": 4,
+      "startMs": 139,
+      "websitePerSecond": 181445,
+      "atLeast": true,
+      "apiPerSecond": null,
+      "websiteChangeMs": 955,
+      "apiChangeMs": null,
+      "postBytes": 2513
+    },
+    {
+      "system": "payload",
+      "posts": 500,
+      "memoryMB": 87,
+      "startMs": 1574,
+      "websitePerSecond": null,
+      "atLeast": false,
+      "apiPerSecond": 3153,
+      "websiteChangeMs": null,
+      "apiChangeMs": 6,
+      "postBytes": null
+    },
+    {
+      "system": "strapi",
+      "posts": 500,
+      "memoryMB": 133,
+      "startMs": 1284,
+      "websitePerSecond": null,
+      "atLeast": false,
+      "apiPerSecond": 2791,
+      "websiteChangeMs": null,
+      "apiChangeMs": 8,
+      "postBytes": null
+    },
+    {
+      "system": "directus",
+      "posts": 500,
+      "memoryMB": 225,
+      "startMs": null,
+      "websitePerSecond": null,
+      "atLeast": false,
+      "apiPerSecond": 1120,
+      "websiteChangeMs": null,
+      "apiChangeMs": 9,
+      "postBytes": null
+    }
+  ]
+}
