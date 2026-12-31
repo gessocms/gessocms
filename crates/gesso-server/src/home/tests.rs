@@ -792,3 +792,19 @@ async fn pages_with_one_title_say_their_language_on_a_site_with_several() {
     let found = owner.get("/sites/s/find?in=all&q=maple").await.expect(200);
     assert_eq!(said(&found.json()["hits"]), both);
 }
+
+/// The pool of the tests has one connection. Whoever holds it and waits for another
+/// one waits for good, and with as many people as connections all of them do.
+#[tokio::test]
+async fn home_needs_one_connection_where_backups_are_made_every_night() {
+    let dir = tempfile::tempdir().unwrap();
+    // Only its name counts here: there are no such backups of one in memory.
+    let file = format!("sqlite://{}", dir.path().join("gesso.db").display());
+    let app = App::with(|config| config.database_url = Some(file)).await;
+    assert_eq!(app.pool.options().get_max_connections(), 1);
+    assert!(app.state.config.database().file().is_some());
+    let owner = app.person("ann", "owner").await;
+    let home = owner.get("/sites/s/home");
+    let home = tokio::time::timeout(std::time::Duration::from_secs(10), home).await;
+    home.expect("it waits for another connection").expect(200);
+}
