@@ -600,10 +600,10 @@ async fn a_post_with_an_old_address_comes_and_goes_in_a_small_publish() {
     lab.blog.env.is_whole("at the end").await;
 }
 
-/// More pages than a small publish looks at have a link to an old address, and one
-/// of them is the page that goes.
+/// Only the text of these pages has a link to an old address, and no list has them.
+/// When there are more than a small publish looks at, all of them are looked at.
 #[tokio::test]
-async fn a_link_on_very_many_pages_is_looked_at_on_all_of_them() {
+async fn pages_with_a_link_to_an_old_address_follow_it_few_or_many() {
     let mut blog = Blog::new(0).await;
     let site = blog.env.f.site_id.clone();
     let plain = "UPDATE sites SET settings_json = '{\"base_url\":\"https://acme.test\"}'
@@ -617,26 +617,31 @@ async fn a_link_on_very_many_pages_is_looked_at_on_all_of_them() {
     let person = page_of(&[node("a", "rich-text", about)]);
     blog.template(&people, person).await;
     let about = json!("<p><a href=\"/before\">There</a></p>");
-    for n in 0..162 {
-        let name = format!("name-{n}");
-        let data = json!({ "title": name, "about": about });
-        blog.add(&people, &name, data).await;
-    }
     let ann = blog.id(&people, "ann").await;
-    blog.edit(&ann, put("about", about), true).await;
+    blog.edit(&ann, put("about", about.clone()), true).await;
     let to = Target::item(&ann);
     let lead = gesso_db::redirects::add(&blog.env.pool, &site, "before", &to);
     lead.await.unwrap();
-    blog.env.check("an old address").await;
-    blog.env.trusted = true;
-    let last = "people/name-99/index.html";
-    let html = blog.read(last);
-    assert!(html.contains("/people/ann/"), "{html}");
-    unpublish(&blog, &ann).await;
-    let before = blog.env.short;
-    blog.env.check("it leads nowhere").await;
-    assert_eq!(blog.env.short, before);
-    assert!(!blog.read(last).contains("/people/ann/"));
+    // The last one of each by its address.
+    for (names, last, is_small) in [(0..9, 8, true), (9..162, 99, false)] {
+        let last = format!("people/name-{last}/index.html");
+        for n in names {
+            let name = format!("name-{n}");
+            let data = json!({ "title": name, "about": about });
+            blog.add(&people, &name, data).await;
+        }
+        blog.env.check("more of them").await;
+        blog.env.trusted = true;
+        assert!(blog.read(&last).contains("/people/ann/"));
+        unpublish(&blog, &ann).await;
+        let before = blog.env.short;
+        blog.env.check("it leads nowhere").await;
+        assert_eq!(blog.env.short > before, is_small);
+        assert!(!blog.read(&last).contains("/people/ann/"));
+        let back = published::publish_item(&blog.env.pool, &ann).await;
+        back.unwrap();
+        blog.env.check("and is back").await;
+    }
 }
 
 /// The site before had pages at `/news/page/2/` too, and a list gets as long as that.

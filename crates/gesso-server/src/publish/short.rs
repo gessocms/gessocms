@@ -417,6 +417,20 @@ impl Short {
             look.owner = page.owner;
             look.is_item = page.title.is_none();
         }
+        // An item that only has a link, or shows another one, is on no list by now.
+        let items = looks.values().filter(|look| look.is_item);
+        let items = items.map(|look| &look.owner);
+        let items: BTreeSet<String> = items
+            .filter(|id| site.find(id).is_none())
+            .cloned()
+            .collect();
+        if !items.is_empty() {
+            let missing = Gaps {
+                items,
+                ..Gaps::default()
+            };
+            site = more(site, missing).await?;
+        }
         // Of the first page is known how many there are, and the last one can go.
         let mut wanted: BTreeSet<String> = BTreeSet::new();
         let firsts: Vec<&String> = looks.keys().collect();
