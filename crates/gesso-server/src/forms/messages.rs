@@ -143,17 +143,20 @@ pub(super) async fn read(
     .execute(&mut *tx)
     .await
     .map_err(DbError::from)?;
-    // Up to the oldest one that is still new, one number says it all.
+    // Up to the oldest one that is still new, one number says it all. Each form is
+    // asked for its own: together, that goes through all messages there are.
     sqlx::query(
         "INSERT INTO messages_seen (user_id, site_id, submission_id)
          SELECT ?1, ?2, id FROM (
              SELECT coalesce(
-                 (SELECT min(s.id) - 1 FROM form_submissions s JOIN forms f ON f.id = s.form_id
-                  WHERE f.site_id = ?2 AND s.id > seen.id
-                    AND NOT EXISTS (SELECT 1 FROM messages_read r
-                                    WHERE r.submission_id = s.id AND r.user_id = ?1)),
-                 (SELECT max(s.id) FROM form_submissions s JOIN forms f ON f.id = s.form_id
-                  WHERE f.site_id = ?2)) AS id
+                 (SELECT min((SELECT s.id FROM form_submissions s
+                              WHERE s.form_id = f.id AND s.id > seen.id
+                                AND NOT EXISTS (SELECT 1 FROM messages_read r
+                                                WHERE r.submission_id = s.id AND r.user_id = ?1)
+                              ORDER BY s.id LIMIT 1)) - 1
+                  FROM forms f WHERE f.site_id = ?2),
+                 (SELECT max((SELECT max(s.id) FROM form_submissions s WHERE s.form_id = f.id))
+                  FROM forms f WHERE f.site_id = ?2)) AS id
              FROM (SELECT max(coalesce((SELECT submission_id FROM messages_seen
                                         WHERE user_id = ?1 AND site_id = ?2), 0), ?3) AS id) seen)
          WHERE id IS NOT NULL
@@ -169,8 +172,8 @@ pub(super) async fn read(
     sqlx::query(
         "DELETE FROM messages_read WHERE user_id = ?1 AND submission_id <= (
              SELECT submission_id FROM messages_seen WHERE user_id = ?1 AND site_id = ?2)
-           AND submission_id IN (SELECT s.id FROM form_submissions s
-                                 JOIN forms f ON f.id = s.form_id WHERE f.site_id = ?2)",
+           AND EXISTS (SELECT 1 FROM form_submissions s JOIN forms f ON f.id = s.form_id
+                       WHERE s.id = submission_id AND f.site_id = ?2)",
     )
     .bind(person)
     .bind(&site)

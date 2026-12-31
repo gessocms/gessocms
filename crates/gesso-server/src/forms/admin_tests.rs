@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::testkit::{App, Person};
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 const PASSWORD: &str = "S3cr3t-SMTP-Passw0rd";
@@ -433,4 +434,58 @@ async fn an_owner_lets_an_editor_read_the_messages() {
     let look = json!({ "token": made.json()["token"] });
     let look = owner.post("/api/auth/invite/look", look).await;
     assert_eq!(look.expect(200).json()["messages"], true);
+}
+
+/// Messages are read in any order, one by one or all up to one, by two people and
+/// in two forms, with new ones in between: each person still has as new exactly
+/// those that they have not read.
+#[tokio::test]
+async fn what_is_new_is_what_somebody_has_not_read() {
+    let app = App::new().await;
+    let people = [
+        app.person("olive", "owner").await,
+        app.person("otto", "owner").await,
+    ];
+    let forms = [form(&people[0]).await, form(&people[0]).await];
+    let mut there: Vec<i64> = Vec::new();
+    let mut new = [BTreeSet::new(), BTreeSet::new()];
+    for step in 0..40_usize {
+        if there.len() < 20 && step % 3 != 2 {
+            let id = respond(&app, &forms[step * step % 7 % 2], "Hello", 1).await;
+            there.push(id);
+            new.iter_mut().for_each(|new| _ = new.insert(id));
+        }
+        let who = step / 2 % 2;
+        let id = there[step * 7 % there.len()];
+        let body = match step % 11 {
+            10 => json!({ "upTo": id }),
+            _ => json!({ "ids": [id] }),
+        };
+        new[who].retain(|one| *one != id && (step % 11 != 10 || *one > id));
+        let read = people[who].post("/sites/s/messages/read", body).await;
+        read.expect(204);
+        // The other one is asked now and then: requests are counted.
+        for (at, (person, new)) in people.iter().zip(&new).enumerate() {
+            if at != who && step % 8 != 0 {
+                continue;
+            }
+            let all = person.get("/sites/s/messages").await.expect(200).json();
+            assert_eq!(all["unread"], new.len(), "step {step}");
+            let shown = all["messages"].as_array().unwrap().iter();
+            let shown: BTreeSet<i64> = shown
+                .filter(|one| one["read"] == false)
+                .map(|one| one["id"].as_i64().unwrap())
+                .collect();
+            assert_eq!(shown, *new, "step {step}");
+        }
+    }
+    // Whatever the number says already is not written down as well.
+    let twice: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM messages_read r JOIN messages_seen s USING (user_id)
+         WHERE r.submission_id <= s.submission_id",
+    )
+    .fetch_one(&app.pool)
+    .await
+    .unwrap();
+    assert_eq!(twice, 0);
 }

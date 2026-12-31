@@ -10,6 +10,12 @@ not part of this file.
 
 ## [Unreleased]
 
+### Changed
+
+- Faster for a head office with hundreds of websites: the question before a
+  change is taken back, and the table of services. Opening a message is faster
+  with tens of thousands of them.
+
 ## [0.1.0] - 2026-12-31
 
 The first release.
