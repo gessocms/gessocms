@@ -257,8 +257,19 @@ So a change of every page is not faster: with 20,000 posts it was done after 20.
 of 18.4 seconds, with 5 % more processor time. In other
 rounds with 10,000 posts its first pages were online after the same time as before. These
 publishes look at the whole site as well: another design or template, the settings, a new
-page or another address of one, a library file that nobody uses any more, a site in
-several languages, one with locations or a search box, and the first one after a start.
+page or another address of one, a library file that nobody uses any more, a site with
+locations, and the first one after a start. A site with a search box or several languages
+was on this list until [#146](https://github.com/gessocms/gessocms/pull/146). With
+several languages, a new post of somebody with more than 16 pages of posts still is.
+
+31 December 2026, a site with 500 posts, Linux in a container with two cores, 60 rounds
+with both programs in turns, two runs. From the request to save until a visitor gets the
+new page ([#145](https://github.com/gessocms/gessocms/pull/145)):
+
+| | before | after |
+| --- | ---: | ---: |
+| another title | 58.2 and 57.6 ms | 42.6 and 44.0 ms |
+| a new post | 60.7 and 60.8 ms | 46.9 and 45.7 ms |
 
 CI measures 1,000 and 5,000 posts on every pull request (job `footprint`), and 20,000
 every week and when somebody starts the workflow `perf`, as before a release. The
@@ -841,6 +852,10 @@ so read these as before and after, not as what another computer needs.
 | the list of unused files | 1,676 ms | 13 ms | [#136](https://github.com/gessocms/gessocms/pull/136) |
 | the longest save of a person while a file is deleted | 406 ms | 22 ms | [#136](https://github.com/gessocms/gessocms/pull/136) |
 | another address for one of the newest posts, each with an old address | 933 ms | 256 ms | [#137](https://github.com/gessocms/gessocms/pull/137), 3 rounds |
+| correct a post, on a site with a search box | 722 ms | 51 ms | [#146](https://github.com/gessocms/gessocms/pull/146), 3 and 2 posts |
+| correct an old post, on a site with several languages | 592 ms | 139 ms | [#146](https://github.com/gessocms/gessocms/pull/146), 3 posts |
+| correct a new post there | 589 ms | 88 ms | [#146](https://github.com/gessocms/gessocms/pull/146), 2 posts |
+| correct a translation there | 616 ms | 27 ms | [#146](https://github.com/gessocms/gessocms/pull/146), 2 posts |
 | an automatic deploy to a bucket on the same computer, after two corrected posts | 26.1 s | 1.5 s | [#135](https://github.com/gessocms/gessocms/pull/135), 3 rounds |
 | publish a post after a new description of a picture | 1,013 ms | 46 ms | [#95](https://github.com/gessocms/gessocms/pull/95) |
 | the longest save of a person while an AI app edits 50 posts | 4.2 s | 55 ms | [#96](https://github.com/gessocms/gessocms/pull/96) |
