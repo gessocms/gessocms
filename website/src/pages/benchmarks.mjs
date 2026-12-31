@@ -1,5 +1,5 @@
 import { address, broad, commands, docs, grid, next, opening, part, row, rows } from '../shared.mjs';
-import { SYSTEMS } from '../page.mjs';
+import { MORE, SYSTEMS } from '../page.mjs';
 import words from '../words/pages/benchmarks.mjs';
 
 /** Everyday work with 20,000 posts, before and after a repair, with the pull request that measured it. /features takes the second number of some. All of them stand in docs/BENCHMARKS.md, under "Everyday work on a large site". */
@@ -36,7 +36,7 @@ export default {
   main: (d) => {
     const { site, t, w, comparison: { date, posts, cpu, systems } } = d, file = (path) => `${site.repo}/blob/main/${path}`, pull = (number) => `${site.repo}/pull/${number}`;
     const day = new Date(date).toLocaleDateString(t.number, { dateStyle: 'long', timeZone: 'UTC' });
-    const name = (id) => (t.systems[id] ?? SYSTEMS.find(([one]) => one === id)[1]);
+    const name = (id) => (t.systems[id] ?? [...SYSTEMS, ...MORE].find(([one]) => one === id)[1]);
     const none = `<span aria-label="${w.none}">–</span>`, atLeast = (one, text) => (one.atLeast ? `${w.atLeast} ${text}` : text);
     const beside = BESIDE.map((id) => systems.find(({ system }) => system === id));
     const cells = ROWS.map(([of, write, more]) => {
@@ -50,7 +50,7 @@ export default {
     const change = (one) => one.websiteChangeMs ?? one.apiChangeMs;
     return `${opening({ ...w, buttons: [['#repeat', w.repeat], [file('docs/benchmarks/README.md'), w.all]] })}
   ${broad({ id: 'wordpress', headline: w.versus, lead: w.versusLead }, `<div class="versus">${grid({ id: 'versus-table', caption: w.caption(day, posts), columns: [w.what, ...BESIDE.map(name)] }, w.beside.map(([what, more], i) => [`${what} <small>${more}</small>`, ...cells[i]]))}</div>
-      ${rows([w.older, w.why, w.database, [w.where[0], w.where[1](cpu)]])}`)}
+      ${rows([w.ships, w.why, w.database, [w.where[0], w.where[1](cpu)]])}`)}
   ${broad({ id: 'others', headline: w.others, lead: w.othersLead }, `<div class="versus">${grid({ id: 'others-table', caption: `${w.every(systems.length)} ${w.caption(day, posts)}`, columns: w.columns }, systems.map((one) => [name(one.system),
     `${one.memoryMB} MB`,
     one.websitePerSecond === null ? none : atLeast(one, rate(t, one.websitePerSecond)),

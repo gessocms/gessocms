@@ -71,7 +71,7 @@ export default {
   runIt: 'Run the test yourself',
   place: (place) => `${place.date}. ${place.machine}, of which each system may use 2 cores and 2 GB. ${place.posts} posts. Each number is the middle one of several rounds.`,
   system: 'System', memory: 'Memory when idle',
-  systems: { 'wordpress-cache': 'WordPress with a cache', 'wordpress-mariadb': 'WordPress with MariaDB', astro: 'Astro with nginx' },
+  systems: { 'wordpress-cache': 'WordPress with a cache', 'wordpress-mariadb': 'WordPress with MariaDB', astro: 'Astro with nginx', 'wordpress-nginx-cache': 'WordPress with the cache of nginx', static: 'Zola with nginx' },
   websites: ['Systems with a website', 'A change is live after', 'Astro only turns files into a website, and nobody can edit it in a browser. It is there to show what plain files need, not as a rival.'],
   apis: ['Systems with only an API', 'A change is in the API after', 'These have no website of their own, so here Gesso is measured by its API too.'],
 

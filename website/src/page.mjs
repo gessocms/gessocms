@@ -18,6 +18,12 @@ export const SYSTEMS = [
   ['directus', 'Directus', 'api'],
 ];
 
+/** Two more that bench/ measures. They do the same as another one with a cache, and as Astro, so only /benchmarks shows them. */
+export const MORE = [
+  ['wordpress-nginx-cache', 'WordPress with the cache of nginx'],
+  ['static', 'Zola with nginx'],
+];
+
 /** For somebody whose AI agent does the work: a few sentences to paste, which lead it to public/start.md. They are shown when they cannot be copied. */
 const agent = ({ site, t: { agent: a, select, copied } }) => `<div class="agent">
         <p>${a.or}</p>

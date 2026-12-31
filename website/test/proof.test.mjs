@@ -25,9 +25,9 @@ test('the benchmarks show Gesso next to WordPress, and every system of the run',
     assert.doesNotMatch(html, /undefined|NaN|null|\[object/, t.lang);
   }
   const english = draw(benchmarks, LANGUAGES[0]);
-  assert.match(english, /<td><strong>14 MB<\/strong><\/td><td>510 MB<\/td><td>468 MB<\/td>/);
-  assert.match(english, /<td>26,000<\/td><td>110<\/td><td><strong>at least 139,000<\/strong><\/td>/);
-  assert.match(draw(benchmarks, LANGUAGES[1]), /26\.000/);
+  assert.match(english, /<td><strong>14 MB<\/strong><\/td><td>513 MB<\/td><td>466 MB<\/td>/);
+  assert.match(english, /<td>111,000<\/td><td>110<\/td><td><strong>at least 135,000<\/strong><\/td>/);
+  assert.match(draw(benchmarks, LANGUAGES[1]), /111\.000/);
 });
 
 test('the numbers are those of the run that docs/benchmarks shows', () => {

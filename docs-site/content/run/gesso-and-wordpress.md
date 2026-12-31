@@ -37,7 +37,7 @@ Written by the people who make Gesso, on December 26, 2026, about WordPress as i
 | Second language | Yes | [With a plugin](https://developer.wordpress.org/advanced-administration/wordpress/multilingual/) |
 | License | AGPL, version 3 | [GPL, version 2 or later](https://wordpress.org/about/license/) |
 
-We make no statement about speed here. A [first comparison](https://github.com/gessocms/gessocms/blob/main/docs/benchmarks/README.md) says what was measured and how, where WordPress did better, and what was not measured.
+We make no statement about speed here. A [comparison](https://github.com/gessocms/gessocms/blob/main/docs/benchmarks/README.md) says what was measured and how, where WordPress did better, and what was not measured.
 
 ## Move
 

@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 // Fills the tables of /benchmarks from the files of one run of bench/:
 //
-//   node website/scripts/compare.mjs docs/benchmarks/2026-12-26
+//   node website/scripts/compare.mjs docs/benchmarks/2026-12-31
 //
 // All systems of the run, and of each the median of its rounds. What a system does not have,
 // or what was not measured, is null, and the page shows a dash.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { SYSTEMS } from '../src/page.mjs';
+import { MORE, SYSTEMS } from '../src/page.mjs';
+
+const ALL = [...SYSTEMS, ...MORE];
 
 const middle = (values) => {
   const all = values.filter((value) => Number.isFinite(value)).sort((a, b) => a - b), half = all.length >> 1;
@@ -39,11 +41,11 @@ export function row(id, { rounds, posts }) {
 
 if (import.meta.main) {
   const folder = resolve(process.argv[2] ?? '');
-  const found = Object.fromEntries(readdirSync(folder).filter((file) => file.endsWith('.json')).map((file) => [file.slice(0, -5), JSON.parse(readFileSync(join(folder, file), 'utf8'))]));
-  const unknown = Object.keys(found).filter((id) => !SYSTEMS.some(([one]) => one === id));
+  const found = Object.fromEntries(readdirSync(folder).filter((file) => file.endsWith('.json')).map((file) => [file.slice(0, -5), JSON.parse(readFileSync(join(folder, file), 'utf8'))]).filter(([, { kind }]) => kind !== 'save-speed'));
+  const unknown = Object.keys(found).filter((id) => !ALL.some(([one]) => one === id));
   if (unknown.length) throw new Error(`Not in SYSTEMS of src/page.mjs: ${unknown.join(', ')}. All systems of a run, or none.`);
   for (const id of ['gesso', 'wordpress', 'wordpress-cache']) if (!found[id]) throw new Error(`No ${id}.json in ${folder}.`);
-  const systems = SYSTEMS.filter(([id]) => found[id]).map(([id]) => row(id, found[id]));
+  const systems = ALL.filter(([id]) => found[id]).map(([id]) => row(id, found[id]));
   const date = Object.values(found).flatMap(({ rounds }) => rounds.map((round) => round.date.slice(0, 10))).sort()[0];
   writeFileSync(new URL('../data/comparison.json', import.meta.url), JSON.stringify({ date, posts: found.gesso.posts, cpu: found.gesso.machine.cpu, systems }, null, 2) + '\n');
 }
