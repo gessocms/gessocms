@@ -1,31 +1,41 @@
 //! HTML, attribute and XML escaping. Prefer these over interpolating raw strings.
 
-/// Escape text for HTML body content (`&`, `<`, `>`).
-pub fn escape_text_into(s: &str, out: &mut String) {
-    for c in s.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '\0' => {}
-            _ => out.push(c),
+/// Copy `s` with other words for some of its bytes. All of these are ASCII, so
+/// none is part of another character. What stands between them is copied whole.
+fn replace_into(s: &str, out: &mut String, word: impl Fn(u8) -> Option<&'static str>) {
+    let mut from = 0;
+    for (at, byte) in s.bytes().enumerate() {
+        if let Some(word) = word(byte) {
+            out.push_str(&s[from..at]);
+            out.push_str(word);
+            from = at + 1;
         }
     }
+    out.push_str(&s[from..]);
+}
+
+/// Escape text for HTML body content (`&`, `<`, `>`).
+pub fn escape_text_into(s: &str, out: &mut String) {
+    replace_into(s, out, |byte| match byte {
+        b'&' => Some("&amp;"),
+        b'<' => Some("&lt;"),
+        b'>' => Some("&gt;"),
+        b'\0' => Some(""),
+        _ => None,
+    });
 }
 
 /// Escape a value for a double-quoted HTML attribute.
 pub fn escape_attr_into(s: &str, out: &mut String) {
-    for c in s.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
-            '\0' => {}
-            _ => out.push(c),
-        }
-    }
+    replace_into(s, out, |byte| match byte {
+        b'&' => Some("&amp;"),
+        b'<' => Some("&lt;"),
+        b'>' => Some("&gt;"),
+        b'"' => Some("&quot;"),
+        b'\'' => Some("&#39;"),
+        b'\0' => Some(""),
+        _ => None,
+    });
 }
 
 /// `s` for HTML, as text or as a quoted attribute.
@@ -69,5 +79,51 @@ mod tests {
         escape_attr_into(r#"x"y'z"#, &mut out);
         assert_eq!(out, "x&quot;y&#39;z");
         assert_eq!(escape("<a b='&'>\""), "&lt;a b=&#39;&amp;&#39;&gt;&quot;");
+    }
+
+    /// Character by character, for all that can stand next to each other.
+    #[test]
+    fn copying_in_runs_says_the_same_as_each_character_alone() {
+        let parts = [
+            "",
+            "a",
+            "&",
+            "<",
+            ">",
+            "\"",
+            "'",
+            "\0",
+            "\u{e9}",
+            "\u{1f58c}",
+            "&amp;",
+            " b ",
+        ];
+        let alone = |s: &str, quotes: bool| -> String {
+            s.chars()
+                .map(|c| match c {
+                    '&' => "&amp;".to_owned(),
+                    '<' => "&lt;".to_owned(),
+                    '>' => "&gt;".to_owned(),
+                    '"' if quotes => "&quot;".to_owned(),
+                    '\'' if quotes => "&#39;".to_owned(),
+                    '\0' => String::new(),
+                    c => c.to_string(),
+                })
+                .collect()
+        };
+        for a in parts {
+            for b in parts {
+                for c in parts {
+                    for d in parts {
+                        let s = [a, b, c, d].concat();
+                        let (mut text, mut attr) = ("x".to_owned(), "x".to_owned());
+                        escape_text_into(&s, &mut text);
+                        escape_attr_into(&s, &mut attr);
+                        assert_eq!(text[1..], alone(&s, false), "{s:?}");
+                        assert_eq!(attr[1..], alone(&s, true), "{s:?}");
+                    }
+                }
+            }
+        }
     }
 }

@@ -14,6 +14,7 @@ use crate::escape::{escape_attr_into, escape_text_into};
 use crate::model::ImageAsset;
 use crate::sanitize::{sanitize_url, UrlKind};
 use serde::Deserialize;
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 use std::sync::OnceLock;
@@ -220,11 +221,23 @@ fn is_table_part(tag: &str) -> bool {
 enum Token<'a> {
     Text(&'a str),
     Start {
-        name: String,
-        attrs: Vec<(String, String)>,
+        name: Cow<'a, str>,
+        attrs: Raw<'a>,
         closed: bool,
     },
-    End(String),
+    End(Cow<'a, str>),
+}
+
+/// The attributes of a tag as they were written, names in small letters.
+type Raw<'a> = Vec<(Cow<'a, str>, &'a str)>;
+
+/// Names are small already nearly always, and then need no copy.
+fn small(name: &str) -> Cow<'_, str> {
+    if name.bytes().any(|b| b.is_ascii_uppercase()) {
+        Cow::Owned(name.to_ascii_lowercase())
+    } else {
+        Cow::Borrowed(name)
+    }
 }
 
 /// Attributes read from one tag. What counts comes long before this many.
@@ -293,9 +306,9 @@ impl<'a> Tokens<'a> {
         let mut s = &self.rest[if end_tag { 2 } else { 1 }..];
         let stop = |c: char| is_space(c) || matches!(c, '/' | '>');
         let at = s.find(stop)?;
-        let name = s[..at].to_ascii_lowercase();
+        let name = small(&s[..at]);
         s = &s[at..];
-        let mut attrs: Vec<(String, String)> = Vec::new();
+        let mut attrs: Raw<'a> = Vec::new();
         let closed = loop {
             let before = s;
             s = s.trim_start_matches(|c| is_space(c) || c == '/');
@@ -307,7 +320,7 @@ impl<'a> Tokens<'a> {
             // A name may start with `=`, which is then part of it.
             let first = s.chars().next()?.len_utf8();
             let at = first + s[first..].find(|c| stop(c) || c == '=')?;
-            let key = s[..at].to_ascii_lowercase();
+            let key = small(&s[..at]);
             s = s[at..].trim_start_matches(is_space);
             let mut value = "";
             if let Some(tail) = s.strip_prefix('=') {
@@ -323,7 +336,7 @@ impl<'a> Tokens<'a> {
                 }
             }
             if attrs.len() < MAX_ATTRS && !attrs.iter().any(|(k, _)| *k == key) {
-                attrs.push((key, value.to_owned()));
+                attrs.push((key, value));
             }
         };
         self.rest = s;
@@ -498,7 +511,11 @@ fn check(check: Check, raw: &str) -> Option<String> {
     if check == Check::Text {
         escape_html_into(raw, &mut out, escape_attr_into);
     } else {
-        escape_attr_into(&accepted(check, decode(raw).trim())?, &mut out);
+        let value = match raw.contains('&') {
+            true => Cow::Owned(decode(raw)),
+            false => Cow::Borrowed(raw),
+        };
+        escape_attr_into(&accepted(check, value.trim())?, &mut out);
     }
     Some(out)
 }
@@ -566,7 +583,7 @@ fn accepted(check: Check, value: &str) -> Option<String> {
 }
 
 /// The attributes of `tag` that may stay, in the order they are written.
-fn clean_attrs(tag: &str, attrs: &[(String, String)]) -> Attrs {
+fn clean_attrs(tag: &str, attrs: &Raw<'_>) -> Attrs {
     let Some(allowed) = allowlist().elements.get(tag) else {
         return Vec::new();
     };
@@ -658,9 +675,8 @@ impl Builder {
                 self.nested_tables = 0;
             }
         }
-        let pieces = finish(done, self.top());
         let top = self.top();
-        top.children.extend(pieces);
+        finish(done, top);
         // What is left of a figure can end in a text of its own.
         top.ends_blank = None;
     }
@@ -723,6 +739,11 @@ impl Builder {
     /// blocks hold plain text, in one `code` at most.
     fn open_formats(&mut self, start_new: bool) {
         let in_pre = self.block() == "pre";
+        // Mostly they match already, as between two words.
+        let ids = self.formats.iter().map(|f| f.id);
+        if ids.eq(self.open.iter().copied()) && (!in_pre || self.open.is_empty()) {
+            return;
+        }
         let mut wanted: Vec<&Format> = self.formats.iter().collect();
         if in_pre {
             wanted.retain(|f| f.tag == "code");
@@ -802,7 +823,7 @@ impl Builder {
         None
     }
 
-    fn start(&mut self, tag: &'static str, raw: &[(String, String)]) {
+    fn start(&mut self, tag: &'static str, raw: &Raw<'_>) {
         let in_pre = self.block() == "pre";
         let full = self.stack.len() + self.formats.len() >= allowlist().max_depth;
         let mut attrs = clean_attrs(tag, raw);
@@ -971,29 +992,29 @@ impl Builder {
     }
 }
 
-/// What a closed element leaves in its parent. Lists, tables and inline
+/// Put what a closed element leaves into its parent. Lists, tables and inline
 /// elements with nothing in them go; a figure without a picture is unwrapped.
-fn finish(mut el: Element, parent: &Element) -> Vec<Piece> {
+fn finish(mut el: Element, parent: &mut Element) {
     let empty = el.children.is_empty();
     match el.tag {
-        "ul" | "ol" | "table" | "thead" | "tbody" | "tr" if empty => return Vec::new(),
+        "ul" | "ol" | "table" | "thead" | "tbody" | "tr" if empty => return,
         // An empty code block still has its language.
-        tag if is_format(tag) && empty && parent.tag != "pre" => return Vec::new(),
+        tag if is_format(tag) && empty && parent.tag != "pre" => return,
         "thead" if !parent.children.is_empty() => el.tag = "tbody",
-        "figure" => return finish_figure(el),
-        "aside" if el.children.iter().all(Piece::is_blank) => return Vec::new(),
-        "details" => return finish_details(el),
+        "figure" => return parent.children.extend(finish_figure(el)),
+        "aside" if el.children.iter().all(Piece::is_blank) => return,
+        "details" => return parent.children.extend(finish_details(el)),
         "p" if el.attr("data-button").is_some() => finish_button(&mut el),
         "ul" if el.attr("data-gallery").is_some() => {
             finish_gallery(&mut el);
             // As when its pictures did not come along with an import.
             if el.children.is_empty() {
-                return Vec::new();
+                return;
             }
         }
         _ => {}
     }
-    vec![Piece::Element(el)]
+    parent.children.push(Piece::Element(el));
 }
 
 /// Text that folds out starts with the one line that is always there. It may be
@@ -1204,7 +1225,7 @@ pub(crate) fn parse(input: &str) -> Vec<Piece> {
     let mut out = Builder::new(input.len());
     let mut tokens = Tokens::new(input);
     // An element that is dropped with its content, and how often it is open.
-    let mut dropping: Option<(String, usize)> = None;
+    let mut dropping: Option<(Cow<'_, str>, usize)> = None;
     // The film or recording whose content that is. A browser shows none of it.
     let mut player: Option<Element> = None;
     // Whether each open `aside` is a callout. Another one is left out around its words.
@@ -1252,8 +1273,8 @@ pub(crate) fn parse(input: &str) -> Vec<Piece> {
                 attrs,
                 closed,
             } => {
-                if list.drop.contains(name.as_str()) {
-                    match name.as_str() {
+                if list.drop.contains(&*name) {
+                    match &*name {
                         "iframe" | "noembed" | "noframes" | "noscript" | "script" | "style"
                         | "textarea" | "title" | "xmp" => tokens.skip_raw(&name),
                         // Only drawings may close themselves.
