@@ -1,8 +1,8 @@
 # The public demo
 
-For the maintainer. `gesso --demo` is ready to be put online. **Nothing has been
-put online, bought or registered, and nobody from outside has attacked it yet.**
-Where it runs, and when, is your decision.
+For the maintainer. The demo runs at `https://playground.gessocms.com/demo` since
+31 December 2026, on Cloudflare Containers ([deploy/demo/](../deploy/demo/README.md)).
+**Nobody from outside has attacked it yet.**
 
 What visitors get and every limit is in the
 [docs](../docs-site/content/run/demo.md). In one sentence: whoever
