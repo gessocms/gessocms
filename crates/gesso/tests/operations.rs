@@ -1172,9 +1172,14 @@ async fn a_restore_that_is_killed_leaves_a_whole_site() {
         home.contains("First title")
     };
 
-    let data = fresh(0);
-    let (takes, _) = restore(&data)(None, None);
-    assert!(whole(&data));
+    // The first one can take far longer than all that follow, and then each of them
+    // would be done before it is killed.
+    let mut takes = Duration::MAX;
+    for at in [0, 13, 14] {
+        let data = fresh(at);
+        takes = takes.min(restore(&data)(None, None).0);
+        assert!(whole(&data));
+    }
     let (mut before, mut after, mut halfway) = (0, 0, 0);
     let mut count = |new: bool| match new {
         true => after += 1,

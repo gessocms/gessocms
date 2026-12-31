@@ -492,18 +492,19 @@ mod tests {
         let db = Db::new().await;
         let stop = Arc::default();
         let steady = [0; 3].map(|_| db.steady(&stop, 20));
-        let mut longest = Duration::ZERO;
         for _ in 0..40 {
-            let asked = Instant::now();
             db.write("person", SHORT).await.unwrap();
-            longest = longest.max(asked.elapsed());
         }
         stop.store(true, Ordering::Relaxed);
         for work in steady {
             assert!(work.await.unwrap() > 10, "each of them goes on as well");
         }
-        // Three pieces of 20 ms are ahead at most, and one pause.
-        assert!(longest < Duration::from_secs(1), "waited {longest:?}");
+        // One piece of each is ahead, and at most another one of each came before the
+        // person asked again. Counted, as nobody knows how long a disk takes.
+        let who = db.who().await;
+        let between = who.split(|who| who == "person").skip(1);
+        let most = between.take(39).map(<[String]>::len).max().unwrap();
+        assert!(most <= 6, "{most} pieces before the person");
     }
 
     /// One client that saves again and again leaves gaps, so it need not stop
