@@ -71,7 +71,7 @@ export default {
   runIt: 'Haz tú la prueba',
   place: (place) => `${place.date}. ${place.machine}. Cada sistema puede usar 2 núcleos y 2 GB. ${place.posts} entradas. Cada número es el del medio de varias rondas.`,
   system: 'Sistema', memory: 'Memoria en reposo',
-  systems: { 'wordpress-cache': 'WordPress con caché', 'wordpress-mariadb': 'WordPress con MariaDB', astro: 'Astro con nginx' },
+  systems: { 'wordpress-cache': 'WordPress con caché', 'wordpress-mariadb': 'WordPress con MariaDB', astro: 'Astro con nginx', 'wordpress-nginx-cache': 'WordPress con la caché de nginx', static: 'Zola con nginx' },
   websites: ['Sistemas con un sitio web', 'Un cambio está publicado tras', 'Astro solo convierte archivos en un sitio, y nadie puede editarlo en el navegador. Está aquí para mostrar lo que necesitan unos archivos simples, no como rival.'],
   apis: ['Sistemas que solo tienen una API', 'Un cambio está en la API tras', 'Estos no tienen un sitio propio, así que aquí también Gesso se mide por su API.'],
 

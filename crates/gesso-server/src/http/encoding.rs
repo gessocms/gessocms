@@ -6,6 +6,7 @@ use axum::http::header::{self, HeaderMap, HeaderValue};
 use axum::http::StatusCode;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+use std::cell::Cell;
 use std::io::Write;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -179,14 +180,56 @@ pub(crate) fn compress(bytes: &[u8], coding: Coding, quality: u32) -> std::io::R
             let mut enc = brotli::CompressorWriter::new(&mut out, 16 * 1024, quality, window);
             enc.write_all(bytes)?;
         }
-        Coding::Gzip => {
-            let level = flate2::Compression::new(quality.clamp(1, 9));
-            let mut enc = flate2::write::GzEncoder::new(&mut out, level);
-            enc.write_all(bytes)?;
-            enc.finish()?;
-        }
+        Coding::Gzip => gzip(bytes, quality.clamp(1, 9), &mut out)?,
     }
     Ok(out)
+}
+
+thread_local! {
+    /// The gzip compressor that this thread used last, with its quality. A new one
+    /// asks the system for its tables, about 300 KB, and that takes longer than to
+    /// compress a short answer.
+    static USED: Cell<Option<(u32, flate2::Compress)>> = const { Cell::new(None) };
+}
+
+/// The same bytes that `flate2::write::GzEncoder` gives, added to `out`.
+fn gzip(bytes: &[u8], quality: u32, out: &mut Vec<u8>) -> std::io::Result<()> {
+    let level = flate2::Compression::new(quality);
+    let mut deflate = match USED.take() {
+        Some((of, mut used)) if of == quality => {
+            used.reset();
+            used
+        }
+        _ => flate2::Compress::new(level, false),
+    };
+    // No name and no time. The ninth says how hard it tried, the last one that
+    // the system is not known.
+    let tried = match quality {
+        9.. => 2,
+        0..=1 => 4,
+        _ => 0,
+    };
+    out.extend([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, tried, 255]);
+    // First all of it and then the end, as the library does. With both in one go
+    // some qualities give other bytes.
+    let mut flush = flate2::FlushCompress::None;
+    loop {
+        let done = usize::try_from(deflate.total_in()).unwrap_or(usize::MAX);
+        let rest = bytes.get(done..).unwrap_or_default();
+        if rest.is_empty() {
+            flush = flate2::FlushCompress::Finish;
+        }
+        out.reserve((rest.len() / 3).max(1024));
+        if deflate.compress_vec(rest, out, flush)? == flate2::Status::StreamEnd {
+            break;
+        }
+    }
+    let mut sum = flate2::Crc::new();
+    sum.update(bytes);
+    out.extend(sum.sum().to_le_bytes());
+    out.extend(sum.amount().to_le_bytes());
+    USED.set(Some((quality, deflate)));
+    Ok(())
 }
 
 /// `packed` unpacks to exactly `plain`.
@@ -268,6 +311,22 @@ mod tests {
             assert!(!unpacks_to(&packed, coding, &plain[..plain.len() - 1]));
             assert!(!unpacks_to(&packed[..packed.len() / 2], coding, &plain));
             assert!(!unpacks_to(&[0; 64], coding, &plain));
+        }
+    }
+
+    /// Also when the compressor was used for something else before.
+    #[test]
+    fn gzip_gives_what_the_library_gives() {
+        for quality in [1, 5, 5, 6, 9, 5] {
+            for size in [0, 1, 1_024, 7_000, 40_000, 300_000, 900] {
+                let plain: Vec<u8> = (0..size).map(|n: usize| (n * n % 251) as u8).collect();
+                let level = flate2::Compression::new(quality);
+                let mut usual = flate2::write::GzEncoder::new(Vec::new(), level);
+                usual.write_all(&plain).unwrap();
+                let packed = compress(&plain, Coding::Gzip, quality).unwrap();
+                assert!(packed == usual.finish().unwrap(), "{size} with {quality}");
+                assert!(unpacks_to(&packed, Coding::Gzip, &plain));
+            }
         }
     }
 

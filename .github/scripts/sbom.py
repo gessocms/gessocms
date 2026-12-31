@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 import tomllib
+import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -97,6 +98,9 @@ def main():
             for p in [main_part, *everything]
         ],
     }
+    # GitHub attests no list without one. It follows from what is in the list.
+    number = uuid.uuid5(uuid.NAMESPACE_URL, json.dumps(bom, sort_keys=True))
+    bom["serialNumber"] = f"urn:uuid:{number}"
     json.dump(bom, sys.stdout, indent=1, sort_keys=True)
     print()
 

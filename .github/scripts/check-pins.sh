@@ -15,11 +15,11 @@ while IFS=: read -r file line text; do
   [[ "$text" =~ uses:[[:space:]]+\./ ]] && continue
   [[ "$text" =~ uses:[[:space:]]+[^@[:space:]]+@[0-9a-f]{40}[[:space:]]+#[[:space:]] ]] ||
     complain "${file}:${line}: name the action by its full commit, with the version as a comment"
-done < <(grep -rnE '^[[:space:]]*(- )?uses:' .github/workflows)
+done < <(grep -rnE '^[[:space:]]*(- )?uses:' .github/workflows .github/actions)
 
 while IFS=: read -r file line text; do
   # An earlier stage of the same file, an image that is built here, or none at all.
-  [[ "$text" =~ (gessocms/gessocms|gesso:|bench/[a-z-]+:|\$\{|FROM[[:space:]]+scratch$) ]] && continue
+  [[ "$text" =~ (gessocms/gessocms|gesso:|bench/[a-z-]+:|\$\{|FROM[[:space:]]+(scratch$|builder[[:space:]])) ]] && continue
   [[ "$text" == *"@sha256:"* ]] || complain "${file}:${line}: name the image by its digest"
 done < <(
   find Dockerfile deploy bench \( -name '*.y*ml' -o -name 'Dockerfile*' -o -name '*.Dockerfile' \) -not -path '*/node_modules/*' -not -path 'bench/out/*' -print0 2>/dev/null |

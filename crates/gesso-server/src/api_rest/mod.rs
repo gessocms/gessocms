@@ -80,6 +80,10 @@ const CACHE: HeaderValue = HeaderValue::from_static("public, max-age=60");
 const ANY_ORIGIN: HeaderValue = HeaderValue::from_static("*");
 const ROBOTS: HeaderName = HeaderName::from_static("x-robots-tag");
 
+/// Room for one answer about each of 10,000 posts, asked for in turn. That took
+/// 8 MB more memory than with room for 2,000 of them.
+const PUBLIC_CACHE_MIB: usize = 64;
+
 /// Public API flags (flattened into [`Config`]).
 #[derive(Debug, Clone, clap::Args)]
 pub struct PublicApiConfig {
@@ -116,7 +120,7 @@ pub struct PublicApiConfig {
 
     /// Most memory for answers of the public API that are still right, in MiB.
     /// 0 works each one out anew. It is freed when nobody asks for 5 minutes.
-    #[arg(long, env = "GESSO_PUBLIC_CACHE_MIB", default_value_t = 8)]
+    #[arg(long, env = "GESSO_PUBLIC_CACHE_MIB", default_value_t = PUBLIC_CACHE_MIB)]
     pub public_cache_mib: usize,
 }
 
@@ -151,7 +155,7 @@ impl Default for PublicApiConfig {
             graphql_introspection: false,
             public_site: None,
             public_concurrency: Some(2),
-            public_cache_mib: 8,
+            public_cache_mib: PUBLIC_CACHE_MIB,
         }
     }
 }

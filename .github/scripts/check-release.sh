@@ -23,6 +23,9 @@ python3 .github/scripts/sbom.py > "$work/gesso.cdx.json"
 python3 - "$work/gesso.cdx.json" <<'PY'
 import json, sys
 bom = json.load(open(sys.argv[1]))
+# What actions/attest asks for. It runs only for a tag, so a rehearsal does not show it.
+assert bom["bomFormat"] == "CycloneDX" and bom["specVersion"], "not a list that can be attested"
+assert bom["serialNumber"].startswith("urn:uuid:"), "GitHub attests no list without a number"
 parts = bom["components"]
 known = {p["bom-ref"] for p in parts} | {bom["metadata"]["component"]["bom-ref"]}
 names = {p["name"] for p in parts}

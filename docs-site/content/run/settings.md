@@ -54,7 +54,7 @@ Flags and env vars are equivalent unless noted. The Docker image sets the first 
 | `--public-rate-limit-refill` | `GESSO_PUBLIC_RATE_LIMIT_REFILL` | `10` | Public tokens per second. |
 | `--graphql-introspection` | `GESSO_GRAPHQL_INTROSPECTION` | off | Serves `__schema` / `__type`. Off in production. |
 | `--public-site` | `GESSO_PUBLIC_SITE` | unset | Site id or domain for `/api/v1` and `/graphql`. Else `Host`, else the only site. |
-| `--public-cache-mib` | `GESSO_PUBLIC_CACHE_MIB` | `8` | Most memory for answers of the public API that are [still right](@/run/monitor.md#performance). |
+| `--public-cache-mib` | `GESSO_PUBLIC_CACHE_MIB` | `64` | Most memory for answers of the public API that are [still right](@/run/monitor.md#performance). |
 | `--public-concurrency` | `GESSO_PUBLIC_CONCURRENCY` | half of the cores, 2 to 4 | Public API answers worked out at once, at most 16. Others wait about 500 ms, then get 503. Free places are [shared between addresses](@/run/monitor.md#performance). |
 | `--site-url` | `GESSO_SITE_URL` | unset | Public address of the site, used until an owner sets one under **Settings**. Canonical URLs, sitemap, robots, feeds. |
 | *(publish)* `--base-url` | — | Settings, else `GESSO_SITE_URL`, else `https://{domain}` | Address for one export. |

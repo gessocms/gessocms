@@ -259,8 +259,19 @@ So a change of every page is not faster: with 20,000 posts it was done after 20.
 of 18.4 seconds, with 5 % more processor time. In other
 rounds with 10,000 posts its first pages were online after the same time as before. These
 publishes look at the whole site as well: another design or template, the settings, a new
-page or another address of one, a library file that nobody uses any more, a site in
-several languages, one with locations or a search box, and the first one after a start.
+page or another address of one, a library file that nobody uses any more, a site with
+locations, and the first one after a start. A site with a search box or several languages
+was on this list until [#146](https://github.com/gessocms/gessocms/pull/146). With
+several languages, a new post of somebody with more than 16 pages of posts still is.
+
+31 December 2026, a site with 500 posts, Linux in a container with two cores, 60 rounds
+with both programs in turns, two runs. From the request to save until a visitor gets the
+new page ([#145](https://github.com/gessocms/gessocms/pull/145)):
+
+| | before | after |
+| --- | ---: | ---: |
+| another title | 58.2 and 57.6 ms | 42.6 and 44.0 ms |
+| a new post | 60.7 and 60.8 ms | 46.9 and 45.7 ms |
 
 CI measures 1,000 and 5,000 posts on every pull request (job `footprint`), and 20,000
 every week and when somebody starts the workflow `perf`, as before a release. The
@@ -722,7 +733,8 @@ requests on a small and a large site, so growth fails a test on any machine.
 in turns, lowest and highest in brackets, on the same laptop on 25 Dec 2026 while
 other work ran on it. The load comes from the same laptop. "Before" worked out every
 answer anew, and looked at every post for each list that is sorted or filtered by
-a field. "After" gives an answer again until something is stored. "Lists" are 10
+a field. "After" gives an answer again until something is stored (since 30 December
+2026: until something public changes, see [below](#everyday-work-on-a-large-site)). "Lists" are 10
 full posts, sorted by title.
 
 | | 1,000 posts, before | after | 10,000 posts, before | after |
@@ -827,10 +839,26 @@ so read these as before and after, not as what another computer needs.
 | the posts of a list in the page editor, on opening the page | 229 ms | 7.8 ms | [#108](https://github.com/gessocms/gessocms/pull/108) |
 | the same on opening the layout of a post | 474 ms | 18.6 ms | [#108](https://github.com/gessocms/gessocms/pull/108) |
 | all posts as a CSV file | 5.1 s | 0.59 s | [#97](https://github.com/gessocms/gessocms/pull/97) |
+| the same for the list by title | 14.5 s | 1.1 s | [#130](https://github.com/gessocms/gessocms/pull/130), one round |
+| the same with the tab **live** | 6.3 s | 0.79 s | [#130](https://github.com/gessocms/gessocms/pull/130), one round |
 | a program reads all posts through the write API | 9.6 s | 1.1 s | [#97](https://github.com/gessocms/gessocms/pull/97) |
 | a program reads 20,005 redirects through the write API | 19.3 s | 1.2 s | [#100](https://github.com/gessocms/gessocms/pull/100) |
 | the previous and the next post, near the top of the list | 63 ms | 3.2 ms | [#102](https://github.com/gessocms/gessocms/pull/102) |
 | the same in a list by title | 982 ms | 89 ms | [#102](https://github.com/gessocms/gessocms/pull/102) |
+| put a post first in the order by hand | 418 ms | 19 ms | [#117](https://github.com/gessocms/gessocms/pull/117), of drafts |
+| the longest save of a person beside it | 411 ms | 22 ms | [#117](https://github.com/gessocms/gessocms/pull/117) |
+| upload a small picture, until the answer | 377 ms | 49 ms | [#119](https://github.com/gessocms/gessocms/pull/119) |
+| upload 200 of them, until the last answer | 70 s | 9.1 s | [#119](https://github.com/gessocms/gessocms/pull/119) |
+| what the server does for the hints below the links of a menu | 547 ms | 0.8 ms | [#114](https://github.com/gessocms/gessocms/pull/114) |
+| where a picture is used, one in one post | 459 ms | 2.7 ms | [#136](https://github.com/gessocms/gessocms/pull/136) |
+| the list of unused files | 1,676 ms | 13 ms | [#136](https://github.com/gessocms/gessocms/pull/136) |
+| the longest save of a person while a file is deleted | 406 ms | 22 ms | [#136](https://github.com/gessocms/gessocms/pull/136) |
+| another address for one of the newest posts, each with an old address | 933 ms | 256 ms | [#137](https://github.com/gessocms/gessocms/pull/137), 3 rounds |
+| correct a post, on a site with a search box | 722 ms | 51 ms | [#146](https://github.com/gessocms/gessocms/pull/146), 3 and 2 posts |
+| correct an old post, on a site with several languages | 592 ms | 139 ms | [#146](https://github.com/gessocms/gessocms/pull/146), 3 posts |
+| correct a new post there | 589 ms | 88 ms | [#146](https://github.com/gessocms/gessocms/pull/146), 2 posts |
+| correct a translation there | 616 ms | 27 ms | [#146](https://github.com/gessocms/gessocms/pull/146), 2 posts |
+| an automatic deploy to a bucket on the same computer, after two corrected posts | 26.1 s | 1.5 s | [#135](https://github.com/gessocms/gessocms/pull/135), 3 rounds |
 | publish a post after a new description of a picture | 1,013 ms | 46 ms | [#95](https://github.com/gessocms/gessocms/pull/95) |
 | the longest save of a person while an AI app edits 50 posts | 4.2 s | 55 ms | [#96](https://github.com/gessocms/gessocms/pull/96) |
 | the report of visits, 90 days, 100,000 stored views | 3.4 s | 0.22 s | [#98](https://github.com/gessocms/gessocms/pull/98) |
@@ -852,6 +880,9 @@ Where the number of posts is not what counts:
 | scroll a page of 1,664 blocks in the editor, phone screen, each step | 36 to 40 ms | 3 to 4 ms | [#112](https://github.com/gessocms/gessocms/pull/112) |
 | the same with a processor five times slower | 170 ms | 13 to 15 ms | [#112](https://github.com/gessocms/gessocms/pull/112) |
 | one webhook attempt while 5,000 deliveries wait, work of the server | 73 M instructions | 4 M | [#113](https://github.com/gessocms/gessocms/pull/113) |
+| the answer to a save in an article of 50 KB, size | 51 KB | 0.7 KB | [#132](https://github.com/gessocms/gessocms/pull/132) |
+| the same for a published article of 200 KB | 404 KB | 0.8 KB | [#132](https://github.com/gessocms/gessocms/pull/132) |
+| the time of that save, line of 300 ms and 1 Mbit/s | 5.2 s | 2.0 s | [#132](https://github.com/gessocms/gessocms/pull/132) |
 
 A site that counts its visits, 32 visitors at once, each with a view and three vitals that
 are on the drive before the answer ([#110](https://github.com/gessocms/gessocms/pull/110),
@@ -864,13 +895,27 @@ after [#103](https://github.com/gessocms/gessocms/pull/103) had made each of the
 | a save beside them, 1,000 posts | 182 ms | 29 ms |
 | a save beside them, 20,000 posts | 241 ms | 32 ms |
 
+The public API while somebody writes, 20,000 posts, processor time of the server for one
+answer right after a draft was saved ([#125](https://github.com/gessocms/gessocms/pull/125)). It keeps
+its answers until something public changes, and no longer until anything is stored:
+
+| | before | after |
+| --- | ---: | ---: |
+| a list of 100 | 5.9 ms | 0.14 ms |
+| 10 posts, sorted by title | 20.7 ms | 0.12 ms |
+| one post | 0.45 ms | 0.14 ms |
+| a list of 100 after something public changed | 10.3 ms | 10.9 ms |
+
 Finished pages, on Linux with two threads that answer: 2.5 to 3.3 times as many in a second
 ([#106](https://github.com/gessocms/gessocms/pull/106)). nginx, sending the same files with the same
 setting for the log, was 4.2 to 5.5 times ahead before and is 1.5 to 2.2 times ahead now. With
 few visitors at once nobody notices a difference.
 
-What did not change: a list sorted by title or with the tab **live** still reads all
-posts (about 80 and 50 ms), and #110 does nothing for one visitor at a time. With 1,000
+What did not change: on the screen, a list sorted by title or with the tab **live** still
+reads all posts (about 80 and 50 ms), one uploaded picture costs the server as much work as
+before, now after the answer, deleting a file still takes about 0.4 s, giving a post from the
+middle of the blog another address still makes Gesso look at the whole site, and #110 does
+nothing for one visitor at a time. With 1,000
 posts the differences are smaller, and some are too small to notice. A list in the page
 editor that shows every post with a picture, without a limit, takes more work than before
 (1.8 times with 1,000 posts).

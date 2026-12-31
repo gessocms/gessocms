@@ -14,6 +14,10 @@ use std::collections::BTreeMap;
 
 const POSTS: usize = 56;
 
+/// What changes follow from is the same on every system, and Linux tries all of it.
+/// Windows, where each file takes several times as long, is there for the files.
+const CHANGES: usize = if cfg!(windows) { 20 } else { 80 };
+
 struct Dice(u64);
 
 impl Dice {
@@ -740,7 +744,7 @@ async fn any_changes_in_several_languages_with_a_search_box_are_a_full_build() {
 async fn any_changes(mut lab: Lab) {
     let mut before = Vec::new();
     let (mut small, mut idle) = (0, 0);
-    for nr in 0..80 {
+    for nr in 0..CHANGES {
         let mut what = lab.step().await;
         if lab.dice.roll(4) == 0 {
             what = format!("{what}, and {}", lab.step().await);
@@ -758,7 +762,10 @@ async fn any_changes(mut lab: Lab) {
         small += usize::from(report.files.is_empty());
         idle += usize::from(started && !report.changed);
     }
-    // Another order can have none without a change.
+    // Another order can have none without a change. A short one says nothing about either.
     let any = idle > 0 || std::env::var_os("DICE").is_some();
-    assert!(small > 30 && any, "{small} small, {idle} without a change");
+    assert!(
+        cfg!(windows) || (small > 30 && any),
+        "{small} small, {idle} without a change"
+    );
 }
