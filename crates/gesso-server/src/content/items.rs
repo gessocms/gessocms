@@ -397,6 +397,7 @@ async fn rows(
         limit: page_limit(q.limit),
         want: Want::Cells(&keys),
         reach: reach.clone(),
+        among: None,
     };
     let page = listing::list_in(&mut tx, &query, &fields).await?;
     let mut rows: Vec<Row> = page.items.into_iter().map(row).collect();

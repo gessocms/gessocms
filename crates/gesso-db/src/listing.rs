@@ -137,6 +137,8 @@ pub struct Query<'a> {
     pub want: Want<'a>,
     /// Only what is in this part of the site.
     pub reach: Reach,
+    /// Only these ids, for a list that is read to its end: see [`ids_in`].
+    pub among: Option<&'a [String]>,
 }
 
 /// How much of its content each item of a page brings along.
@@ -323,8 +325,15 @@ fn push_where(
     query: &Query<'_>,
     fields: &[Field],
 ) -> Result<(), DbError> {
-    qb.push(" WHERE i.collection_id = ")
-        .push_bind(query.collection_id.to_owned());
+    match query.among {
+        // The `+` keeps SQLite from going through the whole collection for them.
+        Some(ids) => qb
+            .push(" WHERE i.id IN (SELECT value FROM json_each(")
+            .push_bind(serde_json::to_string(ids)?)
+            .push(")) AND +i.collection_id = "),
+        None => qb.push(" WHERE i.collection_id = "),
+    };
+    qb.push_bind(query.collection_id.to_owned());
     if query.reach.is_limited() {
         qb.push(" AND ").push(query.reach.items("i"));
     }
@@ -529,6 +538,33 @@ fn picked(
         qb.push(" OFFSET ").push_bind(query.offset);
     }
     Ok(qb)
+}
+
+/// The ids of a whole list, in its order. Whoever reads a list to its end takes
+/// them first, and then the items of a few at a time with [`Query::among`]: most
+/// orders have no index, and page after page would sort all of it again.
+pub async fn ids_in(
+    conn: &mut SqliteConnection,
+    query: &Query<'_>,
+    fields: &[Field],
+) -> Result<Vec<String>, DbError> {
+    let (sort, by) = order(query, fields)?;
+    let mut qb = QueryBuilder::<Sqlite>::new(
+        "SELECT i.id FROM items i JOIN collections c ON c.id = i.collection_id",
+    );
+    push_where(&mut qb, query, fields)?;
+    qb.push(" ORDER BY ");
+    push_order_key(&mut qb, &by, false);
+    qb.push(if sort.dir == Dir::Desc {
+        " DESC, i.id DESC"
+    } else {
+        " ASC, i.id ASC"
+    });
+    let watch = Watch::over(conn).await?;
+    let ids = qb.build_query_scalar().fetch_all(&mut *conn).await;
+    let ids = ids.map_err(map_db_err)?;
+    watch.done(conn).await?;
+    Ok(ids)
 }
 
 pub async fn list_in(
@@ -1395,6 +1431,152 @@ mod tests {
                         // By hand several can share a place, and only those are sorted.
                         let sorts = plan.replace("TEMP B-TREE FOR LAST TERM", "");
                         assert!(!sorts.contains("TEMP B-TREE"), "{key} {dir:?}: {plan}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// The slugs of a list as an export reads it: all ids, then `few` at a time.
+    async fn read_to_its_end(posts: &Posts, query: &Query<'_>, few: usize) -> Vec<String> {
+        let query = Query {
+            collection_id: &posts.collection.id,
+            ..query.clone()
+        };
+        let mut conn = posts.pool.acquire().await.unwrap();
+        let ids = ids_in(&mut conn, &query, &posts.fields).await.unwrap();
+        drop(conn);
+        let mut seen = Vec::new();
+        for ids in ids.chunks(few) {
+            let query = Query {
+                among: Some(ids),
+                ..query.clone()
+            };
+            let pages = every_page(posts, &query).await;
+            seen.extend(pages.into_iter().flat_map(|page| page.0));
+        }
+        seen
+    }
+
+    #[tokio::test]
+    async fn a_list_read_to_its_end_is_the_same_as_page_after_page() {
+        let (posts, _) = same_moments().await;
+        for (slug, title) in [("x", "post A"), ("y", "Post a"), ("z", "")] {
+            let data = json!({ "title": title });
+            posts.add(slug, ItemStatus::Published, data).await;
+        }
+        let words = json!([{ "field": "title", "op": "contains", "value": "a" }]);
+        let words: Vec<Filter> = serde_json::from_value(words).unwrap();
+        for key in [
+            "$updated_at",
+            "$position",
+            "$slug",
+            "$title",
+            "$created_at",
+            "$published_at",
+            "$author",
+            "title",
+        ] {
+            for dir in [Dir::Asc, Dir::Desc] {
+                for state in [None, Some(State::Live), Some(State::Trashed)] {
+                    for (text, filters) in [("", &[][..]), ("post", &[]), ("", &words)] {
+                        let query = Query {
+                            sort: Some(SortKey {
+                                field: key.into(),
+                                dir,
+                            }),
+                            state,
+                            text,
+                            filters,
+                            limit: 2,
+                            ..Query::default()
+                        };
+                        let pages = every_page(&posts, &query).await;
+                        let wanted: Vec<String> = pages.into_iter().flat_map(|p| p.0).collect();
+                        // The second reads what one page has no room for.
+                        for few in [2, 5] {
+                            let seen = read_to_its_end(&posts, &query, few).await;
+                            assert_eq!(seen, wanted, "{key} {dir:?} {state:?} {text} {few}");
+                        }
+                    }
+                }
+            }
+        }
+        sqlx::query("UPDATE items SET deleted_at = 1")
+            .execute(&posts.pool)
+            .await
+            .unwrap();
+        let none = read_to_its_end(&posts, &Query::default(), 2).await;
+        assert_eq!(none, Vec::<String>::new());
+    }
+
+    /// Somebody writes while the list is read: each item comes once, in its old
+    /// place, as it is by then, and nothing that is in the trash.
+    #[tokio::test]
+    async fn a_list_keeps_its_order_while_it_is_read() {
+        let (posts, wanted) = same_moments().await;
+        let query = Query {
+            collection_id: &posts.collection.id,
+            sort: Some(SortKey::asc("$updated_at")),
+            limit: MAX_LIMIT,
+            ..Query::default()
+        };
+        let mut conn = posts.pool.acquire().await.unwrap();
+        let ids = ids_in(&mut conn, &query, &posts.fields).await.unwrap();
+        assert_eq!(ids.len(), wanted.len());
+        for (sql, id) in [
+            ("UPDATE items SET updated_at = 9000 WHERE id = ?", &ids[0]),
+            ("UPDATE items SET updated_at = 1 WHERE id = ?", &ids[6]),
+            ("UPDATE items SET deleted_at = 1 WHERE id = ?", &ids[3]),
+        ] {
+            let done = sqlx::query(sql).bind(id).execute(&mut *conn).await;
+            done.unwrap();
+        }
+        drop(conn);
+        let data = json!({ "title": "New" });
+        posts.add("new", ItemStatus::Draft, data).await;
+        let mut conn = posts.pool.acquire().await.unwrap();
+        let mut seen = Vec::new();
+        for some in ids.chunks(1) {
+            let query = Query {
+                among: Some(some),
+                ..query.clone()
+            };
+            let page = list_in(&mut conn, &query, &posts.fields).await.unwrap();
+            seen.extend(page.items.into_iter().map(|listed| listed.item.id));
+        }
+        let mut left = ids.clone();
+        left.remove(3);
+        assert_eq!(seen, left);
+    }
+
+    /// A few hundred ids are looked up, and not looked for in the whole list.
+    #[tokio::test]
+    async fn some_items_of_a_long_list_are_found_by_their_ids() {
+        let posts = world().await;
+        let some = vec!["x".to_owned(); 200];
+        let place = gesso_core::reach::Place::Item {
+            collection: posts.collection.id.clone(),
+            id: "x".into(),
+        };
+        for key in ["$updated_at", "$slug", "$position", "$title", "title"] {
+            let sort = SortKey::asc(key);
+            let cursor = encode(&json!("x"), "y", &sort);
+            for after in [None, Some(&*cursor)] {
+                for state in [None, Some(State::Trashed)] {
+                    for reach in [Reach::default(), Reach::only(vec![place.clone()])] {
+                        let query = Query {
+                            collection_id: &posts.collection.id,
+                            sort: Some(sort.clone()),
+                            state,
+                            after,
+                            reach,
+                            among: Some(&some),
+                            ..Query::default()
+                        };
+                        let plan = plan(&posts, &query, 200).await;
+                        assert!(plan.contains("items_1 (id=?)"), "{key} {state:?}: {plan}");
+                        assert!(!plan.contains("collection_id=?"), "{key}: {plan}");
                     }
                 }
             }

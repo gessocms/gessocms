@@ -14,7 +14,7 @@ Written by the people who make Gesso, on December 26, 2026, about WordPress as i
 - you depend on a plugin or theme that you cannot do without.
 - you want to hire somebody who knows it already.
 - you want a version that has been in use for years. The first release of Gesso came out in December 2026.
-- you want it hosted for you. Many hosts offer WordPress. Gesso you run yourself.
+- you want to choose among many hosts. Very many offer WordPress. Gesso runs on your own server, or [we host it for you](https://gessocms.com/pricing).
 
 ## Look at Gesso if
 

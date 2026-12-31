@@ -23,6 +23,10 @@ not part of this file.
   Saving all of them as a CSV file, and reading all of them through the write API,
   takes about an eighth of the time. The more posts, the larger the difference.
   Sorting by title or date, and the tabs, take as long as before.
+- A list that is searched, narrowed with a tab, or sorted by title or date is saved as
+  a CSV file many times faster if it is long: Gesso puts it in order once instead of
+  once for each 200 rows. The file has the list as it was when the export began,
+  so what somebody edits meanwhile is neither left out nor in it twice.
 - **Statistics → Google** opens faster on a site with many pages: the server looks for
   titles and addresses to mend. With more than 200 pages, **Inspect page** is a search
   instead of a list of all of them.
@@ -85,11 +89,14 @@ not part of this file.
   are left out, and they can be below zero. In a brand network, head office now has to
   send only the entries whose number changed, mostly the one it moved. At a location
   with entries of its own, one that head office put last can come after those. An entry
-  of head office that the location moved itself can stay there when head office moves
-  others.
+  of head office that a location moved before this update goes back to its place the
+  next time that head office sends an entry.
 - A very long page scrolls faster in the editor. On a page with 400 dishes, each step took
   about a tenth of the time on the screen of a phone, and about a sixth on that of a
   computer. A page with 100 dishes needs less than half, and a short one as long as before.
+- The public API keeps its ready answers while somebody writes or visitors are counted.
+  Before, every saved draft and every stored page view made it work out all of them
+  again. After something public changed, it still does.
 - In the library, **Used in** and **Unused only** answer at once on a site with many
   posts, and deleting a file no longer keeps others from saving while Gesso looks for
   places that still use it. After the update Gesso reads all texts of the site once, in
@@ -128,6 +135,9 @@ not part of this file.
 - When the server goes down right after somebody changed a collection or its fields,
   the first visitors after the next start get the site with that change. Before, they
   got the old pages until Gesso had looked at the whole site.
+- At a location of a brand network, the entries of a **Fixed** content type keep the
+  order that head office gave them, and visitors see them as head office last sent
+  them. A location still puts its own entries where it wants them.
 
 ## [0.1.0] - 2026-12-29
 

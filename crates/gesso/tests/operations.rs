@@ -61,13 +61,27 @@ impl Server {
 
     /// `stderr` gets the path where [`Server::log`] reads.
     fn start_with(tmp: &Path, args: &[&str], stderr: fn(&Path) -> Stdio) -> Self {
+        Self::start_within(Duration::from_secs(30), tmp, args, stderr)
+    }
+
+    fn start_within(
+        limit: Duration,
+        tmp: &Path,
+        args: &[&str],
+        stderr: fn(&Path) -> Stdio,
+    ) -> Self {
         // Another test may take the free port first.
         (0..5)
-            .find_map(|_| Self::start_on_a_free_port(tmp, args, stderr))
+            .find_map(|_| Self::start_on_a_free_port(limit, tmp, args, stderr))
             .expect("a free port")
     }
 
-    fn start_on_a_free_port(tmp: &Path, args: &[&str], stderr: fn(&Path) -> Stdio) -> Option<Self> {
+    fn start_on_a_free_port(
+        limit: Duration,
+        tmp: &Path,
+        args: &[&str],
+        stderr: fn(&Path) -> Stdio,
+    ) -> Option<Self> {
         let addr = TcpListener::bind("127.0.0.1:0")
             .unwrap()
             .local_addr()
@@ -89,11 +103,7 @@ impl Server {
                 assert!(log.contains("already in use"), "stopped: {log}");
                 return None;
             }
-            assert!(
-                started.elapsed() < Duration::from_secs(30),
-                "{}",
-                server.log()
-            );
+            assert!(started.elapsed() < limit, "{}", server.log());
             std::thread::sleep(Duration::from_millis(30));
         }
         Some(server)
@@ -336,18 +346,18 @@ async fn a_large_change_that_is_killed_is_finished_by_the_next_start() {
     pool.close().await;
     let public = data.join("public");
     let unfinished = data.join(".public.gesso-unfinished");
+    let long = Duration::from_secs(90);
     let settle = |server: &Server| {
         let started = Instant::now();
         while publishing(&data) {
-            assert!(
-                started.elapsed() < Duration::from_secs(90),
-                "{}",
-                server.log()
-            );
+            assert!(started.elapsed() < long, "{}", server.log());
             std::thread::sleep(Duration::from_millis(5));
         }
     };
-    settle(&Server::start(tmp.path(), &args));
+    // With no build at all the server itself waits up to 30 seconds for one.
+    settle(&Server::start_within(long, tmp.path(), &args, |log| {
+        fs::File::create(log).unwrap().into()
+    }));
 
     let pool = open(&data).await;
     sqlx::query("UPDATE sites SET domain = 'garden.test'")

@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<p align="center"><strong>Click your website. Change it.</strong><br>A free, open-source CMS. You edit the page itself, and it publishes plain files from your own server.</p>
+<p align="center"><strong>Built for speed. Designed for scale.</strong><br>A free, open-source CMS, powered by Rust. You edit the page itself, and it publishes plain files from your own server.</p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="website/pictures/edit-dark.webp">

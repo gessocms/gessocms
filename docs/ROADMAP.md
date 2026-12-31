@@ -1,65 +1,87 @@
 # Roadmap
 
-Target was a usable alpha in about four weeks. That core is on `main`. There is no tagged release yet. A published image registry is not.
+What Gesso does today, what is being worked on, what is planned, and what is not.
+There are no dates here, because they would only be guesses. What changed in each version
+is in the [changelog](../CHANGELOG.md).
 
-## On `main` today
+## What Gesso does today
 
-- `gesso` binary: config, SQLite, one-command start, `--healthcheck`, Docker image (distroless, non-root).
-- Email and password accounts, optional WebAuthn passkeys, Argon2id hashes, two-step sign-in with a per-role requirement, single-use recovery keys, reset links, multi-device sessions that end after a time without use, a notice for new browsers, sign-in with an OpenID Connect provider that owners can require, with roles by group (no SCIM), five roles built from named permissions and roles of your own, invites, lockout. Owner-only webhooks and extension install/config.
-- Visual editor: canvas, layers, Design / Content / AI tabs, undo, a history with the changes marked, and a way back to what is live or was live before.
-- Home with what waits for a person and the way to put a new site online, a menu by role, page library, activity, publishing calendar, starter templates (`local-business`, `chain`, `restaurant`, `club`, `event`, `north-studio`, `product-launch`, `blog`, `journal`, `portfolio`, `handbook`, `changelog`, `blank`).
-- Pages for items from templates, paged lists, RSS and JSON feeds, an optional search file.
-- Collections with templates, a schema designer, lists for ten thousand items with saved views, and an item editor that saves while you type; appearance (theme with accent color, site header and footer, menu that folds on phones, shared components, favicon, webfont, owner-only custom head HTML); eleven first-party extensions (RSS, llms.txt, JSON-LD, TOC, reading time, home link, and others).
-- Media: sniff, re-encode, SVG sanitize, JPEG/PNG/WebP variants, search, usage, replace-in-drafts, lossless PNG pass.
-- SEO drafts, social cards, canonicals, redirects, checks before publishing.
-- Editorial review, required approval per site, scheduled publish, contextual comments and mentions, texts that people suggest, reviewers with a due date, releases, end dates, a calendar to move things in, one list of what waits, notifications in the workspace and by email.
-- Audit log with filters and CSV export, durable signed webhooks with retries and redelivery, as JSON or as messages for Slack and Discord.
-- For whoever runs a server: moving a site to another server and back, a new password by mail, mail settings for the whole server, details for monitors, a storage limit, closing a site for a while, timed access for support, deleting everything.
-- Preview links to a draft or the whole draft site: with an end date, an optional password and comments by guests.
-- Many locations, as add-ons: a page for each in one website, or a website for each that follows one brand. One change for all of them, services with exceptions, and what each may write itself.
-- Hosted forms; opt-in page views and Core Web Vitals.
-- AI tab (bring-your-own-key), static publish (`gesso publish --out` and managed `{data_dir}/public` at `/`), zip export, deploy adapters (Cloudflare Pages, Cloudflare Workers with R2, Netlify, S3/R2, webhook), public REST (`/api/v1`) and GraphQL (`/graphql`), HTML/CSS zip import.
-- Docs site at docs.gessocms.com (`docs-site/`, Zola).
+**Pages**
 
-## Week 0: setup (done)
+- A visual editor: click the page to change it, on a computer or a phone, with layers, undo, and a history with the changes marked and a way back.
+- Ready-made sections, shared parts, block styles, a dark mode for visitors, and thirteen starters: `local-business`, `chain`, `restaurant`, `club`, `event`, `north-studio`, `product-launch`, `blog`, `journal`, `portfolio`, `handbook`, `changelog`, `blank`.
+- A media library that makes small versions of pictures and knows where each one is used.
 
-- Repo, README, AGPL-3.0 license, security policy, contributing guide.
-- Cargo workspace: `gesso-core`, `gesso-db`, `gesso-server`. Editor skeleton in `editor/`.
-- CI: fmt, clippy, tests, editor lint and build.
-- Brand files in `assets/brand/`.
+**Content**
 
-## Week 1: core (done)
+- Content types with a page for each item, paged lists, feeds, saved views for long lists, and an item editor that saves while you type.
+- Several languages: pages, posts, the menu and forms are translated beside their originals. The editor is in English, Portuguese (Brazil) and Spanish.
+- Moving in from WordPress, Ghost, Webflow, Hugo and other Markdown sites, HTML, spreadsheets and feeds, with a plan first and a way to take it back.
+- Forms, and opt-in page views and Core Web Vitals.
 
-- The `gesso` binary with config and one-command start.
-- SQLite schema and migrations for the content model.
-- Email/password login, optional passkeys, sessions, roles.
-- Pages, collections, fields, items.
-- Media uploads with resizing.
+**Going online**
 
-## Week 2: editor (done)
+- Static publishing: served by Gesso, as a folder or a zip, or sent to Cloudflare Pages, Cloudflare Workers with R2, Netlify, S3 or R2, or a webhook.
+- Checks before publishing, search titles, social cards, canonicals and redirects.
+- Reviews, required approval, scheduled publishing, releases, end dates, a calendar, comments and suggested texts, and one list of what waits for a person.
+- Preview links to a draft or to the whole draft site, with an end date, an optional password and comments by guests.
 
-- Canvas that shows the real page; click to select.
-- Design tab: spacing, type, color, layout.
-- Pages tab: pages, and collections as rows.
-- Layers panel.
-- Undo/redo and saved versions.
+**People**
 
-## Week 3: AI and publishing (done)
+- Email and password accounts, passkeys, two-step sign-in that owners can require, and sign-in with an OpenID Connect provider, with roles by group.
+- Five roles, and roles of your own for the whole site or a part of it. An audit log with filters and CSV export.
+- Timed access for support, and deleting everything.
 
-- AI tab: one prompt box, bring your own key. The AI proposes a change; keep or undo.
-- Static publish to a folder.
-- Automatic REST and GraphQL content API.
+**Many locations**, as add-ons
 
-## Week 4: import and launch prep (done)
+- A page for each location in one website, or a website for each that follows one brand. One change for all of them or for some, services with exceptions, and what each may write itself.
 
-- Import a zip of HTML and CSS.
-- Docs site, Docker image, starter templates.
-- Launch prep. A tagged release is still pending.
+**AI, if you want it**
 
-## After the alpha
+- With a key of your own, the AI drafts and changes texts and pages. AI apps such as Claude and ChatGPT can read the site and suggest changes over MCP. A person keeps or discards each one.
 
-A first tagged release, the comparison in `bench/` again with the program of that release, and a hosted version.
+**For developers**
 
-## Parallel work
+- Published content over REST (`/api/v1`) and GraphQL (`/graphql`). With a key, programs also write and publish. A client for TypeScript, a command line, and signed webhooks with retries, also as messages for Slack and Discord.
+- Eleven first-party extensions, and add-ons from others that do only what an owner allows.
 
-Issues are split so each owns its own files. Shared files (router assembly, migrations list) get small, additive edits. See the issue list for waves and dependencies.
+**Running it**
+
+- One program and one folder, with SQLite inside. A container image without a shell that does not run as root.
+- Backups by themselves in the night after a day with changes, restoring one from the browser, moving a site to another server and back, closing a site for a while, a storage limit, and details for monitors.
+
+The [docs](https://docs.gessocms.com) show how each of these works. If you would rather
+not run a server, the website says what [we run for you](https://gessocms.com/pricing).
+
+## What is being worked on
+
+- **Large websites.** Lists, search, statistics, restoring and restarts with thousands of posts. What it has brought is in [BENCHMARKS.md](BENCHMARKS.md) and in the changelog.
+- **The comparison with other systems again**, with the program that ships, with 500 and 10,000 posts, and with every system in the same run. The scripts are in [bench/](../bench/README.md). What was measured before is in [benchmarks/](benchmarks/README.md), with what that run cannot say.
+
+## What is planned
+
+- **Homebrew:** a tap, so that `brew install gessocms/tap/gesso` works. Each release has the formula already.
+- **Packages for Windows:** a Scoop manifest or a winget package.
+- **Hosts that we tried ourselves:** the files for Railway, Render, Fly, Coolify and CasaOS in [deploy/](../deploy/README.md) are written from the documentation of each host. Each has to be started there, and corrected where it does not fit.
+- **An example for Traefik**, next to the ones for Caddy and nginx.
+- **Shell completions** for bash, zsh and fish.
+- **The license of add-ons:** which licenses the program of an add-on can have is [not decided](LICENSE_FAQ.md).
+
+Several of these are small enough for one day. [GOOD_FIRST_ISSUES.md](GOOD_FIRST_ISSUES.md)
+says what each needs and when it is done.
+
+## What is not planned
+
+None of this is on the list above. If you depend on it, another system is the better choice.
+
+- **A shop, bookings, courses.** Nobody can pay in Gesso. A button can lead to a payment service.
+- **Members, paid subscriptions and newsletters.** The sign-up form of another service [can stand on a page](https://docs.gessocms.com/build/outside-code/).
+- **Comments from visitors.** Gesso has none of its own.
+- **A store for add-ons.** An add-on is a file that an owner installs.
+- **SCIM.** People can sign in with their company account. When somebody leaves, remove them in Gesso too.
+
+And [what we will not do](https://docs.gessocms.com/run/security/#what-we-will-not-do):
+
+- Load native plugins (`.so` or `.dll`) into the program.
+- Send the AI keys of people through a service of ours.
+- Put anything from an AI online that no person has kept.
