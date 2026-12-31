@@ -260,9 +260,9 @@ test('every language says everything, and leads to the others', () => {
     }
     // One list beside the links and one in the menu of a phone. More languages make it longer, and not the bar.
     assert.equal(draw({ t }).split('<details class="languages">').length, 3, t.lang);
-    // Every page is in the lists at the top, in those of a phone and at the end.
-    const html = draw({ t });
-    for (const { id } of PAGES) assert.equal(html.split(`<a href="${t.path}${id}">`).length >= 4, true, `${id} in ${t.lang}`);
+    // Every page is in the lists at the top, in those of a phone and at the end. Those about leaving another system are in none for now.
+    const html = draw({ t }), unlisted = (id) => id === 'migrate' || id.startsWith('compare/');
+    for (const { id } of PAGES) assert.equal(html.split(`<a href="${t.path}${id}">`).length >= 4, !unlisted(id), `${id} in ${t.lang}`);
     assert.doesNotMatch(draw({ t }, table(every())), /undefined|NaN/, t.lang);
     // The words of another language in a translation were forgotten there.
     if (t !== LANGUAGES[0]) assert.ok(!Object.entries(t).some(([key, value]) => typeof value === 'string' && value.length > 24 && value === LANGUAGES[0][key]), t.lang);
