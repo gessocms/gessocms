@@ -21,6 +21,8 @@ not part of this file.
   comes more than twice as fast when the posts have long texts.
 - A search in the list of a collection with thousands of long posts answers in
   a fifth of the time when few posts have the word, or none.
+- The tab with the published posts, and the box to link to a post, open at once
+  in a collection with thousands of long posts. Both read all of them before.
 - The content API answers 5 times as many questions for single posts on a site
   with 10,000 of them, as it keeps up to 64 MiB of answers and not 8. That memory
   is only taken while somebody asks for many different ones, and `--public-cache-mib`
