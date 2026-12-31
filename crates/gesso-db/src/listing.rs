@@ -353,6 +353,9 @@ fn push_where(
         for word in words(text) {
             qb.push(" AND (");
             push_found(qb, &Text::Sql("i.slug"), word);
+            qb.push(" OR (");
+            push_may_have(qb, word);
+            qb.push("(0");
             for field in fields.iter().filter(|field| has_words(field.field_type)) {
                 qb.push(" OR ");
                 if matches!(field.field_type, FieldType::Repeater | FieldType::Json) {
@@ -365,7 +368,7 @@ fn push_where(
                     push_found(qb, &Text::Field(path(field)), word);
                 }
             }
-            qb.push(")");
+            qb.push(")))");
         }
     }
     if query.filters.len() > MAX_FILTERS {
@@ -403,10 +406,10 @@ enum Text<'a> {
     Field(String),
 }
 
-/// That a text has this word, in capitals or not. `lower()` of SQLite knows
-/// only the letters of ASCII, so a word with others is looked for as it stands
-/// in a sentence, at its start and in capitals.
-fn push_found(qb: &mut QueryBuilder<Sqlite>, text: &Text<'_>, word: &str) {
+/// How a word is looked for, with the letters of ASCII small. `lower()` of SQLite
+/// knows only those, so a word with others is looked for as it stands in a
+/// sentence, at its start and in capitals.
+fn spellings(word: &str) -> Vec<String> {
     let small = word.to_lowercase();
     let mut spellings = vec![small.clone()];
     if !small.is_ascii() {
@@ -420,8 +423,34 @@ fn push_found(qb: &mut QueryBuilder<Sqlite>, text: &Text<'_>, word: &str) {
             }
         }
     }
+    spellings
+}
+
+/// That the fields of an item can have this word, for a look at each of them only
+/// then: `data_json` as it is stored has it too, and to take it apart is most of
+/// the work. A word that JSON writes in another way is not looked for like this,
+/// nor a short one, which nearly every text has.
+fn push_may_have(qb: &mut QueryBuilder<Sqlite>, word: &str) {
+    let other = |c: char| c.is_control() || matches!(c, '"' | '\\');
+    if word.len() < 3 || word.contains(other) {
+        return;
+    }
     qb.push("(");
-    for (i, spelling) in spellings.into_iter().enumerate() {
+    for (i, spelling) in spellings(word).into_iter().enumerate() {
+        // LIKE takes the letters of ASCII as equal in both sizes, as `lower()` does.
+        let plain = spelling.replace('%', "\\%").replace('_', "\\_");
+        qb.push(if i == 0 { "" } else { " OR " })
+            .push("i.data_json LIKE ")
+            .push_bind(format!("%{plain}%"))
+            .push(" ESCAPE '\\'");
+    }
+    qb.push(") AND ");
+}
+
+/// That a text has this word, in capitals or not.
+fn push_found(qb: &mut QueryBuilder<Sqlite>, text: &Text<'_>, word: &str) {
+    qb.push("(");
+    for (i, spelling) in spellings(word).into_iter().enumerate() {
         qb.push(if i == 0 { "" } else { " OR " })
             .push("instr(lower(");
         match text {
@@ -567,6 +596,43 @@ pub async fn ids_in(
     Ok(ids)
 }
 
+/// Most ids that a search takes along while it counts.
+const MAX_FOUND: i64 = 500;
+
+/// How many items a list has. A search reads the texts of all items for this, so
+/// it brings the ids too when they are few.
+async fn count(
+    conn: &mut SqliteConnection,
+    query: &Query<'_>,
+    fields: &[Field],
+) -> Result<(i64, Option<Vec<String>>), DbError> {
+    let searches = query.among.is_none() && !query.text.trim().is_empty();
+    let mut qb = QueryBuilder::<Sqlite>::new(if searches {
+        "WITH found AS MATERIALIZED (SELECT i.id"
+    } else {
+        "SELECT count(*)"
+    });
+    qb.push(" FROM items i JOIN collections c ON c.id = i.collection_id");
+    push_where(&mut qb, query, fields)?;
+    if !searches {
+        let total = qb.build_query_scalar().fetch_one(conn).await;
+        return Ok((total.map_err(map_db_err)?, None));
+    }
+    qb.push(
+        ") SELECT (SELECT count(*) FROM found),
+           (SELECT json_group_array(id) FROM (SELECT id FROM found LIMIT ",
+    )
+    .push_bind(MAX_FOUND)
+    .push("))");
+    let (total, ids): (i64, String) = qb
+        .build_query_as()
+        .fetch_one(conn)
+        .await
+        .map_err(map_db_err)?;
+    let few = total <= MAX_FOUND;
+    Ok((total, few.then(|| serde_json::from_str(&ids)).transpose()?))
+}
+
 pub async fn list_in(
     conn: &mut SqliteConnection,
     query: &Query<'_>,
@@ -574,15 +640,14 @@ pub async fn list_in(
 ) -> Result<Page, DbError> {
     let limit = query.limit.clamp(1, MAX_LIMIT);
     let watch = Watch::over(conn).await?;
-    let mut count = QueryBuilder::<Sqlite>::new(
-        "SELECT count(*) FROM items i JOIN collections c ON c.id = i.collection_id",
-    );
-    push_where(&mut count, query, fields)?;
-    let total: i64 = count
-        .build_query_scalar()
-        .fetch_one(&mut *conn)
-        .await
-        .map_err(map_db_err)?;
+    let (total, found) = count(conn, query, fields).await?;
+    // What a search found is not looked for again.
+    let of_found = found.as_deref().map(|ids| Query {
+        among: Some(ids),
+        text: "",
+        ..query.clone()
+    });
+    let query = of_found.as_ref().unwrap_or(query);
 
     let (sort, by) = order(query, fields)?;
     let mut qb = picked(query, fields, limit, total)?;
@@ -1241,6 +1306,120 @@ mod tests {
             ..Query::default()
         };
         assert!(list_in(&mut conn, &query, &posts.fields).await.is_err());
+    }
+
+    /// The look at the stored text leaves out nothing that a look at each field
+    /// finds, whatever a word is made of.
+    #[tokio::test]
+    async fn a_search_finds_what_is_in_the_fields_however_it_is_stored() {
+        let posts = posts(vec![
+            field("title", FieldType::Text, json!({})),
+            field("rank", FieldType::Number, json!({})),
+            field("more", FieldType::Json, json!({})),
+        ])
+        .await;
+        let texts = [
+            "Say \"hello\" there",
+            r"C:\temp\new",
+            "100% sure",
+            "snake_case",
+            "snakeXcase",
+            "100 sure",
+            "Ünder dem Äpfelbaum",
+            "ÜNDER DEM ÄPFELBAUM",
+            "日本語のテキスト",
+            "a/b/c </script> & 'x'",
+            "tab\there\u{1}and\u{7f}\u{2028}end",
+            "RIVER bank",
+        ];
+        for (i, text) in texts.iter().enumerate() {
+            let data = json!({ "title": text, "rank": 12345 });
+            posts.add(&format!("t{i}"), ItemStatus::Draft, data).await;
+            let data = json!({ "title": "x", "more": { "keyword": [text] } });
+            posts.add(&format!("j{i}"), ItemStatus::Draft, data).await;
+        }
+        for (word, wanted) in [
+            ("\"hello\"", vec!["j0", "t0"]),
+            (r"c:\temp", vec!["j1", "t1"]),
+            (r"\new", vec!["j1", "t1"]),
+            ("100%", vec!["j2", "t2"]),
+            ("snake_case", vec!["j3", "t3"]),
+            ("ünder", vec!["j6", "j7", "t6", "t7"]),
+            ("äpfelBAUM", vec!["j6", "j7", "t6", "t7"]),
+            ("日本語", vec!["j8", "t8"]),
+            ("テキスト", vec!["j8", "t8"]),
+            ("b/c", vec!["j9", "t9"]),
+            ("</script>", vec!["j9", "t9"]),
+            ("'x'", vec!["j9", "t9"]),
+            ("here\u{1}and", vec!["j10", "t10"]),
+            ("\u{7f}", vec!["j10", "t10"]),
+            ("and\u{7f}", vec!["j10", "t10"]),
+            ("river", vec!["j11", "t11"]),
+            ("ri", vec!["j11", "j9", "t11", "t9"]),
+            // Names of fields and numbers are no words of the item.
+            ("title", vec![]),
+            ("keyword", vec![]),
+            ("12345", vec![]),
+            ("%%%", vec![]),
+            ("___", vec![]),
+            // By their slug alone.
+            ("t11", vec!["t11"]),
+        ] {
+            let query = Query {
+                text: word,
+                sort: Some(SortKey::asc("$slug")),
+                ..Query::default()
+            };
+            assert_eq!(slugs(&posts, query).await, wanted, "{word}");
+        }
+    }
+
+    /// A search that finds a few takes their ids along, one that finds many does
+    /// not. Its pages, their order and the count are the same.
+    #[tokio::test]
+    async fn a_search_pages_the_same_with_few_and_with_many() {
+        let posts = world().await;
+        let mut titles = Vec::new();
+        for i in 0..MAX_FOUND + 2 {
+            let title = format!("Pear {:03}", (i * 7) % 503);
+            let slug = format!("pear-{i}");
+            let data = json!({ "title": title });
+            posts.add(&slug, ItemStatus::Draft, data).await;
+            titles.push((title, slug));
+        }
+        titles.sort();
+        let trash = async |slug: &str| {
+            sqlx::query("UPDATE items SET deleted_at = 1 WHERE slug = ?")
+                .bind(slug)
+                .execute(&posts.pool)
+                .await
+                .unwrap();
+        };
+        // 502, 501, 500 and 499 of them.
+        for _ in 0..4 {
+            let wanted: Vec<&String> = titles.iter().map(|(_, slug)| slug).collect();
+            let query = Query {
+                collection_id: &posts.collection.id,
+                text: "pear",
+                sort: Some(SortKey::asc("title")),
+                limit: 90,
+                ..Query::default()
+            };
+            let pages = every_page(&posts, &query).await;
+            let seen: Vec<&String> = pages.iter().flat_map(|page| &page.0).collect();
+            assert_eq!(seen, wanted);
+            let mut conn = posts.pool.acquire().await.unwrap();
+            let far = Query {
+                offset: 450,
+                ..query.clone()
+            };
+            let page = list_in(&mut conn, &far, &posts.fields).await.unwrap();
+            assert_eq!(page.total, wanted.len() as i64);
+            let seen: Vec<&String> = page.items.iter().map(|i| &i.item.slug).collect();
+            assert_eq!(seen, wanted[450..]);
+            drop(conn);
+            trash(&titles.remove(100).1).await;
+        }
     }
 
     /// Pages through a list and gives the slugs of each page and its cursor.

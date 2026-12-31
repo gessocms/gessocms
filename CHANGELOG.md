@@ -19,6 +19,8 @@ not part of this file.
   at once, come up to twice as fast on Linux.
 - GraphQL makes ready only the fields that a query asks for. A list of titles
   comes more than twice as fast when the posts have long texts.
+- A search in the list of a collection with thousands of long posts answers in
+  a fifth of the time when few posts have the word, or none.
 - The content API answers 5 times as many questions for single posts on a site
   with 10,000 of them, as it keeps up to 64 MiB of answers and not 8. That memory
   is only taken while somebody asks for many different ones, and `--public-cache-mib`
