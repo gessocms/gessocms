@@ -1,12 +1,12 @@
 //! Small facts about this database that are not content, in the `meta` table.
 
 use crate::DbError;
-use sqlx::{Executor, Sqlite, SqlitePool};
+use sqlx::{Executor, Sqlite, SqliteExecutor, SqlitePool};
 
-pub async fn get(pool: &SqlitePool, key: &str) -> Result<Option<String>, DbError> {
+pub async fn get(exec: impl SqliteExecutor<'_>, key: &str) -> Result<Option<String>, DbError> {
     Ok(
         sqlx::query_scalar!("SELECT value FROM meta WHERE key = ?", key)
-            .fetch_optional(pool)
+            .fetch_optional(exec)
             .await?,
     )
 }
