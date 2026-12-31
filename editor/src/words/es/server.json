@@ -315,6 +315,7 @@
   "It has more blocks than a page can have.": "Tiene más bloques de los que puede tener una página.",
   "It has to be the name of a block that an add-on of this site brings: get_site with part blocks lists them.": "Tiene que ser el nombre de un bloque que trae un complemento de este sitio: get_site con part blocks los lista.",
   "It has to end after it starts.": "Tiene que terminar después de empezar.",
+  "It is a street and town for a map, or the address of a YouTube or Vimeo video, a place in Google Maps or a page of Calendly.": "Es una calle y ciudad para un mapa, o la dirección de un video de YouTube o Vimeo, de un lugar en Google Maps o de una página de Calendly.",
   "It is being exchanged.": "Se está cambiando.",
   "It is here already, from an earlier import.": "Ya está aquí, de una importación anterior.",
   "It is in the list already, or the list is full.": "Ya está en la lista, o la lista está llena.",
