@@ -9,14 +9,15 @@ use crate::forms;
 use crate::render::MediaSource;
 use gesso_core::languages::{folder, is_rtl, Languages};
 use gesso_db::parts::Version;
-use gesso_db::translations::{self, Place, Twins};
+use gesso_db::translations::{self, Place, Tied, Twins};
 use gesso_db::DbError;
 use gesso_render::{
     Alternate, FeedLink, FileAsset, ImageAsset, RenderSite, Resolver, SiteLanguage, Tongue,
 };
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::SqliteConnection;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 /// One language besides the main one.
@@ -34,9 +35,23 @@ pub(crate) struct Voice {
     pub same: Same,
 }
 
+/// What pages can show of a group that is the same in several languages. While this
+/// is as it was, no page leads to another one of them than before.
+#[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Tie {
+    /// Language and id of each, also of drafts.
+    pub ids: Vec<(String, String)>,
+    /// Language and path of those with a page that visitors can open.
+    pub places: Vec<(String, String)>,
+    /// Where the original is, when visitors cannot open it yet.
+    pub waits: Option<String>,
+}
+
 #[derive(Default)]
 pub(crate) struct Voices {
     languages: Languages,
+    /// Every page, item, shared part and design with a group, group by group.
+    tied: Vec<Tied>,
     twins: HashMap<String, Arc<HashMap<String, String>>>,
     pub all: Vec<Voice>,
     /// What visitors can open, by group.
@@ -60,7 +75,7 @@ impl Voices {
         if !languages.several() {
             return Ok(Self::default());
         }
-        let twins = Twins::load_in(conn, &site.id).await?.into_maps();
+        let (twins, tied) = Twins::load_in(conn, &site.id).await?.into_parts();
         let twins = twins.into_iter().map(|(lang, all)| (lang, Arc::new(all)));
         let mut all = Vec::new();
         for lang in languages.more() {
@@ -91,6 +106,7 @@ impl Voices {
             at = to;
         }
         Ok(Self {
+            tied,
             twins: twins.collect(),
             all,
             places,
@@ -102,6 +118,59 @@ impl Voices {
 
     pub(crate) fn several(&self) -> bool {
         self.languages.several()
+    }
+
+    /// What there is to say of every group, as text by its id.
+    pub(crate) fn ties(&self) -> BTreeMap<String, String> {
+        let mut places: HashMap<&str, Vec<&Place>> = HashMap::new();
+        for place in &self.places {
+            places.entry(&place.group_id).or_default().push(place);
+        }
+        let groups = self.tied.chunk_by(|a, b| a.0 == b.0);
+        let ties = groups.filter_map(|group| {
+            let id = &group.first()?.0;
+            let own = places.get(id.as_str()).into_iter().flatten();
+            let tie = Tie {
+                ids: (group.iter())
+                    .map(|(_, lang, id)| (lang.clone(), id.clone()))
+                    .collect(),
+                places: own
+                    .map(|place| (place.lang.clone(), place.path.clone()))
+                    .collect(),
+                waits: self.waiting.get(id).cloned(),
+            };
+            // Plain data, which can always be written.
+            Some((id.clone(), serde_json::to_string(&tie).unwrap_or_default()))
+        });
+        ties.collect()
+    }
+
+    /// Where the pages of a group send links on to: the folder of the language of the
+    /// page, the address that the link says, and the one it leads to. See [`Same::of`].
+    pub(crate) fn leads(&self, tie: &Tie) -> BTreeSet<(String, String, String)> {
+        let main = tie.places.iter();
+        let mut main = main.filter(|(lang, _)| lang == self.languages.main());
+        let from = main.next().map(|(_, path)| path).or(tie.waits.as_ref());
+        let each = from.into_iter().flat_map(|from| {
+            let there = tie.places.iter().filter_map(move |(lang, path)| {
+                let folder = self.languages.folder(lang)?;
+                Some((folder, from.clone(), path.clone()))
+            });
+            there.collect::<Vec<_>>()
+        });
+        each.collect()
+    }
+
+    /// The folder of `lang`, empty for the main language.
+    pub(crate) fn folder_of(&self, lang: &str) -> String {
+        self.languages.folder(lang).unwrap_or_default()
+    }
+
+    /// The groups of these ids: language and id of each in them.
+    pub(crate) fn groups_of(&self, ids: &BTreeSet<String>) -> Vec<&[Tied]> {
+        let groups = self.tied.chunk_by(|a, b| a.0 == b.0);
+        let own = |group: &&[Tied]| group.iter().any(|(_, _, id)| ids.contains(id));
+        groups.filter(own).collect()
     }
 
     /// Id of the same page or item in the main language, or this one.

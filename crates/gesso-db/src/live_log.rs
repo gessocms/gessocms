@@ -1,6 +1,6 @@
 //! What changed of the published items and pages, of the files that they show and
 //! of the old addresses that lead to them, see migrations 0137, 0142, 0144,
-//! 0145 and 0147.
+//! 0145, 0147 and 0149.
 //!
 //! Something that was made of them is kept with the [`Seen`] from before it was
 //! made. It says later what to look at again, and whether this is still the
@@ -48,7 +48,7 @@ pub async fn knows(db: impl SqliteExecutor<'_>, seen: &Seen) -> Result<bool, DbE
 }
 
 /// The kinds of rows that say what changed. Any other one says: everything.
-const KINDS: [&str; 5] = ["item", "page", "file", "copies", "address"];
+const KINDS: [&str; 6] = ["item", "page", "file", "copies", "address", "same"];
 
 /// A row behind the one that somebody knew.
 #[derive(Debug, Clone, PartialEq, Eq, FromRow)]
@@ -332,7 +332,11 @@ mod tests {
                 .await
                 .unwrap();
             if let Some(is_new) = is_new {
-                assert_eq!(knows(&pool, &before).await.unwrap(), !is_new, "{sql}");
+                let mut conn = pool.acquire().await.unwrap();
+                let new = since(&mut conn, &before).await.unwrap().unwrap();
+                let kinds: Vec<&str> = new.iter().map(|change| &*change.kind).collect();
+                let all: &[&str] = if is_new { &["same"] } else { &[] };
+                assert_eq!(kinds, all, "{sql}");
             }
         }
     }

@@ -13,7 +13,9 @@
 //! or name is a change of the items and pages that show it. When an item comes, goes
 //! or moves and an old address has to do with that, all old addresses are read and
 //! compared with those of the last publish, and the pages with a link to one that
-//! leads elsewhere now are looked at. Whatever is not certain is left to the build of
+//! leads elsewhere now are looked at. On a site with several languages the same goes
+//! for the groups of what is the same in each: when one of them differs, so can the
+//! pages of all in it and the links to them. Whatever is not certain is left to the build of
 //! everything, which finds the same. Nothing is written before that is decided.
 
 use super::build::{Asked, BuildId, Cache, Other, PageEntry, Whole};
@@ -23,20 +25,21 @@ use super::out_dir::{self, PublishLock, Survey};
 use super::precompress;
 use super::redirects;
 use super::site::{above, Ask, Hashes, Instead, Row, Site, What};
-use super::steps::{page_file, report, Build, Now, Room, Staging, Steps};
+use super::steps::{hash_ties, page_file, report, Build, Now, Room, Staging, Steps};
 use super::stock::linked;
 use super::store::{Known, Store, Table, There};
-use super::voices::Resolvers;
+use super::voices::{Resolvers, Tie};
 use super::{blocking, PublishError, PublishReport};
+use crate::render::Subject;
 use gesso_core::content::address::Source as Address;
 use gesso_core::content::binding::{Source, CURRENT};
 use gesso_core::content::{Dir, FilterOp, Shape, MAX_LIST_ITEMS};
-use gesso_db::glance::{self, Date, Stretch, Version};
+use gesso_db::glance::{self, Date, Speaks, Stretch, Version};
 use gesso_db::live_log::{self, Seen};
-use gesso_db::{published, DbError};
+use gesso_db::{published, translations, DbError};
 use gesso_render::{
-    lookup_list, page_path, room_of, sitemap_of, FieldValue, Gaps, ListRead, PageMeta,
-    Room as Files, FEED_ENTRIES, LOOKUP_FILE, MAX_URLS,
+    lookup_list, page_path, room_of, sitemap_files_of, sitemap_names, sitemap_of, FieldValue, Gaps,
+    ListRead, PageMeta, Room as Files, Tongue, FEED_ENTRIES, LOOKUP_FILE, MAX_URLS,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -48,7 +51,12 @@ const MOST_CHANGES: usize = 64;
 const MOST_PAGES: usize = 160;
 /// Lists of one kind that are asked again.
 const MOST_ASKED: usize = 64;
+/// The same around an item on a site with several languages. For each of them all
+/// items of the collection are looked through.
+const MOST_AROUND: usize = 16;
 const MOST_FEEDS: usize = 8;
+/// In all languages together.
+const MOST_SPOKEN_FEEDS: usize = 32;
 /// On a site with more pages the sitemap, which names all of them, follows after
 /// the answer.
 const LARGE: usize = if cfg!(test) { 24 } else { 2000 };
@@ -69,7 +77,16 @@ pub(super) struct Short {
     addresses: bool,
     /// Where they lead then.
     moved: Option<Moved>,
+    /// Groups that are the same in several languages and that the site says something
+    /// else of now, or nothing.
+    ties: BTreeMap<String, Option<String>>,
+    /// The same of the changed items in other languages.
+    mates: Mates,
 }
+
+/// By the id of an item: the folder of its language, and ids of the same in the
+/// others, now or before.
+type Mates = HashMap<String, (String, BTreeSet<String>)>;
 
 /// The old addresses of the site, when they are not those of the last publish.
 struct Moved {
@@ -180,6 +197,8 @@ impl Short {
             described: Vec::new(),
             addresses: false,
             moved: None,
+            ties: BTreeMap::new(),
+            mates: Mates::new(),
         };
         // The file follows from the site, so a damaged one is not an error.
         match short.read(root, pool).await {
@@ -217,6 +236,8 @@ impl Short {
                 "file" => drop(described.insert(change.id)),
                 "copies" => drop(copies.insert(change.id)),
                 "address" => self.addresses = true,
+                // [`Self::tied`] finds out what.
+                "same" => {}
                 _ => return Ok(false),
             }
         }
@@ -317,15 +338,35 @@ impl Short {
         if self.store.mapped().await? + self.changed.len() > MAX_URLS {
             return no("the sitemap is in several parts");
         }
-        if site.render.feeds.len() > MOST_FEEDS || self.library_changed(way.pool).await? {
+        let spoken = site.voices.all.iter().map(|voice| voice.render.feeds.len());
+        let spoken = spoken.sum::<usize>() + site.render.feeds.len();
+        if site.render.feeds.len() > MOST_FEEDS
+            || spoken > MOST_SPOKEN_FEEDS
+            || self.library_changed(way.pool).await?
+        {
             return no("many feeds, or a missing file is there");
         }
-        let changed: BTreeSet<String> = self.changed.keys().cloned().collect();
-        let missing = Gaps {
-            items: changed.clone(),
+        let Some(tied) = Box::pin(self.tied(way, &site)).await? else {
+            return no("the same in another language can be on many pages");
+        };
+        paths.extend(tied.paths);
+        let mut missing = Gaps {
+            items: self.changed.keys().chain(&tied.items).cloned().collect(),
             ..Gaps::default()
         };
+        let mates = self.mates.values().flat_map(|(_, mates)| mates);
+        missing.items.extend(mates.cloned());
         let mut site = more(site, missing).await?;
+        // As if somebody had published them again as they are.
+        for id in &tied.items {
+            if site.find(id).is_some() {
+                self.changed.entry(id.clone()).or_default();
+            }
+        }
+        if self.changed.len() + self.edited.len() > MOST_CHANGES {
+            return no("many are the same in another language now");
+        }
+        let changed: BTreeSet<String> = self.changed.keys().cloned().collect();
 
         // Where the changed items are and were.
         let ids: Vec<&String> = changed.iter().collect();
@@ -333,12 +374,18 @@ impl Short {
         let mut looks: BTreeMap<String, Look> = BTreeMap::new();
         let mut places: HashMap<String, Vec<Date>> = HashMap::new();
         let mut gone: BTreeSet<String> = BTreeSet::new();
+        // The folders of the languages where each has a page, or had one.
+        let mut homes: HashMap<String, BTreeSet<String>> = HashMap::new();
         for (id, was) in &self.changed {
             let now = site.find(id);
             let collection = now.as_ref().map(|now| &now.shape.collection);
             let new = collection.and_then(|own| own.path_of(&now.as_ref()?.item.slug));
             let old = own.iter().find(|page| page.owner == *id && page.nr == 1);
             let stays = old.is_some_and(|old| Some(&old.first) == new.as_ref());
+            let home = old.map(|old| &old.first).into_iter().chain(&new);
+            let home = home.map(|path| site.voices.at(path));
+            let home = home.map(|voice| voice.map_or("", |voice| &voice.folder).to_owned());
+            homes.insert(id.clone(), home.collect());
             if let Some(old) = old.filter(|_| !stays) {
                 self.addresses = self.addresses
                     || self.store.is_led_to(&[&old.first]).await?
@@ -363,6 +410,23 @@ impl Short {
             }
             let date = now.map(|now| now.item.published_ms);
             let dates: BTreeSet<Option<i64>> = was.iter().copied().chain([date]).collect();
+            if dates.len() > 1 || tied.items.contains(id) {
+                // Where an item has no page of its own, the original stands in lists
+                // until the same is there in their language.
+                let mates = self.mates.get(id).into_iter().flat_map(|(_, mates)| mates);
+                for id in mates.chain([id]) {
+                    let own = site.find(id);
+                    let own = own.filter(|own| own.shape.collection.route.is_none());
+                    let Some(own) = own.filter(|_| site.voices.several()) else {
+                        continue;
+                    };
+                    let slug = own.shape.collection.slug.clone();
+                    places.entry(slug).or_default().push(Date {
+                        date: own.item.published_ms,
+                        id: id.clone(),
+                    });
+                }
+            }
             if dates.len() > 1 {
                 // An item that went does not say where it was listed.
                 let slugs = match site.find(id) {
@@ -389,8 +453,19 @@ impl Short {
 
         // The pages that show them, and those with a list that has others now.
         paths.extend(self.store.showing(&ids, MOST_PAGES).await?);
+        // A page names the original and shows the one in its language.
+        let mut named: BTreeMap<&str, BTreeSet<&String>> = BTreeMap::new();
+        for (folder, mates) in self.mates.values() {
+            named.entry(folder).or_default().extend(mates);
+        }
+        let folders: Vec<&str> = site.folders().skip(1).collect();
+        for (folder, mates) in named {
+            let mates: Vec<&String> = mates.into_iter().collect();
+            let found = (self.store).showing_in(folder, &folders, &mates, MOST_PAGES + 1);
+            paths.extend(found.await?);
+        }
         paths.extend(std::mem::take(&mut self.described));
-        let Some((after, asked)) = self.asked(site, &changed, &places).await? else {
+        let Some((after, asked)) = self.asked(site, &homes, &places).await? else {
             return no("many lists can be different");
         };
         site = after;
@@ -527,6 +602,115 @@ impl Short {
         Ok(Some((rows, paths)))
     }
 
+    /// What is different of the groups that are the same in several languages, and the
+    /// changed items in the other ones. `None` when that can matter to many pages.
+    async fn tied(&mut self, way: &Way<'_>, site: &Site) -> Result<Option<Tied>, PublishError> {
+        let mut tied = Tied::default();
+        let voices = &site.voices;
+        if !voices.several() {
+            return Ok(Some(tied));
+        }
+        let mut now = voices.ties();
+        let mut groups: Vec<Tie> = Vec::new();
+        if hash_ties(&now) != self.whole.ties {
+            for (group, said) in self.store.all_ties().await? {
+                match now.remove(&group) {
+                    Some(new) if new == said => {}
+                    new => drop(self.ties.insert(group, new)),
+                }
+            }
+            // Those that the store does not have.
+            self.ties
+                .extend(now.into_iter().map(|(group, new)| (group, Some(new))));
+            if self.ties.len() > MOST_CHANGES {
+                return Ok(None);
+            }
+            let names: Vec<&String> = self.ties.keys().collect();
+            let before = self.store.ties_of(&names).await?;
+            let read = |said: Option<&String>| match said {
+                Some(said) => serde_json::from_str::<Tie>(said).map_err(DbError::from),
+                None => Ok(Tie::default()),
+            };
+            let mut links: BTreeSet<String> = BTreeSet::new();
+            let mut owners: BTreeSet<String> = BTreeSet::new();
+            for (group, new) in &self.ties {
+                let (old, new) = (read(before.get(group))?, read(new.as_ref())?);
+                let ids = old.ids.iter().chain(&new.ids).map(|(_, id)| id.clone());
+                owners.extend(ids.clone());
+                if old.ids != new.ids {
+                    tied.items.extend(ids);
+                }
+                let (was, is) = (voices.leads(&old), voices.leads(&new));
+                let other = was.symmetric_difference(&is);
+                links.extend(other.map(|(_, from, _)| from.clone()));
+                groups.extend([old, new]);
+            }
+            let parts: Vec<&str> = tied.items.iter().map(String::as_str).collect();
+            let mut conn = way.pool.acquire().await.map_err(DbError::from)?;
+            // Which one a page has on it depends on its language.
+            if translations::is_any_live_part_in(&mut conn, &parts).await? {
+                return Ok(None);
+            }
+            drop(conn);
+            // They name all of the others.
+            let owners: Vec<&String> = owners.iter().collect();
+            let pages = self.store.there_of(&owners).await?;
+            let pages = pages.iter().map(|page| page_path(&page.first, page.nr));
+            tied.paths.extend(pages);
+            // A link to one of them, or to an old address of it, can lead to another.
+            let all: Vec<&String> = links.iter().collect();
+            let old = self.store.leading(&all).await?;
+            let mut sources: Vec<String> = Vec::new();
+            for link in &links {
+                let Ok(source) = Address::parse(link) else {
+                    return Ok(None);
+                };
+                sources.push(source.text());
+            }
+            sources.extend(old);
+            let sources: Vec<&String> = sources.iter().collect();
+            let found = self.store.linking(&sources, MOST_PAGES + 1).await?;
+            tied.paths.extend(found);
+        }
+
+        let wanted: BTreeSet<String> = self.changed.keys().chain(&tied.items).cloned().collect();
+        let mut mates = Mates::new();
+        let mut add = |all: &[(&String, &String)]| {
+            for (lang, id) in all.iter().filter(|(_, id)| wanted.contains(*id)) {
+                let own = || (voices.folder_of(lang), BTreeSet::new());
+                let (_, mates) = mates.entry((*id).clone()).or_insert_with(own);
+                let others = all.iter().filter(|(_, other)| other != id);
+                mates.extend(others.map(|(_, other)| (*other).clone()));
+            }
+        };
+        for group in voices.groups_of(&wanted) {
+            add(&group
+                .iter()
+                .map(|(_, lang, id)| (lang, id))
+                .collect::<Vec<_>>());
+        }
+        for tie in &groups {
+            add(&tie
+                .ids
+                .iter()
+                .map(|(lang, id)| (lang, id))
+                .collect::<Vec<_>>());
+        }
+        self.mates = mates;
+        Ok(Some(tied))
+    }
+
+    /// `ids`, and the same in other languages.
+    fn with_mates<'i>(&self, ids: impl IntoIterator<Item = &'i String>) -> BTreeSet<String> {
+        let mut out = BTreeSet::new();
+        for id in ids {
+            let mates = self.mates.get(id).into_iter().flat_map(|(_, mates)| mates);
+            out.extend(mates.cloned());
+            out.insert(id.clone());
+        }
+        out
+    }
+
     /// A file is there that somebody asks for and the site does not have.
     async fn library_changed(&self, pool: &sqlx::SqlitePool) -> Result<bool, DbError> {
         if self.whole.missing.is_empty() {
@@ -590,7 +774,8 @@ impl Short {
         live.retain(|_, path| !gone.contains(path));
         let now = looks.iter();
         live.extend(now.map(|(path, look)| (look.owner.clone(), path.clone())));
-        let feeds = site.render.feeds.iter();
+        let more = site.voices.all.iter().flat_map(|voice| &voice.render.feeds);
+        let feeds = site.render.feeds.iter().chain(more);
         let feeds = feeds.flat_map(gesso_render::FeedLink::files).collect();
         let now = match redirects::load(way.pool, &way.found.id, live, feeds).await {
             Err(PublishError::Redirect(_)) => return Ok(None),
@@ -617,24 +802,33 @@ impl Short {
     async fn asked(
         &mut self,
         mut site: Box<Site>,
-        changed: &BTreeSet<String>,
+        changed: &HashMap<String, BTreeSet<String>>,
         places: &HashMap<String, Vec<Date>>,
     ) -> Result<Option<(Box<Site>, Vec<i64>)>, PublishError> {
         if changed.is_empty() {
             return Ok(Some((site, Vec::new())));
         }
         // Of an item that went nobody says any more what it was.
-        let slugs: Vec<Option<String>> = (changed.iter())
-            .map(|id| Some(site.find(id)?.shape.collection.slug.clone()))
+        let slugs: Vec<(Option<String>, &BTreeSet<String>)> = (changed.iter())
+            .map(|(id, homes)| {
+                let now = site.find(id);
+                (now.map(|now| now.shape.collection.slug.clone()), homes)
+            })
             .collect();
         let touched = |slug: &str| {
-            slugs
-                .iter()
-                .any(|own| own.as_deref().is_none_or(|own| own == slug))
+            let mut slugs = slugs.iter();
+            slugs.any(|(own, _)| own.as_deref().is_none_or(|own| own == slug))
         };
-        let mut all: Vec<(ListRead, Known)> = Vec::new();
+        // Items with a page of their own are in the lists of their language only.
+        let is_home = |slug: &str, folder: &String| {
+            slugs.iter().any(|(own, homes)| {
+                own.as_deref().is_none_or(|own| own == slug)
+                    && (homes.is_empty() || homes.contains(folder))
+            })
+        };
+        let mut all: Vec<Question> = Vec::new();
         let mut led: Vec<Led> = Vec::new();
-        for (family, read) in self.store.families().await? {
+        for (family, folder, read) in self.store.families().await? {
             let Some(shape) = (site.schema.iter()).find(|s| s.collection.slug == read.collection)
             else {
                 continue;
@@ -644,8 +838,14 @@ impl Short {
             if !touched(&read.collection) && !around {
                 continue;
             }
+            let has_pages = shape.collection.route.is_some();
+            if has_pages && !around && !is_home(&read.collection, &folder) {
+                continue;
+            }
             let nothing = Vec::new();
             let places = places.get(&read.collection).unwrap_or(&nothing);
+            let tongue = site.voices.tongue(&folder);
+            let speaks = speaks(tongue.as_ref(), shape);
             let known = match kind(shape, &read) {
                 // The dates decide, and no date is different.
                 Kind::Dates { .. } if places.is_empty() => continue,
@@ -664,13 +864,14 @@ impl Short {
                             most,
                         };
                         let id = &shape.collection.id;
-                        let next = glance::dates(&mut conn, id, Version::Live, None, stretch);
+                        let next = glance::dates(&mut conn, id, Version::Live, speaks, stretch);
                         around.extend(next.await?.into_iter().map(|date| date.id));
                     }
                     self.store.questions(family, Some(&around)).await?
                 }
                 Kind::Dates { stream: true } if !read.numbered => {
-                    let Some(numbers) = numbers(&site, shape, &read, None, places).await? else {
+                    let numbers = numbers(&site, shape, &read, (None, speaks), places);
+                    let Some(numbers) = numbers.await? else {
                         return Ok(None);
                     };
                     let ids: Vec<i64> = (numbers.into_iter())
@@ -682,15 +883,19 @@ impl Short {
                 Kind::Pointing { key, dates } if !around => {
                     let mut to: BTreeMap<String, Vec<Date>> = BTreeMap::new();
                     for (id, was) in &self.changed {
-                        let one = BTreeSet::from([id.clone()]);
-                        let mut all = self.store.currents_showing(family, &one).await?;
-                        let now = site.find(id);
-                        let now = now.filter(|own| own.shape.collection.slug == read.collection);
-                        match now.as_ref().and_then(|own| own.item.data.get(&key)) {
-                            Some(FieldValue::Ref(id)) => all.push(id.clone()),
-                            Some(FieldValue::Refs(ids)) => all.extend(ids.iter().cloned()),
-                            _ => {}
+                        let same = self.with_mates([id]);
+                        let mut all = self.store.currents_showing(family, &same).await?;
+                        let is_listed =
+                            |own: &Subject<'_>| own.shape.collection.slug == read.collection;
+                        for id in &same {
+                            let now = site.find(id).filter(is_listed);
+                            match now.as_ref().and_then(|own| own.item.data.get(&key)) {
+                                Some(FieldValue::Ref(id)) => all.push(id.clone()),
+                                Some(FieldValue::Refs(ids)) => all.extend(ids.iter().cloned()),
+                                _ => {}
+                            }
                         }
+                        let now = site.find(id).filter(is_listed);
                         let now = now.map(|own| own.item.published_ms);
                         let places = was.iter().flatten().copied().chain(now);
                         let places: BTreeSet<i64> = places.collect();
@@ -704,7 +909,18 @@ impl Short {
                             to.entry(current).or_default().extend(places.clone());
                         }
                     }
-                    if !dates {
+                    if tongue.is_some() {
+                        // The page of the same author in another language has it too.
+                        let mut to: BTreeSet<String> = to.into_keys().collect();
+                        let groups = site.voices.groups_of(&to);
+                        let same = groups.into_iter().flatten().map(|(_, _, id)| id.clone());
+                        to.extend(same.collect::<Vec<_>>());
+                        let known = self.store.questions(family, Some(&to)).await?;
+                        if known.len() > MOST_AROUND {
+                            return Ok(None);
+                        }
+                        known
+                    } else if !dates {
                         let to: BTreeSet<String> = to.into_keys().collect();
                         self.store.questions(family, Some(&to)).await?
                     } else if to.len() > MOST_ASKED {
@@ -724,7 +940,8 @@ impl Short {
             if known.len() > MOST_ASKED {
                 return Ok(None);
             }
-            all.extend(known.into_iter().map(|known| (read.clone(), known)));
+            let known = known.into_iter();
+            all.extend(known.map(|known| (folder.clone(), read.clone(), known)));
         }
         let mut others;
         (site, others) = self.different(site, all).await?;
@@ -746,23 +963,24 @@ impl Short {
         let known = self.store.questions_by_id(&ids).await?;
         let known = known
             .into_iter()
-            .map(|known| (led[by[&known.id]].read.clone(), known));
+            .map(|known| (String::new(), led[by[&known.id]].read.clone(), known));
         let known = known.collect();
         let found;
         (site, found) = self.different(site, known).await?;
         let moved: BTreeSet<usize> = found.iter().map(|id| by[id]).collect();
-        let mut rest: Vec<(ListRead, Known)> = Vec::new();
+        let mut rest: Vec<Question> = Vec::new();
         for own in moved.into_iter().map(|at| &led[at]) {
             let Some(shape) = own.shape(&site) else {
                 continue;
             };
-            let numbers = numbers(&site, shape, &own.read, Some(&own.to), &own.places).await?;
-            let Some(numbers) = numbers else {
+            let numbers = numbers(&site, shape, &own.read, (Some(&own.to), None), &own.places);
+            let Some(numbers) = numbers.await? else {
                 return Ok(None);
             };
             let ids: Vec<i64> = numbers.into_iter().map(|page| own.id(page)).collect();
             let known = self.store.questions_by_id(&ids).await?;
-            rest.extend(known.into_iter().map(|known| (own.read.clone(), known)));
+            let known = known.into_iter();
+            rest.extend(known.map(|known| (String::new(), own.read.clone(), known)));
         }
         others.extend(found);
         let found;
@@ -775,7 +993,7 @@ impl Short {
     async fn different(
         &mut self,
         mut site: Box<Site>,
-        all: Vec<(ListRead, Known)>,
+        all: Vec<Question>,
     ) -> Result<(Box<Site>, Vec<i64>), PublishError> {
         if all.is_empty() {
             return Ok((site, Vec::new()));
@@ -785,8 +1003,8 @@ impl Short {
         let answers;
         (site, answers) = self
             .settled(site, move |_, resolvers| {
-                let resolver = &resolvers.main;
-                let each = questions.iter().map(|(read, known)| {
+                let each = questions.iter().map(|(folder, read, known)| {
+                    let resolver = resolvers.at(folder);
                     let read = ListRead {
                         page: known.page,
                         ..read.clone()
@@ -799,14 +1017,14 @@ impl Short {
                     };
                     let seen = resolver.shown(&read, around);
                     let around = around.map(|c| (c.collection, &*c.item.id));
-                    Asked::of(&read, around, &seen).got
+                    Asked::of(folder, &read, around, &seen).got
                 });
                 Ok(each.collect::<Vec<String>>())
             })
             .await?;
         let others = all.iter().zip(answers);
-        let others = others.filter(|((_, known), got)| known.got != *got);
-        let others = others.map(|((_, known), _)| known.id).collect();
+        let others = others.filter(|((_, _, known), got)| known.got != *got);
+        let others = others.map(|((_, _, known), _)| known.id).collect();
         Ok((site, others))
     }
 
@@ -879,39 +1097,56 @@ impl Short {
         if changed.is_empty() {
             return Ok(Some(Rooms::default()));
         }
+        let folder_of = |path: &str| {
+            let language = build.site.render.language_at(path);
+            language.map_or("", |language| &*language.folder)
+        };
         let sizes = wait.block_on(self.store.room_sizes())?;
-        if sizes.iter().any(|(folder, _, _)| !folder.is_empty()) {
-            return Ok(None);
+        let mut before: BTreeMap<&str, BTreeMap<usize, Kept>> = BTreeMap::new();
+        for folder in build.site.folders() {
+            let here = changed.iter();
+            let here = here.filter(|(path, _)| folder_of(path) == folder);
+            let here: Vec<(&String, bool)> = here.map(|(path, is)| (path, *is)).collect();
+            if here.is_empty() {
+                continue;
+            }
+            let own = sizes.iter().filter(|(own, _, _)| own == folder);
+            let own: Vec<i64> = own.map(|(_, _, pages)| *pages).collect();
+            let went = here.iter().filter(|(path, _)| found.contains_key(*path));
+            let came = here.iter().filter(|(_, is_there)| *is_there);
+            let pages = own.iter().sum::<i64>() as usize + came.count() - went.count();
+            let many = own.len();
+            if gesso_render::rooms(pages) != many {
+                return Ok(None);
+            }
+            let numbers = here.iter().map(|(path, _)| room_of(path, many)).collect();
+            let kept = wait.block_on(self.store.rooms(folder, &numbers))?;
+            if kept.len() != numbers.len() {
+                return Ok(None);
+            }
+            before.insert(folder, kept);
         }
-        let pages: i64 = sizes.iter().map(|(_, _, pages)| pages).sum();
-        let went = changed.keys().filter(|path| found.contains_key(*path));
-        let came = changed.values().filter(|is_there| **is_there);
-        let pages = pages as usize + came.count() - went.count();
-        let many = sizes.len();
-        if gesso_render::rooms(pages) != many {
-            return Ok(None);
-        }
-        let numbers = changed.keys().map(|path| room_of(path, many)).collect();
-        let before = wait.block_on(self.store.rooms(&numbers))?;
-        if before.len() != numbers.len() {
-            return Ok(None);
-        }
+        let mut all: BTreeMap<String, Vec<Files>> = wait.block_on(self.store.room_files())?;
 
         // Pages come first, and then the collections one after the other.
-        let mut paths: BTreeMap<usize, Vec<String>> = BTreeMap::new();
-        for (nr, kept) in &before {
-            let same = kept.pages.iter().map(|(path, _)| path);
-            let same = same.filter(|path| !changed.contains_key(*path)).cloned();
-            paths.insert(*nr, same.collect());
+        let mut paths: BTreeMap<(&str, usize), Vec<String>> = BTreeMap::new();
+        for (folder, kept) in &before {
+            for (nr, kept) in kept {
+                let same = kept.pages.iter().map(|(path, _)| path);
+                let same = same.filter(|path| !changed.contains_key(*path)).cloned();
+                paths.insert((folder, *nr), same.collect());
+            }
         }
         for path in changed.iter().filter(|(_, is_there)| **is_there) {
+            let folder = folder_of(path.0);
+            let many = all.get(folder).map_or(1, Vec::len);
             paths
-                .entry(room_of(path.0, many))
+                .entry((folder, room_of(path.0, many)))
                 .or_default()
                 .push(path.0.clone());
         }
-        let all: BTreeSet<String> = paths.values().flatten().cloned().collect();
-        let titles = wait.block_on(self.store.titles(&all))?;
+        let there: BTreeSet<String> = paths.values().flatten().cloned().collect();
+        let titles = wait.block_on(self.store.titles(&there))?;
         let mut is_page: HashSet<String> = titles.into_iter().map(|(path, _)| path).collect();
         for (path, page) in now.cache.pages.iter() {
             if let Some(beside) = &page.beside {
@@ -928,50 +1163,69 @@ impl Short {
         let routes: HashMap<&str, usize> = routes.collect();
         let place = |path: &str| {
             let route = path.rsplit_once('/').map_or("", |(route, _)| route);
+            let route = match folder_of(path) {
+                "" => route,
+                folder => route[folder.len().min(route.len())..].trim_start_matches('/'),
+            };
             let of_item = routes.get(route).filter(|_| !is_page.contains(path));
             of_item.copied().unwrap_or_default()
         };
         for paths in paths.values_mut() {
             paths.sort_by_cached_key(|path| (place(path), path.clone()));
         }
-        let others = all
+        let others = there
             .iter()
             .filter(|path| !now.cache.pages.contains_key(*path));
         let others: Vec<&String> = others.collect();
         let others = wait.block_on(self.store.entries(&others))?;
 
-        let mut known: Vec<String> = before
-            .values()
-            .flat_map(|kept| kept.files.files())
-            .collect();
-        known.push(LOOKUP_FILE.to_owned());
+        let old_ones = before.values().flat_map(BTreeMap::values);
+        let mut known: Vec<String> = old_ones.flat_map(|kept| kept.files.files()).collect();
+        let lists = before.keys().map(|folder| lookup::list_of(folder));
+        known.extend(lists);
         wait.block_on(know(&mut self.store, &known, now, old))?;
-        let mut metas: BTreeMap<usize, Vec<&PageMeta>> = BTreeMap::new();
-        for (nr, paths) in &paths {
+        let mut metas: BTreeMap<&str, BTreeMap<usize, Vec<&PageMeta>>> = BTreeMap::new();
+        for ((folder, nr), paths) in &paths {
             let own = paths.iter();
             let own = own.map(|path| now.cache.pages.get(path).or_else(|| others.get(path)));
             let Some(own) = own.map(|page| Some(&page?.meta)).collect() else {
                 return Ok(None);
             };
-            metas.insert(*nr, own);
+            metas.entry(folder).or_default().insert(*nr, own);
         }
-        let Some(made) = build.change_rooms(now, &before, &metas)? else {
-            return Ok(None);
-        };
         let mut rooms = Rooms::default();
-        let mut all: Vec<Files> = wait.block_on(self.store.room_files())?;
-        for (nr, kept, files) in made {
-            all[nr] = kept.files.clone();
-            rooms.files.extend(files);
-            rooms.kept.push((nr, kept));
+        let mut lists: BTreeSet<String> = BTreeSet::new();
+        for (folder, before) in &before {
+            let Some(made) = build.change_rooms(now, before, &metas[folder])? else {
+                return Ok(None);
+            };
+            let Some(all) = all.get_mut(*folder) else {
+                return Ok(None);
+            };
+            for (nr, kept, files) in made {
+                all[nr] = kept.files.clone();
+                rooms.files.extend(files);
+                rooms.kept.push(((*folder).to_owned(), nr, kept));
+            }
+            let list = lookup_list(&all.iter().collect::<Vec<_>>());
+            let list = Other::new(lookup::list_of(folder), list.into_bytes());
+            lists.insert(list.rel.clone());
+            rooms.files.push(list);
         }
-        let still: HashSet<String> = all.iter().flat_map(Files::files).collect();
-        known.pop();
+        // The same words in two languages are one file, and it can be there already.
+        let new = rooms.files.iter().map(|file| file.rel.clone());
+        let new = new.filter(|rel| !now.cache.others.contains_key(rel));
+        let new: BTreeSet<String> = new.collect();
+        let new: Vec<String> = new.into_iter().collect();
+        wait.block_on(know(&mut self.store, &new, now, old))?;
+        let still = all.values().flatten().flat_map(Files::files);
+        let still: HashSet<String> = still.chain(lists).collect();
         known.retain(|rel| !still.contains(rel));
+        known.sort_unstable();
+        known.dedup();
         rooms.away = known;
-        let list = lookup_list(&all.iter().collect::<Vec<_>>());
-        let list = Other::new(LOOKUP_FILE.to_owned(), list.into_bytes());
-        rooms.files.push(list);
+        let mut seen: HashSet<String> = HashSet::new();
+        rooms.files.retain(|file| seen.insert(file.rel.clone()));
         Ok(Some(rooms))
     }
 
@@ -1020,16 +1274,25 @@ impl Short {
         rows: &Arc<Vec<Row>>,
         before: &Arc<HashMap<String, PageEntry>>,
     ) -> Result<Option<(Box<Site>, Vec<Other>)>, PublishError> {
-        for link in site.render.feeds.clone() {
-            let own = |s: &&Shape| s.collection.route.as_ref() == Some(&link.route);
-            let Some(id) = site
-                .schema
-                .iter()
-                .find(own)
-                .map(|s| s.collection.id.clone())
-            else {
+        let main = site.render.feeds.iter().map(|link| ("", &link.route));
+        let others = site.voices.all.iter().flat_map(|voice| {
+            let feeds = voice.render.feeds.iter();
+            feeds.map(move |link| (voice.folder.as_str(), &link.route))
+        });
+        let feeds = main.chain(others).map(|(folder, route)| {
+            let own = route.strip_prefix(folder).unwrap_or(route);
+            let own = own.trim_start_matches('/').to_owned();
+            (folder.to_owned(), own)
+        });
+        let feeds: Vec<(String, String)> = feeds.collect();
+        for (folder, route) in feeds {
+            let own = |s: &&Shape| s.collection.route.as_ref() == Some(&route);
+            let Some(shape) = site.schema.iter().find(own) else {
                 return Ok(None);
             };
+            let id = shape.collection.id.clone();
+            let tongue = site.voices.tongue(&folder);
+            let shape = shape.clone();
             // Some of the newest can ask not to be found. How many entries the
             // feed has says nothing: older posts are there for other reasons.
             let mut newest = FEED_ENTRIES;
@@ -1041,7 +1304,8 @@ impl Short {
                     most: newest,
                 };
                 let mut conn = site.library.conn().await?;
-                let dates = glance::dates(&mut conn, &id, Version::Live, None, stretch).await?;
+                let speaks = speaks(tongue.as_ref(), &shape);
+                let dates = glance::dates(&mut conn, &id, Version::Live, speaks, stretch).await?;
                 drop(conn);
                 let items: BTreeSet<String> = dates.into_iter().map(|date| date.id).collect();
                 let gaps = Gaps {
@@ -1050,7 +1314,7 @@ impl Short {
                 };
                 site = more(site, gaps).await?;
                 let ids = items.iter().map(String::as_str).collect();
-                if items.len() < newest || site.fed(&link.route, &ids) >= FEED_ENTRIES {
+                if items.len() < newest || site.fed(&route, &ids) >= FEED_ENTRIES {
                     break;
                 }
                 newest *= 4;
@@ -1111,9 +1375,11 @@ impl Short {
         };
 
         let mut others = plan.around;
-        let outside = wait.block_on(self.store.outside(plan.before.keys()))?;
+        let folders: Vec<&str> = site.folders().skip(1).collect();
+        let outside = wait.block_on(self.store.outside(plan.before.keys(), &folders))?;
         let mut names: Vec<String> = self.whole.named.clone();
         names.push(SITEMAP.to_owned());
+        names.extend(sitemap_names(&site.render));
         names.extend(others.iter().map(|other| other.rel.clone()));
         let mut media: Vec<&str> = site.media.names().into_iter().collect();
         media.extend(plan.lost.iter().map(String::as_str));
@@ -1204,10 +1470,12 @@ impl Short {
             .iter()
             .filter(|(path, _)| !is_gone.contains(path));
         let outside = live
-            .map(|(_, page)| page.meta.outside.clone())
+            .map(|(path, page)| (path.clone(), page.meta.outside.clone()))
             .chain(outside);
+        // Of the address counts only the language.
         let metas: Vec<PageMeta> = outside
-            .map(|outside| PageMeta {
+            .map(|(slug, outside)| PageMeta {
+                slug,
                 outside,
                 ..PageMeta::default()
             })
@@ -1261,7 +1529,7 @@ impl Short {
         // The list goes after the files that it names.
         files.sort_by_key(|file| match &*file.rel {
             crate::site::INFO => 0,
-            LOOKUP_FILE => 2,
+            rel if rel.ends_with(LOOKUP_FILE) => 2,
             _ => 1,
         });
         files.extend(fresh);
@@ -1305,13 +1573,29 @@ impl Short {
         // The sitemap names every page. What it says of the others is in the store.
         wait.block_on(self.store.begin())?;
         wait.block_on(self.store.write_pages(&now.cache))?;
-        if !site.render.base_url.is_empty() {
+        let mut maps = Vec::new();
+        if site.render.base_url.is_empty() {
+            // There is none.
+        } else if site.voices.several() {
+            let pages = wait.block_on(self.store.mapped_pages(&plan.places))?;
+            maps = sitemap_files_of(&site.render, &pages);
+        } else {
             let entries = wait.block_on(self.store.sitemap(&plan.places))?;
-            let map = sitemap_of(&entries).into_bytes();
-            others.push(Other::new(SITEMAP.to_owned(), map));
+            maps = vec![(SITEMAP.to_owned(), sitemap_of(&entries))];
         }
+        // That of a language comes with its first page and goes with its last one.
+        let mut old_maps: Vec<String> = sitemap_names(&site.render).collect();
+        old_maps.retain(|rel| {
+            now.cache.others.contains_key(rel) && maps.iter().all(|(name, _)| name != rel)
+        });
+        let maps = maps.into_iter();
+        others.extend(maps.map(|(rel, map)| Other::new(rel, map.into_bytes())));
         let files = build.write_others(now, others.iter())?;
         build.apply(now, files)?;
+        for rel in &old_maps {
+            now.cache.others.remove(rel);
+        }
+        build.remove(now, old_maps)?;
 
         id.swap(old, now.cache.sum());
         let id = id.text();
@@ -1334,6 +1618,7 @@ impl Short {
                 None => self.whole.moved.clone(),
             },
             missing: missing.into_iter().collect(),
+            ties: hash_ties(&site.voices.ties()),
             pages,
             // Not a hash of all of them any more.
             brings: String::new(),
@@ -1345,6 +1630,7 @@ impl Short {
             self.store.write_files(&now.cache).await?;
             self.store.drop_copies(&plan.lost).await?;
             self.store.write_rooms(&rooms.kept).await?;
+            self.store.write_ties(&self.ties).await?;
             if let Some(moved) = &moved {
                 self.store.write_moved(&moved.other).await?;
             }
@@ -1364,7 +1650,8 @@ impl Short {
 struct Rooms {
     files: Vec<Other>,
     away: Vec<String>,
-    kept: Vec<(usize, Kept)>,
+    /// With the folder of its language, and its number there.
+    kept: Vec<(String, usize, Kept)>,
 }
 
 /// The files that stand in for old addresses, as far as they are new or different,
@@ -1470,7 +1757,29 @@ impl Site {
     }
 }
 
-/// A list of what points at an item, over pages by their dates.
+/// What [`Short::tied`] finds.
+#[derive(Default)]
+struct Tied {
+    /// Pages that can lead to another one now.
+    paths: BTreeSet<String>,
+    /// Ids of all in a group that has others now.
+    items: BTreeSet<String>,
+}
+
+/// A list that is asked again, with the folder of its language.
+type Question = (String, ListRead, Known);
+
+/// Which items a list of this collection shows in this language.
+fn speaks<'t>(tongue: Option<&'t Tongue>, shape: &Shape) -> Option<Speaks<'t>> {
+    tongue.map(|tongue| Speaks {
+        lang: &tongue.lang,
+        folder: &tongue.folder,
+        falls_back: shape.collection.route.is_none(),
+    })
+}
+
+/// A list of what points at an item, over pages by their dates. Only on a site with
+/// one language.
 struct Led {
     family: i64,
     read: ListRead,
@@ -1498,7 +1807,7 @@ impl Led {
             return Ok(out);
         };
         let id = &shape.collection.id;
-        let total = site.live(id, Some(linked)).await?;
+        let total = site.live(id, Some(linked), None).await?;
         let mut conn = site.library.conn().await?;
         let per_page = self.read.list.per_page.unwrap_or(1).max(1) as usize;
         for place in &self.places {
@@ -1562,7 +1871,7 @@ async fn numbers(
     site: &Site,
     shape: &Shape,
     read: &ListRead,
-    to: Option<&str>,
+    (to, speaks): (Option<&str>, Option<Speaks<'_>>),
     places: &[Date],
 ) -> Result<Option<BTreeSet<u32>>, PublishError> {
     let id = &shape.collection.id;
@@ -1570,7 +1879,7 @@ async fn numbers(
     let offset = read.list.offset.unwrap_or(0) as usize;
     let most = offset + per_page * MOST_ASKED;
     let linked = linked(shape, &read.list, to);
-    let total = site.live(id, linked).await?;
+    let total = site.live(id, linked, speaks).await?;
     let mut conn = site.library.conn().await?;
     let stretch = Stretch {
         oldest: false,
@@ -1578,7 +1887,10 @@ async fn numbers(
         skip: 0,
         most,
     };
-    let dates = glance::dates_linked(&mut conn, id, linked, stretch).await?;
+    let dates = match linked {
+        Some(_) => glance::dates_linked(&mut conn, id, linked, stretch).await?,
+        None => glance::dates(&mut conn, id, Version::Live, speaks, stretch).await?,
+    };
     let newer = places
         .iter()
         .map(|place| dates.partition_point(|date| date >= place));

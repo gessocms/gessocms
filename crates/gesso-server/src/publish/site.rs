@@ -15,7 +15,7 @@ use crate::forms::page::{file as form_page, Frame};
 use crate::render::{self, LongText, MediaSource, Subject, Template};
 use gesso_core::content::address::Source as Address;
 use gesso_core::content::{is_address, OnSite, Shape};
-use gesso_db::glance::{self, Linked, Stretch, Version};
+use gesso_db::glance::{self, Linked, Speaks, Stretch, Version};
 use gesso_db::locations::{Change, Setup};
 use gesso_db::published::{self, LiveRow, PublishedItem, PublishedRow};
 use gesso_db::{approvals, drafts, DbError};
@@ -1079,7 +1079,10 @@ impl Site {
                 }
                 source
             });
-            let items: Vec<Source<'s>> = items.collect();
+            let mut items: Vec<Source<'s>> = items.collect();
+            // By slug, those of another language stand among the others. A small
+            // publish knows only the paths, and has to come to the same order.
+            items.sort_by(|a, b| a.path.cmp(&b.path));
             // Publishing refuses an address that is taken, so this only
             // happens when the database was edited by hand.
             let free = |s: &Source<'_>| !self.titles.contains_key(&s.path);
@@ -1531,13 +1534,28 @@ impl Site {
         Ok(self.changers.change(html, about))
     }
 
-    /// Whether every page sees the items as they are: no other language, no
+    /// Whether every page sees the items as all pages in its language do: no
     /// location, and no program that changes pages.
     pub(super) fn is_alone(&self) -> bool {
-        self.voices.all.is_empty()
-            && self.render.languages.is_empty()
-            && self.locals.is_none()
-            && self.changers.key().is_none()
+        self.locals.is_none() && self.changers.key().is_none()
+    }
+
+    /// The folders of the languages, first that of the main one, which is empty.
+    pub(super) fn folders(&self) -> impl Iterator<Item = &str> {
+        let more = self.voices.all.iter().map(|voice| voice.folder.as_str());
+        std::iter::once("").chain(more)
+    }
+
+    /// The path of an item below this route in each language.
+    fn paths_below<'a>(&'a self, route: &'a str) -> impl Iterator<Item = (String, String)> + 'a {
+        let slugs = self.folders().map(|folder| match folder {
+            "" => "x".to_owned(),
+            folder => format!("{folder}/x"),
+        });
+        slugs.map(move |slug| {
+            let path = gesso_core::languages::item_path(route, &slug);
+            (slug, path)
+        })
     }
 
     /// Whether no file but the sitemap and those of the search box is made from all
@@ -1556,6 +1574,7 @@ impl Site {
             format!("{:?}", self.schema),
             self.tells_since.to_string(),
         ];
+        parts.extend(self.voices.all.iter().map(|voice| voice.shared.clone()));
         parts.extend(self.about.as_ref().map(Value::to_string));
         parts.extend(self.uses.forms.iter().map(|id| {
             let form = self.media.form(id);
@@ -1563,9 +1582,10 @@ impl Site {
         }));
         for shape in &self.schema {
             if let Some(route) = &shape.collection.route {
-                let crumbs = self.crumbs(&gesso_core::languages::item_path(route, "x"));
-                parts.push(self.shape_key(shape, "x"));
-                parts.push(self.crumbs_key(&crumbs));
+                for (slug, path) in self.paths_below(route) {
+                    parts.push(self.shape_key(shape, &slug));
+                    parts.push(self.crumbs_key(&self.crumbs(&path)));
+                }
             }
         }
         hash(parts.iter().map(String::as_bytes))
@@ -1576,9 +1596,10 @@ impl Site {
         &self,
         id: &str,
         linked: Option<Linked<'_>>,
+        speaks: Option<Speaks<'_>>,
     ) -> Result<usize, DbError> {
         match &self.stock {
-            Some(stock) => stock.live(&self.library, id, linked).await,
+            Some(stock) => stock.live(&self.library, id, linked, speaks).await,
             None => Ok(0),
         }
     }
@@ -1586,9 +1607,8 @@ impl Site {
     /// The front page and the pages above all items.
     pub(super) fn above_all(&self) -> BTreeSet<String> {
         let routes = (self.schema.iter()).filter_map(|shape| shape.collection.route.as_ref());
-        let paths: Vec<String> = routes
-            .map(|route| gesso_core::languages::item_path(route, "x"))
-            .collect();
+        let paths = routes.flat_map(|route| self.paths_below(route));
+        let paths: Vec<String> = paths.map(|(_, path)| path).collect();
         let above = paths.iter().flat_map(|path| above(path));
         above.chain([""]).map(str::to_owned).collect()
     }
@@ -1727,7 +1747,8 @@ impl Site {
         fed.collect()
     }
 
-    /// How many of these items the feed at this route may name.
+    /// How many of these items the feed at this route may name. They are all in its
+    /// language.
     pub(super) fn fed(&self, route: &str, ids: &HashSet<&str>) -> usize {
         let loaded = self.loaded.iter().zip(&self.render.collections);
         let own = loaded.filter_map(|(loaded, items)| {

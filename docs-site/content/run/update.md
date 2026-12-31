@@ -84,7 +84,7 @@ Before it changes an existing database, Gesso copies it to `backups/pre-upgrade-
 
 A copy like this replaces only the database. An older Gesso refuses to open a database that a newer one has upgraded. All but the first public version say which copy to restore.
 
-The public site in `public/` is built from the database. At startup, before it accepts visitors, Gesso brings that folder up to date when it is missing, incomplete or behind the database. The log says why. A few posts that were due while Gesso was off, or saved just before it went down, take a moment, also on a large site. After a restore, a publish that was cut off or a change of the design, and on a site with several languages or locations, it compares every file first, which can take some seconds. If that takes longer than 30 seconds, Gesso starts to answer and visitors get the previous build until the new one is ready.
+The public site in `public/` is built from the database. At startup, before it accepts visitors, Gesso brings that folder up to date when it is missing, incomplete or behind the database. The log says why. A few posts that were due while Gesso was off, or saved just before it went down, take a moment, also on a large site. After a restore, a publish that was cut off or a change of the design, and on a site with locations, it compares every file first, which can take some seconds. If that takes longer than 30 seconds, Gesso starts to answer and visitors get the previous build until the new one is ready.
 
 In all other cases it answers first and compares every file then. Until that is done, visitors get the pages that an older version made, and files that somebody changed in that folder or added to it by hand.
 

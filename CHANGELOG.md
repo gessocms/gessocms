@@ -46,8 +46,7 @@ not part of this file.
   is online sooner. On a large site both waited for a look at every page. Some
   changes still do: a picture in the header, the footer or a template, the logo or
   the icon, one in more than 64 items or on more than 160 pages, and any change on a
-  site with several languages or locations. So does the first publish
-  after the update.
+  site with locations. So does the first publish after the update.
 - On a large site, publishing takes a third of the work or less when one of the newer posts
   with an old address goes offline or into the trash, comes back or gets another address.
   Every post from an import has an old address, and each time Gesso looked at the whole site.
@@ -72,9 +71,9 @@ not part of this file.
   the look at every file of the site follows after it. That holds for up to 64
   changed posts. Visitors still wait for that look after a restore, after a publish
   that was cut off, after a change of the menu or the design, when a post with old
-  addresses went offline, and on a site with several languages or locations. A file that somebody changed in or added to the folder of the published
-  site while Gesso was off is put right by the look, so visitors can get it until
-  then.
+  addresses went offline, and on a site with locations. A file that somebody changed
+  in or added to the folder of the published site while Gesso was off is put right by
+  the look, so visitors can get it until then.
 - Posts that end at the same moment go offline together, with one publish instead
   of one for each.
 - An upload to the library is answered as soon as the file is stored. On a large site
@@ -105,6 +104,10 @@ not part of this file.
   the background. Until that is done, these answers take as long as before.
 - A site with a search box publishes a post as fast as one without. Before, each publish
   looked at the whole site. Now only the search files that have the post are made again.
+- On a large site with several languages, publishing a post or its translation is much
+  faster. Before, each publish looked at the whole site. Some still do, such as a shared
+  part or a design that gets a translation, or a post when the pages of its author and
+  its tags have more than 16 pages of lists together.
 
 ### Fixed
 

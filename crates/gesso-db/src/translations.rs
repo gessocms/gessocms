@@ -649,26 +649,49 @@ pub async fn online_twins_in(
         .await?)
 }
 
+/// Whether one of these is a shared part or a design that visitors see.
+pub async fn is_any_live_part_in(
+    conn: &mut SqliteConnection,
+    ids: &[&str],
+) -> Result<bool, DbError> {
+    let sql = "SELECT EXISTS (SELECT 1 FROM json_each(?) v CROSS JOIN pages p ON p.id = v.value
+         WHERE p.page_kind <> 'page' AND p.published_at IS NOT NULL)";
+    let any = sqlx::query_scalar(sql).bind(serde_json::to_string(ids)?);
+    Ok(any.fetch_one(conn).await?)
+}
+
 /// For each language, what stands in it for something else: the id of each
 /// target, and the id of the same in that language.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Twins(HashMap<String, HashMap<String, String>>);
+pub struct Twins {
+    same: HashMap<String, HashMap<String, String>>,
+    groups: Vec<Tied>,
+}
+
+/// One of a group: the id of the group, its language and its own id.
+pub type Tied = (String, String, String);
 
 impl Twins {
     /// The same as `id` in `lang`. `None` when nobody made it.
     #[must_use]
     pub fn of(&self, lang: &str, id: &str) -> Option<&str> {
-        self.0.get(lang)?.get(id).map(String::as_str)
+        self.same.get(lang)?.get(id).map(String::as_str)
     }
 
     #[must_use]
     pub fn all(&self, lang: &str) -> Option<&HashMap<String, String>> {
-        self.0.get(lang)
+        self.same.get(lang)
     }
 
     #[must_use]
     pub fn into_maps(self) -> HashMap<String, HashMap<String, String>> {
-        self.0
+        self.same
+    }
+
+    /// The same, and all groups one after the other.
+    #[must_use]
+    pub fn into_parts(self) -> (HashMap<String, HashMap<String, String>>, Vec<Tied>) {
+        (self.same, self.groups)
     }
 
     pub async fn load(pool: &SqlitePool, site_id: &str) -> Result<Self, DbError> {
@@ -682,9 +705,9 @@ impl Twins {
         if several_in(conn, site_id).await?.is_none() {
             return Ok(Self::default());
         }
-        let rows: Vec<(String, String, String)> = sqlx::query_as(
+        let rows: Vec<Tied> = sqlx::query_as(
             "SELECT group_id, lang, target_id FROM translations WHERE site_id = ?
-             ORDER BY group_id",
+             ORDER BY group_id, lang",
         )
         .bind(site_id)
         .fetch_all(conn)
@@ -697,7 +720,10 @@ impl Twins {
                 here.extend(others.map(|(_, _, id)| (id.clone(), same.clone())));
             }
         }
-        Ok(Self(out))
+        Ok(Self {
+            same: out,
+            groups: rows,
+        })
     }
 }
 
@@ -777,6 +803,28 @@ mod tests {
             updated_at: 0,
         };
         Target::page(&pages::create(&posts.pool, page).await.unwrap().id)
+    }
+
+    #[tokio::test]
+    async fn a_shared_part_that_visitors_see_is_told_from_a_page() {
+        let posts = site().await;
+        let (page_, part) = (page(&posts, "a").await, page(&posts, "b").await);
+        let ids = [page_.id.as_str(), part.id.as_str()];
+        let mut conn = posts.pool.acquire().await.unwrap();
+        for (change, any) in [
+            (
+                "UPDATE pages SET published_at = 1, published_slug = slug, published_title = title,
+                     published_tree_json = tree_json, published_seo_json = '{}'",
+                false,
+            ),
+            ("UPDATE pages SET page_kind = 'part' WHERE slug = 'b'", true),
+            ("UPDATE pages SET published_at = NULL", false),
+        ] {
+            sqlx::query(change).execute(&mut *conn).await.unwrap();
+            let found = is_any_live_part_in(&mut conn, &ids).await.unwrap();
+            assert_eq!(found, any, "{change}");
+        }
+        assert!(!is_any_live_part_in(&mut conn, &[]).await.unwrap());
     }
 
     #[tokio::test]
