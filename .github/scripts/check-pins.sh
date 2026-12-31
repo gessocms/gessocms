@@ -15,7 +15,7 @@ while IFS=: read -r file line text; do
   [[ "$text" =~ uses:[[:space:]]+\./ ]] && continue
   [[ "$text" =~ uses:[[:space:]]+[^@[:space:]]+@[0-9a-f]{40}[[:space:]]+#[[:space:]] ]] ||
     complain "${file}:${line}: name the action by its full commit, with the version as a comment"
-done < <(grep -rnE '^[[:space:]]*(- )?uses:' .github/workflows)
+done < <(grep -rnE '^[[:space:]]*(- )?uses:' .github/workflows .github/actions)
 
 while IFS=: read -r file line text; do
   # An earlier stage of the same file, an image that is built here, or none at all.

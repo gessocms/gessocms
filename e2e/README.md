@@ -40,4 +40,4 @@ Production journeys on `main` (setup, workspace navigation, publish + SEO, hoste
 
 A screen with unsaved input asks before it is left. In a test, answer with `browser.onDialog`, or empty the field first.
 
-CI runs both browser configurations against the built editor.
+CI runs both browser configurations against the built editor. It divides the test files into four parts that take about as long as one another, by the times in `seconds.json` (`node parts.mjs 2/4` prints one part). A new file needs no entry there. When one part takes much longer than the others, bring the times up to date from the logs.
