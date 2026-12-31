@@ -22,7 +22,7 @@ use super::out_dir::{self, PublishLock, Survey};
 use super::precompress;
 use super::redirects;
 use super::site::{above, Ask, Hashes, Instead, Row, Site, What};
-use super::steps::{page_file, report, Build, Now, Room, Staging, Steps};
+use super::steps::{page_file, report, Build, Copies, Now, Room, Staging, Steps};
 use super::stock::linked;
 use super::store::{Known, Store, Table, There};
 use super::voices::Resolvers;
@@ -48,7 +48,7 @@ const MOST_PAGES: usize = 160;
 const MOST_ASKED: usize = 64;
 const MOST_FEEDS: usize = 8;
 /// On a site with more pages the sitemap, which names all of them, follows after
-/// the answer.
+/// the answer. On others it goes online together with the pages.
 const LARGE: usize = if cfg!(test) { 24 } else { 2000 };
 
 /// What a small publish goes by.
@@ -954,6 +954,23 @@ impl Short {
         Ok(made.map(|around| (site, around)))
     }
 
+    /// Write the pages to the store, and make the sitemap. It names every page, and
+    /// what it says of the others is there. `Self::make` commits.
+    async fn note_pages(
+        &mut self,
+        now: &Now,
+        site: &Site,
+        places: &[String],
+    ) -> Result<Option<Other>, PublishError> {
+        self.store.begin().await?;
+        self.store.write_pages(&now.cache).await?;
+        if site.render.base_url.is_empty() {
+            return Ok(None);
+        }
+        let map = sitemap_of(&self.store.sitemap(places).await?);
+        Ok(Some(Other::new(SITEMAP.to_owned(), map.into_bytes())))
+    }
+
     /// Make the pages and put them online. `None` when it is not certain after
     /// all; nothing has been written then.
     fn make(
@@ -1036,6 +1053,7 @@ impl Short {
             rendered: 0,
             touched: false,
             over: Default::default(),
+            bare: Vec::new(),
         };
         let now = &mut now;
 
@@ -1127,10 +1145,24 @@ impl Short {
         files.extend(build.write_others(now, to_write)?);
         files.sort_by_key(|file| file.rel != crate::site::INFO);
         files.extend(fresh);
-        build.apply(now, files)?;
         for path in &gone {
             now.cache.pages.remove(path);
         }
+        let grown = build.sources.iter().map(|source| {
+            let pages = (now.cache.pages)
+                .get(&source.path)
+                .map_or(0, |first| first.pages);
+            pages.saturating_sub(plan.looks[&source.path].pages) as usize
+        });
+        let grown: usize = grown.sum();
+        let pages = (self.whole.pages + grown).saturating_sub(gone.len());
+        let is_large = pages > LARGE;
+        if !is_large {
+            let map = wait.block_on(self.note_pages(now, site, &plan.places))?;
+            files.extend(build.write_others(now, map.iter())?);
+            others.extend(map);
+        }
+        build.apply(now, files, Copies::Next)?;
         // A page can be there instead by now.
         for rel in &leavers {
             now.cache.others.remove(rel);
@@ -1144,33 +1176,19 @@ impl Short {
         away.extend(leavers.into_iter().chain(lost));
         build.remove(now, away)?;
 
-        let grown = build.sources.iter().map(|source| {
-            let pages = now
-                .cache
-                .pages
-                .get(&source.path)
-                .map_or(0, |first| first.pages);
-            pages.saturating_sub(plan.looks[&source.path].pages) as usize
-        });
-        let grown: usize = grown.sum();
-        let pages = (self.whole.pages + grown).saturating_sub(gone.len());
-        if pages > LARGE && now.touched {
+        // What follows is the sitemap of a large site, the policy without what the
+        // old pages needed, the compressed copies, and what the next publish goes by.
+        if now.touched {
             if let Some(online) = online.take() {
                 let first = report(pages, now.rendered, true, Vec::new());
                 online(about.clone().with(first));
             }
         }
-
-        // The sitemap names every page. What it says of the others is in the store.
-        wait.block_on(self.store.begin())?;
-        wait.block_on(self.store.write_pages(&now.cache))?;
-        if !site.render.base_url.is_empty() {
-            let entries = wait.block_on(self.store.sitemap(&plan.places))?;
-            let map = sitemap_of(&entries).into_bytes();
-            others.push(Other::new(SITEMAP.to_owned(), map));
+        if is_large {
+            others.extend(wait.block_on(self.note_pages(now, site, &plan.places))?);
         }
         let files = build.write_others(now, others.iter())?;
-        build.apply(now, files)?;
+        build.apply(now, files, Copies::Now)?;
 
         id.swap(old, now.cache.sum());
         let id = id.text();
