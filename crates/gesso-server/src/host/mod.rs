@@ -11,7 +11,7 @@ pub(crate) mod moving;
 pub(crate) mod switch;
 pub(crate) mod updates;
 
-use crate::config::Secret;
+use crate::config::{yes_or_no, Secret};
 
 /// Local backups kept when nobody chose a number.
 pub const BACKUPS_KEPT: u32 = 20;
@@ -45,7 +45,7 @@ pub struct HostConfig {
 
     /// Speak to `--smtp-host` without encryption. Only possible for a server on
     /// this machine or in a private network.
-    #[arg(long, env = "GESSO_SMTP_PLAIN")]
+    #[arg(long, env = "GESSO_SMTP_PLAIN", value_parser = yes_or_no())]
     pub smtp_plain: bool,
 
     /// Send the mail of `--mail-from` through Resend instead of SMTP.
@@ -77,7 +77,7 @@ pub struct HostConfig {
 
     /// Make no backups by itself. Without this, Gesso makes one in the night after
     /// a day with changes, and keeps a few of them in the data folder.
-    #[arg(long, env = "GESSO_NO_NIGHTLY_BACKUPS")]
+    #[arg(long, env = "GESSO_NO_NIGHTLY_BACKUPS", value_parser = yes_or_no())]
     pub no_nightly_backups: bool,
 
     /// `GET /healthz/details` reports a problem when the last backup is older

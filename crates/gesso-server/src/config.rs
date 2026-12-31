@@ -1,12 +1,19 @@
 //! Process config from CLI flags and `GESSO_*` environment variables.
 
 use crate::datadir;
+use clap::builder::BoolishValueParser;
 use clap::Parser;
 use gesso_db::Database;
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::PathBuf;
 use std::str::FromStr;
+
+/// How a switch is read from the environment. `true` and `false` alone would
+/// stop the start of a server that is given `GESSO_DEMO=1`.
+pub(crate) fn yes_or_no() -> BoolishValueParser {
+    BoolishValueParser::new()
+}
 
 /// Server secret that encrypts saved credentials. `Debug` never prints it.
 #[derive(Clone, Default)]
@@ -199,25 +206,25 @@ pub struct Config {
     /// Allow custom OpenAI-compatible endpoints on loopback or RFC1918 LAN
     /// (Ollama, vLLM, LM Studio). Cloud metadata and link-local addresses stay
     /// blocked. Read from process config; HTTP requests cannot set it.
-    #[arg(long, env = "GESSO_ALLOW_LOCAL_AI")]
+    #[arg(long, env = "GESSO_ALLOW_LOCAL_AI", value_parser = yes_or_no())]
     pub allow_local_ai: bool,
 
     /// Let the websites of a brand reach each other on this computer or in a
     /// private network, also with plain http. Link-local and cloud metadata
     /// addresses stay blocked.
-    #[arg(long, env = "GESSO_BRAND_LOCAL")]
+    #[arg(long, env = "GESSO_BRAND_LOCAL", value_parser = yes_or_no())]
     pub brand_local: bool,
 
     /// Allow an identity provider on loopback or a private network, such as a
     /// Keycloak next to Gesso, and other installations there under Other sites.
     /// Plain http only on loopback.
-    #[arg(long, env = "GESSO_ALLOW_LOCAL_SSO")]
+    #[arg(long, env = "GESSO_ALLOW_LOCAL_SSO", value_parser = yes_or_no())]
     pub allow_local_sso: bool,
 
     /// Let anybody try Gesso. Each visitor gets a site of their own for an
     /// hour. It sends nothing out, takes small pictures only, and lives in
     /// `{data_dir}/demo`. The site in the data directory itself is not touched.
-    #[arg(long, env = "GESSO_DEMO")]
+    #[arg(long, env = "GESSO_DEMO", value_parser = yes_or_no())]
     pub demo: bool,
 
     /// Hosts that add-ons may be loaded from when an owner asks for one, separated
@@ -228,7 +235,7 @@ pub struct Config {
 
     /// Never run the program of an add-on, whatever the owner of a site allows.
     /// Blocks of add-ons have no program and stay.
-    #[arg(long, env = "GESSO_NO_ADDON_PROGRAMS", global = true)]
+    #[arg(long, env = "GESSO_NO_ADDON_PROGRAMS", global = true, value_parser = yes_or_no())]
     pub no_addon_programs: bool,
 
     #[command(flatten)]
@@ -247,15 +254,15 @@ pub struct Config {
 
     /// Allow webhook deliveries to loopback. Test-only; never taken from a
     /// request. Hidden so a production `--help` does not advertise it.
-    #[arg(long, env = "GESSO_WEBHOOK_TEST_ALLOW_LOOPBACK", hide = true)]
+    #[arg(long, env = "GESSO_WEBHOOK_TEST_ALLOW_LOOPBACK", hide = true, value_parser = yes_or_no())]
     pub webhook_test_allow_loopback: bool,
 
     /// Allow imports to fetch feeds and files from loopback. Test-only.
-    #[arg(long, env = "GESSO_IMPORT_TEST_ALLOW_LOOPBACK", hide = true)]
+    #[arg(long, env = "GESSO_IMPORT_TEST_ALLOW_LOOPBACK", hide = true, value_parser = yes_or_no())]
     pub import_test_allow_loopback: bool,
 
     /// Allow AI apps to describe themselves on loopback. Test-only.
-    #[arg(long, env = "GESSO_CONNECT_TEST_ALLOW_LOOPBACK", hide = true)]
+    #[arg(long, env = "GESSO_CONNECT_TEST_ALLOW_LOOPBACK", hide = true, value_parser = yes_or_no())]
     pub connect_test_allow_loopback: bool,
 
     /// From the start before this one, in this process.
@@ -617,6 +624,27 @@ mod tests {
         assert_eq!(cfg.rate_limit_burst, 120);
         assert_eq!(cfg.rate_limit_refill_per_sec, 30);
         assert!(!cfg.healthcheck);
+    }
+
+    #[test]
+    fn every_switch_in_the_environment_takes_one_and_yes() {
+        use clap::CommandFactory;
+        let command = Config::command();
+        let switches: Vec<_> = command
+            .get_arguments()
+            .filter(|a| a.get_env().is_some() && matches!(a.get_action(), clap::ArgAction::SetTrue))
+            .collect();
+        assert!(switches.len() >= 11, "{}", switches.len());
+        for switch in switches {
+            let values = switch.get_possible_values();
+            for said in ["1", "true", "yes", "on", "0", "false", "no", "off"] {
+                assert!(
+                    values.iter().any(|v| v.matches(said, true)),
+                    "{} does not take {said}",
+                    switch.get_id()
+                );
+            }
+        }
     }
 
     #[test]

@@ -46,6 +46,7 @@ pub use query::{
 };
 pub(crate) use tongues::Tongues;
 
+use crate::config::yes_or_no;
 use crate::config::Config;
 use crate::field_indexes::Used;
 use crate::host::switch::Switch;
@@ -101,7 +102,7 @@ pub struct PublicApiConfig {
     pub public_rate_limit_refill_per_sec: u32,
 
     /// Serve GraphQL introspection (`__schema`, `__type`). Off by default.
-    #[arg(long, env = "GESSO_GRAPHQL_INTROSPECTION")]
+    #[arg(long, env = "GESSO_GRAPHQL_INTROSPECTION", value_parser = yes_or_no())]
     pub graphql_introspection: bool,
 
     /// Site the public API serves (id or domain). Default: match the `Host`
