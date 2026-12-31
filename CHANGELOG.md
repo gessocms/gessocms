@@ -89,8 +89,8 @@ not part of this file.
   are left out, and they can be below zero. In a brand network, head office now has to
   send only the entries whose number changed, mostly the one it moved. At a location
   with entries of its own, one that head office put last can come after those. An entry
-  of head office that the location moved itself can stay there when head office moves
-  others.
+  of head office that a location moved before this update goes back to its place the
+  next time that head office sends an entry.
 - A very long page scrolls faster in the editor. On a page with 400 dishes, each step took
   about a tenth of the time on the screen of a phone, and about a sixth on that of a
   computer. A page with 100 dishes needs less than half, and a short one as long as before.
@@ -134,6 +134,9 @@ not part of this file.
 - When the server goes down right after somebody changed a collection or its fields,
   the first visitors after the next start get the site with that change. Before, they
   got the old pages until Gesso had looked at the whole site.
+- At a location of a brand network, the entries of a **Fixed** content type keep the
+  order that head office gave them, and visitors see them as head office last sent
+  them. A location still puts its own entries where it wants them.
 
 ## [0.1.0] - 2026-12-29
 

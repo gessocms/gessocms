@@ -34,6 +34,6 @@ export default {
       ${commands(t, w.docker, [`git clone ${site.repo}`, 'cd gessocms/bench', 'node run.mjs gesso --quick --posts 20', '(cd ../e2e &amp;&amp; npm ci)', 'node run.mjs all --browser &lt;Chromium&gt;'])}
       <p class="note">${w.need}</p>
       <p class="unseen" role="status"></p>`)}
-  ${next({ ...w.end, buttons: [[`${site.repo}/issues/new/choose`, w.write], [address(t, 'roadmap'), w.onward]] })}`;
+  ${next({ ...w.end, buttons: [[`${site.repo}/issues/new/choose`, w.write], [address(t, 'changelog'), w.onward]] })}`;
   },
 };
