@@ -2,6 +2,10 @@ name: perf
 
 on:
   pull_request:
+  # Only to keep the built dependencies for pull requests.
+  push:
+    branches: [main]
+    paths: [Cargo.lock, "**/Cargo.toml", .github/workflows/perf.yml]
   schedule:
     - cron: "17 5 * * 1"
   workflow_dispatch:
@@ -20,9 +24,14 @@ env:
 
 jobs:
   gate:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      # Built in two thirds of the time, and a little slower. The limits have room for
+      # that. The weekly run measures the program as it ships.
+      CARGO_PROFILE_BENCH_LTO: "off"
+      CARGO_PROFILE_BENCH_CODEGEN_UNITS: "16"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,8 +41,8 @@ jobs:
           toolchain: 1.100.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          # Kept by the weekly run on main, and read by pull requests.
-          shared-key: bench
+          # Kept by the run on main, and read by pull requests.
+          shared-key: gate
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -84,8 +93,11 @@ jobs:
       - name: Processor time, memory and size
         # Named, so that the result of the script counts and not that of tee.
         shell: bash
+        env:
+          # The small site has limits for its first steps only. A pull request stops there.
+          SIZES: ${{ github.event_name == 'pull_request' && '3:quiet,1000' || '3,1000' }}
         run: |
-          python3 scripts/footprint.py target/release/gesso --sizes 3,1000 --idle 20 \
+          python3 scripts/footprint.py target/release/gesso --sizes "$SIZES" --idle 20 \
             --browser "$(command -v google-chrome)" --budgets scripts/footprint-budgets.json \
             --out target/footprint.json | tee -a "$GITHUB_STEP_SUMMARY"
       - name: How long until a post is online, and how many files that changes
@@ -95,7 +107,7 @@ jobs:
             --budgets scripts/publish-budgets.json --out target/publish-speed.json \
             | tee -a "$GITHUB_STEP_SUMMARY"
       - name: The same with 20,000 posts, every week and before a release
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.event_name != 'push'
         shell: bash
         run: |
           python3 scripts/publish-speed.py target/release/gesso --posts 20000 \
@@ -114,7 +126,7 @@ jobs:
           retention-days: 30
 
   full:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -126,7 +138,6 @@ jobs:
           toolchain: 1.100.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          # Kept by the weekly run on main, and read by pull requests.
           shared-key: bench
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

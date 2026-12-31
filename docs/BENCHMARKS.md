@@ -32,6 +32,8 @@ runner writes `target/perf/summary.md` and `summary.json`.
 
 CI: `.github/workflows/perf.yml` runs `scripts/bench.sh --mode ci` on every
 pull request, and `--mode full` on a weekly schedule and `workflow_dispatch`.
+On a pull request the last step that joins all crates (LTO) is off, which builds
+in two thirds of the time. Its numbers are for the limits, not for this page.
 
 ## What is measured
 
