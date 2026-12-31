@@ -22,6 +22,19 @@ macro_rules! item_title {
 }
 pub(crate) use item_title;
 
+/// The same from a row `d` of `draft_items`, which is found without a look at
+/// long texts. It has `{}` for a value that is too long for it.
+macro_rules! short_title {
+    () => {
+        "coalesce(nullif(trim(iif(
+             json_extract(d.short_json, '$.' || c.title_field) = '{}',
+             (SELECT json_extract(i.data_json, '$.' || c.title_field)
+              FROM items i WHERE i.id = d.item_id),
+             json_extract(d.short_json, '$.' || c.title_field))), ''), d.slug)"
+    };
+}
+pub(crate) use short_title;
+
 /// The same of what visitors see.
 macro_rules! live_title {
     () => {

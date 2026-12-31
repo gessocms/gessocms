@@ -109,11 +109,17 @@ async fn empty(conn: &mut SqliteConnection, site: &str) -> Res<Vec<Empty>> {
     let home = gesso_db::locations::site_in(conn, site).await?;
     let home = home.map(|(id, _)| id).unwrap_or_default();
     let rows = sqlx::query_as(
-        r#"SELECT c.id, c.name, count(i.id) AS count
-         FROM collections c JOIN items i ON i.collection_id = c.id AND i.deleted_at IS NULL
+        r#"SELECT c.id, c.name,
+                (SELECT count(*) FROM items i
+                 WHERE i.collection_id = c.id AND i.deleted_at IS NULL) AS count
+         FROM collections c
          WHERE c.site_id = ?1
-         GROUP BY c.id
-         HAVING count(i.published_at) = 0 AND EXISTS (
+           AND EXISTS (SELECT 1 FROM items i
+                       WHERE i.collection_id = c.id AND i.deleted_at IS NULL)
+           AND NOT EXISTS (SELECT 1 FROM items i
+                           WHERE i.collection_id = c.id AND i.deleted_at IS NULL
+                             AND i.published_at IS NOT NULL)
+           AND EXISTS (
              SELECT 1 FROM pages p
              WHERE p.site_id = ?1 AND p.published_at IS NOT NULL AND p.deleted_at IS NULL
                AND p.page_kind IN ('page', 'part')
