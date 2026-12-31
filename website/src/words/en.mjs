@@ -15,8 +15,8 @@ export default {
   lead: 'GessoCMS is an open-source, Rust-powered CMS that builds, manages, and serves websites. Enterprise capabilities with blazing-fast performance.',
   installGesso: 'Install Gesso', build: 'Build from source', demo: 'Try the demo', readDocs: 'Read the docs',
   agent: {
-    or: 'Or let your AI agent build it', copy: 'Copy the prompt', names: 'For Claude Code, Codex, Cursor, OpenCode and others.', read: 'What the agent reads',
-    prompt: (url) => `Build me a website with Gesso. Read ${url} and follow it. Look at this folder first, and use what I have told you already. If you do not know what the website is for, ask me one question. Run it on this computer, and let me look at everything before it goes live.`,
+    or: 'Or let your AI agent build it', copy: 'Copy the prompt', names: 'For Claude Code, Codex, Grok Build, OpenCode and others.', read: 'What the agent reads',
+    prompt: (url) => `Build my website with Gesso, on this computer. Your guide is ${url}: it takes you from starting Gesso to writing pages with its tools. Use what I have told you and what is in this folder, ask me for what is missing, and never make up facts. Everything you write is a suggestion. I look at it, and I publish it.`,
   },
   noRelease: 'No release yet. The first one is coming.',
   editAlt: 'The Gesso editor with the page of a flower shop. The price of ten roses is selected and now says 15 euros. Above the page it says that changes are not published.',

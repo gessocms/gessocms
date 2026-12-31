@@ -15,8 +15,8 @@ export default {
   lead: 'O GessoCMS é um CMS de código aberto, feito em Rust, que cria, gerencia e serve sites. Recursos de grande empresa, com uma velocidade impressionante.',
   installGesso: 'Instalar o Gesso', build: 'Compilar do código-fonte', demo: 'Experimentar', readDocs: 'Ler a documentação',
   agent: {
-    or: 'Ou deixe seu agente de IA criar', copy: 'Copiar o prompt', names: 'Para Claude Code, Codex, Cursor, OpenCode e outros.', read: 'O que o agente lê',
-    prompt: (url) => `Crie um site para mim com o Gesso. Leia ${url} e siga as instruções. Olhe primeiro esta pasta e use o que eu já contei. Se você não souber para que serve o site, faça uma pergunta. Rode tudo neste computador e me deixe ver tudo antes de entrar no ar.`,
+    or: 'Ou deixe seu agente de IA criar', copy: 'Copiar o prompt', names: 'Para Claude Code, Codex, Grok Build, OpenCode e outros.', read: 'O que o agente lê',
+    prompt: (url) => `Crie meu site com o Gesso, neste computador. Seu guia é ${url}: ele leva você desde iniciar o Gesso até escrever páginas com as ferramentas dele. Use o que eu já contei e o que está nesta pasta, pergunte o que faltar e nunca invente fatos. Tudo o que você escrever é uma sugestão. Eu reviso e eu publico.`,
   },
   noRelease: 'Ainda não há uma versão pronta. A primeira está a caminho. A documentação está em inglês.',
   editAlt: 'O editor do Gesso com a página de uma floricultura. O preço de dez rosas está selecionado e agora diz 15 euros. Acima da página está escrito que as alterações não foram publicadas.',

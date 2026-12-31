@@ -19,6 +19,7 @@ use std::fmt::Write;
 const BESIDE: &[&str] = &[
     "_sqlx_migrations",
     "api_calls",
+    "api_changes",
     "appearance_versions",
     "approvals",
     "approved_drafts",

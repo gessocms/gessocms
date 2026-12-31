@@ -118,8 +118,12 @@ footer .name svg { height: 22px; }
 .buttons { display: flex; flex-wrap: wrap; gap: 12px; }
 .agent { font-size: 0.9375rem; color: var(--muted); }
 .agent .code { width: fit-content; max-width: 31.25rem; margin: 8px 0; border: 0; background: none; }
-.agent .marks { display: inline-flex; gap: 12px; margin-left: 16px; vertical-align: middle; color: var(--ink); }
+.agent .marks { display: inline-flex; gap: 12px; margin-left: 16px; vertical-align: middle; }
 .agent .marks svg { width: 20px; height: 20px; }
+.marks .claude { fill: #d97757; }
+.marks .black { fill: light-dark(#000, #fff); }
+.marks .gray { fill: light-dark(#1f1f1f, #eee); }
+.marks .pale { fill: light-dark(#d2d2d2, #4b4b4b); }
 .agent .prompt { display: block; min-height: 0; margin-top: 10px; padding: 12px 14px; border: 1px solid var(--edge); border-radius: 12px; background: var(--raised); font-weight: 400; color: var(--ink); }
 .agent .prompt[hidden] { display: none; }
 .agent a { color: var(--ink); }

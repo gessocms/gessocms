@@ -10,7 +10,7 @@ use crate::pending::{self, Text};
 use crate::revisions::{self, Author};
 use crate::stop::Watch;
 use crate::{
-    begin_immediate, clamp_limit, meant, menus, now_ms, parse_object, published, redirects,
+    begin_immediate, brand, clamp_limit, meant, menus, now_ms, parse_object, published, redirects,
     versions, DbError, MAX_PAGE_BYTES,
 };
 use futures_util::TryStreamExt;
@@ -941,7 +941,8 @@ pub async fn detach_in(
 
 /// Put these items, in this order, right behind the item `after`, or in front
 /// of all others. The rest keep the order they had. Ids of other collections
-/// are refused.
+/// are refused, and so is another order of what head office keeps as it is.
+/// Nothing else gives stored items another place, except head office itself.
 ///
 /// Everybody who saves waits for this, so it writes as few items as it can.
 pub async fn order_in(
@@ -976,6 +977,8 @@ pub async fn order_in(
     let at = after.and_then(|after| order.iter().position(|row| *row == after));
     let at = at.map_or(0, |at| at + 1);
     order.splice(at..at, moved);
+    let had = stored.iter().map(|(row, _)| *row);
+    brand::home::check_order_in(conn, collection_id, had, &order).await?;
     let had: Vec<i64> = order.iter().map(|row| numbers[row]).collect();
     let new: Vec<(i64, i64)> = renumber(&had)
         .into_iter()
