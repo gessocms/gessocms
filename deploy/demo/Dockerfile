@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # linux/amd64. Build context is the repository root (wrangler.jsonc).
 # Default: build this repo. A release: --build-arg GESSO_IMAGE=ghcr.io/gessocms/gessocms:VERSION
 ARG GESSO_IMAGE=src
