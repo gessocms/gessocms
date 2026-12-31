@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { beforeOf, wasOf, type Was } from '../api/was';
+import type { ItemDoc } from './model';
 import { isAt, ItemQueue, SLUG, writeOf, type ItemOp } from './wire';
 
 const op = (prop: string, value: ItemOp['value']): ItemOp => ({ id: 'one', prop, value });
@@ -108,6 +109,50 @@ describe('ItemQueue', () => {
     q.push([op('body', text), op('notes', text), op('title', 'A')]);
     await q.flush();
     expect(sent.map(({ set }) => Object.keys(set as object))).toEqual([['body'], ['notes', 'title']]);
+  });
+});
+
+describe('an answer that leaves out what this tab has', () => {
+  const had = { revision: 1, texts: 'aa', data: { title: 'A', body: 'old', notes: 'notes' }, live: { slug: 'a', data: { body: 'seen' } } } as unknown as ItemDoc;
+  let urls: string[] = [];
+  const save = async (reply: object, doc: () => ItemDoc = () => had, fresh = false) => {
+    urls = [];
+    vi.stubGlobal('fetch', async (url: string) => (urls.push(url), Response.json({ revision: 2, ...reply })));
+    let got: unknown;
+    const env = { storage: null, changed: () => {}, behind: () => {}, saved: (body: unknown) => void (got = body) };
+    const q = new ItemQueue({ site: 's', page: 'one', name: 'One', user: 'ana', collection: 'c', fresh }, env, undefined, doc);
+    q.push([op('body', 'new')]);
+    await q.flush();
+    return got;
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is made whole again', async () => {
+    const reply = { same: ['body', 'notes', '$live'], data: { title: 'B' }, live: { slug: 'a', data: {} } };
+    expect(await save(reply)).toEqual({ revision: 2, data: { title: 'B', body: 'new', notes: 'notes' }, live: { slug: 'a', data: { body: 'seen' } } });
+    expect(urls).toEqual(['/api/editor/items/one?have=aa']);
+  });
+
+  it('is filled from the item as it was when the edit went out', async () => {
+    let doc = had;
+    const reply = save({ same: ['notes'], data: {} }, () => {
+      const now = doc;
+      doc = { ...had, data: { notes: 'of a later answer' } } as unknown as ItemDoc;
+      return now;
+    });
+    expect(await reply).toMatchObject({ data: { notes: 'notes' } });
+  });
+
+  it('stays as it is when nothing is left out', async () => {
+    const reply = { data: { title: 'A', body: 'cleaned', notes: 'theirs' } };
+    expect(await save(reply)).toEqual({ revision: 2, ...reply });
+  });
+
+  it('is not asked for without an item to fill it from', async () => {
+    await save({}, () => ({ ...had, texts: undefined }));
+    expect(urls).toEqual(['/api/editor/items/one']);
+    await save({}, () => had, true);
+    expect(urls).toEqual(['/api/editor/collections/c/items']);
   });
 });
 

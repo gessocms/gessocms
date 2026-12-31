@@ -26,6 +26,8 @@ export interface ItemTarget extends Target {
 export const JOURNAL = 'gesso:qi:';
 export const SLUG = '$slug';
 export const SEO = '$seo.';
+/** Stands for the content of the live version. */
+const LIVE = '$live';
 /** The date somebody chose for lists, feeds and search engines. */
 export const PUBLISHED_AT = SEO + 'published_at';
 
@@ -126,9 +128,30 @@ const wire: Wire<ItemOp, ItemDoc, ItemTarget> = {
   },
 };
 
+/** What the server left out of its answer, since this tab sent it or had it: see `ItemOut::leave_out` in gesso-server. */
+function putBack({ same, ...reply }: Record<string, unknown>, patch: readonly ItemOp[], had?: ItemDoc) {
+  const doc = reply as unknown as ItemDoc;
+  const { set } = writeOf(patch);
+  for (const key of (same as string[] | undefined) ?? []) {
+    if (key === LIVE) doc.live!.data = had!.live!.data;
+    else doc.data[key] = set?.[key] ?? had!.data[key]!;
+  }
+  return reply;
+}
+
 export class ItemQueue extends Queue<ItemOp, ItemDoc, ItemTarget> {
-  constructor(target: ItemTarget, env: Env, left?: { client: string; items: ItemBatch[] }) {
-    super(wire, target, env, left);
+  /** `doc` is the item as this tab got it last. */
+  constructor(target: ItemTarget, env: Env, left?: { client: string; items: ItemBatch[] }, doc?: () => ItemDoc) {
+    // As it was when the edits went out. Another answer can come before the one to them.
+    let had: ItemDoc | undefined;
+    super({
+      ...wire,
+      request(batch, to) {
+        const out = wire.request(batch, to);
+        had = doc?.();
+        return to.fresh || !had?.texts ? out : { ...out, url: `${out.url}?have=${had.texts}` };
+      },
+    }, target, { ...env, saved: (reply, patch) => env.saved?.(putBack(reply, patch, had), patch) }, left);
   }
 }
 

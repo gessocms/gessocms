@@ -64,6 +64,9 @@ not part of this file.
   its visits takes many more of them at once, and saving waits less beside them.
 - While thousands of webhook deliveries wait, such as for a receiver that is down
   or a webhook that is paused, sending the next one costs the server far less work.
+- Writing in a long article uses less of the connection: the answer to each save no
+  longer repeats the text. For one word in an article of 50 KB the server used to
+  send 50 KB back, and 100 KB once the article was published.
 - After a crash, or when posts were due while Gesso was off, a large site answers
   visitors sooner. What changed is online before the first answer as before, but
   the look at every file of the site follows after it. That holds for up to 64
