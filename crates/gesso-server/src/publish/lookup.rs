@@ -70,6 +70,9 @@ struct Plan {
 /// Name and hash of a file.
 pub(super) type Named = (String, String);
 
+/// A room that was made again: its number, what is kept of it, and its files.
+pub(super) type Changed = (usize, Kept, Vec<Other>);
+
 impl Build<'_> {
     /// The rooms of every language. Empty when no page has a search box.
     fn plans(&self, cache: &Cache) -> Vec<(String, Vec<Plan>)> {
@@ -243,7 +246,7 @@ impl Build<'_> {
         now: &Now,
         old: &BTreeMap<usize, Kept>,
         pages: &BTreeMap<usize, Vec<&PageMeta>>,
-    ) -> Result<Option<Vec<(usize, Kept, Vec<Other>)>>, PublishError> {
+    ) -> Result<Option<Vec<Changed>>, PublishError> {
         let mut out = Vec::new();
         for (nr, metas) in pages {
             let Some(made) = self.change_room(now, metas, &old[nr], None)? else {

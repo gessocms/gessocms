@@ -25,7 +25,7 @@ use super::out_dir::{self, PublishLock, Survey};
 use super::precompress;
 use super::redirects;
 use super::site::{above, Ask, Hashes, Instead, Row, Site, What};
-use super::steps::{hash_ties, page_file, report, Build, Now, Room, Staging, Steps};
+use super::steps::{hash_ties, page_file, report, Build, Copies, Now, Room, Staging, Steps};
 use super::stock::linked;
 use super::store::{Known, Store, Table, There};
 use super::voices::{Resolvers, Tie};
@@ -58,7 +58,7 @@ const MOST_FEEDS: usize = 8;
 /// In all languages together.
 const MOST_SPOKEN_FEEDS: usize = 32;
 /// On a site with more pages the sitemap, which names all of them, follows after
-/// the answer.
+/// the answer. On others it goes online together with the pages.
 const LARGE: usize = if cfg!(test) { 24 } else { 2000 };
 
 /// What a small publish goes by.
@@ -1365,6 +1365,31 @@ impl Short {
         Ok(made.map(|around| (site, around)))
     }
 
+    /// Write the pages to the store, and make the sitemap, or one for each language.
+    /// They name every page, and what they say of the others is there. `Self::make`
+    /// commits.
+    async fn note_pages(
+        &mut self,
+        now: &Now,
+        site: &Site,
+        places: &[String],
+    ) -> Result<Vec<Other>, PublishError> {
+        self.store.begin().await?;
+        self.store.write_pages(&now.cache).await?;
+        let maps = if site.render.base_url.is_empty() {
+            Vec::new()
+        } else if site.voices.several() {
+            sitemap_files_of(&site.render, &self.store.mapped_pages(places).await?)
+        } else {
+            let entries = self.store.sitemap(places).await?;
+            vec![(SITEMAP.to_owned(), sitemap_of(&entries))]
+        };
+        let maps = maps.into_iter();
+        Ok(maps
+            .map(|(rel, map)| Other::new(rel, map.into_bytes()))
+            .collect())
+    }
+
     /// Make the pages and put them online. `None` when it is not certain after
     /// all; nothing has been written then.
     fn make(
@@ -1452,6 +1477,7 @@ impl Short {
             rendered: 0,
             touched: false,
             over: Default::default(),
+            bare: Vec::new(),
         };
         let now = &mut now;
 
@@ -1559,10 +1585,24 @@ impl Short {
             _ => 1,
         });
         files.extend(fresh);
-        build.apply(now, files)?;
         for path in &gone {
             now.cache.pages.remove(path);
         }
+        let grown = build.sources.iter().map(|source| {
+            let pages = (now.cache.pages)
+                .get(&source.path)
+                .map_or(0, |first| first.pages);
+            pages.saturating_sub(plan.looks[&source.path].pages) as usize
+        });
+        let grown: usize = grown.sum();
+        let pages = (self.whole.pages + grown).saturating_sub(gone.len());
+        let is_large = pages > LARGE;
+        let mut maps = Vec::new();
+        if !is_large {
+            maps = wait.block_on(self.note_pages(now, site, &plan.places))?;
+            files.extend(build.write_others(now, maps.iter())?);
+        }
+        build.apply(now, files, Copies::Next)?;
         // A page can be there instead by now.
         for rel in &leavers {
             now.cache.others.remove(rel);
@@ -1579,45 +1619,25 @@ impl Short {
         away.extend(leavers.into_iter().chain(lost).chain(rooms.away));
         build.remove(now, away)?;
 
-        let grown = build.sources.iter().map(|source| {
-            let pages = now
-                .cache
-                .pages
-                .get(&source.path)
-                .map_or(0, |first| first.pages);
-            pages.saturating_sub(plan.looks[&source.path].pages) as usize
-        });
-        let grown: usize = grown.sum();
-        let pages = (self.whole.pages + grown).saturating_sub(gone.len());
-        if pages > LARGE && now.touched {
+        // What follows is the sitemap of a large site, the policy without what the
+        // old pages needed, the compressed copies, and what the next publish goes by.
+        if now.touched {
             if let Some(online) = online.take() {
                 let first = report(pages, now.rendered, true, Vec::new());
                 online(about.clone().with(first));
             }
         }
-
-        // The sitemap names every page. What it says of the others is in the store.
-        wait.block_on(self.store.begin())?;
-        wait.block_on(self.store.write_pages(&now.cache))?;
-        let mut maps = Vec::new();
-        if site.render.base_url.is_empty() {
-            // There is none.
-        } else if site.voices.several() {
-            let pages = wait.block_on(self.store.mapped_pages(&plan.places))?;
-            maps = sitemap_files_of(&site.render, &pages);
-        } else {
-            let entries = wait.block_on(self.store.sitemap(&plan.places))?;
-            maps = vec![(SITEMAP.to_owned(), sitemap_of(&entries))];
+        if is_large {
+            maps = wait.block_on(self.note_pages(now, site, &plan.places))?;
         }
         // That of a language comes with its first page and goes with its last one.
         let mut old_maps: Vec<String> = sitemap_names(&site.render).collect();
         old_maps.retain(|rel| {
-            now.cache.others.contains_key(rel) && maps.iter().all(|(name, _)| name != rel)
+            now.cache.others.contains_key(rel) && maps.iter().all(|map| map.rel != *rel)
         });
-        let maps = maps.into_iter();
-        others.extend(maps.map(|(rel, map)| Other::new(rel, map.into_bytes())));
+        others.extend(maps);
         let files = build.write_others(now, others.iter())?;
-        build.apply(now, files)?;
+        build.apply(now, files, Copies::Now)?;
         for rel in &old_maps {
             now.cache.others.remove(rel);
         }
