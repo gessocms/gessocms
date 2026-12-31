@@ -832,6 +832,11 @@ so read these as before and after, not as what another computer needs.
 | upload a small picture, until the answer | 377 ms | 49 ms | [#119](https://github.com/gessocms/gessocms/pull/119) |
 | upload 200 of them, until the last answer | 70 s | 9.1 s | [#119](https://github.com/gessocms/gessocms/pull/119) |
 | what the server does for the hints below the links of a menu | 547 ms | 0.8 ms | [#114](https://github.com/gessocms/gessocms/pull/114) |
+| where a picture is used, one in one post | 459 ms | 2.7 ms | [#136](https://github.com/gessocms/gessocms/pull/136) |
+| the list of unused files | 1,676 ms | 13 ms | [#136](https://github.com/gessocms/gessocms/pull/136) |
+| the longest save of a person while a file is deleted | 406 ms | 22 ms | [#136](https://github.com/gessocms/gessocms/pull/136) |
+| another address for one of the newest posts, each with an old address | 1,731 ms | 410 ms | [#137](https://github.com/gessocms/gessocms/pull/137), 3 rounds |
+| an automatic deploy to a bucket on the same computer, after two corrected posts | 26.1 s | 1.5 s | [#135](https://github.com/gessocms/gessocms/pull/135), 3 rounds |
 | publish a post after a new description of a picture | 1,013 ms | 46 ms | [#95](https://github.com/gessocms/gessocms/pull/95) |
 | the longest save of a person while an AI app edits 50 posts | 4.2 s | 55 ms | [#96](https://github.com/gessocms/gessocms/pull/96) |
 | the report of visits, 90 days, 100,000 stored views | 3.4 s | 0.22 s | [#98](https://github.com/gessocms/gessocms/pull/98) |
@@ -886,7 +891,9 @@ few visitors at once nobody notices a difference.
 
 What did not change: on the screen, a list sorted by title or with the tab **live** still
 reads all posts (about 80 and 50 ms), one uploaded picture costs the server as much work as
-before, now after the answer, and #110 does nothing for one visitor at a time. With 1,000
+before, now after the answer, deleting a file still takes about 0.4 s, giving a post from the
+middle of the blog another address still makes Gesso look at the whole site, and #110 does
+nothing for one visitor at a time. With 1,000
 posts the differences are smaller, and some are too small to notice. A list in the page
 editor that shows every post with a picture, without a limit, takes more work than before
 (1.8 times with 1,000 posts).
