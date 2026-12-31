@@ -307,6 +307,17 @@ jobs:
         with:
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # Only the dependencies, as nobody asks again for the program of one commit.
+      # Whole images filled the 10 GB there are, and pushed out all other caches.
+      - name: Keep the dependencies for the next image
+        if: github.ref == 'refs/heads/main'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: builder
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -314,7 +325,6 @@ jobs:
           load: true
           tags: gesso:ci
           cache-from: type=gha
-          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max' || '' }}
       - name: Image size
         run: |
           docker image inspect gesso:ci --format 'gesso:ci {{.Size}} bytes'

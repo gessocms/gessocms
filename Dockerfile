@@ -97,6 +97,9 @@ RUN for d in crates/*; do \
     && cargo build --release --locked --target "$(cat /rust-target)" -p gesso \
     && rm -rf crates/*/src
 
+# What changes with every commit is a stage of its own. So GitHub can keep the
+# one above, which only changes with Cargo.lock, and nothing of this.
+FROM builder AS program
 COPY crates ./crates
 COPY .sqlx ./.sqlx
 COPY templates ./templates
@@ -126,8 +129,8 @@ LABEL org.opencontainers.image.title="Gesso" \
       org.opencontainers.image.documentation="https://docs.gessocms.com" \
       org.opencontainers.image.licenses="AGPL-3.0-only"
 
-COPY --from=builder /gesso /gesso
-COPY --from=builder --chown=65532:65532 /data /data
+COPY --from=program /gesso /gesso
+COPY --from=program --chown=65532:65532 /data /data
 
 ENV GESSO_ADDR=0.0.0.0:4848 \
     GESSO_DATA_DIR=/data \
