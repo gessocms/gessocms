@@ -43,7 +43,7 @@ The first release.
   from now on, also one that exists already. If you have a scheduler for that, it
   goes on, and Gesso makes its own only when something changed after it. To have
   none, switch them off in **Settings → Backups**, or start with
-  `GESSO_NO_NIGHTLY_BACKUPS=1`.
+  `GESSO_NO_NIGHTLY_BACKUPS=true`.
 
 ### Added
 
