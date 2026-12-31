@@ -491,15 +491,37 @@ fn push_order_key(qb: &mut QueryBuilder<Sqlite>, key: &Key<'_>, walks: bool) {
 
 /// Whether a page is read in the order of an index, up to its last row, instead
 /// of sorting all `total` that match. These columns have an index and are never
-/// NULL. With a state or a filter of our own columns another index can lead to
-/// a few items at once, and walking past all others would be slower. It also walks
-/// past what is in the trash: with most of a collection there, what is left is
-/// found faster by sorting it. That is certain only when all of it fits on a page.
-fn walks(query: &Query<'_>, sort: &SortKey, limit: i64, total: i64) -> bool {
+/// NULL. With a filter of our own columns another index can lead to a few items
+/// at once, and walking past all others would be slower. The same goes for a
+/// state, unless `most` of the collection is in it. It also walks past what is in
+/// the trash: with most of a collection there, what is left is found faster by
+/// sorting it. That is certain only when all of it fits on a page.
+fn walks(query: &Query<'_>, sort: &SortKey, limit: i64, total: i64, most: bool) -> bool {
     total > limit
         && matches!(&*sort.field, "$updated_at" | "$slug" | "$position")
-        && query.state.is_none()
+        && (query.state.is_none() || most)
         && !query.filters.iter().any(|f| f.field.starts_with('$'))
+}
+
+/// Whether at least half of a collection, with its trash, is in the state that
+/// `query` asks for. To sort an item costs more than to walk past two.
+async fn most_in(
+    conn: &mut SqliteConnection,
+    query: &Query<'_>,
+    total: i64,
+) -> Result<bool, DbError> {
+    let by_date = matches!(
+        query.state,
+        Some(State::Live | State::Published | State::Draft)
+    );
+    if !by_date || query.among.is_some() {
+        return Ok(false);
+    }
+    let all: i64 = sqlx::query_scalar("SELECT count(*) FROM items WHERE collection_id = ?")
+        .bind(query.collection_id)
+        .fetch_one(conn)
+        .await?;
+    Ok(total >= all - total)
 }
 
 /// What a list is sorted by.
@@ -531,10 +553,10 @@ fn picked(
     query: &Query<'_>,
     fields: &[Field],
     limit: i64,
-    total: i64,
+    (total, most): (i64, bool),
 ) -> Result<QueryBuilder<Sqlite>, DbError> {
     let (sort, by) = order(query, fields)?;
-    let walks = walks(query, &sort, limit, total);
+    let walks = walks(query, &sort, limit, total, most);
     let mut qb = QueryBuilder::<Sqlite>::new("WITH picked AS (SELECT i.id, ");
     push_order_key(&mut qb, &by, walks);
     qb.push(" AS order_key FROM items i JOIN collections c ON c.id = i.collection_id");
@@ -650,7 +672,8 @@ pub async fn list_in(
     let query = of_found.as_ref().unwrap_or(query);
 
     let (sort, by) = order(query, fields)?;
-    let mut qb = picked(query, fields, limit, total)?;
+    let most = total > limit && most_in(conn, query, total).await?;
+    let mut qb = picked(query, fields, limit, (total, most))?;
     qb.push(concat!(
         ") ",
         items::columns!("SELECT", ","),
@@ -992,12 +1015,28 @@ pub async fn find_in(
         " || '/' AS path, ",
     ));
     qb.push(item_title!()).push(" AS title, ");
-    qb.push(STATE).push(
-        " AS state FROM items i JOIN collections c ON c.id = i.collection_id
-          WHERE i.deleted_at IS NULL AND c.site_id = ",
-    );
-    qb.push_bind(site_id);
-    qb.push(" AND ").push(reach.items("i")).push(") f");
+    let limit = limit.clamp(1, MAX_LIMIT);
+    if text.is_empty() {
+        // The last edited of each collection: the titles of all others stay unread.
+        qb.push(STATE).push(
+            " AS state FROM collections c CROSS JOIN items i ON i.id IN (
+                SELECT n.id FROM items n
+                WHERE n.collection_id = c.id AND n.deleted_at IS NULL AND ",
+        );
+        qb.push(reach.items("n"))
+            .push(" ORDER BY n.updated_at DESC, n.id DESC LIMIT ")
+            .push_bind(limit)
+            .push(") WHERE c.site_id = ")
+            .push_bind(site_id)
+            .push(") f");
+    } else {
+        qb.push(STATE).push(
+            " AS state FROM items i JOIN collections c ON c.id = i.collection_id
+              WHERE i.deleted_at IS NULL AND c.site_id = ",
+        );
+        qb.push_bind(site_id);
+        qb.push(" AND ").push(reach.items("i")).push(") f");
+    }
     for (i, word) in words(text).enumerate() {
         qb.push(if i == 0 { " WHERE (" } else { " AND (" });
         push_found(&mut qb, &Text::Sql("title"), word);
@@ -1012,7 +1051,7 @@ pub async fn find_in(
             .push(")) <> 1, ");
     }
     qb.push("updated_at DESC, id DESC");
-    qb.push(" LIMIT ").push_bind(limit.clamp(1, MAX_LIMIT));
+    qb.push(" LIMIT ").push_bind(limit);
     let watch = Watch::over(conn).await?;
     let mut found: Vec<Found> = qb.build_query_as().fetch_all(&mut *conn).await?;
     let ids = found.iter().map(|item| &*item.id);
@@ -1570,7 +1609,11 @@ mod tests {
 
     /// How SQLite finds the ids of a page of 50 among `total`.
     async fn plan(posts: &Posts, query: &Query<'_>, total: i64) -> String {
-        let mut qb = picked(query, &posts.fields, 50, total).unwrap();
+        plan_of(posts, query, (total, false)).await
+    }
+
+    async fn plan_of(posts: &Posts, query: &Query<'_>, many: (i64, bool)) -> String {
+        let mut qb = picked(query, &posts.fields, 50, many).unwrap();
         qb.push(") SELECT id FROM picked");
         let sql = format!("EXPLAIN QUERY PLAN {}", qb.sql().as_str());
         let steps = sqlx::query(AssertSqlSafe(sql)).fetch_all(&posts.pool);
@@ -1614,6 +1657,107 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Most posts of a site are published: a page of those is not sorted either.
+    #[tokio::test]
+    async fn a_page_of_a_state_that_most_are_in_does_not_sort_all_of_it() {
+        let posts = world().await;
+        for (key, index) in [
+            ("$updated_at", "items_updated_idx"),
+            ("$slug", "sqlite_autoindex_items_2"),
+            ("$position", "items_position_idx"),
+        ] {
+            for dir in [Dir::Asc, Dir::Desc] {
+                let sort = SortKey {
+                    field: key.into(),
+                    dir,
+                };
+                let cursor = encode(&json!(5), "y", &sort);
+                for after in [None, Some(&*cursor)] {
+                    for state in [State::Live, State::Published, State::Draft] {
+                        let query = Query {
+                            collection_id: &posts.collection.id,
+                            sort: Some(sort.clone()),
+                            state: Some(state),
+                            after,
+                            ..Query::default()
+                        };
+                        let plan = plan_of(&posts, &query, (20_000, true)).await;
+                        assert!(plan.contains(index), "{key} {dir:?} {state:?}: {plan}");
+                        let sorts = plan.replace("TEMP B-TREE FOR LAST TERM", "");
+                        assert!(!sorts.contains("TEMP B-TREE"), "{key} {dir:?}: {plan}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// The pages of a state are the same with a few in it and with most.
+    #[tokio::test]
+    async fn a_state_pages_the_same_with_few_and_with_most() {
+        let (posts, _) = same_moments().await;
+        for n in 0..9 {
+            let data = json!({ "title": "x" });
+            posts
+                .add(&format!("p{n}"), ItemStatus::Published, data)
+                .await;
+        }
+        let mut conn = posts.pool.acquire().await.unwrap();
+        sqlx::query("UPDATE items SET updated_at = 1000 + rowid % 3, position = rowid % 4")
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+        let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM items ORDER BY id")
+            .fetch_all(&mut *conn)
+            .await
+            .unwrap();
+        let (mut few, mut many) = (0, 0);
+        for (gone, id) in ids.iter().enumerate() {
+            for state in [State::Live, State::Draft] {
+                for key in ["$updated_at", "$slug", "$position"] {
+                    for dir in [Dir::Asc, Dir::Desc] {
+                        let query = Query {
+                            collection_id: &posts.collection.id,
+                            sort: Some(SortKey {
+                                field: key.into(),
+                                dir,
+                            }),
+                            state: Some(state),
+                            ..Query::default()
+                        };
+                        let wanted = ids_in(&mut conn, &query, &posts.fields).await.unwrap();
+                        let total = wanted.len() as i64;
+                        match most_in(&mut conn, &query, total).await.unwrap() {
+                            true => many += 1,
+                            false => few += 1,
+                        }
+                        let (mut seen, mut after) = (Vec::new(), None);
+                        loop {
+                            let query = Query {
+                                after: after.as_deref(),
+                                limit: 2,
+                                ..query.clone()
+                            };
+                            let page = list_in(&mut conn, &query, &posts.fields).await.unwrap();
+                            assert_eq!(page.total, total);
+                            seen.extend(page.items.into_iter().map(|i| i.item.id));
+                            after = page.next;
+                            if after.is_none() {
+                                break;
+                            }
+                        }
+                        assert_eq!(seen, wanted, "{key} {dir:?} {state:?} {gone}");
+                    }
+                }
+            }
+            sqlx::query("UPDATE items SET deleted_at = 1 WHERE id = ?")
+                .bind(id)
+                .execute(&mut *conn)
+                .await
+                .unwrap();
+        }
+        assert!(few > 0 && many > 0, "{few} {many}");
     }
 
     /// The slugs of a list as an export reads it: all ids, then `few` at a time.
@@ -2076,6 +2220,93 @@ mod tests {
             .unwrap()
         {
             assert_eq!(item.standing.public, item.state != "draft", "{item:?}");
+        }
+    }
+
+    /// Without a text, the last edited of all collections, and only of the part
+    /// of the site somebody works on.
+    #[tokio::test]
+    async fn the_last_edited_come_from_every_collection() {
+        let posts = world().await;
+        let site = posts.collection.site_id.clone();
+        let two = posts.get("two").await.id;
+        let mut conn = posts.pool.acquire().await.unwrap();
+        for (id, route, site) in [("c2", "more", &*site), ("c3", "else", "s2")] {
+            sqlx::query("INSERT OR IGNORE INTO sites (id, name, domain, created_at) VALUES (?1, 'x', ?1, 1)")
+                .bind(site)
+                .execute(&mut *conn)
+                .await
+                .unwrap();
+            sqlx::query(
+                "INSERT INTO collections (id, site_id, name, slug, route, title_field)
+                 VALUES (?1, ?2, ?3, ?3, ?3, 'title')",
+            )
+            .bind(id)
+            .bind(site)
+            .bind(route)
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+            for n in 0..6 {
+                sqlx::query(
+                    "INSERT INTO items (id, collection_id, slug, data_json, created_at, updated_at, deleted_at)
+                     VALUES (?1 || ?2, ?1, 'n' || ?2, '{}', 1, 1, iif(?2 = 3, 1, NULL))",
+                )
+                .bind(id)
+                .bind(n)
+                .execute(&mut *conn)
+                .await
+                .unwrap();
+            }
+        }
+        let all: Vec<(String, String)> = sqlx::query_as(
+            "SELECT i.id, i.collection_id FROM items i JOIN collections c ON c.id = i.collection_id
+             WHERE c.site_id = ? AND i.deleted_at IS NULL",
+        )
+        .bind(&site)
+        .fetch_all(&mut *conn)
+        .await
+        .unwrap();
+        assert_eq!(all.len(), 9);
+        let place = |collection: &str, id: &str| gesso_core::reach::Place::Item {
+            collection: collection.into(),
+            id: id.into(),
+        };
+        let part = Reach::only(vec![
+            place("c2", "c21"),
+            place("c2", "c23"),
+            place("c3", "c31"),
+            place(&posts.collection.id, &two),
+        ]);
+        // By another order of the same moments each time.
+        for step in [1, 2, 4, 5, 7] {
+            for (at, (id, _)) in all.iter().enumerate() {
+                sqlx::query("UPDATE items SET updated_at = ? WHERE id = ?")
+                    .bind((at as i64 * step) % 9 / 2 + 5)
+                    .bind(id)
+                    .execute(&mut *conn)
+                    .await
+                    .unwrap();
+            }
+            for (reach, many) in [(&Reach::Everywhere, 9), (&part, 2)] {
+                let sql = format!(
+                    "SELECT i.id FROM items i JOIN collections c ON c.id = i.collection_id
+                     WHERE c.site_id = ? AND i.deleted_at IS NULL AND {}
+                     ORDER BY i.updated_at DESC, i.id DESC",
+                    reach.items("i")
+                );
+                let wanted: Vec<String> = sqlx::query_scalar(AssertSqlSafe(sql))
+                    .bind(&site)
+                    .fetch_all(&mut *conn)
+                    .await
+                    .unwrap();
+                assert_eq!(wanted.len(), many);
+                for limit in [1, 2, 4, 50] {
+                    let found = find_in(&mut conn, &site, " ", limit, reach).await.unwrap();
+                    let found: Vec<String> = found.into_iter().map(|item| item.id).collect();
+                    assert_eq!(found, wanted[..many.min(limit as usize)], "{step} {limit}");
+                }
+            }
         }
     }
 
