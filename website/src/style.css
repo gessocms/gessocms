@@ -125,7 +125,7 @@ footer .name svg { height: 22px; }
 .marks .pale { fill: light-dark(#d2d2d2, #4b4b4b); }
 /* A mark rises under the pointer, and all of them hop one after the other when the button is about to be pressed. They keep their shape and colors. The shapes move and not their square, so that it stays under the pointer. */
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .agent .marks svg { box-sizing: content-box; margin: -6px; padding: 6px; overflow: visible; }
+  .agent .marks svg { box-sizing: content-box; margin-inline: -6px; padding-inline: 6px; overflow: visible; }
   .agent .marks path { transform-box: view-box; transform-origin: center; transition: transform .35s cubic-bezier(.3, 2.2, .5, 1); }
   .agent .marks svg:hover path { transform: translateY(-14%) scale(1.25); }
   .agent .button:is(:hover, :focus-visible) + .marks path { animation: hop .5s var(--wait, 0s) ease-out both; }
