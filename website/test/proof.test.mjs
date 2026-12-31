@@ -2,34 +2,39 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { LANGUAGES, SYSTEMS } from '../src/page.mjs';
+import { LANGUAGES } from '../src/page.mjs';
 import { PAGES } from '../src/pages/index.mjs';
-import benchmarks, { WORK } from '../src/pages/benchmarks.mjs';
+import benchmarks from '../src/pages/benchmarks.mjs';
 import changelog, { main, released } from '../src/pages/changelog.mjs';
 import { page } from '../src/shared.mjs';
+import { row } from '../scripts/compare.mjs';
 
 const site = JSON.parse(readFileSync(new URL('../data/site.json', import.meta.url), 'utf8'));
-const nothing = { place: null, systems: [] };
-const measured = {
-  place: { machine: 'A processor, 4 cores, 8 GB of memory', date: '2027-01-02', posts: 500 },
-  systems: SYSTEMS.map(([system]) => ({ system, version: '1.2', websiteMs: 1234, apiMs: 30, memoryMB: 7.3 })),
-};
-const draw = (one, t, speed = nothing) => page(one, { t, site, speed, pages: PAGES, hash: (name) => name, style: '', wordmark: '' });
+const comparison = JSON.parse(readFileSync(new URL('../data/comparison.json', import.meta.url), 'utf8'));
+const draw = (one, t) => page(one, { t, site, comparison, speed: { place: null, systems: [] }, pages: PAGES, hash: (name) => name, style: '', wordmark: '' });
 
-test('the benchmarks are whole without the comparison, and have its tables with it', () => {
+test('the benchmarks show Gesso next to WordPress, and every system of the run', () => {
   for (const t of LANGUAGES) {
-    const w = benchmarks.words[t.lang], without = draw(benchmarks, t), full = draw(benchmarks, t, measured);
-    assert.equal(w.work.length, WORK.length, t.lang);
-    assert.ok(!without.includes('id="speed"') && !without.includes(t.check), t.lang);
-    assert.equal(without.split('<table>').length, 2, t.lang);
-    assert.equal(full.split('<table>').length, 4, t.lang);
-    // Others are ahead in one thing, and that stands there either way.
-    for (const html of [without, full]) {
-      assert.ok(html.includes(w.nginx[0]) && html.includes('/pull/106"'), t.lang);
-      assert.doesNotMatch(html, /undefined|NaN|\[object/, t.lang);
-    }
+    const w = benchmarks.words[t.lang], html = draw(benchmarks, t);
+    assert.equal(html.split('<table>').length, 3, t.lang);
+    assert.equal(w.beside.length, 6, t.lang);
+    assert.equal(html.split('<strong>').length - 1, 6, `${t.lang}: one best number in each row`);
+    // Each system has a row in the second table, and others are ahead somewhere.
+    assert.equal(html.split('id="others-table"')[1].split('</table>')[0].split('<tr>').length - 2, comparison.systems.length, t.lang);
+    assert.ok(html.includes(w.nginx[0]) && html.includes('/pull/106"'), t.lang);
+    assert.doesNotMatch(html, /undefined|NaN|null|\[object/, t.lang);
   }
-  assert.match(draw(benchmarks, LANGUAGES[1]), /<td>1\.013 ms<\/td>/);
+  const english = draw(benchmarks, LANGUAGES[0]);
+  assert.match(english, /<td><strong>14 MB<\/strong><\/td><td>513 MB<\/td><td>466 MB<\/td>/);
+  assert.match(english, /<td>111,000<\/td><td>110<\/td><td><strong>at least 135,000<\/strong><\/td>/);
+  assert.match(draw(benchmarks, LANGUAGES[1]), /111\.000/);
+});
+
+test('the numbers are those of the run that docs/benchmarks shows', () => {
+  for (const one of comparison.systems) {
+    const file = new URL(`../../docs/benchmarks/${comparison.date}/${one.system}.json`, import.meta.url);
+    assert.deepEqual(row(one.system, JSON.parse(readFileSync(file, 'utf8'))), one);
+  }
 });
 
 test('the changelog shows what was released, the newest first, and nothing else', () => {

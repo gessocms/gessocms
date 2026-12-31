@@ -1,16 +1,15 @@
 /* Only for benchmarks and changelog. */
-.everyday tbody tr:first-child :is(th, td) { border-top-color: var(--ink); }
-.everyday tbody th { font-size: 1.125rem; font-weight: 550; }
-.everyday tbody tr:first-child th { font-weight: 550; }
-.everyday th small { font-size: 0.9375rem; }
-.everyday td { white-space: nowrap; }
-.everyday strong { color: var(--ink); font-weight: 600; }
-.everyday td a { display: inline-block; color: var(--ink); }
-.everyday + .rows { margin-top: clamp(28px, 4vw, 48px); }
+.versus tbody tr:first-child :is(th, td) { border-top-color: var(--ink); }
+.versus tbody th { font-size: 1.125rem; font-weight: 550; }
+.versus tbody tr:first-child th { font-weight: 550; }
+.versus th small { font-size: 0.9375rem; }
+.versus td { white-space: nowrap; }
+.versus strong { color: var(--ink); font-weight: 600; }
+.versus + .rows { margin-top: clamp(28px, 4vw, 48px); }
 #repeat .code { margin-top: 40px; }
-@media (min-width: 53.75em) { .everyday tbody th { width: 58%; } }
-/* Name, before and after are on the screen of a phone. The source is a push away. */
+@media (min-width: 53.75em) { .versus tbody th { width: 38%; } }
+/* The name and two systems are on the screen of a phone. The others are a push away. */
 @media (max-width: 32.5em) {
-  .everyday tbody th { min-width: 8.75rem; font-size: 1rem; }
-  .everyday caption { max-width: calc(100vw - 2 * var(--side)); }
+  .versus tbody th { min-width: 8.75rem; font-size: 1rem; }
+  .versus caption { max-width: calc(100vw - 2 * var(--side)); }
 }
