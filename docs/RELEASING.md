@@ -155,8 +155,8 @@ you to look: delete a release that nobody has used yet, and run the job again.
   `gessocms.com/install.sh` (comes with the website), `docs.gessocms.com` with
   `/run/install/`, `/run/import/`, `/write/claude/`, `/write/ai-help/`,
   `/run/locations/` and `/build/content-api/`, and on GitHub
-  `main` with `bench/`, `SECURITY.md` and `LICENSE`. The public demo has no
-  address yet.
+  `main` with `bench/`, `SECURITY.md` and `LICENSE`. And
+  `playground.gessocms.com/demo`.
 - Upload `assets/brand/avatar-light.png` or `avatar-dark.png` as the picture of
   the accounts, and `assets/brand/og.png` as the social preview of the
   repository.
