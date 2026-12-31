@@ -56,7 +56,6 @@ not run a server, the website says what [we run for you](https://gessocms.com/pr
 ## What is being worked on
 
 - **Large websites.** Lists, search, statistics, restoring and restarts with thousands of posts. What it has brought is in [BENCHMARKS.md](BENCHMARKS.md) and in the changelog.
-- **The comparison with other systems again**, with the program that ships, with 500 and 10,000 posts, and with every system in the same run. The scripts are in [bench/](../bench/README.md). What was measured before is in [benchmarks/](benchmarks/README.md), with what that run cannot say.
 
 ## What is planned
 
