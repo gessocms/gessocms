@@ -542,21 +542,35 @@ pub async fn places_in(
     drafts: bool,
     only: Option<&BTreeSet<String>>,
 ) -> Result<Vec<Place>, DbError> {
-    let of = match only {
-        Some(_) => {
+    let ids = only.map(serde_json::to_string).transpose()?;
+    Ok(
+        sqlx::query_as(sqlx::AssertSqlSafe(places_sql(only.is_some())))
+            .bind(site_id)
+            .bind(drafts)
+            .bind(ids)
+            .fetch_all(conn)
+            .await?,
+    )
+}
+
+fn places_sql(only: bool) -> String {
+    // With a plus the site is no reason to go through all that it has.
+    let (of, site) = match only {
+        true => (
             "(SELECT DISTINCT o.* FROM json_each(?3) v
               CROSS JOIN translations t ON t.target_id = v.value
-              CROSS JOIN translations o ON o.group_id = t.group_id)"
-        }
-        None => "translations",
+              CROSS JOIN translations o ON o.group_id = t.group_id)",
+            "+t.site_id",
+        ),
+        false => ("translations", "t.site_id"),
     };
-    let sql = format!(
+    format!(
         "SELECT t.target_id AS id, t.group_id, t.lang,
                 iif(?2, p.slug, p.published_slug) AS path,
                 iif(?2, p.title, p.published_title) AS title,
                 iif(?2 AND p.published_at IS NOT NULL, p.published_slug, NULL) AS live
          FROM {of} t CROSS JOIN pages p ON p.id = t.target_id
-         WHERE t.site_id = ?1 AND p.page_kind = 'page' AND p.deleted_at IS NULL
+         WHERE {site} = ?1 AND p.page_kind = 'page' AND p.deleted_at IS NULL
            AND (?2 OR p.published_at IS NOT NULL)
          UNION ALL
          SELECT t.target_id, t.group_id, t.lang, iif(?2, {}, {}),
@@ -565,28 +579,22 @@ pub async fn places_in(
                 iif(?2 AND i.published_at IS NOT NULL, {}, NULL)
          FROM {of} t CROSS JOIN items i ON i.id = t.target_id
          JOIN collections c ON c.id = i.collection_id
-         WHERE t.site_id = ?1 AND c.route IS NOT NULL AND i.deleted_at IS NULL
+         WHERE {site} = ?1 AND c.route IS NOT NULL AND i.deleted_at IS NULL
            AND (?2 OR i.published_at IS NOT NULL)
          ORDER BY 2, 3",
         item_path!("c.route", "i.slug"),
         item_path!("c.route", "i.published_slug"),
         item_path!("c.route", "i.published_slug"),
-    );
-    let ids = only.map(serde_json::to_string).transpose()?;
-    Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql))
-        .bind(site_id)
-        .bind(drafts)
-        .bind(ids)
-        .fetch_all(conn)
-        .await?)
+    )
 }
 
-/// The groups among the drafts with something at one of `paths`, now or for
-/// visitors, and those of `ids`: what [`places_in`] says of them. It costs by
-/// what is asked, and not by how much of the site is translated.
+/// The groups with something at one of `paths`, as a draft or for visitors, and
+/// those of `ids`: what [`places_in`] says of them. It costs by what is asked,
+/// and not by how much of the site is translated.
 pub async fn places_at_in(
     conn: &mut SqliteConnection,
     site_id: &str,
+    drafts: bool,
     paths: &BTreeSet<String>,
     ids: &[&str],
 ) -> Result<Vec<Place>, DbError> {
@@ -619,32 +627,47 @@ pub async fn places_at_in(
     }
     match only.is_empty() {
         true => Ok(Vec::new()),
-        false => places_in(conn, site_id, true, Some(&only)).await,
+        false => places_in(conn, site_id, drafts, Some(&only)).await,
     }
 }
 
+fn waiting_sql(only: bool) -> String {
+    let (of, site) = match only {
+        true => (
+            "(SELECT o.* FROM json_each(?3) v
+              CROSS JOIN translations o ON o.group_id = v.value AND +o.lang = ?2)",
+            "+t.site_id",
+        ),
+        false => ("translations", "t.site_id"),
+    };
+    format!(
+        "SELECT t.group_id, p.slug FROM {of} t CROSS JOIN pages p ON p.id = t.target_id
+         WHERE {site} = ?1 AND t.lang = ?2 AND p.page_kind = 'page' AND p.deleted_at IS NULL
+           AND p.published_at IS NULL
+         UNION ALL
+         SELECT t.group_id, {} FROM {of} t CROSS JOIN items i ON i.id = t.target_id
+         JOIN collections c ON c.id = i.collection_id
+         WHERE {site} = ?1 AND t.lang = ?2 AND c.route IS NOT NULL AND i.deleted_at IS NULL
+           AND i.published_at IS NULL",
+        item_path!("c.route", "i.slug"),
+    )
+}
+
 /// Where the originals in `main` are that visitors cannot open yet, by group.
-/// What they say in another language may be online before them.
+/// What they say in another language may be online before them. With `only`, of
+/// these groups.
 pub async fn waiting_in(
     conn: &mut SqliteConnection,
     site_id: &str,
     main: &str,
+    only: Option<&BTreeSet<&str>>,
 ) -> Result<HashMap<String, String>, DbError> {
-    let sql = concat!(
-        "SELECT t.group_id, p.slug FROM translations t CROSS JOIN pages p ON p.id = t.target_id
-         WHERE t.site_id = ?1 AND t.lang = ?2 AND p.page_kind = 'page' AND p.deleted_at IS NULL
-           AND p.published_at IS NULL
-         UNION ALL
-         SELECT t.group_id, ",
-        item_path!("c.route", "i.slug"),
-        " FROM translations t CROSS JOIN items i ON i.id = t.target_id
-         JOIN collections c ON c.id = i.collection_id
-         WHERE t.site_id = ?1 AND t.lang = ?2 AND c.route IS NOT NULL AND i.deleted_at IS NULL
-           AND i.published_at IS NULL"
-    );
-    let found: Vec<(String, String)> = sqlx::query_as(sql)
+    let sql = waiting_sql(only.is_some());
+    let only = only.map(serde_json::to_string).transpose()?;
+    let found: Vec<(String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(site_id)
         .bind(main)
+        .bind(only)
         .fetch_all(conn)
         .await?;
     Ok(found.into_iter().collect())
@@ -754,6 +777,33 @@ impl Twins {
         .bind(site_id)
         .fetch_all(conn)
         .await?;
+        Ok(Self::of_groups(rows))
+    }
+
+    /// Those of the groups of these ids, whatever else the site has.
+    pub async fn some_in(
+        conn: &mut SqliteConnection,
+        site_id: &str,
+        ids: &BTreeSet<&str>,
+    ) -> Result<Self, DbError> {
+        if ids.is_empty() {
+            return Ok(Self::default());
+        }
+        let rows: Vec<Tied> = sqlx::query_as(
+            "SELECT DISTINCT o.group_id, o.lang, o.target_id FROM json_each(?2) v
+             CROSS JOIN translations t ON t.target_id = v.value AND t.site_id = ?1
+             CROSS JOIN translations o ON o.group_id = t.group_id
+             ORDER BY 1, 2",
+        )
+        .bind(site_id)
+        .bind(serde_json::to_string(ids)?)
+        .fetch_all(conn)
+        .await?;
+        Ok(Self::of_groups(rows))
+    }
+
+    /// `rows` go group by group.
+    fn of_groups(rows: Vec<Tied>) -> Self {
         let mut out: HashMap<String, HashMap<String, String>> = HashMap::new();
         for group in rows.chunk_by(|a, b| a.0 == b.0) {
             for (_, lang, same) in group {
@@ -762,10 +812,10 @@ impl Twins {
                 here.extend(others.map(|(_, _, id)| (id.clone(), same.clone())));
             }
         }
-        Ok(Self {
+        Self {
             same: out,
             groups: rows,
-        })
+        }
     }
 }
 
@@ -991,21 +1041,64 @@ mod tests {
             let want = all.iter().filter(|p| groups.contains(&*p.group_id));
             let want: Vec<Place> = want.cloned().collect();
             let paths = BTreeSet::from([path.to_owned()]);
-            let got = places_at_in(&mut conn, &site, &paths, &[]).await.unwrap();
+            let got = places_at_in(&mut conn, &site, true, &paths, &[])
+                .await
+                .unwrap();
             assert_eq!(got, want, "{path}");
             found += got.len();
-            let elsewhere = places_at_in(&mut conn, "other", &paths, &[]).await;
+            let elsewhere = places_at_in(&mut conn, "other", true, &paths, &[]).await;
             assert_eq!(elsewhere.unwrap(), [], "{path}");
         }
         assert_eq!(found, 22);
         for (main, other) in &tied {
             let ids = [&*other.id];
-            let got = places_at_in(&mut conn, &site, &BTreeSet::new(), &ids).await;
+            let got = places_at_in(&mut conn, &site, true, &BTreeSet::new(), &ids).await;
             let got: Vec<String> = got.unwrap().into_iter().map(|place| place.id).collect();
             assert_eq!(got, [main.id.clone(), other.id.clone()]);
         }
-        let none = places_at_in(&mut conn, &site, &BTreeSet::new(), &[]).await;
+        let none = places_at_in(&mut conn, &site, true, &BTreeSet::new(), &[]).await;
         assert_eq!(none.unwrap(), []);
+
+        // The same for what visitors see, and for what goes with a few of them.
+        sqlx::query("UPDATE items SET published_at = NULL WHERE slug = 'hello'")
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+        let live = places_in(&mut conn, &site, false, None).await.unwrap();
+        let waiting = waiting_in(&mut conn, &site, "en", None).await.unwrap();
+        assert_eq!((live.len(), waiting.len()), (8, 2));
+        let (_, groups) = Twins::load_in(&mut conn, &site).await.unwrap().into_parts();
+        assert_eq!(groups.len(), 10);
+        for some in tied.chunks(2) {
+            let ids: BTreeSet<&str> = some.iter().map(|(_, other)| &*other.id).collect();
+            let own = |group: &str| {
+                groups
+                    .iter()
+                    .any(|(g, _, id)| g == group && ids.contains(&**id))
+            };
+            let list: Vec<&str> = ids.iter().copied().collect();
+            let got = places_at_in(&mut conn, &site, false, &BTreeSet::new(), &list).await;
+            let want = live.iter().filter(|place| own(&place.group_id));
+            assert_eq!(got.unwrap(), want.cloned().collect::<Vec<_>>());
+
+            let all: BTreeSet<&str> = groups.iter().map(|(group, ..)| &**group).collect();
+            let few: BTreeSet<&str> = all.into_iter().filter(|group| own(group)).collect();
+            let got = waiting_in(&mut conn, &site, "en", Some(&few))
+                .await
+                .unwrap();
+            let want = waiting.iter().filter(|(group, _)| own(group));
+            let want = want.map(|(group, path)| (group.clone(), path.clone()));
+            assert_eq!(got, want.collect());
+
+            let got = Twins::some_in(&mut conn, &site, &ids).await.unwrap();
+            for (main, other) in &tied {
+                let here = ids.contains(&*other.id);
+                assert_eq!(got.of("en", &other.id), here.then_some(&*main.id));
+                assert_eq!(got.of("pt", &main.id), here.then_some(&*other.id));
+            }
+            let elsewhere = Twins::some_in(&mut conn, "other", &ids).await;
+            assert_eq!(elsewhere.unwrap(), Twins::default());
+        }
     }
 
     #[tokio::test]
@@ -1038,6 +1131,29 @@ mod tests {
         let left = group_in(&mut conn, &sobre.id).await.unwrap();
         assert_eq!(left.len(), 2);
         assert!(left.iter().all(|t| t.original.is_none()));
+    }
+
+    /// SQLite would rather go through all of the site, which can be thousands.
+    #[tokio::test]
+    async fn a_few_groups_are_found_without_the_others() {
+        let posts = posts(vec![]).await;
+        for (sql, small) in [
+            (places_sql(true), true),
+            (places_sql(false), false),
+            (waiting_sql(true), true),
+            (waiting_sql(false), false),
+        ] {
+            let plan = sqlx::query(sqlx::AssertSqlSafe(format!("EXPLAIN QUERY PLAN {sql}")));
+            let plan = plan.fetch_all(&posts.pool).await.unwrap();
+            let plan: Vec<String> = plan
+                .iter()
+                .map(|row| sqlx::Row::get(row, "detail"))
+                .collect();
+            let by_site = |step: &String| step.contains("translations_site_idx (site_id=?");
+            assert_eq!(!plan.iter().any(by_site), small, "{plan:#?}");
+            let by_group = |step: &String| step.contains("(group_id=?");
+            assert_eq!(plan.iter().any(by_group), small, "{plan:#?}");
+        }
     }
 
     #[tokio::test]

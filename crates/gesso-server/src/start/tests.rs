@@ -126,7 +126,14 @@ async fn three_facts_go_everywhere_in_a_local_business() {
     assert_eq!(of, [3, 7, 7, 3]);
 
     let now = text(&app, sql).await;
-    for gone in ["0555", "Garden Street", "Tuesday to Saturday"] {
+    // All of the number: an id has four digits of it by chance now and then.
+    for gone in [
+        "0555 0100",
+        "05550100",
+        "Garden Street",
+        "Tuesday to Saturday",
+    ] {
+        assert!(before.contains(gone), "{gone}");
         assert!(!now.contains(gone), "{gone}");
     }
     assert_eq!(now.matches("tel:+351210000000").count(), 2);

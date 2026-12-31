@@ -741,6 +741,92 @@ async fn any_changes_in_several_languages_with_a_search_box_are_a_full_build() {
     any_changes(Lab::with(POSTS, true, true).await).await;
 }
 
+/// A page that is put together on its own reads only the translations it asks
+/// about: it leads to the same places, and lists the same, as in the whole site.
+#[tokio::test]
+async fn one_page_alone_knows_its_languages() {
+    let mut lab = Lab::with(9, false, true).await;
+    let blog = &lab.blog;
+    let (pool, site) = (blog.env.pool.clone(), blog.env.f.site_id.clone());
+    // Shows nothing of another page, and says where else it is.
+    let words = page_of(&[json!({ "id": "t", "kind": "text", "props": { "text": "Alone" } })]);
+    let mut own = Vec::new();
+    for slug in ["alone", "pt-br/sozinha"] {
+        let id = fixture::page(&pool, &site, slug, slug, words.clone()).await;
+        published::publish_page(&pool, &id).await.unwrap();
+        own.push(Target::page(&id));
+    }
+    blog.same(&own[0], &own[1]).await;
+    // In one language, with a link to something that is said in both.
+    let link = json!({ "id": "l", "kind": "link", "text": "One",
+        "props": { "href": "/blog/post-6#more" } });
+    let id = fixture::page(&pool, &site, "pt-br/liga", "Liga", page_of(&[link])).await;
+    published::publish_page(&pool, &id).await.unwrap();
+    // The posts in each language name their author in it.
+    let ann = blog.id(&blog.people, "pt-br/ann").await;
+    lab.set(&ann, "title", json!("Ana")).await;
+    // Theirs, whichever of the two somebody chose, and by what the author is called.
+    let main = lab.blog.id(&lab.blog.people, "ann").await;
+    let by = |field: &str, value: &str| {
+        let filter = json!([{ "field": field, "op": "eq", "value": value }]);
+        list("by", "articles", json!({ "filter": filter }))
+    };
+    let sorted = |field: &str| {
+        let sort = json!([{ "field": field, "dir": "asc" }]);
+        list("by", "articles", json!({ "limit": 9, "sort": sort }))
+    };
+    for (nr, tree) in [
+        by("author", &main),
+        by("author", &ann),
+        by("author", "ann"),
+        by("author.$title", "Ana"),
+        sorted("author"),
+        sorted("author.$title"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for slug in [format!("by-{nr}"), format!("pt-br/by-{nr}")] {
+            let tree = page_of(std::slice::from_ref(&tree));
+            let id = fixture::page(&pool, &site, &slug, &slug, tree).await;
+            published::publish_page(&pool, &id).await.unwrap();
+        }
+    }
+    let first = lab.blog.id(&lab.blog.posts, "post-0").await;
+    lab.lead("before", &first).await;
+    let mut before = Vec::new();
+    for nr in 0..CHANGES / 10 {
+        before.push(match nr {
+            0 => "as it is".into(),
+            1 => {
+                // To what is said in both, to what is not, and to where something was.
+                let to = [
+                    "/blog",
+                    "/archive#a",
+                    "/blog/post-0",
+                    "/blog/post-1",
+                    "/before",
+                ];
+                let links = to.map(|to| json!({ "label": to, "href": to }));
+                let look = json!({ "revision": 1, "look": 1, "links": links,
+                    "header": { "show": true, "languages": true }, "footer": { "menu": true } });
+                let add = "INSERT INTO site_appearance (site_id, revision, document)
+                     VALUES (?, 1, ?)";
+                let add = sqlx::query(add).bind(&site).bind(look.to_string());
+                add.execute(&pool).await.unwrap();
+                "a menu".into()
+            }
+            _ => format!("{}, and {}", lab.spoken().await, lab.step().await),
+        });
+        let step = before.join("\n");
+        lab.blog.env.check(&step).await;
+        let posts = lab.blog.posts.clone();
+        let next = lab.any(&posts).await;
+        let same = super::alone::check(&lab.blog.env, &posts, &next, &step).await;
+        assert!(same > 30, "{same} pages, {step}");
+    }
+}
+
 async fn any_changes(mut lab: Lab) {
     let mut before = Vec::new();
     let (mut small, mut idle) = (0, 0);

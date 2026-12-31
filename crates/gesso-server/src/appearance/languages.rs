@@ -124,7 +124,7 @@ impl Same {
         site: &str,
         paths: &BTreeSet<String>,
     ) -> Result<Self, DbError> {
-        let places = translations::places_at_in(conn, site, paths, &[]).await?;
+        let places = translations::places_at_in(conn, site, true, paths, &[]).await?;
         Ok(Self::of(languages, lang, &places, &HashMap::new()))
     }
 
