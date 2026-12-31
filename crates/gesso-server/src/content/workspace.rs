@@ -168,18 +168,32 @@ impl List {
         })
     }
 
-    fn query<'a>(&'a self, after: Option<&'a str>) -> listing::Query<'a> {
+    fn query(&self) -> listing::Query<'_> {
         listing::Query {
             collection_id: &self.collection.id,
             state: self.state,
             text: &self.text,
             filters: &self.filters,
             sort: self.sort.clone(),
-            after,
+            after: None,
             offset: 0,
             limit: listing::MAX_LIMIT,
             want: listing::Want::Whole,
             reach: self.reach.clone(),
+            among: None,
+        }
+    }
+
+    /// What is left of these ids of the list. They were in it when the export
+    /// began, so nobody looks for the words and filters again.
+    fn some<'a>(&'a self, ids: &'a [String]) -> listing::Query<'a> {
+        let trash = listing::State::Trashed;
+        listing::Query {
+            state: self.state.filter(|state| *state == trash),
+            text: "",
+            filters: &[],
+            among: Some(ids),
+            ..self.query()
         }
     }
 }
@@ -205,7 +219,7 @@ async fn place(
     validate_id(item).map_err(|_| Fail::field("item", "invalid id"))?;
     let mut tx = state.pool.begin().await.map_err(DbError::from)?;
     let list = List::read(&mut tx, &id, &q, reach).await?;
-    let found = listing::place_in(&mut tx, &list.query(None), &list.fields, item).await?;
+    let found = listing::place_in(&mut tx, &list.query(), &list.fields, item).await?;
     let Some(found) = found else {
         return Ok(Json(PlaceBody {
             number: 0,
@@ -233,19 +247,15 @@ async fn export(
     Path(id): Path<String>,
     Query(q): Query<RowsQuery>,
 ) -> Res<Response> {
-    let list = {
+    let (list, ids) = {
         let _turn = state.heavy.turn(&user.0.user_id).await;
         let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
         let list = List::read(&mut conn, &id, &q, user.0.reach()).await?;
         // A filter that does not work is an answer, not half a file.
-        let first = listing::Query {
-            limit: 1,
-            ..list.query(None)
-        };
-        let page = listing::list_in(&mut conn, &first, &list.fields).await?;
+        let ids = listing::ids_in(&mut conn, &list.query(), &list.fields).await?;
         drop(conn);
         let ip = ip.to_string();
-        let detail = format!("{} items", page.total);
+        let detail = format!("{} items", ids.len());
         audit::record(
             &mut *gesso_db::turn(&state.pool).await?,
             "item.export",
@@ -255,12 +265,12 @@ async fn export(
             Some(&detail),
         )
         .await?;
-        list
+        (list, ids)
     };
     let name = format!("attachment; filename=\"{}.csv\"", list.collection.slug);
     let (send, rows) = mpsc::channel::<Result<Bytes, std::io::Error>>(2);
     tokio::spawn(async move {
-        if let Err(error) = write_csv(&state, &user.0.user_id, &list, &send).await {
+        if let Err(error) = write_csv(&state, &user.0.user_id, &list, &ids, &send).await {
             tracing::error!(%error, "item export failed");
             // The browser then says that the download failed.
             let _ = send.send(Err(std::io::Error::other("export failed"))).await;
@@ -286,6 +296,7 @@ async fn write_csv(
     state: &AppState,
     user: &str,
     list: &List,
+    ids: &[String],
     send: &mpsc::Sender<Result<Bytes, std::io::Error>>,
 ) -> Result<(), DbError> {
     let names = list.fields.iter().map(|f| f.name.clone());
@@ -301,26 +312,32 @@ async fn write_csv(
     if send.send(Ok(head.into())).await.is_err() {
         return Ok(());
     }
-    let mut after = None;
-    loop {
-        let mut out = String::new();
-        {
-            // For each page anew: a slow download must not hold up others.
-            let _turn = state.heavy.turn(user).await;
-            let mut conn = state.pool.acquire().await?;
-            let query = list.query(after.as_deref());
-            let page = listing::list_in(&mut conn, &query, &list.fields).await?;
-            after = page.next;
-            let shown = Shown::read(&mut conn, list, &page.items).await?;
-            for row in &page.items {
-                out.push_str(&shown.line(list, row));
+    for some in ids.chunks(listing::MAX_LIMIT as usize) {
+        let mut left = some.to_vec();
+        while !left.is_empty() {
+            let mut out = String::new();
+            {
+                // For each page anew: a slow download must not hold up others.
+                let _turn = state.heavy.turn(user).await;
+                let mut conn = state.pool.acquire().await?;
+                let page = listing::list_in(&mut conn, &list.some(&left), &list.fields).await?;
+                let shown = Shown::read(&mut conn, list, &page.items).await?;
+                for row in &page.items {
+                    out.push_str(&shown.line(list, row));
+                }
+                // Of long items not all have room on one page.
+                match page.next {
+                    Some(_) => left.retain(|id| page.items.iter().all(|row| row.item.id != *id)),
+                    None => left.clear(),
+                }
+            }
+            // Whoever asked has left.
+            if send.send(Ok(out.into())).await.is_err() {
+                return Ok(());
             }
         }
-        // Whoever asked has left.
-        if send.send(Ok(out.into())).await.is_err() || after.is_none() {
-            return Ok(());
-        }
     }
+    Ok(())
 }
 
 /// What the ids in some rows stand for.

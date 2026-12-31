@@ -508,6 +508,9 @@ async fn show_in(
                 return Err(DbError::NotFound);
             };
             item.slug.clone_from(&slug);
+            let draft = items::get_in(conn, &target.id).await?;
+            let draft = draft.ok_or(DbError::NotFound)?;
+            brand::home::check_shown_in(conn, &draft, &item).await?;
             item_ready(conn, &collection, &item).await?;
             let was = items::live_path_in(conn, target).await?;
             sqlx::query(

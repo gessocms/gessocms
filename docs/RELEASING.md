@@ -86,6 +86,11 @@ Tags, releases and images are published by the maintainer only.
    `Cargo.lock` follows, and rename "Unreleased" in `CHANGELOG.md` to the
    version and date, with a new empty "Unreleased" above it. The release fails
    without such a section.
+   In the same pull request, give the version a few rows under `versions` in
+   `website/src/words/pages/changelog.mjs`, and take out of
+   [ROADMAP.md](ROADMAP.md) what is done. The website
+   takes the number and the day from `CHANGELOG.md` when it is built, so
+   deploy it when the release is out, not before.
    Does it close a security hole? Then it needs a part `### Security`, with exactly
    that name. The daily check of Gesso and people with a feed reader find the fix
    by it: `https://github.com/gessocms/gessocms/releases.atom`. The check does not

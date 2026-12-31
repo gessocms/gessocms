@@ -41,7 +41,7 @@ Search, filters and order are part of the address of the list, so you can send i
 
 **Order by hand.** Choose **Show the order by hand** in the **⋯** menu, then drag a row by the dots at its end. Lists on your pages can use this order.
 
-**Export.** The **⋯** menu saves the list as a CSV file with every field. References are written by title, files by name.
+**Export.** The **⋯** menu saves the list, as it is searched, filtered and sorted, as a CSV file with every field. What people add while the file is being made is not in it. References are written by title, files by name.
 
 ## Keys
 
