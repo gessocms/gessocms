@@ -924,6 +924,13 @@ pub struct Listed<'a> {
 }
 
 static NOWHERE: BTreeSet<String> = BTreeSet::new();
+/// The rule of something that no change has given one: the default.
+static EVERYWHERE: Audience = Audience {
+    only: false,
+    groups: BTreeSet::new(),
+    locations: BTreeSet::new(),
+    but: BTreeSet::new(),
+};
 
 impl Network {
     pub async fn load_in(conn: &mut SqliteConnection, site: &str) -> Result<Self, DbError> {
@@ -1020,14 +1027,14 @@ impl Network {
     }
 
     /// Where a thing is, for one location: the newest rule that reaches it.
-    pub fn audience(&self, thing: &str, location: &Location, now: i64) -> Audience {
+    pub fn audience(&self, thing: &str, location: &Location, now: i64) -> &Audience {
         let thing = self.original(thing);
         let layers = self.layers.get(thing).into_iter().flatten().rev();
         layers
             .filter(|(_, layer)| layer.audience.is_some())
             .find(|(at, _)| self.counts(&self.changes[*at], location, now))
-            .and_then(|(_, layer)| layer.audience.clone())
-            .unwrap_or_default()
+            .and_then(|(_, layer)| layer.audience.as_ref())
+            .unwrap_or(&EVERYWHERE)
     }
 
     /// The rule that a new one starts from: what was last said about a thing.
@@ -1071,11 +1078,21 @@ impl Network {
             return Vec::new();
         };
         let who = self.reached(&self.changes[at].reach);
+        // Everything else is the same with it and without it. A translation goes
+        // where its original goes.
+        let says = |thing: &str| {
+            let layers = self.layers.get(thing);
+            layers.is_some_and(|layers| layers.iter().any(|(of, _)| *of == at))
+        };
+        let touched: Vec<String> = (self.things.keys())
+            .filter(|id| says(id) || says(self.original(id)))
+            .cloned()
+            .collect();
         let here = |all: &Self| -> Vec<BTreeMap<String, String>> {
             let there = all.locations.iter().filter(|one| who.contains(&one.id));
             there
                 .map(|one| {
-                    let list = all.list_for(one, now).into_iter();
+                    let list = touched.iter().filter_map(|id| all.listed(id, one, now));
                     list.map(|one| (one.thing.id.clone(), one.hash.to_owned()))
                         .collect()
                 })
@@ -1102,36 +1119,35 @@ impl Network {
     }
 
     pub fn list_for<'a>(&'a self, location: &Location, now: i64) -> Vec<Listed<'a>> {
-        let groups = self.groups_of(&location.id);
-        let mut all = Vec::new();
-        for (id, thing) in &self.things {
-            let Some(hash) = self.content(id, location, now) else {
-                continue;
-            };
-            if !self
-                .audience(id, location, now)
-                .includes(&location.id, groups)
-            {
-                continue;
-            }
-            // One that says nothing new is for what is not free any more.
-            let last = |says: bool| {
-                let layers = self.layers.get(id).into_iter().flatten();
-                let layers = layers.filter(|(at, layer)| {
-                    layer.replaces
-                        && layer.hash.is_some() == says
-                        && self.counts(&self.changes[*at], location, now)
-                });
-                layers.map(|(at, _)| self.changes[*at].n).max().unwrap_or(0)
-            };
-            all.push(Listed {
-                thing,
-                hash,
-                replaces: last(true),
-                narrows: last(false),
-            });
+        let all = self.things.keys();
+        all.filter_map(|id| self.listed(id, location, now))
+            .collect()
+    }
+
+    /// One thing as a location should have it, if it should.
+    fn listed<'a>(&'a self, id: &str, location: &Location, now: i64) -> Option<Listed<'a>> {
+        let thing = self.things.get(id)?;
+        let hash = self.content(id, location, now)?;
+        let rule = self.audience(id, location, now);
+        if !rule.includes(&location.id, self.groups_of(&location.id)) {
+            return None;
         }
-        all
+        // One that says nothing new is for what is not free any more.
+        let last = |says: bool| {
+            let layers = self.layers.get(id).into_iter().flatten();
+            let layers = layers.filter(|(at, layer)| {
+                layer.replaces
+                    && layer.hash.is_some() == says
+                    && self.counts(&self.changes[*at], location, now)
+            });
+            layers.map(|(at, _)| self.changes[*at].n).max().unwrap_or(0)
+        };
+        Some(Listed {
+            thing,
+            hash,
+            replaces: last(true),
+            narrows: last(false),
+        })
     }
 
     /// Everybody whom a change with this reach is for.
@@ -1568,6 +1584,18 @@ pub fn values_ok(values: &Value) -> bool {
 mod tests {
     use super::*;
 
+    fn office() -> Office {
+        Office {
+            site_id: "s".into(),
+            brand_id: "b".into(),
+            name: String::new(),
+            public_key: String::new(),
+            sealed_key: String::new(),
+            own_updates: true,
+            keys_json: "[]".into(),
+        }
+    }
+
     fn location(id: &str, zone: &str) -> Location {
         Location {
             id: id.into(),
@@ -1625,15 +1653,7 @@ mod tests {
             ..Layer::default()
         };
         let network = Network {
-            office: Office {
-                site_id: "s".into(),
-                brand_id: "b".into(),
-                name: String::new(),
-                public_key: String::new(),
-                sealed_key: String::new(),
-                own_updates: true,
-                keys_json: "[]".into(),
-            },
+            office: office(),
             things: BTreeMap::new(),
             locations: vec![
                 location("tokyo", "Asia/Tokyo"),
@@ -1670,5 +1690,107 @@ mod tests {
             network.reached(&network.changes[2].reach),
             BTreeSet::from(["austin".to_owned()])
         );
+    }
+
+    /// Only what a change touches is looked at, and that gives the same as to
+    /// look at everything, with the change and without it.
+    #[test]
+    fn what_goes_with_a_change_is_the_same_as_looking_at_everything() {
+        let mut seed = 7_u64;
+        let mut roll = move |sides: u64| {
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (seed >> 33) % sides
+        };
+        let mut went = 0;
+        for _ in 0..300 {
+            let locations: Vec<Location> =
+                (0..5).map(|n| location(&format!("l{n}"), "UTC")).collect();
+            let some = |names: &str, roll: &mut dyn FnMut(u64) -> u64| -> BTreeSet<String> {
+                let all = (0..5).filter(|_| roll(3) == 0);
+                all.map(|n| format!("{names}{n}")).collect()
+            };
+            let rule = |roll: &mut dyn FnMut(u64) -> u64| Audience {
+                only: roll(2) == 0,
+                groups: some("g", roll),
+                locations: some("l", roll),
+                but: some("l", roll),
+            };
+            // The last three are translations of the first three.
+            let things: BTreeMap<String, Thing> = (0..9)
+                .map(|n| {
+                    let thing = Thing {
+                        id: format!("t{n}"),
+                        kind: "entry".into(),
+                        sharing: Sharing::Fixed,
+                        rules: Rules::default(),
+                        dropped: false,
+                        original: (n > 5).then(|| format!("t{}", n - 6)),
+                    };
+                    (thing.id.clone(), thing)
+                })
+                .collect();
+            let changes: Vec<Change> = (1..7)
+                .map(|n| change(n, rule(&mut roll), [None, None]))
+                .collect();
+            let mut layers: HashMap<String, Vec<(usize, Layer)>> = HashMap::new();
+            for at in 0..changes.len() {
+                for thing in things.keys() {
+                    if roll(3) > 0 {
+                        continue;
+                    }
+                    let what = roll(4);
+                    let layer = Layer {
+                        thing: thing.clone(),
+                        hash: (what < 2).then(|| format!("{thing} {at}")),
+                        audience: (what == 1 || what == 2).then(|| rule(&mut roll)),
+                        gone: what == 3,
+                        replaces: roll(2) == 0,
+                    };
+                    layers.entry(thing.clone()).or_default().push((at, layer));
+                }
+            }
+            let members = (locations.iter()).map(|one| (one.id.clone(), some("g", &mut roll)));
+            let members = members.collect();
+            let network = |changes: &[Change]| Network {
+                office: office(),
+                things: things.clone(),
+                locations: locations.clone(),
+                members: HashMap::clone(&members),
+                changes: changes.to_vec(),
+                layers: layers.clone(),
+            };
+            for at in 0..changes.len() {
+                let mut without = changes.clone();
+                without[at].reach = Audience {
+                    only: true,
+                    ..Audience::default()
+                };
+                let (with, without) = (network(&changes), network(&without));
+                let mut want: BTreeMap<String, (String, usize)> = BTreeMap::new();
+                for one in &locations {
+                    let left: BTreeSet<&str> = without
+                        .list_for(one, 0)
+                        .iter()
+                        .map(|l| l.thing.id.as_str())
+                        .collect();
+                    for had in with.list_for(one, 0) {
+                        if !left.contains(had.thing.id.as_str()) {
+                            want.entry(had.thing.id.clone())
+                                .or_insert((had.hash.to_owned(), 0))
+                                .1 += 1;
+                        }
+                    }
+                }
+                let want: Vec<_> = want
+                    .into_iter()
+                    .map(|(thing, (hash, count))| (thing, hash, count))
+                    .collect();
+                went += want.len();
+                assert_eq!(network(&changes).only_from(&changes[at].id, 0), want);
+            }
+        }
+        assert!(went > 500, "{went}");
     }
 }
