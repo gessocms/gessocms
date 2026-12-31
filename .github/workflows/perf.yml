@@ -41,6 +41,9 @@ jobs:
           cache: npm
           cache-dependency-path: editor/package-lock.json
       - name: Fast performance gate
+        env:
+          # Without the disk of a shared runner, which can hold up single writes.
+          GESSO_BENCH_DATA: /dev/shm/gesso-bench
         run: bash scripts/bench.sh --mode ci --out target/perf
       - name: Upload summary
         if: ${{ !cancelled() }}
@@ -132,6 +135,9 @@ jobs:
           cache: npm
           cache-dependency-path: editor/package-lock.json
       - name: Full benchmarks
+        env:
+          # Without the disk of a shared runner, which can hold up single writes.
+          GESSO_BENCH_DATA: /dev/shm/gesso-bench
         run: bash scripts/bench.sh --mode full --out target/perf
       - name: Upload summary
         if: ${{ !cancelled() }}
