@@ -372,6 +372,28 @@ pub async fn list_for_site_in(
     rows.into_iter().map(to_redirect).collect()
 }
 
+/// Where an old address leads, as it is stored.
+#[derive(Debug, sqlx::FromRow)]
+pub struct Stored {
+    pub source: String,
+    /// Id of a page or an item.
+    pub target_id: Option<String>,
+    /// The path, when it leads to none of those.
+    pub path: Option<String>,
+}
+
+/// Every old address of a site by its source, for somebody who knows where the pages
+/// and items are. [`list_for_site`] looks each of them up.
+pub async fn all_stored(pool: &SqlitePool, site_id: &str) -> Result<Vec<Stored>, DbError> {
+    let all = sqlx::query_as(
+        "SELECT r.source, r.target_id,
+                iif(r.collection_id IS NULL, r.to_path, f.route || '/' || r.to_path) AS path
+         FROM redirects r LEFT JOIN collections f ON f.id = r.collection_id
+         WHERE r.site_id = ? ORDER BY r.source",
+    );
+    Ok(all.bind(site_id).fetch_all(pool).await?)
+}
+
 /// The addresses that redirects of a site lead from and that can have to do with
 /// the page at `path`, without looking at capitals: above it, below it, or in a
 /// folder that has another spelling. There are some more among them.

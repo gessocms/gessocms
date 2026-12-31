@@ -67,7 +67,7 @@ impl Saying {
                     "Give this entry a name of at most 60 characters.",
                 ));
             }
-            if !super::address(&button.href) {
+            if !(super::address(&button.href) || super::mail_or_phone(&button.href)) {
                 return Some((
                     "button.href".into(),
                     "Choose a page, or enter an address that starts with https://.",
@@ -419,6 +419,43 @@ impl AtOnce for Words {
         match online {
             true => Ok(front_frame(conn, on.site, &folder, id).await?),
             false => Ok(Value::Null),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// As in the main language, whose button is the start for this one.
+    #[test]
+    fn the_button_of_a_language_leads_where_a_button_can_lead() {
+        let problem = |href: &str| {
+            let button = Some(HeaderButton {
+                label: "Ligue".into(),
+                href: href.into(),
+            });
+            let own = Saying {
+                button,
+                ..Saying::default()
+            };
+            own.problem().map(|(field, _)| field)
+        };
+        for href in [
+            "/pt/contato",
+            "https://a.example/",
+            "mailto:a@b.example",
+            "tel:+351222",
+        ] {
+            assert_eq!(problem(href), None, "{href}");
+        }
+        for href in [
+            "contato",
+            "http://a.example/",
+            "javascript:alert(1)",
+            "tel:+351 222",
+        ] {
+            assert_eq!(problem(href).as_deref(), Some("button.href"), "{href}");
         }
     }
 }

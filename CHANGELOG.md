@@ -46,8 +46,10 @@ not part of this file.
   is online sooner. On a large site both waited for a look at every page. Some
   changes still do: a picture in the header, the footer or a template, the logo or
   the icon, one in more than 64 items or on more than 160 pages, and any change on a
-  site with a search box, several languages or locations. So does the first publish
-  after the update.
+  site with locations. So does the first publish after the update.
+- On a large site, publishing takes a third of the work or less when one of the newer posts
+  with an old address goes offline or into the trash, comes back or gets another address.
+  Every post from an import has an old address, and each time Gesso looked at the whole site.
 - A backup with a large library is checked and put in place much faster, with
   `gesso restore`, in **Settings → Backups** and when a site moves to a new server:
   Gesso no longer waits for the drive after every single file. As until now,
@@ -64,21 +66,29 @@ not part of this file.
   its visits takes many more of them at once, and saving waits less beside them.
 - While thousands of webhook deliveries wait, such as for a receiver that is down
   or a webhook that is paused, sending the next one costs the server far less work.
+- Writing in a long article uses less of the connection: the answer to each save no
+  longer repeats the text. For one word in an article of 50 KB the server used to
+  send 50 KB back, and 100 KB once the article was published.
 - After a crash, or when posts were due while Gesso was off, a large site answers
   visitors sooner. What changed is online before the first answer as before, but
   the look at every file of the site follows after it. That holds for up to 64
   changed posts. Visitors still wait for that look after a restore, after a publish
   that was cut off, after a change of the menu or the design, when a post with old
-  addresses went offline, and on a site with a search box, several languages or
-  locations. A file that somebody changed in or added to the folder of the published
-  site while Gesso was off is put right by the look, so visitors can get it until
-  then.
+  addresses went offline, and on a site with locations. The same goes for a site with
+  several languages when a post comes to a long list, such as that of its author. A
+  file that somebody changed in or added to the folder of the published site while
+  Gesso was off is put right by the look, so visitors can get it until then.
+- An automatic deploy to a bucket, Cloudflare or Netlify starts sooner on a large site,
+  and takes far less work on the server: it reads only files that changed since the
+  last one, and no longer copies the site first. **Deploy now** still reads all of
+  them. On Windows every deploy does.
 - Posts that end at the same moment go offline together, with one publish instead
   of one for each.
 - An upload to the library is answered as soon as the file is stored. On a large site
   it used to wait until Gesso had read every text that is online, to see whether a
   page shows a file that was deleted before. That happens afterwards now, once for
   all files that arrive in the meantime.
+- The button in the header can call a telephone number, with `tel:` in front of it.
 - **Design → Menu and footer** says sooner which links lead to a draft or to
   nothing on a site with many posts. It asks only about those links, and no longer
   for every address of the site.
@@ -97,6 +107,16 @@ not part of this file.
 - The public API keeps its ready answers while somebody writes or visitors are counted.
   Before, every saved draft and every stored page view made it work out all of them
   again. After something public changed, it still does.
+- In the library, **Used in** and **Unused only** answer at once on a site with many
+  posts, and deleting a file no longer keeps others from saving while Gesso looks for
+  places that still use it. After the update Gesso reads all texts of the site once, in
+  the background. Until that is done, these answers take as long as before.
+- A site with a search box publishes a post as fast as one without. Before, each publish
+  looked at the whole site. Now only the search files that have the post are made again.
+- On a large site with several languages, publishing a post or its translation is much
+  faster. Before, each publish looked at the whole site. Some still do, such as a shared
+  part or a design that gets a translation, or a post when the pages of its author and
+  its tags have more than 16 pages of lists together.
 
 ### Fixed
 
@@ -125,6 +145,9 @@ not part of this file.
 - A page or a layout with a list opens and follows your changes faster in the
   editor when the content type has many entries. The canvas read all of them
   each time, and now it reads those it shows.
+- A picture that is deleted from the library while somebody publishes is gone from the
+  pages, too. In a rare moment a page kept an empty frame in its place until the next
+  look at the whole site.
 - A post that was taken offline could stay in the list of an author or a tag. This
   happened when several people published within the same moment, on a site with
   enough posts for many list pages. The next look at the whole site put it right.
@@ -134,6 +157,12 @@ not part of this file.
 - At a location of a brand network, the entries of a **Fixed** content type keep the
   order that head office gave them, and visitors see them as head office last sent
   them. A location still puts its own entries where it wants them.
+- When you keep a suggestion of an AI app for the design, you get all of it. A new
+  button in the header could not be kept at all, and of several colors some stayed as
+  they were, because Gesso took its own first step for a change by somebody else.
+- An AI app that adds a map writes the street and town, or any link to a place in
+  Google Maps. An address that cannot be shown is refused. Before, it was taken and
+  the published page had nothing in its place.
 
 ## [0.1.0] - 2026-12-29
 

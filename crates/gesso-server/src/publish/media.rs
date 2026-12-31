@@ -11,6 +11,7 @@ use super::out_dir::{self, Stamp};
 use super::steps::Staging;
 use super::PublishError;
 use crate::http::AppState;
+use crate::media::marks;
 use crate::media::serve::disposition;
 use crate::media::sniff::{Group, Kind};
 use crate::media::store::{file_name, parse_name, FileName};
@@ -32,7 +33,7 @@ pub(crate) struct MediaFiles {
     assets: HashMap<String, ImageAsset>,
     /// What each media id was called when it was uploaded.
     names: HashMap<String, String>,
-    /// Addresses of files that are neither in the library nor on disk, and ids
+    /// Addresses of files that are neither in the library nor on disk to stay, and ids
     /// that the library does not have.
     deleted: BTreeSet<String>,
     /// Ids that somebody asked for and the library does not have.
@@ -137,7 +138,13 @@ impl MediaFiles {
         }
         for (src, name) in &srcs {
             let Some(mut asset) = by_hash.get(name.hash.as_str()).cloned() else {
-                if !rows.contains_key(&name.hash) && !is_file(&name.path(media_dir)) {
+                // The row of a deleted file goes first. Whoever publishes before the
+                // files follow must not take them for some that somebody put there:
+                // nothing changes in the database after that, so nobody would look again.
+                let is_there = || {
+                    is_file(&name.path(media_dir)) && !marks::is_unsettled(media_dir, &name.hash)
+                };
+                if !rows.contains_key(&name.hash) && !is_there() {
                     out.deleted.insert((*src).clone());
                 }
                 continue;

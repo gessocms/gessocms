@@ -289,7 +289,7 @@ export function picturesAndDate(browser: Browser, bin: string) {
       await saved(editor);
       return ((await read(editor, id)).data.photos as string[]).map((file) => names[pictures.indexOf(file)]);
     };
-    const save = () => editor.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith(id));
+    const save = () => editor.waitForResponse((r) => r.request().method() === 'PATCH' && new URL(r.url()).pathname.endsWith(id));
     let sent = save();
     await tiles.first().locator('[data-handle]').focus();
     await editor.keyboard.press('ArrowRight');

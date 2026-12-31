@@ -183,6 +183,35 @@ impl Env {
     }
 }
 
+/// The copies of a page follow a moment after it. Somebody who asked in between
+/// must not be the reason that all others get it as it is.
+#[tokio::test]
+async fn a_page_that_was_seen_before_its_copies_has_them_later() {
+    let env = env().await;
+    let page = env.state.public_dir.join("index.html");
+    let copy = super::serve::beside(&page, Coding::Br);
+    let packed = fs::read(&copy).unwrap();
+    for coding in Coding::ALL {
+        fs::remove_file(super::serve::beside(&page, coding)).unwrap();
+    }
+    let root = &env.state.public_dir;
+    crate::publish::out_dir::begin(root).unwrap();
+    // Another file for the server, as after a publish.
+    fs::write(page.with_extension("new"), fs::read(&page).unwrap()).unwrap();
+    fs::rename(page.with_extension("new"), &page).unwrap();
+    let ask = [("accept-encoding", "br")];
+    for _ in 0..3 {
+        let bare = env.ask(Method::GET, "/", &ask).await;
+        assert_eq!(bare.header(header::CONTENT_ENCODING), "");
+        assert!(bare.text().contains(LONG));
+    }
+    fs::write(&copy, &packed).unwrap();
+    let after = env.ask(Method::GET, "/", &ask).await;
+    assert_eq!(after.header(header::CONTENT_ENCODING), "br");
+    assert_eq!(after.body, packed);
+    crate::publish::out_dir::end(root).unwrap();
+}
+
 #[tokio::test]
 async fn each_client_gets_the_coding_it_takes() {
     let env = env().await;

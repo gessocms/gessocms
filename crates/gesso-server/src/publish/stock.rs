@@ -70,8 +70,9 @@ pub(crate) struct Stock {
     pub counted: Mutex<HashMap<Counted, usize>>,
 }
 
-/// Id of the collection, and the field and the item it has.
-type Counted = (String, Option<(String, String)>);
+/// Id of the collection, the field and the item it has, and the folder of the
+/// language.
+type Counted = (String, Option<(String, String)>, Option<String>);
 
 /// The site around a list.
 pub(crate) struct Desk<'a> {
@@ -87,15 +88,17 @@ pub(crate) struct Desk<'a> {
 
 impl Stock {
     /// How many items of the collection with this id visitors see, or only of
-    /// those that point at one.
+    /// those that point at one, or that a list in one language shows.
     pub(crate) async fn live(
         &self,
         library: &Library,
         id: &str,
         linked: Option<Linked<'_>>,
+        speaks: Option<Speaks<'_>>,
     ) -> Result<usize, DbError> {
         let to = linked.map(|linked| (linked.key.to_owned(), linked.to.to_owned()));
-        let of = (id.to_owned(), to);
+        let folder = speaks.map(|speaks| speaks.folder.to_owned());
+        let of = (id.to_owned(), to, folder);
         let counted = || self.counted.lock().unwrap_or_else(PoisonError::into_inner);
         let known = counted().get(&of).copied();
         if let Some(known) = known {
@@ -104,7 +107,7 @@ impl Stock {
         let mut conn = library.conn().await?;
         let count = match linked {
             Some(linked) => glance::count_linked(&mut conn, id, linked).await?,
-            None => glance::count(&mut conn, id, Version::Live, None, &[]).await?,
+            None => glance::count(&mut conn, id, Version::Live, speaks, &[]).await?,
         };
         counted().insert(of, count);
         Ok(count)
@@ -181,9 +184,8 @@ impl Stock {
             let count = match read.enough() {
                 Some(_) => None,
                 None => {
-                    let whole = speaks.is_none() && own_ids.is_empty();
-                    let stored = match whole && self.version == Version::Live {
-                        true => self.live(desk.library, id, None).await?,
+                    let stored = match own_ids.is_empty() && self.version == Version::Live {
+                        true => self.live(desk.library, id, None, speaks).await?,
                         false => {
                             let mut conn = desk.library.conn().await?;
                             glance::count(&mut conn, id, self.version, speaks, &own_ids).await?
@@ -243,7 +245,7 @@ impl Stock {
         let linked = linked
             .filter(|_| self.version == Version::Live && tongue.is_none() && own_ids.is_empty());
         if let Some((oldest, linked)) = oldest.zip(linked) {
-            let count = self.live(desk.library, id, Some(linked)).await?;
+            let count = self.live(desk.library, id, Some(linked), None).await?;
             let mut conn = desk.library.conn().await?;
             let (range, total) = read.window(count, sort);
             let stretch = Stretch {

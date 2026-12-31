@@ -56,8 +56,7 @@ pub(super) struct PageEntry {
     pub html: String,
     pub stamp: Stamp,
     /// What the store has beside it is all of it: when it was made, the site was
-    /// one without languages and locations, whose pages see the items in their
-    /// own way.
+    /// one without locations, whose pages see the items in their own way.
     #[serde(default)]
     pub alone: bool,
     /// By what a small publish finds it. Only of a page that this build made.
@@ -90,6 +89,9 @@ pub(super) struct Beside {
 pub(super) struct Asked {
     pub id: i64,
     pub collection: String,
+    /// Of the language of the page: a list shows other items in each. Empty for the
+    /// main one.
+    pub folder: String,
     /// The same list on other pages, and around other items.
     pub family: i64,
     pub page: u32,
@@ -103,7 +105,12 @@ pub(super) struct Asked {
 impl Asked {
     /// `around` is the slug of its collection and the id of the item around the
     /// list.
-    pub(super) fn of(read: &ListRead, around: Option<(&str, &str)>, seen: &Listed<'_>) -> Self {
+    pub(super) fn of(
+        folder: &str,
+        read: &ListRead,
+        around: Option<(&str, &str)>,
+        seen: &Listed<'_>,
+    ) -> Self {
         let first = ListRead {
             page: 1,
             ..read.clone()
@@ -118,7 +125,8 @@ impl Asked {
             .any(|f| f.value.as_str() == Some(CURRENT));
         let (slug, id) = around.unzip();
         let current = id.filter(|_| compares || (read.list.near && slug == Some(&read.collection)));
-        let family = number([text.as_bytes()]);
+        let family = [text.as_bytes(), folder.as_bytes()];
+        let family = number(family.into_iter().filter(|part| !part.is_empty()));
         let own = Self::id(family, read.page, current);
         let about = seen.about.map(|n| (n as u64).to_le_bytes());
         let ids = seen.items.iter().map(|item| item.id.as_bytes());
@@ -126,6 +134,7 @@ impl Asked {
         Self {
             id: own,
             collection: read.collection.clone(),
+            folder: folder.to_owned(),
             family,
             page: read.page,
             current: current.map(str::to_owned),
@@ -167,6 +176,9 @@ pub(super) struct Whole {
     /// Hashes of [`Cache::moved`] and [`Cache::brings`].
     pub moved: String,
     pub brings: String,
+    /// The same of [`Cache::ties`]. Empty when there are none.
+    #[serde(default)]
+    pub ties: String,
     pub pages: usize,
     /// What all pages use together, but the files.
     #[serde(default)]
@@ -195,6 +207,8 @@ pub(super) struct Cache {
     pub brings: HashMap<String, Vec<String>>,
     /// Old addresses, and where they lead.
     pub moved: Vec<(String, String)>,
+    /// `Voices::ties`.
+    pub ties: Vec<(String, String)>,
     /// The rest of it is in the file already.
     pub stored: bool,
     /// Only what a small publish asked for.
@@ -252,6 +266,13 @@ impl BuildId {
     pub(super) fn add(&mut self, rel: &str, content: &str) {
         for (sum, own) in self.0.iter_mut().zip(Self::each(rel, content)) {
             *sum = sum.wrapping_add(own);
+        }
+    }
+
+    /// Also the files of `other`.
+    pub(super) fn join(&mut self, other: Self) {
+        for (sum, other) in self.0.iter_mut().zip(other.0) {
+            *sum = sum.wrapping_add(other);
         }
     }
 

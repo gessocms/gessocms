@@ -50,7 +50,7 @@ mod promoted;
 pub(crate) use brand::{fetch_font, own_parts_in, take_over_in, SHARED};
 pub(crate) use languages::Same;
 pub(crate) use menu::{add_to_menu_in, addresses, in_menu, is_menu, waits_in, MENU};
-pub(crate) use named::{Wrong, SWITCH, TO as BUTTON_TO};
+pub(crate) use named::{is_followed, Wrong, SWITCH, TO as BUTTON_TO};
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -461,7 +461,7 @@ impl Appearance {
                 .header
                 .iter()
                 .flat_map(|h| &h.button)
-                .all(|b| label(&b.label) && (address(&b.href) || mailbox(&b.href)))
+                .all(|b| label(&b.label) && (address(&b.href) || mail_or_phone(&b.href)))
             && self.footer.as_ref().is_none_or(|f| {
                 f.text.chars().count() <= MAX_FOOTER_TEXT && !f.text.chars().any(char::is_control)
             })
@@ -866,8 +866,9 @@ impl Appearance {
 /// Stands for the name of the site in the texts of a starter.
 pub(crate) const SITE_NAME: &str = "{site}";
 
-fn mailbox(s: &str) -> bool {
-    s.len() <= 2048 && s.starts_with("mailto:") && looks_like_href(s)
+fn mail_or_phone(s: &str) -> bool {
+    let known = s.starts_with("mailto:") || s.starts_with("tel:");
+    known && s.len() <= 2048 && looks_like_href(s)
 }
 
 fn menu_link(label: &str, href: &str) -> MenuLink {

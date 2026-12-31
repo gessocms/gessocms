@@ -29,7 +29,7 @@ export function writeDaily(browser: Browser, bin: string) {
     await editor.keyboard.press('Enter');
     const words = await editor.locator('.rt-picker input[type=search]').inputValue();
     await editor.locator('.rt-picker').getByText('/about', { exact: true }).waitFor();
-    const kept = editor.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith(linked.id));
+    const kept = editor.waitForResponse((r) => r.request().method() === 'PATCH' && new URL(r.url()).pathname.endsWith(linked.id));
     await editor.keyboard.press('Enter');
     await kept;
     const { data } = await call<Item>(editor, 'GET', `/api/editor/items/${linked.id}`);

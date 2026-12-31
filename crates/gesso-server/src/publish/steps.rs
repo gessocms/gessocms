@@ -31,7 +31,7 @@ use super::voices::Resolvers;
 use super::{parallel, PublishError, PublishReport};
 use crate::site::{Info, INFO};
 use gesso_render::{page_path, sitemap_entry, PageMeta, Reads, Resolver};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -161,6 +161,18 @@ pub(super) struct Now {
     pub touched: bool,
     /// New files that took the place of others, by their names in small letters.
     pub over: HashMap<String, String>,
+    /// Files that are online and get their compressed copies with the next ones.
+    pub bare: Vec<String>,
+}
+
+/// When new files get their compressed copies.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Copies {
+    /// They go online together.
+    Now,
+    /// With the next files, as somebody waits for these. Until then visitors get
+    /// them as they are.
+    Next,
 }
 
 /// A file in the staging folder.
@@ -233,6 +245,7 @@ impl Build<'_> {
                 rendered: 0,
                 touched: false,
                 over,
+                bare: Vec::new(),
             },
             dirty,
             steps,
@@ -319,7 +332,7 @@ impl Build<'_> {
         // Whoever gets a page needs the policy that fits it.
         files.sort_by_key(|file| file.rel != INFO);
         files.extend(fresh);
-        self.apply(now, files)?;
+        self.apply(now, files, Copies::Now)?;
 
         if later.is_empty() {
             return self.finish(now, &media, &others);
@@ -362,7 +375,7 @@ impl Build<'_> {
                 }
             }
             fresh.extend(self.render(now, &more)?);
-            self.apply(now, fresh)?;
+            self.apply(now, fresh, Copies::Now)?;
         }
         let others = self.others(&now.cache)?;
         self.finish(now, &media, &others)
@@ -490,13 +503,15 @@ impl Build<'_> {
     fn beside(&self, source: &Source<'_>, nr: u32, reads: &Reads, meta: &PageMeta) -> Beside {
         let current = source.what.current();
         let resolver = self.resolvers.at(&source.path);
+        let voice = self.site.voices.at(&source.path);
+        let folder = voice.map_or("", |voice| &voice.folder);
         let mut shows: BTreeSet<&str> = reads.items.iter().map(String::as_str).collect();
         let mut asks = Vec::with_capacity(reads.lists.len());
         for list in &reads.lists {
             let seen = resolver.shown(list, current);
             shows.extend(seen.items.iter().map(|item| item.id.as_str()));
             let around = current.map(|c| (c.collection, &*c.item.id));
-            asks.push(Asked::of(list, around, &seen));
+            asks.push(Asked::of(folder, list, around, &seen));
         }
         let mut title = None;
         let (owner, place) = match &source.what {
@@ -554,6 +569,7 @@ impl Build<'_> {
                     .map(|(from, to)| (from.text(), to)),
             ),
             brings: hash_pairs(self.site.brings_in_order()),
+            ties: hash_ties(&self.site.voices.ties()),
             pages: cache.pages.len(),
             uses: Uses {
                 images: Vec::new(),
@@ -569,6 +585,7 @@ impl Build<'_> {
         cache.brings.clone_from(&self.site.brings);
         let moved = self.site.redirects.iter();
         cache.moved = moved.map(|(from, to)| (from.text(), to.clone())).collect();
+        cache.ties = self.site.voices.ties().into_iter().collect();
     }
 
     /// The note for the server that fits the pages of now and of before.
@@ -618,7 +635,12 @@ impl Build<'_> {
     }
 
     /// Give new files their compressed copies and put all in place.
-    pub(super) fn apply(&self, now: &mut Now, files: Vec<Fresh>) -> Result<(), PublishError> {
+    pub(super) fn apply(
+        &self,
+        now: &mut Now,
+        files: Vec<Fresh>,
+        copies: Copies,
+    ) -> Result<(), PublishError> {
         let written: HashSet<&str> = files.iter().map(|file| file.rel.as_str()).collect();
         let mut plain: Vec<Plain> = files
             .iter()
@@ -635,8 +657,10 @@ impl Build<'_> {
         let bad: HashSet<&str> = bad
             .filter_map(|rel| Some(rel.rsplit_once('.')?.0))
             .collect();
-        let bad = bad.into_iter().filter(|rel| !written.contains(rel));
-        let bad: Vec<String> = bad.map(str::to_owned).collect();
+        let bare = std::mem::take(&mut now.bare);
+        let bad = bad.into_iter().chain(bare.iter().map(String::as_str));
+        let bad = bad.filter(|rel| !written.contains(rel));
+        let bad: BTreeSet<String> = bad.map(str::to_owned).collect();
         for rel in &bad {
             // Of a file that is not published any more there is nothing.
             if let Ok(there) = fs::symlink_metadata(self.root.join(rel)) {
@@ -651,7 +675,13 @@ impl Build<'_> {
             packed.remove(&rel);
             now.survey.bad.remove(&rel);
         }
-        let new = precompress::place(&plain, &now.staging)?;
+        let new = match copies {
+            Copies::Now => precompress::place(&plain, &now.staging)?,
+            Copies::Next => {
+                now.bare.extend(plain.iter().map(|file| file.rel.clone()));
+                Default::default()
+            }
+        };
         self.site.texts.check()?;
         if let Some(max) = self.max_bytes.filter(|_| !self.swap) {
             let mut wanted = self.wanted(&now.cache);
@@ -783,7 +813,7 @@ impl Build<'_> {
         files.extend(fresh);
         // A list goes after the files that it names.
         files.sort_by_key(|file| file.rel.ends_with(gesso_render::LOOKUP_FILE));
-        self.apply(now, files)?;
+        self.apply(now, files, Copies::Now)?;
         let live = self.addresses(&now.cache, None);
         let mut gone = drop_pages(&mut now.cache, &live);
         let old = std::mem::replace(&mut now.cache.media, media.clone());
@@ -867,6 +897,8 @@ impl Build<'_> {
                 .map(|(rel, hash)| (rel.clone(), hash.as_str().into())),
         );
         all.sort_unstable();
+        // The words of two languages can be the same file.
+        all.dedup();
         let mut id = BuildId::default();
         for (rel, content) in &all {
             id.add(rel, content);
@@ -898,7 +930,7 @@ fn drop_pages(cache: &mut Cache, live: &HashSet<String>) -> Vec<String> {
     gone
 }
 
-fn hash_pairs<'a>(pairs: impl Iterator<Item = (String, &'a String)>) -> String {
+pub(super) fn hash_pairs<'a>(pairs: impl Iterator<Item = (String, &'a String)>) -> String {
     let mut own = blake3::Hasher::new();
     for (one, other) in pairs {
         for text in [&one, other] {
@@ -907,6 +939,14 @@ fn hash_pairs<'a>(pairs: impl Iterator<Item = (String, &'a String)>) -> String {
         }
     }
     own.finalize().to_hex().to_string()
+}
+
+/// [`Whole::ties`].
+pub(super) fn hash_ties(ties: &BTreeMap<String, String>) -> String {
+    match ties.is_empty() {
+        true => String::new(),
+        false => hash_pairs(ties.iter().map(|(group, said)| (group.clone(), said))),
+    }
 }
 
 pub(super) fn report(

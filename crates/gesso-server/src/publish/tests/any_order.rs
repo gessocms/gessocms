@@ -7,7 +7,7 @@ use super::items::{list, node, page_of, Blog};
 use super::linked_files;
 use super::*;
 use gesso_core::content::{Collection, Field, FieldType, Item};
-use gesso_db::collections;
+use gesso_db::{collections, translations};
 use serde_json::Value;
 use sqlx::{ConnectOptions, Connection};
 use std::collections::BTreeMap;
@@ -26,18 +26,31 @@ impl Dice {
 }
 
 /// A blog, and a collection whose entries no page shows. They have pictures. One
-/// page has a film and a document on it, and pictures in every way.
+/// page has a film and a document on it, and pictures in every way. Posts get old
+/// addresses, go to the trash and come back.
 pub(super) struct Lab {
     pub blog: Blog,
     pub hidden: Collection,
     /// Ids of the document, the film and its captions.
     pub files: [String; 3],
     tags: Collection,
+    /// Pages that go offline and come back.
+    pages: Vec<String>,
+    /// The site has more than one language.
+    speaks: bool,
     dice: Dice,
     made: usize,
 }
 
-fn field(of: &str, key: &str, field_type: FieldType, options: Value) -> Field {
+/// `DICE=7 cargo test any_changes` tries another order.
+fn seed() -> u64 {
+    let given = std::env::var("DICE")
+        .ok()
+        .and_then(|seed| seed.parse().ok());
+    given.unwrap_or(0x2026_1230)
+}
+
+pub(super) fn field(of: &str, key: &str, field_type: FieldType, options: Value) -> Field {
     Field {
         id: new_id(),
         collection_id: of.into(),
@@ -65,8 +78,64 @@ fn of(field: &str, mut config: Value) -> Value {
     config
 }
 
+const SPEAKS: &str = r#"UPDATE sites SET settings_json =
+    '{"base_url":"https://acme.test","languages":["pt-BR","ar"]}' WHERE id = ?"#;
+
+/// The folder of an item in its slug, empty in the main language.
+fn folder(slug: &str) -> &str {
+    slug.rfind('/').map_or("", |at| &slug[..=at])
+}
+
+impl Blog {
+    /// `new` is `of` in the second language.
+    async fn same(&self, of: &Target, new: &Target) {
+        let mut conn = self.env.pool.acquire().await.unwrap();
+        let site = &self.env.f.site_id;
+        let all = translations::languages_in(&mut conn, site).await.unwrap();
+        let seen = Default::default();
+        translations::link_in(&mut conn, site, (of, all.main()), (new, "pt-BR"), &seen)
+            .await
+            .unwrap();
+    }
+
+    /// Say an item in the second language, unless it is in that one or has been
+    /// said in it.
+    pub(super) async fn translate(&self, id: &str, live: bool) -> Option<String> {
+        let item = gesso_db::items::get(&self.env.pool, id).await.unwrap()?;
+        let mut conn = self.env.pool.acquire().await.unwrap();
+        translations::leave_in(&mut conn, id, "pt-BR")
+            .await
+            .unwrap();
+        let group = translations::group_in(&mut conn, id).await.unwrap();
+        drop(conn);
+        if item.slug.contains('/') || group.iter().any(|one| one.lang == "pt-BR") {
+            return None;
+        }
+        let new = Item {
+            id: new_id(),
+            slug: format!("pt-br/{}", item.slug),
+            collection_id: item.collection_id,
+            data: item.data,
+            ..Item::default()
+        };
+        // Somebody else can have the address.
+        let new = gesso_db::items::create(&self.env.pool, new).await.ok()?.id;
+        self.same(&Target::item(id), &Target::item(&new)).await;
+        if live {
+            let _ = published::publish_item(&self.env.pool, &new).await;
+        }
+        Some(new)
+    }
+}
+
 impl Lab {
     pub(super) async fn new(posts: usize) -> Self {
+        Self::with(posts, false, false).await
+    }
+
+    /// `search`: a page has a search box. `speaks`: some of the site is in a second
+    /// language as well, and nothing in a third.
+    pub(super) async fn with(posts: usize, search: bool, speaks: bool) -> Self {
         let mut blog = Blog::new(0).await;
         let env = &blog.env;
         let site = env.f.site_id.clone();
@@ -134,7 +203,7 @@ impl Lab {
         // The entries of the other collection are read for it, and shown nowhere.
         let none = json!([{ "field": "$title", "op": "eq", "value": "nobody" }]);
         let b = "b".repeat(64);
-        let archive = page_of(&[
+        let mut archive = page_of(&[
             list("old", "articles", json!({ "limit": 4, "sort": sort })),
             list("none", "hidden", json!({ "limit": 2, "filter": none })),
             json!({ "id": "doc", "kind": "link", "text": "Menu", "props": { "href": files[0] } }),
@@ -142,10 +211,38 @@ impl Lab {
             json!({ "id": "b", "kind": "image", "props": { "src": format!("/media/{b}.jpg") } }),
             small_copy("A small copy"),
         ]);
+        if search {
+            let find = json!({ "id": "find", "kind": "search" });
+            archive["children"].as_array_mut().unwrap().push(find);
+        }
+        let tree = archive.clone();
         let archive = fixture::page(&blog.env.pool, &site, "archive", "Archive", archive).await;
         published::publish_page(&blog.env.pool, &archive)
             .await
             .unwrap();
+        let mut pages = Vec::new();
+        if speaks {
+            pages.push(archive.clone());
+            blog.env.sql(SPEAKS, &site).await;
+            let paged = list("all", "articles", json!({ "per_page": 12 }));
+            for (of, slug, tree) in [
+                (&archive, "pt-br/archive", tree),
+                (&blog.index, "pt-br/blog", page_of(&[paged])),
+            ] {
+                let own = fixture::page(&blog.env.pool, &site, slug, "Outra", tree).await;
+                blog.same(&Target::page(of), &Target::page(&own)).await;
+                published::publish_page(&blog.env.pool, &own).await.unwrap();
+                pages.push(own);
+            }
+            for n in (0..posts).step_by(3) {
+                let post = blog.id(&blog.posts, &format!("post-{n}")).await;
+                blog.translate(&post, true).await.unwrap();
+            }
+            for (of, slug) in [(&blog.people, "ann"), (&tags, "about-bob")] {
+                let one = blog.id(of, slug).await;
+                blog.translate(&one, true).await.unwrap();
+            }
+        }
         blog.env.check("first").await;
         blog.env.trusted = true;
         let id = |src: String| src["/media/".len()..][..64].to_owned();
@@ -155,7 +252,9 @@ impl Lab {
             hidden,
             files: files.try_into().unwrap(),
             tags,
-            dice: Dice(0x2026_1230),
+            pages,
+            speaks,
+            dice: Dice(seed()),
             made: posts,
         }
     }
@@ -207,7 +306,8 @@ impl Lab {
     }
 
     async fn ids(&self, of: &Collection) -> Vec<String> {
-        let all = "SELECT id FROM items WHERE collection_id = ? ORDER BY id";
+        let all = "SELECT id FROM items WHERE collection_id = ? AND deleted_at IS NULL
+             ORDER BY id";
         let all = sqlx::query_scalar(all).bind(&of.id);
         all.fetch_all(&self.blog.env.pool).await.unwrap()
     }
@@ -217,6 +317,47 @@ impl Lab {
         all[self.dice.roll(all.len())].clone()
     }
 
+    /// `source` leads to this item from now on.
+    pub(super) async fn lead(&self, source: &str, to: &str) {
+        let env = &self.blog.env;
+        let to = Target::item(to);
+        let done = gesso_db::redirects::add(&env.pool, &env.f.site_id, source, &to);
+        done.await.unwrap();
+    }
+
+    async fn slug(&self, id: &str) -> String {
+        let slug = sqlx::query_scalar("SELECT slug FROM items WHERE id = ?").bind(id);
+        slug.fetch_one(&self.blog.env.pool).await.unwrap()
+    }
+
+    /// Where the list of all posts is.
+    async fn index(&self) -> String {
+        let slug = sqlx::query_scalar("SELECT published_slug FROM pages WHERE id = ?");
+        let slug = slug.bind(&self.blog.index);
+        slug.fetch_one(&self.blog.env.pool).await.unwrap()
+    }
+
+    pub(super) async fn sources(&self) -> Vec<String> {
+        let all = sqlx::query_scalar("SELECT source FROM redirects ORDER BY source");
+        all.fetch_all(&self.blog.env.pool).await.unwrap()
+    }
+
+    /// Put an item in the trash, take it out, or remove it for good.
+    pub(super) async fn trash(&self, id: &str) {
+        let mut conn = self.blog.env.pool.acquire().await.unwrap();
+        gesso_db::items::trash_in(&mut conn, id).await.unwrap();
+    }
+
+    pub(super) async fn restore(&self, id: &str) {
+        let mut conn = self.blog.env.pool.acquire().await.unwrap();
+        gesso_db::items::restore_in(&mut conn, id).await.unwrap();
+    }
+
+    pub(super) async fn purge(&self, id: &str) {
+        let mut conn = self.blog.env.pool.acquire().await.unwrap();
+        gesso_db::items::purge_in(&mut conn, id).await.unwrap();
+    }
+
     fn picture(&mut self) -> Value {
         match self.dice.roll(5) {
             0 => Value::Null,
@@ -224,8 +365,73 @@ impl Lab {
         }
     }
 
+    /// One change that only a site with several languages can have.
+    async fn spoken(&mut self) -> String {
+        let (posts, people, tags) = (
+            self.blog.posts.clone(),
+            self.blog.people.clone(),
+            self.tags.clone(),
+        );
+        let pool = self.blog.env.pool.clone();
+        let post = self.any(&posts).await;
+        let n = self.made;
+        self.made += 1;
+        match self.dice.roll(9) {
+            0..3 => {
+                let live = self.dice.roll(3) > 0;
+                let new = self.blog.translate(&post, live).await;
+                format!("{post} is translated, online {live}: {new:?}")
+            }
+            3 => {
+                let which = [people, tags][self.dice.roll(2)].clone();
+                let id = self.any(&which).await;
+                let new = self.blog.translate(&id, true).await;
+                format!("{id} in {} is translated: {new:?}", which.slug)
+            }
+            4 => {
+                let id = self.blog.post(n).await;
+                let slug = |item: &mut Item| item.slug = format!("pt-br/post-{n}");
+                self.blog.edit(&id, slug, true).await;
+                "a post without an original".into()
+            }
+            // A link to an original, on a page of the second language.
+            5 | 6 => {
+                let own = "SELECT id FROM items WHERE slug LIKE 'pt-br/post-%'
+                     AND deleted_at IS NULL ORDER BY id";
+                let own: Vec<String> = sqlx::query_scalar(own).fetch_all(&pool).await.unwrap();
+                let from = "SELECT COALESCE(i.published_slug, i.slug) FROM items i
+                     JOIN translations t ON t.target_id = i.id
+                     WHERE t.original_id IS NULL AND i.collection_id = ? ORDER BY i.id";
+                let from = sqlx::query_scalar(from).bind(&posts.id);
+                let from: Vec<String> = from.fetch_all(&pool).await.unwrap();
+                if own.is_empty() || from.is_empty() {
+                    return "nothing".into();
+                }
+                let one = own[self.dice.roll(own.len())].clone();
+                let to = &from[self.dice.roll(from.len())];
+                let text = format!("<p><a href=\"/blog/{to}#more\">There</a> {n}</p>");
+                self.set(&one, "body", json!(text)).await;
+                format!("{one} links to {to}")
+            }
+            _ => {
+                let page = &self.pages[self.dice.roll(self.pages.len())];
+                let mut conn = pool.acquire().await.unwrap();
+                let off = published::unpublish_in(&mut conn, &Target::page(page)).await;
+                drop(conn);
+                if off.is_err() || self.dice.roll(3) == 0 {
+                    published::publish_page(&pool, page).await.unwrap();
+                    return format!("the page {page} is online");
+                }
+                format!("the page {page} goes offline")
+            }
+        }
+    }
+
     /// One change, and what it was.
     async fn step(&mut self) -> String {
+        if self.speaks && self.dice.roll(3) == 0 {
+            return self.spoken().await;
+        }
         let (posts, people) = (self.blog.posts.clone(), self.blog.people.clone());
         let (tags, hidden) = (self.tags.clone(), self.hidden.clone());
         let pool = self.blog.env.pool.clone();
@@ -240,7 +446,7 @@ impl Lab {
         }
         let day = 1_700_000_000_000 + 86_400_000 * self.dice.roll(POSTS + 9) as i64;
         let dated = "UPDATE items SET first_published_at = ? WHERE id = ?";
-        match self.dice.roll(25) {
+        match self.dice.roll(39) {
             0 | 1 => {
                 let id = self.blog.post(n).await;
                 let dated = sqlx::query(dated).bind(day).bind(&id);
@@ -260,8 +466,13 @@ impl Lab {
             5 | 6 => {
                 let to = self.dice.roll(POSTS);
                 let picture = ["a", "b", "c", "d"][self.dice.roll(4)].repeat(64);
-                let text = match self.dice.roll(3) {
+                let old = self.sources().await;
+                let text = match self.dice.roll(4) {
                     0 => format!("<p>Text {n}</p>"),
+                    3 if !old.is_empty() => {
+                        let one = &old[self.dice.roll(old.len())];
+                        format!("<p><a href=\"/{one}\">Before</a> {n}</p>")
+                    }
                     1 => format!("<p><a href=\"/blog/post-{to}\">There</a> {n}</p>"),
                     _ => format!("<p>{n}</p><img src=\"/media/{picture}.jpg\" alt=\"x\">"),
                 };
@@ -299,10 +510,106 @@ impl Lab {
                 let _ = published::publish_item(&pool, &post).await;
                 format!("{post} is online as it is")
             }
-            15 => {
-                let slug = |item: &mut Item| item.slug = format!("post-{n}");
+            15 | 24 => {
+                let was = self.slug(&post).await;
+                let slug = |item: &mut Item| item.slug = format!("{}post-{n}", folder(&was));
                 self.blog.edit(&post, slug, true).await;
                 format!("another address of {post}")
+            }
+            // One that somebody else had, or this one before.
+            25 | 26 => {
+                let old = self.sources().await;
+                let taken = "SELECT slug FROM items UNION
+                     SELECT published_slug FROM items WHERE published_at IS NOT NULL";
+                let taken: Vec<String> = sqlx::query_scalar(taken).fetch_all(&pool).await.unwrap();
+                let was = self.slug(&post).await;
+                let home = format!("{}blog/", folder(&was));
+                let free = old.iter().filter_map(|one| one.strip_prefix(&home));
+                let free = free.filter(|one| !one.contains(['/', '?']));
+                let free = free.map(|one| format!("{}{one}", folder(&was)));
+                let free: Vec<String> = free.filter(|one| !taken.contains(one)).collect();
+                let Some(to) = (!free.is_empty()).then(|| &free[self.dice.roll(free.len())]) else {
+                    return "nothing".into();
+                };
+                let slug = |item: &mut Item| item.slug.clone_from(to);
+                self.blog.edit(&post, slug, true).await;
+                format!("{post} takes the old address {to}")
+            }
+            27 | 28 => {
+                let to = self.dice.roll(POSTS);
+                let source = match self.dice.roll(9) {
+                    0 => format!("?p={n}"),
+                    1 => format!("Old/Post-{n}"),
+                    2 => format!("blog/post-{to}"),
+                    3 => format!("blog/post-{to}/more"),
+                    4 => format!("blog/post-{to}/index.html"),
+                    5 => format!("2024/{n}.html"),
+                    // Where the list of all posts goes on when it gets longer.
+                    6 => format!("{}/page/{}", self.index().await, 2 + self.dice.roll(6)),
+                    _ => format!("before/post-{n}"),
+                };
+                self.lead(&source, &post).await;
+                format!("{source} leads to {post}")
+            }
+            29 => {
+                let old = self.sources().await;
+                let Some(one) = (!old.is_empty()).then(|| &old[self.dice.roll(old.len())]) else {
+                    return "nothing".into();
+                };
+                let gone = sqlx::query("DELETE FROM redirects WHERE source = ?").bind(one);
+                gone.execute(&pool).await.unwrap();
+                format!("{one} is no old address any more")
+            }
+            30 | 31 => {
+                self.trash(&post).await;
+                format!("{post} goes to the trash")
+            }
+            32..35 => {
+                let there = "SELECT id FROM items WHERE deleted_at IS NOT NULL ORDER BY id";
+                let there: Vec<String> = sqlx::query_scalar(there).fetch_all(&pool).await.unwrap();
+                let Some(one) = (!there.is_empty()).then(|| &there[self.dice.roll(there.len())])
+                else {
+                    return "nothing".into();
+                };
+                // Nobody can save a post that points at one that is gone for good.
+                let named = "SELECT EXISTS (SELECT 1 FROM items WHERE instr(data_json, ?) > 0)";
+                let named = sqlx::query_scalar::<_, bool>(named).bind(one);
+                let named = named.fetch_one(&pool).await.unwrap();
+                if self.dice.roll(4) == 0 && !named {
+                    self.purge(one).await;
+                    return format!("{one} is gone for good");
+                }
+                self.restore(one).await;
+                // Somebody else can have its address by now.
+                let _ = published::publish_item(&pool, one).await;
+                format!("{one} is back from the trash")
+            }
+            // All of it before the next publish.
+            35 | 36 => {
+                let other = self.any(&posts).await;
+                let (first, second) = (self.slug(&post).await, self.slug(&other).await);
+                // Something translated stays in its language.
+                if folder(&first) != folder(&second) {
+                    return "nothing".into();
+                }
+                let free = format!("{}between-{n}", folder(&first));
+                let mut steps = vec![(&post, &free), (&post, &second)];
+                if other != post {
+                    steps.insert(1, (&other, &first));
+                }
+                for (id, to) in steps {
+                    let slug = |item: &mut Item| item.slug = to.clone();
+                    self.blog.edit(id, slug, true).await;
+                }
+                format!("{post} and {other} exchange their addresses")
+            }
+            37 => {
+                let first = self.slug(&post).await;
+                for to in [format!("{}away-{n}", folder(&first)), first] {
+                    let slug = |item: &mut Item| item.slug = to;
+                    self.blog.edit(&post, slug, true).await;
+                }
+                format!("{post} moves away and back")
             }
             16 => {
                 let which = [people, tags][self.dice.roll(2)].clone();
@@ -385,14 +692,17 @@ async fn remembered(root: &Path) -> BTreeMap<String, String> {
              json_remove(entry, '$.stamp', iif(nr > 1, '$.pages', '$.stamp'))) FROM pages",
         "SELECT 'map ' || place || ' ' || path, map FROM maps",
         "SELECT 'shows ' || path || ' ' || item, '' FROM shows",
-        "SELECT 'asks ' || a.path || ' ' || a.question, q.got || f.collection || f.read
+        "SELECT 'asks ' || a.path || ' ' || a.question, q.got || f.folder || ' ' || f.collection || f.read
              FROM asks a LEFT JOIN questions q ON q.id = a.question
              LEFT JOIN families f ON f.id = q.family",
         "SELECT 'brings ' || item || ' ' || media, '' FROM brings",
         "SELECT 'uses ' || path || ' ' || media, '' FROM uses",
+        "SELECT 'links ' || path || ' ' || link, '' FROM links",
         "SELECT 'moved ' || source, leads FROM moved",
         "SELECT 'other ' || rel, hash FROM others",
         "SELECT 'packed ' || rel, '' FROM packed",
+        "SELECT 'room ' || folder || nr, kept FROM rooms",
+        "SELECT 'tie ' || grp, said FROM ties",
         "SELECT 'media ' || name, '' FROM media",
         "SELECT k, json_remove(v, '$.seen', '$.brings', '$.missing') FROM meta",
     ] {
@@ -406,10 +716,31 @@ async fn remembered(root: &Path) -> BTreeMap<String, String> {
 
 #[tokio::test]
 async fn any_changes_in_any_order_are_a_full_build() {
-    let mut lab = Lab::new(POSTS).await;
+    any_changes(Lab::new(POSTS).await).await;
+}
+
+/// Its files have the words of every page, and each page is in one of them.
+#[tokio::test]
+async fn any_changes_with_a_search_box_are_a_full_build() {
+    any_changes(Lab::with(POSTS, true, false).await).await;
+}
+
+/// Pages lead to the same in other languages, and lists show those of their own.
+#[tokio::test]
+async fn any_changes_in_several_languages_are_a_full_build() {
+    any_changes(Lab::with(POSTS, false, true).await).await;
+}
+
+/// Each language has its own files to search in.
+#[tokio::test]
+async fn any_changes_in_several_languages_with_a_search_box_are_a_full_build() {
+    any_changes(Lab::with(POSTS, true, true).await).await;
+}
+
+async fn any_changes(mut lab: Lab) {
     let mut before = Vec::new();
     let (mut small, mut idle) = (0, 0);
-    for nr in 0..60 {
+    for nr in 0..80 {
         let mut what = lab.step().await;
         if lab.dice.roll(4) == 0 {
             what = format!("{what}, and {}", lab.step().await);
@@ -427,8 +758,7 @@ async fn any_changes_in_any_order_are_a_full_build() {
         small += usize::from(report.files.is_empty());
         idle += usize::from(started && !report.changed);
     }
-    assert!(
-        small > 15 && idle > 0,
-        "{small} small, {idle} without a change"
-    );
+    // Another order can have none without a change.
+    let any = idle > 0 || std::env::var_os("DICE").is_some();
+    assert!(small > 30 && any, "{small} small, {idle} without a change");
 }

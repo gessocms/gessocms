@@ -114,6 +114,77 @@ async fn a_file_in_the_header_footer_or_icon_is_not_deleted_unasked() {
     owner.delete(&format!("/media/{id}")).await.expect(204);
 }
 
+/// The answers are those of now, whether or not Gesso has read the texts since
+/// they changed.
+#[tokio::test]
+async fn where_a_file_is_used_is_known_before_and_after_the_texts_were_read() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let file = owner.upload(10).await;
+    let id = file["id"].as_str().unwrap();
+    let page = app.page("photo").await;
+    let empty = json!({ "id": new_id(), "kind": "root", "children": [] });
+    let is_shown = async |shown: bool, when: &str| {
+        let usage = owner.get(&format!("/media/{id}/usage")).await.json();
+        assert_eq!(
+            usage["pages"].as_array().unwrap().len(),
+            usize::from(shown),
+            "{when}"
+        );
+        let unused = owner.get("/media?unused=true").await.json();
+        assert_eq!(
+            unused["items"].as_array().unwrap().len(),
+            usize::from(!shown),
+            "{when}"
+        );
+    };
+    let read = async || {
+        crate::media::uses::read(&app.state, 0).await.unwrap();
+        let left = sqlx::query_scalar("SELECT count(*) FROM file_unread");
+        let left: i64 = left.fetch_one(&app.pool).await.unwrap();
+        assert_eq!(left, 0);
+    };
+    is_shown(false, "new").await;
+    draft(&app, &page, &photo(&file["src"])).await;
+    is_shown(true, "put on a page").await;
+    read().await;
+    is_shown(true, "and read").await;
+    owner.delete(&format!("/media/{id}")).await.expect(409);
+    draft(&app, &page, &empty).await;
+    is_shown(false, "taken off the page").await;
+    read().await;
+    is_shown(false, "and read").await;
+    owner.delete(&format!("/media/{id}")).await.expect(204);
+    owner.delete(&format!("/media/{id}")).await.expect(404);
+}
+
+/// The row of a file goes before the file, and somebody can publish in between.
+#[tokio::test]
+async fn a_publish_while_a_file_is_deleted_leaves_no_broken_picture() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    let file = owner.upload(20).await;
+    let id = file["id"].as_str().unwrap();
+    let page = app.page("photo").await;
+    draft(&app, &page, &photo(&file["src"])).await;
+    let publish = async || {
+        let path = format!("/pages/{page}/publish");
+        owner.post(&path, json!({})).await.expect(200);
+        let html = app.state.public_dir.join("photo/index.html");
+        std::fs::read_to_string(html).unwrap()
+    };
+    assert!(publish().await.contains("<img"));
+    let row = gesso_db::media::get(&app.pool, id).await.unwrap().unwrap();
+    crate::media::going(&app.state, id).await;
+    let mut conn = app.pool.acquire().await.unwrap();
+    gesso_db::media::delete_in(&mut conn, id).await.unwrap();
+    drop(conn);
+    let html = publish().await;
+    assert!(!html.contains("<img"), "a broken picture: {html}");
+    crate::media::remove_files(&app.state, &row).await;
+    assert!(!publish().await.contains("<img"));
+}
+
 #[tokio::test]
 async fn deleting_a_file_that_visitors_see_updates_the_live_site() {
     let app = App::new().await;

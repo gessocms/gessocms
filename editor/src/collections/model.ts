@@ -138,6 +138,8 @@ export interface ItemDoc extends Content {
   state: State;
   status: 'draft' | 'published';
   revision: number;
+  /** Stands for all that `data` says, here and in `live`. */
+  texts?: string;
   created_at: number;
   created_by: string | null;
   updated_at: number;

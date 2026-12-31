@@ -84,6 +84,7 @@ export class OpenItem {
         },
       },
       left,
+      () => this.doc,
     );
     hold(this.queue.client);
     this.content = withEdits(doc, this.patches());

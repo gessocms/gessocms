@@ -246,6 +246,8 @@ To take it offline: set `demo` back to `null` first, then
 
 ### B. Cloudflare Containers
 
+The Worker is in [`deploy/demo/`](../deploy/demo/).
+
 1. Take the Workers Paid plan. The Worker has to be in the Cloudflare account of the
    website, because `gessocms.com` is there.
 2. Write a Worker with one container: the image of the release for `linux/amd64`, pushed

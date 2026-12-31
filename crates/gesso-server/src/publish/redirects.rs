@@ -20,6 +20,7 @@ use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use gesso_core::content::address::{self, url_path, Source};
 use gesso_db::redirects::Redirect;
+use gesso_db::DbError;
 use gesso_render::{render_redirect_html, render_redirect_rules};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -28,7 +29,7 @@ use std::sync::{Arc, Mutex};
 
 pub(crate) const RULES: &str = "_redirects";
 /// `[[path, query, target], …]`, read by Gesso only.
-const QUERIES: &str = ".gesso-redirects.json";
+pub(super) const QUERIES: &str = ".gesso-redirects.json";
 /// Old paths one page may list.
 pub(crate) const MAX_ALIASES: usize = 25;
 
@@ -40,9 +41,13 @@ pub(super) fn aliases(
     slug: &str,
     seo: &serde_json::Map<String, Value>,
 ) -> Result<Vec<String>, PublishError> {
-    let Some(raw) = seo.get("gesso_redirects") else {
-        return Ok(Vec::new());
-    };
+    match seo.get("gesso_redirects") {
+        Some(raw) => listed(slug, raw),
+        None => Ok(Vec::new()),
+    }
+}
+
+fn listed(slug: &str, raw: &Value) -> Result<Vec<String>, PublishError> {
     raw.as_array()
         .filter(|list| list.len() <= MAX_ALIASES)
         .and_then(|list| {
@@ -69,6 +74,16 @@ pub(super) fn resolve<'a>(
     stored: &[Redirect],
     live: &HashSet<&str>,
 ) -> Result<Map, PublishError> {
+    let stored = stored.iter();
+    let stored = stored.map(|redirect| (redirect.source.as_str(), redirect.to.as_deref()));
+    resolve_each(pages, stored, live)
+}
+
+fn resolve_each<'a, 'b>(
+    pages: impl Iterator<Item = (&'a str, &'a [String])>,
+    stored: impl Iterator<Item = (&'b str, Option<&'b str>)>,
+    live: &HashSet<&str>,
+) -> Result<Map, PublishError> {
     let hides = |source: &Source| source.hides().is_some_and(|path| live.contains(path));
     let mut out = Map::new();
     for (slug, aliases) in pages {
@@ -82,15 +97,48 @@ pub(super) fn resolve<'a>(
             }
         }
     }
-    for redirect in stored {
-        let Some(to) = redirect.to.as_deref().filter(|to| live.contains(to)) else {
+    for (source, to) in stored {
+        let Some(to) = to.filter(|to| live.contains(to)) else {
             continue;
         };
-        if let Some(source) = stored_source(&redirect.source).filter(|source| !hides(source)) {
+        if let Some(source) = stored_source(source).filter(|source| !hides(source)) {
             out.entry(source).or_insert_with(|| to.to_owned());
         }
     }
     Ok(out)
+}
+
+/// Every old address of a site as it is now, and the page that answers for it, for
+/// somebody who knows where everything is: `live` has the address of each page and
+/// item by its id. `more` are other paths that answer.
+pub(super) async fn load(
+    pool: &sqlx::SqlitePool,
+    site_id: &str,
+    live: HashMap<String, String>,
+    more: Vec<String>,
+) -> Result<Map, PublishError> {
+    let mut pages = Vec::new();
+    for (slug, raw) in gesso_db::published::aliases_by_page(pool, site_id).await? {
+        let raw = raw.as_deref().map(serde_json::from_str::<Value>);
+        let raw = raw.transpose().map_err(DbError::from)?;
+        let aliases = raw.map_or(Ok(Vec::new()), |raw| listed(&slug, &raw))?;
+        pages.push((slug, aliases));
+    }
+    let stored = gesso_db::redirects::all_stored(pool, site_id).await?;
+    super::blocking(move || {
+        let stored = stored.iter().map(|one| {
+            let to = match &one.target_id {
+                Some(id) => live.get(id),
+                None => one.path.as_ref(),
+            };
+            (one.source.as_str(), to.map(String::as_str))
+        });
+        let paths = live.values().chain(&more).map(String::as_str);
+        let paths: HashSet<&str> = paths.collect();
+        let pages = pages.iter().map(|(s, a)| (s.as_str(), a.as_slice()));
+        resolve_each(pages, stored, &paths)
+    })
+    .await
 }
 
 /// Files and folders of the new site by their name in small letters, so that
@@ -117,8 +165,16 @@ impl Names {
     }
 }
 
+/// The address that [`Source::text`] wrote.
+pub(super) fn source_of(text: &str) -> Option<Source> {
+    match text.split_once('?') {
+        Some((path, query)) => Source::of(path, Some(query)),
+        None => Source::of(text, None),
+    }
+}
+
 /// Where an HTML page can stand in for a redirect rule.
-fn page_at(source: &Source) -> Option<String> {
+pub(super) fn page_at(source: &Source) -> Option<String> {
     if source.query().is_some() {
         return None;
     }
@@ -171,12 +227,27 @@ fn stand_ins<'a>(redirects: &'a Map, live: &HashSet<&str>) -> Vec<(&'a Source, S
 
 /// The files that carry `redirects`: HTML pages at old paths, and the rules.
 pub(super) fn files(redirects: &Map, live: &HashSet<&str>) -> Vec<(String, String)> {
+    let all = files_but(redirects, live, |_| false).into_iter();
+    all.filter_map(|(file, text)| Some((file, text?))).collect()
+}
+
+/// [`files`], without the text of the pages that are `known`. Those are most of
+/// them when only a few addresses changed.
+pub(super) fn files_but(
+    redirects: &Map,
+    live: &HashSet<&str>,
+    known: impl Fn(&str) -> bool,
+) -> Vec<(String, Option<String>)> {
     if redirects.is_empty() {
         return Vec::new();
     }
-    let mut out: Vec<(String, String)> = stand_ins(redirects, live)
+    let text = |source: &Source| render_redirect_html(&url_path(&redirects[source]));
+    let mut out: Vec<(String, Option<String>)> = stand_ins(redirects, live)
         .into_iter()
-        .map(|(source, file)| (file, render_redirect_html(&url_path(&redirects[source]))))
+        .map(|(source, file)| {
+            let text = (!known(&file)).then(|| text(source));
+            (file, text)
+        })
         .collect();
     let mut rules = String::new();
     let mut queries = Vec::new();
@@ -195,11 +266,11 @@ pub(super) fn files(redirects: &Map, live: &HashSet<&str>) -> Vec<(String, Strin
         }
     }
     if !rules.is_empty() {
-        out.push((RULES.into(), rules));
+        out.push((RULES.into(), Some(rules)));
     }
     if !queries.is_empty() {
         let list = serde_json::json!(queries).to_string();
-        out.push((QUERIES.into(), list));
+        out.push((QUERIES.into(), Some(list)));
     }
     out
 }

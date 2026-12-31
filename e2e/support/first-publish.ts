@@ -61,11 +61,11 @@ export function publishFirst(browser: Browser, bin: string) {
     await call(editor, 'POST', `/api/editor/items/${first.id}/unpublish`, {});
     const off = (await fetch(base + was)).status;
     await open(first.id);
-    const saved = editor.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith(first.id));
+    const saved = editor.waitForResponse((r) => r.request().method() === 'PATCH' && new URL(r.url()).pathname.endsWith(first.id));
     await editor.locator('.item-title textarea').fill('Another title');
     await saved;
     const kept = await editor.locator('#field-address').inputValue();
-    const moved = editor.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith(first.id));
+    const moved = editor.waitForResponse((r) => r.request().method() === 'PATCH' && new URL(r.url()).pathname.endsWith(first.id));
     await editor.locator('#field-address').fill('another-title');
     await moved;
     // Nobody sees it now, so the panel says where it will be.

@@ -130,6 +130,13 @@ async fn home(
     Query(asked): Query<Asked>,
 ) -> Res<Json<Home>> {
     validate_id(&site).map_err(|_| ApiError::not_found())?;
+    let looks_after = user.0.access().can(Permission::ManageSettings);
+    // Before this takes a connection: it takes one of its own, and as many people
+    // as there are connections would wait for each other.
+    let backup = match looks_after {
+        true => crate::backup::nightly::notice(&state).await?,
+        false => None,
+    };
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
     let reach = user.0.reach();
     let most = if asked.all { MOST } else { FEW };
@@ -168,12 +175,11 @@ async fn home(
         next: Vec::new(),
         many: Vec::new(),
         update: None,
-        backup: None,
+        backup,
     };
-    if user.0.access().can(Permission::ManageSettings) {
+    if looks_after {
         let news = crate::host::updates::news(&mut *conn).await?;
         out.update = news.filter(|news| news.newer.is_some());
-        out.backup = crate::backup::nightly::notice(&state).await?;
     }
     for row in edited {
         let Some(standing) = standing::of(&mut conn, &target_of(&row.about)).await? else {

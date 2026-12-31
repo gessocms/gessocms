@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 const ACCOUNT: &str = "/client/v4/accounts/acc/workers";
 
 #[derive(Default)]
-struct Platform {
+pub(super) struct Platform {
     stored: BTreeSet<String>,
     manifest: Value,
     session: usize,
