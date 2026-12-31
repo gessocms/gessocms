@@ -2,19 +2,19 @@
 //! are missing, send only those, then create a deployment from a manifest.
 
 use super::client::{
-    accept, content_type, hash_files, lanes, problem, thousands, Client, DeployError, Progress,
-    Queue, Request,
+    accept, content_type, lanes, problem, thousands, Client, DeployError, Progress, Queue, Request,
 };
 use super::http::{HostPolicy, CLOUDFLARE};
 use crate::ai::egress::{Dial, HttpReply, Resolve};
 use crate::publish::archive::{SiteFile, Snapshot};
+use crate::publish::known::Method;
 use crate::webhooks::crypto::hex;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine;
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
 use std::io::{self, Read};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use tokio::sync::Mutex;
 
 pub(super) const HOSTS: HostPolicy = HostPolicy::Pin(&[CLOUDFLARE]);
@@ -36,9 +36,14 @@ pub(super) struct Target<'a> {
     pub project: &'a str,
 }
 
+pub(super) const PAGES: Method = Method {
+    name: "pages",
+    of: pages_hash,
+};
+
 /// First 32 hex chars of BLAKE3(base64(bytes) + extension).
 /// `extension` is without a leading dot (Wrangler `extname(path).substring(1)`).
-pub(super) fn pages_hash(rel: &str, file: &mut dyn Read) -> io::Result<String> {
+fn pages_hash(rel: &str, file: &mut dyn Read) -> io::Result<String> {
     /// Divisible by three, so the pieces join into one base64 text.
     const PIECE: usize = 48 * 1024;
     let ext = Path::new(rel)
@@ -121,7 +126,7 @@ impl<R: Resolve, D: Dial> Uploads<'_, R, D> {
 pub(super) async fn deploy<R: Resolve, D: Dial>(
     client: &Client<R, D>,
     target: &Target<'_>,
-    site: &Snapshot,
+    site: &mut Snapshot,
     progress: &Progress,
 ) -> Result<(), DeployError> {
     let auth = format!("Bearer {}", target.token);
@@ -129,6 +134,7 @@ pub(super) async fn deploy<R: Resolve, D: Dial>(
         "{API}/accounts/{}/pages/projects/{}",
         target.account, target.project
     );
+    site.hash(PAGES).await?;
     if let Some(file) = site.files.iter().find(|f| f.len > MAX_FILE_BYTES) {
         return Err(problem(format!(
             "Cloudflare Pages takes files of up to 25 MiB, and {} has {} MiB.",
@@ -136,13 +142,8 @@ pub(super) async fn deploy<R: Resolve, D: Dial>(
             file.len.div_ceil(1024 * 1024)
         )));
     }
-    let hashes = hash_files(site, pages_hash).await?;
-    let assets: Vec<(&SiteFile, &String)> = site
-        .files
-        .iter()
-        .zip(&hashes)
-        .filter(|(f, _)| !is_config(&f.rel))
-        .collect();
+    let (config, assets): (Vec<&SiteFile>, Vec<&SiteFile>) =
+        site.files.iter().partition(|f| is_config(&f.rel));
 
     let uploads = Uploads {
         client,
@@ -160,27 +161,22 @@ pub(super) async fn deploy<R: Resolve, D: Dial>(
         )));
     }
 
-    let all: HashSet<&String> = assets.iter().map(|(_, hash)| *hash).collect();
+    let all: HashSet<&String> = assets.iter().map(|f| &f.hash).collect();
     let all = serde_json::to_vec(&json!({ "hashes": all })).map_err(io::Error::from)?;
     let mut missing: HashSet<String> =
         serde_json::from_value(uploads.post("check-missing", &all).await?)
             .map_err(|_| problem("Cloudflare did not say which files it needs."))?;
     // Taking hashes out as they are found sends identical files only once.
-    let new: Vec<(&SiteFile, &String)> = assets
-        .iter()
-        .copied()
-        .filter(|(_, hash)| missing.remove(*hash))
-        .collect();
+    let new = assets.iter().copied();
+    let new: Vec<&SiteFile> = new.filter(|f| missing.remove(&f.hash)).collect();
+    site.hold(new.iter().chain(&config).copied()).await?;
     progress.expect(new.len());
     // Two at a time: every batch is held in memory while it is sent.
     let batches = batches(&new);
     let queue = Queue::new(&batches);
     lanes(2, || async {
         while let Some(batch) = queue.next() {
-            let files: Vec<(PathBuf, String, String)> = batch
-                .iter()
-                .map(|(f, hash)| (f.path.clone(), f.rel.clone(), (*hash).clone()))
-                .collect();
+            let files: Vec<SiteFile> = batch.iter().map(|f| (*f).clone()).collect();
             let body = tokio::task::spawn_blocking(move || upload_body(&files))
                 .await
                 .map_err(io::Error::other)??;
@@ -197,10 +193,10 @@ pub(super) async fn deploy<R: Resolve, D: Dial>(
 
     let manifest: Map<String, Value> = assets
         .iter()
-        .map(|(f, hash)| (format!("/{}", f.rel), json!(hash)))
+        .map(|f| (format!("/{}", f.rel), json!(f.hash)))
         .collect();
     let mut parts = vec![("manifest", Value::Object(manifest).to_string())];
-    for file in site.files.iter().filter(|f| is_config(&f.rel)) {
+    for file in config {
         let bytes = client.read(file).await?.bytes;
         let text = String::from_utf8_lossy(&bytes);
         parts.push(match file.rel.as_str() {
@@ -248,17 +244,17 @@ fn file_limit(jwt: &str) -> usize {
         .unwrap_or(MAX_FILES)
 }
 
-fn batches<'a>(files: &[(&'a SiteFile, &'a String)]) -> Vec<Vec<(&'a SiteFile, &'a String)>> {
+fn batches<'a>(files: &[&'a SiteFile]) -> Vec<Vec<&'a SiteFile>> {
     let mut out: Vec<Vec<_>> = Vec::new();
     let mut bytes = 0;
-    for &(file, hash) in files {
+    for &file in files {
         match out.last_mut() {
             Some(batch) if batch.len() < BATCH_FILES && bytes + file.len <= BATCH_BYTES => {
-                batch.push((file, hash));
+                batch.push(file);
                 bytes += file.len;
             }
             _ => {
-                out.push(vec![(file, hash)]);
+                out.push(vec![file]);
                 bytes = file.len;
             }
         }
@@ -267,17 +263,21 @@ fn batches<'a>(files: &[(&'a SiteFile, &'a String)]) -> Vec<Vec<(&'a SiteFile, &
 }
 
 /// Written by hand: a JSON value of the whole batch would hold it twice.
-fn upload_body(files: &[(PathBuf, String, String)]) -> io::Result<Vec<u8>> {
+fn upload_body(files: &[SiteFile]) -> Result<Vec<u8>, DeployError> {
     let mut body = String::from("[");
-    for (i, (path, rel, hash)) in files.iter().enumerate() {
+    for (i, file) in files.iter().enumerate() {
         if i > 0 {
             body.push(',');
         }
-        let kind = content_type(rel);
+        let (kind, hash) = (content_type(&file.rel), &file.hash);
+        let bytes = std::fs::read(&file.path)?;
+        if !file.is(&mut bytes.as_slice())? {
+            return Err(DeployError::Moved);
+        }
         body.push_str(&format!(
             r#"{{"key":"{hash}","metadata":{{"contentType":"{kind}"}},"base64":true,"value":""#
         ));
-        STANDARD.encode_string(std::fs::read(path)?, &mut body);
+        STANDARD.encode_string(bytes, &mut body);
         body.push_str("\"}");
     }
     body.push(']');

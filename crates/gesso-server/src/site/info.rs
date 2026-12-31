@@ -76,34 +76,29 @@ impl Export {
         self.counted.is_none() && self.is_script(rel)
     }
 
-    /// What a static host gets in place of the file at `rel`, or `None` when
-    /// it gets the same. Gesso itself is at `origin`.
-    pub(crate) fn replaces(
-        &self,
-        root: &Path,
-        rel: &str,
-        origin: &str,
-    ) -> std::io::Result<Option<Vec<u8>>> {
+    /// Whether a static host can get something else for the file at `rel`, see
+    /// [`Self::instead_of`].
+    pub(crate) fn concerns(&self, rel: &str) -> bool {
+        rel == super::HEADERS || rel.ends_with(".html") || self.is_script(rel)
+    }
+
+    /// What a static host gets in place of the file at `rel` with this `text`,
+    /// or `None` when it gets the same. Gesso itself is at `origin`.
+    pub(crate) fn instead_of(&self, rel: &str, text: &str, origin: &str) -> Option<Vec<u8>> {
         if rel == super::HEADERS {
             // The rules for downloads come after the ones that are replaced.
             let own = self.headers.lines().count();
-            let hosted = fs::read_to_string(root.join(rel))?;
             let mut headers = self.headers.replace(GESSO, origin);
-            for line in hosted.lines().skip(own) {
+            for line in text.lines().skip(own) {
                 headers.push_str(line);
                 headers.push('\n');
             }
-            return Ok(Some(headers.into_bytes()));
+            return Some(headers.into_bytes());
         }
         if self.is_script(rel) {
-            let script = fs::read_to_string(root.join(rel))?;
-            return Ok(Some(crate::editor_assets::counts_at(&script, origin)));
+            return Some(crate::editor_assets::counts_at(text, origin));
         }
-        if !rel.ends_with(".html") {
-            return Ok(None);
-        }
-        let html = fs::read_to_string(root.join(rel))?;
-        let mut out = html.clone();
+        let mut out = text.to_owned();
         if self.counted.is_some() {
             // Browsers keep the script for good, and it knows the address.
             let known = blake3::hash(origin.as_bytes()).to_hex();
@@ -115,7 +110,7 @@ impl Export {
         if self.forms {
             out = out.replace(FORM, &FORM.replace("\"/", &format!("\"{origin}/")));
         }
-        Ok((out != html).then(|| out.into_bytes()))
+        (out != text).then(|| out.into_bytes())
     }
 }
 

@@ -71,9 +71,14 @@ not part of this file.
   the look at every file of the site follows after it. That holds for up to 64
   changed posts. Visitors still wait for that look after a restore, after a publish
   that was cut off, after a change of the menu or the design, when a post with old
-  addresses went offline, and on a site with locations. A file that somebody changed
-  in or added to the folder of the published site while Gesso was off is put right by
-  the look, so visitors can get it until then.
+  addresses went offline, and on a site with locations. The same goes for a site with
+  several languages when a post comes to a long list, such as that of its author. A
+  file that somebody changed in or added to the folder of the published site while
+  Gesso was off is put right by the look, so visitors can get it until then.
+- An automatic deploy to a bucket, Cloudflare or Netlify starts sooner on a large site,
+  and takes far less work on the server: it reads only files that changed since the
+  last one, and no longer copies the site first. **Deploy now** still reads all of
+  them. On Windows every deploy does.
 - Posts that end at the same moment go offline together, with one publish instead
   of one for each.
 - An upload to the library is answered as soon as the file is stored. On a large site
