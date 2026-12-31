@@ -19,7 +19,8 @@ import footprint
 from footprint import API, Client, Run, Watch, free_port
 
 STEPS = ('new post', 'correct it', 'correct another of the newest', 'change an old post',
-         'describe a picture', 'take it offline', 'the next new post', 'change the menu of every page', 'correct a post meanwhile')
+         'describe a picture', 'give it another address', 'take one with an old address offline', 'take it offline',
+         'the next new post', 'change the menu of every page', 'correct a post meanwhile')
 
 
 def contents(folder):
@@ -140,8 +141,20 @@ class Speed(Run):
         # The server publishes that by itself: the file is in use.
         self.step('describe a picture', lambda: owner.call('PATCH', f'{API}/media/{self.picture}', {'alt': f'Loaf number {turn}'}),
                   {self.pictured: says(f'alt="Loaf number {turn}"')})
+        # Its first address leads to the second one, and to nothing once it is offline. One of the newest: without
+        # an old post, all the pages of the list after it change.
+        before, slug = f"/blog/{second['slug']}/", f'another-one-{turn}'
+        owner.call('PATCH', f"{API}/items/{second['id']}", {'slug': slug, 'set': {}})
+        self.step('give it another address', publish(second['id']),
+                  {f'/blog/{slug}/': says(f'Corrected {turn}'), before: lambda status, _: status == 301})
+        nothing = lambda status, _: status == 404
+        self.step('take one with an old address offline', lambda: owner.call('POST', f"{API}/items/{second['id']}/unpublish"),
+                  {f'/blog/{slug}/': nothing, before: nothing})
+        publish(second['id'])()
+        second['slug'] = slug
+        self.settle()
         gone = {path: silent(f'Better bread {turn}') for path in lists}
-        gone[at] = lambda status, _: status == 404
+        gone[at] = nothing
         self.step('take it offline', lambda: owner.call('POST', f'{API}/items/{first}/unpublish'), gone)
         next_, at = write(f'Next loaf {turn}')
         self.step('the next new post', publish(next_), {path: says(f'Next loaf {turn}') for path in (at, *lists)})

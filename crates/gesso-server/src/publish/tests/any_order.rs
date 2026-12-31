@@ -26,7 +26,8 @@ impl Dice {
 }
 
 /// A blog, and a collection whose entries no page shows. They have pictures. One
-/// page has a film and a document on it, and pictures in every way.
+/// page has a film and a document on it, and pictures in every way. Posts get old
+/// addresses, go to the trash and come back.
 pub(super) struct Lab {
     pub blog: Blog,
     pub hidden: Collection,
@@ -37,7 +38,15 @@ pub(super) struct Lab {
     made: usize,
 }
 
-fn field(of: &str, key: &str, field_type: FieldType, options: Value) -> Field {
+/// `DICE=7 cargo test any_changes` tries another order.
+fn seed() -> u64 {
+    let given = std::env::var("DICE")
+        .ok()
+        .and_then(|seed| seed.parse().ok());
+    given.unwrap_or(0x2026_1230)
+}
+
+pub(super) fn field(of: &str, key: &str, field_type: FieldType, options: Value) -> Field {
     Field {
         id: new_id(),
         collection_id: of.into(),
@@ -155,7 +164,7 @@ impl Lab {
             hidden,
             files: files.try_into().unwrap(),
             tags,
-            dice: Dice(0x2026_1230),
+            dice: Dice(seed()),
             made: posts,
         }
     }
@@ -207,7 +216,8 @@ impl Lab {
     }
 
     async fn ids(&self, of: &Collection) -> Vec<String> {
-        let all = "SELECT id FROM items WHERE collection_id = ? ORDER BY id";
+        let all = "SELECT id FROM items WHERE collection_id = ? AND deleted_at IS NULL
+             ORDER BY id";
         let all = sqlx::query_scalar(all).bind(&of.id);
         all.fetch_all(&self.blog.env.pool).await.unwrap()
     }
@@ -215,6 +225,47 @@ impl Lab {
     async fn any(&mut self, of: &Collection) -> String {
         let all = self.ids(of).await;
         all[self.dice.roll(all.len())].clone()
+    }
+
+    /// `source` leads to this item from now on.
+    pub(super) async fn lead(&self, source: &str, to: &str) {
+        let env = &self.blog.env;
+        let to = Target::item(to);
+        let done = gesso_db::redirects::add(&env.pool, &env.f.site_id, source, &to);
+        done.await.unwrap();
+    }
+
+    async fn slug(&self, id: &str) -> String {
+        let slug = sqlx::query_scalar("SELECT slug FROM items WHERE id = ?").bind(id);
+        slug.fetch_one(&self.blog.env.pool).await.unwrap()
+    }
+
+    /// Where the list of all posts is.
+    async fn index(&self) -> String {
+        let slug = sqlx::query_scalar("SELECT published_slug FROM pages WHERE id = ?");
+        let slug = slug.bind(&self.blog.index);
+        slug.fetch_one(&self.blog.env.pool).await.unwrap()
+    }
+
+    pub(super) async fn sources(&self) -> Vec<String> {
+        let all = sqlx::query_scalar("SELECT source FROM redirects ORDER BY source");
+        all.fetch_all(&self.blog.env.pool).await.unwrap()
+    }
+
+    /// Put an item in the trash, take it out, or remove it for good.
+    pub(super) async fn trash(&self, id: &str) {
+        let mut conn = self.blog.env.pool.acquire().await.unwrap();
+        gesso_db::items::trash_in(&mut conn, id).await.unwrap();
+    }
+
+    pub(super) async fn restore(&self, id: &str) {
+        let mut conn = self.blog.env.pool.acquire().await.unwrap();
+        gesso_db::items::restore_in(&mut conn, id).await.unwrap();
+    }
+
+    pub(super) async fn purge(&self, id: &str) {
+        let mut conn = self.blog.env.pool.acquire().await.unwrap();
+        gesso_db::items::purge_in(&mut conn, id).await.unwrap();
     }
 
     fn picture(&mut self) -> Value {
@@ -240,7 +291,7 @@ impl Lab {
         }
         let day = 1_700_000_000_000 + 86_400_000 * self.dice.roll(POSTS + 9) as i64;
         let dated = "UPDATE items SET first_published_at = ? WHERE id = ?";
-        match self.dice.roll(25) {
+        match self.dice.roll(39) {
             0 | 1 => {
                 let id = self.blog.post(n).await;
                 let dated = sqlx::query(dated).bind(day).bind(&id);
@@ -260,8 +311,13 @@ impl Lab {
             5 | 6 => {
                 let to = self.dice.roll(POSTS);
                 let picture = ["a", "b", "c", "d"][self.dice.roll(4)].repeat(64);
-                let text = match self.dice.roll(3) {
+                let old = self.sources().await;
+                let text = match self.dice.roll(4) {
                     0 => format!("<p>Text {n}</p>"),
+                    3 if !old.is_empty() => {
+                        let one = &old[self.dice.roll(old.len())];
+                        format!("<p><a href=\"/{one}\">Before</a> {n}</p>")
+                    }
                     1 => format!("<p><a href=\"/blog/post-{to}\">There</a> {n}</p>"),
                     _ => format!("<p>{n}</p><img src=\"/media/{picture}.jpg\" alt=\"x\">"),
                 };
@@ -299,10 +355,98 @@ impl Lab {
                 let _ = published::publish_item(&pool, &post).await;
                 format!("{post} is online as it is")
             }
-            15 => {
+            15 | 24 => {
                 let slug = |item: &mut Item| item.slug = format!("post-{n}");
                 self.blog.edit(&post, slug, true).await;
                 format!("another address of {post}")
+            }
+            // One that somebody else had, or this one before.
+            25 | 26 => {
+                let old = self.sources().await;
+                let taken = "SELECT 'blog/' || slug FROM items UNION
+                     SELECT 'blog/' || published_slug FROM items WHERE published_at IS NOT NULL";
+                let taken: Vec<String> = sqlx::query_scalar(taken).fetch_all(&pool).await.unwrap();
+                let free = old.iter().filter(|one| !taken.contains(one));
+                let free = free.filter_map(|one| one.strip_prefix("blog/"));
+                let free: Vec<&str> = free.filter(|one| !one.contains(['/', '?'])).collect();
+                let Some(to) = (!free.is_empty()).then(|| free[self.dice.roll(free.len())]) else {
+                    return "nothing".into();
+                };
+                let slug = |item: &mut Item| item.slug = to.to_owned();
+                self.blog.edit(&post, slug, true).await;
+                format!("{post} takes the old address {to}")
+            }
+            27 | 28 => {
+                let to = self.dice.roll(POSTS);
+                let source = match self.dice.roll(9) {
+                    0 => format!("?p={n}"),
+                    1 => format!("Old/Post-{n}"),
+                    2 => format!("blog/post-{to}"),
+                    3 => format!("blog/post-{to}/more"),
+                    4 => format!("blog/post-{to}/index.html"),
+                    5 => format!("2024/{n}.html"),
+                    // Where the list of all posts goes on when it gets longer.
+                    6 => format!("{}/page/{}", self.index().await, 2 + self.dice.roll(6)),
+                    _ => format!("before/post-{n}"),
+                };
+                self.lead(&source, &post).await;
+                format!("{source} leads to {post}")
+            }
+            29 => {
+                let old = self.sources().await;
+                let Some(one) = (!old.is_empty()).then(|| &old[self.dice.roll(old.len())]) else {
+                    return "nothing".into();
+                };
+                let gone = sqlx::query("DELETE FROM redirects WHERE source = ?").bind(one);
+                gone.execute(&pool).await.unwrap();
+                format!("{one} is no old address any more")
+            }
+            30 | 31 => {
+                self.trash(&post).await;
+                format!("{post} goes to the trash")
+            }
+            32..35 => {
+                let there = "SELECT id FROM items WHERE deleted_at IS NOT NULL ORDER BY id";
+                let there: Vec<String> = sqlx::query_scalar(there).fetch_all(&pool).await.unwrap();
+                let Some(one) = (!there.is_empty()).then(|| &there[self.dice.roll(there.len())])
+                else {
+                    return "nothing".into();
+                };
+                // Nobody can save a post that points at one that is gone for good.
+                let named = "SELECT EXISTS (SELECT 1 FROM items WHERE instr(data_json, ?) > 0)";
+                let named = sqlx::query_scalar::<_, bool>(named).bind(one);
+                let named = named.fetch_one(&pool).await.unwrap();
+                if self.dice.roll(4) == 0 && !named {
+                    self.purge(one).await;
+                    return format!("{one} is gone for good");
+                }
+                self.restore(one).await;
+                // Somebody else can have its address by now.
+                let _ = published::publish_item(&pool, one).await;
+                format!("{one} is back from the trash")
+            }
+            // All of it before the next publish.
+            35 | 36 => {
+                let other = self.any(&posts).await;
+                let (first, second) = (self.slug(&post).await, self.slug(&other).await);
+                let free = format!("between-{n}");
+                let mut steps = vec![(&post, &free), (&post, &second)];
+                if other != post {
+                    steps.insert(1, (&other, &first));
+                }
+                for (id, to) in steps {
+                    let slug = |item: &mut Item| item.slug = to.clone();
+                    self.blog.edit(id, slug, true).await;
+                }
+                format!("{post} and {other} exchange their addresses")
+            }
+            37 => {
+                let first = self.slug(&post).await;
+                for to in [format!("away-{n}"), first] {
+                    let slug = |item: &mut Item| item.slug = to;
+                    self.blog.edit(&post, slug, true).await;
+                }
+                format!("{post} moves away and back")
             }
             16 => {
                 let which = [people, tags][self.dice.roll(2)].clone();
@@ -390,6 +534,7 @@ async fn remembered(root: &Path) -> BTreeMap<String, String> {
              LEFT JOIN families f ON f.id = q.family",
         "SELECT 'brings ' || item || ' ' || media, '' FROM brings",
         "SELECT 'uses ' || path || ' ' || media, '' FROM uses",
+        "SELECT 'links ' || path || ' ' || link, '' FROM links",
         "SELECT 'moved ' || source, leads FROM moved",
         "SELECT 'other ' || rel, hash FROM others",
         "SELECT 'packed ' || rel, '' FROM packed",
@@ -409,7 +554,7 @@ async fn any_changes_in_any_order_are_a_full_build() {
     let mut lab = Lab::new(POSTS).await;
     let mut before = Vec::new();
     let (mut small, mut idle) = (0, 0);
-    for nr in 0..60 {
+    for nr in 0..80 {
         let mut what = lab.step().await;
         if lab.dice.roll(4) == 0 {
             what = format!("{what}, and {}", lab.step().await);
@@ -427,8 +572,7 @@ async fn any_changes_in_any_order_are_a_full_build() {
         small += usize::from(report.files.is_empty());
         idle += usize::from(started && !report.changed);
     }
-    assert!(
-        small > 15 && idle > 0,
-        "{small} small, {idle} without a change"
-    );
+    // Another order can have none without a change.
+    let any = idle > 0 || std::env::var_os("DICE").is_some();
+    assert!(small > 30 && any, "{small} small, {idle} without a change");
 }

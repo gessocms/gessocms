@@ -898,7 +898,7 @@ fn drop_pages(cache: &mut Cache, live: &HashSet<String>) -> Vec<String> {
     gone
 }
 
-fn hash_pairs<'a>(pairs: impl Iterator<Item = (String, &'a String)>) -> String {
+pub(super) fn hash_pairs<'a>(pairs: impl Iterator<Item = (String, &'a String)>) -> String {
     let mut own = blake3::Hasher::new();
     for (one, other) in pairs {
         for text in [&one, other] {
