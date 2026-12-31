@@ -15,6 +15,8 @@ not part of this file.
 - Faster for a head office with hundreds of websites: the question before a
   change is taken back, and the table of services. Opening a message is faster
   with tens of thousands of them.
+- Lists of posts from the content API that are asked for the first time, several
+  at once, come up to twice as fast on Linux.
 - The content API answers 5 times as many questions for single posts on a site
   with 10,000 of them, as it keeps up to 64 MiB of answers and not 8. That memory
   is only taken while somebody asks for many different ones, and `--public-cache-mib`
