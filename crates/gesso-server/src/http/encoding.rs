@@ -210,12 +210,17 @@ fn gzip(bytes: &[u8], quality: u32, out: &mut Vec<u8>) -> std::io::Result<()> {
         _ => 0,
     };
     out.extend([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, tried, 255]);
+    // First all of it and then the end, as the library does. With both in one go
+    // some qualities give other bytes.
+    let mut flush = flate2::FlushCompress::None;
     loop {
         let done = usize::try_from(deflate.total_in()).unwrap_or(usize::MAX);
         let rest = bytes.get(done..).unwrap_or_default();
+        if rest.is_empty() {
+            flush = flate2::FlushCompress::Finish;
+        }
         out.reserve((rest.len() / 3).max(1024));
-        let status = deflate.compress_vec(rest, out, flate2::FlushCompress::Finish)?;
-        if status == flate2::Status::StreamEnd {
+        if deflate.compress_vec(rest, out, flush)? == flate2::Status::StreamEnd {
             break;
         }
     }
