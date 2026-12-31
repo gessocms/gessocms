@@ -427,6 +427,30 @@ async fn a_translation_that_comes_changes_and_goes_is_a_small_publish() {
     assert!(!lab.blog.has("pt-br/blog/another/index.html"));
 }
 
+/// The page of an author has more lists of posts than are asked again.
+#[tokio::test]
+async fn a_word_in_a_post_of_somebody_with_many_is_a_small_publish_in_each_language() {
+    let mut lab = Lab::with(420, false, true).await;
+    let ann = lab.blog.id(&lab.blog.people, "ann").await;
+    let bob = lab.blog.id(&lab.blog.people, "bob").await;
+    let old = lab.blog.id(&lab.blog.posts, "post-8").await;
+    let other = lab.blog.id(&lab.blog.posts, "post-9").await;
+    let there = "people/ann/page/17/index.html";
+    assert!(lab.blog.has(there), "too few posts for this test");
+    for (id, what) in [(&old, "a word"), (&other, "a word of the other")] {
+        assert!(is_small(&mut lab, id, what).await, "{what}");
+    }
+    // Each has the other's place, so that no list has more or fewer than before.
+    lab.set(&old, "author", json!(bob)).await;
+    lab.set(&other, "author", json!(ann)).await;
+    lab.check("two with another author").await;
+    assert!(is_small(&mut lab, &old, "a word after that").await);
+    date(&lab.blog, &old, 900).await;
+    lab.set(&old, "body", json!("<p>Newer</p>")).await;
+    lab.check("another date").await;
+    assert!(is_small(&mut lab, &old, "a word at the new place").await);
+}
+
 #[tokio::test]
 async fn a_post_that_names_one_that_is_offline_is_a_small_publish() {
     let mut lab = Lab::new(6).await;

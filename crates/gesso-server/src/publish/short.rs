@@ -465,7 +465,7 @@ impl Short {
             paths.extend(found.await?);
         }
         paths.extend(std::mem::take(&mut self.described));
-        let Some((after, asked)) = self.asked(site, &homes, &places).await? else {
+        let Some((after, asked)) = self.asked(site, &homes, &places, &tied.items).await? else {
             return no("many lists can be different");
         };
         site = after;
@@ -804,6 +804,7 @@ impl Short {
         mut site: Box<Site>,
         changed: &HashMap<String, BTreeSet<String>>,
         places: &HashMap<String, Vec<Date>>,
+        tied: &BTreeSet<String>,
     ) -> Result<Option<(Box<Site>, Vec<i64>)>, PublishError> {
         if changed.is_empty() {
             return Ok(Some((site, Vec::new())));
@@ -828,6 +829,8 @@ impl Short {
         };
         let mut all: Vec<Question> = Vec::new();
         let mut led: Vec<Led> = Vec::new();
+        // First pages of lists that have the same items as before.
+        let mut same_lists: HashSet<i64> = HashSet::new();
         for (family, folder, read) in self.store.families().await? {
             let Some(shape) = (site.schema.iter()).find(|s| s.collection.slug == read.collection)
             else {
@@ -882,7 +885,22 @@ impl Short {
                 // Only the items that it points at, and those that it did.
                 Kind::Pointing { key, dates } if !around => {
                     let mut to: BTreeMap<String, Vec<Date>> = BTreeMap::new();
+                    let mut stays: BTreeSet<String> = BTreeSet::new();
                     for (id, was) in &self.changed {
+                        if dates && has_pages && tongue.is_some() && !tied.contains(id) {
+                            if changed
+                                .get(id)
+                                .is_some_and(|own| !own.is_empty() && !own.contains(&folder))
+                            {
+                                continue;
+                            }
+                            if let Some(lists) =
+                                stays_in(&mut self.store, &site, (family, &key), (id, was)).await?
+                            {
+                                stays.extend(lists);
+                                continue;
+                            }
+                        }
                         let same = self.with_mates([id]);
                         let mut all = self.store.currents_showing(family, &same).await?;
                         let is_listed =
@@ -919,7 +937,12 @@ impl Short {
                         if known.len() > MOST_AROUND {
                             return Ok(None);
                         }
-                        known
+                        let stays = stays.iter().filter(|id| !to.contains(*id));
+                        let first: Vec<i64> =
+                            stays.map(|id| Asked::id(family, 1, Some(id))).collect();
+                        let first = self.store.questions_by_id(&first).await?;
+                        same_lists.extend(first.iter().map(|known| known.id));
+                        known.into_iter().chain(first).collect()
                     } else if !dates {
                         let to: BTreeSet<String> = to.into_keys().collect();
                         self.store.questions(family, Some(&to)).await?
@@ -945,6 +968,9 @@ impl Short {
         }
         let mut others;
         (site, others) = self.different(site, all).await?;
+        if others.iter().any(|id| same_lists.contains(id)) {
+            return Ok(None);
+        }
 
         // Of a long list first only the pages where the changed items are or
         // would be. Only when one of them came or went, the others can differ.
@@ -1820,6 +1846,34 @@ impl Led {
         }
         Ok(out)
     }
+}
+
+/// The items whose list of what points at them has this changed one, on a site with
+/// several languages. `None` when it came to one of them, left one, or has another
+/// date, and so another place there.
+async fn stays_in(
+    store: &mut Store,
+    site: &Site,
+    (family, key): (i64, &str),
+    (id, was): (&String, &[Option<i64>]),
+) -> Result<Option<Vec<String>>, PublishError> {
+    let Some(now) = site.find(id) else {
+        return Ok(None);
+    };
+    let date = Some(now.item.published_ms);
+    if was.is_empty() || was.iter().any(|was| *was != date) {
+        return Ok(None);
+    }
+    let main = |id| site.voices.main_id(id);
+    let to: BTreeSet<&str> = match now.item.data.get(key) {
+        Some(FieldValue::Ref(id)) => BTreeSet::from([main(id)]),
+        Some(FieldValue::Refs(ids)) => ids.iter().map(|id| main(id)).collect(),
+        _ => BTreeSet::new(),
+    };
+    let own = BTreeSet::from([id.clone()]);
+    let lists = store.currents_showing(family, &own).await?;
+    let before: BTreeSet<&str> = lists.iter().map(|id| main(id)).collect();
+    Ok((before == to).then_some(lists))
 }
 
 fn kind(shape: &Shape, read: &ListRead) -> Kind {
