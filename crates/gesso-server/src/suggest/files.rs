@@ -688,29 +688,34 @@ pub(crate) async fn clear(state: &AppState) -> Result<(), DbError> {
     let mut conn = state.pool.acquire().await?;
     let left = store::leftovers(&mut conn, MOST).await?;
     drop(conn);
-    for id in left {
+    if left.is_empty() {
+        return Ok(());
+    }
+    let ids: Vec<&str> = left.iter().map(String::as_str).collect();
+    let look = usage::last_look(&state.pool, &ids).await?;
+    for id in &left {
         // Not with the lock of a file in hand.
         state.switch.writable().await;
         // Somebody works with the same file right now. The next round comes.
         let locks = &state.media.locks;
-        let Ok(_lock) = locks.lock_timeout(&id, media::HASH_LOCK_WAIT).await else {
+        let Ok(_lock) = locks.lock_timeout(id, media::HASH_LOCK_WAIT).await else {
             continue;
         };
         let mut tx = switch::turn(state).await?;
-        let Some(row) = gesso_db::media::get_in(&mut tx, &id).await? else {
+        let Some(row) = gesso_db::media::get_in(&mut tx, id).await? else {
             continue;
         };
-        let used = usage::find(&mut tx, usage::Target::Media(&id)).await?;
+        let used = look.find(&mut tx, id).await?;
         let used = !used.is_empty() || used.versions > 0;
-        if used || store::is_suggested_in(&mut tx, &id).await? {
-            store::settled_in(&mut tx, &id).await?;
+        if used || store::is_suggested_in(&mut tx, id).await? {
+            store::settled_in(&mut tx, id).await?;
             tx.commit().await?;
             continue;
         }
         let detail = Some(say::NOT_KEPT);
-        audit::record(&mut *tx, "media.delete", None, Some(&id), None, detail).await?;
-        gesso_db::media::delete_in(&mut tx, &id).await?;
-        media::going(state, &id).await;
+        audit::record(&mut *tx, "media.delete", None, Some(id), None, detail).await?;
+        gesso_db::media::delete_in(&mut tx, id).await?;
+        media::going(state, id).await;
         tx.commit().await?;
         media::remove_files(state, &row).await;
     }

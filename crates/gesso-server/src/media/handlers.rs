@@ -17,7 +17,7 @@ use axum::{Extension, Json, Router};
 use gesso_core::roles::Permission;
 use gesso_db::media::{Caption, Cursor, Filter, Media as Row};
 use gesso_db::sessions::SessionUser;
-use gesso_db::usage::{self, Target};
+use gesso_db::usage::{self, Usage};
 use gesso_db::{approvals, own_roles};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -156,12 +156,12 @@ pub(super) async fn check_theirs_in(
     conn: &mut sqlx::SqliteConnection,
     user: &SessionUser,
     file: &Row,
+    used: &Usage,
 ) -> Result<(), ApiError> {
     let reach = user.reach();
     if !reach.is_limited() {
         return Ok(());
     }
-    let used = usage::find(conn, Target::Media(&file.id)).await?;
     let ids: Vec<String> = used.places.iter().map(|place| place.id.clone()).collect();
     let own = own_roles::within_in(conn, &reach, &ids).await?;
     let theirs = file.uploaded_by.as_deref() == Some(user.user_id.as_str());
@@ -188,12 +188,12 @@ async fn describe(
     let before = gesso_db::media::get_in(&mut tx, &id)
         .await?
         .ok_or_else(ApiError::not_found)?;
-    check_theirs_in(&mut tx, &user.0, &before).await?;
+    let used = usage::shown(&mut tx, &id).await?;
+    check_theirs_in(&mut tx, &user.0, &before, &used).await?;
     let after = body.onto(&mut tx, &before).await?;
     if before == after {
         return Ok(Json(Item::from(&before)));
     }
-    let used = usage::find(&mut tx, Target::Media(&id)).await?;
     let sites = used.live_sites();
     for site in &sites {
         bypass
@@ -262,7 +262,8 @@ impl AtOnce for Description {
     async fn check(&self, conn: &mut SqliteConnection, on: On<'_>, user: &AuthUser) -> Res<()> {
         let file = gesso_db::media::get_in(conn, on.target).await?;
         let file = file.ok_or_else(ApiError::not_found)?;
-        Ok(check_theirs_in(conn, &user.0, &file).await?)
+        let used = usage::shown(conn, &file.id).await?;
+        Ok(check_theirs_in(conn, &user.0, &file, &used).await?)
     }
 
     async fn face(&self, conn: &mut SqliteConnection, on: On<'_>) -> Res<Option<Face>> {
@@ -594,7 +595,7 @@ async fn usage(
         .acquire()
         .await
         .map_err(gesso_db::DbError::from)?;
-    let mut found = usage::find(&mut conn, Target::Media(&id)).await?;
+    let mut found = usage::shown(&mut conn, &id).await?;
     let ids: Vec<String> = found.places.iter().map(|place| place.id.clone()).collect();
     let own = own_roles::within_in(&mut conn, &reach, &ids).await?;
     found.places.retain(|place| own.contains(&place.id));
@@ -704,12 +705,18 @@ async fn remove(
             .lock_timeout(&id, super::HASH_LOCK_WAIT)
             .await
             .map_err(|_| ApiError::busy())?;
+        // Not for a second click on a file that is gone.
+        if gesso_db::media::get(&state.pool, &id).await?.is_none() {
+            return Err(ApiError::not_found());
+        }
+        // Every document is read, so others can save meanwhile.
+        let look = usage::last_look(&state.pool, &[&id]).await?;
         let mut tx = person.begin(&state.pool).await?;
         let row = gesso_db::media::get_in(&mut tx, &id)
             .await?
             .ok_or(ApiError::not_found())?;
-        check_theirs_in(&mut tx, &person.0, &row).await?;
-        let used = usage::find(&mut tx, Target::Media(&id)).await?;
+        let used = look.find(&mut tx, &id).await?;
+        check_theirs_in(&mut tx, &person.0, &row, &used).await?;
         if !used.is_empty() && !force {
             let mut message = format!("This file is still used in {}.", used.summary());
             if !used.live_sites().is_empty() {

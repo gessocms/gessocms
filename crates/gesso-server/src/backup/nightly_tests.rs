@@ -2,6 +2,7 @@ use super::super::tests::cfg_for;
 use super::super::{restore::restore, verify_archive};
 use super::*;
 use crate::testkit::{App, Person};
+use argon2::password_hash::{PasswordHasher, SaltString};
 use serde_json::{json, Value};
 
 fn utc(text: &str) -> i64 {
@@ -344,9 +345,9 @@ async fn only_an_owner_switches_them_off_and_deletes_them() {
     assert!(editor.get(&home).await.json().get("backup").is_none());
 
     make(&app.state.config).await.unwrap();
-    let proof = json!({ "password": "not this one" });
+    let proof = json!({ "currentPassword": "not this one" });
     let refused = owner.post("/backups/nightly/delete", proof).await;
-    assert!(refused.status.is_client_error());
+    refused.expect(401);
     assert_eq!(nightly(&app).len(), 1);
 }
 
@@ -691,4 +692,44 @@ async fn nobody_removes_a_backup_that_is_being_unpacked() {
     drop(removes);
     look().await.expect(200);
     assert_eq!(app.state.backup_slots.available_permits(), 1);
+}
+
+/// The pool has one connection. Whoever holds it and asks for another waits for good.
+#[tokio::test]
+async fn they_are_switched_and_deleted_with_one_connection() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = format!("sqlite://{}", dir.path().join("gesso.db").display());
+    let app = App::with(|config| config.database_url = Some(file)).await;
+    assert_eq!(app.pool.options().get_max_connections(), 1);
+    let owner = app.person("olive", "owner").await;
+    app.state.config.ensure_data_dirs().unwrap();
+    let word = gesso_core::content::new_id();
+    let hash = argon2::Argon2::default()
+        .hash_password(
+            word.as_bytes(),
+            &SaltString::from_b64("c29tZSBzYWx0").unwrap(),
+        )
+        .unwrap()
+        .to_string();
+    sqlx::query(
+        "INSERT INTO passwords (user_id, password_hash, recovery_hash) VALUES (?, ?, zeroblob(32))",
+    )
+    .bind(&owner.id)
+    .bind(hash)
+    .execute(&app.pool)
+    .await
+    .unwrap();
+    let work = async {
+        // The second time there is nothing to do.
+        for on in [false, false, true, true] {
+            let said = owner.put("/backups/nightly", json!({ "on": on })).await;
+            assert_eq!(said.expect(200).json()["on"], on);
+        }
+        let proof = json!({ "currentPassword": word });
+        let done = owner.post("/backups/nightly/delete", proof).await;
+        done.expect(200);
+        assert_eq!(known(&app.pool).await.unwrap().bytes, 0);
+    };
+    let work = tokio::time::timeout(std::time::Duration::from_secs(20), work).await;
+    work.expect("it waits for another connection");
 }

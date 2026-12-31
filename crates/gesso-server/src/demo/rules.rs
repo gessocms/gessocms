@@ -1012,6 +1012,7 @@ pub(super) mod tests {
             "import/jobs/mod.rs",
             "deploy/mod.rs",
             "host/chores.rs",
+            "media/uses.rs",
             "backup/nightly.rs",
             "addons/hooks.rs",
             "brand/worker.rs",

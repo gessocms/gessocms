@@ -46,6 +46,7 @@ pub(crate) mod space;
 pub(crate) mod store;
 mod svg;
 pub(crate) mod upload;
+pub(crate) mod uses;
 pub(crate) mod webp;
 
 #[cfg(test)]

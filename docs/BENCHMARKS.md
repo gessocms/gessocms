@@ -117,9 +117,14 @@ Budgets are p99 ceilings for GitHub-hosted runners, not promises to visitors.
 They are several times the numbers below so a noisy shared runner still fails
 on a real regression.
 
-An HTTP number over its budget is measured once more, because a single write that
-the drive of a shared runner holds up is enough for it: with 40 samples the p99 is
-nearly the slowest one. The first result is printed, and the second one counts.
+On GitHub the data of these suites is in memory (`GESSO_BENCH_DATA=/dev/shm/…`), so
+they judge Gesso and not the drive of a shared runner. On the drive, runs of the same
+code had a p99 for `http_publish` between 11 and 270 ms, with a median of 8 to 9 ms.
+In memory it was 5.9 ms with a p99 of 6.4 ms (two runs of 200, 30 December 2026). The runner prints what its drive alone takes. How long until
+a post is online is measured on the drive, by `scripts/publish-speed.py`.
+
+An HTTP number over its budget is measured once more, because with 40 samples the p99
+is nearly the slowest one. The first result is printed, and the second one counts.
 
 | name | p99 budget |
 | --- | ---: |

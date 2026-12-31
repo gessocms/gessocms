@@ -30,7 +30,7 @@ use axum::{Extension, Json, Router};
 use gesso_core::zone::Zone;
 use gesso_db::{audit, meta, now_ms, DbError};
 use serde::{Deserialize, Serialize};
-use sqlx::SqlitePool;
+use sqlx::{SqliteExecutor, SqlitePool};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -74,6 +74,7 @@ const QUIET: &[&str] = &[
     "browsers",
     "challenges",
     "editorial_notifications",
+    "file_unread",
     "mail_outbox",
     "meta",
     "password_resets",
@@ -112,8 +113,8 @@ struct Known {
     without_pictures: bool,
 }
 
-async fn known(pool: &SqlitePool) -> Result<Known, DbError> {
-    let text = meta::get(pool, KEY).await?;
+async fn known(db: impl SqliteExecutor<'_>) -> Result<Known, DbError> {
+    let text = meta::get(db, KEY).await?;
     Ok(text
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_default())
@@ -684,7 +685,7 @@ async fn switch(
         meta::set(&mut *tx, OFF, (!wanted.on).then_some("1")).await?;
         // What went wrong before is over, and whoever wants them again need not
         // wait another night.
-        let mut known = known(&state.pool).await?;
+        let mut known = known(&mut *tx).await?;
         (known.problem, known.tried) = (None, None);
         let text = serde_json::to_string(&known).map_err(DbError::from)?;
         meta::set(&mut *tx, KEY, Some(&text)).await?;
@@ -700,6 +701,9 @@ async fn switch(
         )
         .await?;
         tx.commit().await.map_err(DbError::from)?;
+    } else {
+        // What comes next takes a connection of its own.
+        drop(tx);
     }
     Ok(Json(told(&state).await?))
 }
@@ -723,7 +727,7 @@ async fn delete(
             .map_err(|_| super::routes::busy())?;
         // Still an owner, after all that.
         let mut tx = user.begin(&state.pool).await?;
-        let mut known = known(&state.pool).await?;
+        let mut known = known(&mut *tx).await?;
         known.bytes = 0;
         known.without_pictures = false;
         // Nothing here holds the site any more.
