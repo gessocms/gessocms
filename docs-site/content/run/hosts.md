@@ -54,6 +54,8 @@ Owners set up hosts under **Settings → Site → Deploy**. Tokens are encrypted
 
 A deploy sends only files the host does not have yet, several at a time, and shows how many are left. Busy hosts and broken connections are retried. When something fails, the card says what to check. A deploy that was interrupted by a restart is reported as failed, and the next one carries on from the files that did arrive.
 
+An automatic deploy reads only files that may have changed since the last one, and those that the last one sent. **Deploy now** compares the content of every file with what the host has, and so does an automatic deploy after a restart of Gesso and once a day. On a Windows server, and on a disk that does not keep when a file last changed, such as exFAT, every deploy does.
+
 ## Cloudflare Workers
 
 The Worker serves the site from Cloudflare's network as static files, and sends large files from R2. Gesso writes the Worker; there is nothing to build.

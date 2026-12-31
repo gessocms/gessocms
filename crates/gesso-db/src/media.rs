@@ -274,7 +274,7 @@ pub async fn search(
     let (at, id) = after.map_or((i64::MAX, ""), |c| (c.created_at, c.id.as_str()));
     let mut conn = pool.acquire().await?;
     let used = if filter.unused {
-        serde_json::to_string(&crate::usage::media_in_use(&mut conn).await?)?
+        serde_json::to_string(&crate::usage::all_shown(&mut conn).await?)?
     } else {
         "[]".into()
     };

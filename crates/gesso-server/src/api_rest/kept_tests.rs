@@ -308,7 +308,7 @@ async fn whatever_an_answer_goes_by_makes_another_stamp() {
         };
         let rows = format!("SELECT {key} FROM \"{table}\"");
         let mut steps: Vec<(String, Vec<String>)> = Vec::new();
-        for (column, _) in &columns {
+        for (column, pk) in &columns {
             let mut all = Vec::new();
             for value in [
                 "iif(typeof({}) IN ('integer', 'real'), {} + 1000003, ifnull({}, 7) || 'x')",
@@ -317,6 +317,10 @@ async fn whatever_an_answer_goes_by_makes_another_stamp() {
                 "''",
                 "0",
             ] {
+                // SQLite allows a row without its id, the server makes none.
+                if value == "NULL" && *pk > 0 {
+                    continue;
+                }
                 let quoted = format!("\"{column}\"");
                 // In the second one the braces are the value.
                 let value = match value {

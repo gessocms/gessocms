@@ -64,6 +64,9 @@ not part of this file.
   its visits takes many more of them at once, and saving waits less beside them.
 - While thousands of webhook deliveries wait, such as for a receiver that is down
   or a webhook that is paused, sending the next one costs the server far less work.
+- Writing in a long article uses less of the connection: the answer to each save no
+  longer repeats the text. For one word in an article of 50 KB the server used to
+  send 50 KB back, and 100 KB once the article was published.
 - After a crash, or when posts were due while Gesso was off, a large site answers
   visitors sooner. What changed is online before the first answer as before, but
   the look at every file of the site follows after it. That holds for up to 64
@@ -73,6 +76,10 @@ not part of this file.
   locations. A file that somebody changed in or added to the folder of the published
   site while Gesso was off is put right by the look, so visitors can get it until
   then.
+- An automatic deploy to a bucket, Cloudflare or Netlify starts sooner on a large site,
+  and takes far less work on the server: it reads only files that changed since the
+  last one, and no longer copies the site first. **Deploy now** still reads all of
+  them. On Windows every deploy does.
 - Posts that end at the same moment go offline together, with one publish instead
   of one for each.
 - An upload to the library is answered as soon as the file is stored. On a large site
@@ -97,9 +104,10 @@ not part of this file.
 - The public API keeps its ready answers while somebody writes or visitors are counted.
   Before, every saved draft and every stored page view made it work out all of them
   again. After something public changed, it still does.
-- Writing in a long article uses less of the connection: the answer to each save no
-  longer repeats the text. For one word in an article of 50 KB the server used to
-  send 50 KB back, and 100 KB once the article was published.
+- In the library, **Used in** and **Unused only** answer at once on a site with many
+  posts, and deleting a file no longer keeps others from saving while Gesso looks for
+  places that still use it. After the update Gesso reads all texts of the site once, in
+  the background. Until that is done, these answers take as long as before.
 
 ### Fixed
 

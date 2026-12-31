@@ -332,7 +332,7 @@ async fn keep_alt_in(
         change_sets::decided_in(conn, &alt.id, ChangeStatus::Undone).await?;
         return Ok(false);
     };
-    let used = usage::find(conn, usage::Target::Media(id)).await?;
+    let used = usage::shown(conn, id).await?;
     let sites = used.live_sites();
     for site in &sites {
         bypass.live(conn, user, site, id, "media.update").await?;
