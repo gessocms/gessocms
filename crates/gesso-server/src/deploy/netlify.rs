@@ -2,11 +2,12 @@
 //! Netlify asks for, and wait until the new version is live.
 
 use super::client::{
-    accept, hash_files, lanes, problem, thousands, Client, DeployError, Progress, Queue, Request,
+    accept, lanes, problem, thousands, Client, DeployError, Progress, Queue, Request,
 };
 use super::http::{HostPolicy, NETLIFY};
 use crate::ai::egress::{Dial, Resolve};
 use crate::publish::archive::{SiteFile, Snapshot};
+use crate::publish::known::Method;
 use crate::webhooks::crypto::hex;
 use serde_json::{json, Map, Value};
 use sha1::{Digest, Sha1};
@@ -27,6 +28,11 @@ pub(super) struct Target<'a> {
     pub site_id: &'a str,
 }
 
+const DIGEST: Method = Method {
+    name: "sha1",
+    of: sha1,
+};
+
 fn sha1(_: &str, file: &mut dyn Read) -> io::Result<String> {
     let mut hasher = Sha1::new();
     let mut piece = [0u8; 16 * 1024];
@@ -41,7 +47,7 @@ fn sha1(_: &str, file: &mut dyn Read) -> io::Result<String> {
 pub(super) async fn deploy<R: Resolve, D: Dial>(
     client: &Client<R, D>,
     target: &Target<'_>,
-    site: &Snapshot,
+    site: &mut Snapshot,
     progress: &Progress,
 ) -> Result<(), DeployError> {
     let mut folders: HashMap<&str, usize> = HashMap::new();
@@ -57,12 +63,11 @@ pub(super) async fn deploy<R: Resolve, D: Dial>(
             thousands(n)
         )));
     }
-    let hashes = hash_files(site, sha1).await?;
+    site.hash(DIGEST).await?;
     let digest: Map<String, Value> = site
         .files
         .iter()
-        .zip(&hashes)
-        .map(|(f, hash)| (format!("/{}", f.rel), json!(hash)))
+        .map(|f| (format!("/{}", f.rel), json!(f.hash)))
         .collect();
 
     let api = Api {
@@ -105,10 +110,9 @@ pub(super) async fn deploy<R: Resolve, D: Dial>(
     let new: Vec<&SiteFile> = site
         .files
         .iter()
-        .zip(&hashes)
-        .filter(|(_, hash)| required.contains(hash.as_str()))
-        .map(|(f, _)| f)
+        .filter(|f| required.contains(f.hash.as_str()))
         .collect();
+    site.hold(new.iter().copied()).await?;
     progress.expect(new.len());
     let queue = Queue::new(&new);
     lanes(6, || async {
