@@ -503,3 +503,72 @@ async fn private_collections_have_no_types() {
     let id = q(&app, "{ articles { items { data { title } } } }").await;
     assert!(!id.text.contains(SECRET));
 }
+
+/// Only the fields that a query names are made ready, so each way to name one
+/// has to be seen.
+#[tokio::test]
+async fn a_field_is_there_however_it_is_asked_for() {
+    let app = app_with(false).await;
+    let all = q(&app, "{ posts { items { data { title rank body } } } }").await;
+    let all = &all.body["data"]["posts"]["items"];
+    assert!(all[0]["data"]["body"].as_str().unwrap().contains("<p>"));
+    for (query, name) in [
+        ("{ posts { items { data { it: body } } } }", "it"),
+        ("{ posts { items { data { title } data { body } } } }", "body"),
+        ("{ posts { items { data { title } } items { data { body } } } }", "body"),
+        ("{ posts { items { data { title } } } posts { items { data { body } } } }", "body"),
+        ("{ posts { items { data { ... on PostsData { body } } } } }", "body"),
+        ("{ posts { ... { items { ...I } } } } fragment I on PostsItem { data { ...D } } fragment D on PostsData { body }", "body"),
+        ("{ posts { items { d: data { body } } } }", "body"),
+        ("{ posts { items { data { title body @include(if: true) } } } }", "body"),
+    ] {
+        let r = q(&app, query).await;
+        assert_eq!(r.body["errors"], Value::Null, "{query}: {}", r.text);
+        let items = r.body["data"]["posts"]["items"].as_array().unwrap();
+        assert_eq!(items.len(), 3, "{query}");
+        for (item, whole) in items.iter().zip(all.as_array().unwrap()) {
+            let data = item.get("data").or(item.get("d")).unwrap();
+            assert_eq!(data[name], whole["data"]["body"], "{query}");
+        }
+    }
+    let one = q(
+        &app,
+        r#"{ postsItem(slug: "beta") { data { rank body } } }"#,
+    )
+    .await;
+    assert_eq!(
+        one.body["data"]["postsItem"]["data"]["body"],
+        all[1]["data"]["body"]
+    );
+    assert_eq!(
+        one.body["data"]["postsItem"]["data"]["rank"],
+        all[1]["data"]["rank"]
+    );
+}
+
+/// The content is read from the database also when only the addresses are asked
+/// for, so it counts.
+#[tokio::test]
+async fn what_nobody_asked_for_counts_as_read() {
+    let pool = crate::http::test_pool().await;
+    let seeded = fixture::seed(&pool).await;
+    let id = fixture::collection(&pool, &seeded.site_id, "long-ones").await;
+    for n in 0..40 {
+        let data = json!({ "title": "t", "body": "a".repeat(100_000) });
+        let item = gesso_core::content::Item {
+            id: gesso_core::content::new_id(),
+            collection_id: id.clone(),
+            slug: format!("n{n}"),
+            data: data.as_object().unwrap().clone(),
+            status: gesso_core::content::ItemStatus::Published,
+            ..Default::default()
+        };
+        gesso_db::items::create(&pool, item).await.unwrap();
+    }
+    let app = crate::http::app(&test_config(), pool);
+    let list = "longOnes(first: 40) { items { slug } }";
+    let r = q(&app, &format!("{{ {list} }}")).await;
+    assert_eq!(r.body["errors"], Value::Null, "{}", r.text);
+    let r = q(&app, &format!("{{ a: {list} b: {list} c: {list} }}")).await;
+    assert!(errors(&r).contains("too large"), "{}", r.text);
+}

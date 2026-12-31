@@ -22,42 +22,65 @@ const TOO_LARGE: &str = "the expanded items are too large, ask for fewer items a
 /// it was cleaned on the way in. `base` is the public address of the site, or
 /// empty while it has none.
 pub fn item_json(item: &PublishedItem, shape: &Shape, base: &str) -> Value {
+    item_json_with(item, shape, base, |_| true)
+}
+
+/// [`item_json`] with only the fields that are `asked` for.
+pub(crate) fn item_json_with(
+    item: &PublishedItem,
+    shape: &Shape,
+    base: &str,
+    asked: impl Fn(&Field) -> bool,
+) -> Value {
     let mut data = Map::new();
-    for f in &shape.fields {
+    for f in shape.fields.iter().filter(|f| asked(f)) {
         if let Some(v) = item.data.get(&f.key) {
-            let mut v = v.clone();
-            clean_rich_text(f.field_type, &f.options.fields, &mut v);
+            let v = cleaned(f.field_type, &f.options.fields, v);
             data.insert(f.key.clone(), v);
         }
     }
     let path = shape.collection.path_of(&item.slug);
-    json!({
+    let mut out = json!({
         "id": item.id,
         "slug": item.slug,
         "url": path.map(|path| format!("{base}{}", url_path(&path))),
         "publishedAt": item.published_at,
         "updatedAt": item.updated_at,
-        "data": data,
-    })
+        "data": null,
+    });
+    // `json!` would copy it.
+    out["data"] = Value::Object(data);
+    out
 }
 
-/// Clean `value` if it is rich text, and the rich text in the rows of a list
-/// of `parts`.
-fn clean_rich_text(ty: FieldType, parts: &[SubField], value: &mut Value) {
+/// A copy of `value`, clean if it is rich text, and with clean rich text in the
+/// rows of a list of `parts`.
+fn cleaned(ty: FieldType, parts: &[SubField], value: &Value) -> Value {
+    let rich = |key: &str| {
+        let mut parts = parts.iter();
+        parts.any(|p| p.key == key && p.field_type == FieldType::RichText)
+    };
     match (ty, value) {
         (FieldType::RichText, Value::String(html)) => {
-            *html = gesso_render::sanitize_rich_text(html);
+            Value::String(gesso_render::sanitize_rich_text(html))
         }
         (FieldType::Repeater, Value::Array(rows)) => {
-            for row in rows {
-                for part in parts {
-                    if let Some(value) = row.get_mut(&part.key) {
-                        clean_rich_text(part.field_type, &[], value);
-                    }
+            let row = |row: &Value| match row {
+                Value::Object(row) => {
+                    let part = |(key, value): (&String, &Value)| {
+                        let value = match rich(key) {
+                            true => cleaned(FieldType::RichText, &[], value),
+                            false => value.clone(),
+                        };
+                        (key.clone(), value)
+                    };
+                    Value::Object(row.iter().map(part).collect())
                 }
-            }
+                other => other.clone(),
+            };
+            Value::Array(rows.iter().map(row).collect())
         }
-        _ => {}
+        _ => value.clone(),
     }
 }
 
@@ -209,5 +232,45 @@ impl Expanded {
             all.push(json.clone());
         }
         Ok(one_or_all(field, all))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rich_text_is_cleaned_in_the_rows_of_a_list_and_nothing_else_is_touched() {
+        let part = |key: &str, field_type| -> SubField {
+            let part = json!({ "key": key, "name": key, "type": field_type });
+            serde_json::from_value(part).unwrap()
+        };
+        let parts = [
+            part("title", FieldType::Text),
+            part("text", FieldType::RichText),
+        ];
+        let raw = "<p onclick=x>a<script>x</script></p>";
+        let rows = json!([
+            { "title": raw, "text": raw, "unknown": [1, raw] },
+            { "text": null, "title": 4 },
+            { "text": 7 },
+            raw,
+            null,
+        ]);
+        let clean = json!([
+            { "title": raw, "text": "<p>a</p>", "unknown": [1, raw] },
+            { "text": null, "title": 4 },
+            { "text": 7 },
+            raw,
+            null,
+        ]);
+        assert_eq!(cleaned(FieldType::Repeater, &parts, &rows), clean);
+        assert_eq!(cleaned(FieldType::Repeater, &[], &rows), rows);
+        assert_eq!(cleaned(FieldType::Text, &parts, &rows), rows);
+        assert_eq!(cleaned(FieldType::RichText, &[], &json!(raw)), "<p>a</p>");
+        assert_eq!(
+            cleaned(FieldType::RichText, &[], &json!([raw])),
+            json!([raw])
+        );
     }
 }
