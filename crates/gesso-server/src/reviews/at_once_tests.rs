@@ -646,9 +646,10 @@ async fn a_day_that_is_over_cannot_be_approved() {
     let team = Team::new().await;
     let page = team.page("market").await;
     team.ask_for_approval().await;
-    let end = json!({ "endAt": moment(gesso_db::now_ms() + 300) });
+    // Long enough to ask before it is over, also on a busy computer.
+    let end = json!({ "endAt": moment(gesso_db::now_ms() + 2000) });
     let request = asked(&team.eddie, "page.end", &page, end.clone()).await;
-    tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+    tokio::time::sleep(std::time::Duration::from_millis(2100)).await;
     assert_eq!(seen(&team.olga, &request).await["outdated"], true);
     // Whoever sends such a day is told what to do.
     let late = ask(&team.eddie, "page.end", &page, end)
