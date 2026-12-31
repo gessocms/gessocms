@@ -34,7 +34,7 @@ impl Version {
             Self::Live => format!(
                 "(SELECT id, first_published_at AS date FROM items{}
                   WHERE collection_id = ?1 AND published_at IS NOT NULL{})",
-                // It has the slug too, see migration 0149. SQLite would take another
+                // It has the slug too, see migration 0148. SQLite would take another
                 // one to count, and look at every item.
                 match speaks {
                     Some(_) => " INDEXED BY items_first_published_idx",
