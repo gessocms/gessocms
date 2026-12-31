@@ -27,6 +27,12 @@ pub(crate) enum Wrong {
 const FONT: &str = "font";
 const LABEL: &str = "header.button.label";
 pub(crate) const TO: &str = "header.button.to";
+
+/// Whether other names take their value from this one, as long as they have none.
+pub(crate) fn is_followed(name: &str) -> bool {
+    let id = name.strip_prefix("color.").or_else(|| dark_of(name));
+    id.is_some_and(|id| matches!(id, "ink" | "paper" | "accent"))
+}
 pub(crate) const SWITCH: &str = "header.switch";
 const FOOTER: &str = "footer.text";
 /// Whether visitors see the site in dark colors, and in front of the id of a
@@ -98,9 +104,11 @@ impl Appearance {
         }
         if let Some(header) = &self.header {
             let button = header.button.as_ref();
-            let label = button.map(|button| button.label.clone());
+            // While both are set one after the other, the second is not there yet.
+            let there = |text: &String| (!text.is_empty()).then(|| text.clone());
+            let label = button.and_then(|button| there(&button.label));
             add(LABEL.into(), "Button in the header", label);
-            let to = button.map(|button| button.href.clone());
+            let to = button.and_then(|button| there(&button.href));
             add(TO.into(), "Where the button leads", to);
             let switch = header.modes.then(|| YES.to_owned());
             add(SWITCH.into(), "Switch between light and dark", switch);
@@ -271,8 +279,8 @@ impl Appearance {
                     "The button of the header needs a label of at most 60 characters.",
                 ));
             }
-            if !(super::address(href) || super::mailbox(href)) {
-                return Err(wrong("The button of the header needs a page, an https:// address or mailto: to lead to."));
+            if !(super::address(href) || super::mail_or_phone(href)) {
+                return Err(wrong("The button of the header needs a page, an https:// address, mailto: or tel: to lead to."));
             }
         }
         if let Some(Footer { text, .. }) = &self.footer {

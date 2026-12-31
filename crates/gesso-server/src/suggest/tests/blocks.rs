@@ -77,9 +77,14 @@ fn written(
     for name in names_of(kind) {
         let prop = blocks::prop(kind, name).unwrap();
         let sample = sample(name, prop, file);
-        let Some((value, mut shown)) = sample else {
+        let Some((mut value, mut shown)) = sample else {
             continue;
         };
+        if (kind, name) == ("embed", "href") {
+            // It shows only addresses of the sites that it knows.
+            let film = "https://youtu.be/dQw4w9WgXcQ";
+            (value, shown) = (json!(film), format!("-> {film}"));
+        }
         if (kind, name) == ("video", "poster") {
             shown = format!("poster={picture}");
         }

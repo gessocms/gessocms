@@ -1,12 +1,13 @@
 //! Publishes of a few changes one after the other, as in a running server: each
 //! looks at a part of the site only, and leaves what a build from nothing makes.
 
-use super::any_order::{small_copy, Lab};
+use super::any_order::{field, small_copy, Lab};
 use super::items::{list, node, page_of, Blog};
 use super::*;
+use crate::http::encoding::{unpacks_to, Coding};
 use crate::publish::build::publish_in_steps;
 use crate::publish::steps::Steps;
-use gesso_core::content::Item;
+use gesso_core::content::{FieldType, Item};
 use serde_json::Value;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use sqlx::{ConnectOptions, Connection};
@@ -255,15 +256,10 @@ async fn what_is_not_certain_is_looked_at_as_a_whole() {
         small(blog, "and the next one").await;
     }
     let id = blog.id(&blog.posts, "post-3").await;
-    blog.edit(&id, |item| item.slug = "moved".into(), true)
-        .await;
-    whole(&mut blog, "another address").await;
-    assert!(blog.read("blog/post-3/index.html").contains("/blog/moved/"));
-    unpublish(&blog, &id).await;
-    whole(&mut blog, "an old address leads to it").await;
-    let back = published::publish_item(&blog.env.pool, &id).await;
-    back.unwrap();
-    whole(&mut blog, "and again").await;
+    let (site, to) = (blog.env.f.site_id.clone(), Target::item(&id));
+    let lead = gesso_db::redirects::add(&blog.env.pool, &site, "Old/Three", &to);
+    lead.await.unwrap();
+    whole(&mut blog, "an old address in other letters").await;
     let size = "DELETE FROM media_variants WHERE media_id = ?";
     blog.env.sql(size, &"a".repeat(64)).await;
     whole(&mut blog, "a size of a picture").await;
@@ -322,6 +318,49 @@ async fn the_sitemap_of_a_large_site_follows_after_the_answer() {
     blog.env.is_whole("after it").await;
 }
 
+/// Who publishes waits for what visitors see. Compressed copies follow, and until
+/// then there is none of the page from before.
+#[tokio::test]
+async fn a_changed_post_is_online_with_the_sitemap_and_before_its_copies() {
+    let mut blog = blog(4).await;
+    small(&mut blog, "nothing").await;
+    let id = blog.id(&blog.posts, "post-2").await;
+    let text = json!(format!("<p>{}</p>", "A new text. ".repeat(200)));
+    blog.edit(&id, put("body", text), true).await;
+    blog.post(4).await;
+    let live = blog.env.live();
+    let copies = |root: &Path| {
+        let of = |rel: &str| {
+            let plain = fs::read(root.join(rel)).unwrap();
+            Coding::ALL.map(|coding| {
+                let packed = fs::read(root.join(format!("{rel}.{}", coding.suffix())));
+                packed.ok().map(|it| unpacks_to(&it, coding, &plain))
+            })
+        };
+        [of("blog/post-2/index.html"), of("sitemap.xml")]
+    };
+    let (tell, told) = mpsc::channel();
+    let root = live.clone();
+    let steps = Steps {
+        trusted: true,
+        online: Some(Box::new(move |_| {
+            let read = |rel: &str| fs::read_to_string(root.join(rel)).unwrap();
+            let there = read("blog/post-2/index.html").contains("A new text.")
+                && read("sitemap.xml").contains("post-4");
+            tell.send((there, copies(&root))).unwrap();
+        })),
+        ..Steps::default()
+    };
+    let mut req = request(&live, &blog.env.tmp.path().join("data"));
+    req.base_url = None;
+    req.media_dir = Some(blog.env.media_dir.clone());
+    req.incremental = true;
+    publish_in_steps(&blog.env.pool, req, steps).await.unwrap();
+    assert_eq!(told.recv().unwrap(), (true, [[None; 2]; 2]));
+    assert_eq!(copies(&live)[0], [Some(true); 2]);
+    blog.env.is_whole("after it").await;
+}
+
 /// Publish a change of one text, and say whether that was a small publish.
 async fn is_small(lab: &mut Lab, id: &str, text: &str) -> bool {
     lab.set(id, "body", json!(format!("<p>{text}</p>"))).await;
@@ -364,23 +403,96 @@ async fn a_picture_that_nobody_has_any_more_goes_offline() {
 }
 
 #[tokio::test]
-async fn after_a_time_with_another_language_publishes_are_small_again() {
+async fn publishes_are_small_with_another_language_and_after_it() {
     let mut lab = Lab::new(6).await;
     let post = lab.blog.id(&lab.blog.posts, "post-3").await;
     let site = lab.blog.env.f.site_id.clone();
-    for (settings, small) in [
-        (
-            r#"{"base_url":"https://acme.test","languages":["pt-BR"]}"#,
-            false,
-        ),
-        (r#"{"base_url":"https://acme.test"}"#, true),
+    for settings in [
+        r#"{"base_url":"https://acme.test","languages":["pt-BR"]}"#,
+        r#"{"base_url":"https://acme.test"}"#,
     ] {
         let set = sqlx::query("UPDATE sites SET settings_json = ? WHERE id = ?");
         let set = set.bind(settings).bind(&site);
         set.execute(&lab.blog.env.pool).await.unwrap();
         lab.check(settings).await;
-        assert_eq!(is_small(&mut lab, &post, settings).await, small);
+        assert!(is_small(&mut lab, &post, settings).await, "{settings}");
     }
+}
+
+/// What it says the same as leads to it, and it is in the lists of its language.
+#[tokio::test]
+async fn a_translation_that_comes_changes_and_goes_is_a_small_publish() {
+    async fn small(lab: &mut Lab, what: &str) {
+        let before = lab.blog.env.short;
+        lab.check(what).await;
+        assert_eq!(lab.blog.env.short, before + 1, "{what}: looked at all");
+    }
+    let mut lab = Lab::with(8, true, true).await;
+    let pool = lab.blog.env.pool.clone();
+    let (one, other) = (
+        lab.blog.id(&lab.blog.posts, "post-4").await,
+        lab.blog.id(&lab.blog.posts, "pt-br/post-3").await,
+    );
+    let link = "<p><a href=\"/blog/post-4#more\">There</a></p>";
+    lab.set(&other, "body", json!(link)).await;
+    small(&mut lab, "a link to a post in one language").await;
+    let page = "pt-br/blog/post-3/index.html";
+    assert!(lab.blog.read(page).contains("href=\"/blog/post-4#more\""));
+
+    let new = lab.blog.translate(&one, false).await.unwrap();
+    small(&mut lab, "a translation that nobody can open").await;
+    assert!(!lab.blog.read("blog/post-4/index.html").contains("hreflang"));
+    published::publish_item(&pool, &new).await.unwrap();
+    small(&mut lab, "it goes online").await;
+    assert!(lab.blog.read("blog/post-4/index.html").contains("hreflang"));
+    let there = "href=\"/pt-br/blog/post-4/#more\"";
+    assert!(lab.blog.read(page).contains(there));
+    assert!(is_small(&mut lab, &new, "a word in the translation").await);
+    assert!(is_small(&mut lab, &one, "a word in the original").await);
+
+    // The post names the one in the main language.
+    let ann = lab.blog.id(&lab.blog.people, "pt-br/ann").await;
+    lab.set(&ann, "title", json!("Ana")).await;
+    small(&mut lab, "another name in one language").await;
+    assert!(lab
+        .blog
+        .read("pt-br/blog/post-0/index.html")
+        .contains("<p>Ana"));
+
+    unpublish(&lab.blog, &one).await;
+    small(&mut lab, "the original goes offline").await;
+    assert!(lab.blog.read(page).contains(there));
+    let slug = |item: &mut Item| item.slug = "pt-br/another".into();
+    lab.blog.edit(&new, slug, true).await;
+    small(&mut lab, "another address of the translation").await;
+    assert!(lab.blog.read(page).contains("/pt-br/blog/another/#more"));
+    unpublish(&lab.blog, &new).await;
+    small(&mut lab, "and it goes too").await;
+    assert!(!lab.blog.has("pt-br/blog/another/index.html"));
+}
+
+/// The page of an author has more lists of posts than are asked again.
+#[tokio::test]
+async fn a_word_in_a_post_of_somebody_with_many_is_a_small_publish_in_each_language() {
+    let mut lab = Lab::with(420, false, true).await;
+    let ann = lab.blog.id(&lab.blog.people, "ann").await;
+    let bob = lab.blog.id(&lab.blog.people, "bob").await;
+    let old = lab.blog.id(&lab.blog.posts, "post-8").await;
+    let other = lab.blog.id(&lab.blog.posts, "post-9").await;
+    let there = "people/ann/page/17/index.html";
+    assert!(lab.blog.has(there), "too few posts for this test");
+    for (id, what) in [(&old, "a word"), (&other, "a word of the other")] {
+        assert!(is_small(&mut lab, id, what).await, "{what}");
+    }
+    // Each has the other's place, so that no list has more or fewer than before.
+    lab.set(&old, "author", json!(bob)).await;
+    lab.set(&other, "author", json!(ann)).await;
+    lab.check("two with another author").await;
+    assert!(is_small(&mut lab, &old, "a word after that").await);
+    date(&lab.blog, &old, 900).await;
+    lab.set(&old, "body", json!("<p>Newer</p>")).await;
+    lab.check("another date").await;
+    assert!(is_small(&mut lab, &old, "a word at the new place").await);
 }
 
 #[tokio::test]
@@ -490,24 +602,282 @@ async fn a_small_copy_in_a_text_keeps_the_other_sizes() {
     }
 }
 
-/// The store of the version before does not say which file is on which page.
+/// An old address leads to a post that goes offline, moves, or comes back, and
+/// others link to it.
 #[tokio::test]
-async fn a_store_of_the_version_before_is_taken_along() {
-    let mut lab = Lab::new(6).await;
-    let cache = out_dir::cache_file(&lab.blog.env.live()).unwrap();
-    let options = SqliteConnectOptions::new().filename(&cache);
-    let mut conn = options.connect().await.unwrap();
-    sqlx::raw_sql("DROP TABLE uses; PRAGMA user_version = 3;")
-        .execute(&mut conn)
+async fn a_post_with_an_old_address_comes_and_goes_in_a_small_publish() {
+    async fn small(lab: &mut Lab, what: &str) -> usize {
+        let before = lab.blog.env.short;
+        let report = lab.check(what).await;
+        assert_eq!(lab.blog.env.short, before + 1, "{what}: looked at all");
+        report.rendered
+    }
+    async fn whole(lab: &mut Lab, what: &str) {
+        let before = lab.blog.env.short;
+        lab.check(what).await;
+        assert_eq!(lab.blog.env.short, before, "{what}");
+    }
+    let mut lab = Lab::new(8).await;
+    let id = lab.blog.id(&lab.blog.posts, "post-3").await;
+    let other = lab.blog.id(&lab.blog.posts, "post-6").await;
+    let pool = lab.blog.env.pool.clone();
+    let rename = async |lab: &Lab, slug: &str| {
+        let slug = |item: &mut Item| item.slug = slug.into();
+        lab.blog.edit(&id, slug, true).await;
+    };
+    let link = |to: &str| json!(format!("<p><a href=\"{to}\">There</a></p>"));
+
+    lab.lead("2024/three.html", &id).await;
+    lab.lead("?p=3", &id).await;
+    small(&mut lab, "addresses from the site before").await;
+    assert!(lab.blog.read("2024/three.html").contains("/blog/post-3/"));
+    lab.set(&other, "body", link("/blog/post-3/")).await;
+    small(&mut lab, "a link to it").await;
+
+    rename(&lab, "moved").await;
+    small(&mut lab, "another address").await;
+    assert!(lab
+        .blog
+        .read("blog/post-3/index.html")
+        .contains("/blog/moved/"));
+    assert!(lab.blog.read("2024/three.html").contains("/blog/moved/"));
+    let html = lab.blog.read("blog/post-6/index.html");
+    assert!(html.contains("href=\"/blog/moved/\""), "{html}");
+
+    unpublish(&lab.blog, &id).await;
+    small(&mut lab, "it goes offline").await;
+    for gone in [
+        "blog/moved/index.html",
+        "blog/post-3/index.html",
+        "2024/three.html",
+    ] {
+        assert!(!lab.blog.has(gone), "{gone}");
+    }
+    assert!(!lab.blog.has("_redirects"));
+    let html = lab.blog.read("blog/post-6/index.html");
+    assert!(!html.contains("/blog/moved/"), "{html}");
+    published::publish_item(&pool, &id).await.unwrap();
+    small(&mut lab, "and is back").await;
+    assert!(lab
+        .blog
+        .read("_redirects")
+        .contains("/2024/three.html /blog/moved/"));
+
+    rename(&lab, "post-3").await;
+    small(&mut lab, "at the first address").await;
+    assert!(lab
+        .blog
+        .read("blog/moved/index.html")
+        .contains("/blog/post-3/"));
+    lab.trash(&id).await;
+    small(&mut lab, "in the trash").await;
+    // Somebody else gets its address, and later it goes for good.
+    let slug = |item: &mut Item| item.slug = "post-3".into();
+    lab.blog.edit(&other, slug, true).await;
+    small(&mut lab, "somebody else has the address").await;
+    lab.purge(&id).await;
+    small(&mut lab, "gone for good").await;
+
+    // Two of them have the same file. The first one has it, until it goes.
+    lab.lead("2025/old", &other).await;
+    small(&mut lab, "an old address").await;
+    lab.lead(
+        "2025/old/index.html",
+        &lab.blog.id(&lab.blog.posts, "post-1").await,
+    )
+    .await;
+    small(&mut lab, "another one for the same file").await;
+    for source in ["2025/old", "2025/old/index.html"] {
+        assert!(lab.blog.has("2025/old/index.html"));
+        let gone = sqlx::query("DELETE FROM redirects WHERE source = ?").bind(source);
+        gone.execute(&pool).await.unwrap();
+        small(&mut lab, "one of the two goes").await;
+    }
+
+    // The page there hides it, until it goes.
+    let fifth = lab.blog.id(&lab.blog.posts, "post-5").await;
+    lab.lead("blog/post-5/index.html", &other).await;
+    small(&mut lab, "an old address where a post is").await;
+    assert!(lab.blog.read("blog/post-5/index.html").contains("<h"));
+    unpublish(&lab.blog, &fifth).await;
+    small(&mut lab, "and the post goes").await;
+    let html = lab.blog.read("blog/post-5/index.html");
+    assert!(html.contains("url=/blog/post-3/"), "{html}");
+    published::publish_item(&pool, &fifth).await.unwrap();
+    small(&mut lab, "and is back there").await;
+
+    // A folder in the way of this one is there already, so it gets no file.
+    lab.lead("Blog/Three", &other).await;
+    small(&mut lab, "an old address like a page").await;
+    // A disk can take this for something else that comes or goes.
+    lab.lead("Old/Three", &other).await;
+    whole(&mut lab, "an old address in other letters").await;
+    lab.lead("blog/post-6/sub", &other).await;
+    small(&mut lab, "and one below another").await;
+    lab.blog.env.is_whole("at the end").await;
+}
+
+/// Only the text of these pages has a link to an old address, and no list has them.
+/// When there are more than a small publish looks at, all of them are looked at.
+#[tokio::test]
+async fn pages_with_a_link_to_an_old_address_follow_it_few_or_many() {
+    let mut blog = Blog::new(0).await;
+    let site = blog.env.f.site_id.clone();
+    let plain = "UPDATE sites SET settings_json = '{\"base_url\":\"https://acme.test\"}'
+         WHERE id = ?";
+    blog.env.sql(plain, &site).await;
+    let people = blog.people.clone();
+    let about = field(&people.id, "about", FieldType::RichText, json!({}));
+    let about = gesso_db::collections::create_field(&blog.env.pool, about);
+    about.await.unwrap();
+    let about = json!({ "collection": "people", "field": "about" });
+    let person = page_of(&[node("a", "rich-text", about)]);
+    blog.template(&people, person).await;
+    let about = json!("<p><a href=\"/before\">There</a></p>");
+    let ann = blog.id(&people, "ann").await;
+    blog.edit(&ann, put("about", about.clone()), true).await;
+    let to = Target::item(&ann);
+    let lead = gesso_db::redirects::add(&blog.env.pool, &site, "before", &to);
+    lead.await.unwrap();
+    // The last one of each by its address.
+    for (names, last, is_small) in [(0..9, 8, true), (9..162, 99, false)] {
+        let last = format!("people/name-{last}/index.html");
+        for n in names {
+            let name = format!("name-{n}");
+            let data = json!({ "title": name, "about": about });
+            blog.add(&people, &name, data).await;
+        }
+        blog.env.check("more of them").await;
+        blog.env.trusted = true;
+        assert!(blog.read(&last).contains("/people/ann/"));
+        unpublish(&blog, &ann).await;
+        let before = blog.env.short;
+        blog.env.check("it leads nowhere").await;
+        assert_eq!(blog.env.short > before, is_small);
+        assert!(!blog.read(&last).contains("/people/ann/"));
+        let back = published::publish_item(&blog.env.pool, &ann).await;
+        back.unwrap();
+        blog.env.check("and is back").await;
+    }
+}
+
+/// The site before had pages at `/news/page/2/` too, and a list gets as long as that.
+#[tokio::test]
+async fn a_list_grows_to_where_an_old_address_is() {
+    let mut blog = blog(4).await;
+    let first = blog.id(&blog.posts, "post-0").await;
+    let index = sqlx::query_scalar("SELECT published_slug FROM pages WHERE id = ?");
+    let index: String = index
+        .bind(&blog.index)
+        .fetch_one(&blog.env.pool)
         .await
         .unwrap();
-    conn.close().await.unwrap();
-    lab.describe(&"b".repeat(64), "After an update").await;
-    let before = lab.blog.env.short;
-    lab.check("a picture on pages").await;
-    assert_eq!(lab.blog.env.short, before + 1);
-    let html = lab.blog.read("page-1/index.html");
-    assert!(html.contains("alt=\"After an update\""), "{html}");
+    blog.design(
+        &blog.index,
+        page_of(&[list("all", "articles", json!({ "per_page": 4 }))]),
+    )
+    .await;
+    let old = format!("{index}/page/2");
+    let (site, to) = (blog.env.f.site_id.clone(), Target::item(&first));
+    let lead = gesso_db::redirects::add(&blog.env.pool, &site, &old, &to);
+    lead.await.unwrap();
+    blog.env.check("an old address").await;
+    let file = format!("{old}/index.html");
+    assert!(blog.read(&file).contains("/blog/post-0/"));
+    let id = blog.post(4).await;
+    blog.env.check("a page more").await;
+    assert!(blog.read(&file).contains("Post "));
+    unpublish(&blog, &id).await;
+    blog.env.check("a page less").await;
+    assert!(!blog.read(&file).contains("Post "));
+    blog.env.is_whole("at the end").await;
+}
+
+/// The only picture of a post goes with it, unless something else has it.
+#[tokio::test]
+async fn a_picture_goes_offline_with_its_post() {
+    let mut lab = Lab::new(6).await;
+    let post = lab.blog.id(&lab.blog.posts, "post-3").await;
+    let pool = lab.blog.env.pool.clone();
+    let c = "c".repeat(64);
+    let about = lab.blog.env.f.about_id.clone();
+    let on_page = page_of(&[
+        json!({ "id": "i", "kind": "image", "props": { "src": format!("/media/{c}.jpg") } }),
+    ]);
+    lab.set(&post, "cover", json!(c)).await;
+    lab.check("a picture of its own").await;
+    for (what, stays, small) in [
+        ("only there", false, true),
+        ("on a page too", true, true),
+        ("it is a film now", false, false),
+    ] {
+        match what {
+            "on a page too" => lab.blog.design(&about, on_page.clone()).await,
+            "it is a film now" => {
+                let words = json!({ "id": "w", "kind": "text", "text": "Words" });
+                lab.blog.design(&about, page_of(&[words])).await;
+                lab.check("the page without it").await;
+                let film = "UPDATE media SET kind = 'video' WHERE id = ?";
+                lab.blog.env.sql(film, &c).await;
+            }
+            _ => {}
+        }
+        lab.check(what).await;
+        let before = lab.blog.env.short;
+        unpublish(&lab.blog, &post).await;
+        lab.check(&format!("{what}, offline")).await;
+        assert_eq!(lab.blog.env.short > before, small, "{what}");
+        assert_eq!(lab.blog.has(&format!("media/{c}.jpg")), stays, "{what}");
+        // Nobody can publish a film as the picture of a post.
+        if small {
+            published::publish_item(&pool, &post).await.unwrap();
+            lab.check(&format!("{what}, back")).await;
+            assert!(lab.blog.has(&format!("media/{c}.jpg")), "{what}");
+        }
+    }
+}
+
+/// The stores of the versions before do not say which file or which link is on
+/// which page. The first build after an update looks at everything, as it does for
+/// another program, and the next one is small again.
+#[tokio::test]
+async fn a_store_of_the_versions_before_is_taken_along() {
+    let mut lab = Lab::new(6).await;
+    let post = lab.blog.id(&lab.blog.posts, "post-3").await;
+    let cache = out_dir::cache_file(&lab.blog.env.live()).unwrap();
+    let whole = [
+        "DROP TABLE links; DROP TABLE uses; PRAGMA user_version = 3;",
+        "DROP TABLE links; PRAGMA user_version = 4;",
+    ];
+    // Only what a site with several languages needs came after this one.
+    let small = "PRAGMA user_version = 5;";
+    for (nr, old) in whole.into_iter().chain([small]).enumerate() {
+        let options = SqliteConnectOptions::new().filename(&cache);
+        let mut conn = options.connect().await.unwrap();
+        let ties = "DROP TABLE ties; ALTER TABLE families DROP COLUMN folder;";
+        let old = format!("{ties} {old}");
+        let sql = sqlx::raw_sql(sqlx::AssertSqlSafe(old.clone()));
+        sql.execute(&mut conn).await.unwrap();
+        conn.close().await.unwrap();
+        let alt = format!("After update {nr}");
+        lab.describe(&"b".repeat(64), &alt).await;
+        let before = lab.blog.env.short;
+        lab.check(&old).await;
+        let is_whole = usize::from(!old.ends_with(small));
+        assert_eq!(lab.blog.env.short, before + 1 - is_whole);
+        let html = lab.blog.read("page-1/index.html");
+        assert!(html.contains(&format!("alt=\"{alt}\"")), "{html}");
+        assert!(is_small(&mut lab, &post, &alt).await);
+        lab.lead(&format!("before-{nr}"), &post).await;
+        unpublish(&lab.blog, &post).await;
+        let before = lab.blog.env.short;
+        lab.check("offline").await;
+        assert_eq!(lab.blog.env.short, before + 1);
+        published::publish_item(&lab.blog.env.pool, &post)
+            .await
+            .unwrap();
+        lab.check("back").await;
+    }
 }
 
 /// Publish as the server does when it knows the folder.

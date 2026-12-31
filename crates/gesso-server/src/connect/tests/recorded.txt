@@ -59,7 +59,7 @@ columns: Boxes next to each other, and below each other on a phone. Takes anchor
 container: Holds other blocks, side by side or below each other. Takes anchor, gap (pixels), padding (pixels). Holds other blocks.
 contents: The headings of the page as links to them. It follows the page by itself. Takes depth (number: down to which heading), here (true: only what is in its section).
 divider: A thin line between two things.
-embed: Something from YouTube, Vimeo, Google Maps or Calendly. Takes href, text.
+embed: Something from YouTube, Vimeo, Google Maps or Calendly. Takes href (an address, or a street and town for a map), text.
 form: One of your forms. What visitors send arrives in Messages. Takes form.
 gallery: Several pictures in a grid. Takes anchor. Holds other blocks.
 heading: A title for the page or for a part of it. Takes level (1 to 6), look, text.

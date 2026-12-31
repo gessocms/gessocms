@@ -24,6 +24,12 @@ pub(super) async fn set(dir: &Path, hash: &str) -> io::Result<()> {
     tokio::fs::File::create(path(dir, hash)).await.map(drop)
 }
 
+/// Whether the files of this hash come or go right now. For who only knows the folder
+/// of the library, which lies beside the one for uploads.
+pub(crate) fn is_unsettled(media_dir: &Path, hash: &str) -> bool {
+    path(&media_dir.with_file_name("uploads"), hash).exists()
+}
+
 /// Its files and its row agree.
 pub(super) async fn clear(dir: &Path, hash: &str) {
     match tokio::fs::remove_file(path(dir, hash)).await {

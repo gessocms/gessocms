@@ -407,7 +407,7 @@ async fn load_of(
     for to in twins.chain([here]) {
         let linked = Linked { key, to };
         load += stock
-            .live(library, &shape.collection.id, Some(linked))
+            .live(library, &shape.collection.id, Some(linked), None)
             .await?;
     }
     Ok(load)
@@ -660,7 +660,7 @@ impl<'s> Shelf<'s> {
                         Entry::Occupied(left) => left.into_mut(),
                         Entry::Vacant(left) => {
                             let id = &place.0.collection.id;
-                            let count = self.stock.live(library, id, None).await;
+                            let count = self.stock.live(library, id, None, None).await;
                             left.insert(count? / PART + 1)
                         }
                     },
@@ -668,7 +668,7 @@ impl<'s> Shelf<'s> {
                         let stock = (&self.stock, library);
                         let count = self
                             .stock
-                            .live(library, &place.0.collection.id, None)
+                            .live(library, &place.0.collection.id, None, None)
                             .await?;
                         let mut load = 0;
                         for next in rest.into_iter().chain([&question]) {
