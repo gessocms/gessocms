@@ -16,6 +16,11 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    # Part of the script that visitors load. From version 5 on it is 40% larger,
+    # for things that Gesso does not measure.
+    ignore:
+      - dependency-name: web-vitals
+        update-types: ["version-update:semver-major"]
     groups:
       npm:
         patterns: ["*"]

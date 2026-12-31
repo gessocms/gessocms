@@ -370,14 +370,17 @@ type WordFiles = Parameters<typeof wordCatalogue>[0];
 const files = await load<WordFiles>('node:fs');
 const WORDS = decodeURIComponent(new URL('./src/words', import.meta.url).pathname);
 // `npm run build` builds English, and scripts/languages.mjs each other language beside it.
-const { GESSO_LANGUAGE: language = 'en' } = (await load<{ env: Record<string, string | undefined> }>('node:process')).env;
+const { GESSO_LANGUAGE: language = 'en', VITEST } = (await load<{ env: Record<string, string | undefined> }>('node:process')).env;
 // What the server says is English, so only the other languages have words for it.
 const entries = language === 'en' ? ENTRIES : { ...ENTRIES, answers: 'src/api/answers.ts' };
 const names = language === 'en' ? undefined : readNames(files, WORDS, language);
 const base = language === 'en' ? '/editor/' : `/editor/${language}/`;
 
+// Writes calls into each component that only a page in the browser can answer.
+const refresh = VITEST ? [] : await prefresh();
+
 export default defineConfig({
-  plugins: [wordCatalogue(files, WORDS, language), prefresh(), blockRegistry(names), styleGrammar(), sectionCatalogue(names), leaveRuntimeChunks(), refuseSourceFiles(), linkOwnStyles(), listFiles(base), canvasDocument()],
+  plugins: [wordCatalogue(files, WORDS, language), refresh, blockRegistry(names), styleGrammar(), sectionCatalogue(names), leaveRuntimeChunks(), refuseSourceFiles(), linkOwnStyles(), listFiles(base), canvasDocument()],
   // Embedded under /editor/ in the gesso binary (see crates/gesso-server/build.rs).
   base,
   oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
