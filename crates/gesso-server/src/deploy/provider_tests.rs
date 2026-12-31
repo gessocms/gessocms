@@ -5,11 +5,12 @@ use super::client::{Client, DeployError, Progress};
 use super::{cloudflare, netlify, s3};
 use crate::ai::egress::{BusyFirst, Dest, Dial, EgressError, HttpReply, MapResolver};
 use crate::publish::archive::{self, Snapshot};
+use crate::publish::known::Memory;
 use base64::Engine;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// Status, headers and body.
@@ -113,11 +114,12 @@ pub(super) fn ok(body: Value) -> Answer {
     (200, vec![], body.to_string().into_bytes())
 }
 
-pub(super) struct Site(pub tempfile::TempDir);
+/// A published site, and what the last deploy knew of it.
+pub(super) struct Site(pub tempfile::TempDir, Arc<Memory>);
 
 impl Site {
     pub fn new(files: &[(&str, &str)]) -> Self {
-        let site = Self(tempfile::tempdir().unwrap());
+        let site = Self(tempfile::tempdir().unwrap(), Arc::default());
         std::fs::create_dir(site.0.path().join("public")).unwrap();
         for (rel, body) in files {
             site.write(rel, body);
@@ -136,6 +138,13 @@ impl Site {
     }
 
     pub async fn snapshot(&self) -> Snapshot {
+        let (dir, memory) = (self.0.path().join("public"), self.1.clone());
+        archive::glance(&dir, "https://cms.example", false, memory)
+            .await
+            .unwrap()
+    }
+
+    pub async fn frozen(&self) -> Snapshot {
         archive::snapshot(&self.0.path().join("public"), "https://cms.example", false)
             .await
             .unwrap()
@@ -155,7 +164,7 @@ pub(super) const PAGES: &[(&str, &str)] = &[
 // --- Cloudflare ----------------------------------------------------------
 
 #[derive(Default)]
-struct Cloudflare {
+pub(super) struct Cloudflare {
     stored: BTreeSet<String>,
     deployed: Vec<String>,
     tokens: usize,
@@ -232,7 +241,7 @@ async fn hosts_get_their_own_policy_and_nothing_only_gesso_can_use() {
         "export": { "tag": tag, "headers": "/*\n  X-Policy: exported https://gesso.invalid\n", "forms": true } });
     site.write(".gesso-site.json", &info.to_string());
 
-    let snapshot = site.snapshot().await;
+    let mut snapshot = site.frozen().await;
     let home = snapshot.files.iter().find(|f| f.rel == "index.html");
     let home = std::fs::read_to_string(&home.unwrap().path).unwrap();
     assert_eq!(
@@ -241,7 +250,7 @@ async fn hosts_get_their_own_policy_and_nothing_only_gesso_can_use() {
     );
 
     let client = client(Cloudflare::default());
-    to_cloudflare(&client, &snapshot).await.unwrap();
+    to_cloudflare(&client, &mut snapshot).await.unwrap();
     let form = &client.dial.0.lock().unwrap().deployed[0];
     // Cloudflare ignores rules that arrive as ordinary files.
     for name in ["_headers", "_redirects"] {
@@ -266,7 +275,7 @@ async fn hosts_get_their_own_policy_and_nothing_only_gesso_can_use() {
 
 async fn to_cloudflare<P: Provider + Send>(
     client: &Client<MapResolver, Fake<P>>,
-    site: &Snapshot,
+    site: &mut Snapshot,
 ) -> Result<usize, DeployError> {
     let target = cloudflare::Target {
         token: "cf-token",
@@ -287,20 +296,20 @@ async fn cloudflare_gets_only_what_it_misses() {
         fail: vec![401, 503, 0],
         ..Cloudflare::default()
     });
-    let sent = to_cloudflare(&client, &site.snapshot().await)
+    let sent = to_cloudflare(&client, &mut site.snapshot().await)
         .await
         .unwrap();
     assert_eq!(sent, 4, "two images are the same file");
 
     assert_eq!(
-        to_cloudflare(&client, &site.snapshot().await)
+        to_cloudflare(&client, &mut site.snapshot().await)
             .await
             .unwrap(),
         0
     );
     site.write("about/index.html", "about us");
     assert_eq!(
-        to_cloudflare(&client, &site.snapshot().await)
+        to_cloudflare(&client, &mut site.snapshot().await)
             .await
             .unwrap(),
         1
@@ -328,7 +337,7 @@ async fn cloudflare_limits_are_named() {
         file_limit: Some(3),
         ..Cloudflare::default()
     });
-    let err = to_cloudflare(&few, &site.snapshot().await)
+    let err = to_cloudflare(&few, &mut site.snapshot().await)
         .await
         .unwrap_err()
         .to_string();
@@ -342,7 +351,7 @@ async fn cloudflare_limits_are_named() {
         .unwrap()
         .set_len(30 * 1024 * 1024 + 1)
         .unwrap();
-    let err = to_cloudflare(&few, &site.snapshot().await)
+    let err = to_cloudflare(&few, &mut site.snapshot().await)
         .await
         .unwrap_err()
         .to_string();
@@ -355,7 +364,7 @@ async fn cloudflare_limits_are_named() {
 // --- Netlify -------------------------------------------------------------
 
 #[derive(Default)]
-struct Netlify {
+pub(super) struct Netlify {
     stored: BTreeSet<String>,
     files: BTreeMap<String, String>,
     polls: usize,
@@ -420,7 +429,7 @@ async fn to_netlify(
         site_id: "my-site",
     };
     let progress = Progress::default();
-    netlify::deploy(client, &target, &site.snapshot().await, &progress).await?;
+    netlify::deploy(client, &target, &mut site.snapshot().await, &progress).await?;
     Ok(progress.get().0)
 }
 
@@ -463,8 +472,8 @@ async fn netlify_failures_are_explained() {
 // --- S3 ------------------------------------------------------------------
 
 #[derive(Default)]
-struct Bucket {
-    objects: BTreeMap<String, String>,
+pub(super) struct Bucket {
+    pub objects: BTreeMap<String, String>,
     log: Vec<String>,
 }
 
@@ -551,8 +560,8 @@ impl ToBucket {
             secret_key: "secretsecret".into(),
         };
         let progress = Progress::default();
-        let site = site.snapshot().await;
-        s3::deploy(&self.client, &target, &self.pool, &site, &progress)
+        let mut site = site.snapshot().await;
+        s3::deploy(&self.client, &target, &self.pool, &mut site, &progress)
             .await
             .unwrap();
         std::mem::take(&mut self.client.dial.0.lock().unwrap().log)
@@ -696,13 +705,13 @@ async fn a_large_file_is_there_although_the_answer_that_says_so_was_lost() {
         access_key: "AKIA".into(),
         secret_key: "secretsecret".into(),
     };
-    let site = site.snapshot().await;
     let deploy = async |bucket: Forgetful| {
         let (client, pool) = (client(bucket), crate::http::test_pool().await);
         let progress = Progress::default();
         let mut all = Vec::new();
         for _ in 0..2 {
-            let done = s3::deploy(&client, &target, &pool, &site, &progress).await;
+            let mut site = site.snapshot().await;
+            let done = s3::deploy(&client, &target, &pool, &mut site, &progress).await;
             all.push(done.map_err(|e| e.to_string()));
         }
         let bucket = client.dial.0.into_inner().unwrap();
@@ -806,9 +815,9 @@ async fn a_large_site_is_deployed_in_bounded_memory() {
     let pool = crate::http::test_pool().await;
     let started = std::time::Instant::now();
     let base = crate::media::memtest::start_peak();
-    let site = site.snapshot().await;
+    let mut site = site.snapshot().await;
     let progress = Progress::default();
-    s3::deploy(&Client::new(true), &target, &pool, &site, &progress)
+    s3::deploy(&Client::new(true), &target, &pool, &mut site, &progress)
         .await
         .unwrap();
     let peak = crate::media::memtest::peak_since(base);
@@ -829,7 +838,7 @@ async fn a_large_site_is_deployed_in_bounded_memory() {
 fn a_large_site_is_listed_whatever_its_size() {
     let site = large_site();
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    let snapshot = runtime.block_on(site.snapshot());
+    let snapshot = runtime.block_on(site.frozen());
     let total: u64 = snapshot.files.iter().map(|f| f.len).sum();
     assert!(total > 220_000_000);
     let dir = |p: &Path| std::fs::read_dir(p).unwrap().count();
