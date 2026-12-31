@@ -20,6 +20,11 @@ not part of this file.
   is only taken while somebody asks for many different ones, and `--public-cache-mib`
   sets the limit. An answer that is worked out anew takes a fifth less work.
 
+### Fixed
+
+- A switch in the environment takes `1`, `yes` and `on` too, as in
+  `GESSO_DEMO=1`. Only `true` was taken, and Gesso did not start with the others.
+
 ## [0.1.0] - 2026-12-31
 
 The first release.
