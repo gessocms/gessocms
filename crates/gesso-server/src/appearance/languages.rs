@@ -29,7 +29,7 @@ use gesso_render::SiteShell;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::SqliteConnection;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 pub(super) fn router() -> Router<AppState> {
     Router::new().route("/sites/{site_id}/menu/{lang}", get(read).put(save))
@@ -117,6 +117,17 @@ impl Same {
         Self(out)
     }
 
+    /// Among the drafts, for these paths of the main language and no others.
+    pub(crate) async fn at(
+        conn: &mut SqliteConnection,
+        (languages, lang): (&Languages, &str),
+        site: &str,
+        paths: &BTreeSet<String>,
+    ) -> Result<Self, DbError> {
+        let places = translations::places_at_in(conn, site, paths, &[]).await?;
+        Ok(Self::of(languages, lang, &places, &HashMap::new()))
+    }
+
     /// Where the same page is, and what it is called there.
     pub(crate) fn find(&self, path: &str) -> Option<(&str, &str)> {
         let (path, title) = self.0.get(path)?;
@@ -142,6 +153,11 @@ impl Appearance {
     /// Its languages that say something themselves.
     pub(crate) fn saying(&self, lang: &str) -> Option<&Saying> {
         self.languages.as_ref()?.get(lang)
+    }
+
+    /// Paths that the menu and the button of the main language lead to.
+    pub(crate) fn addresses(&self) -> BTreeSet<String> {
+        self.leads_to().map(str::to_owned).collect()
     }
 
     /// Paths that the menus of the other languages lead to.
@@ -272,8 +288,7 @@ pub(crate) async fn link_in(conn: &mut SqliteConnection, actor: Actor<'_>, site:
 async fn answer(s: &AppState, doc: &Appearance, site: &str, lang: &str) -> Res<Json<Value>> {
     let mut conn = s.pool.acquire().await.map_err(DbError::from)?;
     let (all, lang) = other(&mut conn, site, lang).await?;
-    let places = translations::places_in(&mut conn, site, true, None).await?;
-    let same = Same::of(&all, &lang, &places, &HashMap::new());
+    let same = Same::at(&mut conn, (&all, &lang), site, &doc.addresses()).await?;
     let own = doc.saying(&lang).cloned().unwrap_or_default();
     let footer = doc.footer.as_ref().filter(|footer| footer.show);
     Ok(Json(json!({
@@ -374,8 +389,7 @@ impl AtOnce for Words {
             return Ok(None);
         };
         let doc = load_in(conn, on.site).await?;
-        let places = translations::places_in(conn, on.site, true, None).await?;
-        let same = Same::of(&all, lang, &places, &HashMap::new());
+        let same = Same::at(conn, (&all, lang), on.site, &doc.addresses()).await?;
         let own = doc.saying(lang).cloned().unwrap_or_default();
         let footer = doc.footer.as_ref().filter(|footer| footer.show);
         let button = doc.button_in(lang, &same);

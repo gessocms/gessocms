@@ -192,7 +192,7 @@ async fn spoken(
     page: &Page,
     path: &str,
 ) -> Result<(RenderSite, Globals, Vec<Alternate>), ApiError> {
-    let (site, voices) = dressed(state, &page.site_id, appearance, path).await?;
+    let (site, voices) = dressed(state, &page.site_id, appearance, path, Some(&page.id)).await?;
     let globals = voices.at(path).map(|voice| voice.globals.clone());
     let same = voices.alternates(&page.id, &page.slug);
     let site = voices.render(path, &site).clone();
@@ -204,12 +204,12 @@ async fn dressed(
     site_id: &str,
     appearance: &Appearance,
     path: &str,
+    id: Option<&str>,
 ) -> Result<(RenderSite, Voices), ApiError> {
     let shell = appearance.shell(&HashSet::new());
     let (mut site, found) = with_shell(state, site_id, shell).await?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-    let version = parts::Version::Draft;
-    let mut voices = Voices::load(&mut conn, &found, appearance, version, Some(path)).await?;
+    let mut voices = Voices::around(&mut conn, &found, appearance, path, id).await?;
     if voices.several() {
         let mut homes = HashSet::new();
         for language in voices.listed(&|_| true) {
@@ -230,7 +230,7 @@ pub(super) async fn site_of(
     path: &str,
 ) -> Result<RenderSite, ApiError> {
     let appearance = crate::appearance::load(&state.pool, site_id).await?;
-    let (site, voices) = dressed(state, site_id, &appearance, path).await?;
+    let (site, voices) = dressed(state, site_id, &appearance, path, None).await?;
     Ok(voices.render(path, &site).clone())
 }
 
