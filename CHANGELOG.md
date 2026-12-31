@@ -23,6 +23,9 @@ not part of this file.
   a fifth of the time when few posts have the word, or none.
 - The tab with the published posts, and the box to link to a post, open at once
   in a collection with thousands of long posts. Both read all of them before.
+- With thousands of long posts, finding a post to link to by its title takes a
+  quarter of the time, a list sorted by title or another field too, and the
+  reminders on the first screen come sooner. None of them reads whole posts now.
 - The content API answers 5 times as many questions for single posts on a site
   with 10,000 of them, as it keeps up to 64 MiB of answers and not 8. That memory
   is only taken while somebody asks for many different ones, and `--public-cache-mib`

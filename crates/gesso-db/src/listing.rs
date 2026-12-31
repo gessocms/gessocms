@@ -10,7 +10,7 @@ use crate::standing::{
     Standing,
 };
 use crate::stop::Watch;
-use crate::targets::item_title;
+use crate::targets::{item_title, short_title};
 use crate::{map_db_err, translations, DbError, MAX_PAGE_BYTES};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
@@ -465,6 +465,57 @@ fn push_found(qb: &mut QueryBuilder<Sqlite>, text: &Text<'_>, word: &str) {
     qb.push(")");
 }
 
+/// Whether a list is all of a collection, sorted by something in its fields.
+/// `draft_items` has the short values of them all, so nobody reads the long ones.
+fn is_short(query: &Query<'_>, sort: &SortKey, by: &Key<'_>) -> bool {
+    (matches!(by, Key::Field(_)) || sort.field == "$title")
+        && query.state.is_none()
+        && query.text.trim().is_empty()
+        && query.filters.is_empty()
+        && query.among.is_none()
+        && !query.reach.is_limited()
+}
+
+/// `SELECT id, key FROM` and `WHERE` of a list that [`is_short`], with `name` for
+/// the key.
+fn push_short(qb: &mut QueryBuilder<Sqlite>, query: &Query<'_>, by: &Key<'_>, name: &str) {
+    qb.push("SELECT d.item_id AS id, ");
+    push_short_key(qb, by);
+    qb.push(" AS ")
+        .push(name)
+        .push(
+            " FROM draft_items d JOIN collections c ON c.id = d.collection_id
+              WHERE d.collection_id = ",
+        )
+        .push_bind(query.collection_id.to_owned());
+}
+
+/// What [`push_order_key`] gives, for a row `d` of `draft_items`.
+fn push_short_key(qb: &mut QueryBuilder<Sqlite>, by: &Key<'_>) {
+    let Key::Field(field) = by else {
+        qb.push(concat!(
+            "substr(",
+            short_title!(),
+            ", 1, 200) COLLATE NOCASE"
+        ));
+        return;
+    };
+    let path = path(field);
+    let text = field.field_type.is_text();
+    qb.push(if text { "substr(ifnull(" } else { "ifnull(" })
+        .push("iif(json_extract(d.short_json, ")
+        .push_bind(path.clone())
+        .push(") = '{}', (SELECT json_extract(i.data_json, ")
+        .push_bind(path.clone())
+        .push(") FROM items i WHERE i.id = d.item_id), json_extract(d.short_json, ")
+        .push_bind(path)
+        .push(if text {
+            ")), ''), 1, 200) COLLATE NOCASE"
+        } else {
+            ")), '') COLLATE NOCASE"
+        });
+}
+
 /// The value a page is sorted by, never NULL and never long, so that a cursor
 /// can name it. `walks` is for a list that is read in the order of an index
 /// ([`walks`]), which SQLite only does for the column as it is.
@@ -557,19 +608,30 @@ fn picked(
 ) -> Result<QueryBuilder<Sqlite>, DbError> {
     let (sort, by) = order(query, fields)?;
     let walks = walks(query, &sort, limit, total, most);
-    let mut qb = QueryBuilder::<Sqlite>::new("WITH picked AS (SELECT i.id, ");
-    push_order_key(&mut qb, &by, walks);
-    qb.push(" AS order_key FROM items i JOIN collections c ON c.id = i.collection_id");
-    push_where(&mut qb, query, fields)?;
+    let short = is_short(query, &sort, &by);
+    let mut qb = QueryBuilder::<Sqlite>::new("WITH picked AS (");
+    if short {
+        push_short(&mut qb, query, &by, "order_key");
+    } else {
+        qb.push("SELECT i.id, ");
+        push_order_key(&mut qb, &by, walks);
+        qb.push(" AS order_key FROM items i JOIN collections c ON c.id = i.collection_id");
+        push_where(&mut qb, query, fields)?;
+    }
+    let id = if short { "d.item_id" } else { "i.id" };
     let down = sort.dir == Dir::Desc;
     if let Some(after) = query.after {
-        let (value, id) = decode(after, &sort).ok_or_else(|| DbError::Refused {
+        let (value, last) = decode(after, &sort).ok_or_else(|| DbError::Refused {
             field: "after",
             message: "This cursor does not belong to this list.".into(),
         })?;
         qb.push(" AND ((");
-        push_order_key(&mut qb, &by, walks);
-        qb.push(if down { ", i.id) < (" } else { ", i.id) > (" });
+        match short {
+            true => push_short_key(&mut qb, &by),
+            false => push_order_key(&mut qb, &by, walks),
+        }
+        qb.push(", ").push(id);
+        qb.push(if down { ") < (" } else { ") > (" });
         match value {
             Value::String(s) => qb.push_bind(s),
             value => {
@@ -577,13 +639,11 @@ fn picked(
                 &mut qb
             }
         };
-        qb.push(", ").push_bind(id).push("))");
+        qb.push(", ").push_bind(last).push("))");
     }
-    qb.push(if down {
-        " ORDER BY order_key DESC, i.id DESC LIMIT "
-    } else {
-        " ORDER BY order_key ASC, i.id ASC LIMIT "
-    });
+    let dir = if down { " DESC" } else { " ASC" };
+    qb.push(" ORDER BY order_key").push(dir).push(", ").push(id);
+    qb.push(dir).push(" LIMIT ");
     qb.push_bind(limit + 1);
     if query.after.is_none() && query.offset > 0 {
         qb.push(" OFFSET ").push_bind(query.offset);
@@ -803,16 +863,21 @@ fn placing(
     } else {
         "MATERIALIZED"
     });
-    qb.push(" (SELECT i.id, ");
-    match by {
-        // An index is only of use for the column as it is.
-        Key::Sql(sql) if near => {
-            qb.push(sql);
+    qb.push(" (");
+    if is_short(query, &sort, &by) {
+        push_short(&mut qb, query, &by, "k");
+    } else {
+        qb.push("SELECT i.id, ");
+        match by {
+            // An index is only of use for the column as it is.
+            Key::Sql(sql) if near => {
+                qb.push(sql);
+            }
+            by => push_order_key(&mut qb, &by, false),
         }
-        by => push_order_key(&mut qb, &by, false),
+        qb.push(" AS k FROM items i JOIN collections c ON c.id = i.collection_id");
+        push_where(&mut qb, query, fields)?;
     }
-    qb.push(" AS k FROM items i JOIN collections c ON c.id = i.collection_id");
-    push_where(&mut qb, query, fields)?;
     qb.push("), this AS MATERIALIZED (SELECT k, id FROM list WHERE id = ")
         .push_bind(id.to_owned());
     // Before it are the larger ones when the largest comes first.
@@ -1008,18 +1073,13 @@ pub async fn find_in(
     if text.len() > MAX_TEXT {
         return Err(refused("This search is too long.".into()));
     }
-    let mut qb = QueryBuilder::<Sqlite>::new(concat!(
-        "SELECT id, collection_id, title, slug, path, state, updated_at FROM (
-           SELECT i.id, i.collection_id, i.slug, i.updated_at, '/' || ",
-        crate::item_path!("c.route", "COALESCE(i.published_slug, i.slug)"),
-        " || '/' AS path, ",
-    ));
-    qb.push(item_title!()).push(" AS title, ");
     let limit = limit.clamp(1, MAX_LIMIT);
+    // Which ones, without a look at long texts, and then what is said of them.
+    let mut qb = QueryBuilder::<Sqlite>::new("WITH near AS (SELECT f.id FROM ");
     if text.is_empty() {
         // The last edited of each collection: the titles of all others stay unread.
-        qb.push(STATE).push(
-            " AS state FROM collections c CROSS JOIN items i ON i.id IN (
+        qb.push(
+            "collections c CROSS JOIN items f ON f.id IN (
                 SELECT n.id FROM items n
                 WHERE n.collection_id = c.id AND n.deleted_at IS NULL AND ",
         );
@@ -1027,31 +1087,49 @@ pub async fn find_in(
             .push(" ORDER BY n.updated_at DESC, n.id DESC LIMIT ")
             .push_bind(limit)
             .push(") WHERE c.site_id = ")
-            .push_bind(site_id)
-            .push(") f");
+            .push_bind(site_id);
     } else {
-        qb.push(STATE).push(
-            " AS state FROM items i JOIN collections c ON c.id = i.collection_id
-              WHERE i.deleted_at IS NULL AND c.site_id = ",
-        );
-        qb.push_bind(site_id);
-        qb.push(" AND ").push(reach.items("i")).push(") f");
+        // Here the moment of the last edit is called `published_at`.
+        qb.push(concat!(
+            "(SELECT d.item_id AS id, d.collection_id, d.slug, d.published_at AS updated_at, ",
+            short_title!(),
+            " AS title FROM collections c CROSS JOIN draft_items d ON d.collection_id = c.id
+              WHERE c.site_id = "
+        ));
+        qb.push_bind(site_id).push(") f WHERE ");
+        qb.push(reach.items("f"));
     }
-    for (i, word) in words(text).enumerate() {
-        qb.push(if i == 0 { " WHERE (" } else { " AND (" });
-        push_found(&mut qb, &Text::Sql("title"), word);
+    for word in words(text) {
+        qb.push(" AND (");
+        push_found(&mut qb, &Text::Sql("f.title"), word);
         qb.push(" OR ");
-        push_found(&mut qb, &Text::Sql("slug"), word);
+        push_found(&mut qb, &Text::Sql("f.slug"), word);
         qb.push(")");
     }
-    qb.push(" ORDER BY ");
-    if !text.is_empty() {
-        qb.push("instr(lower(title), lower(")
-            .push_bind(text)
-            .push(")) <> 1, ");
-    }
-    qb.push("updated_at DESC, id DESC");
-    qb.push(" LIMIT ").push_bind(limit);
+    let order = |qb: &mut QueryBuilder<Sqlite>| {
+        qb.push(" ORDER BY ");
+        if !text.is_empty() {
+            qb.push("instr(lower(f.title), lower(")
+                .push_bind(text.to_owned())
+                .push(")) <> 1, ");
+        }
+        qb.push("f.updated_at DESC, f.id DESC LIMIT ")
+            .push_bind(limit);
+    };
+    order(&mut qb);
+    qb.push(concat!(
+        ") SELECT id, collection_id, title, slug, path, state, updated_at FROM (
+           SELECT i.id, i.collection_id, i.slug, i.updated_at, '/' || ",
+        crate::item_path!("c.route", "COALESCE(i.published_slug, i.slug)"),
+        " || '/' AS path, ",
+        item_title!(),
+        " AS title, ",
+    ));
+    qb.push(STATE).push(
+        " AS state FROM near CROSS JOIN items i ON i.id = near.id
+          JOIN collections c ON c.id = i.collection_id) f",
+    );
+    order(&mut qb);
     let watch = Watch::over(conn).await?;
     let mut found: Vec<Found> = qb.build_query_as().fetch_all(&mut *conn).await?;
     let ids = found.iter().map(|item| &*item.id);
@@ -1659,6 +1737,124 @@ mod tests {
         }
     }
 
+    /// The order and the titles from the short values are those of the items
+    /// themselves, also where a value is too long to be among them.
+    #[tokio::test]
+    async fn short_values_say_what_the_items_say() {
+        let posts = posts(vec![
+            field("title", FieldType::Text, json!({})),
+            field("rank", FieldType::Number, json!({})),
+            field("on", FieldType::Bool, json!({})),
+            field("day", FieldType::Date, json!({})),
+        ])
+        .await;
+        let long = |end: &str| format!("{}{end}", "Long ".repeat(100));
+        for (i, title) in [
+            json!("pear"),
+            json!("Pear"),
+            json!("  pear tree "),
+            json!("{}"),
+            json!(""),
+            json!("   "),
+            json!(null),
+            json!("Äpfel"),
+            json!(long("pear")),
+            json!(long("a")),
+            json!("a".repeat(400)),
+            json!("a".repeat(401)),
+            json!("PEARS \"and\" more"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let i = i as i64;
+            let mut data = json!({ "rank": (i * 5) % 7 - 3, "on": i % 2 == 0 });
+            if !title.is_null() {
+                data["title"] = title;
+            }
+            if i % 3 > 0 {
+                data["day"] = json!(format!("2026-01-{:02}", 28 - i));
+                data["rank"] = json!(i as f64 / 4.0);
+            }
+            let status = [ItemStatus::Draft, ItemStatus::Published][i as usize % 2];
+            posts.add(&format!("s{i}"), status, data).await;
+        }
+        let mut ids = Vec::new();
+        for slug in ["s0", "s1", "s2", "s8", "s9"] {
+            ids.push((slug, posts.get(slug).await.id));
+        }
+        let mut conn = posts.pool.acquire().await.unwrap();
+        // One that says something else than visitors see, and one in the trash.
+        for sql in [
+            "UPDATE items SET data_json = '{\"title\":\"Zebra pear\"}' WHERE slug = 's1'",
+            "UPDATE items SET deleted_at = 1 WHERE slug = 's2'",
+        ] {
+            sqlx::query(sql).execute(&mut *conn).await.unwrap();
+        }
+        drop(conn);
+        // A condition that all meet, so that the items themselves are read.
+        let all: Vec<Filter> =
+            serde_json::from_value(json!([{ "field": "$slug", "op": "not_empty" }])).unwrap();
+        for key in ["$title", "title", "rank", "on", "day"] {
+            for dir in [Dir::Asc, Dir::Desc] {
+                let query = Query {
+                    collection_id: &posts.collection.id,
+                    sort: Some(SortKey {
+                        field: key.into(),
+                        dir,
+                    }),
+                    limit: 2,
+                    ..Query::default()
+                };
+                let long = Query {
+                    filters: &all,
+                    ..query.clone()
+                };
+                let pages = every_page(&posts, &query).await;
+                assert_eq!(pages, every_page(&posts, &long).await, "{key} {dir:?}");
+                assert_eq!(pages.iter().map(|page| page.0.len()).sum::<usize>(), 12);
+                let mut conn = posts.pool.acquire().await.unwrap();
+                for (slug, id) in &ids {
+                    let place = place_in(&mut conn, &query, &posts.fields, id).await;
+                    let same = place_in(&mut conn, &long, &posts.fields, id).await;
+                    let place = place.unwrap();
+                    assert_eq!(place, same.unwrap(), "{key} {dir:?} {slug}");
+                    assert_eq!(place.is_some(), *slug != "s2");
+                }
+            }
+        }
+        let mut conn = posts.pool.acquire().await.unwrap();
+        let site = &posts.collection.site_id;
+        for (text, wanted) in [
+            ("pear", vec!["s0", "s1", "s12", "s8"]),
+            ("long", vec!["s8", "s9"]),
+            ("{}", vec!["s3"]),
+            ("ÄPFEL", vec!["s7"]),
+            ("zebra", vec!["s1"]),
+            // Without a title it goes by its slug.
+            ("s4", vec!["s4"]),
+            (
+                "s",
+                vec![
+                    "s0", "s1", "s10", "s11", "s12", "s3", "s4", "s5", "s6", "s7", "s8", "s9",
+                ],
+            ),
+        ] {
+            let found = find_in(&mut conn, site, text, 50, &Reach::Everywhere).await;
+            let mut found: Vec<String> = found.unwrap().into_iter().map(|i| i.slug).collect();
+            found.sort();
+            assert_eq!(found, wanted, "{text}");
+        }
+        let place = |id: String| gesso_core::reach::Place::Item {
+            collection: posts.collection.id.clone(),
+            id,
+        };
+        let part = Reach::only(vec![place(ids[3].1.clone())]);
+        let found = find_in(&mut conn, site, "pear", 50, &part).await.unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].title, long("pear"));
+    }
+
     /// Most posts of a site are published: a page of those is not sorted either.
     #[tokio::test]
     async fn a_page_of_a_state_that_most_are_in_does_not_sort_all_of_it() {
@@ -1931,17 +2127,22 @@ mod tests {
         let left = plan(&posts, &query, 50).await;
         assert!(left.contains("deleted_at=?"), "{left}");
         // An order without an index: only what matches is read, as before.
-        for key in ["$title", "$created_at", "title"] {
+        // By something in the fields, not even that: their short values are enough.
+        for (key, read) in [
+            (
+                "$created_at",
+                "SEARCH i USING INDEX items_state_idx (collection_id=? AND deleted_at=?)",
+            ),
+            ("$title", "SEARCH d USING PRIMARY KEY (collection_id=?)"),
+            ("title", "SEARCH d USING PRIMARY KEY (collection_id=?)"),
+        ] {
             let query = Query {
                 collection_id: &posts.collection.id,
                 sort: Some(SortKey::asc(key)),
                 ..Query::default()
             };
             let plan = plan(&posts, &query, 20_000).await;
-            assert!(
-                plan.contains("(collection_id=? AND deleted_at=?)"),
-                "{key}: {plan}"
-            );
+            assert!(plan.contains(read), "{key}: {plan}");
         }
         let filters: Vec<Filter> =
             serde_json::from_value(json!([{ "field": "$position", "op": "eq", "value": 3 }]))
