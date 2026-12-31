@@ -21,6 +21,9 @@ fn main() {
     let dist = manifest.join("..").join("..").join("editor").join("dist");
 
     println!("cargo:rerun-if-changed=build.rs");
+    // Cargo takes a path that is not there for one that changed, and compiles this
+    // crate again with every command. So only the folder is named, with all that is
+    // in it, and CI makes an empty one where it builds without the editor.
     println!("cargo:rerun-if-changed={}", dist.display());
     // The canvas says a few words itself, so each language has a script of its own.
     let languages = languages(&dist).expect("read editor/dist");
@@ -28,7 +31,6 @@ fn main() {
     let mut scripts = Vec::new();
     for folder in std::iter::once(&dist).chain(&languages) {
         let csp = folder.join("canvas-csp.json");
-        println!("cargo:rerun-if-changed={}", csp.display());
         if let Some((style, script)) = read_canvas_hashes(&csp) {
             styles.push(style);
             scripts.push(script);

@@ -50,15 +50,17 @@ jobs:
       - run: cargo test --workspace --locked
 
   # The other systems a release is built for. A binary that builds but cannot
-  # start there must be found before a tag, not after.
-  platforms:
-    name: platforms (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+  # start there must be found before a tag, not after. What touches files, paths
+  # and locks is tested there. The rest is the same everywhere and runs on Linux.
+  #
+  # Each step runs when one before it failed: a system that nobody here has says
+  # everything at once.
+  macos:
+    name: platforms (macos-latest)
+    runs-on: macos-latest
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest]
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -68,25 +70,77 @@ jobs:
           toolchain: 1.100.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          shared-key: platforms
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo build -p gesso --locked
+      # There is no editor here. Without the folder, cargo would compile the
+      # server again for each command.
+      - run: mkdir -p editor/dist
+      - run: cargo test -p gesso -p gesso-db --lib --test operations --test upgrade --locked --no-run
       - name: Start the binary, back up, restore
-        shell: bash
         env:
           SMOKE_NO_EDITOR: "1"
+        run: bash .github/scripts/smoke-binary.sh target/debug/gesso
+      - if: ${{ !cancelled() }}
+        run: cargo test -p gesso -p gesso-db --lib --test operations --test upgrade --locked --no-fail-fast
+      - if: ${{ !cancelled() }}
+        run: bash .github/scripts/test-files.sh 1 1
+
+  windows:
+    name: windows (${{ matrix.part }})
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [program, files 1 of 2, files 2 of 2]
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.100.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: platforms
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # See above. The tests write to the disk of the checkout, which is faster than
+      # the one with the system.
+      - run: |
+          mkdir -p editor/dist
+          printf 'TMP=%s\nTEMP=%s\n' "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - if: matrix.part == 'program'
+        run: cargo test -p gesso -p gesso-db --lib --test operations --test upgrade --locked --no-run
+      - name: Start the binary, back up, restore
+        if: matrix.part == 'program'
+        env:
+          SMOKE_NO_EDITOR: "1"
+        run: bash .github/scripts/smoke-binary.sh target/debug/gesso.exe
+      - if: ${{ !cancelled() && matrix.part == 'program' }}
+        run: cargo test -p gesso -p gesso-db --lib --test operations --test upgrade --locked --no-fail-fast
+      - if: matrix.part == 'files 1 of 2'
+        run: bash .github/scripts/test-files.sh 1 2
+      - if: matrix.part == 'files 2 of 2'
+        run: bash .github/scripts/test-files.sh 2 2
+
+  # The name that the rules for main ask for.
+  windows-done:
+    name: platforms (windows-latest)
+    needs: windows
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULT: ${{ needs.windows.result }}
         run: |
-          bin=target/debug/gesso
-          [[ "$RUNNER_OS" != Windows ]] || bin="${bin}.exe"
-          bash .github/scripts/smoke-binary.sh "$bin"
-      # What touches files, paths and locks. The rest is the same everywhere
-      # and runs on Linux.
-      # Each of them runs when one before it failed: a system that nobody here
-      # has says everything at once.
-      - run: cargo test -p gesso-db --locked --no-fail-fast
-      - if: ${{ !cancelled() }}
-        run: cargo test -p gesso --test operations --locked
-      - if: ${{ !cancelled() }}
-        run: "cargo test -p gesso-server --lib --locked -- backup:: config:: datadir:: startup:: publish::"
+          echo "windows: $RESULT"
+          [[ "$RESULT" == success ]]
 
   editor:
     runs-on: ubuntu-latest
