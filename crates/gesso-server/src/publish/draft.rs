@@ -419,15 +419,23 @@ async fn also_empty(
     let listed = site.schema.iter().map(|shape| &shape.collection);
     let listed = listed.filter(|c| row.uses.collections.contains(&c.slug));
     let mut empty = Vec::new();
+    // Slugs of a language are next to each other in the index.
+    let before = speech.before();
+    let own = match before.is_empty() {
+        true => "instr(slug, '/') = 0 AND ?2 = ''",
+        false => "slug > ?2 AND slug < rtrim(?2, '/') || '0'",
+    };
+    let here = format!("FROM items WHERE collection_id = ?1 AND deleted_at IS NULL AND {own}");
+    let sql = format!(
+        "SELECT NOT EXISTS (SELECT 1 {here} AND published_at IS NOT NULL)
+            AND EXISTS (SELECT 1 {here})"
+    );
     for collection in listed.filter(|c| !site.drafts_of.contains(&c.slug)) {
-        let waits: bool = sqlx::query_scalar(
-            "SELECT count(*) > 0 AND count(published_at) = 0 FROM items
-             WHERE collection_id = ? AND deleted_at IS NULL AND substr(slug, 1, instr(slug, '/')) = ?",
-        )
-        .bind(&collection.id)
-        .bind(speech.before())
-        .fetch_one(&mut *conn)
-        .await?;
+        let waits: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(&collection.id)
+            .bind(&before)
+            .fetch_one(&mut *conn)
+            .await?;
         if waits {
             empty.push(collection.slug.clone());
         }

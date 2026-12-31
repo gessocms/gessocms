@@ -86,6 +86,32 @@ pub(crate) struct Desk<'a> {
     pub tongue: &'a (dyn Fn(&str) -> Option<Tongue> + Sync),
 }
 
+/// Whether a list compares the names of what its items refer to, or something in
+/// them. Those are others in each language, and nobody knows them before. Whether
+/// they are the item around the list goes by that one.
+pub(crate) fn compares_names(schema: &[Shape], question: &Question) -> bool {
+    let read = &question.read;
+    let of = |s: &&Shape| s.collection.slug == read.collection;
+    let Some(shape) = schema.iter().find(of) else {
+        return false;
+    };
+    let sort = match read.list.sort.is_empty() {
+        true => &shape.collection.settings.sort,
+        false => &read.list.sort,
+    };
+    let filter = read.list.filter.iter();
+    let named = filter.filter(|f| match f.value.as_str() {
+        Some(CURRENT) => matches!(Source::parse(&f.field), Some(Source::Hop(..))),
+        _ => true,
+    });
+    let mut fields = (sort.iter().map(|key| &key.field)).chain(named.map(|f| &f.field));
+    fields.any(|field| match Source::parse(field) {
+        Some(Source::Hop(..)) => true,
+        Some(Source::Field(key)) => shape.field(key).is_some_and(|f| f.field_type.refers()),
+        Some(Source::System(_)) | None => false,
+    })
+}
+
 impl Stock {
     /// How many items of the collection with this id visitors see, or only of
     /// those that point at one, or that a list in one language shows.

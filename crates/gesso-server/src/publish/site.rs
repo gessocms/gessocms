@@ -6,7 +6,7 @@ use super::build::Other;
 use super::locals::{self, Belongs, Is, Locals};
 use super::media::MediaFiles;
 use super::nearby::Nearby;
-use super::stock::{Desk, Library, Stock};
+use super::stock::{compares_names, Desk, Library, Stock};
 use super::texts::Texts;
 use super::voices::{In, Resolvers, Voice, Voices};
 use super::{origin, parallel, redirects, PublishError};
@@ -14,6 +14,7 @@ use crate::addons::hooks::{About, Changers};
 use crate::forms::page::{file as form_page, Frame};
 use crate::render::{self, LongText, MediaSource, Subject, Template};
 use gesso_core::content::address::Source as Address;
+use gesso_core::content::value::references;
 use gesso_core::content::{is_address, OnSite, Shape};
 use gesso_db::glance::{self, Linked, Speaks, Stretch, Version};
 use gesso_db::locations::{Change, Setup};
@@ -373,8 +374,11 @@ impl Site {
         };
         let near = ask.near.as_ref().filter(|_| ask.part.is_none());
         let here = near.map(|near| near.here().unwrap_or_default());
-        let mut voices = Voices::load(&mut conn, &found, &appearance, version, here).await?;
         let mut locals = Locals::load(&mut conn, &site_id, &mut ask.instead).await?;
+        let mut voices = match near.is_some() && locals.is_none() {
+            true => Voices::near(&mut conn, &found, &appearance, version, here).await?,
+            false => Voices::load(&mut conn, &found, &appearance, version, here).await?,
+        };
         drop(conn);
         let mut shared_uses = Uses::default();
         let spoken = voices.all.iter();
@@ -497,6 +501,18 @@ impl Site {
                 }
                 listed.push((at, items));
             }
+        }
+        if voices.several() && ask.near.is_some() {
+            let mut own: Vec<&str> = ask.drafts.iter().map(|(_, item)| &*item.id).collect();
+            // Lists of the drafts that stand in are made here, by what they refer to.
+            for (at, items) in &listed {
+                for (item, _) in items {
+                    let links = references(&schema[*at].fields, &item.data);
+                    own.extend(links.into_iter().map(|link| link.id));
+                    own.push(&item.id);
+                }
+            }
+            voices.learn(&mut conn, None, own).await?;
         }
         // Where changes need approval, a collection can be set up without. So
         // its name and its feed wait for the first item that is approved.
@@ -643,6 +659,11 @@ impl Site {
                 (found.redirects, titles.collect(), found.offline, found.led)
             }
         };
+        let menus = leads_to().chain(led.values().map(String::as_str));
+        let menus: Vec<String> = menus.map(str::to_owned).collect();
+        let mut conn = pool.acquire().await.map_err(DbError::from)?;
+        voices.learn(&mut conn, menus, None).await?;
+        drop(conn);
         let shown = appearance.follow(&led, |_| false);
         let voice_feeds = more;
         let hidden = shown.leads_to().filter(|path| offline.contains(*path));
@@ -807,6 +828,11 @@ impl Site {
             let titles = above.into_iter();
             let titles = titles.filter_map(|path| Some((path.to_owned(), near.title(path)?)));
             self.titles.extend(titles);
+            let pages = shown.iter().filter_map(|shown| match &shown.what {
+                Which::Page(row) => Some(&*row.row.id),
+                Which::Item(_) => None,
+            });
+            self.voices.learn(&mut conn, None, pages).await?;
         }
         let mut missing = Gaps {
             items: more.into_iter().collect(),
@@ -873,6 +899,11 @@ impl Site {
         let mut conn = self.library.pool.acquire().await.map_err(DbError::from)?;
         near.look(&mut conn, paths.iter().map(String::as_str))
             .await?;
+        let led = paths.iter().filter_map(|path| near.led(path));
+        let led: Vec<String> = led.map(str::to_owned).collect();
+        self.voices
+            .learn(&mut conn, paths.into_iter().chain(led), None)
+            .await?;
         self.near = Some(near);
         for (shown, filled) in shown.iter().zip(filled) {
             if let Some(filled) = filled {
@@ -888,6 +919,14 @@ impl Site {
             return Ok(self);
         };
         let mut ids = missing.items;
+        let mut lists = missing.lists.iter();
+        let mut conn = self.library.conn().await?;
+        if lists.any(|question| compares_names(&self.schema, question)) {
+            self.voices.learn_all(&mut conn).await?;
+        }
+        let around = (missing.lists.iter()).filter_map(|question| question.current.as_deref());
+        self.voices.learn(&mut conn, None, around).await?;
+        drop(conn);
         if !missing.lists.is_empty() {
             let reached = self.render.collections.iter().map(|c| c.slug.clone());
             let desk = Desk {
@@ -910,6 +949,10 @@ impl Site {
             .into_iter()
             .filter(|id| stock.asked.insert(id.clone()))
             .collect();
+        let known = ids.iter().map(String::as_str);
+        self.voices
+            .learn(&mut *self.library.conn().await?, None, known)
+            .await?;
         let found = match ids.is_empty() {
             true => Vec::new(),
             false => glance::rows(&mut *self.library.conn().await?, stock.version, &ids).await?,

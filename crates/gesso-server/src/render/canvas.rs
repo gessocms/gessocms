@@ -209,7 +209,10 @@ async fn dressed(
     let shell = appearance.shell(&HashSet::new());
     let (mut site, found) = with_shell(state, site_id, shell).await?;
     let mut conn = state.pool.acquire().await.map_err(DbError::from)?;
-    let mut voices = Voices::around(&mut conn, &found, appearance, path, id).await?;
+    // The menu, and where else the page is. Nobody asks here for more.
+    let version = parts::Version::Draft;
+    let mut voices = Voices::near(&mut conn, &found, appearance, version, Some(path)).await?;
+    voices.learn(&mut conn, appearance.addresses(), id).await?;
     if voices.several() {
         let mut homes = HashSet::new();
         for language in voices.listed(&|_| true) {

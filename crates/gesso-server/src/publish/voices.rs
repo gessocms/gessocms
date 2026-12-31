@@ -60,6 +60,17 @@ pub(crate) struct Voices {
     waiting: HashMap<String, String>,
     /// Places in `places` of a group, by the id of each in it.
     groups: HashMap<String, (usize, usize)>,
+    /// Set while only some groups are here.
+    partly: Option<Partly>,
+}
+
+/// For a single page the groups are read that it asks about, see
+/// [`Voices::learn`]. A site can have thousands.
+struct Partly {
+    site: String,
+    drafts: bool,
+    ids: BTreeSet<String>,
+    paths: BTreeSet<String>,
 }
 
 impl Voices {
@@ -75,51 +86,23 @@ impl Voices {
         if !languages.several() {
             return Ok(Self::default());
         }
-        let (twins, tied) = Twins::load_in(conn, &site.id).await?.into_parts();
-        let twins = twins.into_iter().map(|(lang, all)| (lang, Arc::new(all)));
-        let all = Self::each(conn, site, appearance, (&languages, version), only).await?;
-        let drafts = version == Version::Draft;
-        let places = translations::places_in(conn, &site.id, drafts, None).await?;
-        let waiting = match drafts {
-            true => HashMap::new(),
-            false => translations::waiting_in(conn, &site.id, languages.main()).await?,
-        };
-        Ok(Self {
-            tied,
-            twins: twins.collect(),
-            waiting,
-            ..Self::with(languages, all, places)
-        })
+        let mut voices = Self::near(conn, site, appearance, version, only).await?;
+        voices.learn_all(conn).await?;
+        Ok(voices)
     }
 
-    /// What is drawn around the draft of a single page at `path`: the menu in its
-    /// language, and where else the page `id` is. The rest of the site can be in as
-    /// many languages as it wants, nobody asks here for lists or for other pages.
-    pub(crate) async fn around(
+    /// The same for a single page, without any group so far.
+    pub(crate) async fn near(
         conn: &mut SqliteConnection,
         site: &gesso_core::content::Site,
         appearance: &Appearance,
-        path: &str,
-        id: Option<&str>,
+        version: Version,
+        only: Option<&str>,
     ) -> Result<Self, DbError> {
         let languages = Languages::of(&site.settings);
         if !languages.several() {
             return Ok(Self::default());
         }
-        let how = (&languages, Version::Draft);
-        let all = Self::each(conn, site, appearance, how, Some(path)).await?;
-        let menu = appearance.addresses();
-        let places = translations::places_at_in(conn, &site.id, &menu, id.as_slice()).await?;
-        Ok(Self::with(languages, all, places))
-    }
-
-    async fn each(
-        conn: &mut SqliteConnection,
-        site: &gesso_core::content::Site,
-        appearance: &Appearance,
-        (languages, version): (&Languages, Version),
-        only: Option<&str>,
-    ) -> Result<Vec<Voice>, DbError> {
         let mut all = Vec::new();
         for lang in languages.more() {
             if only.is_some_and(|path| languages.at(path) != lang) {
@@ -135,23 +118,93 @@ impl Voices {
                 same: Same::default(),
             });
         }
-        Ok(all)
+        Ok(Self {
+            all,
+            languages,
+            partly: Some(Partly {
+                site: site.id.clone(),
+                drafts: version == Version::Draft,
+                ids: BTreeSet::new(),
+                paths: BTreeSet::new(),
+            }),
+            ..Self::default()
+        })
     }
 
-    fn with(languages: Languages, all: Vec<Voice>, places: Vec<Place>) -> Self {
-        let mut groups = HashMap::new();
+    /// Read all groups that are not here yet.
+    pub(crate) async fn learn_all(&mut self, conn: &mut SqliteConnection) -> Result<(), DbError> {
+        let Some(Partly { site, drafts, .. }) = self.partly.take() else {
+            return Ok(());
+        };
+        let (twins, tied) = Twins::load_in(conn, &site).await?.into_parts();
+        let twins = twins.into_iter().map(|(lang, all)| (lang, Arc::new(all)));
+        self.twins = twins.collect();
+        self.tied = tied;
+        self.places = translations::places_in(conn, &site, drafts, None).await?;
+        self.waiting = match drafts {
+            true => HashMap::new(),
+            false => translations::waiting_in(conn, &site, self.languages.main(), None).await?,
+        };
+        self.sort_out();
+        Ok(())
+    }
+
+    /// Read the groups of these pages and items, and those that have or had one of
+    /// their pages at `paths`. What is asked about somewhere else has to be learned
+    /// before, or it looks as if nobody had translated it. Nothing is read twice.
+    pub(crate) async fn learn(
+        &mut self,
+        conn: &mut SqliteConnection,
+        paths: impl IntoIterator<Item = String>,
+        ids: impl IntoIterator<Item = &str>,
+    ) -> Result<(), DbError> {
+        let Some(partly) = &mut self.partly else {
+            return Ok(());
+        };
+        let mut paths: BTreeSet<String> = paths.into_iter().collect();
+        paths.retain(|path| partly.paths.insert(path.clone()));
+        let mut ids: BTreeSet<&str> = ids.into_iter().collect();
+        ids.retain(|id| partly.ids.insert((*id).to_owned()));
+        if paths.is_empty() && ids.is_empty() {
+            return Ok(());
+        }
+        let (site, drafts) = (&*partly.site, partly.drafts);
+        let twins = Twins::some_in(conn, site, &ids).await?.into_maps();
+        for (lang, same) in twins {
+            Arc::make_mut(self.twins.entry(lang).or_default()).extend(same);
+        }
+        let ids: Vec<&str> = ids.into_iter().collect();
+        let mut found = translations::places_at_in(conn, site, drafts, &paths, &ids).await?;
+        found.retain(|place| !self.groups.contains_key(&place.id));
+        if found.is_empty() {
+            return Ok(());
+        }
+        if !drafts {
+            let groups: BTreeSet<&str> = found.iter().map(|place| &*place.group_id).collect();
+            let main = self.languages.main();
+            let waiting = translations::waiting_in(conn, site, main, Some(&groups)).await?;
+            self.waiting.extend(waiting);
+        }
+        self.places.extend(found);
+        // As they come from the database.
+        self.places
+            .sort_by(|a, b| (&a.group_id, &a.lang).cmp(&(&b.group_id, &b.lang)));
+        self.sort_out();
+        Ok(())
+    }
+
+    /// Find the way around in `places` again.
+    fn sort_out(&mut self) {
+        self.groups.clear();
         let mut at = 0;
-        for group in places.chunk_by(|a, b| a.group_id == b.group_id) {
+        for group in self.places.chunk_by(|a, b| a.group_id == b.group_id) {
             let to = at + group.len();
-            groups.extend(group.iter().map(|place| (place.id.clone(), (at, to))));
+            let ids = group.iter().map(|place| (place.id.clone(), (at, to)));
+            self.groups.extend(ids);
             at = to;
         }
-        Self {
-            all,
-            places,
-            groups,
-            languages,
-            ..Self::default()
+        for voice in &mut self.all {
+            voice.same = Same::of(&self.languages, &voice.lang, &self.places, &self.waiting);
         }
     }
 
@@ -303,10 +356,10 @@ impl Voices {
     ) {
         let turned = is_rtl(self.languages.main());
         for voice in &mut self.all {
-            let same = Same::of(&self.languages, &voice.lang, &self.places, &self.waiting);
+            let same = &voice.same;
             let mut render = main.emptied();
             let shown = appearance.follow(led, |path| same.find(path).is_some());
-            render.shell = shown.shell_in(&voice.lang, &same, offline);
+            render.shell = shown.shell_in(&voice.lang, same, offline);
             let logo = render.shell.header.as_mut().map(|header| &mut header.logo);
             let found = main.shell.header.as_ref().and_then(|h| h.logo.as_ref());
             if let Some(logo) = logo {
@@ -319,7 +372,6 @@ impl Voices {
             let search = &mut render.head.search;
             *search = search.take().and(crate::site::search_src(&voice.folder));
             voice.render = render;
-            voice.same = same;
         }
     }
 

@@ -168,7 +168,9 @@ impl<'a> Around<'a> {
             let uses: Vec<&Uses> = uses.iter().collect();
             let mut number = 1;
             loop {
-                let filled = whole.page(what, path, number, resolvers.at(path)).unwrap();
+                let filled = whole.page(what, path, number, resolvers.at(path));
+                let mut filled = filled.unwrap();
+                whole.lead(&mut filled, path);
                 let html = whole.html(&filled.page).unwrap();
                 let (site, alone) = self.alone(which.clone(), &uses, path, number).await;
                 let at = page_path(path, number);
