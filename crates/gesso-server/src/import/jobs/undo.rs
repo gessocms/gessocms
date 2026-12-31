@@ -307,6 +307,11 @@ impl Undo<'_> {
 
     /// Files that came with the import and that nothing else shows by now.
     async fn files(&self, entries: Vec<Entry>) -> Result<(), Stop> {
+        let ids: Vec<&str> = (entries.iter())
+            .filter_map(|e| e.target_id.as_deref())
+            .collect();
+        // Every document is read, once and while others can save.
+        let look = usage::last_look(&self.state.pool, &ids).await?;
         for chunk in entries.chunks(FILES) {
             let mut locks = Vec::new();
             for id in chunk.iter().filter_map(|e| e.target_id.as_deref()) {
@@ -322,7 +327,11 @@ impl Undo<'_> {
                 locks.push(lock);
             }
             let mut tx = self.begin().await?;
-            let used = usage::media_in_use(&mut tx).await?;
+            let ids: Vec<&str> = chunk
+                .iter()
+                .filter_map(|e| e.target_id.as_deref())
+                .collect();
+            let used = look.used(&mut tx, &ids).await?;
             let mut gone = Vec::new();
             for e in chunk {
                 let id = e.target_id.as_deref().unwrap_or_default();

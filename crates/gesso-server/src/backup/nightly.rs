@@ -74,6 +74,7 @@ const QUIET: &[&str] = &[
     "browsers",
     "challenges",
     "editorial_notifications",
+    "file_unread",
     "mail_outbox",
     "meta",
     "password_resets",

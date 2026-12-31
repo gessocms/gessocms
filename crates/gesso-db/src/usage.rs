@@ -11,6 +11,10 @@ use serde_json::Value;
 use sqlx::SqliteConnection;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
+mod files;
+
+pub use files::{all_shown, is_live, last_look, next_unread, shown, LastLook, Read};
+
 /// What to look for.
 #[derive(Debug, Clone, Copy)]
 pub enum Target<'a> {
@@ -157,19 +161,22 @@ impl Usage {
 /// Every stored text that can name a file or a collection. A new column that
 /// can belongs in this list. What a plan holds counts as a draft: it goes online
 /// whatever the draft says by then.
+///
+/// `own` is the document that a text belongs to. A change of any of them has to
+/// be noted by a trigger, see [`files`].
 const DOCUMENTS: &str = concat!(
     "
     SELECT 'page' AS kind, id, site_id, title, slug, deleted_at IS NOT NULL AS trashed,
-           0 AS live, tree_json AS body FROM pages
-    UNION ALL SELECT 'page', id, site_id, title, slug, deleted_at IS NOT NULL, 0, seo_json
+           0 AS live, tree_json AS body, id AS own FROM pages
+    UNION ALL SELECT 'page', id, site_id, title, slug, deleted_at IS NOT NULL, 0, seo_json, id
       FROM pages
-    UNION ALL SELECT 'page', id, site_id, title, slug, 0, 1, published_tree_json
+    UNION ALL SELECT 'page', id, site_id, title, slug, 0, 1, published_tree_json, id
       FROM pages WHERE published_at IS NOT NULL
-    UNION ALL SELECT 'page', id, site_id, title, slug, 0, 1, published_seo_json
+    UNION ALL SELECT 'page', id, site_id, title, slug, 0, 1, published_seo_json, id
       FROM pages WHERE published_at IS NOT NULL
     UNION ALL SELECT 'item', i.id, c.site_id, ",
     item_title!(),
-    ", i.slug, i.deleted_at IS NOT NULL, b.live, b.body
+    ", i.slug, i.deleted_at IS NOT NULL, b.live, b.body, i.id
       FROM items i JOIN collections c ON c.id = i.collection_id
       JOIN (SELECT id AS item, 0 AS live, data_json AS body FROM items
             UNION ALL SELECT id, 0, seo_json FROM items
@@ -177,36 +184,44 @@ const DOCUMENTS: &str = concat!(
             UNION ALL SELECT id, 1, published_seo_json FROM items WHERE published_at IS NOT NULL
            ) b ON b.item = i.id
     UNION ALL SELECT 'page', p.id, p.site_id, p.title, p.slug, p.deleted_at IS NOT NULL, 0,
-           s.snapshot_json
+           s.snapshot_json, p.id
       FROM schedules s JOIN pages p ON p.id = s.target_id WHERE s.status = 'pending'
     UNION ALL SELECT 'item', i.id, c.site_id, ",
     item_title!(),
-    ", i.slug, i.deleted_at IS NOT NULL, 0, s.snapshot_json
+    ", i.slug, i.deleted_at IS NOT NULL, 0, s.snapshot_json, i.id
       FROM schedules s JOIN items i ON i.id = s.target_id
       JOIN collections c ON c.id = i.collection_id WHERE s.status = 'pending'
-    UNION ALL SELECT 'location_change', id, site_id, title, NULL, 0, 1, act FROM location_changes
+    UNION ALL SELECT 'location_change', id, site_id, title, NULL, 0, 1, act, id FROM location_changes
       WHERE back_at IS NULL
-    UNION ALL SELECT 'page', p.id, p.site_id, t.title, p.slug, p.deleted_at IS NOT NULL, 1, b.body
+    UNION ALL SELECT 'page', p.id, p.site_id, t.title, p.slug, p.deleted_at IS NOT NULL, 1, b.body, p.id
       FROM location_trials t JOIN pages p ON p.id = t.page_id
       JOIN (SELECT collection_id AS trial, tree_json AS body FROM location_trials
             UNION ALL SELECT collection_id, seo_json FROM location_trials
            ) b ON b.trial = t.collection_id
-    UNION ALL SELECT 'field', f.id, c.site_id, f.name, NULL, 0, 0, f.options_json
+    UNION ALL SELECT 'field', f.id, c.site_id, f.name, NULL, 0, 0, f.options_json, f.id
       FROM fields f JOIN collections c ON c.id = f.collection_id
-    UNION ALL SELECT 'appearance', site_id, site_id, '', NULL, 0, 1, document FROM site_appearance
-    UNION ALL SELECT 'site', id, id, name, NULL, 0, 1, settings_json FROM sites
-    UNION ALL SELECT 'form', id, site_id, title, NULL, 0, active, fields FROM forms
-    UNION ALL SELECT 'plugin', extension_id, site_id, extension_id, NULL, 0, enabled, config_json
+    UNION ALL SELECT 'appearance', site_id, site_id, '', NULL, 0, 1, document, site_id
+      FROM site_appearance
+    UNION ALL SELECT 'site', id, id, name, NULL, 0, 1, settings_json, id FROM sites
+    UNION ALL SELECT 'form', id, site_id, title, NULL, 0, active, fields, id FROM forms
+    UNION ALL SELECT 'plugin', extension_id, site_id, extension_id, NULL, 0, enabled, config_json,
+           extension_id
       FROM site_extensions
-    UNION ALL SELECT 'review', id, site_id, title, NULL, 0, 0, json_extract(payload, '$.after')
+    UNION ALL SELECT 'review', id, site_id, title, NULL, 0, 0, json_extract(payload, '$.after'),
+           id
       FROM review_requests WHERE status = 'pending'
-    UNION ALL SELECT 'page_template', id, site_id, name, NULL, 0, 0, snapshot_json
+    UNION ALL SELECT 'page_template', id, site_id, name, NULL, 0, 0, snapshot_json, id
       FROM page_templates
-    UNION ALL SELECT 'version', target_id, site_id, '', NULL, 0, 0, snapshot_json FROM versions
-    UNION ALL SELECT 'version', target_id, site_id, '', NULL, 0, 0, plan_json
+    UNION ALL SELECT 'version', target_id, site_id, '', NULL, 0, 0, snapshot_json, id
+      FROM versions
+    UNION ALL SELECT 'version', target_id, site_id, '', NULL, 0, 0, plan_json, id
       FROM versions WHERE plan_json IS NOT NULL
-    UNION ALL SELECT 'version', id, site_id, '', NULL, 0, 0, document FROM appearance_versions"
+    UNION ALL SELECT 'version', id, site_id, '', NULL, 0, 0, document, id
+      FROM appearance_versions"
 );
+
+/// Only the documents of the list `?3`. SQLite finds them by their keys.
+const AMONG: &str = "d.own IN (SELECT value FROM json_each(?3))";
 
 #[derive(sqlx::FromRow)]
 struct Document {
@@ -233,7 +248,18 @@ impl Document {
     }
 }
 
+/// Reads every document. For a file there is [`shown`], and before one is
+/// deleted [`last_look`].
 pub async fn find(conn: &mut SqliteConnection, target: Target<'_>) -> Result<Usage, DbError> {
+    find_among(conn, target, None).await
+}
+
+/// [`find`] in these documents only.
+async fn find_among(
+    conn: &mut SqliteConnection,
+    target: Target<'_>,
+    docs: Option<&BTreeSet<String>>,
+) -> Result<Usage, DbError> {
     let (needle, site) = match target {
         Target::Media(id) => (id, None),
         Target::Collection { site, slug } => (slug, Some(site)),
@@ -244,6 +270,10 @@ pub async fn find(conn: &mut SqliteConnection, target: Target<'_>) -> Result<Usa
         Target::Addon { site, block } => (block, Some(site)),
     };
     let collection = matches!(target, Target::Collection { .. });
+    let (among, docs) = match docs {
+        Some(docs) => (AMONG, Some(serde_json::to_string(docs)?)),
+        None => ("true", None),
+    };
     // The text search only narrows the rows; `mentions` decides.
     let rows: Vec<Document> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT d.*, c.id AS collection_id, c.slug AS collection_slug, c.name AS collection_name
@@ -253,10 +283,12 @@ pub async fn find(conn: &mut SqliteConnection, target: Target<'_>) -> Result<Usa
          LEFT JOIN fields f ON d.kind = 'field' AND f.id = d.id
          LEFT JOIN collections c ON c.id = coalesce(p.collection_id, i.collection_id, f.collection_id)
          WHERE instr(d.body, ?1) > 0 AND (?2 IS NULL OR d.site_id = ?2)
+           AND {among}
          ORDER BY d.kind <> 'page', d.slug, d.id"
     )))
     .bind(needle)
     .bind(site)
+    .bind(docs)
     .fetch_all(&mut *conn)
     .await?;
     let mut found: Vec<Place> = Vec::new();
@@ -469,70 +501,6 @@ pub async fn design_uses(conn: &mut SqliteConnection, site: &str) -> Result<Desi
     Ok(uses)
 }
 
-/// Whether visitors get pages that name one of these files. Reads only what is
-/// live.
-pub async fn is_live(conn: &mut SqliteConnection, media: &[&str]) -> Result<bool, DbError> {
-    match media {
-        [] => Ok(false),
-        [one] => Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "SELECT EXISTS(SELECT 1 FROM ({DOCUMENTS}) WHERE live AND instr(body, ?) > 0)"
-        )))
-        .bind(one)
-        .fetch_one(conn)
-        .await?),
-        // One pass, however many there are: an import brings thousands. The texts
-        // are megabytes on a large site, so none of them is kept.
-        many => {
-            let many: HashSet<&str> = many.iter().copied().collect();
-            let texts = media_texts("j.atom", "d.live");
-            let mut texts = sqlx::query_scalar::<_, String>(texts).fetch(conn);
-            let mut found = false;
-            while let Some(text) = texts.try_next().await? {
-                media_ids(&text, &mut |id| found |= many.contains(id));
-                if found {
-                    break;
-                }
-            }
-            Ok(found)
-        }
-    }
-}
-
-/// The media ids that anything uses, saved versions and captions included.
-pub async fn media_in_use(conn: &mut SqliteConnection) -> Result<HashSet<String>, DbError> {
-    let mut ids = media_named(conn, "true").await?;
-    let captions: Vec<String> = sqlx::query_scalar("SELECT media_id FROM media_captions")
-        .fetch_all(conn)
-        .await?;
-    ids.extend(captions);
-    Ok(ids)
-}
-
-/// Asks for the texts that can name a file.
-fn media_texts(what: &'static str, only: &'static str) -> sqlx::AssertSqlSafe<String> {
-    sqlx::AssertSqlSafe(format!(
-        "SELECT {what} FROM ({DOCUMENTS}) d, json_tree(d.body) j
-         WHERE {only}
-           AND j.type = 'text' AND (instr(j.atom, '/media/') > 0 OR length(j.atom) = 64)"
-    ))
-}
-
-/// The media ids that the documents of one kind name.
-async fn media_named(
-    conn: &mut SqliteConnection,
-    only: &'static str,
-) -> Result<HashSet<String>, DbError> {
-    let texts = media_texts("DISTINCT j.atom", only);
-    let texts: Vec<String> = sqlx::query_scalar(texts).fetch_all(conn).await?;
-    let mut ids = HashSet::new();
-    for text in &texts {
-        media_ids(text, &mut |id| {
-            ids.insert(id.to_owned());
-        });
-    }
-    Ok(ids)
-}
-
 /// Name the parts of a document that use the target.
 fn places(row: &Document, body: &Value, target: Target<'_>) -> Vec<(&'static str, String)> {
     let title = row.title.clone().unwrap_or_default();
@@ -714,7 +682,7 @@ mod tests {
     }
 
     /// One site where every kind of place uses the target.
-    async fn everywhere(media: &str) -> sqlx::SqlitePool {
+    pub(super) async fn everywhere(media: &str) -> sqlx::SqlitePool {
         let pool = crate::test_pool().await;
         let image = json!({ "kind": "image", "style": { "src": format!("/media/{media}.png") } });
         let list =
@@ -815,7 +783,7 @@ mod tests {
         assert_eq!(usage.live_sites().into_iter().collect::<Vec<_>>(), ["s"]);
         assert_eq!(usage.places[0].kind, "page", "pages come first");
         assert_eq!(
-            media_in_use(&mut conn).await.unwrap(),
+            all_shown(&mut conn).await.unwrap(),
             HashSet::from([ID.to_owned()])
         );
         assert!(find(&mut conn, Target::Media(OTHER))
@@ -882,7 +850,7 @@ mod tests {
                 ("page", "draft", true, false, false),
             ]
         );
-        assert!(media_in_use(&mut conn).await.unwrap().contains(&planned));
+        assert!(all_shown(&mut conn).await.unwrap().contains(&planned));
         let site = "s";
         for target in [
             Target::Look { site, look: "soft" },
