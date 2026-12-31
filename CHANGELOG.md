@@ -21,6 +21,8 @@ not part of this file.
   comes more than twice as fast when the posts have long texts.
 - A search in the list of a collection with thousands of long posts answers in
   a fifth of the time when few posts have the word, or none.
+  A word that many have takes half the time in a list sorted by title, and where
+  somebody chooses a related post.
 - The tab with the published posts, and the box to link to a post, open at once
   in a collection with thousands of long posts. Both read all of them before.
 - With thousands of long posts, finding a post to link to by its title takes a

@@ -540,6 +540,11 @@ fn push_order_key(qb: &mut QueryBuilder<Sqlite>, key: &Key<'_>, walks: bool) {
     }
 }
 
+/// Whether items are sorted by a column with an index that is never NULL.
+fn has_index(sort: &SortKey) -> bool {
+    matches!(&*sort.field, "$updated_at" | "$slug" | "$position")
+}
+
 /// Whether a page is read in the order of an index, up to its last row, instead
 /// of sorting all `total` that match. These columns have an index and are never
 /// NULL. With a filter of our own columns another index can lead to a few items
@@ -549,7 +554,7 @@ fn push_order_key(qb: &mut QueryBuilder<Sqlite>, key: &Key<'_>, walks: bool) {
 /// sorting it. That is certain only when all of it fits on a page.
 fn walks(query: &Query<'_>, sort: &SortKey, limit: i64, total: i64, most: bool) -> bool {
     total > limit
-        && matches!(&*sort.field, "$updated_at" | "$slug" | "$position")
+        && has_index(sort)
         && (query.state.is_none() || most)
         && !query.filters.iter().any(|f| f.field.starts_with('$'))
 }
@@ -598,6 +603,34 @@ fn order<'a>(query: &Query<'_>, fields: &'a [Field]) -> Result<(SortKey, Key<'a>
     Ok((sort, by))
 }
 
+/// That an item comes after the last one of the page before. `row` writes what
+/// the list is sorted by, and the id.
+fn push_after(
+    qb: &mut QueryBuilder<Sqlite>,
+    after: &str,
+    sort: &SortKey,
+    row: impl FnOnce(&mut QueryBuilder<Sqlite>),
+) -> Result<(), DbError> {
+    let (value, last) = decode(after, sort).ok_or_else(|| DbError::Refused {
+        field: "after",
+        message: "This cursor does not belong to this list.".into(),
+    })?;
+    qb.push("((");
+    row(qb);
+    qb.push(match sort.dir {
+        Dir::Desc => ") < (",
+        Dir::Asc => ") > (",
+    });
+    match value {
+        Value::String(s) => {
+            qb.push_bind(s);
+        }
+        value => bind(qb, &value)?,
+    }
+    qb.push(", ").push_bind(last).push("))");
+    Ok(())
+}
+
 /// The start of the SQL for a page, without its last bracket: the ids in order,
 /// one more than `limit`. Sorting whole articles is slow, so their rows come after.
 fn picked(
@@ -621,25 +654,14 @@ fn picked(
     let id = if short { "d.item_id" } else { "i.id" };
     let down = sort.dir == Dir::Desc;
     if let Some(after) = query.after {
-        let (value, last) = decode(after, &sort).ok_or_else(|| DbError::Refused {
-            field: "after",
-            message: "This cursor does not belong to this list.".into(),
-        })?;
-        qb.push(" AND ((");
-        match short {
-            true => push_short_key(&mut qb, &by),
-            false => push_order_key(&mut qb, &by, walks),
-        }
-        qb.push(", ").push(id);
-        qb.push(if down { ") < (" } else { ") > (" });
-        match value {
-            Value::String(s) => qb.push_bind(s),
-            value => {
-                bind(&mut qb, &value)?;
-                &mut qb
+        qb.push(" AND ");
+        push_after(&mut qb, after, &sort, |qb| {
+            match short {
+                true => push_short_key(qb, &by),
+                false => push_order_key(qb, &by, walks),
             }
-        };
-        qb.push(", ").push_bind(last).push("))");
+            qb.push(", ").push(id);
+        })?;
     }
     let dir = if down { " DESC" } else { " ASC" };
     qb.push(" ORDER BY order_key").push(dir).push(", ").push(id);
@@ -682,18 +704,27 @@ pub async fn ids_in(
 const MAX_FOUND: i64 = 500;
 
 /// How many items a list has. A search reads the texts of all items for this, so
-/// it brings the ids too when they are few.
+/// it brings ids too: all when they are few, and those of the page, with one more
+/// than `limit`, when its order has no index and would need all texts again.
 async fn count(
     conn: &mut SqliteConnection,
     query: &Query<'_>,
     fields: &[Field],
+    (sort, by): (&SortKey, &Key<'_>),
+    limit: i64,
 ) -> Result<(i64, Option<Vec<String>>), DbError> {
+    let in_order = !has_index(sort);
     let searches = query.among.is_none() && !query.text.trim().is_empty();
     let mut qb = QueryBuilder::<Sqlite>::new(if searches {
         "WITH found AS MATERIALIZED (SELECT i.id"
     } else {
         "SELECT count(*)"
     });
+    if searches && in_order {
+        qb.push(", ");
+        push_order_key(&mut qb, by, false);
+        qb.push(" AS k");
+    }
     qb.push(" FROM items i JOIN collections c ON c.id = i.collection_id");
     push_where(&mut qb, query, fields)?;
     if !searches {
@@ -702,17 +733,39 @@ async fn count(
     }
     qb.push(
         ") SELECT (SELECT count(*) FROM found),
-           (SELECT json_group_array(id) FROM (SELECT id FROM found LIMIT ",
-    )
-    .push_bind(MAX_FOUND)
-    .push("))");
+           (SELECT json_group_array(id) FROM (SELECT id FROM found",
+    );
+    if in_order {
+        let down = sort.dir == Dir::Desc;
+        if let Some(after) = query.after {
+            qb.push(" WHERE ");
+            push_after(&mut qb, after, sort, |qb| {
+                qb.push("k, id");
+            })?;
+        }
+        qb.push(if down {
+            " ORDER BY k DESC, id DESC LIMIT "
+        } else {
+            " ORDER BY k ASC, id ASC LIMIT "
+        });
+        qb.push_bind(limit + 1);
+        if query.after.is_none() && query.offset > 0 {
+            qb.push(" OFFSET ").push_bind(query.offset);
+        }
+    } else {
+        qb.push(" LIMIT ").push_bind(MAX_FOUND);
+    }
+    qb.push("))");
     let (total, ids): (i64, String) = qb
         .build_query_as()
         .fetch_one(conn)
         .await
         .map_err(map_db_err)?;
-    let few = total <= MAX_FOUND;
-    Ok((total, few.then(|| serde_json::from_str(&ids)).transpose()?))
+    let there = in_order || total <= MAX_FOUND;
+    Ok((
+        total,
+        there.then(|| serde_json::from_str(&ids)).transpose()?,
+    ))
 }
 
 pub async fn list_in(
@@ -722,16 +775,23 @@ pub async fn list_in(
 ) -> Result<Page, DbError> {
     let limit = query.limit.clamp(1, MAX_LIMIT);
     let watch = Watch::over(conn).await?;
-    let (total, found) = count(conn, query, fields).await?;
+    let (sort, by) = order(query, fields)?;
+    let (total, found) = count(conn, query, fields, (&sort, &by), limit).await?;
     // What a search found is not looked for again.
-    let of_found = found.as_deref().map(|ids| Query {
-        among: Some(ids),
-        text: "",
-        ..query.clone()
+    let of_found = found.as_deref().map(|ids| {
+        let mut rest = Query {
+            among: Some(ids),
+            text: "",
+            ..query.clone()
+        };
+        if !has_index(&sort) {
+            // They are this page already.
+            (rest.after, rest.offset) = (None, 0);
+        }
+        rest
     });
     let query = of_found.as_ref().unwrap_or(query);
 
-    let (sort, by) = order(query, fields)?;
     let most = total > limit && most_in(conn, query, total).await?;
     let mut qb = picked(query, fields, limit, (total, most))?;
     qb.push(concat!(
@@ -830,7 +890,7 @@ async fn near(
     query: &Query<'_>,
     sort: &SortKey,
 ) -> Result<bool, DbError> {
-    let whole = matches!(&*sort.field, "$updated_at" | "$slug" | "$position")
+    let whole = has_index(sort)
         && query.state.is_none()
         && query.filters.is_empty()
         && query.text.trim().is_empty()
@@ -1512,6 +1572,34 @@ mod tests {
                 .await
                 .unwrap();
         };
+        // By something with an index and by something without: the same as a filter
+        // that finds them too, whose list is read twice.
+        let same: Vec<Filter> = serde_json::from_value(json!([
+            { "field": "title", "op": "contains", "value": "pear" }
+        ]))
+        .unwrap();
+        for key in ["title", "$title", "$created_at", "$updated_at", "rank"] {
+            for (dir, limit) in [(Dir::Asc, 90), (Dir::Desc, 200)] {
+                let search = Query {
+                    collection_id: &posts.collection.id,
+                    text: "pear",
+                    sort: Some(SortKey {
+                        field: key.into(),
+                        dir,
+                    }),
+                    limit,
+                    ..Query::default()
+                };
+                let filter = Query {
+                    text: "",
+                    filters: &same,
+                    ..search.clone()
+                };
+                let pages = every_page(&posts, &search).await;
+                assert_eq!(pages, every_page(&posts, &filter).await, "{key} {dir:?}");
+                assert!(pages.len() > 2);
+            }
+        }
         // 502, 501, 500 and 499 of them.
         for _ in 0..4 {
             let wanted: Vec<&String> = titles.iter().map(|(_, slug)| slug).collect();
