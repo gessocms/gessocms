@@ -1,7 +1,8 @@
 //! Optional password login. A session alone cannot enable or replace a password.
 use super::*;
 use crate::auth::places::Place;
-use argon2::{password_hash::SaltString, Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
+use argon2::password_hash::phc::PasswordHash;
+use argon2::{Argon2, PasswordHasher, PasswordVerifier};
 use gesso_db::passwords::{self, Key};
 use gesso_db::sessions::Asked;
 use std::sync::OnceLock;
@@ -10,10 +11,8 @@ use zeroize::Zeroizing;
 fn dummy_hash() -> &'static str {
     static HASH: OnceLock<String> = OnceLock::new();
     HASH.get_or_init(|| {
-        let argon = Argon2::default();
-        let salt = SaltString::encode_b64(b"gesso-dummy-salt!").expect("dummy salt");
-        argon
-            .hash_password(b"gesso-dummy-never-used", &salt)
+        Argon2::default()
+            .hash_password_with_salt(b"gesso-dummy-never-used", b"gesso-dummy-salt!")
             .expect("dummy password hash")
             .to_string()
     })
@@ -31,11 +30,10 @@ async fn derive(state: &AppState, who: &Caller, password: String) -> Res<String>
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
         let argon = Argon2::default();
-        let mut bytes = [0u8; 16];
-        getrandom::fill(&mut bytes).map_err(internal)?;
-        let salt = SaltString::encode_b64(&bytes).map_err(internal)?;
+        let mut salt = [0u8; 16];
+        getrandom::fill(&mut salt).map_err(internal)?;
         let hash = argon
-            .hash_password(secret.as_bytes(), &salt)
+            .hash_password_with_salt(secret.as_bytes(), &salt)
             .map_err(internal)?;
         Ok(hash.to_string())
     })
@@ -59,7 +57,7 @@ async fn verify_secret(permit: Place, password: String, stored: Option<String>) 
 
 /// Whether `fits` says so about the stored hash. Without one it is asked about
 /// a hash that nobody has, and the answer does not count.
-fn opens(stored: Option<&str>, fits: impl FnOnce(&PasswordHash<'_>) -> bool) -> Res<bool> {
+fn opens(stored: Option<&str>, fits: impl FnOnce(&PasswordHash) -> bool) -> Res<bool> {
     let hash = PasswordHash::new(stored.unwrap_or_else(|| dummy_hash())).map_err(internal)?;
     // First the work: `&&` would leave it out for an unknown name.
     let right = fits(&hash);
@@ -706,7 +704,7 @@ mod tests {
         assert_eq!(asked(None, false), (false, nobody.clone()));
         // Not even the right word for that hash lets anybody in.
         assert_eq!(asked(None, true), (false, nobody.clone()));
-        fn fits(hash: &PasswordHash<'_>) -> bool {
+        fn fits(hash: &PasswordHash) -> bool {
             let word = b"gesso-dummy-never-used";
             Argon2::default().verify_password(word, hash).is_ok()
         }
@@ -714,6 +712,25 @@ mod tests {
         assert!(opens(Some(dummy_hash()), fits).ok().unwrap());
         assert_eq!(asked(Some(dummy_hash()), false), (false, nobody.clone()));
         assert_eq!(asked(Some(dummy_hash()), true), (true, nobody));
+    }
+
+    /// From the tests of Argon2 itself. What is in a database must open with
+    /// every later version of the library.
+    #[test]
+    fn a_hash_that_another_program_made_opens() {
+        let stored = "$argon2id$v=19$m=65536,t=2,p=1$c29tZXNhbHQ$CTFhFdXPJO1aFaMaO6Mm5c8y7cJHAph8ArZWb2GRPPc";
+        let with = |word: &'static [u8]| {
+            move |hash: &PasswordHash| Argon2::default().verify_password(word, hash).is_ok()
+        };
+        assert!(opens(Some(stored), with(b"password")).ok().unwrap());
+        assert!(!opens(Some(stored), with(b"Password")).ok().unwrap());
+    }
+
+    /// What earlier versions of Gesso wrote, down to the length of each part.
+    #[test]
+    fn a_new_hash_is_written_as_before() {
+        assert!(dummy_hash().starts_with("$argon2id$v=19$m=19456,t=2,p=1$Z2Vzc28tZHVtbXktc2FsdCE$"));
+        assert_eq!(dummy_hash().rsplit('$').next().unwrap().len(), 43);
     }
 
     #[test]
