@@ -7,7 +7,7 @@
 use crate::standing::page_changed;
 use crate::{item_path, map_db_err, DbError};
 use gesso_core::content::{Target, TargetKind};
-use gesso_core::languages::{Languages, Seen, MORE_KEY};
+use gesso_core::languages::{places, Languages, Seen, MORE_KEY};
 use sqlx::{SqliteConnection, SqlitePool};
 use std::collections::{BTreeSet, HashMap};
 
@@ -581,6 +581,48 @@ pub async fn places_in(
         .await?)
 }
 
+/// The groups among the drafts with something at one of `paths`, now or for
+/// visitors, and those of `ids`: what [`places_in`] says of them. It costs by
+/// what is asked, and not by how much of the site is translated.
+pub async fn places_at_in(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    paths: &BTreeSet<String>,
+    ids: &[&str],
+) -> Result<Vec<Place>, DbError> {
+    let mut only: BTreeSet<String> = ids.iter().map(|id| (*id).to_owned()).collect();
+    if !paths.is_empty() {
+        let items: Vec<_> = paths.iter().flat_map(|path| places(path)).collect();
+        // From the addresses to the rows, each by an index.
+        let there: Vec<String> = sqlx::query_scalar(
+            "SELECT p.id FROM json_each(?2) v CROSS JOIN pages p INDEXED BY pages_slug_id_idx
+                 ON p.slug = v.value WHERE p.site_id = ?1
+             UNION ALL
+             SELECT p.id FROM json_each(?2) v CROSS JOIN pages p
+                 ON p.site_id = ?1 AND p.published_slug = v.value AND p.published_at IS NOT NULL
+             UNION ALL
+             SELECT i.id FROM json_each(?3) v
+             CROSS JOIN collections c ON c.site_id = ?1 AND c.route = v.value ->> 0
+             CROSS JOIN items i ON i.collection_id = c.id AND i.slug = v.value ->> 1
+             UNION ALL
+             SELECT i.id FROM json_each(?3) v
+             CROSS JOIN collections c ON c.site_id = ?1 AND c.route = v.value ->> 0
+             CROSS JOIN items i ON i.collection_id = c.id AND i.published_slug = v.value ->> 1
+                 AND i.published_at IS NOT NULL",
+        )
+        .bind(site_id)
+        .bind(serde_json::to_string(paths)?)
+        .bind(serde_json::to_string(&items)?)
+        .fetch_all(&mut *conn)
+        .await?;
+        only.extend(there);
+    }
+    match only.is_empty() {
+        true => Ok(Vec::new()),
+        false => places_in(conn, site_id, true, Some(&only)).await,
+    }
+}
+
 /// Where the originals in `main` are that visitors cannot open yet, by group.
 /// What they say in another language may be online before them.
 pub async fn waiting_in(
@@ -880,6 +922,90 @@ mod tests {
             Some("pt/blog/hello")
         );
         assert_eq!(count_in(&mut conn, &site, "pt").await.unwrap(), 1);
+    }
+
+    /// Whatever is asked for is said as in the list of all, for addresses of
+    /// drafts, for those that visitors know, and for both kinds of content.
+    #[tokio::test]
+    async fn groups_are_found_by_their_addresses() {
+        let posts = site().await;
+        let site = posts.collection.site_id.clone();
+        let mut tied = Vec::new();
+        for (main, other) in [("", "pt"), ("about", "pt/sobre"), ("a/b", "pt/a/c")] {
+            tied.push((page(&posts, main).await, page(&posts, other).await));
+        }
+        page(&posts, "alone").await;
+        for (main, other) in [("hello", "pt/ola"), ("bye", "pt/tchau")] {
+            let mut two = Vec::new();
+            for slug in [main, other] {
+                let title = json!({ "title": slug });
+                let item = posts.add(slug, ItemStatus::Published, title).await;
+                two.push(Target::item(&item.id));
+            }
+            tied.push((two.remove(0), two.remove(0)));
+        }
+        let mut conn = posts.pool.acquire().await.unwrap();
+        for (main, other) in &tied {
+            let none = Seen::new();
+            link_in(&mut conn, &site, (main, "en"), (other, "pt"), &none)
+                .await
+                .unwrap();
+        }
+        // Drafts that move away from where visitors find them, one of them to
+        // where another one was.
+        for change in [
+            "UPDATE pages SET published_at = 1, published_slug = slug, published_title = title,
+                 published_tree_json = tree_json, published_seo_json = '{}' WHERE slug <> 'a/b'",
+            "UPDATE pages SET slug = 'about-us' WHERE slug = 'about'",
+            "UPDATE pages SET slug = 'about' WHERE slug = 'a/b'",
+            "UPDATE items SET slug = 'good-bye' WHERE slug = 'bye'",
+        ] {
+            sqlx::query(change).execute(&mut *conn).await.unwrap();
+        }
+        let all = places_in(&mut conn, &site, true, None).await.unwrap();
+        assert_eq!(all.len(), 10);
+        let has =
+            |place: &Place, path: &str| place.path == path || place.live.as_deref() == Some(path);
+        let mut found = 0;
+        for path in [
+            "",
+            "pt",
+            "about",
+            "about-us",
+            "pt/sobre",
+            "a/b",
+            "pt/a/c",
+            "alone",
+            "nowhere",
+            "blog",
+            "blog/hello",
+            "pt/blog/ola",
+            "blog/bye",
+            "blog/good-bye",
+            "blog/pt/ola",
+            "hello",
+        ] {
+            let groups: BTreeSet<&str> = (all.iter().filter(|place| has(place, path)))
+                .map(|place| &*place.group_id)
+                .collect();
+            let want = all.iter().filter(|p| groups.contains(&*p.group_id));
+            let want: Vec<Place> = want.cloned().collect();
+            let paths = BTreeSet::from([path.to_owned()]);
+            let got = places_at_in(&mut conn, &site, &paths, &[]).await.unwrap();
+            assert_eq!(got, want, "{path}");
+            found += got.len();
+            let elsewhere = places_at_in(&mut conn, "other", &paths, &[]).await;
+            assert_eq!(elsewhere.unwrap(), [], "{path}");
+        }
+        assert_eq!(found, 22);
+        for (main, other) in &tied {
+            let ids = [&*other.id];
+            let got = places_at_in(&mut conn, &site, &BTreeSet::new(), &ids).await;
+            let got: Vec<String> = got.unwrap().into_iter().map(|place| place.id).collect();
+            assert_eq!(got, [main.id.clone(), other.id.clone()]);
+        }
+        let none = places_at_in(&mut conn, &site, &BTreeSet::new(), &[]).await;
+        assert_eq!(none.unwrap(), []);
     }
 
     #[tokio::test]

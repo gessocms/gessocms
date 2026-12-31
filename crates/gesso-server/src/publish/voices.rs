@@ -77,6 +77,49 @@ impl Voices {
         }
         let (twins, tied) = Twins::load_in(conn, &site.id).await?.into_parts();
         let twins = twins.into_iter().map(|(lang, all)| (lang, Arc::new(all)));
+        let all = Self::each(conn, site, appearance, (&languages, version), only).await?;
+        let drafts = version == Version::Draft;
+        let places = translations::places_in(conn, &site.id, drafts, None).await?;
+        let waiting = match drafts {
+            true => HashMap::new(),
+            false => translations::waiting_in(conn, &site.id, languages.main()).await?,
+        };
+        Ok(Self {
+            tied,
+            twins: twins.collect(),
+            waiting,
+            ..Self::with(languages, all, places)
+        })
+    }
+
+    /// What is drawn around the draft of a single page at `path`: the menu in its
+    /// language, and where else the page `id` is. The rest of the site can be in as
+    /// many languages as it wants, nobody asks here for lists or for other pages.
+    pub(crate) async fn around(
+        conn: &mut SqliteConnection,
+        site: &gesso_core::content::Site,
+        appearance: &Appearance,
+        path: &str,
+        id: Option<&str>,
+    ) -> Result<Self, DbError> {
+        let languages = Languages::of(&site.settings);
+        if !languages.several() {
+            return Ok(Self::default());
+        }
+        let how = (&languages, Version::Draft);
+        let all = Self::each(conn, site, appearance, how, Some(path)).await?;
+        let menu = appearance.addresses();
+        let places = translations::places_at_in(conn, &site.id, &menu, id.as_slice()).await?;
+        Ok(Self::with(languages, all, places))
+    }
+
+    async fn each(
+        conn: &mut SqliteConnection,
+        site: &gesso_core::content::Site,
+        appearance: &Appearance,
+        (languages, version): (&Languages, Version),
+        only: Option<&str>,
+    ) -> Result<Vec<Voice>, DbError> {
         let mut all = Vec::new();
         for lang in languages.more() {
             if only.is_some_and(|path| languages.at(path) != lang) {
@@ -92,12 +135,10 @@ impl Voices {
                 same: Same::default(),
             });
         }
-        let drafts = version == Version::Draft;
-        let places = translations::places_in(conn, &site.id, drafts, None).await?;
-        let waiting = match drafts {
-            true => HashMap::new(),
-            false => translations::waiting_in(conn, &site.id, languages.main()).await?,
-        };
+        Ok(all)
+    }
+
+    fn with(languages: Languages, all: Vec<Voice>, places: Vec<Place>) -> Self {
         let mut groups = HashMap::new();
         let mut at = 0;
         for group in places.chunk_by(|a, b| a.group_id == b.group_id) {
@@ -105,15 +146,13 @@ impl Voices {
             groups.extend(group.iter().map(|place| (place.id.clone(), (at, to))));
             at = to;
         }
-        Ok(Self {
-            tied,
-            twins: twins.collect(),
+        Self {
             all,
             places,
-            waiting,
             groups,
             languages,
-        })
+            ..Self::default()
+        }
     }
 
     pub(crate) fn several(&self) -> bool {

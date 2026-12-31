@@ -37,7 +37,8 @@ use gesso_db::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::SqliteConnection;
-use std::collections::{BTreeMap, HashMap};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Rows of the overview that are compared at once.
 const ROWS: i64 = 25;
@@ -352,7 +353,7 @@ impl Own {
 async fn works_on(
     conn: &mut SqliteConnection,
     reach: &Reach,
-    (all, lang, same): (&Languages, &str, &Same),
+    (all, lang): (&Languages, &str),
     original: &Text,
     own: Option<&Target>,
 ) -> Res<bool> {
@@ -365,7 +366,7 @@ async fn works_on(
     Ok(match &original.doc {
         Doc::Item { item, .. } => reach.has_collection(&item.collection_id),
         Doc::Page(page) if page.has_address() => {
-            let to = address_of(conn, (all, lang, same), original, None, None).await?;
+            let to = address_of(conn, (all, lang), original, None, None).await?;
             reach.has_address(&to)
         }
         Doc::Page(_) => false,
@@ -383,9 +384,8 @@ async fn check_reach(
         return Ok(());
     }
     let (all, lang, original, own) = both(conn, target, lang).await?;
-    let same = same_in(conn, &all, original.doc.site_id(), &lang).await?;
     let own = own.map(|(link, _)| link.target);
-    let is = works_on(conn, reach, (&all, &lang, &same), &original, own.as_ref()).await?;
+    let is = works_on(conn, reach, (&all, &lang), &original, own.as_ref()).await?;
     is.then_some(()).ok_or_else(|| ApiError::outside().into())
 }
 
@@ -445,10 +445,6 @@ async fn some(
     let more = found.len() as i64 > ROWS;
     found.truncate(ROWS as usize);
     let next = found.last().filter(|_| more).map(|(_, key)| key.clone());
-    let same = match reach.is_limited() {
-        true => Some(same_in(conn, all, site, lang).await?),
-        false => None,
-    };
     for (target, _) in found {
         let Some(original) = Text::read(conn, &target).await? else {
             continue;
@@ -459,12 +455,10 @@ async fn some(
             Some(link) => Text::read(conn, &link.target).await?,
             None => None,
         };
-        if let Some(same) = &same {
-            let there = link.as_ref().filter(|_| own.is_some());
-            let there = there.map(|link| &link.target);
-            if !works_on(conn, reach, (all, lang, same), &original, there).await? {
-                continue;
-            }
+        let there = link.as_ref().filter(|_| own.is_some());
+        let there = there.map(|link| &link.target);
+        if !works_on(conn, reach, (all, lang), &original, there).await? {
+            continue;
         }
         let count = match (&own, &link) {
             (Some(own), Some(link)) => Count::of(&original, own, &link.seen),
@@ -553,7 +547,6 @@ async fn group(
         _ => None,
     };
     let first = original.as_deref().unwrap_or(&this);
-    let site = this.doc.site_id();
     let mut out = Vec::new();
     for lang in all.all() {
         let link = group.iter().find(|other| other.lang == lang);
@@ -567,18 +560,9 @@ async fn group(
         } else {
             text.as_ref()
         };
-        if reach.is_limited() && lang != speaks {
-            let same = same_in(&mut conn, &all, site, lang).await?;
+        if lang != speaks {
             let there = text.map(|text| text.doc.target());
-            if !works_on(
-                &mut conn,
-                &reach,
-                (&all, lang, &same),
-                first,
-                there.as_ref(),
-            )
-            .await?
-            {
+            if !works_on(&mut conn, &reach, (&all, lang), first, there.as_ref()).await? {
                 continue;
             }
         }
@@ -840,15 +824,15 @@ impl WireBody for Start {
     }
 }
 
-/// Where the pages of the main language are in `lang`.
-async fn same_in(
-    conn: &mut SqliteConnection,
-    all: &Languages,
-    site: &str,
-    lang: &str,
-) -> Result<Same, DbError> {
-    let places = translations::places_in(conn, site, true, None).await?;
-    Ok(Same::of(all, lang, &places, &HashMap::new()))
+/// Paths of this site that the links lead to which `walk` comes by.
+fn linked(walk: impl FnOnce(&dyn Fn(&str) -> Option<String>)) -> BTreeSet<String> {
+    let found = RefCell::new(BTreeSet::new());
+    walk(&|href| {
+        let slug = page_slug(href)?;
+        found.borrow_mut().insert(slug.to_owned());
+        None
+    });
+    found.into_inner()
 }
 
 /// Leads a link to the page in the other language, if there is one.
@@ -930,7 +914,7 @@ fn put(
 /// one from the title, below the translation of the page above it.
 async fn address_of(
     conn: &mut SqliteConnection,
-    (all, lang, same): (&Languages, &str, &Same),
+    (all, lang): (&Languages, &str),
     original: &Text,
     chosen: Option<&str>,
     title: Option<&str>,
@@ -961,12 +945,15 @@ async fn address_of(
         }
         _ if bare.is_empty() => all.put(lang, ""),
         _ => {
-            let above = above.map(|above| match same.find(above) {
-                Some((path, _)) => path.to_owned(),
-                None => all.put(lang, above),
-            });
             let path = match above {
-                Some(above) => format!("{above}/{last}"),
+                Some(above) => {
+                    let one = BTreeSet::from([above.to_owned()]);
+                    let same = Same::at(conn, (all, lang), site, &one).await?;
+                    match same.find(above) {
+                        Some((above, _)) => format!("{above}/{last}"),
+                        None => format!("{}/{last}", all.put(lang, above)),
+                    }
+                }
                 None => all.put(lang, &last),
             };
             addresses::free_path_in(conn, site, &path).await?
@@ -995,7 +982,6 @@ pub(crate) async fn start_in(
     let site = original.doc.site_id().to_owned();
     // One that is in the trash makes room for the new one.
     translations::leave_in(conn, &target.id, &lang).await?;
-    let same = same_in(conn, &all, &site, &lang).await?;
     let from = match translations::get_in(conn, &target.id).await? {
         Some(own) => own.lang,
         None => all.at(original.slug()).to_owned(),
@@ -1010,6 +996,8 @@ pub(crate) async fn start_in(
         collection: original.collection.clone(),
     };
     let mut node = next.doc.node();
+    let links = linked(|to| languages::relink(&mut node, to));
+    let same = Same::at(conn, (&all, &lang), &site, &links).await?;
     languages::relink(&mut node, &relinked(&same));
     put(&original, &mut next, &mut node, &start.texts, &mut seen)?;
     let title = match (&next.doc, &original.collection) {
@@ -1024,7 +1012,7 @@ pub(crate) async fn start_in(
     let chosen = start.slug.as_deref();
     let slug = match is_address(original.slug()) {
         true => {
-            let to = (&all, lang.as_str(), &same);
+            let to = (&all, lang.as_str());
             address_of(conn, to, &original, chosen, title.as_deref()).await?
         }
         false => String::new(),
@@ -1093,6 +1081,9 @@ pub(crate) async fn start_in(
         Doc::Item { item, .. } => {
             let theirs = pending::authors_in(conn, target).await?;
             let mut data = Value::Object(item.data);
+            // With what somebody wrote just now.
+            let links = linked(|to| languages::relink_text(&mut data, to));
+            let same = Same::at(conn, (&all, &lang), &site, &links).await?;
             languages::relink_text(&mut data, &relinked(&same));
             let Value::Object(data) = data else {
                 return Err(ApiError::internal().into());
@@ -1302,7 +1293,8 @@ async fn save(
     if body.layout {
         let mut there = original.doc.node();
         there.id.clone_from(&was.id);
-        let same = same_in(&mut tx, &all, before.doc.site_id(), &lang).await?;
+        let links = linked(|to| languages::relink(&mut there, to));
+        let same = Same::at(&mut tx, (&all, &lang), before.doc.site_id(), &links).await?;
         languages::relink(&mut there, &relinked(&same));
         node = follow(&there, &was, &seen);
     }
