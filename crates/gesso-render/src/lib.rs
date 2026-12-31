@@ -130,7 +130,9 @@ pub use shell::{
     draw_shell, fill_slot, not_found, not_found_site, own_page, own_part, DrawnShell, MenuLink,
     SiteFooter, SiteHeader, SiteShell,
 };
-pub use sitemap::{render_sitemap, sitemap_entry, sitemap_of, MAX_URLS};
+pub use sitemap::{
+    render_sitemap, sitemap_entry, sitemap_files_of, sitemap_names, sitemap_of, MAX_URLS,
+};
 pub use theme::{
     contrast_between, dark_colors, theme_colors, theme_font, theme_fonts, weak_contrast, SiteTheme,
     WeakContrast,

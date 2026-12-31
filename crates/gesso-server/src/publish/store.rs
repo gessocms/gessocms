@@ -12,6 +12,7 @@ use super::lookup::Kept;
 use super::media::{Copied, Copies};
 use super::out_dir::{self, Stamp};
 use super::PublishError;
+use gesso_core::content::address::Source as Address;
 use gesso_db::DbError;
 use gesso_render::{ListRead, Outside};
 use serde::de::DeserializeOwned;
@@ -25,9 +26,12 @@ use std::path::Path;
 use tokio_stream::StreamExt;
 
 /// Another number is another file: what is there is thrown away.
-const VERSION: i64 = 4;
-/// One from before `uses` can be taken along.
-const BEFORE: i64 = 3;
+const VERSION: i64 = 6;
+/// Files from before `uses`, from before `links` and from before `ties` can be taken
+/// along.
+const BEFORE_USES: i64 = 3;
+const BEFORE_LINKS: i64 = 4;
+const BEFORE_TIES: i64 = 5;
 /// Rows that go to SQLite in one piece.
 const PART: usize = 256;
 /// Rows whose text is in memory together while they are read.
@@ -45,7 +49,7 @@ CREATE TABLE pages (
     entry   TEXT NOT NULL
 );
 CREATE INDEX pages_first ON pages (first, nr);
-CREATE INDEX pages_owner ON pages (owner);
+CREATE INDEX pages_owner ON pages (owner, nr, first);
 CREATE INDEX pages_outside ON pages (outside) WHERE outside IS NOT NULL;
 CREATE TABLE maps (place TEXT NOT NULL, path TEXT NOT NULL, map TEXT NOT NULL,
     PRIMARY KEY (place, path)) WITHOUT ROWID;
@@ -86,6 +90,27 @@ INSERT OR IGNORE INTO uses (path, media)
     WHERE i.value LIKE '/media/%';
 ";
 
+/// Which pages have a link to which address of the site, written as in `moved`.
+const LINKS: &str = "
+CREATE TABLE links (path TEXT NOT NULL, link TEXT NOT NULL, PRIMARY KEY (path, link)) WITHOUT ROWID;
+CREATE INDEX links_link ON links (link, path);
+";
+
+/// Links are written in many ways, so SQL cannot fill the table. The next build is
+/// one of everything and makes each page again, which another program does anyway.
+/// Files that come out the same stay.
+const FILL_LINKS: &str = "
+UPDATE meta SET v = json_set(v, '$.plain', json('false')) WHERE k = 'whole';
+UPDATE pages SET entry = json_set(entry, '$.key', '');
+";
+
+/// What the site says of each group that is the same in several languages, see
+/// `Voices::ties`, and the language of each list, by its folder.
+const TIES: &str = "
+CREATE TABLE ties (grp TEXT PRIMARY KEY, said TEXT NOT NULL) WITHOUT ROWID;
+ALTER TABLE families ADD COLUMN folder TEXT NOT NULL DEFAULT '';
+";
+
 /// A map that knows which of its entries are not in the file yet.
 #[derive(Debug)]
 pub(super) struct Table<V> {
@@ -117,6 +142,15 @@ impl<V> Table<V> {
             all,
             touched: HashSet::new(),
         }
+    }
+
+    pub(super) fn take(self) -> HashMap<String, V> {
+        self.all
+    }
+
+    /// These are in the file too.
+    pub(super) fn know(&mut self, more: HashMap<String, V>) {
+        self.all.extend(more);
     }
 
     pub(super) fn insert(&mut self, key: String, value: V) {
@@ -201,9 +235,21 @@ impl Store {
         let version = sqlx::query_scalar::<_, i64>("PRAGMA user_version");
         let fits = match version.fetch_one(&mut store.0).await {
             Ok(VERSION) => true,
-            Ok(BEFORE) => {
+            Ok(before @ (BEFORE_USES | BEFORE_LINKS | BEFORE_TIES)) => {
+                let uses = match before {
+                    BEFORE_USES => format!("{USES} {FILL_USES}"),
+                    _ => String::new(),
+                };
+                let links = match before {
+                    BEFORE_TIES => String::new(),
+                    _ => format!(
+                        "{LINKS} {FILL_LINKS} DROP INDEX pages_owner;
+                         CREATE INDEX pages_owner ON pages (owner, nr, first);"
+                    ),
+                };
                 let more = format!(
-                    "BEGIN IMMEDIATE; {USES} {FILL_USES} PRAGMA user_version = {VERSION}; COMMIT;"
+                    "BEGIN IMMEDIATE; {uses} {links} {TIES}
+                     PRAGMA user_version = {VERSION}; COMMIT;"
                 );
                 store.raw(more).await.is_ok()
             }
@@ -243,7 +289,9 @@ impl Store {
     async fn new(path: &Path) -> Result<Self, PublishError> {
         Self::remove(path)?;
         let mut store = Self(Self::options(path).connect().await.map_err(failed)?);
-        let made = format!("BEGIN; {TABLES} {USES} PRAGMA user_version = {VERSION}; COMMIT;");
+        let made = format!(
+            "BEGIN; {TABLES} {USES} {LINKS} {TIES} PRAGMA user_version = {VERSION}; COMMIT;"
+        );
         store.raw(made).await?;
         Ok(store)
     }
@@ -349,6 +397,7 @@ impl Store {
             whole,
             brings: HashMap::new(),
             moved: Vec::new(),
+            ties: Vec::new(),
             stored: true,
             part: false,
         })
@@ -448,6 +497,12 @@ impl Store {
                  SELECT value ->> 0, value ->> 1 FROM json_each(?)";
             run(conn, sql, &text(&cache.moved)?).await?;
         }
+        if cache.whole.ties != before.ties {
+            run(conn, "DELETE FROM ties WHERE ? IS NOT NULL", "").await?;
+            for part in cache.ties.chunks(AT_ONCE) {
+                insert_ties(conn, part).await?;
+            }
+        }
         Ok(())
     }
 
@@ -472,6 +527,14 @@ impl Store {
         let brings = items.iter().filter_map(|item| brings.get_key_value(*item));
         insert_brings(&mut self.0, brings).await
     }
+}
+
+async fn insert_ties(
+    conn: &mut SqliteConnection,
+    ties: &[impl Serialize],
+) -> Result<(), PublishError> {
+    let sql = "INSERT INTO ties (grp, said) SELECT value ->> 0, value ->> 1 FROM json_each(?)";
+    run(conn, sql, &text(&ties)?).await
 }
 
 async fn insert_brings(
@@ -555,6 +618,25 @@ impl Store {
         Ok(self.words(sql, arg).await?.into_iter().collect())
     }
 
+    /// [`Self::showing`] of the pages in one language only, by its folder. `folders`
+    /// are those of all languages but the main one, which has none.
+    pub(super) async fn showing_in(
+        &mut self,
+        folder: &str,
+        folders: &[&str],
+        items: &[impl Serialize],
+        most: usize,
+    ) -> Result<Vec<String>, PublishError> {
+        let sql = "SELECT DISTINCT path
+             FROM (SELECT path, iif(instr(path, '/') = 0, path,
+                                    substr(path, 1, instr(path, '/') - 1)) AS first
+                   FROM shows WHERE item IN (SELECT value FROM json_each(?1 ->> 0)))
+             WHERE iif(first IN (SELECT value FROM json_each(?1 ->> 1)), first, '') = ?1 ->> 2
+             LIMIT ?1 ->> 3";
+        let arg = text(&(text(&items)?, text(&folders)?, folder, most))?;
+        self.words(sql, arg).await
+    }
+
     /// Paths of the pages with one of these lists.
     pub(super) async fn asking(&mut self, questions: &[i64]) -> Result<Vec<String>, PublishError> {
         let sql = "SELECT DISTINCT path FROM asks
@@ -562,12 +644,52 @@ impl Store {
         self.words(sql, text(&questions)?).await
     }
 
-    /// Every list of the site, once for all its pages and items around it.
-    pub(super) async fn families(&mut self) -> Result<Vec<(i64, ListRead)>, PublishError> {
-        let all = sqlx::query_as::<_, (i64, String)>("SELECT id, read FROM families");
+    /// Every list of the site, once for all its pages and items around it, with the
+    /// folder of its language.
+    pub(super) async fn families(&mut self) -> Result<Vec<(i64, String, ListRead)>, PublishError> {
+        let all =
+            sqlx::query_as::<_, (i64, String, String)>("SELECT id, folder, read FROM families");
         let all = all.fetch_all(&mut self.0).await.map_err(failed)?;
         let all = all.into_iter();
-        all.map(|(id, read)| Ok((id, value(&read)?))).collect()
+        all.map(|(id, folder, read)| Ok((id, folder, value(&read)?)))
+            .collect()
+    }
+
+    /// Every group that is the same in several languages, and what the site said of it.
+    pub(super) async fn all_ties(&mut self) -> Result<BTreeMap<String, String>, PublishError> {
+        let rows = "SELECT grp, said FROM ties WHERE ?1 IS NOT NULL";
+        let rows: Vec<(String, String)> = self.rows(rows, String::new()).await?;
+        Ok(rows.into_iter().collect())
+    }
+
+    /// The same of these groups.
+    pub(super) async fn ties_of(
+        &mut self,
+        groups: &[&String],
+    ) -> Result<HashMap<String, String>, PublishError> {
+        let sql = "SELECT grp, said FROM ties WHERE grp IN (SELECT value FROM json_each(?1))";
+        let rows: Vec<(String, String)> = self.rows(sql, text(&groups)?).await?;
+        Ok(rows.into_iter().collect())
+    }
+
+    /// Put what the site says of these groups in the place of what it did, and forget
+    /// those that are gone.
+    pub(super) async fn write_ties(
+        &mut self,
+        ties: &BTreeMap<String, Option<String>>,
+    ) -> Result<(), PublishError> {
+        let all: Vec<&String> = ties.keys().collect();
+        let sql = "DELETE FROM ties WHERE grp IN (SELECT value FROM json_each(?))";
+        run(&mut self.0, sql, &text(&all)?).await?;
+        let there = ties.iter();
+        let there = there.filter_map(|(group, said)| Some((group, said.as_ref()?)));
+        insert_ties(&mut self.0, &there.collect::<Vec<_>>()).await
+    }
+
+    /// The old addresses that lead to one of these.
+    pub(super) async fn leading(&mut self, to: &[&String]) -> Result<Vec<String>, PublishError> {
+        let sql = "SELECT source FROM moved WHERE leads IN (SELECT value FROM json_each(?1))";
+        self.words(sql, text(&to)?).await
     }
 
     /// The lists of a family around these items, and those around none. All of
@@ -634,6 +756,64 @@ impl Store {
         Ok(rows.into_iter().collect())
     }
 
+    /// Every old address, and where it leads.
+    pub(super) async fn all_moved(&mut self) -> Result<HashMap<String, String>, PublishError> {
+        let sql = "SELECT source, leads FROM moved WHERE ?1 IS NOT NULL";
+        let rows: Vec<(String, String)> = self.rows(sql, String::new()).await?;
+        Ok(rows.into_iter().collect())
+    }
+
+    /// Put these old addresses in the place of what they were, and forget those
+    /// that lead nowhere now.
+    pub(super) async fn write_moved(
+        &mut self,
+        moved: &BTreeMap<String, Option<String>>,
+    ) -> Result<(), PublishError> {
+        let all: Vec<&String> = moved.keys().collect();
+        let sql = "DELETE FROM moved WHERE source IN (SELECT value FROM json_each(?))";
+        run(&mut self.0, sql, &text(&all)?).await?;
+        let led = moved
+            .iter()
+            .filter_map(|(from, to)| Some((from, to.as_ref()?)));
+        let led: Vec<(&String, &String)> = led.collect();
+        let sql = "INSERT INTO moved (source, leads)
+             SELECT value ->> 0, value ->> 1 FROM json_each(?)";
+        run(&mut self.0, sql, &text(&led)?).await
+    }
+
+    /// Paths of the pages with a link to one of these addresses, which are written
+    /// as in `moved`. No more than `most`.
+    pub(super) async fn linking(
+        &mut self,
+        links: &[&String],
+        most: usize,
+    ) -> Result<Vec<String>, PublishError> {
+        let sql = "SELECT DISTINCT path FROM links
+             WHERE link IN (SELECT value FROM json_each(?1 ->> 0)) LIMIT ?1 ->> 1";
+        self.words(sql, text(&(text(&links)?, most))?).await
+    }
+
+    /// Where every page and item is, by its id.
+    pub(super) async fn addresses(&mut self) -> Result<HashMap<String, String>, PublishError> {
+        let sql = "SELECT owner, first FROM pages INDEXED BY pages_owner
+             WHERE nr = 1 AND ?1 IS NOT NULL";
+        let rows: Vec<(String, String)> = self.rows(sql, String::new()).await?;
+        Ok(rows.into_iter().collect())
+    }
+
+    /// The paths of all pages.
+    pub(super) async fn paths(&mut self) -> Result<HashSet<String>, PublishError> {
+        let all = self.words("SELECT path FROM pages WHERE ?1 IS NOT NULL", String::new());
+        Ok(all.await?.into_iter().collect())
+    }
+
+    /// The files besides pages and media, and the hash of each.
+    pub(super) async fn all_others(&mut self) -> Result<HashMap<String, String>, PublishError> {
+        let sql = "SELECT rel, hash FROM others WHERE ?1 IS NOT NULL";
+        let rows: Vec<(String, String)> = self.rows(sql, String::new()).await?;
+        Ok(rows.into_iter().collect())
+    }
+
     /// Whether an old address leads to one of these paths.
     pub(super) async fn is_led_to(&mut self, paths: &[&String]) -> Result<bool, PublishError> {
         let sql = "SELECT source FROM moved
@@ -641,16 +821,28 @@ impl Store {
         Ok(!self.words(sql, text(&paths)?).await?.is_empty())
     }
 
-    /// What the pages need from elsewhere, each once, without these pages.
+    /// What the pages need from elsewhere, without these pages: each once for a language,
+    /// with its folder. `folders` are those of all languages but the main one.
     pub(super) async fn outside(
         &mut self,
         but: impl Iterator<Item = &String>,
-    ) -> Result<Vec<Outside>, PublishError> {
+        folders: &[&str],
+    ) -> Result<Vec<(String, Outside)>, PublishError> {
         let but: Vec<&String> = but.collect();
-        let sql = "SELECT DISTINCT outside FROM pages WHERE outside IS NOT NULL
-             AND path NOT IN (SELECT value FROM json_each(?1))";
-        let all = self.words(sql, text(&but)?).await?;
-        all.iter().map(|own| value(own)).collect()
+        let sql =
+            "SELECT DISTINCT iif(first IN (SELECT value FROM json_each(?1 ->> 1)), first, ''),
+                    outside
+             FROM (SELECT path, outside,
+                          iif(instr(path, '/') = 0, path, substr(path, 1, instr(path, '/') - 1))
+                              AS first
+                   FROM pages)
+             WHERE outside IS NOT NULL
+               AND path NOT IN (SELECT value FROM json_each(?1 ->> 0))";
+        let arg = text(&(text(&but)?, text(&folders)?))?;
+        let all: Vec<(String, String)> = self.rows(sql, arg).await?;
+        let all = all.into_iter();
+        all.map(|(folder, own)| Ok((folder, value(&own)?)))
+            .collect()
     }
 
     pub(super) async fn media(&mut self, names: &[&str]) -> Result<Copies, PublishError> {
@@ -708,6 +900,13 @@ impl Store {
         self.words(sql, text(&(text(files)?, most))?).await
     }
 
+    /// Those of these files that a page has on it.
+    pub(super) async fn placed(&mut self, files: &[String]) -> Result<Vec<String>, PublishError> {
+        let sql = "SELECT DISTINCT media FROM uses
+             WHERE media IN (SELECT value FROM json_each(?1))";
+        self.words(sql, text(&files)?).await
+    }
+
     /// Paths of the pages with one of these files on them, but for what their
     /// items bring along. No more than `most`.
     pub(super) async fn using(
@@ -720,11 +919,90 @@ impl Store {
         self.words(sql, text(&(text(files)?, most))?).await
     }
 
+    /// Names of the copies that the site has of these files, in all sizes.
+    pub(super) async fn copies_of(
+        &mut self,
+        files: &[String],
+    ) -> Result<Vec<String>, PublishError> {
+        // Behind the hash comes `.` or `-`, and `/` is the letter after both.
+        let sql = "SELECT m.name FROM json_each(?1) v CROSS JOIN media m
+             ON m.name > v.value AND m.name < v.value || '/'";
+        self.words(sql, text(&files)?).await
+    }
+
+    /// The site does not have these copies any more.
+    pub(super) async fn drop_copies(&mut self, names: &[String]) -> Result<(), PublishError> {
+        let sql = "DELETE FROM media WHERE name IN (SELECT value FROM json_each(?))";
+        run(&mut self.0, sql, &text(&names)?).await
+    }
+
+    /// The folder of each room of the search box, its number, and how many pages it has.
+    pub(super) async fn room_sizes(&mut self) -> Result<Vec<(String, i64, i64)>, PublishError> {
+        let sql = "SELECT folder, nr, json_array_length(kept, '$.pages') FROM rooms
+             WHERE ?1 IS NOT NULL ORDER BY folder, nr";
+        self.rows(sql, String::new()).await
+    }
+
+    /// These rooms of one language.
+    pub(super) async fn rooms(
+        &mut self,
+        folder: &str,
+        numbers: &BTreeSet<usize>,
+    ) -> Result<BTreeMap<usize, Kept>, PublishError> {
+        let sql = "SELECT nr, kept FROM rooms
+             WHERE folder = ?1 ->> 0 AND nr IN (SELECT value FROM json_each(?1 ->> 1))";
+        let rows: Vec<(i64, String)> = self.rows(sql, text(&(folder, text(numbers)?))?).await?;
+        let rows = rows.into_iter();
+        rows.map(|(nr, kept)| Ok((usize::try_from(nr).unwrap_or(usize::MAX), value(&kept)?)))
+            .collect()
+    }
+
+    /// The files of every room, in their order, by the folder of the language.
+    pub(super) async fn room_files(
+        &mut self,
+    ) -> Result<BTreeMap<String, Vec<gesso_render::Room>>, PublishError> {
+        let sql = "SELECT folder, kept ->> '$.files' FROM rooms WHERE ?1 IS NOT NULL
+             ORDER BY folder, nr";
+        let rows: Vec<(String, String)> = self.rows(sql, String::new()).await?;
+        let mut all: BTreeMap<String, Vec<gesso_render::Room>> = BTreeMap::new();
+        for (folder, files) in rows {
+            all.entry(folder).or_default().push(value(&files)?);
+        }
+        Ok(all)
+    }
+
+    pub(super) async fn write_rooms(
+        &mut self,
+        rooms: &[(String, usize, Kept)],
+    ) -> Result<(), PublishError> {
+        for (folder, nr, kept) in rooms {
+            let sql = "UPDATE rooms SET kept = ?1 ->> 2
+                 WHERE folder = ?1 ->> 0 AND nr = ?1 ->> 1";
+            run(&mut self.0, sql, &text(&(folder, nr, text(kept)?))?).await?;
+        }
+        Ok(())
+    }
+
     /// How many pages the sitemap has.
     pub(super) async fn mapped(&mut self) -> Result<usize, PublishError> {
         let all = sqlx::query_scalar::<_, i64>("SELECT count(*) FROM maps");
         let all = all.fetch_one(&mut self.0).await.map_err(failed)?;
         Ok(usize::try_from(all).unwrap_or(usize::MAX))
+    }
+
+    /// The path of each page in the sitemap and what that says of it, those of these
+    /// collections one after the other.
+    pub(super) async fn mapped_pages(
+        &mut self,
+        places: &[String],
+    ) -> Result<Vec<(String, String)>, PublishError> {
+        let mut all = Vec::new();
+        for place in places {
+            let own = "SELECT path, map FROM maps WHERE place = ?1 ORDER BY path";
+            let own: Vec<(String, String)> = self.rows(own, place.clone()).await?;
+            all.extend(own);
+        }
+        Ok(all)
     }
 
     /// What the sitemap says of all pages, those of these collections one after
@@ -739,6 +1017,11 @@ impl Store {
         }
         Ok(all)
     }
+}
+
+/// How an old address would be written that this link of a page follows.
+fn named(link: &str) -> Option<String> {
+    Address::parse(link).ok().map(|source| source.text())
 }
 
 /// Which file of the library an address on a page is.
@@ -761,6 +1044,7 @@ async fn write_pages(conn: &mut SqliteConnection, cache: &Cache) -> Result<(), P
                 "DELETE FROM shows WHERE path IN (SELECT value FROM json_each(?))",
                 "DELETE FROM asks WHERE path IN (SELECT value FROM json_each(?))",
                 "DELETE FROM uses WHERE path IN (SELECT value FROM json_each(?))",
+                "DELETE FROM links WHERE path IN (SELECT value FROM json_each(?))",
                 "DELETE FROM maps WHERE path IN (SELECT value FROM json_each(?))",
                 "DELETE FROM pages WHERE path IN (SELECT value FROM json_each(?))",
             ] {
@@ -794,6 +1078,11 @@ async fn write_pages(conn: &mut SqliteConnection, cache: &Cache) -> Result<(), P
             media.map(move |media| json!([path, media]))
         });
         let uses: Vec<Value> = uses.collect();
+        let links = part.iter().flat_map(|(path, page)| {
+            let links = page.reads.links.iter().filter_map(|link| named(link));
+            links.map(move |link| json!([path, link]))
+        });
+        let links: Vec<Value> = links.collect();
         let (mut questions, mut families) = (BTreeMap::new(), BTreeMap::new());
         for (path, page) in part {
             let Some(beside) = page.beside.as_deref() else {
@@ -808,7 +1097,7 @@ async fn write_pages(conn: &mut SqliteConnection, cache: &Cache) -> Result<(), P
             shows.extend(beside.shows.iter().map(|item| json!([path, item])));
             for asked in &beside.asks {
                 asks.push(json!([path, asked.id]));
-                let read = || json!([asked.family, asked.collection, asked.read]);
+                let read = || json!([asked.family, asked.collection, asked.read, asked.folder]);
                 families.entry(asked.family).or_insert_with(read);
                 let own = || json!([asked.id, asked.family, asked.page, asked.current, asked.got]);
                 questions.entry(asked.id).or_insert_with(own);
@@ -838,8 +1127,13 @@ async fn write_pages(conn: &mut SqliteConnection, cache: &Cache) -> Result<(), P
                 &uses,
             ),
             (
-                "INSERT OR IGNORE INTO families (id, collection, read)
-                 SELECT value ->> 0, value ->> 1, value ->> 2 FROM json_each(?)",
+                "INSERT OR IGNORE INTO links (path, link)
+                 SELECT value ->> 0, value ->> 1 FROM json_each(?)",
+                &links,
+            ),
+            (
+                "INSERT OR IGNORE INTO families (id, collection, read, folder)
+                 SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3 FROM json_each(?)",
                 &families,
             ),
             (

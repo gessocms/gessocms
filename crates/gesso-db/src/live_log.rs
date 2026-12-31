@@ -1,5 +1,6 @@
-//! What changed of the published items and pages, and of the files that they
-//! show, see migrations 0137, 0142, 0144 and 0145.
+//! What changed of the published items and pages, of the files that they show and
+//! of the old addresses that lead to them, see migrations 0137, 0142, 0144,
+//! 0145, 0147 and 0148.
 //!
 //! Something that was made of them is kept with the [`Seen`] from before it was
 //! made. It says later what to look at again, and whether this is still the
@@ -47,7 +48,7 @@ pub async fn knows(db: impl SqliteExecutor<'_>, seen: &Seen) -> Result<bool, DbE
 }
 
 /// The kinds of rows that say what changed. Any other one says: everything.
-const KINDS: [&str; 4] = ["item", "page", "file", "copies"];
+const KINDS: [&str; 6] = ["item", "page", "file", "copies", "address", "same"];
 
 /// A row behind the one that somebody knew.
 #[derive(Debug, Clone, PartialEq, Eq, FromRow)]
@@ -185,6 +186,51 @@ mod tests {
             assert_eq!(new, rows, "{sql}");
         }
     }
+
+    #[tokio::test]
+    async fn a_row_says_which_old_address_changed() {
+        let pool = crate::test_pool().await;
+        let site = gesso_core::content::Site {
+            id: gesso_core::content::new_id(),
+            name: "S".into(),
+            domain: "s.test".into(),
+            settings: Default::default(),
+            created_at: 0,
+        };
+        let site = crate::sites::create(&pool, site).await.unwrap().id;
+        let made = "INSERT INTO redirects (id, site_id, source, target_kind, target_id, created_at)
+             VALUES (?, ?, ?, 'page', 'p', 0)";
+        let made = |source: &'static str| {
+            sqlx::query(made)
+                .bind(gesso_core::content::new_id())
+                .bind(site.clone())
+                .bind(source)
+        };
+        let changed = |sql: &'static str| sqlx::query(sql);
+        for (query, named) in [
+            (made("one"), vec!["one"]),
+            (made("two"), vec!["two"]),
+            (
+                changed("UPDATE redirects SET target_id = 'q' WHERE source = 'one'"),
+                vec!["one"],
+            ),
+            (
+                changed("UPDATE redirects SET source = 'three' WHERE source = 'one'"),
+                vec!["one", "three"],
+            ),
+            (changed("DELETE FROM redirects"), vec!["three", "two"]),
+        ] {
+            let before = last(&pool).await.unwrap();
+            query.execute(&pool).await.unwrap();
+            let mut conn = pool.acquire().await.unwrap();
+            let new = since(&mut conn, &before).await.unwrap().unwrap();
+            assert!(new.iter().all(|change| change.kind == "address"));
+            let mut ids: Vec<&str> = new.iter().map(|change| &*change.id).collect();
+            ids.sort_unstable();
+            assert_eq!(ids, named);
+        }
+    }
+
     /// A collection shows on many pages. Its place in the list of the editor does
     /// not, and what is stored again as it was is no change.
     #[tokio::test]
@@ -286,10 +332,15 @@ mod tests {
                 .await
                 .unwrap();
             if let Some(is_new) = is_new {
-                assert_eq!(knows(&pool, &before).await.unwrap(), !is_new, "{sql}");
+                let mut conn = pool.acquire().await.unwrap();
+                let new = since(&mut conn, &before).await.unwrap().unwrap();
+                let kinds: Vec<&str> = new.iter().map(|change| &*change.kind).collect();
+                let all: &[&str] = if is_new { &["same"] } else { &[] };
+                assert_eq!(kinds, all, "{sql}");
             }
         }
     }
+
     /// Whoever made something before an update goes on from there, and visitors do
     /// not wait for a new build.
     #[tokio::test]
