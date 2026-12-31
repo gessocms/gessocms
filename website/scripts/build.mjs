@@ -92,7 +92,17 @@ for (const t of LANGUAGES) {
   // Cloudflare sends the one that is nearest to the address.
   writeFileSync(`${out}${t.path}404.html`, missing({ ...data, t }));
 }
-writeFileSync(out + 'llms.txt', words(data));
+// The pages of the docs, for programs: the title and the description that stand on top of each.
+const guides = ['write', 'run', 'build'].map((part) => {
+  const folder = at(`../docs-site/content/${part}/`);
+  const top = (file) => {
+    const text = readFileSync(folder + file, 'utf8').split('+++')[1];
+    const value = (key) => new RegExp(`^${key} = "(.*)"$`, 'm').exec(text)?.[1];
+    return { id: `${part}/${file.slice(0, -3)}`, title: value('title'), about: value('description'), weight: Number(/^weight = (\d+)$/m.exec(text)?.[1]) };
+  };
+  return { ...top('_index.md'), pages: readdirSync(folder).filter((file) => file.endsWith('.md') && file !== '_index.md').map(top).sort((a, b) => a.weight - b.weight) };
+});
+writeFileSync(out + 'llms.txt', words({ ...data, guides }));
 writeFileSync(out + 'robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${site.url}/sitemap.xml\n`);
 writeFileSync(out + 'sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${['', ...PAGES.map(({ id }) => id)].flatMap((id) => LANGUAGES.map((t) => `<url><loc>${site.url}${address(t, id)}</loc></url>`)).join('')}</urlset>\n`);
 cpSync(at('public'), out, { recursive: true });

@@ -1,5 +1,5 @@
 //! What changed of the published items and pages, and of the files that they
-//! show, see migrations 0137, 0142 and 0144.
+//! show, see migrations 0137, 0142, 0144 and 0145.
 //!
 //! Something that was made of them is kept with the [`Seen`] from before it was
 //! made. It says later what to look at again, and whether this is still the
@@ -222,6 +222,74 @@ mod tests {
             assert_eq!(knows(&pool, &before).await.unwrap(), !is_new, "{sql}");
         }
     }
+    /// Which pages say the same in other languages is on the pages of all of them.
+    /// Most translations begin as drafts, and those change nothing.
+    #[tokio::test]
+    async fn a_translation_counts_once_it_is_online() {
+        let pool = crate::test_pool().await;
+        let page = |id: &str, live: bool| {
+            let live = match live {
+                true => format!("'{id}', 1, 't', '{{}}', '{{}}'"),
+                false => "NULL, NULL, NULL, NULL, NULL".to_owned(),
+            };
+            format!(
+                "INSERT INTO pages (id, site_id, slug, title, tree_json, updated_at, published_slug,
+                                    published_at, published_title, published_tree_json, published_seo_json)
+                 VALUES ('{id}', 's', '{id}', 't', '{{}}', 0, {live})"
+            )
+        };
+        let link = |id: &str, lang: &str| {
+            format!(
+                "INSERT INTO translations (target_id, target_kind, site_id, group_id, lang)
+                 VALUES ('{id}', 'page', 's', 'a', '{lang}')"
+            )
+        };
+        for (sql, is_new) in [
+            (
+                "INSERT INTO sites (id, name, domain, created_at) VALUES ('s', 'S', '', 0)".into(),
+                None,
+            ),
+            (page("a", true), None),
+            (page("b", true), None),
+            (page("c", false), None),
+            (link("c", "pt"), Some(false)),
+            (
+                "UPDATE translations SET lang = 'es' WHERE target_id = 'c'".into(),
+                Some(false),
+            ),
+            (link("a", "en"), Some(true)),
+            (link("b", "fr"), Some(true)),
+            (
+                "UPDATE translations SET seen_json = '{\"a\":1}'".into(),
+                Some(false),
+            ),
+            (
+                "UPDATE translations SET lang = lang, group_id = group_id".into(),
+                Some(false),
+            ),
+            (
+                "UPDATE translations SET lang = 'de' WHERE target_id = 'b'".into(),
+                Some(true),
+            ),
+            (
+                "DELETE FROM translations WHERE target_id = 'c'".into(),
+                Some(false),
+            ),
+            (
+                "DELETE FROM translations WHERE target_id = 'b'".into(),
+                Some(true),
+            ),
+        ] {
+            let before = last(&pool).await.unwrap();
+            sqlx::query(sqlx::AssertSqlSafe(sql.clone()))
+                .execute(&pool)
+                .await
+                .unwrap();
+            if let Some(is_new) = is_new {
+                assert_eq!(knows(&pool, &before).await.unwrap(), !is_new, "{sql}");
+            }
+        }
+    }
     /// Whoever made something before an update goes on from there, and visitors do
     /// not wait for a new build.
     #[tokio::test]
@@ -271,6 +339,7 @@ mod tests {
         });
         named.extend(new.into_iter().flatten());
         named.push("media_log_described".into());
+        named.extend(["made", "changed", "gone"].map(|what| format!("translations_log_{what}")));
         named.sort();
         assert_eq!(triggers().await, named);
         let mut conn = pool.acquire().await.unwrap();

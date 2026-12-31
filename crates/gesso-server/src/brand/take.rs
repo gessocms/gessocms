@@ -467,6 +467,7 @@ impl Work<'_> {
         todo.sort_by_key(|one| thing::order(&one.kind));
         // Things can need one another in any order: what cannot be stored yet
         // is tried again after the others.
+        let mut entries = false;
         for last in [false, false, true] {
             let mut failed = Vec::new();
             for one in todo {
@@ -485,6 +486,7 @@ impl Work<'_> {
                     .map_err(DbError::from)?;
                 match done {
                     Ok(Some(kept)) => {
+                        entries |= kept.kind == "entry";
                         home::keep_in(conn, self.site, &kept).await?;
                         self.kept.insert(kept.id.clone(), kept);
                     }
@@ -499,6 +501,9 @@ impl Work<'_> {
                 }
             }
             todo = failed;
+        }
+        if entries {
+            home::put_in_order_in(conn, self.site).await?;
         }
         for kept in rest {
             self.leave_in(conn, kept).await?;

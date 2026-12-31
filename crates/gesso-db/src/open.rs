@@ -510,7 +510,9 @@ mod tests {
     #[tokio::test]
     async fn a_limited_database_stops_growing_on_every_connection() {
         let tmp = TempDir::new("limit");
-        let pool = open(&Database::File(tmp.0.join("gesso.db")), true)
+        // On a slow computer several are open before the first one is back. There
+        // has to be room for one more, or it is waited for in vain.
+        let pool = open_for(&Database::File(tmp.0.join("gesso.db")), true, 50)
             .await
             .unwrap();
         sqlx::query("CREATE TABLE t (b BLOB)")
