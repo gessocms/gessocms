@@ -1,0 +1,17 @@
+name: Chromium
+description: Installs e2e/ and the browser that its tests use. Needs Node.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      working-directory: e2e
+      run: npm ci
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('e2e/package-lock.json') }}
+        restore-keys: |
+          playwright-${{ runner.os }}-${{ runner.arch }}-
+    - shell: bash
+      working-directory: e2e
+      run: npx e2e-web install chromium --with-deps
