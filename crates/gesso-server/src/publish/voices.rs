@@ -64,6 +64,12 @@ pub(crate) struct Voices {
     partly: Option<Partly>,
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Tests compare pages that ask for some groups with those that have all.
+    pub(crate) static KNOWS_ALL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// For a single page the groups are read that it asks about, see
 /// [`Voices::learn`]. A site can have thousands.
 struct Partly {
@@ -118,7 +124,7 @@ impl Voices {
                 same: Same::default(),
             });
         }
-        Ok(Self {
+        let near = Self {
             all,
             languages,
             partly: Some(Partly {
@@ -128,7 +134,14 @@ impl Voices {
                 paths: BTreeSet::new(),
             }),
             ..Self::default()
-        })
+        };
+        #[cfg(test)]
+        if KNOWS_ALL.get() {
+            let mut whole = near;
+            whole.learn_all(conn).await?;
+            return Ok(whole);
+        }
+        Ok(near)
     }
 
     /// Read all groups that are not here yet.
