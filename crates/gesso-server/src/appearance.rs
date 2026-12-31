@@ -1325,7 +1325,26 @@ pub(crate) async fn prepare(
         };
         return Err(Fail::field("webfont_url", why));
     }
-    let removed = doc.clean(&previous, user.can(Permission::ManageSettings))?;
+    if s.config.sandbox() {
+        if doc.head_html.is_some() && doc.head_html != previous.head_html {
+            return Err(Fail::field(
+                "head_html",
+                "Custom head HTML is switched off here.",
+            ));
+        }
+        if let Some(tags) = doc.analytics.as_ref() {
+            if tags != &previous.analytics() {
+                return Err(Fail::field(
+                    "analytics",
+                    "Analytics from other sites are switched off here.",
+                ));
+            }
+        }
+    }
+    let removed = doc.clean(
+        &previous,
+        user.can(Permission::ManageSettings) && !s.config.sandbox(),
+    )?;
     if doc.webfont.is_none() {
         fetch_webfont(s, doc).await;
     }
@@ -1581,6 +1600,11 @@ async fn save_analytics(
     Wire(body): Wire<Analytics>,
 ) -> Res<Json<Value>> {
     user.require(Permission::ManageSettings)?;
+    if s.config.sandbox() {
+        return Err(
+            ApiError::forbidden("Analytics from other sites are switched off here.").into(),
+        );
+    }
     let mut doc = load_site(&s, &id).await?;
     doc.analytics = Some(checked_tags(&body.tags)?).filter(|t| !t.is_empty());
     let (doc, owed) = commit(&s, &user, ip, Some(&bypass), &id, doc).await?;

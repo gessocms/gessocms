@@ -42,6 +42,7 @@ use std::net::IpAddr;
 // Allow thirty full textarea answers even when UTF-8 is percent-encoded.
 const BODY_LIMIT: usize = 320 * 1024;
 const MAX_FORMS: i64 = 100;
+const SANDBOX_FORM: &str = "Mail, Turnstile and outbound form settings are switched off here.";
 const SUBMISSION_BATCH: usize = 25;
 const CSV_BATCH: i64 = 500;
 /// Most submissions one bulk delete may name.
@@ -412,6 +413,9 @@ async fn create(
     if body.settings.is_some() {
         user.require(Permission::ManageSettings)?;
     }
+    if state.config.sandbox() && body.settings.as_ref().is_some_and(SettingsPatch::outbound) {
+        return Err(ApiError::forbidden(SANDBOX_FORM).into());
+    }
     body.tidy();
     let id = new_id();
     let settings = Settings::default().merge(
@@ -471,6 +475,9 @@ async fn update(
     user.require(Permission::Publish)?;
     if body.settings.is_some() {
         user.require(Permission::ManageSettings)?;
+    }
+    if state.config.sandbox() && body.settings.as_ref().is_some_and(SettingsPatch::outbound) {
+        return Err(ApiError::forbidden(SANDBOX_FORM).into());
     }
     let owed = crate::publish::owe_if(&state, false);
     let mut tx = user.begin(&state.pool).await?;

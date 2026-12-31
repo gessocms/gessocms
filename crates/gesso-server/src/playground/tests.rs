@@ -119,6 +119,12 @@ async fn put(app: &Router, path: &str, cookie: &str, body: Value) -> Answer {
     send(app, request, Body::from(body.to_string())).await
 }
 
+async fn patch(app: &Router, path: &str, cookie: &str, body: Value) -> Answer {
+    let request =
+        signed(Method::PATCH, path, cookie).header(header::CONTENT_TYPE, "application/json");
+    send(app, request, Body::from(body.to_string())).await
+}
+
 async fn enter(app: &Router) -> String {
     let first = get(app, "/", "").await;
     assert_eq!(first.status, StatusCode::SEE_OTHER, "{}", first.text);
@@ -260,6 +266,116 @@ async fn it_lands_locked_down_with_the_library() {
     )
     .await;
     assert_eq!(mail.status, StatusCode::FORBIDDEN, "{}", mail.text);
+
+    let mut look = get(
+        &app,
+        &format!("/api/editor/sites/{site}/appearance"),
+        &cookie,
+    )
+    .await
+    .json();
+    for key in ["webfont_url", "webfont", "webfont_family"] {
+        look.as_object_mut().unwrap().remove(key);
+    }
+    look["head_html"] = json!("<meta name=\"robots\" content=\"index, follow\">");
+    let head = put(
+        &app,
+        &format!("/api/editor/sites/{site}/appearance"),
+        &cookie,
+        look.clone(),
+    )
+    .await;
+    assert_eq!(
+        head.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        head.text
+    );
+    assert!(head.text.contains("head_html"), "{}", head.text);
+
+    look["head_html"] = Value::Null;
+    look["analytics"] = json!([{"provider": "plausible", "id": "evil.test"}]);
+    let tags = put(
+        &app,
+        &format!("/api/editor/sites/{site}/appearance"),
+        &cookie,
+        look,
+    )
+    .await;
+    assert_eq!(
+        tags.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "{}",
+        tags.text
+    );
+    assert!(tags.text.contains("analytics"), "{}", tags.text);
+
+    let providers = put(
+        &app,
+        &format!("/api/editor/sites/{site}/analytics/providers"),
+        &cookie,
+        json!({"tags": [{"provider": "plausible", "id": "evil.test"}]}),
+    )
+    .await;
+    assert_eq!(
+        providers.status,
+        StatusCode::FORBIDDEN,
+        "{}",
+        providers.text
+    );
+
+    let form = post(
+        &app,
+        &format!("/api/editor/sites/{site}/forms"),
+        &cookie,
+        json!({
+            "title": "Contact",
+            "fields": [{"label": "Email", "kind": "email", "required": true}],
+            "settings": {"notifyEmail": "a@b.c", "smtpHost": "mail.example.com"}
+        }),
+    )
+    .await;
+    assert_eq!(form.status, StatusCode::FORBIDDEN, "{}", form.text);
+    assert!(form.text.contains("Mail"), "{}", form.text);
+
+    let made = post(
+        &app,
+        &format!("/api/editor/sites/{site}/forms"),
+        &cookie,
+        json!({
+            "title": "Booking",
+            "fields": [{"label": "Name", "kind": "text", "required": true}]
+        }),
+    )
+    .await;
+    assert_eq!(made.status, StatusCode::CREATED, "{}", made.text);
+    let form_id = made.json()["id"].as_str().unwrap().to_owned();
+    let patched = patch(
+        &app,
+        &format!("/api/editor/sites/{site}/forms/{form_id}"),
+        &cookie,
+        json!({"settings": {"turnstileSiteKey": "0x4AAA", "turnstileSecret": "s3cr3t"}}),
+    )
+    .await;
+    assert_eq!(patched.status, StatusCode::FORBIDDEN, "{}", patched.text);
+
+    let escaped_body = br#"{"keep":true,"patch":[{"op":"insert","parent":"root","index":0,"node":{"id":"01J00000000000000000000002","kind":"\u0065mbed","children":[],"props":{"href":"https://example.com"}}}]}"#;
+    let escaped = send(
+        &app,
+        signed(Method::POST, &path, &cookie).header(header::CONTENT_TYPE, "application/json"),
+        Body::from(escaped_body.as_slice()),
+    )
+    .await;
+    assert_eq!(escaped.status, StatusCode::FORBIDDEN, "{}", escaped.text);
+    assert!(escaped.text.contains("Custom HTML"), "{}", escaped.text);
+
+    let binary = send(
+        &app,
+        signed(Method::POST, &path, &cookie).header(header::CONTENT_TYPE, "application/json"),
+        Body::from(vec![0xff, 0xfe, b'{', b'}']),
+    )
+    .await;
+    assert_eq!(binary.status, StatusCode::FORBIDDEN, "{}", binary.text);
 
     let robots = get(&app, "/robots.txt", &cookie).await;
     assert!(robots.text.contains("Disallow: /"), "{}", robots.text);

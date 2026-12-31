@@ -67,7 +67,12 @@ pub(super) async fn gate(
             Ok(bytes) => bytes,
             Err(_) => return ApiError::payload_too_large().into_response(),
         };
-        if markup::forbidden(&bytes) {
+        let multipart = parts
+            .headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|t| t.to_ascii_lowercase().starts_with("multipart/"));
+        if !multipart && markup::forbidden(&bytes) {
             return ApiError::forbidden(markup::WHY).into_response();
         }
         request = Request::from_parts(parts, Body::from(bytes));

@@ -374,6 +374,23 @@ pub struct SettingsPatch {
     pub clear_smtp_password: bool,
 }
 
+impl SettingsPatch {
+    /// Mail, SMTP, Resend or Turnstile — sandbox mode must not take these.
+    pub(crate) fn outbound(&self) -> bool {
+        self.turnstile_site_key.is_some()
+            || self.turnstile_secret.is_some()
+            || self.notify_email.is_some()
+            || self.notify_from.is_some()
+            || self.resend_api_key.is_some()
+            || self.smtp_host.is_some()
+            || self.smtp_port.is_some()
+            || self.smtp_username.is_some()
+            || self.smtp_password.is_some()
+            || self.clear_resend_api_key
+            || self.clear_smtp_password
+    }
+}
+
 fn apply_secret(
     (current, field): (&mut String, &'static str),
     incoming: Option<String>,
@@ -407,6 +424,15 @@ mod tests {
     fn with_server(run: impl FnOnce(&Secrets<'_>)) {
         let server = Secret::new("test-secret-value");
         run(&Secrets::form(Some(&server), "f"));
+    }
+
+    #[test]
+    fn outbound_is_mail_and_turnstile_only() {
+        assert!(!patch(r#"{"maxSubmissions":10}"#).outbound());
+        assert!(patch(r#"{"notifyEmail":"a@b.c"}"#).outbound());
+        assert!(patch(r#"{"smtpHost":"mail.test"}"#).outbound());
+        assert!(patch(r#"{"resendApiKey":"re_x"}"#).outbound());
+        assert!(patch(r#"{"turnstileSiteKey":"0x"}"#).outbound());
     }
 
     #[test]

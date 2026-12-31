@@ -1,6 +1,6 @@
 # Playground on Cloudflare Containers
 
-Visitor → Worker on `playground.gessocms.com` → one Container (Durable Object) running `gesso --playground`. Disk is ephemeral. Idle sleep is one hour; a hard alarm destroys the sandbox after two hours. The visitor is mapped with a signed cookie; a forged id is ignored and replaced.
+Visitor → Worker on `playground.gessocms.com` → one Container (Durable Object) running `gesso --playground`. Disk is ephemeral. Idle sleep is one hour; a hard alarm destroys the sandbox after two hours. The visitor is mapped with a signed cookie `id.exp.mac`; a forged or expired cookie is ignored and replaced. `/robots.txt` is served by the Worker (disallow all). Crawlers and asset probes do not start a container. New sandboxes are limited to 3 per IP per minute.
 
 `lite` (256 MiB) is enough: Gesso idles around 50 MiB. Outbound internet on the container is off.
 

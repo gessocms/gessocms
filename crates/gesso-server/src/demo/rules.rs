@@ -886,6 +886,12 @@ static PLAYGROUND_RULES: LazyLock<Rules> = LazyLock::new(|| {
         Some(words::NO_UPLOADS),
     );
     set_rule(&mut rules, "POST", "/forms/{form_id}", None);
+    set_rule(
+        &mut rules,
+        "PUT",
+        "/api/editor/sites/{site_id}/analytics/providers",
+        Some(words::UNDECIDED),
+    );
     rules
 });
 

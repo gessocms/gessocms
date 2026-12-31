@@ -20,6 +20,13 @@
       { "name": "SANDBOX", "class_name": "Sandbox" }
     ]
   },
+  "ratelimits": [
+    {
+      "name": "NEW_SANDBOX",
+      "namespace_id": "1001",
+      "simple": { "limit": 3, "period": 60 }
+    }
+  ],
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Sandbox"] }
   ]
