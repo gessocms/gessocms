@@ -23,8 +23,29 @@ env:
   E2E_TELEMETRY_DISABLED: "1"
 
 jobs:
+  # What a change of the website or the docs cannot break is not tested again.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      program: ${{ steps.look.outputs.program }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A pull request is one commit that joins it with main.
+          fetch-depth: 2
+          persist-credentials: false
+      - id: look
+        env:
+          IS_PR: ${{ github.event_name == 'pull_request' }}
+        run: |
+          if [[ "$IS_PR" == true ]]; then range=(HEAD^1 HEAD); else range=(); fi
+          bash .github/scripts/what-changed.sh "${range[@]}" | tee -a "$GITHUB_OUTPUT"
+
   gate:
-    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    needs: changes
+    # Not == 'true': when that job fails, this one has to run.
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'push') && needs.changes.outputs.program != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -69,6 +90,9 @@ jobs:
           retention-days: 14
 
   footprint:
+    needs: changes
+    # Not == 'true': when that job fails, this one has to run.
+    if: ${{ !cancelled() && needs.changes.outputs.program != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ github.event_name == 'pull_request' && 40 || 90 }}
     steps:
