@@ -31,7 +31,7 @@ use super::voices::Resolvers;
 use super::{parallel, PublishError, PublishReport};
 use crate::site::{Info, INFO};
 use gesso_render::{page_path, sitemap_entry, PageMeta, Reads, Resolver};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -503,13 +503,15 @@ impl Build<'_> {
     fn beside(&self, source: &Source<'_>, nr: u32, reads: &Reads, meta: &PageMeta) -> Beside {
         let current = source.what.current();
         let resolver = self.resolvers.at(&source.path);
+        let voice = self.site.voices.at(&source.path);
+        let folder = voice.map_or("", |voice| &voice.folder);
         let mut shows: BTreeSet<&str> = reads.items.iter().map(String::as_str).collect();
         let mut asks = Vec::with_capacity(reads.lists.len());
         for list in &reads.lists {
             let seen = resolver.shown(list, current);
             shows.extend(seen.items.iter().map(|item| item.id.as_str()));
             let around = current.map(|c| (c.collection, &*c.item.id));
-            asks.push(Asked::of(list, around, &seen));
+            asks.push(Asked::of(folder, list, around, &seen));
         }
         let mut title = None;
         let (owner, place) = match &source.what {
@@ -567,6 +569,7 @@ impl Build<'_> {
                     .map(|(from, to)| (from.text(), to)),
             ),
             brings: hash_pairs(self.site.brings_in_order()),
+            ties: hash_ties(&self.site.voices.ties()),
             pages: cache.pages.len(),
             uses: Uses {
                 images: Vec::new(),
@@ -582,6 +585,7 @@ impl Build<'_> {
         cache.brings.clone_from(&self.site.brings);
         let moved = self.site.redirects.iter();
         cache.moved = moved.map(|(from, to)| (from.text(), to.clone())).collect();
+        cache.ties = self.site.voices.ties().into_iter().collect();
     }
 
     /// The note for the server that fits the pages of now and of before.
@@ -893,6 +897,8 @@ impl Build<'_> {
                 .map(|(rel, hash)| (rel.clone(), hash.as_str().into())),
         );
         all.sort_unstable();
+        // The words of two languages can be the same file.
+        all.dedup();
         let mut id = BuildId::default();
         for (rel, content) in &all {
             id.add(rel, content);
@@ -933,6 +939,14 @@ pub(super) fn hash_pairs<'a>(pairs: impl Iterator<Item = (String, &'a String)>) 
         }
     }
     own.finalize().to_hex().to_string()
+}
+
+/// [`Whole::ties`].
+pub(super) fn hash_ties(ties: &BTreeMap<String, String>) -> String {
+    match ties.is_empty() {
+        true => String::new(),
+        false => hash_pairs(ties.iter().map(|(group, said)| (group.clone(), said))),
+    }
 }
 
 pub(super) fn report(

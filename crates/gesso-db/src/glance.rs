@@ -32,8 +32,14 @@ impl Version {
     fn dates(self, speaks: Option<Speaks<'_>>) -> String {
         match self {
             Self::Live => format!(
-                "(SELECT id, first_published_at AS date FROM items
+                "(SELECT id, first_published_at AS date FROM items{}
                   WHERE collection_id = ?1 AND published_at IS NOT NULL{})",
+                // It has the slug too, see migration 0148. SQLite would take another
+                // one to count, and look at every item.
+                match speaks {
+                    Some(_) => " INDEXED BY items_first_published_idx",
+                    None => "",
+                },
                 self.only(speaks, "items.published_slug", "items.id")
             ),
             Self::Draft => format!(
@@ -412,6 +418,42 @@ mod tests {
         let mut slugs: Vec<&str> = found.iter().map(|(_, item)| &*item.slug).collect();
         slugs.sort_unstable();
         slugs
+    }
+
+    /// The rows of the items hold their texts, so on a site with many of them it is
+    /// those that cost. The index has all that decides, and is in the right order.
+    #[tokio::test]
+    async fn a_list_in_one_language_goes_by_an_index_with_the_slug() {
+        let posts = posts(vec![]).await;
+        let columns = "SELECT name FROM pragma_index_info('items_first_published_idx')";
+        let columns = sqlx::query_scalar::<_, String>(columns).fetch_all(&posts.pool);
+        let columns = columns.await.unwrap().join(" ");
+        assert_eq!(
+            columns,
+            "collection_id first_published_at id published_slug"
+        );
+        let speaks = |falls_back| Speaks {
+            lang: "pt-BR",
+            folder: "pt-br",
+            falls_back,
+        };
+        for falls_back in [false, true] {
+            let all = Version::Live.dates(Some(speaks(falls_back)));
+            for sql in [
+                format!("SELECT count(*) FROM {all}"),
+                format!("SELECT id, date FROM {all} ORDER BY date DESC, id DESC LIMIT 9"),
+            ] {
+                let plan = sqlx::query(AssertSqlSafe(format!("EXPLAIN QUERY PLAN {sql}")));
+                let plan = plan.bind(&posts.collection.id).fetch_all(&posts.pool);
+                let plan: Vec<String> = (plan.await.unwrap().iter())
+                    .map(|row| sqlx::Row::get(row, "detail"))
+                    .collect();
+                let index = "INDEX items_first_published_idx (collection_id=?)";
+                assert!(plan.iter().any(|step| step.ends_with(index)), "{plan:?}");
+                let sorts = plan.iter().any(|step| step.contains("TEMP B-TREE"));
+                assert!(!sorts, "{plan:?}");
+            }
+        }
     }
 
     #[tokio::test]

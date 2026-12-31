@@ -41,32 +41,45 @@ fn split(site: &RenderSite, pages: &[PageMeta], max: usize) -> Vec<(String, Stri
             site.language_at(&page.slug).map(|l| &l.folder) == Some(&language.folder)
         });
         let own: Vec<_> = own.cloned().collect();
-        let name = language.lang.to_ascii_lowercase();
         parts.extend(own.chunks(max).enumerate().map(|(n, part)| {
-            let nr = match n {
-                0 => String::new(),
-                n => format!("-{}", n + 1),
-            };
-            (format!("sitemap-{name}{nr}.xml"), part.to_vec())
+            let name = part_name(&language.lang, n);
+            (name, part.to_vec())
         }));
     }
     if listed.len() <= max && parts.len() < 2 {
         return vec![("sitemap.xml".into(), urlset(&listed))];
     }
     let mut files = Vec::new();
-    let mut index = format!("{HEAD}<sitemapindex {XMLNS}>");
+    let mut index = String::new();
     for (name, part) in parts {
-        index.push_str("\n<sitemap><loc>");
-        escape_xml_into(&site_href(base_url, &format!("/{name}")), &mut index);
-        index.push_str("</loc>");
         let newest = part.iter().filter_map(|(_, page)| page.updated_at.as_ref());
-        lastmod(newest.max(), &mut index);
-        index.push_str("</sitemap>");
+        named(base_url, &name, newest.max(), &mut index);
         files.push((name, urlset(&part)));
     }
-    index.push_str("\n</sitemapindex>\n");
-    files.insert(0, ("sitemap.xml".into(), index));
+    files.insert(0, ("sitemap.xml".into(), index_of(&index)));
     files
+}
+
+/// The file of a language, of which there are several when it has many pages.
+fn part_name(lang: &str, nth: usize) -> String {
+    let name = lang.to_ascii_lowercase();
+    match nth {
+        0 => format!("sitemap-{name}.xml"),
+        n => format!("sitemap-{name}-{}.xml", n + 1),
+    }
+}
+
+/// What the list of the files says of one of them.
+fn named(base_url: &str, name: &str, newest: Option<&String>, index: &mut String) {
+    index.push_str("\n<sitemap><loc>");
+    escape_xml_into(&site_href(base_url, &format!("/{name}")), index);
+    index.push_str("</loc>");
+    lastmod(newest, index);
+    index.push_str("</sitemap>");
+}
+
+fn index_of(files: &str) -> String {
+    format!("{HEAD}<sitemapindex {XMLNS}>{files}\n</sitemapindex>\n")
 }
 
 /// Pages a search engine should know, with their addresses.
@@ -123,6 +136,43 @@ pub fn sitemap_entry(base_url: &str, page: &PageMeta) -> Option<String> {
 #[must_use]
 pub fn sitemap_of(entries: &str) -> String {
     format!("{HEAD}<urlset {XMLNS}>{entries}\n</urlset>\n")
+}
+
+/// The names that files of the sitemap can have on this site with at most
+/// [`MAX_URLS`] pages, besides `sitemap.xml`.
+pub fn sitemap_names(site: &RenderSite) -> impl Iterator<Item = String> + '_ {
+    (site.languages.iter()).map(|language| part_name(&language.lang, 0))
+}
+
+/// `sitemap.xml` and the files that it names, out of the path of each page and what
+/// [`sitemap_entry`] gave for it, at most [`MAX_URLS`] of them.
+#[must_use]
+pub fn sitemap_files_of(site: &RenderSite, pages: &[(String, String)]) -> Vec<(String, String)> {
+    let mut index = String::new();
+    let mut files = Vec::new();
+    for language in &site.languages {
+        let own = pages.iter().filter(|(path, _)| {
+            site.language_at(path).map(|l| &l.folder) == Some(&language.folder)
+        });
+        let own: Vec<&str> = own.map(|(_, entry)| entry.as_str()).collect();
+        if own.is_empty() {
+            continue;
+        }
+        let day = |entry: &&str| {
+            let (_, behind) = entry.split_once("<lastmod>")?;
+            Some(behind.split_once("</lastmod>")?.0.to_owned())
+        };
+        let newest = own.iter().filter_map(day).max();
+        let name = part_name(&language.lang, 0);
+        named(&site.base_url, &name, newest.as_ref(), &mut index);
+        files.push((name, sitemap_of(&own.concat())));
+    }
+    if files.len() < 2 {
+        let all: Vec<&str> = pages.iter().map(|(_, entry)| entry.as_str()).collect();
+        return vec![("sitemap.xml".into(), sitemap_of(&all.concat()))];
+    }
+    files.insert(0, ("sitemap.xml".into(), index_of(&index)));
+    files
 }
 
 #[cfg(test)]
@@ -218,6 +268,41 @@ mod tests {
             ["sitemap.xml", "sitemap-en.xml", "sitemap-pt-br.xml"]
         );
         assert!(files[2].1.contains("/pt-br/a/") && !files[1].1.contains("pt-br"));
+
+        // The same out of what is known of each page, however few there are.
+        let dated = |slug: &str, day: &str| PageMeta {
+            updated_at: Some(day.into()),
+            ..page(slug)
+        };
+        let some = [
+            dated("a", "2026-12-02"),
+            dated("b", "2026-12-04"),
+            dated("de/a", "2026-12-03"),
+            page("pt-br"),
+        ];
+        for pages in [
+            &pages[..],
+            &pages[..2],
+            &pages[2..],
+            &some,
+            &some[2..3],
+            &[],
+        ] {
+            let known = pages.iter().map(|page| {
+                let entry = sitemap_entry(&site.base_url, page).unwrap();
+                (page.slug.clone(), entry)
+            });
+            let known: Vec<_> = known.collect();
+            assert_eq!(
+                sitemap_files_of(&site, &known),
+                split(&site, pages, MAX_URLS)
+            );
+        }
+        let names: Vec<String> = sitemap_names(&site).collect();
+        assert_eq!(
+            names,
+            ["sitemap-en.xml", "sitemap-pt-br.xml", "sitemap-de.xml"]
+        );
     }
 
     #[test]
