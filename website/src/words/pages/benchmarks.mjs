@@ -25,6 +25,7 @@ export default {
 
     others: 'And the {other systems}', othersLead: 'All that we measured in the same run, in the same way. Payload, Strapi and Directus have no website of their own, only a content API.',
     columns: ['System', 'Memory', 'Pages a second', 'API answers a second', 'A change is online'],
+    every: (count) => `All ${count} setups.`,
     dash: '– means that the system does not have it, or that we did not measure it. The change of Payload, Strapi and Directus is in their API.',
 
     ahead: 'Where others {are ahead}', aheadLead: 'Gesso is an editor and a web server in one program. A program that does nothing but send files sends more of them.',
@@ -71,6 +72,7 @@ export default {
 
     others: 'E os {outros sistemas}', othersLead: 'Tudo o que medimos na mesma rodada, do mesmo jeito. Payload, Strapi e Directus não têm um site próprio, só uma API de conteúdo.',
     columns: ['Sistema', 'Memória', 'Páginas por segundo', 'Respostas da API por segundo', 'Uma mudança está no ar'],
+    every: (count) => `Todas as ${count} configurações.`,
     dash: '– quer dizer que o sistema não tem isso, ou que não medimos. A mudança de Payload, Strapi e Directus é na API deles.',
 
     ahead: 'Onde outros {estão à frente}', aheadLead: 'O Gesso é um editor e um servidor web em um só programa. Um programa que não faz nada além de enviar arquivos envia mais deles.',
@@ -117,6 +119,7 @@ export default {
 
     others: 'Y los {otros sistemas}', othersLead: 'Todo lo que medimos en la misma ronda, de la misma manera. Payload, Strapi y Directus no tienen un sitio propio, solo una API de contenido.',
     columns: ['Sistema', 'Memoria', 'Páginas por segundo', 'Respuestas de la API por segundo', 'Un cambio está en línea'],
+    every: (count) => `Las ${count} configuraciones.`,
     dash: '– significa que el sistema no lo tiene, o que no lo medimos. El cambio de Payload, Strapi y Directus está en su API.',
 
     ahead: 'Dónde otros {van por delante}', aheadLead: 'Gesso es un editor y un servidor web en un solo programa. Un programa que solo envía archivos envía más.',
