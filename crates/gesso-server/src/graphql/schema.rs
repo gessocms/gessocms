@@ -31,7 +31,7 @@
 
 use crate::api_rest::{
     check_limit, decode_item_cursor, decode_page_cursor, encode_item_cursor, encode_page_cursor,
-    expands, filter_key, find_named, item_json, ops_for, page_summary_json, parse_op, sorts,
+    expands, filter_key, find_named, item_json_with, ops_for, page_summary_json, parse_op, sorts,
     typed_filter, way, Busy, Expand, Expanded, Filters, Tongues, Turn, DEFAULT_PAGE_SIZE,
 };
 use crate::field_indexes::Used;
@@ -73,8 +73,7 @@ pub(crate) struct GqlCtx {
 const MAX_CONTENT_BYTES: usize = 8 << 20;
 
 impl GqlCtx {
-    fn spend(&self, content: &Value) -> Result<(), Error> {
-        let bytes = weight(content);
+    fn spend(&self, bytes: usize) -> Result<(), Error> {
         let read = self.read.fetch_add(bytes, Relaxed) + bytes;
         match read > MAX_CONTENT_BYTES {
             true => Err(Error::new(
@@ -105,25 +104,27 @@ fn internal(e: gesso_db::DbError) -> Error {
     Error::new("internal error")
 }
 
+fn each(all: &[Value]) -> FieldValue<'_> {
+    FieldValue::list(all.iter().map(|one| FieldValue::borrowed_any(one)))
+}
+
 /// Field that reads `key` from a JSON parent value.
 fn pick(name: &str, ty: TypeRef, key: &str, shape: Kind) -> Field {
     let key = key.to_owned();
     Field::new(name, ty, move |ctx: ResolverContext| {
         let key = key.clone();
         FieldFuture::new(async move {
+            // Only what is written into the answer is copied, not what leads to it.
             let parent = ctx.parent_value.try_downcast_ref::<Value>()?;
-            let v = parent.get(&key).cloned().unwrap_or(Value::Null);
+            let v = parent.get(&key).unwrap_or(&Value::Null);
+            let copy = |v: &Value| GqlValue::from_json(v.clone()).map(FieldValue::value);
             Ok(match (shape, v) {
-                (Kind::Str, v @ Value::String(_))
-                | (Kind::Num, v @ Value::Number(_))
-                | (Kind::Bool, v @ Value::Bool(_)) => {
-                    Some(FieldValue::value(GqlValue::from_json(v)?))
-                }
-                (Kind::Json, v) if !v.is_null() => Some(FieldValue::value(GqlValue::from_json(v)?)),
-                (Kind::Object, v @ Value::Object(_)) => Some(FieldValue::owned_any(v)),
-                (Kind::ObjectList, Value::Array(a)) => {
-                    Some(FieldValue::list(a.into_iter().map(FieldValue::owned_any)))
-                }
+                (Kind::Str, Value::String(_))
+                | (Kind::Num, Value::Number(_))
+                | (Kind::Bool, Value::Bool(_)) => Some(copy(v)?),
+                (Kind::Json, v) if !v.is_null() => Some(copy(v)?),
+                (Kind::Object, Value::Object(_)) => Some(FieldValue::borrowed_any(v)),
+                (Kind::ObjectList, Value::Array(all)) => Some(each(all)),
                 _ => None,
             })
         })
@@ -141,11 +142,8 @@ fn reached(field: &content::Field, ty: TypeRef) -> Field {
             let parent = ctx.parent_value.try_downcast_ref::<Value>()?;
             Ok(match parent.get(&key) {
                 None => return Err(Error::new("references are followed one step only")),
-                Some(Value::Array(all)) => {
-                    let all = all.iter().cloned().map(FieldValue::owned_any);
-                    Some(FieldValue::list(all))
-                }
-                Some(one @ Value::Object(_)) => Some(FieldValue::owned_any(one.clone())),
+                Some(Value::Array(all)) => Some(each(all)),
+                Some(one @ Value::Object(_)) => Some(FieldValue::borrowed_any(one)),
                 Some(_) => None,
             })
         })
@@ -586,8 +584,7 @@ fn spoken(several: bool, item: bool, of: Object) -> Object {
                 let parent = ctx.parent_value.try_downcast_ref::<Value>()?;
                 let all = parent.get("translations").and_then(Value::as_array);
                 let all = all.ok_or_else(|| Error::new("references are followed one step only"))?;
-                let all = all.iter().cloned().map(FieldValue::owned_any);
-                Ok(Some(FieldValue::list(all)))
+                Ok(Some(each(all)))
             })
         },
     ))
@@ -630,11 +627,15 @@ impl Coll {
         let mut expanded = load.await.map_err(refused)?;
         let mut out = Vec::with_capacity(items.len());
         for item in items {
-            let mut json = item_json(item, shape, &g.base);
+            let asked = |f: &content::Field| data.field(&f.key).exists();
+            let mut json = item_json_with(item, shape, &g.base, asked);
             for Expand { field, .. } in &expand {
                 json["data"][reached_key(field)] = expanded.of(field, item).map_err(refused)?;
             }
-            g.spend(&json)?;
+            // What nobody asked for was read all the same.
+            let others = shape.fields.iter().filter(|f| !asked(f));
+            let others = others.filter_map(|f| item.data.get(&f.key));
+            g.spend(weight(&json) + others.map(weight).sum::<usize>())?;
             out.push(json);
         }
         Ok(out)
@@ -839,12 +840,15 @@ fn list_items_field(name: &str, conn: &str, coll: Coll) -> Field {
                     let all = g.tongues.items(&g.pool, &g.base, &mut items);
                     all.await.map_err(internal)?;
                 }
-                Ok(Some(FieldValue::owned_any(json!({
-                    "items": items,
+                let mut out = json!({
+                    "items": null,
                     "nextCursor": next,
                     "hasNextPage": found.more,
                     "totalCount": found.total,
-                }))))
+                });
+                // `json!` would copy all of them.
+                out["items"] = Value::Array(items);
+                Ok(Some(FieldValue::owned_any(out)))
             })
         },
     )
@@ -933,12 +937,14 @@ fn pages_field() -> Field {
                     let all = g.tongues.pages(&g.pool, &g.base, &mut items);
                     all.await.map_err(internal)?;
                 }
-                Ok(Some(FieldValue::owned_any(json!({
-                    "items": items,
+                let mut out = json!({
+                    "items": null,
                     "nextCursor": next,
                     "hasNextPage": more,
                     "totalCount": total,
-                }))))
+                });
+                out["items"] = Value::Array(items);
+                Ok(Some(FieldValue::owned_any(out)))
             })
         },
     )
@@ -976,7 +982,7 @@ fn page_field() -> Field {
             }
             let page = page.pop();
             if let Some(page) = &page {
-                g.spend(page)?;
+                g.spend(weight(page))?;
             }
             Ok(page.map(FieldValue::owned_any))
         })

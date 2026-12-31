@@ -36,6 +36,7 @@ mod query;
 pub(crate) mod tests;
 mod tongues;
 
+pub(crate) use json::item_json_with;
 pub use json::{item_json, Expand, Expanded};
 pub(crate) use places::Turn;
 pub use places::{Busy, Places};
@@ -665,7 +666,10 @@ async fn list_items(
     let next = last.map(|last| encode_item_cursor(params.sort, last));
     let data = items_json(&state, &schema, shape, &home, &params.expand, &rows).await?;
     let page = json!({ "limit": params.limit, "nextCursor": next, "total": found.total });
-    Ok(cached_json(&json!({ "data": data, "page": page })))
+    let mut body = json!({ "data": null, "page": page });
+    // `json!` would copy all of them.
+    body["data"] = Value::Array(data);
+    Ok(cached_json(&body))
 }
 
 async fn get_item(
