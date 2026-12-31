@@ -592,7 +592,7 @@ def main():
     args = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     args.add_argument('binary')
     args.add_argument('--versus', help='another binary, measured in turns with the first')
-    args.add_argument('--sizes', default='3,1000', help='posts of each site')
+    args.add_argument('--sizes', default='3,1000', help='posts of each site; 3:quiet ends that one after the step quiet')
     args.add_argument('--steps', default=','.join(STEPS), help='always begins with seed')
     args.add_argument('--idle', type=int, default=10, help='seconds of rest')
     args.add_argument('--browser', help='a Chromium, to measure the editor in it too')
@@ -608,13 +608,16 @@ def main():
     for name, path in names.items():
         found[name]['binary', 'mb'] = [os.path.getsize(path) / MB]
     for turn in range(args.rounds):
-        for size in map(int, args.sizes.split(',')):
+        for size, _, last in (one.partition(':') for one in args.sizes.split(',')):
+            size, steps = int(size), args.steps.split(',')
+            if last:
+                steps = steps[:steps.index(last) + 1]
             # The other one goes first every second time.
             for name in list(names)[::1 if turn % 2 == 0 else -1]:
                 folder = tempfile.mkdtemp(prefix='gesso-footprint-')
                 try:
                     run = Run(names[name], size, free_port(args.port), args.idle, folder, args.browser)
-                    for step, numbers in run.run(args.steps.split(',')).items():
+                    for step, numbers in run.run(steps).items():
                         for what, value in numbers.items():
                             found[name].setdefault((f'{size}: {step}', what), []).append(value)
                 finally:
