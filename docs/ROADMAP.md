@@ -59,7 +59,6 @@ not run a server, the website says what [we run for you](https://gessocms.com/pr
 
 ## What is planned
 
-- **Homebrew:** a tap, so that `brew install gessocms/tap/gesso` works. Each release has the formula already.
 - **Packages for Windows:** a Scoop manifest or a winget package.
 - **Hosts that we tried ourselves:** the files for Railway, Render, Fly, Coolify and CasaOS in [deploy/](../deploy/README.md) are written from the documentation of each host. Each has to be started there, and corrected where it does not fit.
 - **An example for Traefik**, next to the ones for Caddy and nginx.
