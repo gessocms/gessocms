@@ -5,6 +5,8 @@ mod client;
 mod cloudflare;
 pub(crate) mod crypto;
 pub(crate) mod http;
+#[cfg(test)]
+mod memory_tests;
 mod netlify;
 #[cfg(test)]
 mod provider_tests;
@@ -20,6 +22,7 @@ use crate::alarm::Alarm;
 use crate::auth::AuthUser;
 use crate::http::wire::{Fail, Res, Wire, WireBody};
 use crate::http::{ApiError, AppState};
+use crate::publish::known::Memory;
 use crate::secretbox::Purpose;
 use crate::webhooks::address::{self, Address};
 use crate::webhooks::ssrf;
@@ -62,6 +65,8 @@ pub fn router() -> Router<AppState> {
 #[derive(Default)]
 pub struct Deploys {
     running: Mutex<HashMap<String, Running>>,
+    /// What the last deploy of each kind knew of the files.
+    known: Mutex<HashMap<String, Arc<Memory>>>,
 }
 
 #[derive(Default)]
@@ -73,6 +78,20 @@ struct Running {
 impl Deploys {
     fn running(&self) -> MutexGuard<'_, HashMap<String, Running>> {
         self.running.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn known(&self) -> MutexGuard<'_, HashMap<String, Arc<Memory>>> {
+        self.known.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn memory(&self, kind: &str) -> Arc<Memory> {
+        self.known().entry(kind.to_owned()).or_default().clone()
+    }
+
+    /// The next deploy of this kind reads every file. One that is running keeps
+    /// what it knows to itself.
+    fn forget(&self, kind: &str) {
+        self.known().remove(kind);
     }
 
     /// `None` when one is already running; it will then run once more.
@@ -638,6 +657,7 @@ async fn put(
         },
     )
     .await?;
+    state.deploys.forget(&kind);
     let row = deploy::get(&state.pool, &kind)
         .await?
         .ok_or_else(ApiError::internal)?;
@@ -655,6 +675,7 @@ async fn delete(
     if !deploy::delete(&state.pool, asked, kind, actor).await? {
         return Err(ApiError::not_found().into());
     }
+    state.deploys.forget(kind);
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -669,6 +690,8 @@ async fn deploy_now(
     if !deploy::start(&state.pool, asked, &kind, actor).await? {
         return Err(ApiError::not_found().into());
     }
+    // Whoever asks for one may not trust what is there.
+    state.deploys.forget(&kind);
     launch(&state, &kind);
     Ok(StatusCode::ACCEPTED)
 }

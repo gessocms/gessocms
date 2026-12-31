@@ -19,6 +19,7 @@ mod calendar;
 pub(crate) mod draft;
 mod ends;
 mod jobs;
+pub(crate) mod known;
 mod locals;
 mod lookup;
 pub(crate) mod managed;
