@@ -1,11 +1,12 @@
 //! Path-style S3 / R2 PUT with AWS Signature Version 4.
 
 use super::client::{
-    accept, content_type, hash_files, lanes, problem, Client, DeployError, Progress, Queue, Request,
+    accept, content_type, lanes, problem, Client, DeployError, Progress, Queue, Request,
 };
 use super::http::{HostPolicy, HttpError};
 use crate::ai::egress::{Dial, HttpReply, Resolve};
 use crate::publish::archive::{SiteFile, Snapshot};
+use crate::publish::known::Method;
 use crate::webhooks::crypto::{hex, hmac_sha256};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
@@ -71,12 +72,23 @@ fn object_key(prefix: &str, rel: &str) -> Result<String, DeployError> {
     }
 }
 
+pub(super) const CONTENT: Method = Method {
+    name: "s3",
+    of: |rel, file| {
+        let mut hasher = Sha256::new();
+        // A change of the headers has to reach files that did not change.
+        hasher.update(format!("{}\n{}\n", content_type(rel), cache_control(rel)));
+        io::copy(file, &mut DigestWriter(&mut hasher))?;
+        Ok(hex(&hasher.finalize()))
+    },
+};
+
 /// Bring the bucket in line with the site.
 pub(super) async fn deploy<R: Resolve, D: Dial>(
     client: &Client<R, D>,
     target: &Target,
     pool: &sqlx::SqlitePool,
-    site: &Snapshot,
+    site: &mut Snapshot,
     progress: &Progress,
 ) -> Result<(), DeployError> {
     let sent = upload(client, target, pool, site, progress).await?;
@@ -97,44 +109,38 @@ pub(super) async fn upload<'a, R: Resolve, D: Dial>(
     client: &Client<R, D>,
     target: &'a Target,
     pool: &sqlx::SqlitePool,
-    site: &Snapshot,
+    site: &mut Snapshot,
     progress: &Progress,
 ) -> Result<InBucket<'a>, DeployError> {
     let id = target.id();
-    let hashes = hash_files(site, |rel, file| {
-        let mut hasher = Sha256::new();
-        // A change of the headers has to reach files that did not change.
-        hasher.update(format!("{}\n{}\n", content_type(rel), cache_control(rel)));
-        io::copy(file, &mut DigestWriter(&mut hasher))?;
-        Ok(hex(&hasher.finalize()))
-    })
-    .await?;
+    site.hash(CONTENT).await?;
     let ours = gesso_db::deploy::files(pool, &id).await.map_err(records)?;
     let api = Api { client, target };
     let remote = api.list().await?;
 
     let mut keys = HashSet::new();
     let mut new = Vec::new();
-    for (file, hash) in site.files.iter().zip(&hashes) {
+    for file in &site.files {
         let key = object_key(&target.prefix, &file.rel)?;
         let current = ours.get(&key).is_some_and(|sent| {
-            sent.hash == *hash && remote.get(&key).is_some_and(|etag| *etag == sent.etag)
+            sent.hash == file.hash && remote.get(&key).is_some_and(|etag| *etag == sent.etag)
         });
         if !current {
-            new.push((file, hash, key.clone()));
+            new.push((file, key.clone()));
         }
         keys.insert(key);
     }
+    site.hold(new.iter().map(|(file, _)| *file)).await?;
     let (images, pages): (Vec<_>, Vec<_>) = new
         .into_iter()
-        .partition(|(file, ..)| file.rel.starts_with("media/"));
+        .partition(|(file, _)| file.rel.starts_with("media/"));
     progress.expect(images.len() + pages.len());
     for part in [&images, &pages] {
         let queue = Queue::new(part);
         lanes(6, || async {
-            while let Some((file, hash, key)) = queue.next() {
+            while let Some((file, key)) = queue.next() {
                 let etag = api.put(file, key).await?;
-                gesso_db::deploy::record_file(pool, &id, key, hash, &etag)
+                gesso_db::deploy::record_file(pool, &id, key, &file.hash, &etag)
                     .await
                     .map_err(records)?;
                 progress.add(1);
@@ -287,6 +293,12 @@ impl<R: Resolve, D: Dial> Api<'_, R, D> {
                     &format!("<Part><PartNumber>{part}</PartNumber><ETag>\"{etag}\"</ETag></Part>");
             }
             list += "</CompleteMultipartUpload>";
+            let all = file.clone();
+            let same = move || all.is(&mut std::fs::File::open(&all.path)?);
+            let same = tokio::task::spawn_blocking(same).await;
+            if !same.map_err(io::Error::other)?? {
+                return Err(DeployError::Moved);
+            }
             let finish = at(&[("uploadId", &id)])?;
             let done = self.ask("POST", &finish, &[], list.as_bytes()).await?;
             // The answer to the first request was lost, and there is no upload

@@ -8,11 +8,13 @@ use gesso_db::users::role_str;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
+use std::sync::Arc;
 use tower::ServiceExt;
 
 struct Env {
     app: axum::Router,
     pool: SqlitePool,
+    state: AppState,
     csrf: String,
     csrf_cookie: String,
 }
@@ -77,11 +79,12 @@ async fn csrf_from(app: &axum::Router) -> (String, String) {
 async fn env() -> Env {
     let pool = crate::http::test_pool().await;
     let state = AppState::new(&test_config(), pool.clone());
-    let app = app_for_test(state);
+    let app = app_for_test(state.clone());
     let (csrf, csrf_cookie) = csrf_from(&app).await;
     Env {
         app,
         pool,
+        state,
         csrf,
         csrf_cookie,
     }
@@ -340,4 +343,30 @@ async fn a_worker_keeps_its_token_when_only_the_bucket_is_added() {
         "nothing has to be typed again"
     );
     assert!(!again.body.to_string().contains("secret-key"));
+}
+
+/// An automatic one goes by what the last deploy knew of the files. Whoever asks
+/// for one may not trust that.
+#[tokio::test]
+async fn whoever_asks_for_a_deploy_gets_one_that_reads_everything() {
+    let env = env().await;
+    let owner = env.authed(Role::Owner).await;
+    let s3 = "/api/editor/deploy/s3";
+    let to = json!({ "endpoint": "https://s3.invalid", "bucket": "site", "accessKey": "access-key-0001", "secretKey": "secret-key-0002" });
+    assert_eq!(owner.put(s3, to.clone()).await.status, StatusCode::OK);
+    let other = env.state.deploys.memory("netlify");
+    let now = format!("{s3}/now");
+    for (method, uri, body, status) in [
+        (Method::PUT, s3, Some(to), StatusCode::OK),
+        (Method::POST, now.as_str(), None, StatusCode::ACCEPTED),
+        (Method::DELETE, s3, None, StatusCode::NO_CONTENT),
+    ] {
+        let known = env.state.deploys.memory("s3");
+        assert!(Arc::ptr_eq(&known, &env.state.deploys.memory("s3")));
+        let reply = owner.call(method.clone(), uri, body).await;
+        assert_eq!(reply.status, status, "{method} {:?}", reply.body);
+        let next = env.state.deploys.memory("s3");
+        assert!(!Arc::ptr_eq(&known, &next), "{method}");
+    }
+    assert!(Arc::ptr_eq(&other, &env.state.deploys.memory("netlify")));
 }
