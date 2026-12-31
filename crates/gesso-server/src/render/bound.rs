@@ -13,7 +13,7 @@ use crate::http::wire::{Res, Wire, WireBody};
 use crate::http::{ApiError, AppState, Turn};
 use crate::publish::draft::broken;
 use crate::publish::media::MediaFiles;
-use crate::publish::stock::{linked, pointing, Desk, Library, Stock};
+use crate::publish::stock::{compares_names, linked, pointing, Desk, Library, Stock};
 use axum::extract::{Path, Query, State};
 use axum::routing::get;
 use axum::{Json, Router};
@@ -450,6 +450,8 @@ struct Shelf<'s> {
     lang: String,
     /// On a site with several languages.
     tongue: Option<Tongue>,
+    /// The items whose groups are in `tongue`. `None` when all of them are.
+    learned: Option<BTreeSet<String>>,
     zone: Zone,
     /// For somebody who works on a part of the site.
     limited: bool,
@@ -554,6 +556,7 @@ impl<'s> Shelf<'s> {
             current,
             lang,
             tongue: None,
+            learned: None,
             zone,
             limited: reach.is_limited(),
         })
@@ -569,15 +572,62 @@ impl<'s> Shelf<'s> {
         let languages = translations::languages_in(conn, site_id).await?;
         if languages.several() {
             let lang = languages.at(path).to_owned();
-            let mut twins = Twins::load_in(conn, site_id).await?.into_maps();
             self.tongue = Some(Tongue {
                 folder: languages.folder(&lang).unwrap_or_default(),
-                twins: Arc::new(twins.remove(&lang).unwrap_or_default()),
+                twins: Arc::default(),
                 lang: lang.clone(),
             });
             self.lang = lang;
+            self.learned = Some(BTreeSet::new());
+            // Lists of drafts are made here, by what they refer to.
+            let mut own = Vec::new();
+            for (shape, items) in &self.items {
+                for item in items {
+                    let links = value::references(&shape.fields, &item.data);
+                    own.extend(links.into_iter().map(|link| link.id.to_owned()));
+                    own.push(item.id.clone());
+                }
+            }
+            own.extend(self.current.iter().map(|(_, (item, _))| item.id.clone()));
+            self.learn(conn, site_id, own.iter().map(String::as_str))
+                .await?;
+            #[cfg(test)]
+            if crate::publish::voices::KNOWS_ALL.get() {
+                self.learn_all(conn, site_id).await?;
+            }
         }
         Ok(self)
+    }
+
+    /// Find out what these items are in the language of the page. A site can have
+    /// thousands of others.
+    async fn learn(
+        &mut self,
+        conn: &mut SqliteConnection,
+        site_id: &str,
+        ids: impl Iterator<Item = &str>,
+    ) -> Result<(), DbError> {
+        let (Some(tongue), Some(learned)) = (&mut self.tongue, &mut self.learned) else {
+            return Ok(());
+        };
+        let ids: BTreeSet<&str> = ids.filter(|id| learned.insert((*id).to_owned())).collect();
+        let found = Twins::some_in(conn, site_id, &ids).await?;
+        if let Some(found) = found.into_maps().remove(&tongue.lang) {
+            Arc::make_mut(&mut tongue.twins).extend(found);
+        }
+        Ok(())
+    }
+
+    async fn learn_all(
+        &mut self,
+        conn: &mut SqliteConnection,
+        site_id: &str,
+    ) -> Result<(), DbError> {
+        if let (Some(tongue), Some(_)) = (&mut self.tongue, self.learned.take()) {
+            let mut all = Twins::load_in(conn, site_id).await?.into_maps();
+            tongue.twins = Arc::new(all.remove(&tongue.lang).unwrap_or_default());
+        }
+        Ok(())
     }
 
     /// The item of the template with other values in it.
@@ -599,7 +649,7 @@ impl<'s> Shelf<'s> {
     /// the template.
     async fn read(
         &mut self,
-        library: &Library,
+        (library, site_id): (&Library, &str),
         missing: Gaps,
         current: Option<Current<'_>>,
         media: &Later,
@@ -607,6 +657,14 @@ impl<'s> Shelf<'s> {
         let mut ids = missing.items;
         if !missing.lists.is_empty() {
             let schema: Vec<Shape> = self.items.iter().map(|(s, _)| (*s).clone()).collect();
+            let mut conn = library.conn().await?;
+            if (missing.lists.iter()).any(|question| compares_names(&schema, question)) {
+                self.learn_all(&mut conn, site_id).await?;
+            }
+            let around = missing.lists.iter();
+            let around = around.filter_map(|question| question.current.as_deref());
+            self.learn(&mut conn, site_id, around).await?;
+            drop(conn);
             let desk = Desk {
                 library,
                 schema: &schema,
@@ -639,6 +697,7 @@ impl<'s> Shelf<'s> {
             let mut lists = missing.lists;
             lists.sort_by_key(looks);
             let mut left = BTreeMap::new();
+            let mut has_all = false;
             let mut open = lists.into_iter();
             while let Some(question) = open.next() {
                 let (list, slug) = (&question.read.list, &question.read.collection);
@@ -694,11 +753,17 @@ impl<'s> Shelf<'s> {
                 };
                 let Some(answer) = answer else {
                     read_all(library, place, &self.keys).await?;
+                    has_all = true;
                     self.stock.known.whole.insert(slug.clone());
                     continue;
                 };
                 ids.extend(answer.ids.iter().cloned());
                 self.stock.known.answers.push((question, answer));
+            }
+            // Where something has no page, an original is left out for its translation.
+            if has_all {
+                let mut conn = library.conn().await?;
+                self.learn_all(&mut conn, site_id).await?;
             }
         }
         let ids = ids.into_iter();
@@ -708,8 +773,10 @@ impl<'s> Shelf<'s> {
         if ids.is_empty() {
             return Ok(());
         }
-        let keep = |key: &str| self.keys.contains(key);
         let mut conn = library.conn().await?;
+        self.learn(&mut conn, site_id, ids.iter().map(String::as_str))
+            .await?;
+        let keep = |key: &str| self.keys.contains(key);
         let found = glance::look(&mut conn, Version::Live, Which::Ids(&ids), None, &keep).await?;
         for (collection, item) in found {
             let own = |s: &&mut Read<'_>| s.0.collection.id == collection;
@@ -784,7 +851,8 @@ impl<'s> Shelf<'s> {
         }
         // Put together, and read what is shown as long as something is missing.
         let (mut nodes, whole) = loop {
-            self.read(&library, missing, at.item, &media).await?;
+            self.read((&library, site_id), missing, at.item, &media)
+                .await?;
             let (mut files, mut pictures) = (Vec::new(), Vec::new());
             for (shape, items) in &self.items {
                 super::media_field_values(&shape.fields, items, is_file, &mut files);
@@ -1156,4 +1224,46 @@ fn finish(bound: &mut Bound, media: &MediaFiles) {
         }
     }
     bound.text_images.clear();
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::publish::draft::preview_as;
+    use crate::publish::voices::KNOWS_ALL;
+    use gesso_core::content::Target;
+
+    /// What the page, or a template with this item, shows with only the translations
+    /// that it asks for, in the editor and as a preview. It is the same as with all.
+    pub(crate) async fn is_the_same(state: &AppState, id: &str, item: Option<&str>, step: &str) {
+        for page in [None, Some(2)] {
+            let mut shown = Vec::new();
+            for all in [false, true] {
+                KNOWS_ALL.set(all);
+                let ask = Ask {
+                    item: item.map(str::to_owned),
+                    page,
+                    values: None,
+                };
+                let got = show(state, &Reach::Everywhere, id, None, ask).await;
+                let Json(got) = got.unwrap_or_else(|_| panic!("{step}: {id} {item:?}"));
+                shown.push(serde_json::to_value(got).unwrap());
+            }
+            KNOWS_ALL.set(false);
+            assert_eq!(shown[0], shown[1], "{step}: {id} {item:?} {page:?}");
+        }
+        let target = match item {
+            Some(item) => Target::item(item),
+            None => Target::page(id),
+        };
+        let mut seen = Vec::new();
+        for all in [false, true] {
+            KNOWS_ALL.set(all);
+            let got = preview_as(state, &target, "Acme".into(), |html| html).await;
+            seen.push(got.map(|(_, html)| html.0).ok());
+        }
+        KNOWS_ALL.set(false);
+        assert_eq!(seen[0], seen[1], "{step}: preview of {id} {item:?}");
+        assert!(seen[0].is_some() || item.is_some(), "{step}: {id}");
+    }
 }

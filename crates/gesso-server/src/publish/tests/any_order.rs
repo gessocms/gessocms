@@ -6,6 +6,8 @@
 use super::items::{list, node, page_of, Blog};
 use super::linked_files;
 use super::*;
+use crate::http::AppState;
+use crate::render::bound;
 use gesso_core::content::{Collection, Field, FieldType, Item};
 use gesso_db::{collections, translations};
 use serde_json::Value;
@@ -792,8 +794,101 @@ async fn one_page_alone_knows_its_languages() {
             published::publish_page(&pool, &id).await.unwrap();
         }
     }
+    // Without a page of its own, an original stands in for what nobody has translated.
+    for n in 0..5 {
+        let entry = json!({ "title": format!("Entry {n}") });
+        let id = lab
+            .blog
+            .add(&lab.hidden, &format!("entry-{n}"), entry)
+            .await;
+        if n % 2 == 0 {
+            let new = lab.blog.translate(&id, n < 4).await.unwrap();
+            lab.set(&new, "title", json!(format!("Verbete {n}"))).await;
+        }
+    }
+    let of = |id: &str, config: Value| list(id, "hidden", config);
+    let sort = json!([{ "field": "$title", "dir": "desc" }]);
+    let named = json!([{ "field": "$title", "op": "ne", "value": "Entry 1" }]);
+    let by_date = of("dates", json!({ "per_page": 3 }));
+    let in_order = of("order", json!({ "sort": sort }));
+    let some = of("some", json!({ "sort": sort, "filter": named }));
+    let next = of(
+        "next",
+        json!({ "sort": sort, "filter": named, "near": true, "limit": 2 }),
+    );
+    for (nr, lists) in [
+        vec![by_date.clone()],
+        vec![in_order.clone()],
+        vec![some.clone(), by_date],
+        // Together they are worth reading all of it.
+        vec![in_order, some, next],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for slug in [format!("entries-{nr}"), format!("pt-br/entries-{nr}")] {
+            let id = fixture::page(&pool, &site, &slug, &slug, page_of(&lists)).await;
+            published::publish_page(&pool, &id).await.unwrap();
+        }
+    }
+
+    // Nothing of these is online. Whoever makes the page sees the drafts.
+    let notes = Collection {
+        id: new_id(),
+        site_id: site.clone(),
+        name: "Notes".into(),
+        slug: "notes".into(),
+        title_field: Some("title".into()),
+        ..Collection::default()
+    };
+    let about = json!({ "collection": "people" });
+    let fields = [
+        field(&notes.id, "title", FieldType::Text, json!({})),
+        field(&notes.id, "author", FieldType::Reference, about),
+    ];
+    let mut tx = gesso_db::begin_immediate(&pool).await.unwrap();
+    let made = collections::create_with_fields_in(&mut tx, &notes, &fields);
+    made.await.unwrap();
+    tx.commit().await.unwrap();
+    for (n, who) in [&main, &ann, &main, &ann].into_iter().enumerate() {
+        let note = Item {
+            id: new_id(),
+            collection_id: notes.id.clone(),
+            slug: format!("note-{n}"),
+            data: json!({ "title": format!("Note {n}"), "author": who })
+                .as_object()
+                .unwrap()
+                .clone(),
+            ..Item::default()
+        };
+        let id = gesso_db::items::create(&pool, note).await.unwrap().id;
+        if n < 3 {
+            let new = lab.blog.translate(&id, false).await.unwrap();
+            let title = |item: &mut Item| drop(item.data.insert("title".into(), json!("Nota")));
+            lab.blog.edit(&new, title, false).await;
+        }
+    }
+    let sort = json!([{ "field": "author", "dir": "asc" }]);
+    for (nr, config) in [
+        json!({}),
+        json!({ "sort": sort }),
+        json!({ "filter": [{ "field": "author", "op": "eq", "value": ann }] }),
+        json!({ "filter": [{ "field": "author", "op": "eq", "value": "ann" }] }),
+        json!({ "filter": [{ "field": "author.$title", "op": "eq", "value": "Ana" }] }),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for slug in [format!("notes-{nr}"), format!("pt-br/notes-{nr}")] {
+            let tree = page_of(&[list("notes", "notes", config.clone())]);
+            let id = fixture::page(&pool, &site, &slug, &slug, tree).await;
+            published::publish_page(&pool, &id).await.unwrap();
+        }
+    }
+
     let first = lab.blog.id(&lab.blog.posts, "post-0").await;
     lab.lead("before", &first).await;
+    let state = AppState::new(&test_config(), pool.clone());
     let mut before = Vec::new();
     for nr in 0..CHANGES / 10 {
         before.push(match nr {
@@ -824,6 +919,16 @@ async fn one_page_alone_knows_its_languages() {
         let next = lab.any(&posts).await;
         let same = super::alone::check(&lab.blog.env, &posts, &next, &step).await;
         assert!(same > 30, "{same} pages, {step}");
+        // So does the editor, which reads the values of blocks on their own.
+        let pages = "SELECT p.id, NULL FROM pages p WHERE p.page_kind = 'page'
+             UNION ALL SELECT p.id, i.id FROM pages p JOIN items i ON i.collection_id = p.collection_id
+             WHERE p.page_kind <> 'page' AND i.deleted_at IS NULL";
+        let pages: Vec<(String, Option<String>)> =
+            sqlx::query_as(pages).fetch_all(&pool).await.unwrap();
+        assert!(pages.len() > 30, "{pages:?}");
+        for (page, item) in pages {
+            bound::tests::is_the_same(&state, &page, item.as_deref(), &step).await;
+        }
     }
 }
 
