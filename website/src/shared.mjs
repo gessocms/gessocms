@@ -75,7 +75,6 @@ const GROUPS = {
   product: ['features'],
   see: ['#examples', 'playground', 'benchmarks', 'security'],
   solutions: ['small-business', 'teams', 'agencies', 'franchise', 'enterprise', 'developers'],
-  switching: ['migrate', 'compare/wordpress', 'compare/webflow', 'compare/payload', 'compare/directus'],
   resources: ['showcase', 'changelog', 'github'],
 };
 /** What /features is about, each with the place where it stands there, and then the page itself. */
@@ -88,7 +87,7 @@ const inside = ({ site, t, pages }, group) => GROUPS[group].map((id) => {
   const own = { '#examples': [address(t, id), t.examples, t.lines.examples], developers: [docs(site, 'build'), ...t.developers], github: [site.repo, 'GitHub', t.lines.github] }[id];
   if (own) return own;
   const { name, line } = pages.find((one) => one.id === id).words[t.lang];
-  return [address(t, id), id.startsWith('compare/') ? t.versus(name) : name, line, id];
+  return [address(t, id), name, line, id];
 });
 
 export const top = (d) => {
@@ -98,7 +97,7 @@ export const top = (d) => {
   const list = (group, where, more = '') => `<ul${more}>${(group === 'product' ? features(d) : inside(d, group)).map(([href, text, line, place]) => `<li>${to([href, text, where === 'top' && line, place])}</li>`).join('')}</ul>`;
   // On a desk an open list closes the one before it. In the menu of a phone they stay, so that nothing moves away under a finger.
   const fold = (where, group, second) => `<details class="fold${second ? ` two ${group}` : ''}"${where === 'top' ? ' name="top"' : ''}><summary>${t[group]}${DOWN}</summary><div class="list">${list(group, where)}${second ? `<div><p id="${where}-${second}">${t[second]}</p>${list(second, where, ` aria-labelledby="${where}-${second}"`)}</div>` : ''}</div></details>`;
-  const links = (where) => `${fold(where, 'product', 'see')}${fold(where, 'solutions', 'switching')}${fold(where, 'resources')}${to([address(t, 'pricing'), t.pricing, '', 'pricing'])}${link(site.docs, t.docs)}`;
+  const links = (where) => `${fold(where, 'product', 'see')}${fold(where, 'solutions')}${fold(where, 'resources')}${to([address(t, 'pricing'), t.pricing, '', 'pricing'])}${link(site.docs, t.docs)}`;
   return `<header class="top wrap">
   <a class="name" href="${t.path}" aria-label="${t.start}">${wordmark}</a>
   <nav class="wide" aria-label="${t.main}">${links('top')}</nav>

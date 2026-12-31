@@ -10,6 +10,7 @@
 | `fly/` | [Fly.io](https://fly.io) | From the documentation of the host |
 | `coolify/` | [Coolify](https://coolify.io) | From the documentation of the host |
 | `casaos/` | [CasaOS](https://casaos.zimaspace.com) and ZimaOS | From the documentation of the host |
+| `demo/` | [Cloudflare Containers](https://developers.cloudflare.com/containers/) for playground.gessocms.com | Worker + one `gesso --demo` container; see that folder's README and [docs/DEMO.md](../docs/DEMO.md) |
 
 For your own server: on December 26, 2026, on one computer, `deploy/make-env.sh` was tried, the image was built with `LEAN_BUILD=1`, and `docker-compose.yml` started it. `nginx.conf` was tried there too, with Gesso 0.0.1, nginx 1.30.9 and a certificate made there: the editor and the published site answered on their addresses.
 
