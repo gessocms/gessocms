@@ -92,7 +92,8 @@ pub(crate) fn demo_pass(headers: &HeaderMap) -> Option<[u8; 32]> {
 #[cfg(test)]
 mod tests {
     use super::NO_PASSWORD;
-    use argon2::{PasswordHash, PasswordVerifier};
+    use argon2::password_hash::phc::PasswordHash;
+    use argon2::PasswordVerifier;
 
     #[test]
     fn the_hash_is_readable_and_opens_to_nothing() {

@@ -2,7 +2,7 @@ use super::super::tests::cfg_for;
 use super::super::{restore::restore, verify_archive};
 use super::*;
 use crate::testkit::{App, Person};
-use argon2::password_hash::{PasswordHasher, SaltString};
+use argon2::PasswordHasher;
 use serde_json::{json, Value};
 
 fn utc(text: &str) -> i64 {
@@ -705,10 +705,7 @@ async fn they_are_switched_and_deleted_with_one_connection() {
     app.state.config.ensure_data_dirs().unwrap();
     let word = gesso_core::content::new_id();
     let hash = argon2::Argon2::default()
-        .hash_password(
-            word.as_bytes(),
-            &SaltString::from_b64("c29tZSBzYWx0").unwrap(),
-        )
+        .hash_password_with_salt(word.as_bytes(), b"some salt")
         .unwrap()
         .to_string();
     sqlx::query(
