@@ -125,7 +125,8 @@ async fn sources(conn: &mut SqliteConnection) -> BTreeSet<(String, String)> {
     for name in indexes {
         run(conn, &format!("DROP INDEX \"{name}\"")).await;
     }
-    let sql = format!("EXPLAIN SELECT own, body FROM ({DOCUMENTS})");
+    let documents = documents(Which::All);
+    let sql = format!("EXPLAIN SELECT own, body FROM ({documents})");
     let steps = sqlx::query(AssertSqlSafe(sql));
     let steps = steps.fetch_all(&mut *conn).await.unwrap();
     let mut open: HashMap<i64, i64> = HashMap::new();
@@ -159,7 +160,7 @@ async fn sources(conn: &mut SqliteConnection) -> BTreeSet<(String, String)> {
     found
 }
 
-/// Whoever adds a source to [`DOCUMENTS`] needs the triggers of its table too.
+/// Whoever adds a source to [`documents`] needs the triggers of its table too.
 #[tokio::test]
 async fn every_text_that_can_name_a_file_is_noted_when_it_changes() {
     // Rows keep these for good.
@@ -176,7 +177,7 @@ async fn every_text_that_can_name_a_file_is_noted_when_it_changes() {
     let tables: BTreeSet<&str> = sources.iter().map(|(table, _)| &**table).collect();
     assert_eq!(tables.len(), 14, "{tables:?}");
     let named = "SELECT count(DISTINCT kind || own) FROM ({}) WHERE instr(body, ?)";
-    let named: i64 = sqlx::query_scalar(AssertSqlSafe(named.replace("{}", DOCUMENTS)))
+    let named: i64 = sqlx::query_scalar(AssertSqlSafe(named.replace("{}", &documents(Which::All))))
         .bind(id(0))
         .fetch_one(&mut *conn)
         .await

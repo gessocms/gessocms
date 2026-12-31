@@ -34,6 +34,10 @@ not part of this file.
 - The checks of a post or a page, and their previews, read only the translations of
   what is on it. With thousands of translated posts they come many times as fast.
   The same goes for the lists that the editor shows on a page.
+- Where a shared part or a style is used comes up many times as fast with
+  thousands of long posts, and so do the checks of a shared part. Before one is
+  deleted, or a content type, Gesso no longer reads every post and every saved
+  version.
 - The content API answers 5 times as many questions for single posts on a site
   with 10,000 of them, as it keeps up to 64 MiB of answers and not 8. That memory
   is only taken while somebody asks for many different ones, and `--public-cache-mib`
