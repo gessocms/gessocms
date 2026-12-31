@@ -128,6 +128,9 @@ not part of this file.
 - When you keep a suggestion of an AI app for the design, you get all of it. A new
   button in the header could not be kept at all, and of several colors some stayed as
   they were, because Gesso took its own first step for a change by somebody else.
+- An AI app that adds a map writes the street and town, or any link to a place in
+  Google Maps. An address that cannot be shown is refused. Before, it was taken and
+  the published page had nothing in its place.
 
 ## [0.1.0] - 2026-12-29
 

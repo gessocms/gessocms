@@ -183,6 +183,7 @@ pub(crate) mod value {
     pub(crate) const LEVEL: &str = "It has to be a number from 1 to 6.";
     pub(crate) const NUMBER: &str = "It has to be a number.";
     pub(crate) const LINK: &str = "A link is a page such as /pricing, an entry such as posts/my-post, a file such as media/4k2p6x, #name of a place on the page, or an address that starts with https://, mailto: or tel:.";
+    pub(crate) const EMBED: &str = "It is a street and town for a map, or the address of a YouTube or Vimeo video, a place in Google Maps or a page of Calendly.";
     pub(crate) const ANCHOR: &str = "It has to be letters, digits and hyphens.";
     pub(crate) const PICTURE: &str =
         "Pictures and files come from the media library, such as media/4k2p6x.";
