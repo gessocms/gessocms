@@ -120,6 +120,7 @@ struct Pass<'r, 'a> {
 #[derive(Default)]
 struct Noted {
     items: BTreeSet<String>,
+    names: BTreeSet<String>,
     lists: Vec<ListRead>,
 }
 
@@ -138,6 +139,9 @@ pub struct Reads {
     /// Ids that were looked up, also those nothing was found for.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<String>,
+    /// The same of those that only their title, slug and address were asked for.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub names: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lists: Vec<ListRead>,
     /// Paths of this site that its links are written for, sorted.
@@ -389,6 +393,8 @@ struct Scope<'v> {
     entry: Option<(&'v str, Entry<'v>)>,
     /// Place in the list, from 1. `None` for the item of a template.
     index: Option<usize>,
+    /// Whether only its name is noted so far, see [`Pass::named`].
+    named: bool,
 }
 
 /// What a list shows. Each entry puts one or two scopes around the children.
@@ -603,12 +609,14 @@ impl<'a> Resolver<'a> {
             }
             found
         });
-        let Some(&(c, i)) = twin.or_else(|| self.ids.get(id)) else {
+        let own = self.ids.get(id);
+        if own.is_none() {
+            // Also when the twin is there: what is remembered of a page counts both.
             self.miss(|gaps| {
                 gaps.items.insert(id.to_owned());
             });
-            return None;
-        };
+        }
+        let &(c, i) = twin.or(own)?;
         let collection = &self.collections[c];
         Some(Current {
             collection: &collection.slug,
@@ -671,7 +679,8 @@ impl<'a> Resolver<'a> {
                 ..tree.clone()
             });
         let (paging, cut, left_out) = (walk.paging, walk.cut, walk.left_out);
-        let noted = pass.reads.map(RefCell::into_inner).unwrap_or_default();
+        let mut noted = pass.reads.map(RefCell::into_inner).unwrap_or_default();
+        noted.names.retain(|id| !noted.items.contains(id));
         Ok(Resolved {
             tree,
             paging,
@@ -679,6 +688,7 @@ impl<'a> Resolver<'a> {
             left_out,
             reads: Reads {
                 items: noted.items.into_iter().collect(),
+                names: noted.names.into_iter().collect(),
                 lists: noted.lists,
                 links: Vec::new(),
             },
@@ -900,6 +910,7 @@ impl<'a> Resolver<'a> {
                     item,
                     entry: None,
                     index: None,
+                    named: false,
                 };
                 config
                     .filter
@@ -964,6 +975,7 @@ impl<'a> Resolver<'a> {
                     item,
                     entry: None,
                     index: None,
+                    named: false,
                 };
                 sort.iter().map(|k| pass.rank(scope, &k.field)).collect()
             })
@@ -1056,6 +1068,23 @@ impl<'a> Pass<'_, 'a> {
             }
         });
         self.of.item(id)
+    }
+
+    /// The same for who asks only for what [`is_name`] says.
+    fn named(&self, id: &str) -> Option<&'a CollectionItem> {
+        self.note(|noted| {
+            if !noted.names.contains(id) {
+                noted.names.insert(id.to_owned());
+            }
+        });
+        self.of.item(id).map(|found| found.item)
+    }
+
+    /// More than the name of this one is read.
+    fn note_all(&self, scope: Scope<'_>) {
+        if scope.named {
+            self.item(&scope.item.id);
+        }
     }
 
     fn look<'v>(
@@ -1301,6 +1330,7 @@ impl<'a> Pass<'_, 'a> {
                     item: self.at(c, i as usize),
                     entry: None,
                     index: Some(slice.first + n),
+                    named: false,
                 }]
             });
             (shown.collect(), slice.total)
@@ -1329,6 +1359,7 @@ impl<'a> Pass<'_, 'a> {
             index: Some(index),
             ..scope
         };
+        self.note_all(scope);
         match scope.item.data.get(field) {
             Some(FieldValue::Rows(rows)) => (rows.iter().enumerate())
                 .map(|(i, row)| vec![own(Entry::Row(row), i + 1)])
@@ -1337,7 +1368,11 @@ impl<'a> Pass<'_, 'a> {
                 .map(|(i, image)| vec![own(Entry::Image(image), i + 1)])
                 .collect(),
             Some(FieldValue::Refs(ids)) => {
-                let found = ids.iter().filter_map(|id| self.item(id));
+                // Most show no more of it than its name.
+                let found = ids.iter().filter_map(|id| {
+                    self.named(id);
+                    self.of.item(id)
+                });
                 let entry = |(i, target): (usize, Current<'v>)| {
                     vec![
                         own(Entry::Item(target.item), i + 1),
@@ -1346,6 +1381,7 @@ impl<'a> Pass<'_, 'a> {
                             item: target.item,
                             entry: None,
                             index: Some(i + 1),
+                            named: true,
                         },
                     ]
                 };
@@ -1367,8 +1403,8 @@ impl<'a> Pass<'_, 'a> {
                 Val::Count(n) => Rank::Number(n as f64),
                 Val::Field(FieldValue::Number(n)) => Rank::Number(*n),
                 Val::Field(FieldValue::Boolean(b)) => Rank::Number(f64::from(u8::from(*b))),
-                Val::Field(FieldValue::Ref(id)) => match self.item(id) {
-                    Some(target) => Rank::text(&target.item.title),
+                Val::Field(FieldValue::Ref(id)) => match self.named(id) {
+                    Some(target) => Rank::text(&target.title),
                     None => Rank::Nothing,
                 },
                 Val::Field(value) => Rank::text(&value.display()),
@@ -1424,7 +1460,7 @@ impl<'a> Pass<'_, 'a> {
     fn compares(&self, val: Val<'_>, f: &Filter) -> bool {
         let text = f.value.as_str().unwrap_or_default();
         let names = |id: &str| {
-            let slug = self.item(id).map(|c| c.item.slug.as_str());
+            let slug = self.named(id).map(|item| item.slug.as_str());
             self.same(id) == self.same(text)
                 || slug.is_some_and(|slug| slug == text || self.bare(slug) == self.bare(text))
         };
@@ -1493,6 +1529,9 @@ impl<'a> Pass<'_, 'a> {
         take: &mut dyn FnMut(Val<'v>) -> bool,
     ) -> bool {
         let item = scope.item;
+        if !is_name(raw) && raw != "$index" {
+            self.note_all(scope);
+        }
         let entry = |key: &str| scope.entry.filter(|(k, _)| *k == key).map(|(_, e)| e);
         match Source::parse(raw) {
             Some(Source::System("$index")) => {
@@ -1513,17 +1552,23 @@ impl<'a> Pass<'_, 'a> {
                     true => system(target, sub).is_some_and(&mut *take),
                     false => target.data.get(sub).is_some_and(|v| take(Val::Field(v))),
                 };
+                let find = |id: &str| match is_name(sub) {
+                    true => self.named(id),
+                    false => self.item(id).map(|found| found.item),
+                };
                 match (entry(key), item.data.get(key)) {
-                    (Some(Entry::Item(target)), _) => hop(target),
+                    (Some(Entry::Item(target)), _) => {
+                        if !is_name(sub) {
+                            self.item(&target.id);
+                        }
+                        hop(target)
+                    }
                     (Some(Entry::Row(row)), _) => row.get(sub).is_some_and(|v| take(Val::Field(v))),
                     (Some(Entry::Image(_)), _) => false,
-                    (None, Some(FieldValue::Ref(id))) => {
-                        self.item(id).is_some_and(|target| hop(target.item))
+                    (None, Some(FieldValue::Ref(id))) => find(id).is_some_and(hop),
+                    (None, Some(FieldValue::Refs(ids))) => {
+                        ids.iter().filter_map(|id| find(id)).any(hop)
                     }
-                    (None, Some(FieldValue::Refs(ids))) => ids
-                        .iter()
-                        .filter_map(|id| self.item(id))
-                        .any(|target| hop(target.item)),
                     (None, Some(FieldValue::Rows(rows))) => rows
                         .iter()
                         .filter_map(|row| row.get(sub))
@@ -1677,8 +1722,8 @@ impl<'a> Pass<'_, 'a> {
         let local = |s: &str| self.zone.local(s).unwrap_or_else(|| s.to_owned());
         let number = |n: f64| format.and_then(|f| self.formats.number(f, n));
         // An id of an item that is not online means nothing to a visitor.
-        let name = |id: &str| match self.item(id) {
-            Some(target) => target.item.title.clone(),
+        let name = |id: &str| match self.named(id) {
+            Some(target) => target.title.clone(),
             None if validate_id(id).is_ok() => String::new(),
             None => id.to_owned(),
         };
@@ -1724,8 +1769,8 @@ impl<'a> Pass<'_, 'a> {
     }
 
     fn address(&self, val: Val<'_>) -> Option<String> {
-        let page = |id: &str| match self.item(id) {
-            Some(target) => target.item.url.clone(),
+        let page = |id: &str| match self.named(id) {
+            Some(target) => target.url.clone(),
             None if validate_id(id).is_ok() => None,
             None => Some(id.to_owned()),
         };
@@ -1760,6 +1805,7 @@ impl Resolver<'_> {
             item: current.item,
             entry: None,
             index: None,
+            named: false,
         })
         .collect()
     }
@@ -1770,6 +1816,12 @@ impl Resolver<'_> {
 fn pick<'v>(scopes: &[Scope<'v>], collection: &str) -> Option<Scope<'v>> {
     let own = scopes.iter().rev().find(|s| s.collection == collection);
     own.or(scopes.last()).copied()
+}
+
+/// Whether this is what others call an item by, and where it is. Little that changes
+/// in an item changes that.
+fn is_name(source: &str) -> bool {
+    matches!(source, "$title" | "$slug" | "$url")
 }
 
 fn system<'v>(item: &'v CollectionItem, name: &str) -> Option<Val<'v>> {

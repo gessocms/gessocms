@@ -500,15 +500,21 @@ impl Short {
 
         // The pages that show them, and those with a list that has others now.
         paths.extend(self.store.showing(&ids, MOST_PAGES).await?);
-        // A page names the original and shows the one in its language.
-        let mut named: BTreeMap<&str, BTreeSet<&String>> = BTreeMap::new();
-        for (folder, mates) in self.mates.values() {
-            named.entry(folder).or_default().extend(mates);
+        let names = ids.iter().map(|id| (*id, site.name_of(id)));
+        let names: Vec<(&String, String)> = names.collect();
+        paths.extend(self.store.naming(&names, MOST_PAGES + 1).await?);
+        // A page names the original and shows the one in its language. Those that have
+        // the name of that one already do not say another one now.
+        let mut named: BTreeMap<(&str, bool), BTreeSet<&String>> = BTreeMap::new();
+        for (id, (folder, mates)) in &self.mates {
+            let is_same =
+                !tied.items.contains(id) && self.store.is_named(id, &site.name_of(id)).await?;
+            named.entry((folder, !is_same)).or_default().extend(mates);
         }
         let folders: Vec<&str> = site.folders().skip(1).collect();
-        for (folder, mates) in named {
+        for ((folder, names), mates) in named {
             let mates: Vec<&String> = mates.into_iter().collect();
-            let found = (self.store).showing_in(folder, &folders, &mates, MOST_PAGES + 1);
+            let found = (self.store).showing_in(folder, &folders, &mates, names, MOST_PAGES + 1);
             paths.extend(found.await?);
         }
         paths.extend(std::mem::take(&mut self.described));

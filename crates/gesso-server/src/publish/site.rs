@@ -1278,6 +1278,12 @@ impl Site {
         })
     }
 
+    /// [`Hashes::name_of`].
+    pub(super) fn name_of(&self, id: &str) -> String {
+        let own = self.find(id);
+        own.map_or_else(String::new, |own| name_hash(own.item))
+    }
+
     /// Whether the items of this collection have a published template.
     pub(super) fn has_template(&self, collection_id: &str) -> bool {
         self.templates.contains_key(collection_id)
@@ -1484,8 +1490,11 @@ impl Site {
         let mut filled = fill(page, at, resolver)?;
         filled.missing = self.fill_values(&mut filled.page, belongs);
         if let What::Item(subject) = what {
-            let ids = subject.author_ids().iter().cloned();
-            filled.reads.items.extend(ids);
+            for id in subject.author_ids() {
+                if !filled.reads.names.contains(id) {
+                    filled.reads.names.push(id.clone());
+                }
+            }
         }
         Ok(filled)
     }
@@ -1982,8 +1991,8 @@ fn one_page(node: &mut RenderNode) {
     node.children.iter_mut().for_each(one_page);
 }
 
-/// Hash of what each published item shows, by its id.
-pub(super) struct Hashes<'a>(HashMap<&'a str, [u8; 32]>);
+/// Hash of what each published item shows, by its id, and of what others call it by.
+pub(super) struct Hashes<'a>(HashMap<&'a str, ([u8; 32], String)>);
 
 impl<'a> Hashes<'a> {
     pub(super) fn of_site(site: &'a Site) -> Self {
@@ -1993,12 +2002,19 @@ impl<'a> Hashes<'a> {
             .iter()
             .flat_map(|c| &c.items)
             .collect();
-        let hashes = parallel(&items, |item| (item.id.as_str(), item_hash(item)));
+        let hashes = parallel(&items, |item| {
+            (item.id.as_str(), (item_hash(item), name_hash(item)))
+        });
         Self(hashes.into_iter().collect())
     }
 
     pub(super) fn of(&self, id: &str) -> [u8; 32] {
-        self.0.get(id).copied().unwrap_or_default()
+        self.0.get(id).map(|(all, _)| *all).unwrap_or_default()
+    }
+
+    /// Of the title, the slug and the address. Empty for what is not there.
+    pub(super) fn name_of(&self, id: &str) -> &str {
+        self.0.get(id).map_or("", |(_, name)| name)
     }
 
     /// Changes when one of `reads` gives something else than before.
@@ -2015,6 +2031,11 @@ impl<'a> Hashes<'a> {
                 h.update(&self.of(twin));
             }
         }
+        for id in &reads.names {
+            for id in [Some(id.as_str()), resolver.twin(id)].into_iter().flatten() {
+                h.update(self.name_of(id).as_bytes()).update(b" ");
+            }
+        }
         for list in &reads.lists {
             let seen = resolver.shown(list, current);
             for number in seen.about.into_iter().chain([seen.items.len()]) {
@@ -2026,6 +2047,15 @@ impl<'a> Hashes<'a> {
         }
         h.finalize().to_hex().to_string()
     }
+}
+
+/// What the page of another item, or a list, says of it with `Reads::names`.
+fn name_hash(item: &CollectionItem) -> String {
+    let url = item.url.as_deref();
+    let parts = [&*item.slug, &*item.title, url.unwrap_or_default()];
+    let mut all = hash(parts.iter().map(|part| part.as_bytes()));
+    all.truncate(32);
+    all
 }
 
 /// Without the position: it decides about the order of a list, which counts

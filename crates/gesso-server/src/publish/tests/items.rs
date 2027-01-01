@@ -13,7 +13,7 @@ pub(super) struct Blog {
     pub env: Env,
     pub posts: Collection,
     pub people: Collection,
-    tags: Collection,
+    pub tags: Collection,
     /// The page that lists all posts, three at a time.
     pub index: String,
 }
@@ -200,6 +200,12 @@ impl Blog {
 
     /// Change the draft of an item, and publish it when `live`.
     pub async fn edit(&self, id: &str, change: impl FnOnce(&mut Item), live: bool) {
+        // What points at nothing any more is not taken.
+        let stale = "UPDATE items SET data_json = json_remove(data_json, '$.related')
+             WHERE id = ?1 AND EXISTS (SELECT 1 FROM json_each(data_json, '$.related') r
+                 WHERE r.value NOT IN (SELECT id FROM items WHERE deleted_at IS NULL))";
+        let stale = sqlx::query(stale).bind(id);
+        stale.execute(&self.env.pool).await.unwrap();
         let mut item = items::get(&self.env.pool, id).await.unwrap().unwrap();
         change(&mut item);
         let mut tx = gesso_db::begin_immediate(&self.env.pool).await.unwrap();

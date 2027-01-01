@@ -119,7 +119,7 @@ impl Blog {
     }
 
     /// `new` is `of` in the second language.
-    async fn same(&self, of: &Target, new: &Target) {
+    pub(super) async fn same(&self, of: &Target, new: &Target) {
         let mut conn = self.env.pool.acquire().await.unwrap();
         let site = &self.env.f.site_id;
         let all = translations::languages_in(&mut conn, site).await.unwrap();
@@ -193,6 +193,10 @@ impl Lab {
         let related = json!({ "collection": "articles" });
         let related = field(&blog.posts.id, "related", FieldType::MultiRef, related);
         collections::create_field(&env.pool, related).await.unwrap();
+        for of in [&blog.people, &blog.tags] {
+            let role = field(&of.id, "role", FieldType::Text, json!({}));
+            collections::create_field(&env.pool, role).await.unwrap();
+        }
         let id = new_id();
         let hidden = Collection {
             id: id.clone(),
@@ -220,6 +224,13 @@ impl Lab {
             let binding = json!({ "collection": "articles", "field": field });
             node(&field.replace(['$', '.'], "-"), kind, binding)
         };
+        // The entries of one field of a post.
+        let several = |field: &str, child: Value| {
+            let binding = json!({ "collection": "articles", "field": field });
+            let mut list = node(&format!("each-{field}"), "collection-list", binding);
+            list["children"] = json!([child]);
+            list
+        };
         let post = page_of(&[
             on("heading", "$title"),
             on("text", "author.$title"),
@@ -227,6 +238,15 @@ impl Lab {
             on("rich-text", "body"),
             list("near", "articles", json!({ "near": true, "limit": 2 })),
             list("back", "articles", of("related", json!({ "limit": 3 }))),
+            several("related", on("link", "related.$title")),
+            several(
+                "tags",
+                node(
+                    "tag",
+                    "text",
+                    json!({ "collection": "topics", "field": "$title" }),
+                ),
+            ),
         ]);
         blog.template(&blog.posts, post).await;
         let all = collections::list(&blog.env.pool, &site).await.unwrap();
@@ -248,7 +268,21 @@ impl Lab {
         // The entries of the other collection are read for it, and shown nowhere.
         let none = json!([{ "field": "$title", "op": "eq", "value": "nobody" }]);
         let b = "b".repeat(64);
+        // The only one that says more of an author or a tag than the name.
+        let mut roles = list("roles", "articles", json!({ "limit": 3 }));
+        roles["children"] = json!([
+            on("text", "author.role"),
+            several(
+                "tags",
+                node(
+                    "its",
+                    "text",
+                    json!({ "collection": "topics", "field": "role" })
+                )
+            ),
+        ]);
         let mut archive = page_of(&[
+            roles,
             list("old", "articles", json!({ "limit": 4, "sort": sort })),
             list("none", "hidden", json!({ "limit": 2, "filter": none })),
             json!({ "id": "doc", "kind": "link", "text": "Menu", "props": { "href": files[0] } }),
@@ -577,7 +611,7 @@ impl Lab {
             8 => {
                 let sources = match self.dice.roll(2) {
                     0 => json!({}),
-                    _ => json!({ "gesso_redirects": [format!("old/{}", self.dice.roll(3))] }),
+                    _ => json!({ "gesso_redirects": [format!("past/{}", self.dice.roll(3))] }),
                 };
                 let seo = "UPDATE pages SET seo_json = ? WHERE id = ?";
                 set(seo, sources.to_string()).await.unwrap();
@@ -634,7 +668,7 @@ impl Lab {
         }
         let day = 1_700_000_000_000 + 86_400_000 * self.dice.roll(POSTS + 9) as i64;
         let dated = "UPDATE items SET first_published_at = ? WHERE id = ?";
-        match self.dice.roll(44) {
+        match self.dice.roll(46) {
             0 | 1 => {
                 let id = self.blog.post(n).await;
                 let dated = sqlx::query(dated).bind(day).bind(&id);
@@ -797,11 +831,36 @@ impl Lab {
                 }
                 format!("{post} moves away and back")
             }
-            16 => {
+            16 | 44 | 45 => {
                 let which = [people, tags][self.dice.roll(2)].clone();
                 let id = self.any(&which).await;
-                self.set(&id, "title", json!(format!("Name {n}"))).await;
-                format!("another name in {}", which.slug)
+                match self.dice.roll(4) {
+                    3 => {
+                        self.set(&id, "role", json!(format!("Role {n}"))).await;
+                        format!("another role in {}", which.slug)
+                    }
+                    0 => {
+                        self.set(&id, "title", json!(format!("Name {n}"))).await;
+                        format!("another name in {}", which.slug)
+                    }
+                    1 => {
+                        let name = sqlx::query("UPDATE items SET slug = ? WHERE id = ?");
+                        let old = self.slug(&id).await;
+                        let name = name.bind(format!("{}name-{n}", folder(&old))).bind(&id);
+                        name.execute(&pool).await.unwrap();
+                        published::publish_item(&pool, &id).await.unwrap();
+                        // By the old one the other steps find it.
+                        let draft = "UPDATE items SET slug = ? WHERE id = ?";
+                        let draft = sqlx::query(draft).bind(old).bind(&id);
+                        draft.execute(&pool).await.unwrap();
+                        format!("another address in {}", which.slug)
+                    }
+                    // Those that name it have no more than before.
+                    _ => {
+                        published::publish_item(&pool, &id).await.unwrap();
+                        format!("the same again in {}", which.slug)
+                    }
+                }
             }
             17 => {
                 let small = "e".repeat(64);
