@@ -175,22 +175,28 @@ mod tests {
             assert!(!rang(&signal).await && !noted());
 
             let write = |sql| sqlx::query(sql);
+            // It ends by itself, a moment after it was let go. The next one
+            // comes after that.
+            let ended = || async { drop(turn(&pool).await.unwrap()) };
             // A single statement, another table, and what a trigger does.
             write("INSERT INTO a VALUES (1)")
                 .execute(&mut *turn(&pool).await.unwrap())
                 .await
                 .unwrap();
+            ended().await;
             assert!(rang(&signal).await && !rang(&signal).await);
             assert!(!noted());
             write("INSERT INTO b VALUES (1)")
                 .execute(&mut *turn(&pool).await.unwrap())
                 .await
                 .unwrap();
+            ended().await;
             assert!(!rang(&signal).await && noted());
             write("INSERT INTO b VALUES (9)")
                 .execute(&mut *turn(&pool).await.unwrap())
                 .await
                 .unwrap();
+            ended().await;
             assert!(rang(&signal).await && noted());
 
             // Nobody hears of it before it is stored, or when it never is.
