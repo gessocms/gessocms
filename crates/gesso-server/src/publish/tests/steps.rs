@@ -225,6 +225,32 @@ async fn a_change_of_somebody_else_goes_before_the_rest_of_a_large_one() {
     assert!(!blog.env.check("after all of it").await.changed);
 }
 
+/// Each look at the whole site would be for a few pages only.
+#[tokio::test]
+async fn a_large_change_ends_although_somebody_always_waits() {
+    let mut blog = large().await;
+    let template = template_of(&blog).await;
+    change(&blog, &template).await;
+    let (mut left, mut made) = (None, Vec::new());
+    loop {
+        let steps = Steps {
+            trusted: true,
+            resume: left.take(),
+            newer: Some(Box::new(|| true)),
+            ..Steps::default()
+        };
+        let done = publish(&blog, steps).await;
+        made.push(done.report.rendered);
+        left = done.left;
+        if left.is_none() {
+            break;
+        }
+    }
+    assert!(made.len() > 3 && made.len() < 7, "{made:?}");
+    assert!(made[2] > made[1], "{made:?}");
+    assert!(!blog.env.check("after all of it").await.changed);
+}
+
 #[tokio::test]
 async fn a_publish_that_is_cut_off_is_finished_by_the_next_one() {
     for cut in 0..4 {
