@@ -1,6 +1,6 @@
 //! What changed of the published items and pages, of the files that they show and
 //! of the old addresses that lead to them, see migrations 0137, 0142, 0144,
-//! 0145, 0147 and 0148.
+//! 0145, 0147, 0148 and 0150.
 //!
 //! Something that was made of them is kept with the [`Seen`] from before it was
 //! made. It says later what to look at again, and whether this is still the
@@ -268,6 +268,68 @@ mod tests {
             assert_eq!(knows(&pool, &before).await.unwrap(), !is_new, "{sql}");
         }
     }
+
+    /// The others keep their order. What nobody sees online is in no list.
+    #[tokio::test]
+    async fn a_row_says_which_item_has_another_place() {
+        let pool = crate::test_pool().await;
+        let item = |id: &str, online: &str| {
+            format!(
+                "INSERT INTO items (id, collection_id, slug, data_json, created_at, updated_at,
+                                    published_slug, published_at, first_published_at,
+                                    published_data_json, published_seo_json)
+                 VALUES ('{id}', 'c', '{id}', '{{}}', 0, 0, {online})"
+            )
+        };
+        let [one, two, draft] = [
+            item("a", "'a', 9, 7, '{}', '{}'"),
+            item("b", "'b', 9, 8, '{}', '{}'"),
+            item("d", "NULL, NULL, NULL, NULL, NULL"),
+        ];
+        for sql in [
+            "INSERT INTO sites (id, name, domain, created_at) VALUES ('s', 'S', '', 0)",
+            "INSERT INTO collections (id, site_id, name, slug, route)
+             VALUES ('c', 's', 'Posts', 'posts', 'blog'), ('e', 's', 'Events', 'events', NULL)",
+            &*one,
+            &*two,
+            &*draft,
+        ] {
+            let sql = sqlx::AssertSqlSafe(sql.to_owned());
+            sqlx::query(sql).execute(&pool).await.unwrap();
+        }
+        let (a, b) = (("a", Some(7)), ("b", Some(8)));
+        for (sql, moved) in [
+            (
+                "UPDATE items SET position = 5 WHERE id = 'a'",
+                Some(vec![a]),
+            ),
+            ("UPDATE items SET position = 5", Some(vec![b])),
+            ("UPDATE items SET position = position", Some(vec![])),
+            ("UPDATE items SET position = 6", Some(vec![a, b])),
+            ("UPDATE items SET position = 7 WHERE id = 'd'", Some(vec![])),
+            (
+                "UPDATE items SET collection_id = 'e' WHERE id = 'd'",
+                Some(vec![]),
+            ),
+            ("UPDATE items SET collection_id = 'e' WHERE id = 'a'", None),
+        ] {
+            let before = last(&pool).await.unwrap();
+            sqlx::query(sql).execute(&pool).await.unwrap();
+            let mut conn = pool.acquire().await.unwrap();
+            let new = since(&mut conn, &before).await.unwrap();
+            let moved = moved.map(|moved| {
+                let moved = moved.into_iter();
+                let moved = moved.map(|(id, was)| Change {
+                    kind: "item".into(),
+                    id: id.into(),
+                    was,
+                });
+                moved.collect::<Vec<_>>()
+            });
+            assert_eq!(new, moved, "{sql}");
+        }
+    }
+
     /// Which pages say the same in other languages is on the pages of all of them.
     /// Most translations begin as drafts, and those change nothing.
     #[tokio::test]
@@ -389,7 +451,7 @@ mod tests {
             ["made", "changed", "gone"].map(of)
         });
         named.extend(new.into_iter().flatten());
-        named.push("media_log_described".into());
+        named.extend(["items_log_elsewhere", "media_log_described"].map(String::from));
         named.extend(["made", "changed", "gone"].map(|what| format!("translations_log_{what}")));
         named.sort();
         assert_eq!(triggers().await, named);

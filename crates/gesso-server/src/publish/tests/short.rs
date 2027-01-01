@@ -280,6 +280,40 @@ async fn a_change_in_a_long_list_by_name_is_a_small_publish() {
     }
 }
 
+/// Whoever drags one to another place waits only for the pages between the two.
+#[tokio::test]
+async fn a_move_in_a_long_list_by_hand_is_a_small_publish() {
+    let mut blog = blog(80).await;
+    let posts = blog.posts.clone();
+    let mut ids = Vec::new();
+    for n in 0..80 {
+        ids.push(blog.id(&posts, &format!("post-{n}")).await);
+    }
+    blog.place(&posts, &ids, None).await;
+    let sort = json!([{ "field": "$position", "dir": "asc" }]);
+    let all = json!({ "per_page": 1, "sort": sort });
+    let few = json!({ "limit": 3, "sort": sort });
+    let design = page_of(&[list("all", "articles", all), list("few", "articles", few)]);
+    blog.design(&blog.index, design).await;
+    blog.env.check("a page for each").await;
+    small(&mut blog, "nothing").await;
+    for (what, moved, after, pages) in [
+        ("three places down", 40..41, Some(43), 4..=8),
+        ("back", 40..41, Some(39), 4..=8),
+        ("two at once", 20..22, Some(24), 5..=10),
+        // The first three are on each page.
+        ("to the front", 60..61, None, 80..=90),
+    ] {
+        blog.place(&posts, &ids[moved], after.map(|at: usize| &ids[at]))
+            .await;
+        let made = small(&mut blog, what).await.rendered;
+        assert!(pages.contains(&made), "{what}: {made}");
+    }
+    // It stands where it stood, before the same ones.
+    blog.place(&posts, &ids[60..61], None).await;
+    assert!(!small(&mut blog, "the same place").await.changed);
+}
+
 /// The newest few with something in common, and a list of all of them. Whoever looks
 /// for the few does not know the others.
 #[tokio::test]
