@@ -544,7 +544,7 @@ pub async fn places_in(
 ) -> Result<Vec<Place>, DbError> {
     let ids = only.map(serde_json::to_string).transpose()?;
     Ok(
-        sqlx::query_as(sqlx::AssertSqlSafe(places_sql(only.is_some())))
+        sqlx::query_as(sqlx::AssertSqlSafe(places_sql(drafts, only.is_some())))
             .bind(site_id)
             .bind(drafts)
             .bind(ids)
@@ -553,7 +553,7 @@ pub async fn places_in(
     )
 }
 
-fn places_sql(only: bool) -> String {
+fn places_sql(drafts: bool, only: bool) -> String {
     // With a plus the site is no reason to go through all that it has.
     let (of, site) = match only {
         true => (
@@ -564,27 +564,43 @@ fn places_sql(only: bool) -> String {
         ),
         false => ("translations", "t.site_id"),
     };
-    format!(
+    let pages = format!(
         "SELECT t.target_id AS id, t.group_id, t.lang,
                 iif(?2, p.slug, p.published_slug) AS path,
                 iif(?2, p.title, p.published_title) AS title,
                 iif(?2 AND p.published_at IS NOT NULL, p.published_slug, NULL) AS live
          FROM {of} t CROSS JOIN pages p ON p.id = t.target_id
          WHERE {site} = ?1 AND p.page_kind = 'page' AND p.deleted_at IS NULL
-           AND (?2 OR p.published_at IS NOT NULL)
+           AND (?2 OR p.published_at IS NOT NULL)"
+    );
+    // Nobody reads the texts of an item for its address and what it is called. Most
+    // of a site is those, and here it can be all items.
+    let (rows, data, live, and_live) = match drafts {
+        true => (
+            "draft_items",
+            "data_json",
+            item_path!("c.route", "l.slug"),
+            "LEFT JOIN live_items l ON l.collection_id = i.collection_id AND l.item_id = i.id",
+        ),
+        false => ("live_items", "published_data_json", "NULL", ""),
+    };
+    format!(
+        "{pages}
          UNION ALL
-         SELECT t.target_id, t.group_id, t.lang, iif(?2, {}, {}),
-                coalesce(nullif(trim(json_extract(
-                    iif(?2, i.data_json, i.published_data_json), '$.' || c.title_field)), ''), ''),
-                iif(?2 AND i.published_at IS NOT NULL, {}, NULL)
-         FROM {of} t CROSS JOIN items i ON i.id = t.target_id
-         JOIN collections c ON c.id = i.collection_id
-         WHERE {site} = ?1 AND c.route IS NOT NULL AND i.deleted_at IS NULL
-           AND (?2 OR i.published_at IS NOT NULL)
+         SELECT t.target_id, t.group_id, t.lang, {path},
+                coalesce(nullif(trim(iif(
+                    json_extract(d.short_json, '$.' || c.title_field) = '{{}}',
+                    (SELECT json_extract(o.{data}, '$.' || c.title_field)
+                     FROM items o WHERE o.id = d.item_id),
+                    json_extract(d.short_json, '$.' || c.title_field))), ''), ''),
+                {live}
+         FROM {of} t CROSS JOIN items i INDEXED BY items_belong ON i.id = t.target_id
+         CROSS JOIN collections c ON c.id = i.collection_id
+         CROSS JOIN {rows} d ON d.collection_id = i.collection_id AND d.item_id = i.id
+         {and_live}
+         WHERE {site} = ?1 AND c.route IS NOT NULL
          ORDER BY 2, 3",
-        item_path!("c.route", "i.slug"),
-        item_path!("c.route", "i.published_slug"),
-        item_path!("c.route", "i.published_slug"),
+        path = item_path!("c.route", "d.slug"),
     )
 }
 
@@ -645,11 +661,14 @@ fn waiting_sql(only: bool) -> String {
          WHERE {site} = ?1 AND t.lang = ?2 AND p.page_kind = 'page' AND p.deleted_at IS NULL
            AND p.published_at IS NULL
          UNION ALL
-         SELECT t.group_id, {} FROM {of} t CROSS JOIN items i ON i.id = t.target_id
-         JOIN collections c ON c.id = i.collection_id
-         WHERE {site} = ?1 AND t.lang = ?2 AND c.route IS NOT NULL AND i.deleted_at IS NULL
-           AND i.published_at IS NULL",
-        item_path!("c.route", "i.slug"),
+         SELECT t.group_id, {} FROM {of} t
+         CROSS JOIN items i INDEXED BY items_belong ON i.id = t.target_id
+         CROSS JOIN collections c ON c.id = i.collection_id
+         CROSS JOIN draft_items d ON d.collection_id = i.collection_id AND d.item_id = i.id
+         WHERE {site} = ?1 AND t.lang = ?2 AND c.route IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM live_items l
+                           WHERE l.collection_id = i.collection_id AND l.item_id = i.id)",
+        item_path!("c.route", "d.slug"),
     )
 }
 
@@ -1133,13 +1152,130 @@ mod tests {
         assert!(left.iter().all(|t| t.original.is_none()));
     }
 
+    /// The short values of items say the same as the items, whatever those have.
+    #[tokio::test]
+    async fn places_say_what_their_items_say() {
+        // The same, with a look at every item.
+        let long_way = format!(
+            "SELECT t.target_id AS id, t.group_id, t.lang, iif(?2, {}, {}) AS path,
+                    coalesce(nullif(trim(json_extract(iif(?2, i.data_json,
+                        i.published_data_json), '$.' || c.title_field)), ''), '') AS title,
+                    iif(?2 AND i.published_at IS NOT NULL, {}, NULL) AS live
+             FROM translations t JOIN items i ON i.id = t.target_id
+             JOIN collections c ON c.id = i.collection_id
+             WHERE t.site_id = ?1 AND c.route IS NOT NULL AND i.deleted_at IS NULL
+               AND (?2 OR i.published_at IS NOT NULL) ORDER BY 2, 3",
+            item_path!("c.route", "i.slug"),
+            item_path!("c.route", "i.published_slug"),
+            item_path!("c.route", "i.published_slug"),
+        );
+        let posts = site().await;
+        let site = posts.collection.site_id.clone();
+        let titles = [
+            json!("Hello"),
+            json!("  around  "),
+            json!("  "),
+            json!("é".repeat(400)),
+            json!("l".repeat(401)),
+            json!(format!(" {} ", "long ".repeat(200))),
+            json!("{}"),
+            json!(12.50),
+            json!(true),
+            json!(null),
+            json!(["a", "b"]),
+            json!({ "a": "b" }),
+            json!({}),
+        ];
+        let mut pairs = Vec::new();
+        for at in 0..titles.len() {
+            let mut two = Vec::new();
+            for folder in ["", "pt/"] {
+                let slug = format!("{folder}post-{at}");
+                let item = posts.add(&slug, ItemStatus::Published, json!({})).await;
+                two.push(Target::item(&item.id));
+            }
+            pairs.push((two.remove(0), two.remove(0)));
+        }
+        let mut conn = posts.pool.acquire().await.unwrap();
+        for (at, (main, other)) in pairs.iter().enumerate() {
+            let none = Seen::new();
+            link_in(&mut conn, &site, (main, "en"), (other, "pt"), &none)
+                .await
+                .unwrap();
+            // Each says something else as a draft.
+            let next = &titles[(at + 1) % titles.len()];
+            for (id, live, draft) in [
+                (&main.id, &titles[at], next),
+                (&other.id, next, &titles[at]),
+            ] {
+                sqlx::query(
+                    "UPDATE items SET published_data_json = json_object('title', json(?2)),
+                         data_json = json_object('title', json(?3)) WHERE id = ?1",
+                )
+                .bind(id)
+                .bind(live.to_string())
+                .bind(draft.to_string())
+                .execute(&mut *conn)
+                .await
+                .unwrap();
+            }
+        }
+        for (change, online) in [
+            (
+                "UPDATE items SET slug = slug || '-new' WHERE slug LIKE '%-3'",
+                26,
+            ),
+            (
+                "UPDATE items SET published_at = NULL, published_slug = NULL,
+                     published_data_json = NULL, published_seo_json = NULL
+                 WHERE slug LIKE 'post-%4' OR slug LIKE 'pt/post-5'",
+                24,
+            ),
+            (
+                "UPDATE items SET deleted_at = 5, published_at = NULL, published_slug = NULL,
+                     published_data_json = NULL, published_seo_json = NULL
+                 WHERE slug LIKE '%post-6'",
+                22,
+            ),
+            ("UPDATE collections SET title_field = NULL", 22),
+            ("UPDATE collections SET route = NULL", 0),
+        ] {
+            sqlx::query(change).execute(&mut *conn).await.unwrap();
+            for drafts in [false, true] {
+                let want: Vec<Place> = sqlx::query_as(sqlx::AssertSqlSafe(&*long_way))
+                    .bind(&site)
+                    .bind(drafts)
+                    .fetch_all(&mut *conn)
+                    .await
+                    .unwrap();
+                let got = places_in(&mut conn, &site, drafts, None).await.unwrap();
+                assert_eq!(got, want, "{change}");
+                assert!(drafts || got.len() == online, "{change}: {}", got.len());
+                let few: BTreeSet<String> = (pairs.iter().skip(3).take(4))
+                    .map(|(main, _)| main.id.clone())
+                    .collect();
+                let got = places_in(&mut conn, &site, drafts, Some(&few)).await;
+                let groups: BTreeSet<&str> = (want.iter().filter(|place| few.contains(&place.id)))
+                    .map(|place| &*place.group_id)
+                    .collect();
+                let want = want.iter().filter(|p| groups.contains(&*p.group_id));
+                let want: Vec<Place> = want.cloned().collect();
+                let got = got.unwrap().into_iter();
+                let got: Vec<Place> = got.filter(|p| groups.contains(&*p.group_id)).collect();
+                assert_eq!(got, want, "{change}");
+            }
+        }
+    }
+
     /// SQLite would rather go through all of the site, which can be thousands.
     #[tokio::test]
     async fn a_few_groups_are_found_without_the_others() {
         let posts = posts(vec![]).await;
         for (sql, small) in [
-            (places_sql(true), true),
-            (places_sql(false), false),
+            (places_sql(false, true), true),
+            (places_sql(true, true), true),
+            (places_sql(false, false), false),
+            (places_sql(true, false), false),
             (waiting_sql(true), true),
             (waiting_sql(false), false),
         ] {
@@ -1153,6 +1289,14 @@ mod tests {
             assert_eq!(!plan.iter().any(by_site), small, "{plan:#?}");
             let by_group = |step: &String| step.contains("(group_id=?");
             assert_eq!(plan.iter().any(by_group), small, "{plan:#?}");
+            // Nor does it open an item, which is large, but for a long title.
+            let opens =
+                |step: &&String| step.starts_with("SEARCH i ") && !step.contains("COVERING");
+            assert_eq!(plan.iter().find(opens), None, "{plan:#?}");
+            assert!(
+                !plan.iter().any(|step| step.starts_with("SCAN i")),
+                "{plan:#?}"
+            );
         }
     }
 
