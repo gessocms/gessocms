@@ -244,6 +244,66 @@ async fn a_long_list_about_somebody_is_a_full_build() {
     }
 }
 
+/// A catalog has its items by name or price, on more pages than a list by date may
+/// have for this. Only those are made again that have something else now.
+#[tokio::test]
+async fn a_change_in_a_long_list_by_name_is_a_small_publish() {
+    let mut blog = blog(80).await;
+    for n in 0..80 {
+        let id = blog.id(&blog.posts, &format!("post-{n}")).await;
+        blog.edit(&id, put("title", json!(format!("Name {n:02}"))), true)
+            .await;
+    }
+    let sort = json!([{ "field": "$title", "dir": "asc" }]);
+    let some = json!([{ "field": "$title", "op": "ne", "value": "Name 50" }]);
+    for filter in [json!([]), some] {
+        let all = json!({ "per_page": 1, "sort": sort, "filter": filter });
+        let design = page_of(&[list("all", "articles", all)]);
+        blog.design(&blog.index, design).await;
+        blog.env.check("a page for each").await;
+        small(&mut blog, "nothing").await;
+        let id = blog.id(&blog.posts, "post-40").await;
+        blog.edit(&id, put("body", json!("<p>Other words</p>")), true)
+            .await;
+        let report = small(&mut blog, "a text").await;
+        assert!(report.rendered <= 8, "a text: {}", report.rendered);
+        // It takes the places of the three behind it, and they move up.
+        blog.edit(&id, put("title", json!("Name 43x")), true).await;
+        let report = small(&mut blog, "another name").await;
+        assert!(
+            (4..=12).contains(&report.rendered),
+            "another name: {}",
+            report.rendered
+        );
+        blog.edit(&id, put("title", json!("Name 40")), true).await;
+        small(&mut blog, "the name from before").await;
+    }
+}
+
+/// The newest few with something in common, and a list of all of them. Whoever looks
+/// for the few does not know the others.
+#[tokio::test]
+async fn a_short_list_says_nothing_about_a_long_one() {
+    let mut blog = blog(30).await;
+    let some = json!([{ "field": "$title", "op": "ne", "value": "Nobody" }]);
+    let long = json!({ "per_page": 4, "filter": some });
+    let mut lists = vec![list("all", "articles", long)];
+    for limit in 1..=4 {
+        let few = json!({ "limit": limit, "filter": some });
+        lists.push(list(&format!("few-{limit}"), "articles", few));
+    }
+    blog.design(&blog.index, page_of(&lists)).await;
+    blog.env.check("the lists").await;
+    small(&mut blog, "nothing").await;
+    for n in [29, 12] {
+        let id = blog.id(&blog.posts, &format!("post-{n}")).await;
+        unpublish(&blog, &id).await;
+        small(&mut blog, &format!("{n} goes offline")).await;
+        published::publish_item(&blog.env.pool, &id).await.unwrap();
+        small(&mut blog, &format!("{n} is back")).await;
+    }
+}
+
 /// Somebody picks many posts in a list. Several pages of the list of all go away,
 /// and every other post has others before and after it.
 #[tokio::test]

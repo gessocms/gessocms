@@ -50,8 +50,11 @@ use std::sync::{Arc, PoisonError};
 pub(super) const MOST_CHANGES: usize = 200;
 /// Pages that are looked at. Each changed item can be on those of several around it.
 const MOST_PAGES: usize = if cfg!(test) { 160 } else { 1600 };
-/// Lists of one kind that are asked again.
+/// Lists of one kind that are asked again. One that has to put its items in order for
+/// that counts once, with all its pages.
 const MOST_ASKED: usize = 64;
+/// Pages of such a list. Each is only compared with what it had.
+const MOST_COMPARED: usize = 20_000;
 /// The same around an item on a site with several languages. For each of them all
 /// items of the collection are looked through, or all that point at the one around.
 const MOST_AROUND: usize = 16;
@@ -892,7 +895,7 @@ impl Short {
                         let next = glance::dates(&mut conn, id, Version::Live, speaks, stretch);
                         around.extend(next.await?.into_iter().map(|date| date.id));
                     }
-                    let known = self.store.questions(family, Some(&around)).await?;
+                    let known = self.store.questions(family, &around).await?;
                     all.extend(
                         (known.into_iter()).map(|known| (folder.clone(), read.clone(), known)),
                     );
@@ -970,7 +973,7 @@ impl Short {
                             places.extend(ids.map(|id| (id.clone(), here.clone())));
                         }
                         to.extend(places.keys().cloned());
-                        let mut known = self.store.questions(family, Some(&to)).await?;
+                        let mut known = self.store.questions(family, &to).await?;
                         if dates && has_pages {
                             // Of these only the pages where a changed item is or was.
                             let asked = known.drain(..).filter_map(|known| known.current);
@@ -986,7 +989,7 @@ impl Short {
                                 to,
                             }));
                         }
-                        if known.len() > MOST_AROUND {
+                        if too_many(shape, &read, &known, MOST_AROUND) {
                             return Ok(None);
                         }
                         let stays = stays.iter().filter(|id| !to.contains(*id));
@@ -997,7 +1000,7 @@ impl Short {
                         known.into_iter().chain(first).collect()
                     } else if !dates {
                         let to: BTreeSet<String> = to.into_keys().collect();
-                        self.store.questions(family, Some(&to)).await?
+                        self.store.questions(family, &to).await?
                     } else if led.len() + to.len() > MOST_LED {
                         return Ok(None);
                     } else {
@@ -1011,9 +1014,9 @@ impl Short {
                         continue;
                     }
                 }
-                _ => self.store.questions(family, None).await?,
+                _ => self.store.all_questions(family, MOST_COMPARED + 1).await?,
             };
-            if known.len() > MOST_ASKED {
+            if too_many(shape, &read, &known, MOST_ASKED) {
                 return Ok(None);
             }
             let known = known.into_iter();
@@ -1083,28 +1086,58 @@ impl Short {
         }
         let all = Arc::new(all);
         let questions = all.clone();
-        let answers;
-        (site, answers) = self
+        let found;
+        (site, found) = self
             .settled(site, move |_, resolvers| {
                 let each = questions.iter().map(|(folder, read, known)| {
                     let resolver = resolvers.at(folder);
+                    let around = known.current.as_ref().map(|id| resolver.item(id));
+                    // The page around it goes as well.
+                    let around = match around {
+                        Some(None) => return Found::Got(known.got.clone()),
+                        around => around.flatten(),
+                    };
                     let read = ListRead {
                         page: known.page,
                         ..read.clone()
                     };
-                    let around = known.current.as_ref().map(|id| resolver.item(id));
-                    // The page around it goes as well.
-                    let around = match around {
-                        Some(None) => return known.got.clone(),
-                        around => around.flatten(),
-                    };
+                    if let Some(question) = resolver.question(&read, around) {
+                        return Found::Asks(question);
+                    }
                     let seen = resolver.shown(&read, around);
                     let around = around.map(|c| (c.collection, &*c.item.id));
-                    Asked::of(folder, &read, around, &seen).got
+                    Found::Got(Asked::of(folder, &read, around, &seen).got)
                 });
-                Ok(each.collect::<Vec<String>>())
+                Ok(each.collect::<Vec<Found>>())
             })
             .await?;
+        // Which items a page has is known without what they say, and most pages
+        // have the same as before.
+        let asks = found.iter().filter_map(|found| match found {
+            Found::Asks(question) => Some(question.clone()),
+            Found::Got(_) => None,
+        });
+        let asks: Vec<_> = asks.collect();
+        let mut there = site.answers(&asks).await?.into_iter();
+        let mut answers = Vec::with_capacity(all.len());
+        for (found, (_, read, known)) in found.into_iter().zip(all.iter()) {
+            let answer = match found {
+                Found::Got(got) => {
+                    answers.push(got);
+                    continue;
+                }
+                Found::Asks(_) => there.next().unwrap_or_default(),
+            };
+            let own = |s: &&Shape| s.collection.slug == read.collection;
+            let sort = site.schema.iter().find(own);
+            let sort = sort.map_or(&[][..], |s| &s.collection.settings.sort);
+            let read = ListRead {
+                page: known.page,
+                ..read.clone()
+            };
+            let about = read.about(answer.total, sort);
+            answers.push(Asked::got(about, answer.ids.iter().map(String::as_str)));
+        }
         let others = all.iter().zip(answers);
         let others = others.filter(|((_, _, known), got)| known.got != *got);
         let others = others.map(|((_, _, known), _)| known.id).collect();
@@ -1871,6 +1904,38 @@ struct Tied {
 
 /// A list that is asked again, with the folder of its language.
 type Question = (String, ListRead, Known);
+
+/// What is known of a [`Question`] at first.
+enum Found {
+    /// [`Asked::got`].
+    Got(String),
+    /// What the database has to say.
+    Asks(gesso_render::Question),
+}
+
+/// Whether too much is to be looked at for these pages of one list. `around`: of how
+/// many items at most, when it is another list around each.
+fn too_many(shape: &Shape, read: &ListRead, known: &[Known], around: usize) -> bool {
+    let currents = known.iter().filter_map(|known| known.current.as_deref());
+    let currents: HashSet<&str> = currents.collect();
+    currents.len() > around || known.len() > most_pages(shape, read)
+}
+
+/// How many pages of such a list are asked again. Its items are put in order once for
+/// all of them, but by date each page is looked up in an index, which is quicker for
+/// a few and slower for many.
+fn most_pages(shape: &Shape, read: &ListRead) -> usize {
+    let sort = match read.list.sort.is_empty() {
+        true => &shape.collection.settings.sort,
+        false => &read.list.sort,
+    };
+    let by_date = sort.len() < 2 && sort.iter().all(|key| key.field == "$published_at");
+    let looked_up = read.list.filter.is_empty() || linked(shape, &read.list, Some("")).is_some();
+    match by_date && looked_up {
+        true => MOST_ASKED,
+        false => MOST_COMPARED,
+    }
+}
 
 /// Which items a list of this collection shows in this language.
 fn speaks<'t>(tongue: Option<&'t Tongue>, shape: &Shape) -> Option<Speaks<'t>> {

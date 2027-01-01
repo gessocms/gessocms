@@ -165,6 +165,33 @@ impl ListRead {
         (from..to, total_of(&self.list, matching))
     }
 
+    /// What the page says about the list besides its items, see [`Seen::about`],
+    /// when that has `total` over all its pages. `sort` is the order of the
+    /// collection.
+    #[must_use]
+    pub fn about(&self, total: usize, sort: &[SortKey]) -> [usize; 2] {
+        let Some(per_page) = self.list.per_page else {
+            return [total, 0];
+        };
+        let pages = pages_of(total, per_page) as usize;
+        // The links to its pages are others than in a list that is counted from its
+        // oldest end, also when the same items are on the first one.
+        if !is_stream(&self.list, sort) {
+            return [pages, 2];
+        }
+        // There a page only knows the pages next to it, so that one more changes no
+        // others.
+        if self.numbered {
+            let offset = self.list.offset.unwrap_or(0) as usize;
+            let (window, _) = self.window(offset + total, sort);
+            return [total, window.start.saturating_sub(offset) + 1];
+        }
+        match self.page {
+            0 | 1 => [pages, 0],
+            page => [pages.saturating_sub(page as usize).min(2), 1],
+        }
+    }
+
     /// How many matching items have to be known at most, from the first one,
     /// to answer this. `None` when it says how many there are.
     #[must_use]
@@ -213,8 +240,12 @@ pub struct Partly {
 impl Partly {
     #[must_use]
     pub fn answer(&self, question: &Question) -> Option<&Answer> {
+        // A long list has many pages here, and the number is quickly compared.
+        let page = question.read.page;
         let mut all = self.answers.iter();
-        all.find_map(|(asked, answer)| (asked == question).then_some(answer))
+        all.find_map(|(asked, answer)| {
+            (asked.read.page == page && asked == question).then_some(answer)
+        })
     }
 }
 
@@ -676,22 +707,41 @@ impl<'a> Resolver<'a> {
         };
         let slice = self.slice(c, &read.list, current, read.page);
         let shown = slice.shown().iter().map(|&i| self.at(c, i as usize));
-        // Of a list counted from its oldest end, a page only knows the pages
-        // next to it, so that one more changes no others.
-        let about = match read.list.per_page.filter(|_| slice.from_oldest) {
-            Some(_) if read.numbered => [slice.total, slice.first],
-            Some(per_page) => {
-                let pages = pages_of(slice.total, per_page) as usize;
-                match read.page {
-                    0 | 1 => [pages, 0],
-                    page => [pages.saturating_sub(page as usize).min(2), 1],
-                }
-            }
-            None => [slice.total, 0],
-        };
         Seen {
             items: shown.collect(),
-            about,
+            about: read.about(slice.total, &self.collections[c].sort),
+        }
+    }
+
+    /// What to ask of a collection that is only here in part, to know what is on
+    /// this page of a list. `None` when it is here, or there is no such collection.
+    #[must_use]
+    pub fn question(&self, read: &ListRead, current: Option<Current<'_>>) -> Option<Question> {
+        let slug = &read.collection;
+        self.slugs.get(slug.as_str())?;
+        self.partly.filter(|p| !p.whole.contains(slug))?;
+        Some(self.asking(slug, &read.list, current, read.page))
+    }
+
+    fn asking(
+        &self,
+        slug: &str,
+        config: &ListConfig,
+        current: Option<Current<'_>>,
+        page: u32,
+    ) -> Question {
+        let read = ListRead {
+            collection: slug.to_owned(),
+            list: config.clone(),
+            page: config.per_page.map_or(1, |_| page.max(1)),
+            numbered: false,
+        };
+        Question {
+            current: current
+                .filter(|_| read.looks_around())
+                .map(|current| current.item.id.clone()),
+            read,
+            folder: self.tongue.as_ref().map(|tongue| tongue.folder.clone()),
         }
     }
 
@@ -745,19 +795,7 @@ impl<'a> Resolver<'a> {
         current: Option<Current<'_>>,
         page: u32,
     ) -> Slice {
-        let read = ListRead {
-            collection: slug.to_owned(),
-            list: config.clone(),
-            page: config.per_page.map_or(1, |_| page.max(1)),
-            numbered: false,
-        };
-        let question = Question {
-            current: current
-                .filter(|_| read.looks_around())
-                .map(|current| current.item.id.clone()),
-            read,
-            folder: self.tongue.as_ref().map(|tongue| tongue.folder.clone()),
-        };
+        let question = self.asking(slug, config, current, page);
         let answer = partly.answer(&question).cloned().unwrap_or_else(|| {
             self.miss(|gaps| {
                 if !gaps.lists.contains(&question) {

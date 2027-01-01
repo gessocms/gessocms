@@ -71,6 +71,10 @@ pub(crate) struct Stock {
     /// The same on a site with several languages, where the items themselves are
     /// needed to count them. The newest is the first.
     pub naming: Mutex<HashMap<Counted, Arc<[Date]>>>,
+    /// Ids of all items that a list has over all its pages, by [`order_key`]. Each
+    /// of these looks at every item of the collection, and a list can have
+    /// hundreds of pages.
+    pub orders: Mutex<HashMap<String, Arc<[String]>>>,
 }
 
 /// Id of the collection, the field and the item it has, and the folder of the
@@ -113,6 +117,14 @@ pub(crate) fn compares_names(schema: &[Shape], question: &Question) -> bool {
         Some(Source::Field(key)) => shape.field(key).is_some_and(|f| f.field_type.refers()),
         Some(Source::System(_)) | None => false,
     })
+}
+
+/// What decides which items a list has and in which order, before it is cut into
+/// pages. `sort` is its own or that of the collection.
+fn order_key(question: &Question, sort: &[SortKey]) -> String {
+    let read = &question.read;
+    let about = (&read.collection, sort, &read.list.filter);
+    serde_json::json!([about, question.current, question.folder]).to_string()
 }
 
 impl Stock {
@@ -332,6 +344,19 @@ impl Stock {
             }));
         }
 
+        // Of what visitors see nothing is different until the end.
+        let key = (self.version == Version::Live && self.own.is_empty())
+            .then(|| order_key(question, sort));
+        let orders = || self.orders.lock().unwrap_or_else(PoisonError::into_inner);
+        let known = (key.as_ref()).and_then(|key| orders().get(key).cloned());
+        if let Some(ids) = known {
+            let (range, total) = read.window(ids.len(), sort);
+            return Ok(Some(Answer {
+                ids: ids[range].to_vec(),
+                total,
+            }));
+        }
+
         let mut sieve = Sieve::new(self, desk, shape, sort, &read.list, current);
         sieve.tongue.clone_from(&tongue);
         let enough = read.enough().unwrap_or(usize::MAX);
@@ -389,6 +414,9 @@ impl Stock {
                 !here
             });
             ids.extend(sieve.pass(some).await?);
+            if let Some(key) = key.as_ref().filter(|_| is_last) {
+                orders().insert(key.clone(), ids.as_slice().into());
+            }
             if is_last || ids.len() >= enough {
                 break;
             }
