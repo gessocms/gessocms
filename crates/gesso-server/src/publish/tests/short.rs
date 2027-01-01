@@ -259,6 +259,7 @@ async fn many_posts_go_and_come_at_once() {
     for (what, some) in [
         ("every other", (0..72).step_by(2)),
         ("the oldest", (0..36).step_by(1)),
+        ("nearly all", (0..68).step_by(1)),
     ] {
         let mut ids = Vec::new();
         for n in some {
