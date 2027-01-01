@@ -44,9 +44,24 @@ pub(super) struct Lab {
     pages: Vec<String>,
     /// The site has more than one language.
     speaks: bool,
+    /// What changes are pages as often as posts.
+    paged: bool,
     dice: Dice,
     made: usize,
 }
+
+/// Where pages come and go, some below others.
+const PLACES: [&str; 9] = [
+    "about",
+    "about/team",
+    "about/team/ann",
+    "about/office",
+    "about-us",
+    "shop",
+    "shop/hours",
+    "pt-br/about",
+    "pt-br/about/team",
+];
 
 /// `DICE=7 cargo test any_changes` tries another order.
 fn seed() -> u64 {
@@ -284,6 +299,7 @@ impl Lab {
             tags,
             pages,
             speaks,
+            paged: false,
             dice: Dice(seed()),
             made: posts,
         }
@@ -464,8 +480,143 @@ impl Lab {
         }
     }
 
+    /// A collection that nothing shows yet.
+    pub(super) async fn add_notes(&self) {
+        let id = new_id();
+        let notes = Collection {
+            id: id.clone(),
+            site_id: self.blog.env.f.site_id.clone(),
+            name: "Notes".into(),
+            slug: "notes".into(),
+            title_field: Some("title".into()),
+            ..Collection::default()
+        };
+        let fields = [field(&id, "title", FieldType::Text, json!({}))];
+        let mut tx = gesso_db::begin_immediate(&self.blog.env.pool)
+            .await
+            .unwrap();
+        let made = collections::create_with_fields_in(&mut tx, &notes, &fields);
+        made.await.unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    /// What a page can have on it: words, a picture, links to others, lists, a file.
+    fn words(&mut self, n: usize) -> Value {
+        let text = json!({ "id": "t", "kind": "text", "props": { "text": format!("Words {n}") } });
+        let mut all = vec![text];
+        let (place, picture) = (self.dice.roll(PLACES.len()), self.dice.roll(7));
+        if let Some(file) = ["a", "b", "c", "d", "e"].get(picture) {
+            let src = format!("/media/{}.jpg", file.repeat(64));
+            all.push(json!({ "id": "p", "kind": "image", "props": { "src": src } }));
+        }
+        let href = format!("/{}/", PLACES[place]);
+        all.push(json!({ "id": "l", "kind": "link", "text": "There", "props": { "href": href } }));
+        match self.dice.roll(12) {
+            0..3 => all.push(list("few", "articles", json!({ "limit": 2 }))),
+            3 | 7 => all.push(list("long", "articles", json!({ "per_page": 9 }))),
+            // No other page has one of these, but for those from here.
+            4 | 5 => all.push(list("who", "notes", json!({ "limit": 2 }))),
+            6 => all.push(json!({ "id": "find", "kind": "search" })),
+            8 => all.push(
+                json!({ "id": "doc", "kind": "link", "text": "File", "props": { "href": format!("/media/{}.pdf", self.files[0]) } }),
+            ),
+            _ => {}
+        }
+        page_of(&all)
+    }
+
+    /// One change of a page.
+    async fn page(&mut self) -> String {
+        let pool = self.blog.env.pool.clone();
+        let site = self.blog.env.f.site_id.clone();
+        let n = self.made;
+        self.made += 1;
+        let place = PLACES[self.dice.roll(if self.speaks { 9 } else { 7 })];
+        let taken = "SELECT EXISTS (SELECT 1 FROM pages
+             WHERE ?1 IN (slug, published_slug))";
+        let taken: bool = (sqlx::query_scalar(taken).bind(place))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let own = "SELECT id FROM pages WHERE page_kind = 'page' AND deleted_at IS NULL
+               AND (slug LIKE '%about%' OR slug LIKE '%shop%') ORDER BY id";
+        let own: Vec<String> = sqlx::query_scalar(own).fetch_all(&pool).await.unwrap();
+        let what = self.dice.roll(14);
+        if own.is_empty() || (what < 4 && !taken) {
+            let tree = self.words(n);
+            let id = fixture::page(&pool, &site, place, &format!("Page {n}"), tree).await;
+            if place.starts_with("pt-br") && !own.is_empty() {
+                let of = &own[self.dice.roll(own.len())];
+                let is_free = "SELECT slug NOT LIKE 'pt-br%' AND id NOT IN
+                         (SELECT target_id FROM translations) FROM pages WHERE id = ?";
+                let is_free = sqlx::query_scalar(is_free).bind(of);
+                if is_free.fetch_one(&pool).await.unwrap() {
+                    let (of, new) = (Target::page(of), Target::page(&id));
+                    self.blog.same(&of, &new).await;
+                }
+            }
+            published::publish_page(&pool, &id).await.unwrap();
+            return format!("a new page at {place}");
+        }
+        let one = own[self.dice.roll(own.len())].clone();
+        let set = |sql: &'static str, value: String| {
+            let set = sqlx::query(sql).bind(value).bind(one.clone());
+            set.execute(&pool)
+        };
+        let what = match what {
+            4 | 5 => {
+                let title = "UPDATE pages SET title = ? WHERE id = ?";
+                set(title, format!("Title {n}")).await.unwrap();
+                format!("{one} has another title")
+            }
+            6 | 7 if !taken => {
+                let slug = "UPDATE pages SET slug = ? WHERE id = ?";
+                set(slug, place.to_owned()).await.unwrap();
+                format!("{one} moves to {place}")
+            }
+            8 => {
+                let sources = match self.dice.roll(2) {
+                    0 => json!({}),
+                    _ => json!({ "gesso_redirects": [format!("old/{}", self.dice.roll(3))] }),
+                };
+                let seo = "UPDATE pages SET seo_json = ? WHERE id = ?";
+                set(seo, sources.to_string()).await.unwrap();
+                format!("{one} has old addresses: {sources}")
+            }
+            9 | 10 => {
+                let mut conn = pool.acquire().await.unwrap();
+                let _ = published::unpublish_in(&mut conn, &Target::page(&one)).await;
+                return format!("{one} goes offline");
+            }
+            11 => {
+                let gone = gesso_db::pages::trash(&pool, &one).await.is_ok();
+                if gone {
+                    gesso_db::pages::purge(&pool, &one).await.unwrap();
+                }
+                return format!("{one} is deleted: {gone}");
+            }
+            12 => {
+                let post = self.any(&self.blog.posts.clone()).await;
+                let text = format!("<p><a href=\"/{place}/\">There</a> {n}</p>");
+                self.set(&post, "body", json!(text)).await;
+                return format!("{post} links to {place}");
+            }
+            _ => {
+                let tree = self.words(n).to_string();
+                let words = "UPDATE pages SET tree_json = ? WHERE id = ?";
+                set(words, tree).await.unwrap();
+                format!("{one} has something else on it")
+            }
+        };
+        let done = published::publish_page(&pool, &one).await;
+        format!("{what}, online {}", done.is_ok())
+    }
+
     /// One change, and what it was.
     async fn step(&mut self) -> String {
+        if self.paged && self.dice.roll(2) == 0 {
+            return self.page().await;
+        }
         if self.speaks && self.dice.roll(3) == 0 {
             return self.spoken().await;
         }
@@ -830,6 +981,28 @@ async fn any_changes_with_lists_by_hand_are_a_full_build() {
 #[tokio::test]
 async fn any_changes_with_lists_by_hand_in_several_languages_are_a_full_build() {
     any_changes(Lab::ordered(POSTS, false, true, Some("$position")).await).await;
+}
+
+/// Pages come, go, move and have other titles, which those below them show.
+#[tokio::test]
+async fn any_changes_of_pages_are_a_full_build() {
+    any_changes_of_pages(Lab::new(20).await).await;
+}
+
+#[tokio::test]
+async fn any_changes_of_pages_with_a_search_box_are_a_full_build() {
+    any_changes_of_pages(Lab::with(20, true, false).await).await;
+}
+
+#[tokio::test]
+async fn any_changes_of_pages_in_several_languages_are_a_full_build() {
+    any_changes_of_pages(Lab::with(20, false, true).await).await;
+}
+
+async fn any_changes_of_pages(mut lab: Lab) {
+    lab.paged = true;
+    lab.add_notes().await;
+    any_changes(lab).await;
 }
 
 /// A page that is put together on its own reads only the translations it asks

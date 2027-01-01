@@ -76,7 +76,7 @@ impl Uses {
     }
 
     /// What these use together, each once.
-    fn all<'a>(all: impl Iterator<Item = &'a Self>) -> Self {
+    pub(super) fn all<'a>(all: impl Iterator<Item = &'a Self>) -> Self {
         let mut out = Self::default();
         for uses in all {
             out.collections.extend(uses.collections.iter().cloned());
@@ -97,14 +97,14 @@ impl Uses {
         out
     }
 
-    /// Whether the site as a whole is the same with `self` in the place of
-    /// `other`. The files are for the caller to look at.
-    pub(super) fn is_like(&self, other: &Self) -> bool {
-        let but_images = |uses: &Self| Self {
-            images: Vec::new(),
-            ..uses.clone()
-        };
-        but_images(self) == but_images(other)
+    /// Whether all that matters to the site as a whole is among `others` too. Files
+    /// and old addresses are for the caller to look at.
+    pub(super) fn is_within(&self, others: &Self) -> bool {
+        let all = |own: &[String], others: &[String]| own.iter().all(|one| others.contains(one));
+        all(&self.collections, &others.collections)
+            && all(&self.forms, &others.forms)
+            && all(&self.addons, &others.addons)
+            && (!self.search || others.search)
     }
 
     /// What `media` and the add-ons have for them, to notice when it changes.
@@ -1290,7 +1290,7 @@ impl Site {
     }
 
     /// The front page, or that of a language.
-    fn is_front(&self, path: &str) -> bool {
+    pub(super) fn is_front(&self, path: &str) -> bool {
         path.is_empty() || self.voices.all.iter().any(|voice| voice.folder == path)
     }
 

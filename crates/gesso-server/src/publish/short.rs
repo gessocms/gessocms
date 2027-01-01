@@ -6,9 +6,10 @@
 //! as in a build of everything ([`super::steps`]), in the same order.
 //!
 //! It is right as long as nothing else can be different, and it looks before it
-//! begins: that settings, design, templates, addresses and collections are those
-//! of the last publish ([`Whole::outside`]), that a changed page has the address
-//! and the title that it had, and that nobody touched the folder. A list is asked
+//! begins: that settings, design, templates and collections are those of the last
+//! publish ([`Whole::outside`]), and that nobody touched the folder. A page that
+//! comes, goes, moves or has another title can change the trail of those below it,
+//! and menus, which are on every page. A list is asked
 //! again when a change can matter to it. A file of the library with another alt text
 //! or name is a change of the items and pages that show it. When an item comes, goes
 //! or moves and an old address has to do with that, all old addresses are read and
@@ -24,10 +25,10 @@ use super::nearby::Nearby;
 use super::out_dir::{self, PublishLock, Survey};
 use super::precompress;
 use super::redirects;
-use super::site::{above, Ask, Hashes, Instead, Row, Site, What};
+use super::site::{above, Ask, Hashes, Instead, Row, Site, Uses, What};
 use super::steps::{hash_ties, page_file, report, Build, Copies, Now, Room, Staging, Steps};
 use super::stock::linked;
-use super::store::{Known, Store, Table, There};
+use super::store::{hash_in, Known, Store, Table};
 use super::voices::{Resolvers, Tie};
 use super::{blocking, PublishError, PublishReport};
 use crate::render::Subject;
@@ -85,6 +86,11 @@ pub(super) struct Short {
     changed: BTreeMap<String, Vec<Option<i64>>>,
     /// Ids of pages that are not of items.
     edited: BTreeSet<String>,
+    /// The title that the changed pages have by now, by their paths. `None` where one
+    /// was before.
+    titles: BTreeMap<String, Option<String>>,
+    /// Files of the library that these had on them and do not have now.
+    dropped: BTreeSet<String>,
     /// Paths of pages with a file on them that is described in another way.
     described: Vec<String>,
     /// Old addresses can lead elsewhere now, or be in the way of a page.
@@ -153,6 +159,19 @@ struct Plan {
     lost: Vec<String>,
 }
 
+/// What is different of the pages that are not of items.
+#[derive(Default)]
+struct Edits {
+    /// Those that are online.
+    rows: Vec<Row>,
+    /// Where they are, and the pages with one of them in their trail.
+    paths: BTreeSet<String>,
+    /// Where one was, with its further pages.
+    gone: BTreeSet<String>,
+    /// Ids of those that have an address since now, by that address.
+    new: BTreeMap<String, String>,
+}
+
 /// How a change of an item can matter to a list.
 enum Kind {
     /// By the date of the item. `stream`: spread over pages that are counted from
@@ -210,6 +229,8 @@ impl Short {
             whole: Whole::default(),
             changed: BTreeMap::new(),
             edited: BTreeSet::new(),
+            titles: BTreeMap::new(),
+            dropped: BTreeSet::new(),
             described: Vec::new(),
             addresses: false,
             moved: None,
@@ -327,9 +348,10 @@ impl Short {
         way: &Way<'_>,
         templates: &[(String, Row)],
     ) -> Result<Option<(Box<Site>, Arc<Vec<Row>>, Plan)>, PublishError> {
-        let Some((mut rows, mut paths)) = self.edits(way).await? else {
-            return no("a page is new, or has another address, title or kind of block");
+        let Some(edits) = self.edits(way, templates).await? else {
+            return no("a page is a template, or has something that no other has");
         };
+        let (mut rows, mut paths) = (edits.rows, edits.paths);
         let uses = self.whole.uses.clone();
         let ask = Ask {
             base_url: way.base_url,
@@ -347,12 +369,15 @@ impl Short {
         };
         let site = Site::load(way.pool, way.found.clone(), &rows, templates, ask);
         let mut site = Box::new(Box::pin(site).await?);
-        let titles = self.store.titles(&site.above_all()).await?;
+        let titles = self.titles_of(&site.above_all()).await?;
         site.titles.extend(titles);
+        if self.titles.keys().any(|path| site.is_front(path)) {
+            return no("a front page comes, goes or has another title");
+        }
         if !site.is_alone() || !site.is_plain() || site.outside() != self.whole.outside {
             return no("something changed that every page has");
         }
-        if self.store.mapped().await? + self.changed.len() > MAX_URLS {
+        if self.store.mapped().await? + self.changed.len() + edits.new.len() > MAX_URLS {
             return no("the sitemap is in several parts");
         }
         let spoken = site.voices.all.iter().map(|voice| voice.render.feeds.len());
@@ -390,7 +415,12 @@ impl Short {
         let own = self.store.there_of(&ids).await?;
         let mut looks: BTreeMap<String, Look> = BTreeMap::new();
         let mut places: HashMap<String, Vec<Date>> = HashMap::new();
-        let mut gone: BTreeSet<String> = BTreeSet::new();
+        let mut gone: BTreeSet<String> = edits.gone;
+        for (path, id) in edits.new {
+            let look = looks.entry(path).or_default();
+            look.owner = id;
+            look.numbers.insert(1);
+        }
         // The folders of the languages where each has a page, or had one.
         let mut homes: HashMap<String, BTreeSet<String>> = HashMap::new();
         for (id, was) in &self.changed {
@@ -558,10 +588,7 @@ impl Short {
         }
         rows.extend(more);
         let above = looks.keys().flat_map(|path| above(path));
-        let above = self
-            .store
-            .titles(&above.map(str::to_owned).collect())
-            .await?;
+        let above = self.titles_of(&above.map(str::to_owned).collect()).await?;
         site.titles.extend(above);
         let (looks, rows, before) = (Arc::new(looks), Arc::new(rows), Arc::new(before));
         let Some((site, around)) = self.fill(site, &looks, &rows, &before).await? else {
@@ -582,48 +609,109 @@ impl Short {
         Ok(Some((site, rows, plan)))
     }
 
-    /// The changed pages, and their paths. `None` when one of them can matter to
-    /// others.
+    /// The changed pages, and where they are and were. `None` when that can matter to
+    /// the whole site.
     async fn edits(
         &mut self,
         way: &Way<'_>,
-    ) -> Result<Option<(Vec<Row>, BTreeSet<String>)>, PublishError> {
-        let mut paths = BTreeSet::new();
+        templates: &[(String, Row)],
+    ) -> Result<Option<Edits>, PublishError> {
+        let mut edits = Edits::default();
         if self.edited.is_empty() {
-            return Ok(Some((Vec::new(), paths)));
+            return Ok(Some(edits));
         }
         let ids: Vec<&String> = self.edited.iter().collect();
         let rows = published::rows_of(way.pool, &way.found.id, &ids).await?;
+        edits.rows = rows.into_iter().map(Row::new).collect::<Result<_, _>>()?;
         let there = self.store.there_of(&ids).await?;
-        // A template and a shared part are not among them.
-        if rows.len() != ids.len() {
-            return Ok(None);
-        }
-        let rows: Vec<Row> = rows.into_iter().map(Row::new).collect::<Result<_, _>>()?;
-        let slugs: Vec<&String> = rows.iter().map(|row| &row.row.slug).collect();
-        let before = self.store.entries(&slugs).await?;
-        for row in &rows {
-            let own = there.iter().filter(|page| page.owner == row.row.id);
-            let mut own = own.peekable();
-            let is_same = |page: &&There| {
-                page.first == row.row.slug && page.title.as_ref() == Some(&row.row.title)
-            };
-            let Some(before) = before.get(&row.row.slug).filter(|_| own.peek().is_some()) else {
-                return Ok(None);
-            };
-            let mut images = before.uses.images.iter();
-            // A file that is not on this page any more can be on no other.
-            if !row.uses.is_like(&before.uses) || !images.all(|src| row.uses.images.contains(src)) {
+        let firsts: Vec<&String> = there.iter().map(|page| &page.first).collect();
+        let entries = self.store.entries(&firsts).await?;
+        // What they use together, before and now.
+        let (mut had, mut has) = (Uses::default(), Uses::default());
+        // Those that came, went or have another title, and all that have a new address.
+        let mut named: BTreeSet<&String> = BTreeSet::new();
+        for id in &ids {
+            let old = there.iter().find(|page| page.owner == **id && page.nr == 1);
+            let new = edits.rows.iter().find(|row| row.row.id == **id);
+            // A template and a shared part are on other pages.
+            if old.is_none() && new.is_none() {
                 return Ok(None);
             }
-            for page in own {
-                if !is_same(&page) {
+            let before = old.and_then(|old| entries.get(&old.first));
+            if old.is_some() && before.is_none() {
+                return Ok(None);
+            }
+            let aliases = |uses: Option<&Uses>| uses.map(|uses| uses.aliases.clone());
+            let uses = [before.map(|page| &page.uses), new.map(|row| &row.uses)];
+            let [was, is] = uses.map(|uses| aliases(uses).unwrap_or_default());
+            self.addresses |= was != is;
+            had = Uses::all([&had].into_iter().chain(uses[0]));
+            has = Uses::all([&has].into_iter().chain(uses[1]));
+            let stays = old.map(|old| &old.first) == new.map(|new| &new.row.slug);
+            let own = there.iter().filter(|page| page.owner == **id);
+            let own = own.map(|page| page_path(&page.first, page.nr));
+            if stays {
+                edits.paths.extend(own);
+                if old.and_then(|old| old.title.as_ref()) != new.map(|new| &new.row.title) {
+                    named.extend(old.map(|old| &old.first));
+                }
+                continue;
+            }
+            if let Some(old) = old {
+                self.addresses = self.addresses
+                    || self.store.is_led_to(&[&old.first]).await?
+                    || behind(way, id, &old.first).await?;
+                edits.gone.extend(own);
+                named.insert(&old.first);
+            }
+            if let Some(new) = new {
+                let path = &new.row.slug;
+                if !self.store.there(&[path]).await?.is_empty() {
                     return Ok(None);
                 }
-                paths.insert(page_path(&page.first, page.nr));
+                self.addresses = self.addresses || in_the_way(way, id, path).await?;
+                edits.new.insert(path.clone(), (*id).clone());
+                named.insert(path);
             }
         }
-        Ok(Some((rows, paths)))
+        if !has.is_within(&self.whole.uses) {
+            return Ok(None);
+        }
+        if !had.is_within(&has) {
+            // Something that is only on pages that go is nowhere then.
+            let others = self.store.uses_but(&ids).await?;
+            let others = others
+                .iter()
+                .chain(templates.iter().map(|(_, row)| &row.uses));
+            if !had.is_within(&Uses::all(others.chain([&has]))) {
+                return Ok(None);
+            }
+        }
+        let now: HashSet<&String> = has.images.iter().collect();
+        let dropped = had.images.iter().filter(|src| !now.contains(src));
+        let dropped = dropped.filter_map(|src| hash_in(src));
+        self.dropped = dropped.map(str::to_owned).collect();
+        let below = self.store.below(&named, MOST_PAGES + 1).await?;
+        edits.paths.extend(below);
+        let titles = named.iter().map(|path| ((*path).clone(), None));
+        self.titles = titles.collect();
+        let titles = edits.rows.iter();
+        let titles = titles.map(|row| (row.row.slug.clone(), Some(row.row.title.clone())));
+        let titles = titles.filter(|(path, _)| named.contains(path));
+        self.titles.extend(titles.collect::<Vec<_>>());
+        Ok(Some(edits))
+    }
+
+    /// The titles of those of these paths where a page is.
+    async fn titles_of(
+        &mut self,
+        paths: &BTreeSet<String>,
+    ) -> Result<Vec<(String, String)>, PublishError> {
+        let mut titles = self.store.titles(paths).await?;
+        titles.retain(|(path, _)| !self.titles.contains_key(path));
+        let new = self.titles.iter().filter(|(path, _)| paths.contains(*path));
+        titles.extend(new.filter_map(|(path, title)| Some((path.clone(), title.clone()?))));
+        Ok(titles)
     }
 
     /// What is different of the groups that are the same in several languages, and the
@@ -762,11 +850,17 @@ impl Short {
             .collect();
         let ids: Vec<&String> = self.changed.keys().collect();
         let mut lost = self.store.brought_only_by(&ids).await?;
+        let dropped: Vec<&String> = self.dropped.iter().collect();
+        lost.extend(self.store.brought_by_none_but(&ids, &dropped).await?);
+        lost.sort_unstable();
+        lost.dedup();
         lost.retain(|id| !now.contains(id));
         if lost.is_empty() {
             return Ok(Some(lost));
         }
-        let placed = self.store.placed(&lost).await?;
+        // What the changed pages have on them now is among the files of `site`.
+        let edited: Vec<&String> = self.edited.iter().collect();
+        let placed = self.store.placed(&lost, &edited).await?;
         lost.retain(|id| !placed.contains(id));
         let pictures = "SELECT count(*) FROM media m
              WHERE id IN (SELECT value FROM json_each(?)) AND kind = 'image'

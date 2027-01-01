@@ -314,6 +314,144 @@ async fn a_move_in_a_long_list_by_hand_is_a_small_publish() {
     assert!(!small(&mut blog, "the same place").await.changed);
 }
 
+/// Somebody works on the pages of a site with many posts.
+#[tokio::test]
+async fn a_page_comes_changes_moves_and_goes_in_a_small_publish() {
+    let mut blog = blog(20).await;
+    let (pool, site) = (blog.env.pool.clone(), blog.env.f.site_id.clone());
+    let with = |picture: &str| {
+        let src = format!("/media/{}.jpg", picture.repeat(64));
+        let latest = list("latest", "articles", json!({ "limit": 2 }));
+        let picture = json!({ "id": "p", "kind": "image", "props": { "src": src } });
+        page_of(&[picture, latest])
+    };
+    let mut pages = Vec::new();
+    for (slug, title) in [("crew", "Crew"), ("crew/team", "Team"), ("info", "Info")] {
+        let id = fixture::page(&pool, &site, slug, title, with("a")).await;
+        published::publish_page(&pool, &id).await.unwrap();
+        let report = small(&mut blog, &format!("{title} is new")).await;
+        assert_eq!(report.rendered, 1, "{title}");
+        pages.push(id);
+    }
+    let own = "c".repeat(64);
+    media(&pool, &blog.env.media_dir, &own, "Garden").await;
+    let picture = format!("media/{own}.jpg");
+    fixture::edit_draft(&pool, &pages[2], "Info", with("c")).await;
+    published::publish_page(&pool, &pages[2]).await.unwrap();
+    small(&mut blog, "another picture").await;
+    assert!(blog.has(&picture));
+
+    fixture::edit_draft(&pool, &pages[0], "Who we are", with("a")).await;
+    published::publish_page(&pool, &pages[0]).await.unwrap();
+    let report = small(&mut blog, "another title").await;
+    assert_eq!(report.rendered, 2, "the page and the one below it");
+    assert!(blog.read("crew/team/index.html").contains("Who we are"));
+
+    let moves = "UPDATE pages SET slug = 'who' WHERE id = ?";
+    blog.env.sql(moves, &pages[0]).await;
+    published::publish_page(&pool, &pages[0]).await.unwrap();
+    small(&mut blog, "another address").await;
+    assert!(blog.has("who/index.html"));
+    assert!(!blog.read("crew/team/index.html").contains("Who we are"));
+
+    let mut conn = pool.acquire().await.unwrap();
+    let page = Target::page(&pages[2]);
+    published::unpublish_in(&mut conn, &page).await.unwrap();
+    drop(conn);
+    small(&mut blog, "offline").await;
+    assert!(!blog.has("info/index.html") && !blog.has(&picture));
+    published::publish_page(&pool, &pages[2]).await.unwrap();
+    small(&mut blog, "online again").await;
+    assert!(blog.has("info/index.html") && blog.has(&picture));
+    gesso_db::pages::trash(&pool, &pages[1]).await.unwrap();
+    small(&mut blog, "in the trash").await;
+    assert!(!blog.has("crew/team/index.html"));
+}
+
+/// Its list has further pages, and somebody knows it by an old address.
+#[tokio::test]
+async fn a_page_goes_with_its_further_pages_and_its_old_address() {
+    let mut lab = Lab::new(9).await;
+    let (pool, site) = (lab.blog.env.pool.clone(), lab.blog.env.f.site_id.clone());
+    async fn small(lab: &mut Lab, what: &str) {
+        let before = lab.blog.env.short;
+        lab.check(what).await;
+        assert_eq!(lab.blog.env.short, before + 1, "{what}: looked at all");
+    }
+    let long = page_of(&[list("long", "articles", json!({ "per_page": 4 }))]);
+    let id = fixture::page(&pool, &site, "latest", "Latest", long).await;
+    published::publish_page(&pool, &id).await.unwrap();
+    small(&mut lab, "a page with a long list").await;
+    assert!(lab.blog.has("latest/page/3/index.html"));
+    let moves = "UPDATE pages SET slug = 'newest' WHERE id = ?";
+    lab.blog.env.sql(moves, &id).await;
+    published::publish_page(&pool, &id).await.unwrap();
+    small(&mut lab, "another address").await;
+    assert!(lab.blog.has("newest/page/3/index.html"));
+    assert!(!lab.blog.has("latest/page/3/index.html"));
+    assert!(lab.blog.read("latest/index.html").contains("/newest/"));
+    for _ in 0..2 {
+        let mut conn = pool.acquire().await.unwrap();
+        published::unpublish_in(&mut conn, &Target::page(&id))
+            .await
+            .unwrap();
+        drop(conn);
+        small(&mut lab, "offline").await;
+        assert!(!lab.blog.has("newest/page/3/index.html"));
+        assert!(!lab.blog.has("latest/index.html"));
+        published::publish_page(&pool, &id).await.unwrap();
+        small(&mut lab, "and back").await;
+        assert!(lab.blog.has("latest/index.html"));
+    }
+}
+
+/// Every page can have a menu that leads there, and the name of the front page.
+#[tokio::test]
+async fn a_page_that_others_name_is_looked_at_as_a_whole() {
+    let mut blog = blog(6).await;
+    let pool = blog.env.pool.clone();
+    let home = "SELECT id FROM pages WHERE published_slug = ''";
+    let home: String = sqlx::query_scalar(home).fetch_one(&pool).await.unwrap();
+    for (id, what) in [
+        (blog.index.clone(), "the page above all posts"),
+        (home, "the front page"),
+    ] {
+        fixture::edit_draft(&pool, &id, "Another title", page_of(&[])).await;
+        published::publish_page(&pool, &id).await.unwrap();
+        let before = blog.env.short;
+        blog.env.check(what).await;
+        assert_eq!(blog.env.short, before, "{what}");
+    }
+}
+
+/// The site remembers what its pages use together.
+#[tokio::test]
+async fn the_first_and_the_last_page_with_something_are_looked_at_as_a_whole() {
+    let mut lab = Lab::new(3).await;
+    lab.add_notes().await;
+    lab.check("a collection more").await;
+    let (pool, site) = (lab.blog.env.pool.clone(), lab.blog.env.f.site_id.clone());
+    let notes = page_of(&[list("all", "notes", json!({ "limit": 2 }))]);
+    let mut ids = Vec::new();
+    for (slug, is_small) in [("one", false), ("two", true)] {
+        let id = fixture::page(&pool, &site, slug, slug, notes.clone()).await;
+        published::publish_page(&pool, &id).await.unwrap();
+        let before = lab.blog.env.short;
+        lab.check(slug).await;
+        assert_eq!(lab.blog.env.short > before, is_small, "{slug}");
+        ids.push(id);
+    }
+    for (id, is_small) in ids.iter().zip([true, false]) {
+        let mut conn = pool.acquire().await.unwrap();
+        let page = Target::page(id);
+        published::unpublish_in(&mut conn, &page).await.unwrap();
+        drop(conn);
+        let before = lab.blog.env.short;
+        lab.check("offline").await;
+        assert_eq!(lab.blog.env.short > before, is_small, "{id} goes offline");
+    }
+}
+
 /// The newest few with something in common, and a list of all of them. Whoever looks
 /// for the few does not know the others.
 #[tokio::test]
@@ -879,6 +1017,10 @@ async fn a_small_copy_in_a_text_keeps_the_other_sizes() {
     for words in ["One", "Two"] {
         let before = lab.blog.env.short;
         lab.blog.design(&about, page_of(&[small_copy(words)])).await;
+        if words == "One" {
+            let all = gesso_db::live_log::look_at_all(&lab.blog.env.pool);
+            all.await.unwrap();
+        }
         lab.check(words).await;
         assert_eq!(lab.blog.env.short > before, words == "Two", "{words}");
         let html = lab.blog.read("about/index.html");
