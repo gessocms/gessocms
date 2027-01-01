@@ -52,25 +52,20 @@ pub struct Scanned {
     pub next: Option<String>,
 }
 
-/// Up to `most` rows by id. Reads no more than about `room` bytes of content,
-/// and takes off what it read.
-pub async fn scan_in(
-    conn: &mut SqliteConnection,
-    scan: &Scan<'_>,
-    most: usize,
-    room: &mut usize,
-) -> Result<Scanned, DbError> {
-    let mut out = Scanned::default();
+/// Everything that is asked for and its texts, by id. None when there can be
+/// nothing.
+fn rows_of(scan: &Scan<'_>) -> Option<QueryBuilder<Sqlite>> {
     let mut qb = QueryBuilder::new("");
     match scan.kind {
-        Kind::Menu => return Ok(out),
+        Kind::Menu => return None,
         Kind::Item => {
             qb.push(concat!(
                 "SELECT i.id, ",
                 item_changed!(),
                 ", i.slug, i.data_json, i.seo_json, i.published_data_json, i.published_seo_json
-                 FROM items i JOIN collections c ON c.id = i.collection_id
-                 WHERE c.site_id = "
+                 FROM items i WHERE i.id IN (
+                     SELECT i.id FROM items i JOIN collections c ON c.id = i.collection_id
+                     WHERE c.site_id = "
             ));
             qb.push_bind(scan.site_id);
             qb.push(" AND i.deleted_at IS NULL AND i.id > ");
@@ -111,7 +106,7 @@ pub async fn scan_in(
                 || scan.no_description
                 || !scan.not_in.is_empty()
             {
-                return Ok(out);
+                return None;
             }
             qb.push(
                 "SELECT m.id, 0, '', m.original_name || char(10) || m.alt, '', '', '' FROM media m
@@ -125,7 +120,7 @@ pub async fn scan_in(
                 page_changed!(),
                 ", p.slug || char(10) || p.title, p.seo_json, p.tree_json,
                    p.published_seo_json, p.published_tree_json
-                 FROM pages p WHERE p.site_id = "
+                 FROM pages p WHERE p.id IN (SELECT p.id FROM pages p WHERE p.site_id = "
             ));
             qb.push_bind(scan.site_id);
             qb.push(" AND p.deleted_at IS NULL AND p.page_kind = ");
@@ -140,7 +135,7 @@ pub async fn scan_in(
                     qb.push_bind(scan.site_id).push(" AND slug = ");
                     qb.push_bind(slug).push(")");
                 }
-                Some(Within::Path(_)) if kind != Kind::Page => return Ok(out),
+                Some(Within::Path(_)) if kind != Kind::Page => return None,
                 Some(Within::Path("")) => {}
                 Some(Within::Path(path)) => {
                     qb.push(" AND substr(p.slug || '/', 1, length(");
@@ -150,7 +145,7 @@ pub async fn scan_in(
             }
             if scan.no_description {
                 if kind != Kind::Page {
-                    return Ok(out);
+                    return None;
                 }
                 qb.push(" AND coalesce(json_extract(p.seo_json, '$.description'), '') = ''");
             }
@@ -168,7 +163,28 @@ pub async fn scan_in(
     if let Some(status) = scan.status {
         qb.push(status.sql(scan.kind));
     }
-    qb.push(" ORDER BY 1");
+    // The ids are found and put in order without the texts. Otherwise those of
+    // the whole site are read and sorted for the first few. The order is in
+    // there too: without it SQLite goes through all items for the planned ones.
+    qb.push(match scan.kind {
+        Kind::Media => " ORDER BY 1",
+        _ => " ORDER BY 1) ORDER BY 1",
+    });
+    Some(qb)
+}
+
+/// Up to `most` rows by id. Reads no more than about `room` bytes of content,
+/// and takes off what it read.
+pub async fn scan_in(
+    conn: &mut SqliteConnection,
+    scan: &Scan<'_>,
+    most: usize,
+    room: &mut usize,
+) -> Result<Scanned, DbError> {
+    let mut out = Scanned::default();
+    let Some(mut qb) = rows_of(scan) else {
+        return Ok(out);
+    };
     let needles: Vec<memmem::Finder> = (scan.needles.iter())
         .map(|needle| memmem::Finder::new(needle.as_bytes()))
         .collect();
@@ -223,4 +239,70 @@ fn push_not_in(qb: &mut QueryBuilder<Sqlite>, id: &str, folders: &[String]) {
                WHERE t.target_id = ",
     );
     qb.push(id).push(") < ").push_bind(folders.len() as i64);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sqlx::AssertSqlSafe;
+
+    /// Sorting rows with their texts reads all of a site for the first few.
+    #[tokio::test]
+    async fn no_question_sorts_the_texts() {
+        let pool = crate::test_pool().await;
+        let folders = ["de".to_owned()];
+        let states = [
+            Status::Live,
+            Status::Changed,
+            Status::Scheduled,
+            Status::Draft,
+        ];
+        let parts = [
+            Within::Collection("blog"),
+            Within::Path(""),
+            Within::Path("blog"),
+        ];
+        let mut asked = 0;
+        for kind in [
+            Kind::Page,
+            Kind::Section,
+            Kind::Layout,
+            Kind::Item,
+            Kind::Media,
+        ] {
+            for within in [None].into_iter().chain(parts.map(Some)) {
+                for status in [None].into_iter().chain(states.map(Some)) {
+                    for (no_description, not_in) in
+                        [(false, &[][..]), (true, &[]), (false, &folders)]
+                    {
+                        let scan = Scan {
+                            site_id: "site",
+                            kind,
+                            within,
+                            status,
+                            no_description,
+                            not_in,
+                            query: None,
+                            needles: &[],
+                            after: "",
+                        };
+                        let Some(qb) = rows_of(&scan) else {
+                            continue;
+                        };
+                        let sql = format!("EXPLAIN QUERY PLAN {}", qb.sql().as_str());
+                        let plan = sqlx::query(AssertSqlSafe(sql)).fetch_all(&pool).await;
+                        let steps = plan.unwrap();
+                        // Inside of another step there are only ids.
+                        let sorts = steps.iter().any(|step| {
+                            step.get::<i64, _>("parent") == 0
+                                && step.get::<&str, _>("detail").contains("ORDER BY")
+                        });
+                        assert!(!sorts, "{kind:?} {within:?} {status:?} {no_description}");
+                        asked += 1;
+                    }
+                }
+            }
+        }
+        assert!(asked > 100, "{asked}");
+    }
 }
