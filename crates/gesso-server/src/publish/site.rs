@@ -281,6 +281,29 @@ pub(super) struct Leads {
     pub asked: Mutex<BTreeSet<String>>,
 }
 
+/// What the finders on all pages show, by their language and what the page is about:
+/// the same on thousands of pages, and it takes a look at every location.
+#[derive(Default)]
+struct Finders(Mutex<HashMap<FinderOf, Arc<str>>>);
+
+/// The folder of the language, and the id of the entry.
+type FinderOf = (Option<String>, Option<String>);
+
+impl Finders {
+    /// [`Site::finder_key`].
+    fn key(&self, site: &Site, folder: Option<&str>, about: Option<&str>) -> Arc<str> {
+        let known = || self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let of = (folder.map(str::to_owned), about.map(str::to_owned));
+        if let Some(key) = known().get(&of) {
+            return key.clone();
+        }
+        // Not while the others wait: each about something else has its own.
+        let key: Arc<str> = site.finder_key(folder, about).into();
+        known().insert(of, key.clone());
+        key
+    }
+}
+
 /// Something with a page of its own on the new site.
 pub(super) struct Source<'a> {
     /// Path of its first page.
@@ -1085,11 +1108,12 @@ impl Site {
 
     /// Everything that gets a page, pages first.
     pub(super) fn sources<'s>(&'s self, rows: &'s [Row], hashes: &Hashes<'s>) -> Vec<Source<'s>> {
+        let finders = Finders::default();
         // Keys without the list of all locations, where that is part of one.
         let mut alone: HashMap<&'s str, String> = HashMap::new();
         let mut out: Vec<Source<'s>> = parallel(rows, |row| Source {
             path: row.row.slug.clone(),
-            key: self.page_key(row),
+            key: self.page_key(row, &finders),
             what: What::Page(row),
         });
         for (loaded, collection) in self.loaded.iter().zip(&self.render.collections) {
@@ -1131,7 +1155,7 @@ impl Site {
                 parts.extend(same.as_deref().map(str::as_bytes));
                 let place = self.place_key(item);
                 parts.extend(place.as_ref().map(|key| key.as_slice()));
-                let finder = self.finder_of(shape, item);
+                let finder = self.finder_of(shape, item, &finders);
                 let bare = finder.is_some().then(|| hash(parts.iter().copied()));
                 parts.extend(finder.as_deref().map(str::as_bytes));
                 let key = hash(parts);
@@ -1209,13 +1233,18 @@ impl Site {
     }
 
     /// Changes with what a finder on the page of this item shows.
-    fn finder_of(&self, shape: &Shape, item: &CollectionItem) -> Option<String> {
+    fn finder_of(
+        &self,
+        shape: &Shape,
+        item: &CollectionItem,
+        finders: &Finders,
+    ) -> Option<Arc<str>> {
         if self.finders.is_empty() && !self.finds_everywhere {
             return None;
         }
         let id = &shape.collection.id;
-        let mut finders = self.finders.iter();
-        if !self.finds_everywhere && !finders.any(|key| key.split('/').next() == Some(id)) {
+        let mut own = self.finders.iter();
+        if !self.finds_everywhere && !own.any(|key| key.split('/').next() == Some(id)) {
             return None;
         }
         let what = What::Item(self.subject(shape, item, &NO_SEO));
@@ -1225,7 +1254,8 @@ impl Site {
             return None;
         }
         let about = belongs.about();
-        Some(self.finder_key(gesso_core::languages::split(&item.slug).0, about))
+        let folder = gesso_core::languages::split(&item.slug).0;
+        Some(finders.key(self, folder, about))
     }
 
     /// `item` need not be one of the published ones.
@@ -1300,7 +1330,7 @@ impl Site {
         path.is_empty() || self.voices.all.iter().any(|voice| voice.folder == path)
     }
 
-    pub(super) fn page_key(&self, row: &Row) -> String {
+    fn page_key(&self, row: &Row, finders: &Finders) -> String {
         let shared = self.shared_at(&row.row.slug).to_owned();
         let mut parts = vec![shared, row.hash.clone()];
         let about = self.about.as_ref().filter(|_| self.is_front(&row.row.slug));
@@ -1311,7 +1341,8 @@ impl Site {
         let finds = row.uses.addons.iter().any(|name| name == local::FINDER);
         if self.locals.is_some() && (finds || self.finds_everywhere) {
             let voice = self.voices.at(&row.row.slug);
-            parts.push(self.finder_key(voice.map(|voice| voice.folder.as_str()), None));
+            let folder = voice.map(|voice| voice.folder.as_str());
+            parts.push(finders.key(self, folder, None).to_string());
         }
         hash(parts.iter().map(String::as_bytes))
     }
