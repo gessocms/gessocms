@@ -52,7 +52,7 @@ const MOST_PAGES: usize = 160;
 /// Lists of one kind that are asked again.
 const MOST_ASKED: usize = 64;
 /// The same around an item on a site with several languages. For each of them all
-/// items of the collection are looked through.
+/// items of the collection are looked through, or all that point at the one around.
 const MOST_AROUND: usize = 16;
 const MOST_FEEDS: usize = 8;
 /// In all languages together.
@@ -929,11 +929,34 @@ impl Short {
                     }
                     if tongue.is_some() {
                         // The page of the same author in another language has it too.
-                        let mut to: BTreeSet<String> = to.into_keys().collect();
-                        let groups = site.voices.groups_of(&to);
-                        let same = groups.into_iter().flatten().map(|(_, _, id)| id.clone());
-                        to.extend(same.collect::<Vec<_>>());
-                        let known = self.store.questions(family, Some(&to)).await?;
+                        let mut places = to;
+                        let mut to: BTreeSet<String> = places.keys().cloned().collect();
+                        for group in site.voices.groups_of(&to) {
+                            let ids = group.iter().map(|(_, _, id)| id);
+                            let here: Vec<Date> = (ids.clone())
+                                .filter_map(|id| places.get(id))
+                                .flatten()
+                                .cloned()
+                                .collect();
+                            places.extend(ids.map(|id| (id.clone(), here.clone())));
+                        }
+                        to.extend(places.keys().cloned());
+                        let mut known = self.store.questions(family, Some(&to)).await?;
+                        if dates && has_pages {
+                            // Of these only the pages where a changed item is or was.
+                            let asked = known.drain(..).filter_map(|known| known.current);
+                            let asked: BTreeSet<String> = asked.collect();
+                            if asked.len() > MOST_AROUND {
+                                return Ok(None);
+                            }
+                            led.extend(asked.into_iter().map(|to| Led {
+                                family,
+                                folder: folder.clone(),
+                                read: read.clone(),
+                                places: places.remove(&to).unwrap_or_default(),
+                                to,
+                            }));
+                        }
                         if known.len() > MOST_AROUND {
                             return Ok(None);
                         }
@@ -951,6 +974,7 @@ impl Short {
                     } else {
                         led.extend(to.into_iter().map(|(to, places)| Led {
                             family,
+                            folder: folder.clone(),
                             read: read.clone(),
                             to,
                             places,
@@ -989,7 +1013,8 @@ impl Short {
         let known = self.store.questions_by_id(&ids).await?;
         let known = known
             .into_iter()
-            .map(|known| (String::new(), led[by[&known.id]].read.clone(), known));
+            .map(|known| (by[&known.id], known))
+            .map(|(at, known)| (led[at].folder.clone(), led[at].read.clone(), known));
         let known = known.collect();
         let found;
         (site, found) = self.different(site, known).await?;
@@ -999,14 +1024,17 @@ impl Short {
             let Some(shape) = own.shape(&site) else {
                 continue;
             };
-            let numbers = numbers(&site, shape, &own.read, (Some(&own.to), None), &own.places);
+            let tongue = site.voices.tongue(&own.folder);
+            let speaks = speaks(tongue.as_ref(), shape);
+            let to = (Some(&*own.to), speaks);
+            let numbers = numbers(&site, shape, &own.read, to, &own.places);
             let Some(numbers) = numbers.await? else {
                 return Ok(None);
             };
             let ids: Vec<i64> = numbers.into_iter().map(|page| own.id(page)).collect();
             let known = self.store.questions_by_id(&ids).await?;
             let known = known.into_iter();
-            rest.extend(known.map(|known| (String::new(), own.read.clone(), known)));
+            rest.extend(known.map(|known| (own.folder.clone(), own.read.clone(), known)));
         }
         others.extend(found);
         let found;
@@ -1824,10 +1852,11 @@ fn speaks<'t>(tongue: Option<&'t Tongue>, shape: &Shape) -> Option<Speaks<'t>> {
     })
 }
 
-/// A list of what points at an item, over pages by their dates. Only on a site with
-/// one language.
+/// A list of what points at an item, over pages by their dates.
 struct Led {
     family: i64,
+    /// Of its language, empty for the main one.
+    folder: String,
     read: ListRead,
     /// Id of that item.
     to: String,
@@ -1853,11 +1882,21 @@ impl Led {
             return Ok(out);
         };
         let id = &shape.collection.id;
-        let total = site.live(id, Some(linked), None).await?;
+        let naming = match site.voices.tongue(&self.folder) {
+            Some(tongue) => Some(site.naming(shape, linked, &tongue).await?),
+            None => None,
+        };
+        let total = match &naming {
+            Some(dates) => dates.len(),
+            None => site.live(id, Some(linked), None).await?,
+        };
         let mut conn = site.library.conn().await?;
         let per_page = self.read.list.per_page.unwrap_or(1).max(1) as usize;
         for place in &self.places {
-            let newer = glance::newer_linked(&mut conn, id, linked, place).await?;
+            let newer = match &naming {
+                Some(dates) => dates.partition_point(|date| date > place),
+                None => glance::newer_linked(&mut conn, id, linked, place).await?,
+            };
             // The second page has the oldest ones. Whether the item itself is
             // among them makes a difference of one.
             let older = total.saturating_sub(newer) / per_page;
@@ -1953,7 +1992,15 @@ async fn numbers(
     let offset = read.list.offset.unwrap_or(0) as usize;
     let most = offset + per_page * MOST_ASKED;
     let linked = linked(shape, &read.list, to);
-    let total = site.live(id, linked, speaks).await?;
+    let tongue = speaks.and_then(|speaks| site.voices.tongue(speaks.folder));
+    let naming = match (linked, &tongue) {
+        (Some(linked), Some(tongue)) => Some(site.naming(shape, linked, tongue).await?),
+        _ => None,
+    };
+    let total = match &naming {
+        Some(dates) => dates.len(),
+        None => site.live(id, linked, speaks).await?,
+    };
     let mut conn = site.library.conn().await?;
     let stretch = Stretch {
         oldest: false,
@@ -1961,9 +2008,10 @@ async fn numbers(
         skip: 0,
         most,
     };
-    let dates = match linked {
-        Some(_) => glance::dates_linked(&mut conn, id, linked, stretch).await?,
-        None => glance::dates(&mut conn, id, Version::Live, speaks, stretch).await?,
+    let dates = match (&naming, linked) {
+        (Some(dates), _) => dates.iter().take(most).cloned().collect(),
+        (None, Some(_)) => glance::dates_linked(&mut conn, id, linked, stretch).await?,
+        (None, None) => glance::dates(&mut conn, id, Version::Live, speaks, stretch).await?,
     };
     let newer = places
         .iter()

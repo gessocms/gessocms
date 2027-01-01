@@ -499,6 +499,7 @@ impl<'s> Shelf<'s> {
             asked: HashSet::new(),
             known: Partly::default(),
             counted: Mutex::default(),
+            naming: Mutex::default(),
         };
         let mut read = Vec::new();
         let mut drafts = Vec::new();

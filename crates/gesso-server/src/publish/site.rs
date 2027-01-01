@@ -16,7 +16,7 @@ use crate::render::{self, LongText, MediaSource, Subject, Template};
 use gesso_core::content::address::Source as Address;
 use gesso_core::content::value::references;
 use gesso_core::content::{is_address, OnSite, Shape};
-use gesso_db::glance::{self, Linked, Speaks, Stretch, Version};
+use gesso_db::glance::{self, Date, Linked, Speaks, Stretch, Version};
 use gesso_db::locations::{Change, Setup};
 use gesso_db::published::{self, LiveRow, PublishedItem, PublishedRow};
 use gesso_db::{approvals, drafts, DbError};
@@ -452,6 +452,7 @@ impl Site {
             asked: HashSet::new(),
             known: Partly::default(),
             counted: Mutex::default(),
+            naming: Mutex::default(),
         });
         let mut conn = pool.acquire().await.map_err(DbError::from)?;
         for (at, shape) in schema.iter().enumerate() {
@@ -1644,6 +1645,19 @@ impl Site {
         match &self.stock {
             Some(stock) => stock.live(&self.library, id, linked, speaks).await,
             None => Ok(0),
+        }
+    }
+
+    /// [`Stock::naming`].
+    pub(super) async fn naming(
+        &self,
+        shape: &Shape,
+        linked: Linked<'_>,
+        tongue: &gesso_render::Tongue,
+    ) -> Result<Arc<[Date]>, DbError> {
+        match &self.stock {
+            Some(stock) => stock.naming(&self.library, shape, linked, tongue).await,
+            None => Ok(Arc::default()),
         }
     }
 
