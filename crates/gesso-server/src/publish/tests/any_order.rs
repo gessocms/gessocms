@@ -142,6 +142,15 @@ impl Lab {
     /// `search`: a page has a search box. `speaks`: some of the site is in a second
     /// language as well, and nothing in a third.
     pub(super) async fn with(posts: usize, search: bool, speaks: bool) -> Self {
+        Self::ordered(posts, search, speaks, false).await
+    }
+
+    /// `by_name`: the long lists are in the order of the titles, as in a catalog.
+    async fn ordered(posts: usize, search: bool, speaks: bool, by_name: bool) -> Self {
+        let long = |dir: &str| match by_name {
+            true => json!({ "per_page": 3, "sort": [{ "field": "$title", "dir": dir }] }),
+            false => json!({ "per_page": 12 }),
+        };
         let mut blog = Blog::new(0).await;
         let env = &blog.env;
         let site = env.f.site_id.clone();
@@ -199,11 +208,16 @@ impl Lab {
         let tags = all.into_iter().find(|own| own.slug == "topics").unwrap();
         for (own, field) in [(&blog.people, "author"), (&tags, "tags")] {
             let title = json!({ "collection": own.slug, "field": "$title" });
-            let mine = list("mine", "articles", of(field, json!({ "per_page": 12 })));
+            let mut mine = of(field, long("desc"));
+            if by_name && field == "tags" {
+                let some = json!({ "field": "$title", "op": "contains", "value": "1" });
+                mine["filter"].as_array_mut().unwrap().push(some);
+            }
+            let mine = list("mine", "articles", mine);
             let tree = page_of(&[node("h", "heading", title), mine]);
             blog.template(own, tree).await;
         }
-        let paged = list("all", "articles", json!({ "per_page": 12 }));
+        let paged = list("all", "articles", long("asc"));
         blog.design(&blog.index, page_of(&[paged])).await;
         let sort = json!([{ "field": "$title", "dir": "asc" }]);
         // The entries of the other collection are read for it, and shown nowhere.
@@ -230,7 +244,7 @@ impl Lab {
         if speaks {
             pages.push(archive.clone());
             blog.env.sql(SPEAKS, &site).await;
-            let paged = list("all", "articles", json!({ "per_page": 12 }));
+            let paged = list("all", "articles", long("asc"));
             for (of, slug, tree) in [
                 (&archive, "pt-br/archive", tree),
                 (&blog.index, "pt-br/blog", page_of(&[paged])),
@@ -773,6 +787,17 @@ async fn any_changes_in_several_languages_are_a_full_build() {
 #[tokio::test]
 async fn any_changes_in_several_languages_with_a_search_box_are_a_full_build() {
     any_changes(Lab::with(POSTS, true, true).await).await;
+}
+
+/// An item can come to any page of a long list, and move between them.
+#[tokio::test]
+async fn any_changes_with_lists_by_name_are_a_full_build() {
+    any_changes(Lab::ordered(POSTS, false, false, true).await).await;
+}
+
+#[tokio::test]
+async fn any_changes_with_lists_by_name_in_several_languages_are_a_full_build() {
+    any_changes(Lab::ordered(POSTS, false, true, true).await).await;
 }
 
 /// A page that is put together on its own reads only the translations it asks

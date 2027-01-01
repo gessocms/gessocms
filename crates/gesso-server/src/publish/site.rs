@@ -25,8 +25,8 @@ use gesso_render::local;
 use gesso_render::{
     fallback_home, not_found, not_found_site, own_page, render_page_with, site_files, Answer, At,
     CollectionItem, Crumb, Current, ExtensionRuntime, Feed, FeedEntry, FeedLink, Gaps, ImageAsset,
-    ImageVariant, PageLinks, PageMeta, Partly, Reads, RenderNode, RenderNodeKind, RenderOptions,
-    RenderPage, RenderSite, Resolver, FEED_ENTRIES,
+    ImageVariant, PageLinks, PageMeta, Partly, Question, Reads, RenderNode, RenderNodeKind,
+    RenderOptions, RenderPage, RenderSite, Resolver, FEED_ENTRIES,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -453,6 +453,7 @@ impl Site {
             known: Partly::default(),
             counted: Mutex::default(),
             naming: Mutex::default(),
+            orders: Mutex::default(),
         });
         let mut conn = pool.acquire().await.map_err(DbError::from)?;
         for (at, shape) in schema.iter().enumerate() {
@@ -920,31 +921,10 @@ impl Site {
             return Ok(self);
         };
         let mut ids = missing.items;
-        let mut lists = missing.lists.iter();
-        let mut conn = self.library.conn().await?;
-        if lists.any(|question| compares_names(&self.schema, question)) {
-            self.voices.learn_all(&mut conn).await?;
-        }
-        let around = (missing.lists.iter()).filter_map(|question| question.current.as_deref());
-        self.voices.learn(&mut conn, None, around).await?;
-        drop(conn);
-        if !missing.lists.is_empty() {
-            let reached = self.render.collections.iter().map(|c| c.slug.clone());
-            let desk = Desk {
-                library: &self.library,
-                schema: &self.schema,
-                reached: &reached.collect(),
-                lang: &self.render.lang,
-                zone: &self.render.zone,
-                tongue: &|folder| self.voices.tongue(folder),
-            };
-            for question in missing.lists {
-                let current = question.current.as_ref().and_then(|id| self.find(id));
-                let current = current.map(|c| (c.shape.collection.slug.as_str(), c.item));
-                let answer: Answer = stock.answer(&desk, &question, current).await?;
-                ids.extend(answer.ids.iter().cloned());
-                stock.known.answers.push((question, answer));
-            }
+        let answers = self.ask(&stock, &missing.lists).await?;
+        for (question, answer) in missing.lists.into_iter().zip(answers) {
+            ids.extend(answer.ids.iter().cloned());
+            stock.known.answers.push((question, answer));
         }
         let ids: Vec<String> = ids
             .into_iter()
@@ -990,6 +970,50 @@ impl Site {
         }
         self.settle();
         Ok(self)
+    }
+
+    /// What these pages of lists have now. Their items are not read for that.
+    async fn ask(
+        &mut self,
+        stock: &Stock,
+        lists: &[Question],
+    ) -> Result<Vec<Answer>, PublishError> {
+        let mut conn = self.library.conn().await?;
+        if (lists.iter()).any(|question| compares_names(&self.schema, question)) {
+            self.voices.learn_all(&mut conn).await?;
+        }
+        let around = (lists.iter()).filter_map(|question| question.current.as_deref());
+        self.voices.learn(&mut conn, None, around).await?;
+        drop(conn);
+        let reached = self.render.collections.iter().map(|c| c.slug.clone());
+        let desk = Desk {
+            library: &self.library,
+            schema: &self.schema,
+            reached: &reached.collect(),
+            lang: &self.render.lang,
+            zone: &self.render.zone,
+            tongue: &|folder| self.voices.tongue(folder),
+        };
+        let mut out = Vec::with_capacity(lists.len());
+        for question in lists {
+            let current = question.current.as_ref().and_then(|id| self.find(id));
+            let current = current.map(|c| (c.shape.collection.slug.as_str(), c.item));
+            out.push(stock.answer(&desk, question, current).await?);
+        }
+        Ok(out)
+    }
+
+    /// The same for lists that no page is made with yet.
+    pub(super) async fn answers(
+        &mut self,
+        lists: &[Question],
+    ) -> Result<Vec<Answer>, PublishError> {
+        let Some(stock) = self.stock.take() else {
+            return Ok(vec![Answer::default(); lists.len()]);
+        };
+        let answers = self.ask(&stock, lists).await;
+        self.stock = Some(stock);
+        answers
     }
 
     /// Items of the collection at this place, with what the library has for

@@ -692,18 +692,23 @@ impl Store {
         self.words(sql, text(&to)?).await
     }
 
-    /// The lists of a family around these items, and those around none. All of
-    /// them without `around`, but not many more than are asked again.
+    /// All lists of a family, but no more than `most`.
+    pub(super) async fn all_questions(
+        &mut self,
+        family: i64,
+        most: usize,
+    ) -> Result<Vec<Known>, PublishError> {
+        let sql = "SELECT id, page, current, got FROM questions WHERE family = ?1 ->> 0
+             LIMIT ?1 ->> 1";
+        self.rows(sql, text(&(family, most))?).await
+    }
+
+    /// The lists of a family around these items, and those around none.
     pub(super) async fn questions(
         &mut self,
         family: i64,
-        around: Option<&BTreeSet<String>>,
+        around: &BTreeSet<String>,
     ) -> Result<Vec<Known>, PublishError> {
-        let Some(around) = around else {
-            let sql = "SELECT id, page, current, got FROM questions WHERE family = ?1 ->> 0
-                 LIMIT 100";
-            return self.rows(sql, text(&[family])?).await;
-        };
         let sql = "SELECT id, page, current, got FROM questions
              WHERE family = ?1 ->> 0 AND current IN (SELECT value FROM json_each(?1 ->> 1))
              UNION ALL

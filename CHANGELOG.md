@@ -42,6 +42,9 @@ not part of this file.
   with 10,000 of them, as it keeps up to 64 MiB of answers and not 8. That memory
   is only taken while somebody asks for many different ones, and `--public-cache-mib`
   sets the limit. An answer that is worked out anew takes a fifth less work.
+- A change of a product, an event or a project is online 2 to 6 times as fast when
+  the site has hundreds or thousands of them and lists them by name, price, date of
+  the event or in an order of your own. Only the pages that change are made again.
 
 ### Fixed
 

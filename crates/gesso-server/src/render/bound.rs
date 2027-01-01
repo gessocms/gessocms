@@ -500,6 +500,7 @@ impl<'s> Shelf<'s> {
             known: Partly::default(),
             counted: Mutex::default(),
             naming: Mutex::default(),
+            orders: Mutex::default(),
         };
         let mut read = Vec::new();
         let mut drafts = Vec::new();

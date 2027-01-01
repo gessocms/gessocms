@@ -128,9 +128,7 @@ impl Asked {
         let family = [text.as_bytes(), folder.as_bytes()];
         let family = number(family.into_iter().filter(|part| !part.is_empty()));
         let own = Self::id(family, read.page, current);
-        let about = seen.about.map(|n| (n as u64).to_le_bytes());
-        let ids = seen.items.iter().map(|item| item.id.as_bytes());
-        let got = hash(about.iter().map(|n| &n[..]).chain(ids));
+        let got = Self::got(seen.about, seen.items.iter().map(|item| &*item.id));
         Self {
             id: own,
             collection: read.collection.clone(),
@@ -141,6 +139,12 @@ impl Asked {
             read: text,
             got,
         }
+    }
+
+    /// What tells two answers apart: [`gesso_render::Seen::about`] and the items.
+    pub(super) fn got<'i>(about: [usize; 2], ids: impl Iterator<Item = &'i str>) -> String {
+        let about = about.map(|n| (n as u64).to_le_bytes());
+        hash((about.iter().map(|n| &n[..])).chain(ids.map(|id| id.as_bytes())))
     }
 
     pub(super) fn id(family: i64, page: u32, current: Option<&str>) -> i64 {
