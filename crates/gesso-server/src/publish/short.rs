@@ -47,13 +47,15 @@ use std::sync::{Arc, PoisonError};
 
 /// With more changes than this the whole site is looked at.
 const MOST_CHANGES: usize = 64;
-/// Pages that are looked at.
-const MOST_PAGES: usize = 160;
+/// Pages that are looked at. Each of 64 items can be on those of six around it.
+const MOST_PAGES: usize = if cfg!(test) { 160 } else { 640 };
 /// Lists of one kind that are asked again.
 const MOST_ASKED: usize = 64;
 /// The same around an item on a site with several languages. For each of them all
 /// items of the collection are looked through, or all that point at the one around.
 const MOST_AROUND: usize = 16;
+/// Those before and after an item by their dates, which an index has.
+const MOST_NEAR: usize = 640;
 const MOST_FEEDS: usize = 8;
 /// In all languages together.
 const MOST_SPOKEN_FEEDS: usize = 32;
@@ -508,13 +510,19 @@ impl Short {
             };
             site = more(site, missing).await?;
         }
-        // Of the first page is known how many there are, and the last one can go.
+        // Of the first page is known how many there are, and the last ones can go: no
+        // more than as many as items went.
+        let went = self.changed.keys().filter(|id| site.find(id).is_none());
+        let went = u32::try_from(went.count()).unwrap_or(u32::MAX).max(1);
         let mut wanted: BTreeSet<String> = BTreeSet::new();
         let firsts: Vec<&String> = looks.keys().collect();
         let firsts = self.store.entries(&firsts).await?;
         for (first, look) in &mut looks {
             look.pages = firsts.get(first).map_or(0, |entry| entry.pages);
-            wanted.extend([first.clone(), page_path(first, look.pages.max(1))]);
+            wanted.insert(first.clone());
+            let last = look.pages.max(1);
+            let last = last.saturating_sub(went - 1).max(1)..=last;
+            wanted.extend(last.map(|nr| page_path(first, nr)));
             wanted.extend(look.numbers.iter().map(|nr| page_path(first, *nr)));
         }
         wanted.extend(gone.iter().cloned());
@@ -854,7 +862,7 @@ impl Short {
                 Kind::Dates { .. } if places.is_empty() => continue,
                 Kind::Dates { .. } if read.list.near => {
                     let most = read.list.limit.unwrap_or(MAX_LIST_ITEMS) as usize;
-                    if most * places.len() > MOST_ASKED {
+                    if 2 * most * places.len() > MOST_NEAR {
                         return Ok(None);
                     }
                     let mut around: BTreeSet<String> = BTreeSet::new();
@@ -870,7 +878,11 @@ impl Short {
                         let next = glance::dates(&mut conn, id, Version::Live, speaks, stretch);
                         around.extend(next.await?.into_iter().map(|date| date.id));
                     }
-                    self.store.questions(family, Some(&around)).await?
+                    let known = self.store.questions(family, Some(&around)).await?;
+                    all.extend(
+                        (known.into_iter()).map(|known| (folder.clone(), read.clone(), known)),
+                    );
+                    continue;
                 }
                 Kind::Dates { stream: true } if !read.numbered => {
                     let numbers = numbers(&site, shape, &read, (None, speaks), places);

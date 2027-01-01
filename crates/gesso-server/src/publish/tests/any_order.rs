@@ -452,7 +452,7 @@ impl Lab {
         }
         let day = 1_700_000_000_000 + 86_400_000 * self.dice.roll(POSTS + 9) as i64;
         let dated = "UPDATE items SET first_published_at = ? WHERE id = ?";
-        match self.dice.roll(39) {
+        match self.dice.roll(41) {
             0 | 1 => {
                 let id = self.blog.post(n).await;
                 let dated = sqlx::query(dated).bind(day).bind(&id);
@@ -653,6 +653,30 @@ impl Lab {
                 let label = (self.dice.roll(3) > 0).then(|| format!("Label {n}"));
                 self.captions(label.as_deref()).await;
                 format!("captions: {label:?}")
+            }
+            // Somebody picks many in the list of posts, and does one thing to them.
+            39 | 40 => {
+                let many = 2 + self.dice.roll(20);
+                let what = self.dice.roll(4);
+                let mut all = self.ids(&posts).await;
+                for _ in 0..many.min(all.len() - 1) {
+                    let one = all.swap_remove(self.dice.roll(all.len()));
+                    match what {
+                        0 => {
+                            let mut conn = pool.acquire().await.unwrap();
+                            let _ = published::unpublish_in(&mut conn, &Target::item(&one)).await;
+                        }
+                        1 => drop(published::publish_item(&pool, &one).await),
+                        2 if all.len() > 20 => self.trash(&one).await,
+                        _ => {
+                            let day = 1_700_000_000_000 + 86_400_000 * self.dice.roll(70) as i64;
+                            let dated = sqlx::query(dated).bind(day).bind(&one);
+                            dated.execute(&pool).await.unwrap();
+                        }
+                    }
+                }
+                let what = ["go offline", "are online", "go away", "have other dates"][what];
+                format!("{many} posts {what}")
             }
             _ => match self.ids(&hidden).await.last() {
                 Some(id) => {
@@ -934,7 +958,7 @@ async fn one_page_alone_knows_its_languages() {
 
 async fn any_changes(mut lab: Lab) {
     let mut before = Vec::new();
-    let (mut small, mut idle) = (0, 0);
+    let mut small = 0;
     for nr in 0..CHANGES {
         let mut what = lab.step().await;
         if lab.dice.roll(4) == 0 {
@@ -951,12 +975,10 @@ async fn any_changes(mut lab: Lab) {
         let report = lab.check(&before[last..].join("\n")).await;
         lab.blog.env.trusted = true;
         small += usize::from(report.files.is_empty());
-        idle += usize::from(started && !report.changed);
     }
-    // Another order can have none without a change. A short one says nothing about either.
-    let any = idle > 0 || std::env::var_os("DICE").is_some();
-    assert!(
-        cfg!(windows) || (small > 30 && any),
-        "{small} small, {idle} without a change"
-    );
+    // A short one says nothing about this.
+    assert!(cfg!(windows) || small > 30, "{small} small");
+    // The server starts once more, and nothing is different.
+    lab.blog.env.trusted = false;
+    assert!(!lab.check("nothing").await.changed);
 }

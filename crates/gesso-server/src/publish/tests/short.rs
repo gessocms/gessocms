@@ -244,6 +244,39 @@ async fn a_long_list_about_somebody_is_a_full_build() {
     }
 }
 
+/// Somebody picks many posts in a list. Several pages of the list of all go away,
+/// and every other post has others before and after it.
+#[tokio::test]
+async fn many_posts_go_and_come_at_once() {
+    let mut blog = blog(72).await;
+    // No other list is on the same pages, which would be looked at for that one.
+    let all = list("all", "articles", json!({ "per_page": 4 }));
+    blog.design(&blog.index, page_of(&[all])).await;
+    blog.env.check("one list").await;
+    small(&mut blog, "nothing").await;
+    let pool = blog.env.pool.clone();
+    // When the oldest go, the pages that go as well had none of them.
+    for (what, some) in [
+        ("every other", (0..72).step_by(2)),
+        ("the oldest", (0..36).step_by(1)),
+    ] {
+        let mut ids = Vec::new();
+        for n in some {
+            ids.push(blog.id(&blog.posts, &format!("post-{n}")).await);
+        }
+        for id in &ids {
+            let mut conn = pool.acquire().await.unwrap();
+            let gone = published::unpublish_in(&mut conn, &Target::item(id)).await;
+            gone.unwrap();
+        }
+        small(&mut blog, &format!("{what} go offline")).await;
+        for id in &ids {
+            published::publish_item(&pool, id).await.unwrap();
+        }
+        small(&mut blog, &format!("{what} are back")).await;
+    }
+}
+
 /// What a small publish cannot know leads to a look at everything.
 #[tokio::test]
 async fn what_is_not_certain_is_looked_at_as_a_whole() {
