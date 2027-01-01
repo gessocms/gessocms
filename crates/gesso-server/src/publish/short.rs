@@ -1676,6 +1676,7 @@ impl Short {
             touched: false,
             over: Default::default(),
             bare: Vec::new(),
+            stops: 0,
         };
         let now = &mut now;
 

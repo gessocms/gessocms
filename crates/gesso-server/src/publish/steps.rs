@@ -41,6 +41,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 const AT_ONCE: usize = if cfg!(test) { 6 } else { 512 };
 /// Pages made between two looks at whether somebody else is waiting.
 const PART: usize = if cfg!(test) { 4 } else { 128 };
+/// As often as builds stopped for somebody in a row, so often the next one makes twice
+/// as many parts before it stops, up to this often. Each has to look at the whole site
+/// again, and would do little else.
+const LONGER: u32 = 3;
 /// Pages with lists that go first. A list in the footer is on every page.
 const LISTS_FIRST: usize = 64;
 
@@ -94,6 +98,8 @@ pub(super) struct Left {
     pub survey: Survey,
     /// See [`Now::over`].
     pub over: HashMap<String, String>,
+    /// Builds that stopped one after the other.
+    pub stops: u32,
 }
 
 /// The folder that new files are written to first. Removed when dropped.
@@ -164,6 +170,8 @@ pub(super) struct Now {
     pub over: HashMap<String, String>,
     /// Files that are online and get their compressed copies with the next ones.
     pub bare: Vec<String>,
+    /// See [`Left::stops`].
+    pub stops: u32,
 }
 
 /// When new files get their compressed copies.
@@ -198,6 +206,7 @@ impl Build<'_> {
             mut cache,
             survey: found,
             over,
+            stops,
         } = left;
         let survey = match self.swap || steps.trusted {
             true => found,
@@ -247,6 +256,7 @@ impl Build<'_> {
                 touched: false,
                 over,
                 bare: Vec::new(),
+                stops,
             },
             dirty,
             steps,
@@ -344,10 +354,11 @@ impl Build<'_> {
             let pages = now.cache.pages.len();
             online(report(pages, now.rendered, true, Vec::new()));
         }
+        // One part at least, or a large change would never end while people publish
+        // all the time.
+        let least = 1 << now.stops.min(LONGER);
         for (nth, part) in later.chunks(PART).enumerate() {
-            // One part at least, or a large change would never end while people
-            // publish all the time.
-            if nth > 0 && steps.newer.as_ref().is_some_and(|newer| newer()) {
+            if nth >= least && steps.newer.as_ref().is_some_and(|newer| newer()) {
                 let cache = std::mem::take(&mut now.cache);
                 let report = report(cache.pages.len(), now.rendered, true, Vec::new());
                 return Ok(Done {
@@ -357,6 +368,7 @@ impl Build<'_> {
                         cache,
                         survey: std::mem::take(&mut now.survey),
                         over: std::mem::take(&mut now.over),
+                        stops: now.stops + 1,
                     }),
                 });
             }
