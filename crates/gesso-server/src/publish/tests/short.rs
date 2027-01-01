@@ -278,6 +278,61 @@ async fn many_posts_go_and_come_at_once() {
     }
 }
 
+/// A post is in the list of each of its tags, and none of them is forgotten.
+#[tokio::test]
+async fn a_post_with_many_tags_leaves_and_joins_the_list_of_each() {
+    for speaks in [false, true] {
+        let mut lab = Lab::with(30, false, speaks).await;
+        let tags = lab.tags.clone();
+        let mut ids = Vec::new();
+        for n in 0..110 {
+            let data = json!({ "title": format!("Tag {n}") });
+            let id = lab.blog.add(&tags, &format!("tag-{n}"), data).await;
+            if speaks && n < 30 {
+                lab.blog.translate(&id, true).await.unwrap();
+            }
+            ids.push(json!(id));
+        }
+        let mut both = vec![lab.blog.id(&lab.blog.posts, "post-3").await];
+        let mut lists = [0, 64, 94, 100, 109]
+            .map(|n| format!("tags/tag-{n}"))
+            .to_vec();
+        if speaks {
+            lab.blog.translate(&both[0], true).await;
+            both.push(lab.blog.id(&lab.blog.posts, "pt-br/post-3").await);
+            lists.extend([0, 17, 29].map(|n| format!("pt-br/tags/tag-{n}")));
+        }
+        // The last ones by their address have several pages. What moves up on those
+        // has nothing to do with the post but its place.
+        for n in 0..30 {
+            let other = lab.blog.id(&lab.blog.posts, &format!("post-{n}")).await;
+            lab.set(&other, "tags", json!(&ids[95..100])).await;
+        }
+        for post in &both {
+            lab.set(post, "tags", json!(ids)).await;
+        }
+        lab.check("it has all of them").await;
+        for (what, online) in [("offline", false), ("online", true)] {
+            let before = lab.blog.env.short;
+            for post in &both {
+                if online {
+                    let pool = &lab.blog.env.pool;
+                    published::publish_item(pool, post).await.unwrap();
+                } else {
+                    unpublish(&lab.blog, post).await;
+                }
+            }
+            lab.check(what).await;
+            let short = lab.blog.env.short > before;
+            assert!(short, "{what}, {speaks}: looked at everything");
+            for list in &lists {
+                let text = lab.blog.read(&format!("{list}/index.html"));
+                assert_eq!(text.contains("/blog/post-3/"), online, "{what}: {list}");
+            }
+        }
+    }
+}
+
 /// What a small publish cannot know leads to a look at everything.
 #[tokio::test]
 async fn what_is_not_certain_is_looked_at_as_a_whole() {
