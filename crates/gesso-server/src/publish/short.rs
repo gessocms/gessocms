@@ -45,17 +45,18 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 
-/// With more changes than this the whole site is looked at.
-const MOST_CHANGES: usize = 64;
-/// Pages that are looked at. Each of 64 items can be on those of six around it.
-const MOST_PAGES: usize = if cfg!(test) { 160 } else { 640 };
+/// With more changes than this the whole site is looked at. The editor sends as many
+/// at once when somebody picks all of a long list.
+pub(super) const MOST_CHANGES: usize = 200;
+/// Pages that are looked at. Each changed item can be on those of several around it.
+const MOST_PAGES: usize = if cfg!(test) { 160 } else { 1600 };
 /// Lists of one kind that are asked again.
 const MOST_ASKED: usize = 64;
 /// The same around an item on a site with several languages. For each of them all
 /// items of the collection are looked through, or all that point at the one around.
 const MOST_AROUND: usize = 16;
 /// Those before and after an item by their dates, which an index has.
-const MOST_NEAR: usize = 640;
+const MOST_NEAR: usize = 2000;
 const MOST_FEEDS: usize = 8;
 /// In all languages together.
 const MOST_SPOKEN_FEEDS: usize = 32;

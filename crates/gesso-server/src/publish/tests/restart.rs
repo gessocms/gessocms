@@ -120,9 +120,10 @@ async fn visitors_wait_for_the_look_when_the_folder_can_be_another_site() {
             "cut off" => out_dir::begin(&live).unwrap(),
             "too much" => {
                 let many = "WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n
-                                                     WHERE i < 65)
+                                                     WHERE i <= ?)
                      INSERT INTO live_log (kind, id) SELECT 'item', 'gone-' || i FROM n";
-                let many = sqlx::query(many).execute(&off.blog.env.pool).await;
+                let many = sqlx::query(many).bind(crate::publish::short::MOST_CHANGES as i64);
+                let many = many.execute(&off.blog.env.pool).await;
                 many.unwrap();
             }
             _ => {
