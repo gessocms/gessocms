@@ -19,6 +19,9 @@ use tokio::net::{TcpListener, TcpStream};
 use tower::ServiceExt;
 
 const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(10);
+/// No more of an answer is read while this much of it waits for a visitor with a slow line.
+/// The head of a request cannot be longer either.
+const QUEUE: usize = super::content::PIECE;
 const SHUTDOWN_DRAIN: Duration = Duration::from_secs(10);
 const MAX_CONNECTIONS: usize = 1024;
 /// A connection that is asked to go before its first request gets this long to send one.
@@ -87,12 +90,7 @@ async fn serve_at_most(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let addr = listener.local_addr()?;
     tracing::info!("gesso {} listening on http://{addr}", gesso_core::VERSION);
-    let mut builder = Builder::new(TokioExecutor::new());
-    builder
-        .http1()
-        .timer(TokioTimer::new())
-        .header_read_timeout(HEADER_READ_TIMEOUT);
-
+    let builder = builder();
     let front = Arc::new(front);
     let places = Places::new(connections);
     let mut shutdown = std::pin::pin!(async {
@@ -141,6 +139,16 @@ async fn serve_at_most(
         }
     }
     Ok(())
+}
+
+fn builder() -> Builder<TokioExecutor> {
+    let mut builder = Builder::new(TokioExecutor::new());
+    builder
+        .http1()
+        .timer(TokioTimer::new())
+        .header_read_timeout(HEADER_READ_TIMEOUT)
+        .max_buf_size(QUEUE);
+    builder
 }
 
 /// Answer what comes over one connection, until it ends or its place is needed.
@@ -229,6 +237,43 @@ mod tests {
         let address = listener.local_addr().unwrap();
         let (accepted, _visitor) = tokio::join!(accept(&listener), TcpStream::connect(address));
         assert!(accepted.unwrap().0.nodelay().unwrap());
+    }
+
+    /// Hundreds of them can load a film at the same time.
+    #[tokio::test]
+    async fn little_of_a_large_answer_waits_for_a_slow_visitor() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio_stream::StreamExt;
+        const PIECE: usize = 16 * 1024;
+        const PIECES: usize = 200;
+        let read = Arc::new(AtomicUsize::new(0));
+        let count = read.clone();
+        let service = hyper::service::service_fn(move |_: Request<Incoming>| {
+            let count = count.clone();
+            let pieces = tokio_stream::iter(0..PIECES).map(move |_| {
+                count.fetch_add(PIECE, Ordering::Relaxed);
+                Ok::<_, Infallible>(Bytes::from(vec![b'a'; PIECE]))
+            });
+            async { Ok::<_, Infallible>(Response::new(Body::from_stream(pieces))) }
+        });
+        let (mut visitor, here) = tokio::io::duplex(1024);
+        tokio::spawn(async move {
+            let builder = builder();
+            let connection = builder.serve_connection_with_upgrades(TokioIo::new(here), service);
+            let _ = connection.await;
+        });
+        let request = b"GET / HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n";
+        visitor.write_all(request).await.unwrap();
+        // It looks at the beginning, and takes nothing for a while.
+        visitor.read_exact(&mut [0; 15]).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let waits = read.load(Ordering::Relaxed);
+        assert!(waits <= QUEUE + 2 * PIECE, "{waits} bytes wait");
+        let mut rest = Vec::new();
+        visitor.read_to_end(&mut rest).await.unwrap();
+        let got = rest.iter().filter(|byte| **byte == b'a').count();
+        assert!(got >= PIECES * PIECE);
     }
 
     /// A server with this many places, whose `/slow` sends one word and then waits.
