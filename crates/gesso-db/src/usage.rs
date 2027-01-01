@@ -121,6 +121,7 @@ impl Place {
 pub struct Usage {
     pub places: Vec<Place>,
     /// Pages and items of which a saved version uses it. Restoring one would show a gap.
+    /// Counted for a file only.
     pub versions: usize,
 }
 
@@ -164,8 +165,34 @@ impl Usage {
 ///
 /// `own` is the document that a text belongs to. A change of any of them has to
 /// be noted by a trigger, see [`files`].
-const DOCUMENTS: &str = concat!(
-    "
+fn documents(which: Which) -> String {
+    let (items, versions) = match which {
+        Which::All => ("", VERSIONS),
+        Which::Now => ("", ""),
+        Which::Keyed => (KEYED, ""),
+    };
+    format!("{PAGES}{ITEMS}{items}{OTHERS}{versions}")
+}
+
+/// Which of the [`documents`] to read.
+#[derive(Clone, Copy)]
+enum Which {
+    All,
+    /// Without the saved versions.
+    Now,
+    /// Without the saved versions and the items that cannot say anything under
+    /// the key `?4`.
+    Keyed,
+}
+
+/// An item has a value for each field of its collection. Only in these two types
+/// somebody else chooses the keys. The settings for search engines have keys of
+/// their own, and none of them names anything of the site.
+const KEYED: &str = "
+     WHERE i.collection_id IN
+           (SELECT collection_id FROM fields WHERE key = ?4 OR type IN ('json', 'repeater'))";
+
+const PAGES: &str = "
     SELECT 'page' AS kind, id, site_id, title, slug, deleted_at IS NOT NULL AS trashed,
            0 AS live, tree_json AS body, id AS own FROM pages
     UNION ALL SELECT 'page', id, site_id, title, slug, deleted_at IS NOT NULL, 0, seo_json, id
@@ -173,7 +200,10 @@ const DOCUMENTS: &str = concat!(
     UNION ALL SELECT 'page', id, site_id, title, slug, 0, 1, published_tree_json, id
       FROM pages WHERE published_at IS NOT NULL
     UNION ALL SELECT 'page', id, site_id, title, slug, 0, 1, published_seo_json, id
-      FROM pages WHERE published_at IS NOT NULL
+      FROM pages WHERE published_at IS NOT NULL";
+
+const ITEMS: &str = concat!(
+    "
     UNION ALL SELECT 'item', i.id, c.site_id, ",
     item_title!(),
     ", i.slug, i.deleted_at IS NOT NULL, b.live, b.body, i.id
@@ -182,7 +212,11 @@ const DOCUMENTS: &str = concat!(
             UNION ALL SELECT id, 0, seo_json FROM items
             UNION ALL SELECT id, 1, published_data_json FROM items WHERE published_at IS NOT NULL
             UNION ALL SELECT id, 1, published_seo_json FROM items WHERE published_at IS NOT NULL
-           ) b ON b.item = i.id
+           ) b ON b.item = i.id"
+);
+
+const OTHERS: &str = concat!(
+    "
     UNION ALL SELECT 'page', p.id, p.site_id, p.title, p.slug, p.deleted_at IS NOT NULL, 0,
            s.snapshot_json, p.id
       FROM schedules s JOIN pages p ON p.id = s.target_id WHERE s.status = 'pending'
@@ -211,14 +245,16 @@ const DOCUMENTS: &str = concat!(
            id
       FROM review_requests WHERE status = 'pending'
     UNION ALL SELECT 'page_template', id, site_id, name, NULL, 0, 0, snapshot_json, id
-      FROM page_templates
+      FROM page_templates"
+);
+
+const VERSIONS: &str = "
     UNION ALL SELECT 'version', target_id, site_id, '', NULL, 0, 0, snapshot_json, id
       FROM versions
     UNION ALL SELECT 'version', target_id, site_id, '', NULL, 0, 0, plan_json, id
       FROM versions WHERE plan_json IS NOT NULL
     UNION ALL SELECT 'version', id, site_id, '', NULL, 0, 0, document, id
-      FROM appearance_versions"
-);
+      FROM appearance_versions";
 
 /// Only the documents of the list `?3`. SQLite finds them by their keys.
 const AMONG: &str = "d.own IN (SELECT value FROM json_each(?3))";
@@ -248,10 +284,10 @@ impl Document {
     }
 }
 
-/// Reads every document. For a file there is [`shown`], and before one is
-/// deleted [`last_look`].
+/// Reads every document that can name the target. For a file there is [`shown`],
+/// and before one is deleted [`last_look`].
 pub async fn find(conn: &mut SqliteConnection, target: Target<'_>) -> Result<Usage, DbError> {
-    find_among(conn, target, None).await
+    find_in(conn, target, None, target.which()).await
 }
 
 /// [`find`] in these documents only.
@@ -259,6 +295,15 @@ async fn find_among(
     conn: &mut SqliteConnection,
     target: Target<'_>,
     docs: Option<&BTreeSet<String>>,
+) -> Result<Usage, DbError> {
+    find_in(conn, target, docs, Which::All).await
+}
+
+async fn find_in(
+    conn: &mut SqliteConnection,
+    target: Target<'_>,
+    docs: Option<&BTreeSet<String>>,
+    which: Which,
 ) -> Result<Usage, DbError> {
     let (needle, site) = match target {
         Target::Media(id) => (id, None),
@@ -274,10 +319,11 @@ async fn find_among(
         Some(docs) => (AMONG, Some(serde_json::to_string(docs)?)),
         None => ("true", None),
     };
+    let documents = documents(which);
     // The text search only narrows the rows; `mentions` decides.
-    let rows: Vec<Document> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+    let rows = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT d.*, c.id AS collection_id, c.slug AS collection_slug, c.name AS collection_name
-         FROM ({DOCUMENTS}) d
+         FROM ({documents}) d
          LEFT JOIN pages p ON d.kind = 'page' AND p.id = d.id
          LEFT JOIN items i ON d.kind = 'item' AND i.id = d.id
          LEFT JOIN fields f ON d.kind = 'field' AND f.id = d.id
@@ -288,9 +334,12 @@ async fn find_among(
     )))
     .bind(needle)
     .bind(site)
-    .bind(docs)
-    .fetch_all(&mut *conn)
-    .await?;
+    .bind(docs);
+    let rows = match which {
+        Which::Keyed => rows.bind(target.key()),
+        _ => rows,
+    };
+    let rows: Vec<Document> = rows.fetch_all(&mut *conn).await?;
     let mut found: Vec<Place> = Vec::new();
     let mut versions = BTreeSet::new();
     for row in rows {
@@ -501,6 +550,30 @@ pub async fn design_uses(conn: &mut SqliteConnection, site: &str) -> Result<Desi
     Ok(uses)
 }
 
+impl Target<'_> {
+    /// The only key that such a target is named under, where there is one.
+    fn key(self) -> Option<&'static str> {
+        match self {
+            Self::Media(_) | Self::Variable { .. } => None,
+            Self::Collection { .. } => Some("collection"),
+            Self::Look { .. } => Some("look"),
+            Self::Class { .. } => Some("classes"),
+            Self::Part { .. } => Some("part"),
+            Self::Addon { .. } => Some("block"),
+        }
+    }
+
+    /// The [`documents`] that can name it. How many saved versions do is asked
+    /// for files only.
+    fn which(self) -> Which {
+        match self {
+            Self::Media(_) => Which::All,
+            _ if self.key().is_some() => Which::Keyed,
+            _ => Which::Now,
+        }
+    }
+}
+
 /// Name the parts of a document that use the target.
 fn places(row: &Document, body: &Value, target: Target<'_>) -> Vec<(&'static str, String)> {
     let title = row.title.clone().unwrap_or_default();
@@ -561,13 +634,15 @@ fn in_appearance(document: &Value, target: Target<'_>) -> Vec<(&'static str, Str
 }
 
 fn mentions(value: &Value, target: Target<'_>) -> bool {
+    let under = target.key();
     walk(value, &mut |key, text| match target {
-        Target::Collection { slug, .. } => key == "collection" && text == slug,
-        Target::Look { look, .. } => key == "look" && text == look,
-        Target::Class { class, .. } => key == "classes" && text.split(' ').any(|c| c == class),
-        Target::Part { id, .. } => key == "part" && text == id,
+        _ if under.is_some_and(|under| under != key) => false,
+        Target::Collection { slug, .. } => text == slug,
+        Target::Look { look, .. } => text == look,
+        Target::Class { class, .. } => text.split(' ').any(|c| c == class),
+        Target::Part { id, .. } => text == id,
         Target::Addon { block, .. } => {
-            key == "block" && (text == block || (block.ends_with('/') && text.starts_with(block)))
+            text == block || (block.ends_with('/') && text.starts_with(block))
         }
         Target::Variable { variable, .. } => variables(text).any(|name| name == variable),
         Target::Media(wanted) => {
@@ -936,6 +1011,75 @@ mod tests {
             "the template \"draft\" and the field \"Story\" of \"Work\""
         );
         assert_eq!(usage.places[0].slug, None);
+    }
+
+    /// Items and saved versions are left out where they cannot name the target.
+    #[tokio::test]
+    async fn what_is_left_out_would_not_have_been_found() {
+        let pool = everywhere(ID).await;
+        let mut conn = pool.acquire().await.unwrap();
+        let site = "s";
+        let targets = [
+            Target::Part { site, id: "one" },
+            Target::Look { site, look: "one" },
+            Target::Class { site, class: "one" },
+            Target::Addon { site, block: "one" },
+            Target::Collection { site, slug: "one" },
+            Target::Variable {
+                site,
+                variable: "--site-c-one",
+            },
+        ];
+        let names = json!({ "part": "one", "look": "one", "classes": "a one", "block": "one",
+            "collection": "one", "color": "var(--site-c-one)" });
+        let tree = json!({ "id": "p", "kind": "page", "props": names }).to_string();
+        for sql in [
+            "UPDATE pages SET tree_json = ?1 WHERE id = 'draft'",
+            "UPDATE versions SET snapshot_json = ?1",
+        ] {
+            let query = sqlx::query(sql).bind(&tree);
+            query.execute(&mut *conn).await.unwrap();
+        }
+        // The key of the field, its type, what an item says there, and how many
+        // of the targets with a key of their own the item names.
+        let list = json!([{ "deep": names }]);
+        for (key, kind, value, named) in [
+            ("cover", "text", json!("one"), 0),
+            ("body", "richtext", json!("<p>\"part\":\"one\"</p>"), 0),
+            ("extra", "json", names.clone(), 5),
+            ("rows", "repeater", list, 5),
+            ("part", "text", json!("one"), 1),
+            ("look", "select", json!("one"), 1),
+            ("classes", "text", json!("one two"), 1),
+            ("block", "ref", json!("one"), 1),
+            ("collection", "text", json!("one"), 1),
+        ] {
+            let data = json!({ (key): value }).to_string();
+            for sql in [
+                "DELETE FROM fields",
+                "INSERT INTO fields (id, collection_id, name, key, type) VALUES ('f', 'c', 'F', ?1, ?2)",
+                "UPDATE items SET data_json = ?3, published_data_json = ?3",
+            ] {
+                let query = sqlx::query(sql);
+                let query = match sql.starts_with("INSERT") {
+                    true => query.bind(key).bind(kind),
+                    false if sql.contains("?3") => query.bind("").bind("").bind(&data),
+                    false => query,
+                };
+                query.execute(&mut *conn).await.unwrap();
+            }
+            let mut items = 0;
+            for target in targets {
+                let some = find(&mut conn, target).await.unwrap();
+                let all = find_among(&mut conn, target, None).await.unwrap();
+                assert_eq!(some.places, all.places, "{key} {target:?}");
+                assert_eq!((some.versions, all.versions), (0, 1), "{target:?}");
+                assert!(some.places.iter().any(|p| p.id == "draft"), "{target:?}");
+                let item = some.places.iter().any(|p| p.kind == "item");
+                items += usize::from(item && target.key().is_some());
+            }
+            assert_eq!(items, named, "{key}");
+        }
     }
 
     /// One file is looked for in another way than many. Drafts do not count.

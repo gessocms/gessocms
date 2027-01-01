@@ -125,8 +125,10 @@ it('names what a change without a draft puts in place of what, also when a name 
   expect([shown(null, 'offers.Haircut · Berlin.offered'), shown(null, 'offers.Haircut · Berlin.price')]).toEqual(['as for all locations', 'nothing']);
   expect(shown('draft', 'pages.Home')).toBe('Not online');
   expect(shown('except', 'where.how')).toBe('All locations except');
-  expect(shown('2027-02-01T09:00', 'starts')).toContain('2027');
-  expect(shown('2027-02-01T09:00:00Z', 'goesOffline')).toContain('2027');
+  // Only another year than this one is named.
+  const next = String(new Date().getFullYear() + 1);
+  expect(shown(`${next}-02-01T09:00`, 'starts')).toContain(next);
+  expect(shown(`${next}-02-01T09:00:00Z`, 'goesOffline')).toContain(next);
 });
 
 it('says in one line at which locations something was and will be offered', () => {

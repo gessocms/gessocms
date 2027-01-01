@@ -1,7 +1,7 @@
 //! Which documents name a file, without reading all of them.
 //!
 //! `file_uses` has the documents that name each file. A trigger on every table
-//! of [`DOCUMENTS`] notes in `file_unread` that a document changed, and
+//! of [`documents`] notes in `file_unread` that a document changed, and
 //! [`next_unread`] reads it later. Until then whoever asks reads it as well. So
 //! the table only says where to look: what is found there is what the documents
 //! say at that moment.
@@ -9,7 +9,7 @@
 //! That is enough to show something. Before a file is deleted there is
 //! [`last_look`], which reads everything there is.
 
-use super::{find_among, media_ids, walk, Target, Usage, AMONG, DOCUMENTS};
+use super::{documents, find_among, media_ids, walk, Target, Usage, Which, AMONG};
 use crate::{DbError, Tx};
 use futures_util::TryStreamExt;
 use serde_json::Value;
@@ -100,8 +100,9 @@ async fn named_by(
     let one = media.filter(|media| media.len() == 1).map(|media| media[0]);
     let media: Option<HashSet<&str>> = media.map(|media| media.iter().copied().collect());
     let wanted = |id: &str| media.as_ref().is_none_or(|media| media.contains(id));
+    let documents = documents(Which::All);
     let mut texts = sqlx::query_as::<_, (String, String)>(AssertSqlSafe(format!(
-        "SELECT d.own, d.body FROM ({DOCUMENTS}) d
+        "SELECT d.own, d.body FROM ({documents}) d
          WHERE d.body IS NOT NULL AND {only} AND (?1 IS NULL OR instr(d.body, ?1) > 0) AND {among}"
     )))
     .bind(one)
