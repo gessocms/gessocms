@@ -78,7 +78,8 @@ pub(super) struct Beside {
     pub place: String,
     /// What the sitemap says of it.
     pub map: Option<String>,
-    /// Ids of all items that are on it.
+    /// Ids of all items that are on it. Of those that it only names it is
+    /// [`super::store::name_as`].
     pub shows: Vec<String>,
     pub asks: Vec<Asked>,
 }

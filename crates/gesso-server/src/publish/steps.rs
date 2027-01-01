@@ -27,6 +27,7 @@ use super::media;
 use super::out_dir::{self, Stamp, Survey};
 use super::precompress::{self, Plain};
 use super::site::{hash, Hashes, Site, Source, Uses, What};
+use super::store::name_as;
 use super::voices::Resolvers;
 use super::{parallel, PublishError, PublishReport};
 use crate::site::{Info, INFO};
@@ -506,6 +507,12 @@ impl Build<'_> {
         let voice = self.site.voices.at(&source.path);
         let folder = voice.map_or("", |voice| &voice.folder);
         let mut shows: BTreeSet<&str> = reads.items.iter().map(String::as_str).collect();
+        let names = reads.names.iter().flat_map(|id| {
+            let both = [Some(id.as_str()), resolver.twin(id)];
+            both.into_iter().flatten()
+        });
+        let names = names.map(|id| name_as(id, self.hashes.name_of(id)));
+        let names: BTreeSet<String> = names.collect();
         let mut asks = Vec::with_capacity(reads.lists.len());
         for list in &reads.lists {
             let seen = resolver.shown(list, current);
@@ -530,7 +537,7 @@ impl Build<'_> {
             title,
             place: place.to_owned(),
             map: sitemap_entry(&self.site.render.base_url, meta),
-            shows: shows.into_iter().map(str::to_owned).collect(),
+            shows: (shows.into_iter().map(str::to_owned).chain(names)).collect(),
             asks,
         }
     }

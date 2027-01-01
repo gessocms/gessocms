@@ -619,22 +619,49 @@ impl Store {
         Ok(self.words(sql, arg).await?.into_iter().collect())
     }
 
+    /// Paths of the pages that name one of these items in another way than now, by the
+    /// id and `Hashes::name_of`. No more than `most`.
+    pub(super) async fn naming(
+        &mut self,
+        items: &[(&String, String)],
+        most: usize,
+    ) -> Result<Vec<String>, PublishError> {
+        // `!` is the letter after the space.
+        let sql = "SELECT DISTINCT s.path FROM json_each(?1 ->> 0) v CROSS JOIN shows s
+                 ON s.item > '~' || (v.value ->> 0) || ' ' AND s.item < '~' || (v.value ->> 0) || '!'
+             WHERE s.item <> '~' || (v.value ->> 0) || ' ' || (v.value ->> 1) || '.'
+             LIMIT ?1 ->> 1";
+        self.words(sql, text(&(text(&items)?, most))?).await
+    }
+
+    /// Whether pages name this item, and all of them in this way.
+    pub(super) async fn is_named(&mut self, id: &String, name: &str) -> Result<bool, PublishError> {
+        let sql = "SELECT path FROM shows WHERE item = ?1 LIMIT 1";
+        let there = self.words(sql, name_as(id, name)).await?;
+        Ok(!there.is_empty() && self.naming(&[(id, name.to_owned())], 1).await?.is_empty())
+    }
+
     /// [`Self::showing`] of the pages in one language only, by its folder. `folders`
-    /// are those of all languages but the main one, which has none.
+    /// are those of all languages but the main one, which has none. `names`: also of
+    /// those that only name one.
     pub(super) async fn showing_in(
         &mut self,
         folder: &str,
         folders: &[&str],
         items: &[impl Serialize],
+        names: bool,
         most: usize,
     ) -> Result<Vec<String>, PublishError> {
         let sql = "SELECT DISTINCT path
-             FROM (SELECT path, iif(instr(path, '/') = 0, path,
-                                    substr(path, 1, instr(path, '/') - 1)) AS first
-                   FROM shows WHERE item IN (SELECT value FROM json_each(?1 ->> 0)))
+             FROM (SELECT s.path, iif(instr(s.path, '/') = 0, s.path,
+                                      substr(s.path, 1, instr(s.path, '/') - 1)) AS first
+                   FROM json_each(?1 ->> 0) v CROSS JOIN shows s
+                     ON s.item = v.value
+                     OR (?1 ->> 4 AND s.item > '~' || v.value || ' '
+                                  AND s.item < '~' || v.value || '!'))
              WHERE iif(first IN (SELECT value FROM json_each(?1 ->> 1)), first, '') = ?1 ->> 2
              LIMIT ?1 ->> 3";
-        let arg = text(&(text(&items)?, text(&folders)?, folder, most))?;
+        let arg = text(&(text(&items)?, text(&folders)?, folder, most, names))?;
         self.words(sql, arg).await
     }
 
@@ -1076,6 +1103,11 @@ impl Store {
         }
         Ok(all)
     }
+}
+
+/// How `shows` has an item that a page only names. `name` is `Hashes::name_of`.
+pub(super) fn name_as(id: &str, name: &str) -> String {
+    format!("~{id} {name}.")
 }
 
 /// How an old address would be written that this link of a page follows.

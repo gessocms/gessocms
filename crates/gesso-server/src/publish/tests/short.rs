@@ -452,6 +452,27 @@ async fn the_first_and_the_last_page_with_something_are_looked_at_as_a_whole() {
     }
 }
 
+/// Most pages only name an author and lead to them. What else is said of them is
+/// nothing to those.
+#[tokio::test]
+async fn whoever_is_only_named_changes_without_the_pages_that_name_them() {
+    let mut blog = blog(40).await;
+    let ann = blog.id(&blog.people, "ann").await;
+    let all: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM items WHERE published_data_json ->> '$.author' = ?",
+    )
+    .bind(&ann)
+    .fetch_one(&blog.env.pool)
+    .await
+    .unwrap();
+    published::publish_item(&blog.env.pool, &ann).await.unwrap();
+    let report = small(&mut blog, "the same again").await;
+    assert!(report.rendered * 2 <= all as usize, "{}", report.rendered);
+    blog.edit(&ann, put("title", json!("Anna")), true).await;
+    let report = blog.env.check("another name").await;
+    assert!(report.rendered >= all as usize, "{}", report.rendered);
+}
+
 /// The newest few with something in common, and a list of all of them. Whoever looks
 /// for the few does not know the others.
 #[tokio::test]
@@ -826,6 +847,29 @@ async fn a_translation_that_comes_changes_and_goes_is_a_small_publish() {
     unpublish(&lab.blog, &new).await;
     small(&mut lab, "and it goes too").await;
     assert!(!lab.blog.has("pt-br/blog/another/index.html"));
+}
+
+/// Nothing in either of them changes, but pages that name the one say the other now.
+#[tokio::test]
+async fn two_that_are_the_same_from_now_on_change_what_pages_name() {
+    let mut lab = Lab::with(14, true, true).await;
+    let (people, posts) = (lab.blog.people.clone(), lab.blog.posts.clone());
+    let bob = lab.blog.id(&people, "bob").await;
+    let name = json!({ "title": "Roberto" });
+    let roberto = lab.blog.add(&people, "pt-br/roberto", name).await;
+    for (post, author) in [("pt-br/post-0", &roberto), ("pt-br/post-12", &bob)] {
+        let post = lab.blog.id(&posts, post).await;
+        lab.set(&post, "author", json!(author)).await;
+    }
+    lab.check("each is named by another post").await;
+    let page = "pt-br/blog/post-12/index.html";
+    assert!(!lab.blog.read(page).contains("<p>Roberto"));
+    let (of, new) = (Target::item(&bob), Target::item(&roberto));
+    lab.blog.same(&of, &new).await;
+    let before = lab.blog.env.short;
+    lab.check("they are the same").await;
+    assert_eq!(lab.blog.env.short, before + 1, "looked at all");
+    assert!(lab.blog.read(page).contains("<p>Roberto"));
 }
 
 /// The page of an author has more lists of posts than are asked again.

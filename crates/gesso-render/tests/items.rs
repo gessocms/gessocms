@@ -275,12 +275,59 @@ fn a_tree_says_what_it_was_filled_from() {
     let second = resolver.resolve(&tree, at(2)).unwrap();
     assert_eq!(second.paging.unwrap().pages, 2);
     // Only what is on this page counts, found or not.
-    assert_eq!(second.reads.items, ["ann", "gone"]);
+    assert_eq!(second.reads.names, ["ann", "gone"]);
+    assert!(second.reads.items.is_empty());
     assert_eq!(second.reads.lists.len(), 1);
     let seen = resolver.shown(&second.reads.lists[0], at(1).item);
     let ids: Vec<&str> = seen.items.iter().map(|i| i.id.as_str()).collect();
     assert_eq!(ids, ["p3"]);
     let first = resolver.resolve(&tree, at(1)).unwrap();
-    assert_eq!(first.reads.items, ["ann"]);
+    assert_eq!(first.reads.names, ["ann"]);
     assert_eq!(first.reads.lists[0].page, 1);
+}
+
+/// What others call an item by, and where it is, hardly ever changes. Whoever shows
+/// no more of it has nothing to do with the rest.
+#[test]
+fn who_only_names_an_item_does_not_count_as_a_reader_of_it() {
+    let of = |collection: &str, bind: &str| {
+        let mut text = RenderNode::new("t", RenderNodeKind::Text).with_bind(bind);
+        text.binding.as_mut().unwrap().collection = collection.into();
+        text
+    };
+    let text = |bind: &str| of("posts", bind);
+    let theirs = |bind: &str| of("people", bind);
+    let collections = collections();
+    let resolver = Resolver::new(&collections, "en");
+    let p3 = Current {
+        collection: "posts",
+        item: &collections[0].items[2],
+    };
+    let at = At {
+        item: Some(p3),
+        page: 1,
+    };
+    let several = |child: RenderNode| {
+        let list = RenderNode::new("l", RenderNodeKind::CollectionList);
+        let list = list.with_list("posts", ListConfig::default());
+        list.with_bind("by").with_child(child)
+    };
+    for (tree, all) in [
+        (text("by"), false),
+        (text("by.$title"), false),
+        (text("by.$url"), false),
+        (text("by.role"), true),
+        (text("by.$published_at"), true),
+        (several(text("by")), false),
+        (several(text("by.$slug")), false),
+        (several(text("$index")), false),
+        (several(theirs("$title")), false),
+        (several(text("by.role")), true),
+        (several(theirs("$published_at")), true),
+        (several(theirs("role")), true),
+    ] {
+        let reads = resolver.resolve(&tree, at).unwrap().reads;
+        assert_eq!(reads.items.contains(&"ann".to_owned()), all, "{tree:?}");
+        assert_eq!(reads.names.contains(&"ann".to_owned()), !all, "{tree:?}");
+    }
 }
