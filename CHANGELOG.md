@@ -45,6 +45,8 @@ not part of this file.
 - A change of a product, an event or a project is online 2 to 6 times as fast when
   the site has hundreds or thousands of them and lists them by name, price, date of
   the event or in an order of your own. Only the pages that change are made again.
+- In an archive of thousands of posts, an older post that goes offline or online, or
+  gets another tag that many posts have, is online 2 to 8 times as fast.
 
 ### Fixed
 

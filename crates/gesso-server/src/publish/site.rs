@@ -994,6 +994,7 @@ impl Site {
             zone: &self.render.zone,
             tongue: &|folder| self.voices.tongue(folder),
         };
+        stock.prepare(&desk, lists).await?;
         let mut out = Vec::with_capacity(lists.len());
         for question in lists {
             let current = question.current.as_ref().and_then(|id| self.find(id));
