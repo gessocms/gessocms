@@ -39,7 +39,7 @@ pub(super) struct Lab {
     pub hidden: Collection,
     /// Ids of the document, the film and its captions.
     pub files: [String; 3],
-    tags: Collection,
+    pub tags: Collection,
     /// Pages that go offline and come back.
     pages: Vec<String>,
     /// The site has more than one language.
@@ -348,6 +348,13 @@ impl Lab {
         all.fetch_all(&self.blog.env.pool).await.unwrap()
     }
 
+    /// Another one points at it.
+    async fn is_named(&self, id: &str) -> bool {
+        let named = "SELECT EXISTS (SELECT 1 FROM items WHERE instr(data_json, ?) > 0)";
+        let named = sqlx::query_scalar(named).bind(id);
+        named.fetch_one(&self.blog.env.pool).await.unwrap()
+    }
+
     /// Put an item in the trash, take it out, or remove it for good.
     pub(super) async fn trash(&self, id: &str) {
         let mut conn = self.blog.env.pool.acquire().await.unwrap();
@@ -578,9 +585,7 @@ impl Lab {
                     return "nothing".into();
                 };
                 // Nobody can save a post that points at one that is gone for good.
-                let named = "SELECT EXISTS (SELECT 1 FROM items WHERE instr(data_json, ?) > 0)";
-                let named = sqlx::query_scalar::<_, bool>(named).bind(one);
-                let named = named.fetch_one(&pool).await.unwrap();
+                let named = self.is_named(one).await;
                 if self.dice.roll(4) == 0 && !named {
                     self.purge(one).await;
                     return format!("{one} is gone for good");
@@ -667,7 +672,10 @@ impl Lab {
                             let _ = published::unpublish_in(&mut conn, &Target::item(&one)).await;
                         }
                         1 => drop(published::publish_item(&pool, &one).await),
-                        2 if all.len() > 20 => self.trash(&one).await,
+                        // Nobody could save those that point at it.
+                        2 if all.len() > 20 && !self.is_named(&one).await => {
+                            self.trash(&one).await;
+                        }
                         _ => {
                             let day = 1_700_000_000_000 + 86_400_000 * self.dice.roll(70) as i64;
                             let dated = sqlx::query(dated).bind(day).bind(&one);

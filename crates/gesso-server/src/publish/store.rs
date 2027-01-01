@@ -721,18 +721,20 @@ impl Store {
         self.rows(sql, text(&ids)?).await
     }
 
-    /// Ids of the items with a list of this family that had one of `items` in it.
+    /// Ids of the items with a list of this family that had one of `items` in it. No
+    /// more than `most`.
     pub(super) async fn currents_showing(
         &mut self,
         family: i64,
         items: &BTreeSet<String>,
+        most: usize,
     ) -> Result<Vec<String>, PublishError> {
         let sql = "SELECT DISTINCT q.current FROM json_each(?1 ->> 1) v
              CROSS JOIN shows s ON s.item = v.value
              CROSS JOIN asks a ON a.path = s.path
              CROSS JOIN questions q ON q.id = a.question
-             WHERE q.family = ?1 ->> 0 AND q.current IS NOT NULL LIMIT 100";
-        self.words(sql, text(&(family, text(items)?))?).await
+             WHERE q.family = ?1 ->> 0 AND q.current IS NOT NULL LIMIT ?1 ->> 2";
+        self.words(sql, text(&(family, text(items)?, most))?).await
     }
 
     /// Titles of the pages at these paths. Not of items.

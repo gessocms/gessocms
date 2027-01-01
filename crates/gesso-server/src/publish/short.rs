@@ -57,6 +57,10 @@ const MOST_ASKED: usize = 64;
 const MOST_AROUND: usize = 16;
 /// Those before and after an item by their dates, which an index has.
 const MOST_NEAR: usize = 2000;
+/// Lists by date of what points at an item, in all languages together: a few for each
+/// post, by its author and its tags. An index has them, and only the pages around a
+/// change are asked for. With more of them the whole site is looked at as quickly.
+const MOST_LED: usize = 320;
 const MOST_FEEDS: usize = 8;
 /// In all languages together.
 const MOST_SPOKEN_FEEDS: usize = 32;
@@ -85,6 +89,8 @@ pub(super) struct Short {
     ties: BTreeMap<String, Option<String>>,
     /// The same of the changed items in other languages.
     mates: Mates,
+    /// How many items a page of a list has, of the list with the fewest.
+    fewest: u32,
 }
 
 /// By the id of an item: the folder of its language, and ids of the same in the
@@ -202,6 +208,7 @@ impl Short {
             moved: None,
             ties: BTreeMap::new(),
             mates: Mates::new(),
+            fewest: 1,
         };
         // The file follows from the site, so a damaged one is not an error.
         match short.read(root, pool).await {
@@ -512,9 +519,10 @@ impl Short {
             site = more(site, missing).await?;
         }
         // Of the first page is known how many there are, and the last ones can go: no
-        // more than as many as items went.
+        // more than the items had that went.
         let went = self.changed.keys().filter(|id| site.find(id).is_none());
-        let went = u32::try_from(went.count()).unwrap_or(u32::MAX).max(1);
+        let went = u32::try_from(went.count()).unwrap_or(u32::MAX);
+        let went = went.div_ceil(self.fewest).max(1);
         let mut wanted: BTreeSet<String> = BTreeSet::new();
         let firsts: Vec<&String> = looks.keys().collect();
         let firsts = self.store.entries(&firsts).await?;
@@ -840,7 +848,12 @@ impl Short {
         let mut led: Vec<Led> = Vec::new();
         // First pages of lists that have the same items as before.
         let mut same_lists: HashSet<i64> = HashSet::new();
-        for (family, folder, read) in self.store.families().await? {
+        let families = self.store.families().await?;
+        let fewest = families
+            .iter()
+            .filter_map(|(_, _, read)| read.list.per_page);
+        self.fewest = fewest.min().unwrap_or(1).max(1);
+        for (family, folder, read) in families {
             let Some(shape) = (site.schema.iter()).find(|s| s.collection.slug == read.collection)
             else {
                 continue;
@@ -915,7 +928,10 @@ impl Short {
                             }
                         }
                         let same = self.with_mates([id]);
-                        let mut all = self.store.currents_showing(family, &same).await?;
+                        let mut all = self
+                            .store
+                            .currents_showing(family, &same, MOST_LED + 1)
+                            .await?;
                         let is_listed =
                             |own: &Subject<'_>| own.shape.collection.slug == read.collection;
                         for id in &same {
@@ -959,7 +975,7 @@ impl Short {
                             // Of these only the pages where a changed item is or was.
                             let asked = known.drain(..).filter_map(|known| known.current);
                             let asked: BTreeSet<String> = asked.collect();
-                            if asked.len() > MOST_AROUND {
+                            if led.len() + asked.len() > MOST_LED {
                                 return Ok(None);
                             }
                             led.extend(asked.into_iter().map(|to| Led {
@@ -982,7 +998,7 @@ impl Short {
                     } else if !dates {
                         let to: BTreeSet<String> = to.into_keys().collect();
                         self.store.questions(family, Some(&to)).await?
-                    } else if to.len() > MOST_ASKED {
+                    } else if led.len() + to.len() > MOST_LED {
                         return Ok(None);
                     } else {
                         led.extend(to.into_iter().map(|(to, places)| Led {
@@ -1943,7 +1959,7 @@ async fn stays_in(
         _ => BTreeSet::new(),
     };
     let own = BTreeSet::from([id.clone()]);
-    let lists = store.currents_showing(family, &own).await?;
+    let lists = store.currents_showing(family, &own, MOST_LED + 1).await?;
     let before: BTreeSet<&str> = lists.iter().map(|id| main(id)).collect();
     Ok((before == to).then_some(lists))
 }
