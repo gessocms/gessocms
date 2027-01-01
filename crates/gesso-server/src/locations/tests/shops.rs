@@ -254,4 +254,59 @@ async fn one_changed_street_makes_only_the_pages_that_show_it() {
         assert!(chain.live(path).contains("Harbour Lane 12"), "{path}");
     }
     chain.app.same_as_a_full_build().await;
+
+    // Of the lists only that of the service that it does not have any more.
+    let cells = json!({ "locations": [shop], "offered": false,
+        "entries": [chain.item("service-1").await] });
+    let path = at("/services");
+    let made = chain.made(chain.head.put(&path, cells)).await;
+    assert!(made <= 6, "{made} pages for one service");
+    assert!(!chain.live("services/service-1").contains("Shop 7"));
+    assert!(chain.live("services/service-2").contains("Shop 7"));
+    chain.app.same_as_a_full_build().await;
+}
+
+/// The list of a service names the shops as they are called in its language.
+#[tokio::test]
+async fn each_language_has_a_list_of_shops_of_its_own() {
+    let mut chain = Chain::new(3, 1).await;
+    let made = format!("/collections/{}/templates", chain.services);
+    let made = chain.head.post(&made, json!({})).await.expect(201).json();
+    chain.layout = made["id"].as_str().unwrap().to_owned();
+    let finder = json!({ "id": new_id(), "kind": "addon",
+        "props": { "block": "gesso-locations/finder" }, "children": [] });
+    chain.draw(&json!([finder])).await;
+    chain.publish_layout().await;
+    let more = json!({ "languages": ["pt-BR"] });
+    let site = format!("/sites/{SITE}");
+    chain.head.patch(&site, more).await.expect(200);
+    chain.settled().await;
+    let shop = chain.item("shop-1").await;
+    let mut own = String::new();
+    for (id, name) in [
+        (chain.item("service-0").await, "Um"),
+        (shop.clone(), "Loja 1"),
+    ] {
+        let said = json!({ "texts": { "name": { "text": name } } });
+        let path = format!("/items/{id}/languages/pt-BR");
+        let said = chain.head.post(&path, said).await.expect(201).json();
+        own = said["own"]["id"].as_str().unwrap().to_owned();
+        let path = format!("/items/{own}");
+        chain.head.publish(&path).await.expect(200);
+    }
+    chain.settled().await;
+    let (here, there) = ("services/service-0", "pt-br/services/um");
+    assert!(chain.live(there).contains("Loja 1"));
+    for (id, name, page) in [(&own, "Loja nova", there), (&shop, "New shop", here)] {
+        let set = json!({ "name": name });
+        chain.write(&chain.head, id, set).await.expect(200);
+        let path = format!("/items/{id}");
+        chain.head.publish(&path).await.expect(200);
+        chain.settled().await;
+        for other in [here, there] {
+            let has = chain.live(other).contains(name);
+            assert_eq!(has, other == page, "{name} in {other}");
+        }
+    }
+    chain.app.same_as_a_full_build().await;
 }
