@@ -285,7 +285,7 @@ async fn a_change_in_a_long_list_by_name_is_a_small_publish() {
 #[tokio::test]
 async fn a_short_list_says_nothing_about_a_long_one() {
     let mut blog = blog(30).await;
-    let some = json!([{ "field": "$title", "op": "ne", "value": "Nobody" }]);
+    let some = json!([{ "field": "$title", "op": "ne", "value": "Post 7" }]);
     let long = json!({ "per_page": 4, "filter": some });
     let mut lists = vec![list("all", "articles", long)];
     for limit in 1..=4 {
@@ -301,6 +301,42 @@ async fn a_short_list_says_nothing_about_a_long_one() {
         small(&mut blog, &format!("{n} goes offline")).await;
         published::publish_item(&blog.env.pool, &id).await.unwrap();
         small(&mut blog, &format!("{n} is back")).await;
+    }
+}
+
+/// An old post has most of the list before it, and each of those moves up when it
+/// goes. That is known by the dates alone.
+#[tokio::test]
+async fn an_old_post_comes_and_goes_in_a_small_publish() {
+    let mut blog = blog(80).await;
+    let ann = blog.id(&blog.people, "ann").await;
+    for n in 0..80 {
+        let id = blog.id(&blog.posts, &format!("post-{n}")).await;
+        blog.edit(&id, put("author", json!(ann)), true).await;
+    }
+    let template = "SELECT id FROM pages WHERE collection_id = ? AND page_kind = 'item_template'";
+    let template = sqlx::query_scalar(template).bind(&blog.people.id);
+    let template: String = template.fetch_one(&blog.env.pool).await.unwrap();
+    let one = |filter: Value| json!({ "per_page": 1, "filter": filter });
+    let mine = json!([{ "field": "author", "op": "contains", "value": "$current" }]);
+    let all = page_of(&[list("all", "articles", one(json!([])))]);
+    let person = page_of(&[heading("people"), list("mine", "articles", one(mine))]);
+    let plain = page_of(&[json!({ "id": "t", "kind": "text", "text": "Words" })]);
+    for (all, person) in [(&all, &plain), (&plain, &person)] {
+        blog.design(&blog.index, all.clone()).await;
+        blog.design(&template, person.clone()).await;
+        blog.env.check("the lists").await;
+        small(&mut blog, "nothing").await;
+        for (n, moved) in [(5, 74), (77, 2)] {
+            let id = blog.id(&blog.posts, &format!("post-{n}")).await;
+            unpublish(&blog, &id).await;
+            let report = small(&mut blog, &format!("{n} goes offline")).await;
+            let made = report.rendered;
+            // The archive has others of the author on each of its 20 pages.
+            assert!((moved..=moved + 25).contains(&made), "{n} offline: {made}");
+            published::publish_item(&blog.env.pool, &id).await.unwrap();
+            small(&mut blog, &format!("{n} is back")).await;
+        }
     }
 }
 

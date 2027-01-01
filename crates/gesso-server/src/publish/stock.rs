@@ -32,6 +32,9 @@ const FIRST: usize = if cfg!(test) { 3 } else { 64 };
 /// Most items that are looked at together then.
 const MOST: usize = if cfg!(test) { 8 } else { 4096 };
 
+/// With more pages of one list than this all its items are put in order at once.
+const FEW: usize = if cfg!(test) { 2 } else { 16 };
+
 /// Where files of the library are looked up.
 #[derive(Clone)]
 pub(crate) struct Library {
@@ -71,10 +74,18 @@ pub(crate) struct Stock {
     /// The same on a site with several languages, where the items themselves are
     /// needed to count them. The newest is the first.
     pub naming: Mutex<HashMap<Counted, Arc<[Date]>>>,
-    /// Ids of all items that a list has over all its pages, by [`order_key`]. Each
-    /// of these looks at every item of the collection, and a list can have
-    /// hundreds of pages.
-    pub orders: Mutex<HashMap<String, Arc<[String]>>>,
+    /// What a list has over all its pages, by [`order_key`]. To find out is to look at
+    /// every item of the collection, and a list can have hundreds of pages.
+    pub orders: Mutex<HashMap<String, Order>>,
+}
+
+/// The items of a list, in order.
+#[derive(Clone)]
+pub(crate) struct Order {
+    /// Ids of the first ones, or of all.
+    ids: Arc<[String]>,
+    /// How many there are.
+    total: usize,
 }
 
 /// Id of the collection, the field and the item it has, and the folder of the
@@ -117,6 +128,23 @@ pub(crate) fn compares_names(schema: &[Shape], question: &Question) -> bool {
         Some(Source::Field(key)) => shape.field(key).is_some_and(|f| f.field_type.refers()),
         Some(Source::System(_)) | None => false,
     })
+}
+
+/// The order of a list: its own, or that of its collection.
+fn sort_of<'a>(shape: &'a Shape, list: &'a ListConfig) -> &'a [SortKey] {
+    match list.sort.is_empty() {
+        true => &shape.collection.settings.sort,
+        false => &list.sort,
+    }
+}
+
+/// Whether it is the one of the dates, and then whether the oldest comes first.
+fn by_date(sort: &[SortKey]) -> Option<bool> {
+    match sort {
+        [] => Some(false),
+        [key] if key.field == "$published_at" => Some(key.dir == Dir::Asc),
+        _ => None,
+    }
 }
 
 /// What decides which items a list has and in which order, before it is cut into
@@ -185,6 +213,66 @@ impl Stock {
         Ok(dates)
     }
 
+    /// Before many pages of a list are asked for that is in the order of the dates. An
+    /// index has each page, but goes past all that are before it.
+    pub(crate) async fn prepare(&self, desk: &Desk<'_>, lists: &[Question]) -> Result<(), DbError> {
+        if self.version != Version::Live || !self.own.is_empty() || lists.len() <= FEW {
+            return Ok(());
+        }
+        let mut all: HashMap<String, (&Shape, bool, Vec<&Question>)> = HashMap::new();
+        for question in lists {
+            let list = &question.read.list;
+            let of = |s: &&Shape| s.collection.slug == question.read.collection;
+            let Some(shape) = desk.schema.iter().find(of) else {
+                continue;
+            };
+            let sort = sort_of(shape, list);
+            if let Some(oldest) = by_date(sort).filter(|_| !list.near && list.per_page.is_some()) {
+                let key = order_key(question, sort);
+                let own = all.entry(key).or_insert((shape, oldest, Vec::new()));
+                own.2.push(question);
+            }
+        }
+        for (key, (shape, oldest, pages)) in all {
+            let question = pages[0];
+            let linked = linked(shape, &question.read.list, question.current.as_deref());
+            let tongue = question.folder.as_deref();
+            let tongue = tongue.and_then(|folder| (desk.tongue)(folder));
+            let is_known = match linked {
+                // [`Self::naming`] has those.
+                Some(_) => tongue.is_some(),
+                None => !question.read.list.filter.is_empty(),
+            };
+            if pages.len() <= FEW || is_known {
+                continue;
+            }
+            let id = &shape.collection.id;
+            let speaks = tongue.as_ref().map(|tongue| Speaks {
+                lang: &tongue.lang,
+                folder: &tongue.folder,
+                falls_back: shape.collection.route.is_none(),
+            });
+            let total = self.live(desk.library, id, linked, speaks).await?;
+            let sort = sort_of(shape, &question.read.list);
+            let ends = pages.iter().map(|page| page.read.window(total, sort).0.end);
+            let stretch = Stretch {
+                oldest,
+                after: None,
+                skip: 0,
+                most: ends.max().unwrap_or_default(),
+            };
+            let mut conn = desk.library.conn().await?;
+            let dates = match linked {
+                Some(_) => glance::dates_linked(&mut conn, id, linked, stretch).await?,
+                None => glance::dates(&mut conn, id, self.version, speaks, stretch).await?,
+            };
+            let ids = dates.into_iter().map(|date| date.id).collect();
+            let mut orders = self.orders.lock().unwrap_or_else(PoisonError::into_inner);
+            orders.insert(key, Order { ids, total });
+        }
+        Ok(())
+    }
+
     /// Which items the page of a list shows. `current` is the item around it,
     /// with the slug of its collection.
     pub(crate) async fn answer(
@@ -213,16 +301,9 @@ impl Stock {
             return Ok(Some(Answer::default()));
         };
         let id = shape.collection.id.as_str();
-        let sort = match read.list.sort.is_empty() {
-            true => &shape.collection.settings.sort,
-            false => &read.list.sort,
-        };
+        let sort = sort_of(shape, &read.list);
         // An index has the items by date.
-        let oldest = match sort.as_slice() {
-            [] => Some(false),
-            [key] if key.field == "$published_at" => Some(key.dir == Dir::Asc),
-            _ => None,
-        };
+        let oldest = by_date(sort);
         let tongue = question.folder.as_deref();
         let tongue = tongue.and_then(|folder| (desk.tongue)(folder));
         let falls_back = shape.collection.route.is_none();
@@ -251,6 +332,18 @@ impl Stock {
                 own_ids: &own_ids,
             };
             return self.near(desk, question, current, next).await.map(Some);
+        }
+        // Of what visitors see nothing is different until the end.
+        let key = (self.version == Version::Live && self.own.is_empty())
+            .then(|| order_key(question, sort));
+        let orders = || self.orders.lock().unwrap_or_else(PoisonError::into_inner);
+        let known = (key.as_ref()).and_then(|key| orders().get(key).cloned());
+        if let Some(known) = known {
+            let (range, total) = read.window(known.total, sort);
+            if let Some(ids) = known.ids.get(range) {
+                let ids = ids.to_vec();
+                return Ok(Some(Answer { ids, total }));
+            }
         }
         if let Some(oldest) = oldest.filter(|_| read.list.filter.is_empty()) {
             let count = match read.enough() {
@@ -344,19 +437,6 @@ impl Stock {
             }));
         }
 
-        // Of what visitors see nothing is different until the end.
-        let key = (self.version == Version::Live && self.own.is_empty())
-            .then(|| order_key(question, sort));
-        let orders = || self.orders.lock().unwrap_or_else(PoisonError::into_inner);
-        let known = (key.as_ref()).and_then(|key| orders().get(key).cloned());
-        if let Some(ids) = known {
-            let (range, total) = read.window(ids.len(), sort);
-            return Ok(Some(Answer {
-                ids: ids[range].to_vec(),
-                total,
-            }));
-        }
-
         let mut sieve = Sieve::new(self, desk, shape, sort, &read.list, current);
         sieve.tongue.clone_from(&tongue);
         let enough = read.enough().unwrap_or(usize::MAX);
@@ -415,7 +495,11 @@ impl Stock {
             });
             ids.extend(sieve.pass(some).await?);
             if let Some(key) = key.as_ref().filter(|_| is_last) {
-                orders().insert(key.clone(), ids.as_slice().into());
+                let order = Order {
+                    ids: ids.as_slice().into(),
+                    total: ids.len(),
+                };
+                orders().insert(key.clone(), order);
             }
             if is_last || ids.len() >= enough {
                 break;

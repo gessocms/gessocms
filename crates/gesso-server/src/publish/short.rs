@@ -50,6 +50,10 @@ use std::sync::{Arc, PoisonError};
 pub(super) const MOST_CHANGES: usize = 200;
 /// Pages that are looked at. Each changed item can be on those of several around it.
 const MOST_PAGES: usize = if cfg!(test) { 160 } else { 1600 };
+/// Pages of one list that have something else now. All of them are made before the
+/// answer, but when the whole site is looked at the first ones are online before the
+/// others.
+const MOST_MOVED: usize = if cfg!(test) { 160 } else { 800 };
 /// Lists of one kind that are asked again. One that has to put its items in order for
 /// that counts once, with all its pages.
 const MOST_ASKED: usize = 64;
@@ -989,7 +993,7 @@ impl Short {
                                 to,
                             }));
                         }
-                        if too_many(shape, &read, &known, MOST_AROUND) {
+                        if too_many(&known, MOST_AROUND) {
                             return Ok(None);
                         }
                         let stays = stays.iter().filter(|id| !to.contains(*id));
@@ -1016,7 +1020,7 @@ impl Short {
                 }
                 _ => self.store.all_questions(family, MOST_COMPARED + 1).await?,
             };
-            if too_many(shape, &read, &known, MOST_ASKED) {
+            if too_many(&known, MOST_ASKED) {
                 return Ok(None);
             }
             let known = known.into_iter();
@@ -1024,7 +1028,8 @@ impl Short {
         }
         let mut others;
         (site, others) = self.different(site, all).await?;
-        if others.iter().any(|id| same_lists.contains(id)) {
+        let is_other = |id| same_lists.contains(id);
+        if others.len() > MOST_MOVED || others.iter().any(is_other) {
             return Ok(None);
         }
 
@@ -1067,6 +1072,9 @@ impl Short {
             let known = self.store.questions_by_id(&ids).await?;
             let known = known.into_iter();
             rest.extend(known.map(|known| (own.folder.clone(), own.read.clone(), known)));
+            if rest.len() > MOST_PAGES {
+                return Ok(None);
+            }
         }
         others.extend(found);
         let found;
@@ -1915,26 +1923,10 @@ enum Found {
 
 /// Whether too much is to be looked at for these pages of one list. `around`: of how
 /// many items at most, when it is another list around each.
-fn too_many(shape: &Shape, read: &ListRead, known: &[Known], around: usize) -> bool {
+fn too_many(known: &[Known], around: usize) -> bool {
     let currents = known.iter().filter_map(|known| known.current.as_deref());
     let currents: HashSet<&str> = currents.collect();
-    currents.len() > around || known.len() > most_pages(shape, read)
-}
-
-/// How many pages of such a list are asked again. Its items are put in order once for
-/// all of them, but by date each page is looked up in an index, which is quicker for
-/// a few and slower for many.
-fn most_pages(shape: &Shape, read: &ListRead) -> usize {
-    let sort = match read.list.sort.is_empty() {
-        true => &shape.collection.settings.sort,
-        false => &read.list.sort,
-    };
-    let by_date = sort.len() < 2 && sort.iter().all(|key| key.field == "$published_at");
-    let looked_up = read.list.filter.is_empty() || linked(shape, &read.list, Some("")).is_some();
-    match by_date && looked_up {
-        true => MOST_ASKED,
-        false => MOST_COMPARED,
-    }
+    currents.len() > around || known.len() > MOST_COMPARED
 }
 
 /// Which items a list of this collection shows in this language.
@@ -2084,7 +2076,7 @@ async fn numbers(
     let id = &shape.collection.id;
     let per_page = read.list.per_page.unwrap_or(1).max(1) as usize;
     let offset = read.list.offset.unwrap_or(0) as usize;
-    let most = offset + per_page * MOST_ASKED;
+    let most = offset + per_page * MOST_MOVED;
     let linked = linked(shape, &read.list, to);
     let tongue = speaks.and_then(|speaks| site.voices.tongue(speaks.folder));
     let naming = match (linked, &tongue) {
@@ -2096,21 +2088,28 @@ async fn numbers(
         None => site.live(id, linked, speaks).await?,
     };
     let mut conn = site.library.conn().await?;
-    let stretch = Stretch {
-        oldest: false,
-        after: None,
-        skip: 0,
-        most,
-    };
-    let dates = match (&naming, linked) {
-        (Some(dates), _) => dates.iter().take(most).cloned().collect(),
-        (None, Some(_)) => glance::dates_linked(&mut conn, id, linked, stretch).await?,
-        (None, None) => glance::dates(&mut conn, id, Version::Live, speaks, stretch).await?,
-    };
-    let newer = places
-        .iter()
-        .map(|place| dates.partition_point(|date| date >= place));
-    let newer = newer.max().unwrap_or_default();
+    // Most changes are near the newest.
+    let mut newer = 0;
+    for some in [offset + per_page * MOST_ASKED, most] {
+        let stretch = Stretch {
+            oldest: false,
+            after: None,
+            skip: 0,
+            most: some,
+        };
+        let dates = match (&naming, linked) {
+            (Some(dates), _) => dates.iter().take(some).cloned().collect(),
+            (None, Some(_)) => glance::dates_linked(&mut conn, id, linked, stretch).await?,
+            (None, None) => glance::dates(&mut conn, id, Version::Live, speaks, stretch).await?,
+        };
+        let before = places
+            .iter()
+            .map(|place| dates.partition_point(|date| date >= place));
+        newer = before.max().unwrap_or_default();
+        if newer < some {
+            break;
+        }
+    }
     if newer == most {
         return Ok(None);
     }
@@ -2128,7 +2127,7 @@ async fn numbers(
         }
         out.insert(page);
     }
-    Ok((out.len() <= MOST_ASKED).then_some(out))
+    Ok((out.len() <= MOST_MOVED).then_some(out))
 }
 
 /// Whether an old address has to do with a page that comes to `path`: it leads to
