@@ -93,6 +93,16 @@ fn folder(slug: &str) -> &str {
 }
 
 impl Blog {
+    /// Items get a place by hand: behind `after`, or before all others.
+    pub(super) async fn place(&self, of: &Collection, ids: &[String], after: Option<&String>) {
+        let pool = &self.env.pool;
+        let mut tx = gesso_db::begin_immediate(pool).await.unwrap();
+        let after = after.map(String::as_str);
+        let placed = gesso_db::items::order_in(&mut tx, &of.id, ids, after);
+        placed.await.unwrap();
+        tx.commit().await.unwrap();
+    }
+
     /// `new` is `of` in the second language.
     async fn same(&self, of: &Target, new: &Target) {
         let mut conn = self.env.pool.acquire().await.unwrap();
@@ -142,14 +152,14 @@ impl Lab {
     /// `search`: a page has a search box. `speaks`: some of the site is in a second
     /// language as well, and nothing in a third.
     pub(super) async fn with(posts: usize, search: bool, speaks: bool) -> Self {
-        Self::ordered(posts, search, speaks, false).await
+        Self::ordered(posts, search, speaks, None).await
     }
 
-    /// `by_name`: the long lists are in the order of the titles, as in a catalog.
-    async fn ordered(posts: usize, search: bool, speaks: bool, by_name: bool) -> Self {
-        let long = |dir: &str| match by_name {
-            true => json!({ "per_page": 3, "sort": [{ "field": "$title", "dir": dir }] }),
-            false => json!({ "per_page": 12 }),
+    /// `by`: what the long lists are in the order of, like the titles in a catalog.
+    async fn ordered(posts: usize, search: bool, speaks: bool, by: Option<&str>) -> Self {
+        let long = |dir: &str| match by {
+            Some(by) => json!({ "per_page": 3, "sort": [{ "field": by, "dir": dir }] }),
+            None => json!({ "per_page": 12 }),
         };
         let mut blog = Blog::new(0).await;
         let env = &blog.env;
@@ -209,7 +219,7 @@ impl Lab {
         for (own, field) in [(&blog.people, "author"), (&tags, "tags")] {
             let title = json!({ "collection": own.slug, "field": "$title" });
             let mut mine = of(field, long("desc"));
-            if by_name && field == "tags" {
+            if by.is_some() && field == "tags" {
                 let some = json!({ "field": "$title", "op": "contains", "value": "1" });
                 mine["filter"].as_array_mut().unwrap().push(some);
             }
@@ -473,7 +483,7 @@ impl Lab {
         }
         let day = 1_700_000_000_000 + 86_400_000 * self.dice.roll(POSTS + 9) as i64;
         let dated = "UPDATE items SET first_published_at = ? WHERE id = ?";
-        match self.dice.roll(41) {
+        match self.dice.roll(44) {
             0 | 1 => {
                 let id = self.blog.post(n).await;
                 let dated = sqlx::query(dated).bind(day).bind(&id);
@@ -700,6 +710,17 @@ impl Lab {
                 let what = ["go offline", "are online", "go away", "have other dates"][what];
                 format!("{many} posts {what}")
             }
+            // Somebody drags some to another place in the list.
+            41..=43 => {
+                let mut all = self.ids(&posts).await;
+                let many = 1 + self.dice.roll(3);
+                let moved: Vec<String> = (0..many.min(all.len() - 1))
+                    .map(|_| all.swap_remove(self.dice.roll(all.len())))
+                    .collect();
+                let after = all.get(self.dice.roll(all.len() + 1));
+                self.blog.place(&posts, &moved, after).await;
+                format!("{moved:?} are behind {after:?}")
+            }
             _ => match self.ids(&hidden).await.last() {
                 Some(id) => {
                     self.set(id, "cover", Value::Null).await;
@@ -792,12 +813,23 @@ async fn any_changes_in_several_languages_with_a_search_box_are_a_full_build() {
 /// An item can come to any page of a long list, and move between them.
 #[tokio::test]
 async fn any_changes_with_lists_by_name_are_a_full_build() {
-    any_changes(Lab::ordered(POSTS, false, false, true).await).await;
+    any_changes(Lab::ordered(POSTS, false, false, Some("$title")).await).await;
 }
 
 #[tokio::test]
 async fn any_changes_with_lists_by_name_in_several_languages_are_a_full_build() {
-    any_changes(Lab::ordered(POSTS, false, true, true).await).await;
+    any_changes(Lab::ordered(POSTS, false, true, Some("$title")).await).await;
+}
+
+/// Somebody moves items in a list that is in an order by hand.
+#[tokio::test]
+async fn any_changes_with_lists_by_hand_are_a_full_build() {
+    any_changes(Lab::ordered(POSTS, false, false, Some("$position")).await).await;
+}
+
+#[tokio::test]
+async fn any_changes_with_lists_by_hand_in_several_languages_are_a_full_build() {
+    any_changes(Lab::ordered(POSTS, false, true, Some("$position")).await).await;
 }
 
 /// A page that is put together on its own reads only the translations it asks
