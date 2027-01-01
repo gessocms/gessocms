@@ -129,6 +129,8 @@ async fn publishing_says_where_the_page_is_live() {
     assert_eq!(res["url"], "https://www.acme.test/about/");
     assert_eq!(live.get("/about/").await.status, StatusCode::OK);
 
+    // The compressed copies follow after the answer.
+    live.state.rebuild.idle().await;
     let status = live.get("/api/editor/publish/status").await.json();
     assert_eq!(status["state"], "ok");
     assert_eq!(status["pages"], 2);

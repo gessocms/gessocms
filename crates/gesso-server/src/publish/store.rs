@@ -11,6 +11,7 @@ use super::build::{Cache, PageEntry, Whole};
 use super::lookup::Kept;
 use super::media::{Copied, Copies};
 use super::out_dir::{self, Stamp};
+use super::site::Uses;
 use super::PublishError;
 use gesso_core::content::address::Source as Address;
 use gesso_db::DbError;
@@ -907,11 +908,62 @@ impl Store {
         self.words(sql, text(&(text(files)?, most))?).await
     }
 
-    /// Those of these files that a page has on it.
-    pub(super) async fn placed(&mut self, files: &[String]) -> Result<Vec<String>, PublishError> {
+    /// Those of these files that no item but these asks for.
+    pub(super) async fn brought_by_none_but(
+        &mut self,
+        items: &[impl Serialize],
+        files: &[impl Serialize],
+    ) -> Result<Vec<String>, PublishError> {
+        let sql = "SELECT value FROM json_each(?1 ->> 0) v
+             WHERE NOT EXISTS (SELECT 1 FROM brings o WHERE o.media = v.value
+                               AND o.item NOT IN (SELECT value FROM json_each(?1 ->> 1)))";
+        self.words(sql, text(&(text(&files)?, text(&items)?))?)
+            .await
+    }
+
+    /// Those of these files that a page has on it. The pages with these ids do not
+    /// count.
+    pub(super) async fn placed(
+        &mut self,
+        files: &[String],
+        but: &[impl Serialize],
+    ) -> Result<Vec<String>, PublishError> {
         let sql = "SELECT DISTINCT media FROM uses
-             WHERE media IN (SELECT value FROM json_each(?1))";
-        self.words(sql, text(&files)?).await
+             WHERE media IN (SELECT value FROM json_each(?1 ->> 0))
+               AND path NOT IN (SELECT path FROM pages
+                                WHERE owner IN (SELECT value FROM json_each(?1 ->> 1)))";
+        self.words(sql, text(&(text(&files)?, text(&but)?))?).await
+    }
+
+    /// What all pages use that are not of items, but for the files, without the pages
+    /// with these ids.
+    pub(super) async fn uses_but(
+        &mut self,
+        but: &[impl Serialize],
+    ) -> Result<Vec<Uses>, PublishError> {
+        let sql = "SELECT DISTINCT json_remove(entry -> '$.uses', '$.images', '$.aliases')
+             FROM pages WHERE title IS NOT NULL AND nr = 1
+               AND owner NOT IN (SELECT value FROM json_each(?1))";
+        let all = self.words(sql, text(&but)?).await?;
+        all.iter().map(|uses| value(uses)).collect()
+    }
+
+    /// Paths of the pages below these ones, but for their own further pages. No more
+    /// than `most` for each.
+    pub(super) async fn below(
+        &mut self,
+        paths: &BTreeSet<&String>,
+        most: usize,
+    ) -> Result<Vec<String>, PublishError> {
+        let mut all = Vec::new();
+        for path in paths {
+            // `0` is the letter after `/`.
+            let sql = "SELECT path FROM pages
+                 WHERE path > ?1 ->> 0 || '/' AND path < ?1 ->> 0 || '0' AND first <> ?1 ->> 0
+                 LIMIT ?1 ->> 1";
+            all.extend(self.words(sql, text(&(path, most))?).await?);
+        }
+        Ok(all)
     }
 
     /// Paths of the pages with one of these files on them, but for what their
@@ -1032,7 +1084,7 @@ fn named(link: &str) -> Option<String> {
 }
 
 /// Which file of the library an address on a page is.
-fn hash_in(src: &str) -> Option<&str> {
+pub(super) fn hash_in(src: &str) -> Option<&str> {
     src.strip_prefix("/media/")?.get(..64)
 }
 
