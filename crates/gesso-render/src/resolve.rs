@@ -87,6 +87,15 @@ impl Tongue {
         self.twins.get(id).map(String::as_str)
     }
 
+    /// The ids that are the same item as this one for a list in this language.
+    #[must_use]
+    pub fn same<'i>(&'i self, id: &'i str) -> Vec<&'i str> {
+        let own = self.twin(id).unwrap_or(id);
+        let others = self.twins.iter().filter(|(_, twin)| *twin == own);
+        let others = others.map(|(other, _)| other.as_str());
+        others.chain([own]).collect()
+    }
+
     /// Whether an item with this slug is in this language.
     #[must_use]
     pub fn has(&self, slug: &str) -> bool {

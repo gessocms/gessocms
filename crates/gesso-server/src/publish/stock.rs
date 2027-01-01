@@ -68,6 +68,9 @@ pub(crate) struct Stock {
     /// How many items visitors see, by the id of the collection and what they
     /// point at. Lists over pages ask for it again and again.
     pub counted: Mutex<HashMap<Counted, usize>>,
+    /// The same on a site with several languages, where the items themselves are
+    /// needed to count them. The newest is the first.
+    pub naming: Mutex<HashMap<Counted, Arc<[Date]>>>,
 }
 
 /// Id of the collection, the field and the item it has, and the folder of the
@@ -137,6 +140,37 @@ impl Stock {
         };
         counted().insert(of, count);
         Ok(count)
+    }
+
+    /// The items that visitors see and that a list in this language shows, of those
+    /// that point at one. The newest is the first.
+    pub(crate) async fn naming(
+        &self,
+        library: &Library,
+        shape: &Shape,
+        linked: Linked<'_>,
+        tongue: &Tongue,
+    ) -> Result<Arc<[Date]>, DbError> {
+        let id = &shape.collection.id;
+        let same = tongue.same(linked.to);
+        let own = tongue.twin(linked.to).unwrap_or(linked.to);
+        let to = (linked.key.to_owned(), own.to_owned());
+        let of = (id.clone(), Some(to), Some(tongue.folder.clone()));
+        let found = || self.naming.lock().unwrap_or_else(PoisonError::into_inner);
+        let known = found().get(&of).cloned();
+        if let Some(known) = known {
+            return Ok(known);
+        }
+        let speaks = Speaks {
+            lang: &tongue.lang,
+            folder: &tongue.folder,
+            falls_back: shape.collection.route.is_none(),
+        };
+        let mut conn = library.conn().await?;
+        let dates = glance::dates_naming(&mut conn, id, linked.key, &same, speaks).await?;
+        let dates: Arc<[Date]> = dates.into();
+        found().insert(of, dates.clone());
+        Ok(dates)
     }
 
     /// Which items the page of a list shows. `current` is the item around it,
@@ -268,9 +302,20 @@ impl Stock {
         }
 
         let linked = linked(shape, &read.list, current.map(|(_, item)| &*item.id));
-        let linked = linked
-            .filter(|_| self.version == Version::Live && tongue.is_none() && own_ids.is_empty());
+        let linked = linked.filter(|_| self.version == Version::Live && own_ids.is_empty());
         if let Some((oldest, linked)) = oldest.zip(linked) {
+            if let Some(tongue) = &tongue {
+                let dates = self.naming(desk.library, shape, linked, tongue).await?;
+                let (range, total) = read.window(dates.len(), sort);
+                let id = |at: usize| match oldest {
+                    true => dates[dates.len() - 1 - at].id.clone(),
+                    false => dates[at].id.clone(),
+                };
+                return Ok(Some(Answer {
+                    ids: range.map(id).collect(),
+                    total,
+                }));
+            }
             let count = self.live(desk.library, id, Some(linked), None).await?;
             let mut conn = desk.library.conn().await?;
             let (range, total) = read.window(count, sort);

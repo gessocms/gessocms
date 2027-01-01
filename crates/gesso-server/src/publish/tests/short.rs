@@ -493,6 +493,71 @@ async fn a_word_in_a_post_of_somebody_with_many_is_a_small_publish_in_each_langu
     lab.set(&old, "body", json!("<p>Newer</p>")).await;
     lab.check("another date").await;
     assert!(is_small(&mut lab, &old, "a word at the new place").await);
+    // Far from each other: only the pages between them have others, not the first.
+    for (ours, theirs) in [("post-10", "post-71"), ("pt-br/post-12", "pt-br/post-93")] {
+        let ours = lab.blog.id(&lab.blog.posts, ours).await;
+        let theirs = lab.blog.id(&lab.blog.posts, theirs).await;
+        lab.set(&ours, "author", json!(bob)).await;
+        lab.set(&theirs, "author", json!(ann)).await;
+        let before = lab.blog.env.short;
+        lab.check("two that are far from each other").await;
+        assert_eq!(lab.blog.env.short, before + 1, "looked at all");
+    }
+}
+
+/// The lists of an author go by date in each language, so only the pages are asked
+/// where the post is or was, and those that count from there.
+#[tokio::test]
+async fn a_post_of_somebody_with_many_comes_and_goes_in_each_language() {
+    async fn small(lab: &mut Lab, what: &str) {
+        let before = lab.blog.env.short;
+        lab.check(what).await;
+        assert_eq!(lab.blog.env.short, before + 1, "{what}: looked at all");
+    }
+    let mut lab = Lab::with(90, false, true).await;
+    let pool = lab.blog.env.pool.clone();
+    let ann = lab.blog.id(&lab.blog.people, "ann").await;
+    let ana = lab.blog.id(&lab.blog.people, "pt-br/ann").await;
+    let bob = lab.blog.id(&lab.blog.people, "bob").await;
+    for there in ["people/ann/page/4", "pt-br/people/ann/page/2"] {
+        let there = format!("{there}/index.html");
+        assert!(lab.blog.has(&there), "too few posts for this test: {there}");
+    }
+    let new = lab.blog.post(90).await;
+    lab.set(&new, "author", json!(ann)).await;
+    small(&mut lab, "a new post").await;
+    let said = lab.blog.translate(&new, true).await.unwrap();
+    small(&mut lab, "it is translated").await;
+    // The other id of the same author.
+    lab.set(&said, "author", json!(ana)).await;
+    small(&mut lab, "by the author in that language").await;
+    assert!(lab
+        .blog
+        .read("pt-br/people/ann/index.html")
+        .contains("post-90"));
+    lab.set(&new, "author", json!(ana)).await;
+    small(&mut lab, "the original too").await;
+    assert!(lab.blog.read("people/ann/index.html").contains("post-90"));
+
+    for (slug, what) in [
+        ("post-0", "the oldest"),
+        ("post-44", "one in the middle"),
+        ("pt-br/post-42", "one in the middle in the other language"),
+        ("pt-br/post-90", "the newest there"),
+    ] {
+        let id = lab.blog.id(&lab.blog.posts, slug).await;
+        unpublish(&lab.blog, &id).await;
+        small(&mut lab, &format!("{what} goes offline")).await;
+        published::publish_item(&pool, &id).await.unwrap();
+        small(&mut lab, &format!("{what} is back")).await;
+        lab.set(&id, "author", json!(bob)).await;
+        small(&mut lab, &format!("{what} is of somebody else")).await;
+        date(&lab.blog, &id, 900).await;
+        lab.set(&id, "body", json!("<p>Newer</p>")).await;
+        small(&mut lab, &format!("{what} has another date")).await;
+        lab.trash(&id).await;
+        small(&mut lab, &format!("{what} is deleted")).await;
+    }
 }
 
 #[tokio::test]

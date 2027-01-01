@@ -163,6 +163,32 @@ pub async fn dates_linked(
         .await?)
 }
 
+/// On a site with several languages: all of those that have one of the items `to` in
+/// their field `key` and that a list in this language shows, the newest first.
+pub async fn dates_naming(
+    conn: &mut SqliteConnection,
+    collection_id: &str,
+    key: &str,
+    to: &[&str],
+    speaks: Speaks<'_>,
+) -> Result<Vec<Date>, DbError> {
+    // One that has the same in two languages is there once.
+    let sql = format!(
+        "SELECT DISTINCT l.date, l.item_id AS id FROM live_links l
+         CROSS JOIN live_items s ON s.collection_id = l.collection_id AND s.item_id = l.item_id
+         WHERE l.collection_id = ?1 AND l.key = ?2
+           AND l.target IN (SELECT value FROM json_each(?3)){}
+         ORDER BY 1 DESC, 2 DESC",
+        Version::Live.only(Some(speaks), "s.slug", "l.item_id")
+    );
+    Ok(sqlx::query_as(AssertSqlSafe(sql))
+        .bind(collection_id)
+        .bind(key)
+        .bind(serde_json::to_string(to)?)
+        .fetch_all(conn)
+        .await?)
+}
+
 /// How many of them are newer than `date`.
 pub async fn newer_linked(
     conn: &mut SqliteConnection,
