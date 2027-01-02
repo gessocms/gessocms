@@ -60,6 +60,9 @@ not part of this file.
   good. Of the saves of an item the latest 20 stay now, and older ones while they
   take less than 256 KB together. Pages, suggestions and **Versions** keep what
   they kept.
+- Suggestions of an AI that change many posts open up to three times as fast, and
+  so does keeping one of them: with 200 long posts 0.2 and 0.26 seconds instead of
+  0.66 and 0.72. Every post of it read all edits of the whole suggestion again.
 
 ### Fixed
 

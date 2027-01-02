@@ -10,6 +10,7 @@ use gesso_core::content::value::plain_text;
 use gesso_core::content::{made_at, validate_id};
 use gesso_core::languages::SPOKEN;
 use gesso_core::sections::{self, Fact, Sample};
+use regex::Regex;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::hash_map::{DefaultHasher, Entry};
@@ -52,6 +53,8 @@ struct Book {
     /// Telephone numbers, hours and addresses. Whoever writes a sentence around
     /// one has still not given the real one.
     facts: Vec<Sample>,
+    /// Any of `facts`.
+    any_fact: Option<Regex>,
     /// Id of a starter → its bit, and whether it is for one trade.
     starters: HashMap<String, (Bits, bool)>,
     /// The bits of the ready-made sections, which any site can have.
@@ -194,6 +197,7 @@ static BOOK: LazyLock<Book> = LazyLock::new(|| {
         pictures: HashMap::new(),
         hours: Vec::new(),
         facts: Vec::new(),
+        any_fact: None,
         starters: HashMap::new(),
         sections: 0,
         titles: HashMap::new(),
@@ -257,6 +261,7 @@ static BOOK: LazyLock<Book> = LazyLock::new(|| {
     // A long text comes before one that it contains.
     book.facts
         .sort_by_key(|sample| std::cmp::Reverse(sample.text.len()));
+    book.any_fact = facts::any_of(&book.facts);
     book
 });
 
@@ -428,7 +433,11 @@ pub(crate) fn places<'a>(
             found.push((place, text, at));
         }
         let is_one = whole.is_some_and(|at| book.known[at].sample.what.is_one());
-        for sample in facts::facts_in(&book.facts, text) {
+        let known = match facts::may_have(book.any_fact.as_ref(), text) {
+            true => facts::facts_in(&book.facts, text),
+            false => Vec::new(),
+        };
+        for sample in known {
             let one = Made {
                 at: place,
                 sample,

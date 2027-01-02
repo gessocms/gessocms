@@ -29,7 +29,7 @@ use gesso_core::roles::Permission;
 use gesso_core::suggest::Difference;
 use gesso_db::change_files::{self, File};
 use gesso_db::change_sets::{self, field_of, part, ChangeSet, Overlaps, Part, Reply, State as Is};
-use gesso_db::changes;
+use gesso_db::changes::{self, Change};
 use gesso_db::standing::{self, Standing};
 use gesso_db::targets::{info_in, Doc};
 use gesso_db::{approvals, audit, revisions, usage, DbError};
@@ -203,9 +203,28 @@ struct Can {
 /// What a change says right now. It is another one after every edit of the app
 /// and every decision.
 async fn seen_in(conn: &mut SqliteConnection, set: &ChangeSet) -> Result<String, DbError> {
-    let edits = change_sets::edits_in(conn, &set.id).await?;
-    let parts = change_sets::parts_in(conn, &set.id).await?;
+    let all = All::of(conn, set).await?;
     let files = change_files::of_set_in(conn, &set.id).await?;
+    Ok(seen_of(set, &all, &files))
+}
+
+/// The edits and parts of a change, read once for all its pages.
+pub(super) struct All {
+    pub edits: Vec<Change>,
+    pub parts: Vec<Part>,
+}
+
+impl All {
+    pub async fn of(conn: &mut SqliteConnection, set: &ChangeSet) -> Result<Self, DbError> {
+        Ok(Self {
+            edits: change_sets::edits_in(conn, &set.id).await?,
+            parts: change_sets::parts_in(conn, &set.id).await?,
+        })
+    }
+}
+
+/// See [`seen_in`].
+fn seen_of(set: &ChangeSet, All { edits, parts }: &All, files: &[File]) -> String {
     let mut all = Vec::with_capacity(edits.len() + parts.len() + files.len());
     for edit in edits {
         all.push(json!([edit.id, edit.status, edit.patch]));
@@ -218,7 +237,7 @@ async fn seen_in(conn: &mut SqliteConnection, set: &ChangeSet) -> Result<String,
     for file in files.iter().filter(|file| file.url.is_none()) {
         all.push(json!([file.id, file.media_id]));
     }
-    Ok(approvals::digest(&json!([set.note, all])))
+    approvals::digest(&json!([set.note, all]))
 }
 
 pub(super) async fn found(conn: &mut SqliteConnection, at: &At) -> Res<ChangeSet> {
@@ -242,21 +261,31 @@ fn part_out(part: &Part, now: Option<&Value>) -> Value {
 async fn sides(
     conn: &mut SqliteConnection,
     set: &ChangeSet,
+    all: &All,
     target: &Target,
 ) -> Result<Option<(Option<Doc>, Doc)>, DbError> {
-    let Some(draft) = Doc::get_in_site(conn, &set.site_id, target).await? else {
-        return Ok(None);
-    };
+    match Doc::get_in_site(conn, &set.site_id, target).await? {
+        Some(draft) => Ok(Some(sides_of(conn, all, target, draft).await?)),
+        None => Ok(None),
+    }
+}
+
+/// [`sides`] for a draft that was read already.
+async fn sides_of(
+    conn: &mut SqliteConnection,
+    all: &All,
+    target: &Target,
+    draft: Doc,
+) -> Result<(Option<Doc>, Doc), DbError> {
     let mut after = draft.clone();
-    for edit in change_sets::edits_in(conn, &set.id).await? {
+    for edit in &all.edits {
         if edit.status == ChangeStatus::Proposed && edit.target == *target {
-            let (patch, _, _) = changes::look_beside_in(conn, &edit, &after).await?;
+            let (patch, _, _) = changes::look_beside_in(conn, edit, &after).await?;
             after = tell::with(conn, &after, &patch).await?.0;
         }
     }
-    let parts = change_sets::parts_in(conn, &set.id).await?;
     let mut new = false;
-    for one in parts.iter().filter(|one| one.subject == target.id) {
+    for one in all.parts.iter().filter(|one| one.subject == target.id) {
         match one.kind.as_str() {
             part::DRAFT => new = one.status == ChangeStatus::Proposed,
             part::FIELD if one.status == ChangeStatus::Proposed => {
@@ -270,7 +299,7 @@ async fn sides(
         }
     }
     let before = if new { None } else { Some(draft) };
-    Ok(Some((before, after)))
+    Ok((before, after))
 }
 
 /// Before and after of what somebody decided about on one page or entry, as if
@@ -278,14 +307,15 @@ async fn sides(
 async fn decided_sides(
     conn: &mut SqliteConnection,
     set: &ChangeSet,
+    all: &All,
     target: &Target,
     status: ChangeStatus,
 ) -> Result<Option<(Option<Doc>, Doc)>, DbError> {
     let Some(mut before) = Doc::get_in_site(conn, &set.site_id, target).await? else {
         return Ok(None);
     };
-    let mut edits = change_sets::edits_in(conn, &set.id).await?;
-    edits.retain(|edit| edit.status == status && edit.target == *target);
+    let mine = |edit: &&Change| edit.status == status && edit.target == *target;
+    let edits: Vec<&Change> = all.edits.iter().filter(mine).collect();
     for edit in edits.iter().rev() {
         tell::anyway(&mut before, &edit.inverse);
     }
@@ -364,10 +394,10 @@ async fn open_doc(
     conn: &mut SqliteConnection,
     set: &ChangeSet,
     told: &Told,
-    parts: &[Part],
+    all: &All,
     around: &Around<'_>,
 ) -> Result<(Shown, Vec<Outside>), DbError> {
-    let own = around.own;
+    let (own, parts) = (around.own, &all.parts);
     let mut shown = Shown {
         id: told.subject.clone(),
         kind: match &told.target {
@@ -410,8 +440,9 @@ async fn open_doc(
     let mut leads: BTreeSet<Outside> = nothing();
     let mut now: Option<Doc> = None;
     shown.changes = parts.iter().filter(mine).count();
-    let mut edits = change_sets::edits_in(conn, &set.id).await?;
-    edits.retain(|edit| edit.target.id == told.subject && edit.status == told.status);
+    let edits = all.edits.iter();
+    let edits = edits.filter(|edit| edit.target.id == told.subject && edit.status == told.status);
+    let edits: Vec<Change> = edits.cloned().collect();
     shown.changes += edits.iter().map(change_sets::places).sum::<usize>();
     let mut named: Vec<Part> = parts.iter().filter(mine).cloned().collect();
     shown.undo =
@@ -445,21 +476,26 @@ async fn open_doc(
             });
         }
         if is_open && !told.trashed {
-            let draft = Doc::get_in(conn, target).await?.map(|doc| doc.node());
+            let draft = Doc::get_in_site(conn, &set.site_id, target).await?;
+            let node = draft.as_ref().map(Doc::node);
             for edit in &edits {
                 shown.edited = true;
-                let (patch, _, clash) = changes::look_in(conn, edit).await?;
+                let (patch, _, clash) = match &draft {
+                    Some(draft) => changes::look_on_in(conn, edit, draft).await?,
+                    None => return Err(DbError::NotFound),
+                };
                 if told.fits && !change_sets::may_keep_in(conn, edit, around.user.design()).await? {
                     shown.lacks = Some("design");
                 }
                 shown.rest |= !patch.is_empty();
                 let clash = clash.unwrap_or_default();
                 shown.clashes.extend(clash.differences);
-                if let Some(draft) = &draft {
-                    shown.places.extend(changes::groups(edit, draft));
+                if let Some(node) = &node {
+                    shown.places.extend(changes::groups(edit, node));
                 }
             }
-            if let Some((before, after)) = sides(conn, set, target).await? {
+            if let Some(draft) = draft {
+                let (before, after) = sides_of(conn, all, target, draft).await?;
                 let old = before.as_ref().map(Doc::node);
                 let old = old.map_or_else(nothing, |node| outside::of_node(&node, own));
                 leads.extend(outside::new(&old, outside::of_node(&after.node(), own)));
@@ -556,23 +592,24 @@ async fn view(
     user: &AuthUser,
     set: ChangeSet,
 ) -> Res<View> {
-    let seen = seen_in(conn, &set).await?;
+    let all = All::of(conn, &set).await?;
+    let files = change_files::of_set_in(conn, &set.id).await?;
+    let seen = seen_of(&set, &all, &files);
     let own = crate::publish::address_of_site(state, conn, &set.site_id).await?;
     let mut names = Names::load(conn, &set.site_id).await?;
-    let told = tell::told_in(conn, &mut names, &set).await?;
-    let parts = change_sets::parts_in(conn, &set.id).await?;
+    let told = tell::told_of(conn, &mut names, &set, (&all.edits, &all.parts)).await?;
     let around = Around {
         user,
         own: own.as_deref(),
         review: approvals::required(conn, &set.site_id).await?,
         look: crate::appearance::load_in(conn, &set.site_id).await?,
-        files: change_files::of_set_in(conn, &set.id).await?,
+        files,
     };
-    let stands = site::stands_in(conn, &set, &parts).await?;
+    let stands = site::stands_in(conn, &set, &all.parts).await?;
     let mut docs = Vec::with_capacity(told.len());
     let mut leads = Vec::new();
     for one in &told {
-        let (mut shown, more) = open_doc(conn, &set, one, &parts, &around).await?;
+        let (mut shown, more) = open_doc(conn, &set, one, &all, &around).await?;
         if shown.kind == "site" && shown.status == ChangeStatus::Kept {
             shown.stands = stands;
         }
@@ -585,8 +622,6 @@ async fn view(
     }
     let open = set.state == Is::Open;
     let edits = user.can(Permission::Edit);
-    let edits_kept = change_sets::edits_in(conn, &set.id).await?;
-    let discarded = decide::discarded_in(conn, &set, Which::All).await?;
     Ok(View {
         yours: set.user_id.as_ref() == Some(&user.0.user_id),
         seen,
@@ -598,8 +633,8 @@ async fn view(
             withdraw: open && mine(user, &set),
             publish: edits && user.can(Permission::Publish),
             reply: open && user.can(Permission::Comment),
-            undo: edits && decide::can_undo(&edits_kept, &parts),
-            reopen: edits && !(discarded.0.is_empty() && discarded.1.is_empty()),
+            undo: edits && decide::can_undo(&all.edits, &all.parts),
+            reopen: edits && decide::can_reopen(&set, &all.edits, &all.parts),
         },
         set,
     })
@@ -619,17 +654,18 @@ pub(super) async fn pictures_in(
 ) -> Result<BTreeSet<String>, DbError> {
     let mut out = nothing();
     let mut targets = BTreeMap::new();
-    for edit in change_sets::edits_in(conn, &set.id).await? {
-        targets.insert(edit.target.id.clone(), edit.target);
+    let all = All::of(conn, set).await?;
+    for edit in &all.edits {
+        targets.insert(edit.target.id.clone(), edit.target.clone());
     }
-    for one in change_sets::parts_in(conn, &set.id).await? {
-        out.extend(of_part(&one, None));
+    for one in &all.parts {
+        out.extend(of_part(one, None));
         if let Some(target) = one.target() {
             targets.insert(target.id.clone(), target);
         }
     }
     for target in targets.values() {
-        if let Some((before, after)) = sides(conn, set, target).await? {
+        if let Some((before, after)) = sides(conn, set, &all, target).await? {
             for doc in before.iter().chain([&after]) {
                 out.extend(outside::of_node(&doc.node(), None));
             }
@@ -668,15 +704,13 @@ struct Side {
 /// change of twenty pages is never in memory as a whole.
 /// The page or entry of this address. Only what is in the change can be read
 /// by way of it.
-async fn target_in(conn: &mut SqliteConnection, set: &ChangeSet, subject: &str) -> Res<Target> {
-    for edit in change_sets::edits_in(conn, &set.id).await? {
-        if edit.target.id == subject {
-            return Ok(edit.target);
-        }
+fn target_in(all: &All, subject: &str) -> Res<Target> {
+    let edit = all.edits.iter().find(|edit| edit.target.id == subject);
+    if let Some(edit) = edit {
+        return Ok(edit.target.clone());
     }
-    let parts = change_sets::parts_in(conn, &set.id).await?;
-    let mut parts = parts.into_iter().filter(|one| one.subject == subject);
-    let target = parts.find_map(|one| one.target());
+    let mut parts = all.parts.iter().filter(|one| one.subject == subject);
+    let target = parts.find_map(Part::target);
     Ok(target.ok_or_else(ApiError::not_found)?)
 }
 
@@ -695,8 +729,9 @@ async fn checks(
         change: of.change,
     };
     let set = found(&mut conn, &at).await?;
-    let target = target_in(&mut conn, &set, &of.subject).await?;
-    let sides = sides(&mut conn, &set, &target).await?;
+    let all = All::of(&mut conn, &set).await?;
+    let target = target_in(&all, &of.subject)?;
+    let sides = sides(&mut conn, &set, &all, &target).await?;
     let (_, after) = sides.ok_or_else(ApiError::not_found)?;
     drop(conn);
     let checks = crate::publish::checks_if(&state, &user, &target, after);
@@ -716,13 +751,14 @@ async fn page(
         change: of.change,
     };
     let set = found(&mut conn, &at).await?;
-    let target = target_in(&mut conn, &set, &of.subject).await?;
+    let all = All::of(&mut conn, &set).await?;
+    let target = target_in(&all, &of.subject)?;
     let sides = match side
         .status
         .filter(|status| *status != ChangeStatus::Proposed)
     {
-        Some(status) => decided_sides(&mut conn, &set, &target, status).await?,
-        None => sides(&mut conn, &set, &target).await?,
+        Some(status) => decided_sides(&mut conn, &set, &all, &target, status).await?,
+        None => sides(&mut conn, &set, &all, &target).await?,
     };
     let (before, after) = sides.ok_or_else(ApiError::not_found)?;
     let mut names = Names::load(&mut conn, &set.site_id).await?;

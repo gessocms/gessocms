@@ -739,13 +739,22 @@ async fn made_on_in(
     let doc = Doc::get_in_site(conn, &change.site_id, &change.target)
         .await?
         .ok_or(DbError::NotFound)?;
+    let (made_on, around) = around_in(conn, change).await?;
+    Ok((doc, made_on, around))
+}
+
+/// The revision that a suggestion was made on, and what stood around it there.
+async fn around_in(
+    conn: &mut SqliteConnection,
+    change: &Change,
+) -> Result<(Option<i64>, Option<Around>), DbError> {
     let (made_on, around): (Option<i64>, Option<String>) =
         sqlx::query_as("SELECT base_revision, around_json FROM changes WHERE id = ?")
             .bind(&change.id)
             .fetch_one(conn)
             .await?;
     let around = around.as_deref().map(serde_json::from_str).transpose()?;
-    Ok((doc, made_on, around))
+    Ok((made_on, around))
 }
 
 /// How a suggestion looks on the draft as it is now: its patch for that draft,
@@ -758,6 +767,16 @@ pub async fn look_in(
     look_at_in(conn, change, (&doc, made_on, around)).await
 }
 
+/// [`look_in`] for a caller that has read the draft already.
+pub async fn look_on_in(
+    conn: &mut SqliteConnection,
+    change: &Change,
+    draft: &Doc,
+) -> Result<(Patch, Vec<Node>, Option<Clash>), DbError> {
+    let (made_on, around) = around_in(conn, change).await?;
+    look_at_in(conn, change, (draft, made_on, around)).await
+}
+
 /// [`look_in`] for `doc`, which has other suggestions in it already and is not
 /// stored like that.
 pub async fn look_beside_in(
@@ -765,7 +784,7 @@ pub async fn look_beside_in(
     change: &Change,
     doc: &Doc,
 ) -> Result<(Patch, Vec<Node>, Option<Clash>), DbError> {
-    let (_, _, around) = made_on_in(conn, change).await?;
+    let (_, around) = around_in(conn, change).await?;
     look_at_in(conn, change, (doc, None, around)).await
 }
 

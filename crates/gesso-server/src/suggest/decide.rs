@@ -451,6 +451,15 @@ pub(crate) fn can_undo(edits: &[Change], parts: &[Part]) -> bool {
         || parts.iter().any(|one| kept(one.status) && !stays(one))
 }
 
+/// Whether [`discarded_in`] would find anything.
+pub(crate) fn can_reopen(set: &ChangeSet, edits: &[Change], parts: &[Part]) -> bool {
+    let undone = |status: ChangeStatus| status == ChangeStatus::Undone;
+    set.state != State::Expired
+        && !parts.iter().any(|one| one.kind == part::FILE)
+        && (edits.iter().any(|edit| undone(edit.status))
+            || parts.iter().any(|one| undone(one.status)))
+}
+
 /// What of a change somebody discarded, or took back after keeping it, and can
 /// bring back. Not of a change that brought files: those are gone.
 pub(crate) async fn discarded_in(

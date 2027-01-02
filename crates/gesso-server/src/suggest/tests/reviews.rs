@@ -940,3 +940,81 @@ async fn activity_and_history_lead_back_to_a_suggestion() {
     let told = told(activity.json());
     assert_eq!(told[0], json!(["suggestion.undo", "Claude", null, "page"]));
 }
+
+/// The review offers to bring back exactly what can be brought back.
+#[tokio::test]
+async fn nothing_comes_back_from_an_expired_change_or_one_with_files() {
+    let table = Table::with(|home| price(home, "$9")).await;
+    let new = New {
+        change: Some(&table.id),
+        ..NEW
+    };
+    table.bench.create(new).await.unwrap();
+    let offered = async |why: &str| {
+        let set = table.bench.set(&table.id).await;
+        let mut conn = table.bench.app.pool.acquire().await.unwrap();
+        let edits = change_sets::edits_in(&mut conn, &set.id).await.unwrap();
+        let parts = change_sets::parts_in(&mut conn, &set.id).await.unwrap();
+        let found = decide::discarded_in(&mut conn, &set, Which::All).await;
+        let (old, more) = found.unwrap();
+        let can = decide::can_reopen(&set, &edits, &parts);
+        assert_eq!(can, !old.is_empty() || !more.is_empty(), "{why}");
+        can
+    };
+    assert!(!offered("open").await);
+    let seen = json!({ "seen": table.view().await["seen"] });
+    table.post("discard", seen).await.expect(200);
+    assert!(offered("discarded").await);
+    let run = async |sql: &'static str| {
+        let done = sqlx::query(sql).execute(&table.bench.app.pool).await;
+        assert!(done.unwrap().rows_affected() > 0, "{sql}");
+    };
+    run("UPDATE change_parts SET kind = 'file'").await;
+    assert!(!offered("with a file").await);
+    run("UPDATE change_parts SET kind = 'draft'").await;
+    assert!(offered("without one").await);
+    run("UPDATE change_sets SET state = 'expired'").await;
+    assert!(!offered("expired").await);
+}
+
+/// An app can change a hundred posts at once. Each of them costs the same, and
+/// does not read again what the change does to all the others.
+#[tokio::test]
+async fn a_post_in_a_large_change_costs_what_it_costs_in_a_small_one() {
+    const WAYS: [&str; 3] = ["open", "keep one", "keep"];
+    let mut costs = Vec::new();
+    for posts in [20, 100] {
+        let (_dir, bench, steps) = addresses::blog(100).await;
+        let title =
+            |i: usize| json!({ "at": format!("posts/p{i}#title"), "do": "set", "value": "New" });
+        let edits = (1..=posts).map(title).collect::<Vec<_>>();
+        let done = bench.edit(edits.into()).await.unwrap();
+        let path = format!("/sites/{}/changes/{}", bench.site, done.set.id);
+        let mut of = Vec::new();
+        for way in WAYS {
+            let view = bench.owner.get(&path).await.expect(200).json();
+            let docs = view["docs"].as_array().unwrap();
+            assert_eq!(docs.len(), posts, "{way}");
+            let (what, body) = match way {
+                "keep one" => (
+                    "keep",
+                    json!({ "seen": view["seen"], "only": [docs[0]["id"]] }),
+                ),
+                _ => (way, json!({ "seen": view["seen"] })),
+            };
+            steps.take();
+            match way {
+                "open" => bench.owner.get(&path).await,
+                _ => bench.owner.post(&format!("{path}/{what}"), body).await,
+            }
+            .expect(200);
+            of.push(steps.take() / posts);
+        }
+        costs.push(of);
+    }
+    let costs = WAYS.iter().zip(costs[0].iter().zip(&costs[1]));
+    let slow: Vec<_> = costs
+        .filter(|(_, (small, large))| **large > **small + **small / 10)
+        .collect();
+    assert!(slow.is_empty(), "steps for a post: {slow:#?}");
+}

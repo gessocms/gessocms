@@ -110,6 +110,25 @@ fn swap<'v>(value: Cow<'v, str>, from: &str, to: &str) -> Cow<'v, str> {
     Cow::Owned(out)
 }
 
+/// Finds any of the facts in `known` at once, in each way that [`facts_in`] knows
+/// to write one. Nearly no text has one, and to look for each of them by itself
+/// takes long. None when there is no such pattern.
+pub(crate) fn any_of(known: &[Sample]) -> Option<Regex> {
+    // As in a plain text, and as in formatted text with an address.
+    let ways = ["", "<://"];
+    let all = known.iter().flat_map(|sample| {
+        let forms = ways.iter().flat_map(|way| forms(way, &sample.text, ""));
+        forms.map(|(from, _)| regex::escape(&from))
+    });
+    let all: BTreeSet<String> = all.collect();
+    Regex::new(&all.into_iter().collect::<Vec<_>>().join("|")).ok()
+}
+
+/// Whether [`facts_in`] can find something in `value`, with `any` from [`any_of`].
+pub(crate) fn may_have(any: Option<&Regex>, value: &str) -> bool {
+    any.is_none_or(|any| any.is_match(value)) || value.contains("tel:")
+}
+
 /// Which of the facts in `known` still stand in `value`.
 pub(crate) fn facts_in(known: &[Sample], value: &str) -> Vec<Sample> {
     let mut out: Vec<Sample> = Vec::new();
@@ -550,6 +569,36 @@ mod tests {
             put(&mail, "rosa@flowers.test", "mailto:hello@example.com"),
             "mailto:rosa@flowers.test"
         );
+    }
+
+    #[test]
+    fn one_look_tells_whether_a_text_can_have_a_fact() {
+        let known = whole::made_up_facts();
+        let any = any_of(known);
+        assert!(any.is_some());
+        for sample in known {
+            let text = &sample.text;
+            let mut ways = vec![text.clone(), format!("See: {text}."), html(text)];
+            ways.push(format!("<p>{}</p>", html(text)));
+            // In the address of a map, each way to write one, plain and formatted.
+            for (coded, _) in forms("https://", text, "") {
+                ways.push(format!("https://maps.test/?q={coded}"));
+                ways.push(format!("<a href=\"https://maps.test/?q={coded}\">Map</a>"));
+            }
+            ways.push(format!("tel:{}", digits(text)));
+            for value in ways {
+                let found = facts_in(known, &value);
+                assert!(
+                    found.is_empty() || may_have(any.as_ref(), &value),
+                    "{value}"
+                );
+            }
+            assert!(may_have(any.as_ref(), text), "{text}");
+        }
+        let own = "<p>We bake bread in a small town, and the door is open.</p>";
+        assert!(!may_have(any.as_ref(), own));
+        // Without a pattern every text is looked at.
+        assert!(may_have(None, own));
     }
 
     #[test]
