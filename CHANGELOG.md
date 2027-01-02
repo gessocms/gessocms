@@ -52,6 +52,9 @@ not part of this file.
   at the whole site: with 20,000 posts that took more than ten times as long. On a
   site with more than 2,000 pages these files follow a moment after the answer, like
   the sitemap. When a page goes offline, they are done before it.
+- People whose role is limited to a collection get its export as CSV, its lists
+  by title and the numbers on their dashboard as fast as everybody else. The
+  export of 20,000 posts took them 3.3 seconds and now takes 0.35.
 
 ### Fixed
 
