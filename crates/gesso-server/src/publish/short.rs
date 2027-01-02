@@ -34,7 +34,7 @@ use super::{blocking, PublishError, PublishReport};
 use crate::render::Subject;
 use gesso_core::content::address::Source as Address;
 use gesso_core::content::binding::{Source, CURRENT};
-use gesso_core::content::{Dir, FilterOp, Shape, MAX_LIST_ITEMS};
+use gesso_core::content::{Dir, Filter, FilterOp, Shape, MAX_LIST_ITEMS};
 use gesso_db::glance::{self, Date, Speaks, Stretch, Version};
 use gesso_db::live_log::{self, Seen};
 use gesso_db::{published, translations, DbError};
@@ -50,7 +50,12 @@ use std::sync::{Arc, PoisonError};
 /// at once when somebody picks all of a long list.
 pub(super) const MOST_CHANGES: usize = 200;
 /// Pages that are looked at. Each changed item can be on those of several around it.
-const MOST_PAGES: usize = if cfg!(test) { 160 } else { 1600 };
+const MOST_PAGES: usize = 1600;
+/// As many are made on every site. More than that only when they are few of all: with
+/// a part of the whole site like this the first ones are online as soon when all of it
+/// is looked at, and the others follow after the answer.
+const FEW_PAGES: usize = 160;
+const PART: usize = 16;
 /// Pages of one list that have something else now. All of them are made before the
 /// answer, but when the whole site is looked at the first ones are online before the
 /// others.
@@ -185,6 +190,9 @@ enum Kind {
         key: String,
         dates: bool,
     },
+    /// The item around it is left out, and nothing else of it counts. With the items
+    /// that have to be there for that to matter, as a list.
+    Besides(Box<ListRead>),
     Other,
 }
 
@@ -528,7 +536,7 @@ impl Short {
         site = after;
         paths.extend(self.store.asking(&asked).await?);
         // Before those that go are left out: of too many the store names only some.
-        if paths.len() > MOST_PAGES {
+        if paths.len() > most_of(self.whole.pages) {
             return no("many pages can be different");
         }
         // All old addresses are read for this, so it comes after what is quick to say no.
@@ -538,7 +546,7 @@ impl Short {
             };
             let other: Vec<&String> = moved.other.keys().collect();
             paths.extend(self.store.linking(&other, MOST_PAGES + 1).await?);
-            if paths.len() > MOST_PAGES {
+            if paths.len() > most_of(self.whole.pages) {
                 return no("many pages have a link to an old address");
             }
             self.moved = Some(moved);
@@ -952,6 +960,7 @@ impl Short {
             })
         };
         let mut all: Vec<Question> = Vec::new();
+        let mut apart = Vec::new();
         let mut led: Vec<Led> = Vec::new();
         // First pages of lists that have the same items as before.
         let mut same_lists: HashSet<i64> = HashSet::new();
@@ -1118,6 +1127,10 @@ impl Short {
                         continue;
                     }
                 }
+                Kind::Besides(first) => {
+                    apart.push((family, folder, read, *first));
+                    continue;
+                }
                 _ => self.store.all_questions(family, MOST_COMPARED + 1).await?,
             };
             if too_many(&known, MOST_ASKED) {
@@ -1128,6 +1141,14 @@ impl Short {
         }
         let mut others;
         (site, others) = self.different(site, all).await?;
+        for (family, folder, read, first) in apart {
+            let found;
+            (site, found) = self.beside(site, family, (folder, read), first).await?;
+            let Some(found) = found else {
+                return Ok(None);
+            };
+            others.extend(found);
+        }
         let is_other = |id| same_lists.contains(id);
         if others.len() > MOST_MOVED || others.iter().any(is_other) {
             return Ok(None);
@@ -1181,6 +1202,70 @@ impl Short {
         (site, found) = self.different(site, rest).await?;
         others.extend(found);
         Ok(Some((site, others)))
+    }
+
+    /// Those lists of a family that leave out the item around them and have something
+    /// else now. Around every item that is not one of `first` they are the same, so one
+    /// of those speaks for all that had the same before. `None` when it is too many.
+    async fn beside(
+        &mut self,
+        site: Box<Site>,
+        family: i64,
+        (folder, read): (String, ListRead),
+        first: ListRead,
+    ) -> Result<(Box<Site>, Option<Vec<i64>>), PublishError> {
+        let (mut site, first) = self.first(site, folder.clone(), first).await?;
+        let asks = |known: Vec<Known>| {
+            let known = known.into_iter();
+            known.map(|known| (folder.clone(), read.clone(), known))
+        };
+        // Who is changed has a new page anyway, or none.
+        let changed: Vec<&String> = self.changed.keys().collect();
+        let (mut known, one) = self.store.questions_apart(family, &first, &changed).await?;
+        if too_many(&known, MOST_ASKED) {
+            return Ok((site, None));
+        }
+        let speaks = one.as_ref().map(|one| one.id);
+        known.extend(one);
+        let found;
+        (site, found) = self.different(site, asks(known).collect()).await?;
+        if speaks.is_none_or(|id| !found.contains(&id)) {
+            return Ok((site, Some(found)));
+        }
+        let known = (self.store).all_questions(family, MOST_COMPARED + 1);
+        let known = known.await?;
+        if too_many(&known, MOST_ASKED) {
+            return Ok((site, None));
+        }
+        let (site, found) = self.different(site, asks(known).collect()).await?;
+        Ok((site, Some(found)))
+    }
+
+    /// Ids of the items in a list that does not look at what is around it.
+    async fn first(
+        &mut self,
+        site: Box<Site>,
+        folder: String,
+        read: ListRead,
+    ) -> Result<(Box<Site>, Vec<String>), PublishError> {
+        let (mut site, found) = self
+            .settled(site, move |_, resolvers| {
+                let resolver = resolvers.at(&folder);
+                if let Some(question) = resolver.question(&read, None) {
+                    return Ok(Err(question));
+                }
+                let items = resolver.shown(&read, None).items;
+                Ok(Ok(items.iter().map(|item| item.id.clone()).collect()))
+            })
+            .await?;
+        let ids = match found {
+            Ok(ids) => ids,
+            Err(question) => {
+                let mut answers = site.answers(&[question]).await?;
+                answers.pop().map(|answer| answer.ids).unwrap_or_default()
+            }
+        };
+        Ok((site, ids))
     }
 
     /// Those of these questions that have another answer now.
@@ -2146,6 +2231,9 @@ fn kind(shape: &Shape, read: &ListRead) -> Kind {
     if by_date && list.filter.is_empty() {
         return Kind::Dates { stream };
     }
+    if let Some(all) = besides(read) {
+        return Kind::Besides(Box::new(all));
+    }
     // What is before its first item is on no page.
     if list.offset.unwrap_or(0) > 0 {
         return Kind::Other;
@@ -2160,6 +2248,30 @@ fn kind(shape: &Shape, read: &ListRead) -> Kind {
     });
     let dates = stream && !read.numbered && linked(shape, list, Some("")).is_some();
     points.map_or(Kind::Other, |key| Kind::Pointing { key, dates })
+}
+
+/// Pages that are made before the answer, on a site with so many.
+pub(super) fn most_of(pages: usize) -> usize {
+    (pages / PART).clamp(FEW_PAGES, MOST_PAGES)
+}
+
+/// For a list of some items that leaves out the one around it: all items up to the
+/// last one that it shows when it has nothing to leave out. Next to an item that is
+/// not among those it is always the same.
+fn besides(read: &ListRead) -> Option<ListRead> {
+    let most = read.enough().filter(|_| !read.list.near)?;
+    let is_current = |filter: &Filter| filter.value.as_str() == Some(CURRENT);
+    let (own, filter): (Vec<Filter>, Vec<Filter>) =
+        read.list.filter.iter().cloned().partition(is_current);
+    let leaves_out = |filter: &Filter| filter.field == "$slug" && filter.op == FilterOp::Ne;
+    if own.is_empty() || !own.iter().all(leaves_out) {
+        return None;
+    }
+    let mut all = read.clone();
+    all.list.filter = filter;
+    all.list.offset = None;
+    all.list.limit = u32::try_from(most).ok();
+    all.list.limit.map(|_| all)
 }
 
 /// Slugs of other collections whose items decide what is in a list.
