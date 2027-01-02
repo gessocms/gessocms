@@ -6,6 +6,7 @@
 use super::items::{list, node, page_of, Blog};
 use super::linked_files;
 use super::*;
+use crate::addons::program_tests;
 use crate::http::AppState;
 use crate::render::bound;
 use gesso_core::content::{Collection, Field, FieldType, Item};
@@ -123,6 +124,24 @@ impl Blog {
         }
     }
 
+    /// Have a program of an add-on that puts `words` in front of every page.
+    pub(super) async fn put_in_front(&self, words: &str) {
+        let site = &self.env.f.site_id;
+        let wasm = program_tests::in_front(words);
+        let file = program_tests::addon(&["pages.change"], &wasm, |_| {});
+        let mut conn = self.env.pool.acquire().await.unwrap();
+        let new = gesso_db::addons::install_in(&mut conn, site, &file, None, None).await;
+        new.unwrap();
+        sqlx::query(
+            "INSERT OR REPLACE INTO addon_programs (site_id, addon_id, is_on, allowed)
+             VALUES (?, 'helper', 1, '[\"pages.change\"]')",
+        )
+        .bind(site)
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+    }
+
     /// Items get a place by hand: behind `after`, or before all others.
     pub(super) async fn place(&self, of: &Collection, ids: &[String], after: Option<&String>) {
         let pool = &self.env.pool;
@@ -189,6 +208,13 @@ impl Lab {
     async fn listed(mut self) -> Self {
         self.blog.list_all_pages().await;
         self.check("with lists of all pages").await;
+        self
+    }
+
+    /// With a program that changes every page.
+    async fn changed(mut self) -> Self {
+        self.blog.put_in_front("<p>Hi there</p>").await;
+        self.check("with a program").await;
         self
     }
 
@@ -1078,6 +1104,17 @@ async fn any_changes_in_several_languages_with_such_files_are_a_full_build() {
 #[tokio::test]
 async fn any_changes_of_pages_with_such_files_are_a_full_build() {
     any_changes_of_pages(Lab::with(20, true, true).await.listed().await).await;
+}
+
+/// A program of an add-on changes each page on its way to visitors.
+#[tokio::test]
+async fn any_changes_with_a_program_that_changes_pages_are_a_full_build() {
+    any_changes(Lab::new(POSTS).await.changed().await).await;
+}
+
+#[tokio::test]
+async fn any_changes_of_pages_in_several_languages_with_a_program_are_a_full_build() {
+    any_changes_of_pages(Lab::with(20, true, true).await.changed().await).await;
 }
 
 /// Pages come, go, move and have other titles, which those below them show.

@@ -8,7 +8,7 @@ use base64::Engine as _;
 use serde_json::{json, Value};
 
 /// An add-on that is nothing but a program.
-fn addon(uses: &[&str], wasm: &[u8], change: impl FnOnce(&mut Value)) -> Vec<u8> {
+pub(crate) fn addon(uses: &[&str], wasm: &[u8], change: impl FnOnce(&mut Value)) -> Vec<u8> {
     let wasm = base64::engine::general_purpose::STANDARD.encode(wasm);
     example("opening-hours", |all| {
         all["id"] = json!("helper");
@@ -33,10 +33,10 @@ async fn problem(owner: &Person) -> Value {
 
 /// A program that puts a box in front of the page: `{"ok":"` and `<p>…</p>`,
 /// and then the HTML it was given, which is the last thing in its input.
-fn in_front(words: &str) -> Vec<u8> {
+pub(crate) fn in_front(words: &str) -> Vec<u8> {
     let start = format!("{{\"ok\":\"{words}");
-    // It looks for `"html":"` and copies everything behind it but the settings,
-    // which come after the page.
+    // It looks for `"html":"`, and from the end for `","page"`, which is what
+    // comes next, and copies what is between them.
     let functions = format!(
         r#"(func (export "change_page") (param $at i32) (param $len i32) (result i64)
             (local $from i32) (local $to i32) (local $end i32)
@@ -45,14 +45,12 @@ fn in_front(words: &str) -> Vec<u8> {
                 (local.set $from (i32.add (local.get $from) (i32.const 1)))
                 (br_if $find (i64.ne (i64.load (local.get $from)) (i64.const 0x223a226c6d746822))))
             (local.set $from (i32.add (local.get $from) (i32.const 8)))
-            (local.set $end (local.get $from))
-            (loop $quote
-                (local.set $end (i32.add (local.get $end) (i32.const 1)))
-                (br_if $quote (i32.or
-                    (i32.ne (i32.load8_u (local.get $end)) (i32.const 34))
-                    (i32.eq (i32.load8_u (i32.sub (local.get $end) (i32.const 1))) (i32.const 92)))))
-            (local.set $to (i32.const 900000))
-            (drop (memory.grow (i32.const 60)))
+            (local.set $end (i32.add (local.get $at) (local.get $len)))
+            (loop $behind
+                (local.set $end (i32.sub (local.get $end) (i32.const 1)))
+                (br_if $behind (i64.ne (i64.load (local.get $end)) (i64.const 0x2265676170222c22))))
+            (local.set $to (i32.add (local.get $at) (local.get $len)))
+            (drop (memory.grow (i32.const 4)))
             (memory.copy (local.get $to) (i32.const 8) (i32.const {length}))
             (memory.copy (i32.add (local.get $to) (i32.const {length})) (local.get $from)
                 (i32.sub (local.get $end) (local.get $from)))
@@ -133,6 +131,38 @@ async fn a_program_changes_a_page_and_nothing_that_works_on_it() {
     )
     .await;
     assert_eq!(owner.get(&preview).await.expect(200).text, before);
+}
+
+/// Also when only a few pages are made, as after nearly every publish.
+#[tokio::test]
+async fn what_goes_wrong_with_a_page_is_said_after_a_publish() {
+    let app = App::new().await;
+    let owner = app.person("olga", "owner").await;
+    // Without a front page there is no small publish.
+    let home = app.page("").await;
+    owner.publish(&format!("/pages/{home}")).await.expect(200);
+    let page = app.page("about").await;
+    let uses = ["pages.change"];
+    let bad = in_front("<script>go()</script>");
+    install(&owner, &addon(&uses, &bad, |_| {})).await;
+    turn_on(&owner, &uses).await;
+    for (nr, what) in ["the whole site", "one page"].into_iter().enumerate() {
+        let title = json!({ "set": { "title": format!("About {nr}") } });
+        owner.patch(&format!("/pages/{page}"), title).await;
+        owner.publish(&format!("/pages/{page}")).await.expect(200);
+        let why = problem(&owner).await;
+        let why = why.as_str().unwrap_or_default();
+        assert!(why.contains("The page was not changed"), "{what}: {why}");
+        sqlx::query("UPDATE addon_programs SET problem = NULL")
+            .execute(&app.pool)
+            .await
+            .unwrap();
+    }
+    let good = in_front("<p>Hi there</p>");
+    let good = addon(&uses, &good, |all| all["version"] = json!("1.0.1"));
+    install(&owner, &good).await;
+    owner.publish(&format!("/pages/{page}")).await.expect(200);
+    assert_eq!(problem(&owner).await, Value::Null);
 }
 
 #[tokio::test]

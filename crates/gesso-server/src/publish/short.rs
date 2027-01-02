@@ -326,7 +326,11 @@ impl Short {
                 let (done, online) = blocking(move || {
                     let _lock = lock;
                     let mut online = online;
-                    let done = self.make(&site, &rows, plan, (&root, seen), &about, &mut online);
+                    let mut done =
+                        self.make(&site, &rows, plan, (&root, seen), &about, &mut online);
+                    if let Ok(Some(report)) = &mut done {
+                        report.news = site.changers.news();
+                    }
                     tokio::runtime::Handle::current().block_on(self.close());
                     Ok((done, online))
                 })

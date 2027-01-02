@@ -489,7 +489,6 @@ pub(super) async fn publish_in_steps(
         instead: Instead::default(),
     };
     let site = Box::pin(Site::load(pool, found, &rows, &templates, ask)).await?;
-    let changers = site.changers.clone();
     let note = seen.text();
     super::blocking(move || {
         let _lock = lock;
@@ -514,7 +513,6 @@ pub(super) async fn publish_in_steps(
             ..report
         };
         let full = PublishReport {
-            news: changers.news(),
             gone: gone.into_iter().map(|(path, id, _)| (path, id)).collect(),
             ..about(PublishReport::default())
         };
@@ -548,6 +546,8 @@ pub(super) async fn publish_in_steps(
             Some(full) => full.with(done.report),
             None => about(done.report),
         };
+        // Known only now that the pages are made.
+        done.report.news = site.changers.news();
         Ok(done)
     })
     .await
