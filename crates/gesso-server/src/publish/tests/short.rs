@@ -1180,7 +1180,7 @@ async fn a_file_with_another_alt_text_or_name_is_a_small_publish() {
 
     // Visitors get it under that name, which is in a file for the whole site.
     lab.call(&doc, "Menu for summer.pdf").await;
-    whole(&mut lab, "the name of a document").await;
+    small(&mut lab, "the name of a document").await;
     assert!(lab.blog.read("_headers").contains("Menu for summer.pdf"));
     // The site has one file more then, or one less.
     lab.captions(Some("English")).await;
@@ -1441,7 +1441,7 @@ async fn a_picture_goes_offline_with_its_post() {
     for (what, stays, small) in [
         ("only there", false, true),
         ("on a page too", true, true),
-        ("it is a film now", false, false),
+        ("it is a film now", false, true),
     ] {
         match what {
             "on a page too" => lab.blog.design(&about, on_page.clone()).await,
@@ -1461,12 +1461,120 @@ async fn a_picture_goes_offline_with_its_post() {
         assert_eq!(lab.blog.env.short > before, small, "{what}");
         assert_eq!(lab.blog.has(&format!("media/{c}.jpg")), stays, "{what}");
         // Nobody can publish a film as the picture of a post.
-        if small {
+        if what != "it is a film now" {
             published::publish_item(&pool, &post).await.unwrap();
             lab.check(&format!("{what}, back")).await;
             assert!(lab.blog.has(&format!("media/{c}.jpg")), "{what}");
         }
     }
+}
+
+/// The first ones by name have a rule in `_headers`, in tests three, and five are
+/// known. Every fifth publish in a test is followed by a look at the whole site, and
+/// after that five are known again.
+#[tokio::test]
+async fn documents_come_and_go_in_small_publishes() {
+    let mut lab = Lab::new(8).await;
+    let env = &lab.blog.env;
+    // The archive has the first one.
+    let mut papers = Vec::new();
+    for n in 4..10 {
+        let name = format!("Paper {n}.pdf");
+        papers.push(linked_files::add(&env.pool, &env.media_dir, n, "pdf", &name).await);
+    }
+    let film = linked_files::add(&env.pool, &env.media_dir, 20, "mp4", "tour.mp4").await;
+    let none = String::new();
+    let link = |src: &str| json!(format!("<p><a href=\"{src}\">This</a></p>"));
+    let [p4, p5, p6, p7, p8, p9] = papers.try_into().unwrap();
+    for (what, post, src, small, rules) in [
+        ("a film", 5, &film, true, &[][..]),
+        ("the second", 1, &p5, true, &[5]),
+        ("the third", 2, &p6, true, &[5, 6]),
+        ("one too many", 3, &p7, true, &[5, 6]),
+        ("one before the others", 4, &p4, true, &[4, 5]),
+        ("one more than are known", 6, &p8, true, &[4, 5]),
+        ("and another one", 7, &p9, true, &[4, 5]),
+        ("the last one that is known goes", 3, &none, true, &[4, 5]),
+        ("one with a rule goes", 4, &none, true, &[5, 6]),
+        ("nobody knows the next one", 1, &none, false, &[6, 8]),
+        ("there are three", 6, &none, true, &[6, 9]),
+        ("there are two", 2, &none, true, &[9]),
+        ("there is one", 7, &none, true, &[]),
+        ("no film", 5, &none, true, &[]),
+    ] {
+        let post = lab.blog.id(&lab.blog.posts, &format!("post-{post}")).await;
+        lab.set(&post, "body", link(src)).await;
+        let before = lab.blog.env.short;
+        lab.check(what).await;
+        assert_eq!(lab.blog.env.short > before, small, "{what}");
+        let headers = lab.blog.read("_headers");
+        let has: Vec<i32> = (4..10)
+            .filter(|n| headers.contains(&format!("\"Paper {n}.pdf\"")))
+            .collect();
+        assert_eq!(has, rules, "{what}");
+        if !src.is_empty() {
+            assert!(lab.blog.has(&src[1..]), "{what}");
+        }
+    }
+    for src in [p4, p5, p6, p7, p8, p9, film] {
+        assert!(!lab.blog.has(&src[1..]), "{src} is left");
+    }
+}
+
+/// They go with their film, unless something else has them.
+#[tokio::test]
+async fn captions_go_with_their_film_and_stay_with_another_one() {
+    let mut lab = Lab::new(6).await;
+    let env = &lab.blog.env;
+    let film = linked_files::add(&env.pool, &env.media_dir, 20, "mp4", "tour.mp4").await;
+    let other = linked_files::add(&env.pool, &env.media_dir, 21, "vtt", "tour.vtt").await;
+    let caption = gesso_db::media::Caption {
+        media_id: other[7..][..64].to_owned(),
+        language: "en".into(),
+        label: "English".into(),
+        is_default: false,
+    };
+    let mut conn = env.pool.acquire().await.unwrap();
+    gesso_db::media::set_captions_in(&mut conn, &film[7..][..64], &[caption])
+        .await
+        .unwrap();
+    drop(conn);
+    // The film in the archive has them, and a post links to them.
+    lab.captions(Some("English")).await;
+    let words = format!("/media/{}.vtt", lab.files[2]);
+    let post = lab.blog.id(&lab.blog.posts, "post-2").await;
+    for (what, src, there) in [
+        ("words", &words, [true, false, false]),
+        ("a film", &film, [true, true, true]),
+        ("nothing", &String::new(), [true, false, false]),
+    ] {
+        let text = json!(format!("<p><a href=\"{src}\">This</a></p>"));
+        lab.set(&post, "body", text).await;
+        lab.check(what).await;
+        let has = [&words, &film, &other].map(|src| lab.blog.has(&src[1..]));
+        assert_eq!(has, there, "{what}");
+    }
+}
+
+/// What they say of documents is something else, and the rest of it still counts.
+#[tokio::test]
+async fn documents_of_the_versions_before_are_looked_up_again() {
+    let mut lab = Lab::new(6).await;
+    let post = lab.blog.id(&lab.blog.posts, "post-3").await;
+    let cache = out_dir::cache_file(&lab.blog.env.live()).unwrap();
+    let options = SqliteConnectOptions::new().filename(&cache);
+    let mut conn = options.connect().await.unwrap();
+    let old = "UPDATE meta SET v = json_set(json_remove(v, '$.documents'), '$.downloads', 'x')
+         WHERE k = 'whole'";
+    let old = sqlx::query(old).execute(&mut conn).await.unwrap();
+    assert_eq!(old.rows_affected(), 1);
+    conn.close().await.unwrap();
+    lab.set(&post, "title", json!("After an update")).await;
+    let before = lab.blog.env.short;
+    let report = lab.check("the store of a version before").await;
+    assert_eq!(lab.blog.env.short, before, "looked at a part only");
+    assert!(report.rendered < report.pages, "{}", report.rendered);
+    assert!(is_small(&mut lab, &post, "after that").await);
 }
 
 /// The stores of the versions before do not say which file or which link is on

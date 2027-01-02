@@ -40,6 +40,8 @@ pub(super) struct Lab {
     pub hidden: Collection,
     /// Ids of the document, the film and its captions.
     pub files: [String; 3],
+    /// Addresses of files for texts and pages, in some tests.
+    papers: Vec<String>,
     pub tags: Collection,
     /// Pages that go offline and come back.
     pages: Vec<String>,
@@ -218,6 +220,27 @@ impl Lab {
         self
     }
 
+    /// With more documents than `_headers` names, a film, and the words of another one.
+    async fn papered(mut self) -> Self {
+        let env = &self.blog.env;
+        for (n, ext) in [(4, "pdf"), (5, "pdf"), (6, "zip"), (7, "pdf"), (8, "mp4")] {
+            let name = format!("Paper {n}.{ext}");
+            let src = linked_files::add(&env.pool, &env.media_dir, n, ext, &name).await;
+            self.papers.push(src);
+        }
+        self.papers.push(format!("/media/{}.vtt", self.files[2]));
+        self
+    }
+
+    /// Text with links to one or two of them.
+    fn paper(&mut self) -> String {
+        let all = (0..=self.dice.roll(2)).map(|_| {
+            let src = &self.papers[self.dice.roll(self.papers.len())];
+            format!("<p><a href=\"{src}\">Paper</a></p>")
+        });
+        all.collect()
+    }
+
     /// `by`: what the long lists are in the order of, like the titles in a catalog.
     async fn ordered(posts: usize, search: bool, speaks: bool, by: Option<&str>) -> Self {
         let long = |dir: &str| match by {
@@ -378,6 +401,7 @@ impl Lab {
             blog,
             hidden,
             files: files.try_into().unwrap(),
+            papers: Vec::new(),
             tags,
             pages,
             speaks,
@@ -602,6 +626,12 @@ impl Lab {
             8 => all.push(
                 json!({ "id": "doc", "kind": "link", "text": "File", "props": { "href": format!("/media/{}.pdf", self.files[0]) } }),
             ),
+            9 | 10 if !self.papers.is_empty() => {
+                let src = &self.papers[self.dice.roll(self.papers.len())];
+                all.push(
+                    json!({ "id": "doc", "kind": "link", "text": "File", "props": { "href": src } }),
+                );
+            }
             _ => {}
         }
         page_of(&all)
@@ -738,6 +768,7 @@ impl Lab {
                 let picture = ["a", "b", "c", "d"][self.dice.roll(4)].repeat(64);
                 let old = self.sources().await;
                 let text = match self.dice.roll(4) {
+                    1 | 2 if !self.papers.is_empty() => self.paper(),
                     0 => format!("<p>Text {n}</p>"),
                     3 if !old.is_empty() => {
                         let one = &old[self.dice.roll(old.len())];
@@ -928,7 +959,11 @@ impl Lab {
             }
             20 => {
                 let [doc, film, words] = self.files.clone();
-                let file = [doc, film, words, "a".repeat(64)][self.dice.roll(4)].clone();
+                let mut file = [doc, film, words, "a".repeat(64)][self.dice.roll(4)].clone();
+                if !self.papers.is_empty() {
+                    let src = &self.papers[self.dice.roll(self.papers.len())];
+                    src["/media/".len()..][..64].clone_into(&mut file);
+                }
                 self.call(&file, &format!("Name {n}")).await;
                 format!("another name of {}", &file[..2])
             }
@@ -1035,7 +1070,9 @@ async fn remembered(root: &Path) -> BTreeMap<String, String> {
         "SELECT 'room ' || folder || nr, kept FROM rooms",
         "SELECT 'tie ' || grp, said FROM ties",
         "SELECT 'media ' || name, '' FROM media",
-        "SELECT k, json_remove(v, '$.seen', '$.brings', '$.missing') FROM meta",
+        // Of many documents some are known, and a small publish can know fewer. What
+        // matters of them is in `_headers`.
+        "SELECT k, json_remove(v, '$.seen', '$.brings', '$.missing', '$.documents') FROM meta",
     ] {
         let rows: Vec<(String, Option<String>)> =
             sqlx::query_as(sql).fetch_all(&mut conn).await.unwrap();
@@ -1104,6 +1141,17 @@ async fn any_changes_in_several_languages_with_such_files_are_a_full_build() {
 #[tokio::test]
 async fn any_changes_of_pages_with_such_files_are_a_full_build() {
     any_changes_of_pages(Lab::with(20, true, true).await.listed().await).await;
+}
+
+/// Posts and pages have documents, and not all of those have a rule.
+#[tokio::test]
+async fn any_changes_with_documents_are_a_full_build() {
+    any_changes(Lab::new(POSTS).await.papered().await).await;
+}
+
+#[tokio::test]
+async fn any_changes_of_pages_with_documents_are_a_full_build() {
+    any_changes_of_pages(Lab::with(20, true, true).await.papered().await).await;
 }
 
 /// A program of an add-on changes each page on its way to visitors.

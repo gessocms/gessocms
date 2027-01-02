@@ -4,7 +4,7 @@
 
 use super::build::Other;
 use super::locals::{self, Belongs, Is, Locals};
-use super::media::MediaFiles;
+use super::media::{Downloads, MediaFiles};
 use super::nearby::Nearby;
 use super::stock::{compares_names, Desk, Library, Stock};
 use super::store::Listed;
@@ -1803,7 +1803,7 @@ impl Site {
         let files = files.into_iter();
         let files = files.map(|(rel, text)| Other::new(rel, text.into_bytes()));
         let around = self.around(resolvers)?;
-        let host = self.host(pages, &self.media.download_rules())?;
+        let host = self.host(pages, &self.media.downloads())?;
         Ok(files.chain(around).chain(host).collect())
     }
 
@@ -1849,13 +1849,13 @@ impl Site {
     pub(super) fn host(
         &self,
         pages: &[PageMeta],
-        downloads: &str,
+        downloads: &Downloads,
     ) -> Result<Vec<Other>, PublishError> {
         let host = crate::site::host_files(&self.render, pages, &self.extensions);
         let host = host.map_err(DbError::from)?;
         let host = host.into_iter().map(|(rel, mut body)| {
             if rel == crate::site::HEADERS {
-                body.extend_from_slice(downloads.as_bytes());
+                body.extend_from_slice(downloads.rules().as_bytes());
             }
             Other::named(rel, body)
         });

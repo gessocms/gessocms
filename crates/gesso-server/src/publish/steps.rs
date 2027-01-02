@@ -578,7 +578,7 @@ impl Build<'_> {
         Whole {
             seen: self.seen.clone(),
             outside: self.site.outside(),
-            downloads: self.site.media.download_rules(),
+            documents: self.site.media.downloads(),
             named,
             missing: self.site.media.absent.iter().cloned().collect(),
             moved: hash_pairs(
