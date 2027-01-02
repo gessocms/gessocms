@@ -28,6 +28,13 @@ fn heading(collection: &str) -> Value {
     )
 }
 
+#[test]
+fn no_more_pages_are_waited_for_than_a_part_of_a_large_site() {
+    use crate::publish::short::most_of;
+    let sites = [0, 160, 1000, 2560, 4000, 20_000, 50_000];
+    assert_eq!(sites.map(most_of), [160, 160, 160, 160, 250, 1250, 1600]);
+}
+
 /// A blog with lists of every kind that the short way knows: over pages, the
 /// newest and the oldest, by title, those next to a post, and those of a person.
 pub(super) async fn blog(posts: usize) -> Blog {
@@ -495,6 +502,150 @@ async fn a_short_list_says_nothing_about_a_long_one() {
         published::publish_item(&blog.env.pool, &id).await.unwrap();
         small(&mut blog, &format!("{n} is back")).await;
     }
+}
+
+/// Next to every post are the newest others. Only the newest themselves have
+/// different ones, so a change of an old post is on few pages.
+#[tokio::test]
+async fn a_list_that_leaves_out_its_own_post_is_not_asked_for_each_of_them() {
+    let mut blog = blog(80).await;
+    let (template, _) = blog.template_of(&blog.posts).await;
+    let other = json!({ "field": "$slug", "op": "ne", "value": "$current" });
+    let some = json!({ "field": "$title", "op": "ne", "value": "Post 79" });
+    let by_name = json!([{ "field": "$title", "dir": "asc" }]);
+    for (what, config) in [
+        ("the newest", json!({ "limit": 3, "filter": [other] })),
+        (
+            "not the first",
+            json!({ "limit": 2, "offset": 2, "filter": [other] }),
+        ),
+        (
+            "some of them",
+            json!({ "limit": 3, "filter": [other, some] }),
+        ),
+        (
+            "by name",
+            json!({ "limit": 3, "filter": [other], "sort": by_name }),
+        ),
+    ] {
+        let tree = page_of(&[heading("articles"), list("others", "articles", config)]);
+        blog.design(&template, tree).await;
+        blog.env.check(what).await;
+        let old = blog.id(&blog.posts, "post-40").await;
+        let title = put("title", json!(format!("Post 40 and {what}")));
+        blog.edit(&old, title, true).await;
+        let report = small(&mut blog, "another title").await;
+        assert!(report.rendered < 12, "{what}: {}", report.rendered);
+        unpublish(&blog, &old).await;
+        small(&mut blog, "an old one goes offline").await;
+        published::publish_item(&blog.env.pool, &old).await.unwrap();
+        small(&mut blog, "and is back").await;
+        // It is on all pages but its own, by its date or by its name.
+        let slug = match what {
+            "by name" => "post-41",
+            _ => "post-77",
+        };
+        let one = blog.id(&blog.posts, slug).await;
+        let name = format!("A new name for {what}");
+        blog.edit(&one, put("title", json!(name)), true).await;
+        let report = blog.env.check(&name).await;
+        assert!(report.rendered > 75, "{what}: {}", report.rendered);
+        let link = format!(">{name}</a>");
+        assert!(
+            blog.read("blog/post-20/index.html").contains(&link),
+            "{what}"
+        );
+        let own = blog.read(&format!("blog/{slug}/index.html"));
+        assert!(own.contains(&name) && !own.contains(&link), "{what}");
+    }
+}
+
+/// One post speaks for all that have the same next to them. It must not be one that
+/// is different from now on, or gone.
+#[tokio::test]
+async fn whoever_speaks_for_the_other_posts_is_like_them() {
+    let mut blog = blog(80).await;
+    let (template, _) = blog.template_of(&blog.posts).await;
+    let others = |more: Value| {
+        let mut config = json!({ "limit": 2,
+            "filter": [{ "field": "$slug", "op": "ne", "value": "$current" }] });
+        config
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        page_of(&[heading("articles"), list("others", "articles", config)])
+    };
+    let has = |blog: &Blog, n: usize, name: &str| {
+        let page = blog.read(&format!("blog/post-{n}/index.html"));
+        page.contains(&format!(">{name}</a>"))
+    };
+    // The one that is asked first.
+    let first = "SELECT id, slug FROM items WHERE collection_id = ? ORDER BY id LIMIT 1";
+    let first = sqlx::query_as(first).bind(&blog.posts.id);
+    let (first, its): (String, String) = first.fetch_one(&blog.env.pool).await.unwrap();
+    let last = blog.id(&blog.posts, "post-79").await;
+
+    // The third one comes up next to the first two only.
+    blog.design(&template, others(json!({}))).await;
+    blog.env.check("the newest").await;
+    let third = blog.id(&blog.posts, "post-77").await;
+    unpublish(&blog, &third).await;
+    small(&mut blog, "the third one goes offline").await;
+    assert!(has(&blog, 79, "Post 76") && has(&blog, 78, "Post 76"));
+    assert!(!has(&blog, 20, "Post 76"));
+    blog.edit(&first, put("title", json!("The first")), true)
+        .await;
+    blog.env.check("the first has another title").await;
+    unpublish(&blog, &last).await;
+    blog.env.check("the newest goes offline").await;
+    assert!(has(&blog, 20, "Post 76"));
+    unpublish(&blog, &first).await;
+    published::publish_item(&blog.env.pool, &last)
+        .await
+        .unwrap();
+    blog.env.check("it is back, and the first is gone").await;
+    assert!(has(&blog, 20, "Post 79"));
+    published::publish_item(&blog.env.pool, &first)
+        .await
+        .unwrap();
+    blog.env.check("the first is back").await;
+
+    // A post is the second one now, and only somebody else has changed.
+    let by_author = json!({ "sort": [{ "field": "author.$title", "dir": "asc" }] });
+    let zoe = blog
+        .add(&blog.people, "zoe", json!({ "title": "zoe" }))
+        .await;
+    blog.edit(&first, put("author", json!(zoe)), true).await;
+    let amy = blog
+        .add(&blog.people, "amy", json!({ "title": "amy" }))
+        .await;
+    blog.edit(&last, put("author", json!(amy)), true).await;
+    blog.design(&template, others(by_author)).await;
+    blog.env.check("by author").await;
+    assert!(!has(&blog, 20, "The first"));
+    blog.edit(&zoe, put("title", json!("ana")), true).await;
+    blog.env.check("another name of an author").await;
+    assert!(has(&blog, 20, "The first"));
+
+    // This looks at more than who it is.
+    let articles = json!({ "collection": "articles" });
+    let names = field(&blog.posts.id, "related", FieldType::MultiRef, articles);
+    gesso_db::collections::create_field(&blog.env.pool, names)
+        .await
+        .unwrap();
+    let related = json!({ "limit": 2,
+        "filter": [{ "field": "related", "op": "ne", "value": "$current" }] });
+    let lists = page_of(&[heading("articles"), list("free", "articles", related)]);
+    blog.design(&template, lists).await;
+    blog.edit(&last, put("related", json!([first])), true).await;
+    unpublish(&blog, &last).await;
+    blog.env.check("without those that name it").await;
+    published::publish_item(&blog.env.pool, &last)
+        .await
+        .unwrap();
+    blog.env.check("next to all but the one it names").await;
+    let own = blog.read(&format!("blog/{its}/index.html"));
+    assert!(has(&blog, 20, "Post 79") && !own.contains("Post 79"));
 }
 
 /// An old post has most of the list before it, and each of those moves up when it

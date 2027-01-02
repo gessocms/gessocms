@@ -241,6 +241,22 @@ impl Lab {
         all.collect()
     }
 
+    /// Each post has lists of others next to it: the newest, and some by their names.
+    async fn beside(mut self) -> Self {
+        let other = json!({ "field": "$slug", "op": "ne", "value": "$current" });
+        let some = json!({ "field": "$title", "op": "contains", "value": "1" });
+        let sort = json!([{ "field": "$title", "dir": "asc" }]);
+        let newest = json!({ "limit": 3, "filter": [other] });
+        let named = json!({ "limit": 2, "offset": 1, "filter": [some, other], "sort": sort });
+        let lists = [
+            list("newest", "articles", newest),
+            list("named", "articles", named),
+        ];
+        self.blog.add_to_template(&self.blog.posts, &lists).await;
+        self.check("with lists of others").await;
+        self
+    }
+
     /// `by`: what the long lists are in the order of, like the titles in a catalog.
     async fn ordered(posts: usize, search: bool, speaks: bool, by: Option<&str>) -> Self {
         let long = |dir: &str| match by {
@@ -1163,6 +1179,17 @@ async fn any_changes_with_a_program_that_changes_pages_are_a_full_build() {
 #[tokio::test]
 async fn any_changes_of_pages_in_several_languages_with_a_program_are_a_full_build() {
     any_changes_of_pages(Lab::with(20, true, true).await.changed().await).await;
+}
+
+/// Around most posts those are the same.
+#[tokio::test]
+async fn any_changes_with_lists_of_others_are_a_full_build() {
+    any_changes(Lab::new(POSTS).await.beside().await).await;
+}
+
+#[tokio::test]
+async fn any_changes_with_lists_of_others_in_several_languages_are_a_full_build() {
+    any_changes(Lab::with(POSTS, false, true).await.beside().await).await;
 }
 
 /// Pages come, go, move and have other titles, which those below them show.

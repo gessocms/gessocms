@@ -744,6 +744,31 @@ impl Store {
         self.rows(sql, text(&(family, most))?).await
     }
 
+    /// The lists of a family that are not like most of it, and those around `items` or
+    /// around none. And one of the others, that is not around one of `but`.
+    pub(super) async fn questions_apart(
+        &mut self,
+        family: i64,
+        items: &[impl Serialize],
+        but: &[impl Serialize],
+    ) -> Result<(Vec<Known>, Option<Known>), PublishError> {
+        let most = "SELECT got FROM questions WHERE family = ?1 ->> 0
+             GROUP BY got ORDER BY count(*) DESC, got LIMIT 1";
+        let most = self.words(most, text(&(family,))?).await?;
+        let arg = text(&(family, most.first(), text(&items)?, text(&but)?))?;
+        let apart = "SELECT id, page, current, got FROM questions
+             WHERE family = ?1 ->> 0
+               AND (got <> ?1 ->> 1 OR current IS NULL
+                    OR current IN (SELECT value FROM json_each(?1 ->> 2)))";
+        let apart = self.rows(apart, arg.clone()).await?;
+        let one = "SELECT id, page, current, got FROM questions
+             WHERE family = ?1 ->> 0 AND got = ?1 ->> 1
+               AND current NOT IN (SELECT value FROM json_each(?1 ->> 2))
+               AND current NOT IN (SELECT value FROM json_each(?1 ->> 3)) LIMIT 1";
+        let mut one: Vec<Known> = self.rows(one, arg).await?;
+        Ok((apart, one.pop()))
+    }
+
     /// The lists of a family around these items, and those around none.
     pub(super) async fn questions(
         &mut self,

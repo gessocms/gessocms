@@ -219,6 +219,23 @@ impl Blog {
     }
 
     /// Publish a template of `of`. The first one is used at once.
+    /// Id of the template of `of`, and what is on it.
+    pub async fn template_of(&self, of: &Collection) -> (String, Value) {
+        let template = "SELECT id, published_tree_json FROM pages
+             WHERE collection_id = ? AND page_kind = 'item_template'";
+        let template = sqlx::query_as(template).bind(&of.id);
+        let (id, tree): (String, String) = template.fetch_one(&self.env.pool).await.unwrap();
+        (id, serde_json::from_str(&tree).unwrap())
+    }
+
+    /// One more thing at the end of the template of `of`.
+    pub async fn add_to_template(&self, of: &Collection, more: &[Value]) {
+        let (id, mut tree) = self.template_of(of).await;
+        let children = tree["children"].as_array_mut().unwrap();
+        children.extend(more.iter().cloned());
+        self.design(&id, tree).await;
+    }
+
     pub async fn template(&self, of: &Collection, tree: Value) -> String {
         let mut tx = gesso_db::begin_immediate(&self.env.pool).await.unwrap();
         let page = Page {

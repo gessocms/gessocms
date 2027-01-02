@@ -70,6 +70,13 @@ not part of this file.
   document came, went or got another name, and for nearly every change with more than
   90 of them, the whole site was looked at: 0.6 seconds with 20,000 posts, and now
   0.06.
+- Sites that list other posts next to each post, with a filter that leaves out the
+  post on this page, publish small changes faster. Every publish looked at the whole
+  site: 0.7 seconds with 20,000 posts, and now 0.09.
+- On sites with a few hundred pages up to 1,600, a change that is seen on nearly all
+  of them is online sooner, such as a new post where each post lists the latest ones:
+  with 1,000 posts 0.09 seconds instead of 0.4. The post and the pages with lists of
+  posts come first, and the others follow within a second.
 
 ### Fixed
 
