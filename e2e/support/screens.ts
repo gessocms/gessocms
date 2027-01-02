@@ -432,7 +432,7 @@ export function choosePages(browser: Browser, bin: string): Promise<Record<strin
     await button(editor, 'Menu').click();
     answers.push(true);
     await button(editor, 'Unpublish').click();
-    steps.offline = (await editor.locator('.live-card').innerText()).replace(/\s+/g, ' ');
+    steps.offline = (await editor.locator('.live-card', { hasText: 'is off the site' }).innerText()).replace(/\s+/g, ' ');
     steps.visitor = (await visitor.goto(`${base}/projects`))?.status();
     return steps;
   });
