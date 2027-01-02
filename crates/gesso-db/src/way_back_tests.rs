@@ -22,6 +22,7 @@ use serde_json::{json, Map, Value};
 use sqlx::SqlitePool;
 
 mod hourly_tests;
+mod saves_tests;
 
 const ANA: &str = "01MAFBXSM8Z8RPHQB0YX3WWYAA";
 const BO: &str = "01MAFBXSM8Z8RPHQB0YX3WWYBB";

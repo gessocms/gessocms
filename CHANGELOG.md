@@ -55,6 +55,11 @@ not part of this file.
 - People whose role is limited to a collection get its export as CSV, its lists
   by title and the numbers on their dashboard as fast as everybody else. The
   export of 20,000 posts took them 3.3 seconds and now takes 0.35.
+- Writing a long article no longer fills the database. Each save keeps the text
+  before and after it, so that it can be undone, and up to 400 of them stayed for
+  good. Of the saves of an item the latest 20 stay now, and older ones while they
+  take less than 256 KB together. Pages, suggestions and **Versions** keep what
+  they kept.
 
 ### Fixed
 

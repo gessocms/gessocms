@@ -19,6 +19,13 @@ pub const LIST_MAX: i64 = 200;
 pub const MAX_PROPOSED_PER_PAGE: i64 = 200;
 /// Total change rows (any status) kept per page or item.
 pub const MAX_CHANGES_PER_PAGE: i64 = 400;
+/// Saves of an item that always stay, however long its texts are. An undo goes
+/// back from the latest one, step by step.
+const MIN_SAVES: i64 = 20;
+/// Older saves of an item stay while all of them together are this small. Each
+/// one holds the whole text before and after it, and somebody who writes an
+/// article saves hundreds of times.
+const MAX_SAVES_BYTES: i64 = 256 * 1024;
 
 #[derive(Debug, Clone)]
 pub struct Change {
@@ -1020,7 +1027,40 @@ async fn prune_status(
     Ok(res.rows_affected())
 }
 
+/// Forget the oldest saves of an item that take too much room. Not of a page:
+/// whoever may not design is allowed to bring back what was on it, and these
+/// rows say what that was. Suggestions stay too, they can be undone at any time.
+async fn thin_out_saves(
+    conn: &mut SqliteConnection,
+    site_id: &str,
+    target: &Target,
+) -> Result<(), DbError> {
+    if target.kind != TargetKind::Item {
+        return Ok(());
+    }
+    sqlx::query(
+        "DELETE FROM changes WHERE id IN (
+             SELECT id FROM (
+                 SELECT id, row_number() OVER latest AS nr,
+                        sum(octet_length(patch_json) + octet_length(inverse_json))
+                            OVER latest AS bytes
+                 FROM changes
+                 WHERE target_id = ? AND site_id = ? AND status = 'kept' AND source = 'user'
+                   AND set_id IS NULL AND beside_json IS NULL
+                 WINDOW latest AS (ORDER BY kept_seq DESC, id DESC ROWS UNBOUNDED PRECEDING))
+             WHERE nr > ? AND bytes > ?)",
+    )
+    .bind(&target.id)
+    .bind(site_id)
+    .bind(MIN_SAVES)
+    .bind(MAX_SAVES_BYTES)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 async fn cap(conn: &mut SqliteConnection, site_id: &str, target: &Target) -> Result<(), DbError> {
+    thin_out_saves(conn, site_id, target).await?;
     let proposed = count_status(conn, site_id, target, "proposed").await?;
     if proposed >= MAX_PROPOSED_PER_PAGE {
         return Err(DbError::Validation(ValidationError::TooLong("changes")));
