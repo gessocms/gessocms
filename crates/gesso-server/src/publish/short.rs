@@ -499,7 +499,7 @@ impl Short {
             }
         }
         let Some(lost) = self.lost(way, &site).await? else {
-            return no("a film or a document comes or goes");
+            return no("a film with captions goes, or a file that is not there");
         };
 
         // The pages that show them, and those with a list that has others now.
@@ -593,9 +593,6 @@ impl Short {
         let more: Vec<Row> = more.into_iter().map(Row::new).collect::<Result<_, _>>()?;
         let srcs = more.iter().flat_map(|row| &row.uses.images);
         site.media.extend(site.library.files(srcs, &[]).await?);
-        if !site.media.downloads_in(&self.whole.downloads) {
-            return no("visitors get a file under another name");
-        }
         rows.extend(more);
         let above = looks.keys().flat_map(|path| above(path));
         let above = self.titles_of(&above.map(str::to_owned).collect()).await?;
@@ -844,16 +841,13 @@ impl Short {
         Ok(there.fetch_one(pool).await?)
     }
 
-    /// Copies of pictures that were on the site only for what is different now.
-    /// `None` when it is about a film or a document: other files say more of those.
+    /// Copies of files that were on the site only for what is different now. `None`
+    /// when that is not known, as of a film with captions.
     async fn lost(
         &mut self,
         way: &Way<'_>,
         site: &Site,
     ) -> Result<Option<Vec<String>>, PublishError> {
-        if !site.media.downloads_in(&self.whole.downloads) {
-            return Ok(None);
-        }
         let now: HashSet<&String> = (self.changed.keys())
             .filter_map(|id| site.brings.get(id))
             .flatten()
@@ -872,14 +866,16 @@ impl Short {
         let edited: Vec<&String> = self.edited.iter().collect();
         let placed = self.store.placed(&lost, &edited).await?;
         lost.retain(|id| !placed.contains(id));
-        let pictures = "SELECT count(*) FROM media m
-             WHERE id IN (SELECT value FROM json_each(?)) AND kind = 'image'
-               AND NOT EXISTS (SELECT 1 FROM media_captions WHERE video_id = m.id)";
-        let pictures = sqlx::query_scalar::<_, i64>(pictures)
+        // A film with captions brings files that are not its own, and they can be on a
+        // page too.
+        let alone = "SELECT count(*) FROM media m
+             WHERE id IN (SELECT value FROM json_each(?))
+               AND NOT EXISTS (SELECT 1 FROM media_captions WHERE m.id IN (video_id, media_id))";
+        let alone = sqlx::query_scalar::<_, i64>(alone)
             .bind(serde_json::to_string(&lost).map_err(DbError::from)?)
             .fetch_one(way.pool);
-        let pictures = pictures.await.map_err(DbError::from)?;
-        if usize::try_from(pictures) != Ok(lost.len()) {
+        let alone = alone.await.map_err(DbError::from)?;
+        if usize::try_from(alone) != Ok(lost.len()) {
             return Ok(None);
         }
         let mut names = self.store.copies_of(&lost).await?;
@@ -1740,7 +1736,10 @@ impl Short {
                 ..PageMeta::default()
             })
             .collect();
-        others.extend(site.host(&metas, &self.whole.downloads)?);
+        let Some(documents) = self.whole.documents.after(&site.media, &plan.lost) else {
+            return no("many documents went, and there are others");
+        };
+        others.extend(site.host(&metas, &documents)?);
         let mut named: Vec<String> = others.iter().map(|other| other.rel.clone()).collect();
         named.sort_unstable();
         if named != self.whole.named {
@@ -1876,6 +1875,7 @@ impl Short {
             missing: missing.into_iter().collect(),
             ties: hash_ties(&site.voices.ties()),
             pages,
+            documents,
             // Not a hash of all of them any more.
             brings: String::new(),
             ..self.whole.clone()

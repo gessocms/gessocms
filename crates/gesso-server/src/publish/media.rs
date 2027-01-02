@@ -20,12 +20,54 @@ use gesso_core::content::FieldType;
 use gesso_db::targets::Doc;
 use gesso_db::DbError;
 use gesso_render::{CaptionAsset, FileAsset, ImageAsset, ImageVariant};
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 const PREFIX: &str = "/media/";
+/// Cloudflare Pages reads 100 rules at most and Gesso writes a few.
+const MOST_RULES: usize = if cfg!(test) { 3 } else { 90 };
+/// So many are remembered, for a publish that does not look at the whole site.
+const MOST_KEPT: usize = if cfg!(test) { 5 } else { 360 };
+
+/// The documents that visitors download, by their name in the site, with the one to
+/// save them under. Not all when there are many: then the first ones by name, and more
+/// of those than have a rule, so that others can take the place of some that go.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub(super) struct Downloads {
+    first: BTreeMap<String, String>,
+    is_all: bool,
+}
+
+impl Downloads {
+    /// Rules for `_headers` that give them their real name. Without them a file is
+    /// saved under the hash it is stored with.
+    pub(super) fn rules(&self) -> String {
+        let all = self.first.iter().take(MOST_RULES);
+        all.map(|(file, called)| format!("{PREFIX}{file}\n  Content-Disposition: {called}\n"))
+            .collect()
+    }
+
+    /// The same after a publish that looked at some pages: `here` has the files of
+    /// those, and the site does not have `lost` any more. `None` when too few are left
+    /// and nobody wrote down which comes next.
+    pub(super) fn after(&self, here: &MediaFiles, lost: &[String]) -> Option<Self> {
+        // Of those behind the last one it may be that others come before them.
+        let last = self.first.keys().next_back();
+        let is_known = |file: &String| self.is_all || last.is_some_and(|last| file <= last);
+        let mut first = self.first.clone();
+        first.retain(|file, _| !lost.contains(file));
+        let here = here.downloads.iter().filter(|(file, _)| is_known(file));
+        first.extend(here.map(|(file, called)| (file.clone(), called.clone())));
+        let is_all = self.is_all && first.len() <= MOST_KEPT;
+        while first.len() > MOST_KEPT {
+            first.pop_last();
+        }
+        (is_all || first.len() >= MOST_RULES).then_some(Self { first, is_all })
+    }
+}
 
 /// Images and linked files found in the media library, and the files to copy.
 #[derive(Default)]
@@ -288,27 +330,18 @@ impl MediaFiles {
         Some(asset)
     }
 
-    /// Rules for `_headers` that give downloads their real name. Without them
-    /// a file is saved under the hash it is stored with.
-    pub(crate) fn download_rules(&self) -> String {
-        // Cloudflare Pages reads 100 rules at most and Gesso writes a few.
-        const MAX: usize = 90;
-        let mut out = String::new();
-        for (file, called) in self.downloads.iter().take(MAX) {
-            out.push_str(&rule(file, called));
+    /// What visitors download from the site, when this has all its files.
+    pub(super) fn downloads(&self) -> Downloads {
+        let first = self.downloads.iter().take(MOST_KEPT);
+        Downloads {
+            first: first.map(|(k, v)| (k.clone(), v.clone())).collect(),
+            is_all: self.downloads.len() <= MOST_KEPT,
         }
-        out
     }
 
     /// Names of the files, as the site has them below `media/`.
     pub(super) fn names(&self) -> BTreeSet<&str> {
         self.files.iter().map(|file| file.name.as_str()).collect()
-    }
-
-    /// Whether `rules` from [`Self::download_rules`] have every file here.
-    pub(super) fn downloads_in(&self, rules: &str) -> bool {
-        let mut all = self.downloads.iter();
-        all.all(|(file, called)| rules.contains(&rule(file, called)))
     }
 
     /// Everything a page shows of the image at `src`. In rich text that is all
@@ -437,10 +470,6 @@ pub(crate) fn listing(copies: &Copies) -> impl Iterator<Item = (String, u64)> + 
         .map(|(name, c)| (format!("media/{name}"), c.to.len()))
 }
 
-fn rule(file: &str, called: &str) -> String {
-    format!("{PREFIX}{file}\n  Content-Disposition: {called}\n")
-}
-
 /// The WebP version of a JPEG or PNG in the library, with its width and bytes.
 fn webp_twin(media_dir: &Path, file: &FileName, width: u32) -> Option<(FileName, u32, u64)> {
     let twin = FileName {
@@ -465,4 +494,40 @@ fn is_file(p: &Path) -> bool {
 fn file_len(p: &Path) -> Option<u64> {
     let found = fs::symlink_metadata(p).ok().filter(fs::Metadata::is_file)?;
     Some(found.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Small publishes one after the other say what a look at everything says, or
+    /// that they do not know.
+    #[test]
+    fn what_is_remembered_of_documents_is_enough_or_nothing() {
+        let (mut dice, mut known, mut all) = (7_u64, 0, MediaFiles::default());
+        let mut downloads = all.downloads();
+        let mut roll = |sides: u64| {
+            dice ^= dice << 13;
+            dice ^= dice >> 7;
+            dice ^= dice << 17;
+            (dice >> 20) % sides
+        };
+        for n in 0..3000 {
+            let mut here = MediaFiles::default();
+            let file = format!("{:02}.pdf", roll(12));
+            let mut lost = Vec::new();
+            if roll(2) == 0 && all.downloads.remove(&file).is_some() {
+                lost.push(file);
+            } else {
+                here.downloads.insert(file.clone(), format!("Name {n}"));
+                all.downloads.extend(here.downloads.clone());
+            }
+            // Now and then something else is why the whole site is looked at.
+            let after = downloads.after(&here, &lost).filter(|_| roll(20) > 0);
+            known += usize::from(after.is_some());
+            downloads = after.unwrap_or_else(|| all.downloads());
+            assert_eq!(downloads.rules(), all.downloads().rules(), "{n}");
+        }
+        assert!((2000..3000).contains(&known), "{known}");
+    }
 }

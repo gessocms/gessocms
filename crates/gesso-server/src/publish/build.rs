@@ -18,7 +18,7 @@
 //! without a look at the rest, and leaves to this module what it is not sure of.
 
 use super::lookup::Rooms;
-use super::media::Copies;
+use super::media::{Copies, Downloads};
 use super::out_dir::{self, Stamp};
 use super::short::{Short, Tried, Way};
 use super::site::{hash, Ask, Hashes, Instead, Row, Site, Uses};
@@ -172,8 +172,9 @@ pub(super) struct Whole {
     pub seen: String,
     /// [`Site::outside`].
     pub outside: String,
-    /// Rules for files that visitors download.
-    pub downloads: String,
+    /// The versions before kept something else, and then nothing is known here.
+    #[serde(default)]
+    pub documents: Downloads,
     /// The files besides pages and media that every publish makes again.
     pub named: Vec<String>,
     /// Files that items ask for and the library does not have.

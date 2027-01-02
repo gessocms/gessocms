@@ -66,6 +66,10 @@ not part of this file.
 - Sites with an add-on whose program changes pages publish small changes as fast as
   others. Every publish looked at the whole site: 0.6 seconds with 20,000 posts, and
   now 0.06.
+- Sites with documents, such as PDF files, publish small changes faster. Whenever a
+  document came, went or got another name, and for nearly every change with more than
+  90 of them, the whole site was looked at: 0.6 seconds with 20,000 posts, and now
+  0.06.
 
 ### Fixed
 
