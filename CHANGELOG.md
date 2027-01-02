@@ -47,6 +47,11 @@ not part of this file.
   the event or in an order of your own. Only the pages that change are made again.
 - In an archive of thousands of posts, an older post that goes offline or online, or
   gets another tag that many posts have, is online 2 to 8 times as fast.
+- A site with `llms.txt`, an RSS feed of its pages, publish stats or a search file
+  publishes a small change about as fast as one without. Before, each publish looked
+  at the whole site: with 20,000 posts that took more than ten times as long. On a
+  site with more than 2,000 pages these files follow a moment after the answer, like
+  the sitemap. When a page goes offline, they are done before it.
 
 ### Fixed
 

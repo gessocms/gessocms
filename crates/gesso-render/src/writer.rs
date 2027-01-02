@@ -33,11 +33,35 @@ pub fn site_files(
     if !site.base_url.is_empty() {
         files.extend(sitemap::files(site, pages));
     }
+    files.extend(list_files(site, pages, ext));
+    Ok(files)
+}
+
+/// Those of [`site_files`] that list the pages, besides the sitemap: `search.json`
+/// and the files of extensions. Of `pages` the later ones of a list do not count.
+#[must_use]
+pub fn list_files(
+    site: &RenderSite,
+    pages: &[PageMeta],
+    ext: &ExtensionRuntime,
+) -> Vec<(String, String)> {
+    let mut files = Vec::new();
     if site.search {
         files.extend(search::files(site, pages));
     }
     files.extend(crate::ext::extra_files_for(site, pages, ext));
-    Ok(files)
+    files
+}
+
+/// The names of [`list_files`]. They do not depend on the pages.
+#[must_use]
+pub fn list_names(site: &RenderSite, ext: &ExtensionRuntime) -> Vec<String> {
+    let mut names = Vec::new();
+    if site.search {
+        names.extend(search::names(site));
+    }
+    names.extend(crate::ext::extra_names(ext).map(str::to_owned));
+    names
 }
 
 /// Render every page and write `index.html` files, `404.html` and [`site_files`].

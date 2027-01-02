@@ -18,24 +18,30 @@ pub(crate) fn extra_files_for(
     pages: &[PageMeta],
     ext: &ExtensionRuntime,
 ) -> Vec<(String, String)> {
-    let mut files = Vec::new();
-    if ext.is_enabled("rss-feed") {
-        files.push(("feed.xml".into(), rss(site, pages, ext)));
-    }
-    if ext.is_enabled("llms-txt") {
-        files.push(("llms.txt".into(), llms(site, pages, ext)));
-    }
-    if ext.is_enabled("publish-stats") {
-        files.push(("analytics.json".into(), stats(pages)));
-    }
-    files
+    let files = extra_names(ext).map(|name| {
+        let body = match name {
+            FEED => rss(site, pages, ext),
+            LLMS => llms(site, pages, ext),
+            _ => stats(pages),
+        };
+        (name.to_owned(), body)
+    });
+    files.collect()
 }
 
-/// Whether one of those files is made from all pages.
-#[must_use]
-pub fn reads_all_pages(ext: &ExtensionRuntime) -> bool {
-    let mut all = ["rss-feed", "llms-txt", "publish-stats"].into_iter();
-    all.any(|id| ext.is_enabled(id))
+const FEED: &str = "feed.xml";
+const LLMS: &str = "llms.txt";
+const STATS: &str = "analytics.json";
+
+/// The names of those files. Each is there as long as its extension is on.
+pub(crate) fn extra_names(ext: &ExtensionRuntime) -> impl Iterator<Item = &'static str> + '_ {
+    let all = [
+        ("rss-feed", FEED),
+        ("llms-txt", LLMS),
+        ("publish-stats", STATS),
+    ];
+    let on = all.into_iter().filter(|(id, _)| ext.is_enabled(id));
+    on.map(|(_, name)| name)
 }
 
 fn rss(site: &RenderSite, pages: &[PageMeta], ext: &ExtensionRuntime) -> String {

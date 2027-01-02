@@ -15,9 +15,9 @@ use super::site::Uses;
 use super::PublishError;
 use gesso_core::content::address::Source as Address;
 use gesso_db::DbError;
-use gesso_render::{ListRead, Outside};
+use gesso_render::{ListRead, Outside, PageMeta};
 use serde::de::DeserializeOwned;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqliteRow, SqliteSynchronous};
 use sqlx::{ConnectOptions, Connection, FromRow, SqliteConnection};
@@ -569,7 +569,20 @@ pub(super) struct Known {
     pub got: String,
 }
 
-/// What a small publish asks. Everything goes by an index.
+/// What files that list all pages say of one, see `Site::list_files`.
+#[derive(Debug)]
+pub(super) struct Listed {
+    pub is_item: bool,
+    pub meta: PageMeta,
+}
+
+/// That part of a [`PageEntry`].
+#[derive(Deserialize)]
+struct Entry {
+    meta: PageMeta,
+}
+
+/// What a small publish asks. Nearly everything goes by an index.
 impl Store {
     async fn rows<T>(&mut self, sql: &'static str, arg: String) -> Result<Vec<T>, PublishError>
     where
@@ -1089,6 +1102,18 @@ impl Store {
             all.extend(own);
         }
         Ok(all)
+    }
+
+    /// The first page of every source, in no order.
+    pub(super) async fn listed(&mut self) -> Result<Vec<Listed>, PublishError> {
+        let sql = "SELECT title IS NULL, entry FROM pages WHERE nr = CAST(? AS INTEGER)";
+        let all: Vec<(bool, String)> = self.rows(sql, "1".into()).await?;
+        let all = super::parallel(&all, |(is_item, entry)| {
+            let Entry { meta } = value(entry)?;
+            let is_item = *is_item;
+            Ok(Listed { is_item, meta })
+        });
+        all.into_iter().collect()
     }
 
     /// What the sitemap says of all pages, those of these collections one after

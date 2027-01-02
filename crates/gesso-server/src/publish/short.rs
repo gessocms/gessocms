@@ -72,8 +72,8 @@ const MOST_LED: usize = 320;
 const MOST_FEEDS: usize = 8;
 /// In all languages together.
 const MOST_SPOKEN_FEEDS: usize = 32;
-/// On a site with more pages the sitemap, which names all of them, follows after
-/// the answer. On others it goes online together with the pages.
+/// On a site with more pages the sitemap and what else names all of them follows
+/// after the answer. On others it goes online together with the pages.
 const LARGE: usize = if cfg!(test) { 24 } else { 2000 };
 
 /// What a small publish goes by.
@@ -1563,9 +1563,9 @@ impl Short {
         Ok(made.map(|around| (site, around)))
     }
 
-    /// Write the pages to the store, and make the sitemap, or one for each language.
-    /// They name every page, and what they say of the others is there. `Self::make`
-    /// commits.
+    /// Write the pages to the store, and make the sitemap, or one for each language,
+    /// and the other files that list all pages. What they say of the pages that did
+    /// not change is there. `Self::make` commits.
     async fn note_pages(
         &mut self,
         now: &Now,
@@ -1583,9 +1583,12 @@ impl Short {
             vec![(SITEMAP.to_owned(), sitemap_of(&entries))]
         };
         let maps = maps.into_iter();
-        Ok(maps
-            .map(|(rel, map)| Other::new(rel, map.into_bytes()))
-            .collect())
+        let maps = maps.map(|(rel, map)| Other::new(rel, map.into_bytes()));
+        let mut maps: Vec<Other> = maps.collect();
+        if !site.list_names().is_empty() {
+            maps.extend(site.list_files(self.store.listed().await?));
+        }
+        Ok(maps)
     }
 
     /// Make the pages and put them online. `None` when it is not certain after
@@ -1629,6 +1632,8 @@ impl Short {
         let mut names: Vec<String> = self.whole.named.clone();
         names.push(SITEMAP.to_owned());
         names.extend(sitemap_names(&site.render));
+        let lists = site.list_names();
+        names.extend(lists.iter().cloned());
         names.extend(others.iter().map(|other| other.rel.clone()));
         let mut media: Vec<&str> = site.media.names().into_iter().collect();
         media.extend(plan.lost.iter().map(String::as_str));
@@ -1795,9 +1800,10 @@ impl Short {
         });
         let grown: usize = grown.sum();
         let pages = (self.whole.pages + grown).saturating_sub(gone.len());
-        let is_large = pages > LARGE;
+        // What lists say of a page in their words goes together with the page.
+        let follow = pages > LARGE && (gone.is_empty() || lists.is_empty());
         let mut maps = Vec::new();
-        if !is_large {
+        if !follow {
             maps = wait.block_on(self.note_pages(now, site, &plan.places))?;
             files.extend(build.write_others(now, maps.iter())?);
         }
@@ -1818,15 +1824,16 @@ impl Short {
         away.extend(leavers.into_iter().chain(lost).chain(rooms.away));
         build.remove(now, away)?;
 
-        // What follows is the sitemap of a large site, the policy without what the
-        // old pages needed, the compressed copies, and what the next publish goes by.
+        // What follows is the sitemap of a large site and what else lists its pages,
+        // the policy without what the old pages needed, the compressed copies, and
+        // what the next publish goes by.
         if now.touched {
             if let Some(online) = online.take() {
                 let first = report(pages, now.rendered, true, Vec::new());
                 online(about.clone().with(first));
             }
         }
-        if is_large {
+        if follow {
             maps = wait.block_on(self.note_pages(now, site, &plan.places))?;
         }
         // That of a language comes with its first page and goes with its last one.

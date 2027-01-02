@@ -87,13 +87,24 @@ pub(crate) fn files(site: &RenderSite, pages: &[PageMeta]) -> Vec<(String, Strin
         let own = pages
             .iter()
             .filter(|page| site.language_at(&page.slug) == Some(language));
-        let name = match &*language.folder {
-            "" => FILE.to_owned(),
-            folder => format!("{folder}/{FILE}"),
-        };
-        (name, index(&language.lang, own))
+        (name_in(&language.folder), index(&language.lang, own))
     });
     each.collect()
+}
+
+fn name_in(folder: &str) -> String {
+    match folder {
+        "" => FILE.to_owned(),
+        folder => format!("{folder}/{FILE}"),
+    }
+}
+
+/// The names of [`files`], whatever pages there are.
+pub(crate) fn names(site: &RenderSite) -> Vec<String> {
+    match site.languages.as_slice() {
+        [] => vec![FILE.to_owned()],
+        all => all.iter().map(|one| name_in(&one.folder)).collect(),
+    }
 }
 
 fn index<'p>(lang: &str, pages: impl Iterator<Item = &'p PageMeta>) -> String {
