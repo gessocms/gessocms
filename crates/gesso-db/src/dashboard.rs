@@ -1,6 +1,6 @@
 //! Dashboard reads only summaries. Draft trees are loaded separately on demand.
 use crate::audit::{self, SITTING_MS};
-use crate::listing::{counts_of, Counts};
+use crate::listing::{counts_of, counts_of_all, Counts};
 use crate::own_roles::Within;
 use crate::sessions::Asked;
 use crate::standing::{
@@ -110,12 +110,25 @@ const ITEMS: &str = summary!(
 
 /// Every page and every item outside the trash that somebody works on.
 pub async fn summary(pool: &SqlitePool, reach: &Reach) -> Result<(Counts, Counts), DbError> {
-    if reach.is_limited() {
+    if let Some((collections, single)) = reach.split_items("i") {
         let count = |sql: String| sqlx::query_as::<_, Counts>(AssertSqlSafe(sql)).fetch_one(pool);
         let here = |t: &str, which: String| format!("{t}.deleted_at IS NULL AND {which}");
         let pages = counts_of("pages p", "p", &here("p", reach.pages("p")));
-        let items = counts_of("items i", "i", &here("i", reach.items("i")));
-        return Ok((count(pages).await?, count(items).await?));
+        let items = counts_of("items i", "i", &here("i", single));
+        let (pages, single) = (count(pages).await?, count(items).await?);
+        let whole = counts_of_all(&mut *pool.acquire().await?, &collections).await?;
+        // Nothing here tells of the trash.
+        let items = Counts {
+            draft: whole.draft + single.draft,
+            live: whole.live + single.live,
+            published: whole.published + single.published,
+            changed: whole.changed + single.changed,
+            trashed: 0,
+            scheduled: whole.scheduled + single.scheduled,
+            approved: whole.approved + single.approved,
+            total: whole.total + single.total,
+        };
+        return Ok((pages, items));
     }
     let pages = summary!(
         "(SELECT * FROM pages WHERE page_kind = 'page') p",
@@ -715,6 +728,18 @@ mod tests {
         assert_eq!(counted.await.unwrap().total, 1);
         drop(conn);
         assert_eq!(summary(pool, &whole).await.unwrap().1, all);
+        // Nothing counts twice for who has all of it and some of it by name.
+        let both = Reach::only(vec![
+            each(&ids[0]),
+            Place::Collection { id: posts.into() },
+            each(&ids[1]),
+            Place::Collection { id: posts.into() },
+        ]);
+        assert_eq!(summary(pool, &both).await.unwrap().1, all);
+        assert_eq!(summary(pool, &every).await.unwrap().1, all);
+        for (reach, total) in [(&single, 1), (&Reach::only(vec![]), 0)] {
+            assert_eq!(summary(pool, reach).await.unwrap().1.total, total);
+        }
         assert_eq!((all.changed, one.changed), (read, read));
         assert_eq!((all.live, all.published, all.draft), (6, 4, 6));
 

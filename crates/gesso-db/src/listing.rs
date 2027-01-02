@@ -4,7 +4,7 @@
 //! caller value, including the JSON path of a field, is a bound parameter.
 
 use crate::items::{self, ItemRow};
-use crate::own_roles::Within;
+use crate::own_roles::{listed, Within};
 use crate::standing::{
     self, changed_items, item_changed, page_changed, ready, standing_columns, standing_joins,
     Standing,
@@ -325,17 +325,20 @@ fn push_where(
     query: &Query<'_>,
     fields: &[Field],
 ) -> Result<(), DbError> {
+    let some = query.reach.items_of("i", query.collection_id);
     match query.among {
         // The `+` keeps SQLite from going through the whole collection for them.
         Some(ids) => qb
             .push(" WHERE i.id IN (SELECT value FROM json_each(")
             .push_bind(serde_json::to_string(ids)?)
             .push(")) AND +i.collection_id = "),
+        // Neither for the few that somebody may see of it.
+        None if some.is_some() => qb.push(" WHERE +i.collection_id = "),
         None => qb.push(" WHERE i.collection_id = "),
     };
     qb.push_bind(query.collection_id.to_owned());
-    if query.reach.is_limited() {
-        qb.push(" AND ").push(query.reach.items("i"));
+    if let Some(some) = some {
+        qb.push(" AND ").push(some);
     }
     match query.state {
         Some(state) => {
@@ -473,7 +476,7 @@ fn is_short(query: &Query<'_>, sort: &SortKey, by: &Key<'_>) -> bool {
         && query.text.trim().is_empty()
         && query.filters.is_empty()
         && query.among.is_none()
-        && !query.reach.is_limited()
+        && query.reach.has_collection(query.collection_id)
 }
 
 /// `SELECT id, key FROM` and `WHERE` of a list that [`is_short`], with `name` for
@@ -1029,8 +1032,8 @@ pub async fn counts_in(
     reach: &Reach,
 ) -> Result<Counts, DbError> {
     let watch = Watch::over(conn).await?;
-    if !reach.has_collection(collection_id) {
-        let own = format!("i.collection_id = ? AND {}", reach.items("i"));
+    if let Some(some) = reach.items_of("i", collection_id) {
+        let own = format!("+i.collection_id = ? AND {some}");
         let counts = sqlx::query_as(AssertSqlSafe(counts_of("items i", "i", &own)))
             .bind(collection_id)
             .fetch_one(&mut *conn)
@@ -1038,30 +1041,42 @@ pub async fn counts_in(
         watch.done(conn).await?;
         return Ok(counts);
     }
-    // Everything here comes from an index, so no item is read for it.
-    let counts = sqlx::query_as(concat!(
+    let counts = counts_of_all(conn, &[collection_id]).await?;
+    watch.done(conn).await?;
+    Ok(counts)
+}
+
+/// How many some collections have together. Everything here comes from an index,
+/// so no item is read for it.
+pub(crate) async fn counts_of_all(
+    conn: &mut SqliteConnection,
+    collections: &[&str],
+) -> Result<Counts, DbError> {
+    if collections.is_empty() {
+        // SQLite takes no index for an empty list, and refuses the query then.
+        return Ok(Counts::default());
+    }
+    let these = listed(collections);
+    let sql = format!(
         "SELECT hidden - planned_draft AS draft, live, live - changed AS published, changed,
                 trashed, scheduled, approved, hidden + live AS total
          FROM (SELECT count(*) FILTER (WHERE deleted_at IS NULL AND published_at IS NULL) AS hidden,
                       count(*) FILTER (WHERE deleted_at IS NULL AND published_at IS NOT NULL) AS live,
                       count(*) FILTER (WHERE deleted_at IS NOT NULL) AS trashed
-               FROM items WHERE collection_id = ?1),
-              (SELECT count(*) AS changed FROM (",
-        changed_items!(),
-        " AND i.collection_id = ?1)),
+               FROM items WHERE collection_id IN ({these})),
+              (SELECT count(*) AS changed FROM ({} AND i.collection_id IN ({these}))),
               (SELECT count(*) AS scheduled,
                       count(*) FILTER (WHERE i.published_at IS NULL) AS planned_draft
                FROM schedules s CROSS JOIN items i ON i.id = s.target_id
-               WHERE s.status = 'pending' AND i.collection_id = ?1 AND i.deleted_at IS NULL),
-              (SELECT count(*) AS approved FROM (",
+               WHERE s.status = 'pending' AND i.collection_id IN ({these})
+                 AND i.deleted_at IS NULL),
+              (SELECT count(*) AS approved FROM ({}) r CROSS JOIN items i ON i.id = r.target_id
+               WHERE i.collection_id IN ({these}))",
+        changed_items!(),
         ready!(),
-        ") r CROSS JOIN items i ON i.id = r.target_id WHERE i.collection_id = ?1)"
-    ))
-    .bind(collection_id)
-    .fetch_one(&mut *conn)
-    .await?;
-    watch.done(conn).await?;
-    Ok(counts)
+    );
+    let counts = sqlx::query_as(AssertSqlSafe(sql));
+    Ok(counts.fetch_one(conn).await?)
 }
 
 /// SQL for [`Counts`] of a few rows of `from`, whose name is `t`.
@@ -1771,6 +1786,44 @@ mod tests {
         let seen: Vec<&String> = pages.iter().flat_map(|p| &p.0).collect();
         assert_eq!(seen, wanted.iter().map(|w| &w.2).collect::<Vec<_>>());
         assert_eq!(pages.len(), 2);
+    }
+
+    /// Who has all of a collection is asked for like somebody without a limit. With
+    /// a condition that is always true an export read the collection once for every
+    /// 100 rows of it.
+    #[tokio::test]
+    async fn all_of_a_collection_is_read_as_without_a_limit() {
+        let posts = posts(vec![field("title", FieldType::Text, json!({}))]).await;
+        let whole = gesso_core::reach::Place::Collection {
+            id: posts.collection.id.clone(),
+        };
+        let other = gesso_core::reach::Place::Collection { id: "other".into() };
+        let (whole, other) = (
+            Reach::only(vec![other.clone(), whole]),
+            Reach::only(vec![other]),
+        );
+        let some = ["a".to_owned(), "b".to_owned()];
+        for field in ["$updated_at", "$title", "title"] {
+            for among in [None, Some(&some[..])] {
+                for text in ["", "word"] {
+                    let sql = |reach: &Reach| {
+                        let query = Query {
+                            collection_id: &posts.collection.id,
+                            sort: Some(SortKey::desc(field)),
+                            reach: reach.clone(),
+                            among,
+                            text,
+                            ..Query::default()
+                        };
+                        let page = picked(&query, &posts.fields, 50, (1000, true)).unwrap();
+                        let place = placing(&query, &posts.fields, "a", false).unwrap();
+                        [page, place].map(|qb| qb.sql().as_str().to_owned())
+                    };
+                    assert_eq!(sql(&whole), sql(&Reach::Everywhere));
+                    assert_ne!(sql(&other), sql(&Reach::Everywhere));
+                }
+            }
+        }
     }
 
     /// How SQLite finds the ids of a page of 50 among `total`.

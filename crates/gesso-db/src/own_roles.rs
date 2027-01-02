@@ -296,6 +296,13 @@ pub trait Within {
     fn pages(&self, t: &str) -> String;
     /// Of the items `t`: `id` and `collection_id`.
     fn items(&self, t: &str) -> String;
+    /// Of the items `t` of one collection, or `None` when all of them are in
+    /// reach. SQLite does not see that [`Within::items`] is then always true, and
+    /// takes a slower way.
+    fn items_of(&self, t: &str, collection: &str) -> Option<String>;
+    /// The collections that are in reach as a whole, and the items `t` in reach
+    /// that are in none of them. `None` without a limit.
+    fn split_items(&self, t: &str) -> Option<(Vec<&str>, String)>;
     /// Of the collections `t`, those that something of is in reach.
     fn collections(&self, t: &str) -> String;
     /// Of the ids in the column `id`, which are pages or items.
@@ -364,9 +371,19 @@ pub async fn within_in(
 /// No limit: nothing for the database to do.
 const ALL: &str = "1";
 
-fn listed(ids: &[&str]) -> String {
+/// Ids as SQL has them between the brackets of `IN ()`.
+pub(crate) fn listed(ids: &[&str]) -> String {
     let quoted = ids.iter().map(|id| quote(id)).collect::<Vec<_>>();
     quoted.join(",")
+}
+
+/// The rows of `t` with these ids. For an empty list SQLite would go through an
+/// index of all rows. No id is NULL, and that it looks up at once.
+fn single(t: &str, ids: &[&str]) -> String {
+    match ids {
+        [] => format!("{t}.id IN (NULL)"),
+        ids => format!("{t}.id IN ({})", listed(ids)),
+    }
 }
 
 /// A text as SQL has it. Places are checked when they are stored, and nothing
@@ -433,6 +450,23 @@ impl Within for Reach {
             listed(&sorted.collections),
             listed(&items)
         )
+    }
+
+    fn items_of(&self, t: &str, collection: &str) -> Option<String> {
+        if self.has_collection(collection) {
+            return None;
+        }
+        let sorted = sort(self.places()?);
+        let items: Vec<&str> = sorted.items.iter().map(|(_, id)| *id).collect();
+        Some(single(t, &items))
+    }
+
+    fn split_items(&self, t: &str) -> Option<(Vec<&str>, String)> {
+        let sorted = sort(self.places()?);
+        let items: Vec<&str> = sorted.items.iter().map(|(_, id)| *id).collect();
+        let (items, whole) = (single(t, &items), listed(&sorted.collections));
+        let rest = format!("({items} AND +{t}.collection_id NOT IN ({whole}))");
+        Some((sorted.collections, rest))
     }
 
     fn collections(&self, t: &str) -> String {
