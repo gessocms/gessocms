@@ -83,8 +83,8 @@ pub use embed::{map_place, parse_embed, EmbedProvider, SafeEmbed};
 pub use error::RenderError;
 pub use escape::escape;
 pub use ext::{
-    catalog, extra_files, manifest, merge_config, reads_all_pages, Category, ConfigError,
-    ExtensionRuntime, Manifest, Permission, CATEGORIES,
+    catalog, extra_files, manifest, merge_config, Category, ConfigError, ExtensionRuntime,
+    Manifest, Permission, CATEGORIES,
 };
 pub use feeds::{rfc822, Feed, FeedEntry, FEED_ENTRIES};
 pub use format::Formats;
@@ -141,4 +141,4 @@ pub use webfont::{
     sanitize_webfont_family, sanitize_webfont_href, webfont_host, WebfontHost, WEBFONT_HOSTS,
 };
 pub use words::{home_words, speaks, words, Words};
-pub use writer::{site_files, write_site, write_site_with, WriteReport};
+pub use writer::{list_files, list_names, site_files, write_site, write_site_with, WriteReport};

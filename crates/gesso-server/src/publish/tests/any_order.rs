@@ -108,6 +108,21 @@ fn folder(slug: &str) -> &str {
 }
 
 impl Blog {
+    /// Have `search.json` and the files of extensions that list all pages.
+    pub(super) async fn list_all_pages(&self) {
+        let site = &self.env.f.site_id;
+        let on =
+            "UPDATE sites SET settings_json = json_set(settings_json, '$.search', json('true'))
+             WHERE id = ?";
+        self.env.sql(on, site).await;
+        let mut conn = self.env.pool.acquire().await.unwrap();
+        for id in ["rss-feed", "llms-txt", "publish-stats"] {
+            let none = Default::default();
+            let on = gesso_db::extensions::install(&mut conn, site, id, &none).await;
+            on.unwrap();
+        }
+    }
+
     /// Items get a place by hand: behind `after`, or before all others.
     pub(super) async fn place(&self, of: &Collection, ids: &[String], after: Option<&String>) {
         let pool = &self.env.pool;
@@ -168,6 +183,13 @@ impl Lab {
     /// language as well, and nothing in a third.
     pub(super) async fn with(posts: usize, search: bool, speaks: bool) -> Self {
         Self::ordered(posts, search, speaks, None).await
+    }
+
+    /// With every file that lists the pages.
+    async fn listed(mut self) -> Self {
+        self.blog.list_all_pages().await;
+        self.check("with lists of all pages").await;
+        self
     }
 
     /// `by`: what the long lists are in the order of, like the titles in a catalog.
@@ -1040,6 +1062,22 @@ async fn any_changes_with_lists_by_hand_are_a_full_build() {
 #[tokio::test]
 async fn any_changes_with_lists_by_hand_in_several_languages_are_a_full_build() {
     any_changes(Lab::ordered(POSTS, false, true, Some("$position")).await).await;
+}
+
+/// Files for search engines, language models and apps list every page.
+#[tokio::test]
+async fn any_changes_with_files_that_list_all_pages_are_a_full_build() {
+    any_changes(Lab::new(POSTS).await.listed().await).await;
+}
+
+#[tokio::test]
+async fn any_changes_in_several_languages_with_such_files_are_a_full_build() {
+    any_changes(Lab::with(POSTS, false, true).await.listed().await).await;
+}
+
+#[tokio::test]
+async fn any_changes_of_pages_with_such_files_are_a_full_build() {
+    any_changes_of_pages(Lab::with(20, true, true).await.listed().await).await;
 }
 
 /// Pages come, go, move and have other titles, which those below them show.

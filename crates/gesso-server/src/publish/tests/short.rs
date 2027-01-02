@@ -696,6 +696,128 @@ async fn the_sitemap_of_a_large_site_follows_after_the_answer() {
     blog.env.is_whole("after it").await;
 }
 
+/// So do the other files that list all pages, unless a page goes: then nobody reads
+/// its words in them after the answer.
+#[tokio::test]
+async fn files_that_list_all_pages_follow_unless_a_page_goes() {
+    const LISTS: [&str; 4] = ["search.json", "feed.xml", "llms.txt", "analytics.json"];
+    let mut blog = blog(20).await;
+    blog.list_all_pages().await;
+    blog.env.check("with lists of all pages").await;
+    small(&mut blog, "nothing").await;
+    let site = blog.env.f.site_id.clone();
+    let page = page_of(&[heading("articles")]);
+    let page = fixture::page(&blog.env.pool, &site, "fresh", "Fresh bread", page).await;
+    let id = blog.id(&blog.posts, "post-7").await;
+    let has = |root: &Path, words: &str| {
+        LISTS.map(|rel| fs::read_to_string(root.join(rel)).unwrap().contains(words))
+    };
+    for (step, words, before) in [
+        ("a page comes", "Fresh bread", [false; 4]),
+        // Posts are in feeds of their own.
+        ("a post goes", "Post 7", [false; 4]),
+    ] {
+        match step {
+            "a page comes" => {
+                let page = published::publish_page(&blog.env.pool, &page).await;
+                page.unwrap();
+            }
+            _ => {
+                assert_eq!(has(&blog.env.live(), words), [true, false, true, true]);
+                unpublish(&blog, &id).await;
+            }
+        }
+        let (tell, told) = mpsc::channel();
+        let live = blog.env.live();
+        let root = live.clone();
+        let steps = Steps {
+            trusted: true,
+            online: Some(Box::new(move |_| tell.send(has(&root, words)).unwrap())),
+            ..Steps::default()
+        };
+        let mut req = request(&live, &blog.env.tmp.path().join("data"));
+        req.base_url = None;
+        req.media_dir = Some(blog.env.media_dir.clone());
+        req.incremental = true;
+        let done = publish_in_steps(&blog.env.pool, req, steps).await.unwrap();
+        assert!(done.report.files.is_empty(), "{step}: looked at everything");
+        assert_eq!(told.recv().unwrap(), before, "{step}");
+        let after = has(&live, words);
+        assert_eq!(after, [step == "a page comes"; 4], "{step}");
+        blog.env.is_whole(step).await;
+    }
+}
+
+/// The pages are made again with what such a file says of them.
+#[tokio::test]
+async fn a_file_that_lists_all_pages_comes_and_goes_with_its_switch() {
+    let mut blog = blog(6).await;
+    let site = blog.env.f.site_id.clone();
+    let id = blog.id(&blog.posts, "post-2").await;
+    let search = |on: bool| {
+        match on {
+        true => "UPDATE sites SET settings_json = json_set(settings_json, '$.search', json('true')) WHERE id = ?",
+        false => "UPDATE sites SET settings_json = json_remove(settings_json, '$.search') WHERE id = ?",
+    }
+    };
+    let pool = blog.env.pool.clone();
+    for (on, title) in [(true, "On"), (false, "Off"), (true, "On again")] {
+        blog.env.sql(search(on), &site).await;
+        blog.edit(&id, put("title", json!(title)), true).await;
+        blog.env.check("search.json alone").await;
+        assert_eq!(blog.has("search.json"), on);
+        blog.edit(&id, put("title", json!("And then")), true).await;
+        small(&mut blog, "a title after that").await;
+        if on {
+            let words = blog.read("search.json");
+            assert!(words.contains("And then") && words.contains("Body 3"));
+        }
+    }
+    let limit = |n: u32| json!({ "limit": n }).as_object().unwrap().clone();
+    let feed = "rss-feed";
+    let mut conn = pool.acquire().await.unwrap();
+    let on = gesso_db::extensions::install(&mut conn, &site, feed, &limit(1)).await;
+    on.unwrap();
+    drop(conn);
+    blog.env.check("a feed of one page").await;
+    let pages = |blog: &Blog| blog.read("feed.xml").matches("<item>").count();
+    assert_eq!(pages(&blog), 1);
+    let mut conn = pool.acquire().await.unwrap();
+    let more = gesso_db::extensions::set_config(&mut conn, &site, feed, &limit(3)).await;
+    more.unwrap();
+    drop(conn);
+    blog.edit(&id, put("title", json!("Once more")), true).await;
+    blog.env.check("a feed of more").await;
+    assert!(pages(&blog) > 1);
+    let mut conn = pool.acquire().await.unwrap();
+    let off = gesso_db::extensions::set_enabled(&mut conn, &site, feed, false).await;
+    off.unwrap();
+    drop(conn);
+    blog.env.check("no feed").await;
+    assert!(!blog.has("feed.xml"));
+}
+
+/// Without a public address there is no sitemap to go by.
+#[tokio::test]
+async fn a_site_without_an_address_lists_its_pages_in_the_same_order() {
+    let mut blog = blog(6).await;
+    let site = blog.env.f.site_id.clone();
+    let none = "UPDATE sites SET settings_json = '{}' WHERE id = ?";
+    blog.env.sql(none, &site).await;
+    blog.list_all_pages().await;
+    blog.env.check("with lists of all pages").await;
+    small(&mut blog, "nothing").await;
+    let id = blog.id(&blog.posts, "post-2").await;
+    let hide = |item: &mut Item| drop(item.seo.insert("noindex".into(), json!(true)));
+    blog.edit(&id, hide, true).await;
+    small(&mut blog, "one is not for search engines").await;
+    assert!(!blog.read("llms.txt").contains("Post 2"));
+    let id = blog.id(&blog.people, "ann").await;
+    blog.edit(&id, put("title", json!("Zoe")), true).await;
+    small(&mut blog, "another name").await;
+    assert!(blog.read("llms.txt").contains("Zoe"));
+}
+
 /// Who publishes waits for what visitors see. Compressed copies follow, and until
 /// then there is none of the page from before.
 #[tokio::test]

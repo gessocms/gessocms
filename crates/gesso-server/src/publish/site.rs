@@ -7,6 +7,7 @@ use super::locals::{self, Belongs, Is, Locals};
 use super::media::MediaFiles;
 use super::nearby::Nearby;
 use super::stock::{compares_names, Desk, Library, Stock};
+use super::store::Listed;
 use super::texts::Texts;
 use super::voices::{In, Resolvers, Voice, Voices};
 use super::{origin, parallel, redirects, PublishError};
@@ -1667,12 +1668,43 @@ impl Site {
         })
     }
 
-    /// Whether no file but the sitemap and those of the search box is made from all
-    /// pages.
+    /// Whether the site has a front page. Without one, a file is made from all
+    /// pages that stands in for it.
     pub(super) fn is_plain(&self) -> bool {
-        !self.render.search
-            && !gesso_render::reads_all_pages(&self.extensions)
-            && self.titles.contains_key("")
+        self.titles.contains_key("")
+    }
+
+    /// The names of the files that list all pages, besides the sitemap.
+    pub(super) fn list_names(&self) -> Vec<String> {
+        gesso_render::list_names(&self.render, &self.extensions)
+    }
+
+    /// Those files, out of the first page of each source. They are in the order of
+    /// [`Self::sources`] then: pages first, and the items of one collection after
+    /// those of the other, by path.
+    pub(super) fn list_files(&self, mut pages: Vec<Listed>) -> Vec<Other> {
+        // No two collections have the same route, so what is above an item says
+        // which one it is of.
+        let mut above: HashMap<String, usize> = HashMap::new();
+        for (nth, loaded) in self.loaded.iter().enumerate() {
+            if let Some(route) = &self.schema[loaded.shape].collection.route {
+                let paths = self.paths_below(route).map(|(_, path)| path);
+                above.extend(paths.filter_map(|path| Some((folder_of(&path)?.to_owned(), nth))));
+            }
+        }
+        let place = |page: &Listed| match page.is_item {
+            true => folder_of(&page.meta.slug)
+                .and_then(|own| above.get(own))
+                .copied(),
+            false => None,
+        };
+        pages.sort_by_cached_key(|page| (page.is_item, place(page), page.meta.slug.clone()));
+        let pages: Vec<PageMeta> = pages.into_iter().map(|page| page.meta).collect();
+        let files = gesso_render::list_files(&self.render, &pages, &self.extensions);
+        let files = files.into_iter();
+        files
+            .map(|(rel, text)| Other::new(rel, text.into_bytes()))
+            .collect()
     }
 
     /// Changes with whatever is outside of the items and of the pages. It asks
@@ -2087,6 +2119,11 @@ fn name_hash(item: &CollectionItem) -> String {
     let mut all = hash(parts.iter().map(|part| part.as_bytes()));
     all.truncate(32);
     all
+}
+
+/// What `path` is below.
+fn folder_of(path: &str) -> Option<&str> {
+    path.rsplit_once('/').map(|(folder, _)| folder)
 }
 
 /// Without the position: it decides about the order of a list, which counts
