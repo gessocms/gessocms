@@ -1645,9 +1645,11 @@ impl Site {
     }
 
     /// Whether every page sees the items as all pages in its language do: no
-    /// location, and no program that changes pages.
+    /// location. A program that changes pages is not in the way. It gets one page
+    /// and its settings and nothing else, and what it is counts as something that
+    /// all pages have.
     pub(super) fn is_alone(&self) -> bool {
-        self.locals.is_none() && self.changers.key().is_none()
+        self.locals.is_none()
     }
 
     /// The folders of the languages, first that of the main one, which is empty.

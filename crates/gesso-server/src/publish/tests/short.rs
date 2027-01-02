@@ -797,6 +797,46 @@ async fn a_file_that_lists_all_pages_comes_and_goes_with_its_switch() {
     assert!(!blog.has("feed.xml"));
 }
 
+/// What it is and what it was told are on every page. Nothing else is different
+/// in these steps, and the next publish has to find out by itself.
+#[tokio::test]
+async fn a_program_that_changes_pages_comes_and_goes_on_all_of_them() {
+    let mut blog = blog(8).await;
+    let site = blog.env.f.site_id.clone();
+    let id = blog.id(&blog.posts, "post-2").await;
+    let on = |blog: &Blog, words: &str| {
+        let pages = [
+            "index.html",
+            "blog/post-2/index.html",
+            "blog/post-7/index.html",
+        ];
+        pages.map(|page| blog.read(page).contains(words))
+    };
+    for words in ["<p>Hi there</p>", "<p>Good day</p>"] {
+        blog.put_in_front(words).await;
+        let before = blog.env.short;
+        assert!(blog.env.check(words).await.changed);
+        assert_eq!(blog.env.short, before, "{words}: looked at a part only");
+        assert_eq!(on(&blog, words), [true; 3]);
+        blog.edit(&id, put("title", json!(format!("After {words}"))), true)
+            .await;
+        let report = small(&mut blog, "a title after that").await;
+        assert!(
+            report.changed && report.rendered < 14,
+            "{}",
+            report.rendered
+        );
+        assert_eq!(on(&blog, words), [true; 3]);
+    }
+    assert_eq!(on(&blog, "<p>Hi there</p>"), [false; 3]);
+    let off = "UPDATE addon_programs SET is_on = 0 WHERE site_id = ?";
+    blog.env.sql(off, &site).await;
+    assert!(blog.env.check("without it").await.changed);
+    assert_eq!(on(&blog, "<p>Good day</p>"), [false; 3]);
+    blog.edit(&id, put("title", json!("Without")), true).await;
+    small(&mut blog, "a title without it").await;
+}
+
 /// Without a public address there is no sitemap to go by.
 #[tokio::test]
 async fn a_site_without_an_address_lists_its_pages_in_the_same_order() {

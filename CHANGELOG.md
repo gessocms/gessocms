@@ -63,6 +63,9 @@ not part of this file.
 - Suggestions of an AI that change many posts open up to three times as fast, and
   so does keeping one of them: with 200 long posts 0.2 and 0.26 seconds instead of
   0.66 and 0.72. Every post of it read all edits of the whole suggestion again.
+- Sites with an add-on whose program changes pages publish small changes as fast as
+  others. Every publish looked at the whole site: 0.6 seconds with 20,000 posts, and
+  now 0.06.
 
 ### Fixed
 
@@ -70,6 +73,8 @@ not part of this file.
   `GESSO_DEMO=1`. Only `true` was taken, and Gesso did not start with the others.
 - On a Mac a page could be missing for one visitor at the moment the whole site
   was published anew. It took many visitors at once, and was rare.
+- When the program of an add-on could not change a page, nobody was told. The screen
+  **Add-ons** says what went wrong now.
 
 ## [0.1.0] - 2026-12-31
 

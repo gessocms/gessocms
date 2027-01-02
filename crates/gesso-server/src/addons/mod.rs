@@ -21,7 +21,7 @@ fn program_of(addon: &gesso_render::addon::Addon) -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod program_tests;
+pub(crate) mod program_tests;
 mod routes;
 mod source;
 #[cfg(test)]
