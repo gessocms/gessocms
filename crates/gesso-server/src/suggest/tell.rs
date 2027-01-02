@@ -14,6 +14,7 @@ use super::site;
 use super::unsaid::{self, Unsaid};
 use crate::http::AppState;
 use crate::notify::readable;
+use crate::publish::whole::Trade;
 use gesso_core::changes::{find, ChangeStatus, Node, Op};
 use gesso_core::content::{Field, Target};
 use gesso_core::suggest::Difference;
@@ -224,12 +225,13 @@ async fn edit_in(
     conn: &mut SqliteConnection,
     names: &mut Names,
     edit: &Change,
+    trade: Trade,
     told: &mut Told,
 ) -> Result<(), DbError> {
-    let Some(draft) = Doc::get_in(conn, &edit.target).await? else {
+    let Some(draft) = Doc::get_in_site(conn, &edit.site_id, &edit.target).await? else {
         return Ok(());
     };
-    let (patch, _, clash) = changes::look_in(conn, edit).await?;
+    let (patch, _, clash) = changes::look_on_in(conn, edit, &draft).await?;
     match gesso_db::bindings::check_names_in(conn, &draft, &patch).await {
         Err(DbError::Refused { message, .. }) => told.problems.push(message),
         other => other?,
@@ -246,7 +248,6 @@ async fn edit_in(
     told.lines
         .extend(lines((&before, &after), &patch, fields, names));
     problems_in(conn, names, &patch, told).await?;
-    let trade = unsaid::trade_in(conn, draft.site_id()).await?;
     let left = Unsaid::of(&after_doc, Some(&draft), trade);
     told.problems.splice(..0, left.told());
     if let Some(clash) = clash {
@@ -262,6 +263,7 @@ async fn part_in(
     conn: &mut SqliteConnection,
     names: &mut Names,
     part: &Part,
+    trade: Trade,
     told: &mut Told,
 ) -> Result<(), DbError> {
     let text = |value: &Value| value.as_str().map_or_else(|| value.to_string(), quoted);
@@ -288,7 +290,6 @@ async fn part_in(
                     node: doc.node(),
                 };
                 problems_in(conn, names, &[all], told).await?;
-                let trade = unsaid::trade_in(conn, doc.site_id()).await?;
                 let left = Unsaid::of(&doc, None, trade);
                 told.problems.splice(..0, left.told());
             }
@@ -476,9 +477,19 @@ pub(crate) async fn told_in(
     names: &mut Names,
     set: &ChangeSet,
 ) -> Result<Vec<Told>, DbError> {
-    let mut all: Vec<Told> = Vec::new();
     let parts = change_sets::parts_in(conn, &set.id).await?;
     let edits = change_sets::edits_in(conn, &set.id).await?;
+    told_of(conn, names, set, (&edits, &parts)).await
+}
+
+/// [`told_in`] for a caller that has read the edits and parts already.
+pub(super) async fn told_of(
+    conn: &mut SqliteConnection,
+    names: &mut Names,
+    set: &ChangeSet,
+    (edits, parts): (&[Change], &[Part]),
+) -> Result<Vec<Told>, DbError> {
+    let mut all: Vec<Told> = Vec::new();
     let of_file = |part: &&Part| matches!(part.kind.as_str(), part::ALT | part::FILE);
     let files: Vec<&str> = (parts.iter().filter(of_file))
         .map(|part| part.subject.as_str())
@@ -516,22 +527,23 @@ pub(crate) async fn told_in(
         .iter()
         .map(|part| place(&part.subject, part.target(), part.status))
         .collect();
-    for (at, edit) in of_edits.iter().zip(&edits) {
+    let trade = unsaid::trade_in(conn, &set.site_id).await?;
+    for (at, edit) in of_edits.iter().zip(edits) {
         match edit.status {
-            ChangeStatus::Proposed => edit_in(conn, names, edit, &mut all[*at]).await?,
+            ChangeStatus::Proposed => edit_in(conn, names, edit, trade, &mut all[*at]).await?,
             _ => decided_edit_in(conn, names, edit, &mut all[*at]).await?,
         }
     }
-    for (at, part) in of_parts.iter().zip(&parts) {
+    for (at, part) in of_parts.iter().zip(parts) {
         match part.status {
-            ChangeStatus::Proposed => part_in(conn, names, part, &mut all[*at]).await?,
+            ChangeStatus::Proposed => part_in(conn, names, part, trade, &mut all[*at]).await?,
             _ => {
                 all[*at].draft |= part.kind == part::DRAFT;
                 decided_part_in(conn, part, &mut all[*at]).await?;
             }
         }
     }
-    let weak = site::hard_to_read(conn, &set.site_id, &parts).await?;
+    let weak = site::hard_to_read(conn, &set.site_id, parts).await?;
     for told in &mut all {
         if told.subject == set.site_id {
             told.address = say::site::SITE.to_owned();

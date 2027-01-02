@@ -6,7 +6,7 @@ use crate::testkit::Steps;
 use sqlx::AssertSqlSafe;
 
 /// A blog with `n` more posts. Every second one is online.
-async fn blog(n: usize) -> (tempfile::TempDir, Bench, Steps) {
+pub(super) async fn blog(n: usize) -> (tempfile::TempDir, Bench, Steps) {
     let dir = tempfile::tempdir().unwrap();
     let (app, steps) = App::counted(dir.path()).await;
     let bench = Bench::on(app, "blog").await;

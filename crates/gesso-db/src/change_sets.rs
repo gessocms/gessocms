@@ -1006,13 +1006,23 @@ pub async fn others_in(
     set: &str,
     target: &Target,
 ) -> Result<Vec<pending::Who>, DbError> {
-    let own: Vec<String> = sqlx::query_scalar("SELECT id FROM changes WHERE set_id = ?")
-        .bind(set)
-        .fetch_all(&mut *conn)
-        .await?;
     let mut waiting = pending::authors_in(conn, target).await?;
-    waiting.retain(|who| who.change_id != set && !own.contains(&who.change_id));
-    Ok(waiting)
+    waiting.retain(|who| who.change_id != set);
+    // Only those that wait here: the change can have hundreds of edits elsewhere.
+    let mut others = Vec::with_capacity(waiting.len());
+    for who in waiting {
+        let own =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM changes WHERE id = ? AND set_id = ?)");
+        let own: bool = own
+            .bind(&who.change_id)
+            .bind(set)
+            .fetch_one(&mut *conn)
+            .await?;
+        if !own {
+            others.push(who);
+        }
+    }
+    Ok(others)
 }
 
 /// Open edits and parts again that somebody discarded or took back. There is a
